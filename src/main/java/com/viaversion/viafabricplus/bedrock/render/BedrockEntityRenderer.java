@@ -42,7 +42,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 
 /** Renders ViaBedrock custom actors while leaving ordinary interactions invisible. */
-public final class BedrockEntityRenderer extends EntityRenderer<Interaction, BedrockEntityRenderer.State> {
+public final class BedrockEntityRenderer extends EntityRenderer<Interaction, EntityRenderState> {
 
     private final Map<String, Model<EntityRenderState>> models = new HashMap<>();
     private final Map<List<CustomEntity.EvaluatedModel>, List<RenderedModel>> resolvedModelSets = new HashMap<>();
@@ -66,8 +66,11 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Bed
     }
 
     @Override
-    public void extractRenderState(final Interaction entity, final State state, final float partialTicks) {
-        super.extractRenderState(entity, state, partialTicks);
+    public void extractRenderState(final Interaction entity, final EntityRenderState renderState, final float partialTicks) {
+        super.extractRenderState(entity, renderState, partialTicks);
+        if (!(renderState instanceof State state)) {
+            return;
+        }
         state.models = List.of();
         final UserConnection connection = ViaFabricPlus.api().userConnection();
         if (connection == null || !connection.has(ResourcePackStorage.class)) {
@@ -108,7 +111,10 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Bed
     }
 
     @Override
-    public void submit(final State state, final PoseStack poseStack, final SubmitNodeCollector nodes, final CameraRenderState camera) {
+    public void submit(final EntityRenderState renderState, final PoseStack poseStack, final SubmitNodeCollector nodes, final CameraRenderState camera) {
+        if (!(renderState instanceof State state)) {
+            return;
+        }
         for (RenderedModel rendered : state.models) {
             poseStack.pushPose();
             poseStack.rotateDegrees(Axis.YP, 180F - state.yaw);

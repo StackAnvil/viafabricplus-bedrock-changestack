@@ -22,7 +22,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockEntityRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
-import java.util.HashMap;
+import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import java.util.Map;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -31,10 +31,12 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Interaction;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -42,14 +44,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EntityRenderDispatcher.class)
 public abstract class MixinEntityRenderDispatcher {
 
+    @Unique
+    private BedrockEntityRenderer stackanvil$bedrockRenderer;
+
     @WrapOperation(method = "onResourceManagerReload", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/renderer/entity/EntityRenderers;createEntityRenderers(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;"))
     private Map<EntityType<?>, EntityRenderer<?, ?>> bedrockInteractionRenderer(
         final EntityRendererProvider.Context context,
         final Operation<Map<EntityType<?>, EntityRenderer<?, ?>>> original
     ) {
-        final Map<EntityType<?>, EntityRenderer<?, ?>> renderers = new HashMap<>(original.call(context));
-        renderers.put(EntityTypes.INTERACTION, new BedrockEntityRenderer(context));
+        final Map<EntityType<?>, EntityRenderer<?, ?>> renderers = original.call(context);
+        this.stackanvil$bedrockRenderer = new BedrockEntityRenderer(context);
         BedrockPlayerSkins.rendererContext(context);
         return renderers;
     }
@@ -57,11 +62,23 @@ public abstract class MixinEntityRenderDispatcher {
     @SuppressWarnings("unchecked")
     @Inject(method = "getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("HEAD"), cancellable = true)
     private <T extends Entity> void bedrockPlayerRenderer(final T entity, final CallbackInfoReturnable<EntityRenderer<? super T, ?>> cir) {
+        if (entity instanceof Interaction interaction && this.stackanvil$bedrockRenderer != null
+            && CustomEntityRenderStore.get(interaction.getUUID()) != null) {
+            cir.setReturnValue((EntityRenderer<? super T, ?>) this.stackanvil$bedrockRenderer);
+            return;
+        }
         if (entity instanceof AbstractClientPlayer player) {
             final AvatarRenderer<?> renderer = BedrockPlayerSkins.renderer(player.getUUID());
             if (renderer != null) {
                 cir.setReturnValue((EntityRenderer<? super T, ?>) renderer);
             }
+        }
+    }
+
+    @Inject(method = "getRenderer(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("HEAD"), cancellable = true)
+    private <S extends EntityRenderState> void bedrockEntityRenderState(final S state, final CallbackInfoReturnable<EntityRenderer<?, ? super S>> cir) {
+        if (state instanceof BedrockEntityRenderer.State && this.stackanvil$bedrockRenderer != null) {
+            cir.setReturnValue(this.stackanvil$bedrockRenderer);
         }
     }
 
