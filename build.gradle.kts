@@ -13,7 +13,24 @@ setupProject()
 setupFabric()
 setupViaPublishing()
 
+val stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
+val viaFabricPlusDependency = if (stackAnvilMavenRepo.isPresent) {
+    "com.viaversion:viafabricplus:5.1.1-StackAnvil"
+} else {
+    "com.viaversion:viafabricplus:5.1.0"
+}
+val viaBedrockDependency = if (stackAnvilMavenRepo.isPresent) {
+    "net.raphimc:ViaBedrock:0.0.31-StackAnvil"
+} else {
+    "net.raphimc:ViaBedrock:0.0.31-SNAPSHOT"
+}
+
 repositories {
+    if (stackAnvilMavenRepo.isPresent) {
+        maven(stackAnvilMavenRepo.get()) {
+            name = "StackAnvilLocal"
+        }
+    }
     maven("https://repo.viaversion.com")
     maven("https://maven.lenni0451.net/everything")
     maven("https://repo.opencollab.dev/maven-snapshots") {
@@ -32,11 +49,11 @@ repositories {
 val shade = configureJarInJar()
 
 dependencies {
-    implementation("com.viaversion:viafabricplus:5.1.0")
+    implementation(viaFabricPlusDependency)
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    shade("net.raphimc:ViaBedrock:0.0.31-SNAPSHOT") {
+    shade(viaBedrockDependency) {
         exclude(group = "com.mojang", module = "brigadier")
         exclude(group = "at.yawk.lz4", module = "lz4-java")
         exclude(group = "io.netty")
