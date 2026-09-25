@@ -33,13 +33,15 @@ val shade = configureJarInJar()
 
 dependencies {
     implementation("com.viaversion:viafabricplus:5.1.0")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     shade("net.raphimc:ViaBedrock:0.0.31-SNAPSHOT") {
         exclude(group = "com.mojang", module = "brigadier")
         exclude(group = "at.yawk.lz4", module = "lz4-java")
         exclude(group = "io.netty")
     }
-    shade("net.raphimc:MinecraftAuth:5.0.2") {
+    shade("net.raphimc:MinecraftAuth:5.0.3-SNAPSHOT") {
         exclude(group = "com.google.code.gson", module = "gson")
     }
     shade("dev.kastle.netty:netty-transport-raknet:1.7.0") {
@@ -51,6 +53,15 @@ dependencies {
         exclude(group = "dev.opencollab", module = "libdatachannel-java")
     }
     shade("dev.opencollab:libdatachannel-java-arch-detect:0.24.5.0-20260921.140330-12")
+    shade("com.microsoft.signalr.messagepack:signalr-messagepack:9.0.4")
 }
 
 includeTransitiveJijDependencies()
+
+tasks.withType<Jar>().configureEach {
+    manifest.attributes["Implementation-Vendor"] = "StackAnvil"
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
