@@ -45,7 +45,7 @@ public final class BedrockPlayerImages {
         final ClientPacketListener connection = Minecraft.getInstance().getConnection();
         final String name = NAMES.get(xuid);
         if (connection != null && name != null
-            && BedrockProtocolVersion.bedrockLatest.equals(ViaFabricPlus.api().targetVersion())) {
+            && BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())) {
             final PlayerInfo player = connection.getPlayerInfoIgnoreCase(name);
             if (player != null) {
                 PlayerFaceExtractor.extractRenderState(graphics, player.getSkin(), x, y, size);
