@@ -22,6 +22,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.awt.image.BufferedImage;
@@ -54,7 +55,7 @@ public final class BedrockPlayerSkins {
     }
 
     public static void accept(final UserConnection connection, final UUID playerUuid, final SkinData skin) {
-        if (skin == null || skin.skinData() == null || skin.persona() || !supportedImage(skin.skinData())) {
+        if (skin == null || skin.skinData() == null || !supportedImage(skin.skinData())) {
             return;
         }
         Minecraft.getInstance().execute(() -> {
@@ -66,6 +67,12 @@ public final class BedrockPlayerSkins {
                 PLAYER_BY_TEXTURE.remove(previous.bodyId);
                 release(previous);
             }
+            final Geometry geometry = geometry(skin);
+            if (skin.persona() && geometry == null) {
+                // A persona can contain a separate animated face or unsupported mesh
+                // layout. Keep the Java player visible with its ordinary fallback.
+                return;
+            }
             final Identifier bodyId = textureId(playerUuid, "body");
             register(bodyId, skin.skinData());
             final Identifier capeId = supportedImage(skin.capeData()) ? textureId(playerUuid, "cape") : null;
@@ -76,7 +83,6 @@ public final class BedrockPlayerSkins {
             final PlayerModelType modelType = slim ? PlayerModelType.SLIM : PlayerModelType.WIDE;
             final PlayerSkin playerSkin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(bodyId, bodyId),
                 capeId == null ? null : new ClientAsset.ResourceTexture(capeId, capeId), null, modelType);
-            final BedrockGeometryModel geometry = geometry(skin);
             APPEARANCES.put(playerUuid, new Appearance(playerSkin, geometry, slim, bodyId, capeId));
             PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
         });
@@ -93,7 +99,8 @@ public final class BedrockPlayerSkins {
             return null;
         }
         if (appearance.renderer == null || appearance.rendererEpoch != rendererEpoch) {
-            appearance.renderer = new BedrockPlayerRenderer(rendererContext, BedrockGeometry.playerModel(appearance.geometry, appearance.slim), appearance.slim);
+            appearance.renderer = new BedrockPlayerRenderer(rendererContext,
+                BedrockGeometry.playerModel(appearance.geometry.model(), appearance.slim, appearance.geometry.meshes()), appearance.slim);
             appearance.rendererEpoch = rendererEpoch;
         }
         return appearance.renderer;
@@ -156,8 +163,11 @@ public final class BedrockPlayerSkins {
         }
     }
 
-    private static BedrockGeometryModel geometry(final SkinData skin) {
+    private static Geometry geometry(final SkinData skin) {
         final String name = geometryName(skin);
+        if (skin.persona()) {
+            return personaGeometry(name, skin.geometryData(), skin.animations(), skin.animationData());
+        }
         if ("geometry.humanoid.custom".equalsIgnoreCase(name) || "geometry.humanoid.customSlim".equalsIgnoreCase(name)) {
             // These are Bedrock's standard Steve and Alex models. Minecraft's
             // player renderer already knows their exact UVs and overlay layout.
@@ -169,24 +179,100 @@ public final class BedrockPlayerSkins {
         try {
             final JsonObject data = JsonParser.parseString(skin.geometryData()).getAsJsonObject();
             final List<BedrockGeometryModel> models = BedrockGeometryModel.fromJson(data);
-            return models.stream().filter(model -> model.getIdentifier().equals(name)).findFirst()
+            final BedrockGeometryModel model = models.stream().filter(value -> value.getIdentifier().equals(name)).findFirst()
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());
+            return model == null ? null : new Geometry(model, Map.of());
         } catch (RuntimeException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Failed to parse Bedrock player geometry", e);
             return null;
         }
     }
 
+    static Geometry personaGeometry(final String name, final String geometryData,
+                                    final List<SkinData.AnimationData> animations, final String animationData) {
+        if (geometryData == null || geometryData.isBlank() || !animations.isEmpty()
+            || animationData != null && !animationData.isBlank() && !"null".equalsIgnoreCase(animationData)
+            && !"{}".equals(animationData.strip())) {
+            return null;
+        }
+        try {
+            final JsonObject data = JsonParser.parseString(geometryData).getAsJsonObject();
+            final JsonArray models = data.getAsJsonArray("minecraft:geometry");
+            if (models == null || models.size() != 1) {
+                return null;
+            }
+            final JsonObject model = models.get(0).getAsJsonObject().deepCopy();
+            if (!name.equals(model.getAsJsonObject("description").get("identifier").getAsString())) {
+                return null;
+            }
+            final Map<String, JsonObject> meshes = new HashMap<>();
+            final Map<String, Boolean> surfaces = new HashMap<>();
+            for (var entry : model.getAsJsonArray("bones")) {
+                final JsonObject bone = entry.getAsJsonObject();
+                final String boneName = bone.get("name").getAsString();
+                if (!bone.has("pivot")) {
+                    bone.add("pivot", zeroVector());
+                }
+                if (!bone.has("rotation")) {
+                    bone.add("rotation", zeroVector());
+                }
+                if (bone.has("poly_mesh")) {
+                    meshes.put(boneName, bone.getAsJsonObject("poly_mesh"));
+                }
+                if (bone.has("cubes")) {
+                    for (var cubeEntry : bone.getAsJsonArray("cubes")) {
+                        final JsonObject cube = cubeEntry.getAsJsonObject();
+                        if (!cube.has("pivot")) {
+                            cube.add("pivot", bone.getAsJsonArray("pivot").deepCopy());
+                        }
+                        if (!cube.has("rotation")) {
+                            cube.add("rotation", zeroVector());
+                        }
+                    }
+                }
+                surfaces.put(boneName.toLowerCase(Locale.ROOT).replace("_", ""),
+                    bone.has("poly_mesh") || bone.has("cubes") && !bone.getAsJsonArray("cubes").isEmpty());
+            }
+            for (String part : List.of("head", "body", "rightarm", "leftarm", "rightleg", "leftleg")) {
+                if (!surfaces.getOrDefault(part, false)) {
+                    return null;
+                }
+            }
+            final JsonObject normalized = new JsonObject();
+            final JsonArray selected = new JsonArray();
+            selected.add(model);
+            normalized.add("minecraft:geometry", selected);
+            final BedrockGeometryModel parsed = BedrockGeometryModel.fromJson(normalized).getFirst();
+            // Parse the polygons now so a malformed skin never installs a blank renderer.
+            BedrockGeometry.playerModel(parsed, false, meshes);
+            return new Geometry(parsed, Map.copyOf(meshes));
+        } catch (RuntimeException e) {
+            ViaFabricPlusBedrock.impl().logger().warn("Failed to parse Bedrock persona geometry", e);
+            return null;
+        }
+    }
+
+    private static JsonArray zeroVector() {
+        final JsonArray vector = new JsonArray();
+        vector.add(0);
+        vector.add(0);
+        vector.add(0);
+        return vector;
+    }
+
+    record Geometry(BedrockGeometryModel model, Map<String, JsonObject> meshes) {
+    }
+
     private static final class Appearance {
         private final PlayerSkin skin;
-        private final BedrockGeometryModel geometry;
+        private final Geometry geometry;
         private final boolean slim;
         private final Identifier bodyId;
         private final Identifier capeId;
         private AvatarRenderer<?> renderer;
         private long rendererEpoch;
 
-        private Appearance(final PlayerSkin skin, final BedrockGeometryModel geometry, final boolean slim,
+        private Appearance(final PlayerSkin skin, final Geometry geometry, final boolean slim,
                            final Identifier bodyId, final Identifier capeId) {
             this.skin = skin;
             this.geometry = geometry;
