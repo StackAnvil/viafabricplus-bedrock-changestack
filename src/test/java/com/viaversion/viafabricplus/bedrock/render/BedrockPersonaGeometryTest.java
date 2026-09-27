@@ -8,7 +8,9 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import java.awt.image.BufferedImage;
 import java.util.List;
+import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.minecraft.util.RandomSource;
 import org.cube.converter.model.element.Parent;
 import org.cube.converter.util.element.Position3V;
@@ -56,12 +58,56 @@ final class BedrockPersonaGeometryTest {
         models.add(model);
         data.add("minecraft:geometry", models);
 
-        assertNotNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of(), ""));
+        assertNotNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
         models.add(model.deepCopy());
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of(), ""));
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
         models.remove(1);
         bones.remove(0);
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of(), ""));
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
+    }
+
+    @Test
+    void combinesBodyAndAnimatedFaceModels() {
+        final JsonObject body = personaModel("geometry.test.persona");
+        final JsonArray bodyBones = body.getAsJsonArray("bones");
+        bodyBones.get(0).getAsJsonObject().remove("poly_mesh");
+        final JsonObject face = personaModel("geometry.animated_face_test");
+        final JsonArray faceBones = face.getAsJsonArray("bones");
+        for (int index = faceBones.size() - 1; index > 0; index--) {
+            faceBones.remove(index);
+        }
+        final JsonObject data = new JsonObject();
+        final JsonArray models = new JsonArray();
+        models.add(body);
+        models.add(face);
+        data.add("minecraft:geometry", models);
+        final BufferedImage faceImage = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        final List<SkinData.AnimationData> animations = List.of(new SkinData.AnimationData(faceImage, 1, 1F, 1));
+
+        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
+            "geometry.test.persona", data.toString(), animations);
+
+        assertNotNull(geometry);
+        assertNotNull(geometry.face());
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
+    }
+
+    private static JsonObject personaModel(final String identifier) {
+        final JsonObject model = new JsonObject();
+        final JsonObject description = new JsonObject();
+        description.addProperty("identifier", identifier);
+        description.addProperty("texture_width", 256);
+        description.addProperty("texture_height", 256);
+        model.add("description", description);
+        final JsonArray bones = new JsonArray();
+        for (String name : List.of("head", "body", "rightarm", "leftarm", "rightleg", "leftleg")) {
+            final JsonObject bone = new JsonObject();
+            bone.addProperty("name", name);
+            bone.add("poly_mesh", mesh());
+            bones.add(bone);
+        }
+        model.add("bones", bones);
+        return model;
     }
 
     private static JsonObject mesh() {
