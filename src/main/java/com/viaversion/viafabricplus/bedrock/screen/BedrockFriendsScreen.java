@@ -446,7 +446,10 @@ public final class BedrockFriendsScreen extends VFPScreen {
         }
         this.joining = true;
         BedrockFriendsService.join(account, world)
-            .thenAcceptAsync(joined -> BedrockConnectionUtil.connectNetherNet(joined.address()), Minecraft.getInstance())
+            .thenAcceptAsync(joined -> {
+                BedrockConnectionUtil.connectNetherNet(joined.address());
+                this.joining = false;
+            }, Minecraft.getInstance())
             .exceptionally(error -> this.fail("Failed to join a Bedrock friend's world", error, () -> {
                 BedrockFriendsService.leaveCurrent();
                 this.joining = false;
