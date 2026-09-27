@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BedrockCharacterProfilesTest {
@@ -27,7 +29,7 @@ final class BedrockCharacterProfilesTest {
             """).getAsJsonObject();
         final JsonObject inventory = JsonParser.parseString("""
             {"result":{"inventory":{"entitlements":[
-              {"id":"product","packId":"pack","ownership":"Purchased"}
+              {"id":"product","packId":"pack","ownership":"Purchased","offerIds":["offer"]}
             ]}}}
             """).getAsJsonObject();
 
@@ -42,6 +44,25 @@ final class BedrockCharacterProfilesTest {
         assertEquals(2, wardrobe.slots().get(2).pieceIds().size());
         assertEquals(1, wardrobe.entitlements().size());
         assertEquals("pack", wardrobe.entitlements().getFirst().packId());
+        assertEquals(1, wardrobe.entitlements().getFirst().offerIds().size());
+    }
+
+    @Test
+    void includesOnlyPersonaPiecesFromTheMarketplaceCatalog() {
+        final JsonObject response = JsonParser.parseString("""
+            {"data":{"Item":{"Id":"piece","ContentType":"PersonaDurable",
+              "Title":{"en-US":"Blue Hat"},"DisplayProperties":{"pieceType":"persona_head"},
+              "Images":[{"Tag":"Thumbnail","Url":"https://example.test/hat.png"}]}}}
+            """).getAsJsonObject();
+
+        final var item = BedrockCharacterProfiles.catalogItem(response);
+
+        assertNotNull(item);
+        assertEquals("Blue Hat", item.name());
+        assertEquals("persona_head", item.type());
+        assertEquals("https://example.test/hat.png", item.thumbnailUrl());
+        response.getAsJsonObject("data").getAsJsonObject("Item").addProperty("ContentType", "GrantBundle_V1.0");
+        assertNull(BedrockCharacterProfiles.catalogItem(response));
     }
 
 }

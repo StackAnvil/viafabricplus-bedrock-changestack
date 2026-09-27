@@ -115,7 +115,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_skin"), _ -> this.chooseFile(false)).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_cape"), _ -> this.chooseFile(true)).build(),
             this.removeCapeButton = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.remove_cape"), _ -> this.removeCape()).build(),
-            Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.account_slots"),
+            Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.character_creator"),
                 _ -> new BedrockCharacterSlotsScreen().open(this)).build()
         );
 
