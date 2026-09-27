@@ -23,6 +23,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
+import com.viaversion.viafabricplus.bedrock.appearance.ClassicSkinChange;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -179,7 +180,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     private void select(final Selection selection) {
         try {
-            this.showAppearance(this.store.select(this.accountId, selection));
+            this.applyAppearance(this.store.select(this.accountId, selection));
         } catch (IOException e) {
             this.failed(e);
         }
@@ -190,7 +191,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             return;
         }
         try {
-            this.showAppearance(this.store.setSlim(this.accountId, !this.appearance.slim()));
+            this.applyAppearance(this.store.setSlim(this.accountId, !this.appearance.slim()));
         } catch (IOException e) {
             this.failed(e);
         }
@@ -198,7 +199,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     private void removeCape() {
         try {
-            this.showAppearance(this.store.removeCape(this.accountId));
+            this.applyAppearance(this.store.removeCape(this.accountId));
         } catch (IOException e) {
             this.failed(e);
         }
@@ -237,7 +238,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     private void importFile(final Path path, final boolean cape) {
         try {
-            this.showAppearance(cape ? this.store.importCape(this.accountId, path) : this.store.importSkin(this.accountId, path));
+            this.applyAppearance(cape ? this.store.importCape(this.accountId, path) : this.store.importSkin(this.accountId, path));
         } catch (IOException e) {
             this.failed(e);
         }
@@ -261,6 +262,13 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             ? "bedrock_dressing_room.viafabricplus.slim" : "bedrock_dressing_room.viafabricplus.wide"));
         this.removeCapeButton.active = appearance.cape() != null;
         this.status = Component.translatable("bedrock_dressing_room.viafabricplus.reconnect");
+    }
+
+    private void applyAppearance(final Appearance appearance) {
+        this.showAppearance(appearance);
+        if (ClassicSkinChange.request(appearance)) {
+            this.status = Component.translatable("bedrock_dressing_room.viafabricplus.live_request");
+        }
     }
 
     private void registerPreview(final Identifier id, final BufferedImage image) {

@@ -44,6 +44,7 @@
   "bedrock_dressing_room.viafabricplus.remove_cape": "Remove cape",
   "bedrock_dressing_room.viafabricplus.character_creator": "Characters",
   "bedrock_dressing_room.viafabricplus.reconnect": "Applies when you next join a Bedrock world.",
+  "bedrock_dressing_room.viafabricplus.live_request": "Requested a skin change in the current Bedrock world.",
   "bedrock_dressing_room.viafabricplus.load_failed": "Could not load your saved appearance. Check the log.",
   "bedrock_dressing_room.viafabricplus.one_file": "Drop one skin PNG at a time.",
   "bedrock_character_slots.viafabricplus.slot": "Slot %s",

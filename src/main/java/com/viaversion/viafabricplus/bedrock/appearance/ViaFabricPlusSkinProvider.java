@@ -51,8 +51,8 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
             claims.put("SkinData", Base64.getEncoder().encodeToString(ImageType.getImageData(skin)));
             claims.put("SkinImageWidth", skin.getWidth());
             claims.put("SkinImageHeight", skin.getHeight());
-            claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(("{\"geometry\":{\"default\":\"geometry.humanoid.custom"
-                + (slim ? "Slim" : "") + "\"}}").getBytes(StandardCharsets.UTF_8)));
+            claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(
+                ClassicSkinChange.resourcePatch(slim).getBytes(StandardCharsets.UTF_8)));
             claims.put("ArmSize", slim ? "slim" : "wide");
             if (appearance.cape() != null) {
                 claims.put("CapeId", appearance.capeId());
