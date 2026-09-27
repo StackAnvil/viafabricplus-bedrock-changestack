@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.friends.BedrockFriendsService;
+import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.io.IOException;
@@ -63,7 +64,8 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
         } catch (IOException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not load the selected Bedrock appearance; using Steve", e);
         }
-        final String nonce = BedrockFriendsService.nonceFor(user.getChannel().remoteAddress());
+        final BedrockLanSession lan = user.get(BedrockLanSession.class);
+        final String nonce = lan == null ? BedrockFriendsService.nonceFor(user.getChannel().remoteAddress()) : lan.nonce();
         if (nonce != null) {
             claims.put("Nonce", nonce);
         }

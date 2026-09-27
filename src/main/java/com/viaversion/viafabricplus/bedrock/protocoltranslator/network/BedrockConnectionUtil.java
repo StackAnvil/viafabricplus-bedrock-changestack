@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.protocoltranslator.network;
 
 import com.viaversion.viafabricplus.bedrock.injection.access.IServerAddress;
+import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
 import com.viaversion.viafabricplus.injection.access.core.IServerData;
 import java.net.SocketAddress;
 import net.minecraft.client.Minecraft;
@@ -38,10 +39,18 @@ public final class BedrockConnectionUtil {
      * @param address the NetherNet address of the world
      */
     public static void connectNetherNet(final SocketAddress address) {
+        connect(address, "Bedrock NetherNet " + address);
+    }
+
+    public static void connectLan(final BedrockLanAddress address) {
+        connect(address, address.world().name());
+    }
+
+    private static void connect(final SocketAddress address, final String name) {
         final ServerAddress serverAddress = ServerAddress.parseString("nethernet.viafabricplus.localhost");
         ((IServerAddress) (Object) serverAddress).viaFabricPlusBedrock$setNetherNetAddress(address);
 
-        final ServerData entry = new ServerData("Bedrock NetherNet " + address, serverAddress.getHost(), ServerData.Type.OTHER);
+        final ServerData entry = new ServerData(name, serverAddress.getHost(), ServerData.Type.OTHER);
         ((IServerData) entry).viaFabricPlus$forceVersion(BedrockProtocolVersion.BEDROCK_LATEST);
 
         ConnectScreen.startConnecting(Minecraft.getInstance().gui.screen(), Minecraft.getInstance(), serverAddress, entry, false, null);
