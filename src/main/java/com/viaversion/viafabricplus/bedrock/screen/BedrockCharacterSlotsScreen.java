@@ -51,7 +51,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     protected void init() {
         super.init();
         final int left = this.width / 2 - 150;
-        final int top = Math.max(66, (this.height - 220) / 2);
+        final int top = Math.max(88, (this.height - 250) / 2);
         this.slotsTab = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.slots"),
             _ -> this.changeView(View.SLOTS)).bounds(left, top, 146, 20).build());
         this.wardrobeTab = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.wardrobe"),
@@ -60,7 +60,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             final int slot = index;
             this.slotButtons[index] = this.addRenderableWidget(Button.builder(
                 Component.translatable("bedrock_character_slots.viafabricplus.slot", index + 1),
-                _ -> this.selectedSlot = slot).bounds(left + index * 61, top + 28, 56, 20).build());
+                _ -> this.selectedSlot = slot).bounds(left + index * 61, top + 24, 56, 20).build());
         }
         this.previousItem = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.previous"),
             _ -> this.changeItem(-1)).build();
@@ -79,7 +79,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
         this.renderScreenTitle(graphics);
         final int left = this.width / 2 - 150;
-        final int top = Math.max(66, (this.height - 220) / 2) + 64;
+        final int top = Math.max(88, (this.height - 250) / 2) + 52;
         if (this.loading && this.wardrobe == null) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.loading"), left, top, ACCENT_COLOR);
             return;
@@ -99,17 +99,15 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             left, top, -1);
         graphics.text(this.font, Component.translatable(slot.occupied()
             ? "bedrock_character_slots.viafabricplus.saved" : "bedrock_character_slots.viafabricplus.empty"),
-            left, top + 22, -1);
+            left, top + 16, -1);
         if (slot.occupied()) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.pieces", slot.pieceIds().size()),
-                left, top + 42, -1);
+                left, top + 32, -1);
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.arms", slot.arm()),
-                left, top + 62, -1);
+                left, top + 48, -1);
         }
-        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.entitlements",
-            this.wardrobe.entitlements().size()), left, top + 94, -1);
         graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.recipe_notice"),
-            left, top + 116, 300, ACCENT_COLOR);
+            left, top + 64, 300, ACCENT_COLOR);
     }
 
     private void renderWardrobe(final GuiGraphicsExtractor graphics, final int left, final int top) {
@@ -127,14 +125,12 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             return;
         }
         final WardrobeItem item = this.items.get(this.selectedItem);
-        BedrockImageCache.drawRemote(graphics, item.thumbnailUrl(), left, top + 24, 96, 96);
+        BedrockImageCache.drawRemote(graphics, item.thumbnailUrl(), left, top + 16, 52, 52);
         graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.item_number",
-            this.selectedItem + 1, this.items.size()), left + 110, top + 24, ACCENT_COLOR);
-        graphics.textWithWordWrap(this.font, Component.literal(item.name()), left + 110, top + 44, 190, -1);
+            this.selectedItem + 1, this.items.size()), left + 64, top + 16, ACCENT_COLOR);
+        graphics.textWithWordWrap(this.font, Component.literal(item.name()), left + 64, top + 32, 236, -1);
         graphics.textWithWordWrap(this.font, Component.literal(item.type().replace("persona_", "").replace('_', ' ')),
-            left + 110, top + 92, 190, ACCENT_COLOR);
-        graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.wardrobe_notice"),
-            left, top + 132, 300, ACCENT_COLOR);
+            left + 64, top + 64, 236, ACCENT_COLOR);
     }
 
     private void changeView(final View next) {
