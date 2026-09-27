@@ -157,13 +157,18 @@ public final class BedrockPlayerSkins {
     }
 
     private static BedrockGeometryModel geometry(final SkinData skin) {
+        final String name = geometryName(skin);
+        if ("geometry.humanoid.custom".equalsIgnoreCase(name) || "geometry.humanoid.customSlim".equalsIgnoreCase(name)) {
+            // These are Bedrock's standard Steve and Alex models. Minecraft's
+            // player renderer already knows their exact UVs and overlay layout.
+            return null;
+        }
         if (skin.geometryData() == null || skin.geometryData().isBlank() || "null".equalsIgnoreCase(skin.geometryData())) {
             return null;
         }
         try {
             final JsonObject data = JsonParser.parseString(skin.geometryData()).getAsJsonObject();
             final List<BedrockGeometryModel> models = BedrockGeometryModel.fromJson(data);
-            final String name = geometryName(skin);
             return models.stream().filter(model -> model.getIdentifier().equals(name)).findFirst()
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());
         } catch (RuntimeException e) {

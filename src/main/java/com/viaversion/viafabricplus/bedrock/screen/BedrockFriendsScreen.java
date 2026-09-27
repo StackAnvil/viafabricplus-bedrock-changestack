@@ -111,6 +111,27 @@ public final class BedrockFriendsScreen extends VFPScreen {
     }
 
     @Override
+    protected void rebuildWidgets() {
+        final VFPListEntry focused = this.list == null ? null : this.list.getFocused();
+        final String worldId = focused instanceof WorldEntry entry ? entry.world.handleId() : null;
+        final String userXuid = focused instanceof UserEntry entry ? entry.user.xuid() : null;
+        super.rebuildWidgets();
+        if (this.list == null || (worldId == null && userXuid == null)) {
+            return;
+        }
+        for (VFPListEntry entry : this.list.children()) {
+            final boolean sameWorld = entry instanceof WorldEntry world && worldId != null
+                && worldId.equals(world.world.handleId());
+            final boolean sameUser = entry instanceof UserEntry user && userXuid != null
+                && userXuid.equals(user.user.xuid());
+            if (sameWorld || sameUser) {
+                this.list.setFocused(entry);
+                break;
+            }
+        }
+    }
+
+    @Override
     protected void init() {
         final int tabWidth = Math.min(88, (this.width - 20) / View.values().length);
         final int tabsLeft = (this.width - tabWidth * View.values().length) / 2;
