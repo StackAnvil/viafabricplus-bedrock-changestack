@@ -27,16 +27,16 @@ import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 /** Publishes immutable actor render state across the protocol and render threads. */
 public final class CustomEntityRenderStore {
 
-    private static final Map<UUID, List<CustomEntity.EvaluatedModel>> MODELS = new ConcurrentHashMap<>();
+    private static final Map<UUID, RenderData> MODELS = new ConcurrentHashMap<>();
 
     private CustomEntityRenderStore() {
     }
 
-    public static void update(final UUID uuid, final List<CustomEntity.EvaluatedModel> models) {
-        MODELS.put(uuid, List.copyOf(models));
+    public static void update(final UUID uuid, final String identifier, final List<CustomEntity.EvaluatedModel> models) {
+        MODELS.put(uuid, new RenderData(identifier, List.copyOf(models)));
     }
 
-    public static List<CustomEntity.EvaluatedModel> get(final UUID uuid) {
+    public static RenderData get(final UUID uuid) {
         return MODELS.get(uuid);
     }
 
@@ -46,6 +46,9 @@ public final class CustomEntityRenderStore {
 
     public static void clear() {
         MODELS.clear();
+    }
+
+    public record RenderData(String identifier, List<CustomEntity.EvaluatedModel> models) {
     }
 
 }

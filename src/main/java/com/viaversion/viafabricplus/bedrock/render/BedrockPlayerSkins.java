@@ -46,6 +46,7 @@ import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 public final class BedrockPlayerSkins {
 
     private static final int MAX_TEXTURE_DIMENSION = 1024;
+    private static final int MAX_PERSONA_MODELS = 64;
     private static final Map<UUID, Appearance> APPEARANCES = new HashMap<>();
     private static final Map<Identifier, UUID> PLAYER_BY_TEXTURE = new HashMap<>();
     private static volatile EntityRendererProvider.Context rendererContext;
@@ -169,9 +170,15 @@ public final class BedrockPlayerSkins {
     }
 
     private static String geometryName(final SkinData skin) {
+        return geometryName(skin.skinResourcePatch(), "default");
+    }
+
+    static String geometryName(final String resourcePatch, final String binding) {
         try {
-            return JsonParser.parseString(skin.skinResourcePatch()).getAsJsonObject()
-                .getAsJsonObject("geometry").get("default").getAsString();
+            final var geometry = JsonParser.parseString(resourcePatch).getAsJsonObject().getAsJsonObject("geometry");
+            final var name = geometry.get(binding);
+            return name != null && name.isJsonPrimitive() && name.getAsJsonPrimitive().isString()
+                ? name.getAsString() : "";
         } catch (RuntimeException e) {
             return "";
         }
@@ -180,7 +187,8 @@ public final class BedrockPlayerSkins {
     private static Geometry geometry(final SkinData skin) {
         final String name = geometryName(skin);
         if (skin.persona()) {
-            return personaGeometry(name, skin.geometryData(), skin.animations());
+            return personaGeometry(name, geometryName(skin.skinResourcePatch(), "animated_face"),
+                skin.geometryData(), skin.skinData(), skin.animations());
         }
         if ("geometry.humanoid.custom".equalsIgnoreCase(name) || "geometry.humanoid.customSlim".equalsIgnoreCase(name)) {
             // These are Bedrock's standard Steve and Alex models. Minecraft's
@@ -202,31 +210,37 @@ public final class BedrockPlayerSkins {
         }
     }
 
-    static Geometry personaGeometry(final String name, final String geometryData,
-                                    final List<SkinData.AnimationData> animations) {
-        if (geometryData == null || geometryData.isBlank()) {
+    static Geometry personaGeometry(final String name, final String faceName, final String geometryData,
+                                    final BufferedImage skinImage, final List<SkinData.AnimationData> animations) {
+        if (name.isBlank() || geometryData == null || geometryData.isBlank() || !supportedImage(skinImage)) {
             return null;
         }
         try {
             final JsonObject data = JsonParser.parseString(geometryData).getAsJsonObject();
             final JsonArray models = data.getAsJsonArray("minecraft:geometry");
-            if (models == null || models.isEmpty() || models.size() > 2) {
+            if (models == null || models.isEmpty() || models.size() > MAX_PERSONA_MODELS) {
                 return null;
             }
             JsonObject body = null;
             JsonObject face = null;
+            // The resource patch selects the body by identifier. Other definitions
+            // have no texture binding here, so only the separate animated face is used.
             for (var entry : models) {
                 final JsonObject model = entry.getAsJsonObject();
                 final String identifier = model.getAsJsonObject("description").get("identifier").getAsString();
                 if (name.equals(identifier)) {
+                    if (body != null) {
+                        return null;
+                    }
                     body = model.deepCopy();
-                } else if (identifier.startsWith("geometry.animated_face_")) {
+                } else if (faceName.isEmpty() ? identifier.startsWith("geometry.animated_face_") : faceName.equals(identifier)) {
+                    if (face != null) {
+                        return null;
+                    }
                     face = model.deepCopy();
-                } else {
-                    return null;
                 }
             }
-            if (body == null || models.size() != (face == null ? 1 : 2)) {
+            if (body == null) {
                 return null;
             }
             final Map<String, Boolean> surfaces = new HashMap<>();
@@ -238,6 +252,10 @@ public final class BedrockPlayerSkins {
                 }
             }
             final BedrockGeometryModel parsedBody = parsePersonaModel(body);
+            if (parsedBody.getTextureSize().getX() != skinImage.getWidth()
+                || parsedBody.getTextureSize().getY() != skinImage.getHeight()) {
+                return null;
+            }
             BedrockGeometry.playerModel(parsedBody, false, bodyMeshes);
             if (face == null) {
                 return animations.isEmpty() ? new Geometry(parsedBody, Map.copyOf(bodyMeshes), null) : null;
@@ -247,7 +265,11 @@ public final class BedrockPlayerSkins {
             }
             final BedrockGeometryModel parsedFace = parsePersonaModel(face);
             BedrockGeometry.playerModel(parsedFace, false, faceMeshes);
-            new BedrockPersonaFaceAnimation(animations.getFirst(), parsedFace);
+            try {
+                new BedrockPersonaFaceAnimation(animations.getFirst(), parsedFace);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
             return new Geometry(parsedBody, Map.copyOf(bodyMeshes),
                 new Face(parsedFace, Map.copyOf(faceMeshes), animations.getFirst()));
         } catch (RuntimeException e) {

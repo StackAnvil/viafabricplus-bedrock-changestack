@@ -58,12 +58,12 @@ final class BedrockPersonaGeometryTest {
         models.add(model);
         data.add("minecraft:geometry", models);
 
-        assertNotNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
+        assertNotNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
         models.add(model.deepCopy());
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
         models.remove(1);
         bones.remove(0);
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
     }
 
     @Test
@@ -71,25 +71,109 @@ final class BedrockPersonaGeometryTest {
         final JsonObject body = personaModel("geometry.test.persona");
         final JsonArray bodyBones = body.getAsJsonArray("bones");
         bodyBones.get(0).getAsJsonObject().remove("poly_mesh");
-        final JsonObject face = personaModel("geometry.animated_face_test");
-        final JsonArray faceBones = face.getAsJsonArray("bones");
-        for (int index = faceBones.size() - 1; index > 0; index--) {
-            faceBones.remove(index);
-        }
         final JsonObject data = new JsonObject();
         final JsonArray models = new JsonArray();
         models.add(body);
-        models.add(face);
+        models.add(faceModel("geometry.animated_face_test"));
         data.add("minecraft:geometry", models);
         final BufferedImage faceImage = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
         final List<SkinData.AnimationData> animations = List.of(new SkinData.AnimationData(faceImage, 1, 1F, 1));
 
         final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
-            "geometry.test.persona", data.toString(), animations);
+            "geometry.test.persona", "", data.toString(), bodyImage(), animations);
 
         assertNotNull(geometry);
         assertNotNull(geometry.face());
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", data.toString(), List.of()));
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
+    }
+
+    @Test
+    void selectsNamedPersonaGeometryAmongUnusedModels() {
+        final JsonArray models = new JsonArray();
+        models.add(personaModel("geometry.unused.variant"));
+        models.add(personaModel("geometry.test.persona"));
+        models.add(personaModel("geometry.unused.variant_two"));
+        final JsonObject data = new JsonObject();
+        data.add("minecraft:geometry", models);
+
+        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
+            "geometry.test.persona", "", data.toString(), bodyImage(), List.of());
+
+        assertNotNull(geometry);
+        assertEquals("geometry.test.persona", geometry.model().getIdentifier());
+        assertNull(geometry.face());
+    }
+
+    @Test
+    void keepsAnimatedFaceWhenUnusedModelsArePresent() {
+        final JsonArray models = new JsonArray();
+        models.add(personaModel("geometry.unused.variant"));
+        models.add(personaModel("geometry.test.persona"));
+        models.add(faceModel("geometry.animated_face_test"));
+        final JsonObject data = new JsonObject();
+        data.add("minecraft:geometry", models);
+        final BufferedImage faceImage = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        final List<SkinData.AnimationData> animations = List.of(new SkinData.AnimationData(faceImage, 1, 1F, 1));
+
+        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
+            "geometry.test.persona", "", data.toString(), bodyImage(), animations);
+
+        assertNotNull(geometry);
+        assertNotNull(geometry.face());
+        final BufferedImage invalidFaceImage = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(),
+            List.of(new SkinData.AnimationData(invalidFaceImage, 1, 1F, 1))));
+        models.add(personaModel("geometry.animated_face_other"));
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), animations));
+    }
+
+    @Test
+    void selectsAnimatedFaceNamedByResourcePatch() {
+        final JsonArray models = new JsonArray();
+        models.add(personaModel("geometry.test.persona"));
+        models.add(faceModel("geometry.animated_face_unused"));
+        models.add(faceModel("geometry.animated_face_selected"));
+        final JsonObject data = new JsonObject();
+        data.add("minecraft:geometry", models);
+        final String resourcePatch = "{\"geometry\":{\"default\":\"geometry.test.persona\","
+            + "\"animated_face\":\"geometry.animated_face_selected\"}}";
+        final BufferedImage faceImage = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        final List<SkinData.AnimationData> animations = List.of(new SkinData.AnimationData(faceImage, 1, 1F, 1));
+
+        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
+            BedrockPlayerSkins.geometryName(resourcePatch, "default"),
+            BedrockPlayerSkins.geometryName(resourcePatch, "animated_face"),
+            data.toString(), bodyImage(), animations);
+
+        assertNotNull(geometry);
+        assertNotNull(geometry.face());
+        assertEquals("geometry.animated_face_selected", geometry.face().model().getIdentifier());
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "geometry.animated_face_missing",
+            data.toString(), bodyImage(), animations));
+    }
+
+    @Test
+    void rejectsPersonaGeometryWithMismatchedBodyTexture() {
+        final JsonObject data = new JsonObject();
+        final JsonArray models = new JsonArray();
+        models.add(personaModel("geometry.test.persona"));
+        data.add("minecraft:geometry", models);
+
+        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(),
+            new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), List.of()));
+    }
+
+    private static BufferedImage bodyImage() {
+        return new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+    }
+
+    private static JsonObject faceModel(final String identifier) {
+        final JsonObject face = personaModel(identifier);
+        final JsonArray bones = face.getAsJsonArray("bones");
+        for (int index = bones.size() - 1; index > 0; index--) {
+            bones.remove(index);
+        }
+        return face;
     }
 
     private static JsonObject personaModel(final String identifier) {
