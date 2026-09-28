@@ -168,6 +168,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             nodes.submitModel(rendered.model, state, poseStack, rendered.renderType, state.lightCoords, OverlayTexture.NO_OVERLAY, -1);
             poseStack.popPose();
         }
+        super.submit(renderState, poseStack, nodes, camera);
     }
 
     public static final class State extends EntityRenderState {
