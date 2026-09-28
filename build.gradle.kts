@@ -15,7 +15,7 @@ setupViaPublishing()
 
 val stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
 val viaFabricPlusDependency = if (stackAnvilMavenRepo.isPresent) {
-    "com.viaversion:viafabricplus:5.1.1-StackAnvil"
+    "com.viaversion:viafabricplus:${providers.gradleProperty("stackanvilViaFabricPlusVersion").get()}"
 } else {
     "com.viaversion:viafabricplus:5.1.0"
 }
