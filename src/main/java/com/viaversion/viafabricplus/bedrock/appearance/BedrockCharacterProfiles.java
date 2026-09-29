@@ -157,6 +157,15 @@ public final class BedrockCharacterProfiles {
             current -> pieceChangeRequest(current, slotNumber, categoryItems, selectedItem, remove));
     }
 
+    public static CompletableFuture<AccountWardrobe> changeSavedEmote(final BedrockAuthManager account, final int slotNumber,
+                                                                       final String expectedProfileHash,
+                                                                       final List<WardrobeItem> categoryItems,
+                                                                       final WardrobeItem selectedItem, final int wheelSlot,
+                                                                       final boolean remove) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> emoteChangeRequest(current, slotNumber, categoryItems, selectedItem, wheelSlot, remove));
+    }
+
     public static CompletableFuture<AccountWardrobe> changeColor(final BedrockAuthManager account, final int slotNumber,
                                                                   final String expectedProfileHash, final ColorTarget target,
                                                                   final String color, final List<WardrobeItem> categoryItems) {
@@ -334,6 +343,9 @@ public final class BedrockCharacterProfiles {
             throw new IOException("Invalid character piece selection");
         }
         final Slot target = wardrobe.slots().get(slotNumber - 1);
+        if (!target.occupied()) {
+            throw new IOException("Create a character before editing its pieces");
+        }
         final JsonObject edited = target.profile().deepCopy();
         final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
         final int existing = matchingPieceIndex(entries, categoryItems);
@@ -371,6 +383,110 @@ public final class BedrockCharacterProfiles {
         return editRequest(wardrobe, slotNumber, edited);
     }
 
+    static JsonObject emoteChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                         final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
+                                         final int wheelSlot, final boolean remove) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || wheelSlot < 0 || wheelSlot >= 4
+            || !categoryItems.contains(selectedItem) || categoryItems.stream().anyMatch(item -> !"persona_emote".equals(item.type()))) {
+            throw new IOException("Invalid emote selection");
+        }
+        final Slot target = wardrobe.slots().get(slotNumber - 1);
+        if (!target.occupied()) {
+            throw new IOException("Create a character before editing its emotes");
+        }
+        final JsonObject edited = target.profile().deepCopy();
+        final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
+        int start = emoteStart(entries, categoryItems);
+        if (start < 0) {
+            start = entries.size();
+            for (int index = 0; index < 4; index++) {
+                entries.add(emptyEmote());
+            }
+        } else if (entries.size() - start != 4) {
+            throw new IOException("This character has an incomplete emote wheel");
+        }
+        final String equippedId = string(entries.get(start + wheelSlot).getAsJsonObject(), "id");
+        if (remove) {
+            if (!selectedItem.matches(equippedId)) {
+                throw new IOException("This emote is not in the selected wheel position");
+            }
+            entries.set(start + wheelSlot, emptyEmote());
+        } else {
+            if (selectedItem.matches(equippedId)) {
+                throw new IOException("This emote is already in the selected wheel position");
+            }
+            final JsonObject source = savedEmote(wardrobe, selectedItem);
+            if (source == null) {
+                throw new IOException("This emote has no saved recipe");
+            }
+            for (int index = 0; index < 4; index++) {
+                if (selectedItem.matches(string(entries.get(start + index).getAsJsonObject(), "id"))) {
+                    entries.set(start + index, emptyEmote());
+                }
+            }
+            entries.set(start + wheelSlot, source.deepCopy());
+        }
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
+    public static List<String> emoteIds(final Slot slot, final List<WardrobeItem> categoryItems) {
+        final JsonArray entries = array(object(slot.profile(), "personaCollection"), "universalApp");
+        final int start = emoteStart(entries, categoryItems);
+        final List<String> ids = new ArrayList<>(4);
+        for (int index = 0; index < 4; index++) {
+            ids.add(start < 0 || start + index >= entries.size() ? ""
+                : string(entries.get(start + index).getAsJsonObject(), "id"));
+        }
+        return List.copyOf(ids);
+    }
+
+    public static boolean hasStarterEmote(final WardrobeItem item) {
+        if (!"persona_emote".equals(item.type())) {
+            return false;
+        }
+        for (final JsonElement entry : array(object(STARTER_CHARACTER, "personaCollection"), "universalApp")) {
+            if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static JsonObject savedEmote(final AccountWardrobe wardrobe, final WardrobeItem item) {
+        for (final Slot slot : wardrobe.slots()) {
+            for (final JsonElement entry : array(object(slot.profile(), "personaCollection"), "universalApp")) {
+                if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {
+                    return entry.getAsJsonObject();
+                }
+            }
+        }
+        for (final JsonElement entry : array(object(STARTER_CHARACTER, "personaCollection"), "universalApp")) {
+            if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {
+                return entry.getAsJsonObject();
+            }
+        }
+        return null;
+    }
+
+    private static int emoteStart(final JsonArray entries, final List<WardrobeItem> categoryItems) {
+        int start = entries.size();
+        while (start > 0 && entries.get(start - 1).isJsonObject()) {
+            final String id = string(entries.get(start - 1).getAsJsonObject(), "id");
+            if (!"/e".equals(id) && !id.endsWith("/de")
+                && categoryItems.stream().noneMatch(item -> item.matches(id))) {
+                break;
+            }
+            start--;
+        }
+        return start == entries.size() ? -1 : start;
+    }
+
+    private static JsonObject emptyEmote() {
+        final JsonObject entry = new JsonObject();
+        entry.addProperty("id", "/e");
+        return entry;
+    }
+
     static JsonObject colorChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                          final ColorTarget target, final String color,
                                          final List<WardrobeItem> categoryItems) throws IOException {
@@ -382,6 +498,9 @@ public final class BedrockCharacterProfiles {
         };
         if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !palette.contains(color)) {
             throw new IOException("Invalid character color");
+        }
+        if (!wardrobe.slots().get(slotNumber - 1).occupied()) {
+            throw new IOException("Create a character before editing its colors");
         }
         final JsonObject edited = wardrobe.slots().get(slotNumber - 1).profile().deepCopy();
         final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
@@ -697,7 +816,8 @@ public final class BedrockCharacterProfiles {
         GLOVES("DressingRoom_Gloves", "Gloves"),
         FOOTWEAR("DressingRoom_Footwears", "Footwear"),
         FACE_ITEMS("DressingRoom_FaceItems", "Face items"),
-        BACK_ITEMS("DressingRoom_BackItems", "Back items");
+        BACK_ITEMS("DressingRoom_BackItems", "Back items"),
+        EMOTES("DressingRoom_Emotes", "Emotes");
 
         private final String page;
         private final String label;

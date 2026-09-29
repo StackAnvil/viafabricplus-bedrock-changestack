@@ -49,6 +49,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private int selectedColor;
     private int selectedSlot;
     private int selectedItem;
+    private int selectedEmoteSlot;
     private int itemPage;
     private boolean loading;
     private boolean failed;
@@ -63,6 +64,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private boolean confirmDelete;
     private final Button[] slotButtons = new Button[5];
     private final Button[] categoryButtons = new Button[Category.values().length];
+    private final Button[] emoteSlotButtons = new Button[4];
     private Button slotsTab;
     private Button wardrobeTab;
     private Button previousItem;
@@ -103,6 +105,18 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             final Category option = categories[index];
             this.categoryButtons[index] = this.addRenderableWidget(Button.builder(Component.literal(option.label()),
                 _ -> this.selectCategory(option)).bounds(this.wardrobeLeft(), top + 52 + index * 19, 112, 18).build());
+        }
+        final int wheelLeft = this.gridLeft() + this.gridWidth() + 22;
+        final int wheelTop = top + 52 + 198;
+        final int[] wheelX = {52, 104, 52, 0};
+        final int[] wheelY = {0, 25, 50, 25};
+        for (int index = 0; index < this.emoteSlotButtons.length; index++) {
+            final int slot = index;
+            this.emoteSlotButtons[index] = this.addRenderableWidget(Button.builder(Component.literal(Integer.toString(index + 1)),
+                _ -> {
+                    this.selectedEmoteSlot = slot;
+                    this.updateControls();
+                }).bounds(wheelLeft + wheelX[index], wheelTop + wheelY[index], 44, 20).build());
         }
         this.previousItem = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.previous"),
             _ -> this.changePage(-1)).build();
@@ -275,11 +289,15 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         } else if (this.editFailed) {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.edit_failed"),
                 detailLeft, top + 152, statusWidth, ACCENT_COLOR);
-        } else if (this.isEquipped(item, slot)) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.equipped"),
-                detailLeft, top + 152, ACCENT_COLOR);
+        } else if (this.isEquippedHere(item, slot)) {
+            final Component status = this.category == Category.EMOTES
+                ? Component.translatable("bedrock_character_slots.viafabricplus.emote_equipped", this.selectedEmoteSlot + 1)
+                : Component.translatable("bedrock_character_slots.viafabricplus.equipped");
+            graphics.text(this.font, status, detailLeft, top + 152, ACCENT_COLOR);
         } else if (this.isSaved(item)) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.saved_piece"),
+            graphics.textWithWordWrap(this.font, Component.translatable(this.category == Category.EMOTES
+                    ? "bedrock_character_slots.viafabricplus.emote_available"
+                    : "bedrock_character_slots.viafabricplus.saved_piece"),
                 detailLeft, top + 152, statusWidth, ACCENT_COLOR);
         } else {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.catalog_only"),
@@ -288,6 +306,11 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         if (showAvatar) {
             BedrockImageCache.drawEncoded(graphics, slot.profileHash(), this.activeAvatar,
                 detailLeft + detailWidth - 110, top + 44, 108, 144);
+        }
+        if (this.category == Category.EMOTES) {
+            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.emote_wheel",
+                    this.selectedEmoteSlot + 1),
+                detailLeft, top + 180, -1);
         }
     }
 
@@ -393,7 +416,14 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private boolean isSaved(final WardrobeItem item) {
-        return this.wardrobe.slots().stream().anyMatch(slot -> this.isEquipped(item, slot));
+        return this.wardrobe.slots().stream().anyMatch(slot -> this.isEquipped(item, slot))
+            || BedrockCharacterProfiles.hasStarterEmote(item);
+    }
+
+    private boolean isEquippedHere(final WardrobeItem item, final Slot slot) {
+        return this.category == Category.EMOTES
+            ? item.matches(BedrockCharacterProfiles.emoteIds(slot, this.items).get(this.selectedEmoteSlot))
+            : this.isEquipped(item, slot);
     }
 
     private void changeView(final View next) {
@@ -533,6 +563,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             this.categoryButtons[index].visible = this.view == View.WARDROBE;
             this.categoryButtons[index].active = this.category != Category.values()[index];
         }
+        for (int index = 0; index < this.emoteSlotButtons.length; index++) {
+            this.emoteSlotButtons[index].visible = this.view == View.WARDROBE && this.category == Category.EMOTES;
+            this.emoteSlotButtons[index].active = !this.saving && index != this.selectedEmoteSlot;
+        }
         this.previousItem.visible = this.view == View.WARDROBE;
         this.nextItem.visible = this.view == View.WARDROBE;
         this.useSlot.visible = this.view == View.SLOTS;
@@ -585,11 +619,13 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         } else if (this.view == View.WARDROBE && this.wardrobe != null && this.items != null && !this.items.isEmpty()) {
             final WardrobeItem item = this.items.get(this.selectedItem);
             final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-            final boolean equipped = this.isEquipped(item, slot);
+            final boolean equipped = this.isEquippedHere(item, slot);
             this.editPiece.setMessage(Component.translatable(equipped
-                ? "bedrock_character_slots.viafabricplus.remove_piece"
-                : "bedrock_character_slots.viafabricplus.use_piece"));
-            this.editPiece.active = !this.saving && (equipped || this.isSaved(item));
+                ? this.category == Category.EMOTES ? "bedrock_character_slots.viafabricplus.remove_emote"
+                    : "bedrock_character_slots.viafabricplus.remove_piece"
+                : this.category == Category.EMOTES ? "bedrock_character_slots.viafabricplus.use_emote"
+                    : "bedrock_character_slots.viafabricplus.use_piece"));
+            this.editPiece.active = !this.saving && slot.occupied() && (equipped || this.isSaved(item));
         } else {
             this.editPiece.active = false;
         }
@@ -606,11 +642,15 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         }
         final WardrobeItem item = this.items.get(this.selectedItem);
         final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        final boolean remove = this.isEquipped(item, slot);
+        final boolean remove = this.isEquippedHere(item, slot);
         this.saving = true;
         this.editFailed = false;
         this.updateControls();
-        BedrockCharacterProfiles.changeSavedPiece(account, slot.number(), slot.profileHash(), this.items, item, remove)
+        final var operation = this.category == Category.EMOTES
+            ? BedrockCharacterProfiles.changeSavedEmote(account, slot.number(), slot.profileHash(),
+                this.items, item, this.selectedEmoteSlot, remove)
+            : BedrockCharacterProfiles.changeSavedPiece(account, slot.number(), slot.profileHash(), this.items, item, remove);
+        operation
             .whenComplete((loaded, error) -> this.minecraft.execute(() -> {
                 if (this.minecraft.gui.screen() != this) {
                     return;

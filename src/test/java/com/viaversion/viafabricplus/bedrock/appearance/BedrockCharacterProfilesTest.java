@@ -243,4 +243,47 @@ final class BedrockCharacterProfilesTest {
         assertEquals("eyes/two", wardrobe.slots().get(1).pieceIds().getFirst());
     }
 
+    @Test
+    void fillsAndReordersTheFourEmoteWheelPositions() throws Exception {
+        final JsonObject profiles = JsonParser.parseString("""
+            {"result":[
+              {"slotname":"personaProfile1","version":"0.1.0","profileHash":"first","personaCollection":{"universalApp":[
+                {"arm":"wide","skin":false},{"id":"body/d"},{"id":"emote-alpha/de"},
+                {"id":"/e"},{"id":"/e"},{"id":"/e"}]}},
+              {"slotname":"personaProfile2","version":"0.1.0","profileHash":"second","personaCollection":{"universalApp":[
+                {"arm":"wide","skin":false},{"id":"body/d"}]}},
+              {"slotname":"personaProfile3","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile4","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile5","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile","version":"0.1.0","personaCollection":{"universalApp":[
+                {"lastUsedPersonaSlot":"persona_profile_persona1"}]}}
+            ]}
+            """).getAsJsonObject();
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
+        final var alpha = new BedrockCharacterProfiles.WardrobeItem("alpha", "First", "persona_emote", "", "emote-alpha");
+        final var category = List.of(alpha);
+
+        final var moved = BedrockCharacterProfiles.emoteChangeRequest(wardrobe, 1, category, alpha, 2, false)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals("/e", moved.get(2).getAsJsonObject().get("id").getAsString());
+        assertEquals("emote-alpha/de", moved.get(4).getAsJsonObject().get("id").getAsString());
+        assertEquals("emote-alpha/de", BedrockCharacterProfiles.emoteIds(wardrobe.slots().getFirst(), category).getFirst());
+
+        final var added = BedrockCharacterProfiles.emoteChangeRequest(wardrobe, 2, category, alpha, 1, false)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(6, added.size());
+        assertEquals("/e", added.get(2).getAsJsonObject().get("id").getAsString());
+        assertEquals("emote-alpha/de", added.get(3).getAsJsonObject().get("id").getAsString());
+        assertEquals(2, wardrobe.slots().get(1).profile().getAsJsonObject("personaCollection")
+            .getAsJsonArray("universalApp").size());
+
+        final var removed = BedrockCharacterProfiles.emoteChangeRequest(wardrobe, 1, category, alpha, 0, true)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals("/e", removed.get(2).getAsJsonObject().get("id").getAsString());
+        assertEquals("body/d", removed.get(1).getAsJsonObject().get("id").getAsString());
+    }
+
 }
