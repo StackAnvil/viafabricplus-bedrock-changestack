@@ -84,10 +84,10 @@ final class BedrockCharacterProfilesTest {
             {"result":[
               {"slotname":"personaProfile1","version":"0.0.1","profileHash":"first","personaCollection":{"universalApp":[
                 {"arm":"wide","skcol":"#aabbcc","skin":false},
-                {"id":"pack-steve/d","col":["#aabbcc"]},{"id":"top/1"}]}},
+                {"id":"pack-steve/d","col":["#aabbcc","#0","#0","#0"]},{"id":"top/1"}]}},
               {"slotname":"personaProfile2","version":"0.0.1","profileHash":"second","personaCollection":{"universalApp":[
                 {"arm":"wide","skcol":"#aabbcc","skin":false},
-                {"id":"pack-alex/f","col":["#112233"]},{"id":"top/2"}]}},
+                {"id":"pack-alex/f","col":["#112233","#0","#0","#0"]},{"id":"top/2"}]}},
               {"slotname":"personaProfile3","version":"0.0.1","personaCollection":{"universalApp":[]}},
               {"slotname":"personaProfile4","version":"0.0.1","personaCollection":{"universalApp":[]}},
               {"slotname":"personaProfile5","version":"0.0.1","personaCollection":{"universalApp":[]}},
@@ -117,6 +117,21 @@ final class BedrockCharacterProfilesTest {
             .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         assertEquals(2, removal.size());
         assertEquals("top/1", removal.get(1).getAsJsonObject().get("id").getAsString());
+
+        final var skinColor = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
+            BedrockCharacterProfiles.ColorTarget.SKIN, "#ffffe1c0", List.of())
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals("#ffffe1c0", skinColor.get(0).getAsJsonObject().get("skcol").getAsString());
+        assertEquals("pack-steve/d", skinColor.get(1).getAsJsonObject().get("id").getAsString());
+
+        final var hairColor = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
+            BedrockCharacterProfiles.ColorTarget.HAIR, "#ff3aafd9", category)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals("#ff3aafd9", hairColor.get(1).getAsJsonObject().getAsJsonArray("col").get(0).getAsString());
+        assertEquals("#0", hairColor.get(1).getAsJsonObject().getAsJsonArray("col").get(1).getAsString());
+        assertEquals("#aabbcc", hairColor.get(0).getAsJsonObject().get("skcol").getAsString());
     }
 
 }

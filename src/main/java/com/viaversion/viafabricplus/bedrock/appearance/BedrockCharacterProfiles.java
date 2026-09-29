@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -27,6 +28,28 @@ import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
 /** Reads the five Character Creator recipes saved to a Bedrock account. */
 public final class BedrockCharacterProfiles {
+
+    public enum ColorTarget {
+        SKIN, HAIR
+    }
+
+    // Swatches from the native Dressing Room in Bedrock 1.26.51.
+    public static final List<String> SKIN_COLORS = List.of(
+        "#ffede5f8", "#ffffe1c0", "#ffffd7c0", "#ffebd0b0", "#ffffcd96", "#ffffbba8",
+        "#ffee9a73", "#fff1936e", "#ffd8844b", "#ffab7a41", "#ffb37b62", "#ffb9674a",
+        "#ff7e5337", "#ff4f3b12", "#ff6a360f", "#ff3e2f16", "#ff38281b", "#ff3e1a0a",
+        "#ff281c10", "#ff2a1919", "#ff646775", "#ff9698a2", "#ffed8dac", "#ffbd44b3",
+        "#ff792aac", "#ff35399d", "#ff3aafd9", "#ff158991", "#ff546d1b", "#ff70b919",
+        "#fff8c627", "#ffd87d3e", "#ffa12722"
+    );
+    public static final List<String> HAIR_COLORS = List.of(
+        "#ffede5f8", "#ffefe1bb", "#fffbe28a", "#ffdfbe7a", "#ffc7962d", "#ffad7a49",
+        "#ffeb983f", "#ffe99027", "#ff8a6294", "#ffa1570b", "#ff933f1e", "#ff6e2800",
+        "#ff441600", "#ff7b5028", "#ff654529", "#ff442711", "#ff2e180e", "#ff2f2f2f",
+        "#ff2c1a1a", "#ff202832", "#ff281928", "#ff1b110d", "#ff646775", "#ff9698a2",
+        "#ffed8dac", "#ffbd44b3", "#ff792aac", "#ff35399d", "#ff3aafd9", "#ff158991",
+        "#ff546d1b", "#ff70b919", "#fff8c627", "#ffd87d3e", "#ffa12722"
+    );
 
     private static final URI PROFILES = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/appearance/retrieve"
         + "?profilenames=personaProfile1&profilenames=personaProfile2&profilenames=personaProfile3"
@@ -84,6 +107,19 @@ public final class BedrockCharacterProfiles {
                                                                        final String expectedProfileHash,
                                                                        final List<WardrobeItem> categoryItems,
                                                                        final WardrobeItem selectedItem, final boolean remove) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> pieceChangeRequest(current, slotNumber, categoryItems, selectedItem, remove));
+    }
+
+    public static CompletableFuture<AccountWardrobe> changeColor(final BedrockAuthManager account, final int slotNumber,
+                                                                  final String expectedProfileHash, final ColorTarget target,
+                                                                  final String color, final List<WardrobeItem> categoryItems) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> colorChangeRequest(current, slotNumber, target, color, categoryItems));
+    }
+
+    private static CompletableFuture<AccountWardrobe> updateProfile(final BedrockAuthManager account, final int slotNumber,
+                                                                     final String expectedProfileHash, final ProfileEdit edit) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 if (slotNumber < 1 || slotNumber > 5) {
@@ -93,7 +129,7 @@ public final class BedrockCharacterProfiles {
                 if (!current.slots().get(slotNumber - 1).profileHash().equals(expectedProfileHash)) {
                     throw new IOException("This character changed on your account. Refresh before editing it");
                 }
-                final JsonObject requestBody = pieceChangeRequest(current, slotNumber, categoryItems, selectedItem, remove);
+                final JsonObject requestBody = edit.apply(current);
                 final String authorization = account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
                 final HttpRequest request = HttpRequest.newBuilder(APPEARANCE)
                     .timeout(Duration.ofSeconds(15))
@@ -118,6 +154,11 @@ public final class BedrockCharacterProfiles {
                 throw new IllegalStateException("Could not edit the Bedrock character", e);
             }
         });
+    }
+
+    @FunctionalInterface
+    private interface ProfileEdit {
+        JsonObject apply(AccountWardrobe current) throws IOException;
     }
 
     private static AccountWardrobe loadNow(final BedrockAuthManager account) throws IOException, InterruptedException {
@@ -202,6 +243,47 @@ public final class BedrockCharacterProfiles {
             }
             entries.set(existing, source.deepCopy());
         }
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
+    static JsonObject colorChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                         final ColorTarget target, final String color,
+                                         final List<WardrobeItem> categoryItems) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
+            || !(target == ColorTarget.SKIN ? SKIN_COLORS : HAIR_COLORS).contains(color)) {
+            throw new IOException("Invalid character color");
+        }
+        final JsonObject edited = wardrobe.slots().get(slotNumber - 1).profile().deepCopy();
+        final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
+        if (entries.isEmpty() || !entries.get(0).isJsonObject()) {
+            throw new IOException("This character has no base appearance");
+        }
+        if (target == ColorTarget.SKIN) {
+            final JsonObject base = entries.get(0).getAsJsonObject();
+            if (!base.has("skcol")) {
+                throw new IOException("This character has no skin color");
+            }
+            base.addProperty("skcol", color);
+        } else {
+            if (categoryItems.isEmpty() || categoryItems.stream().anyMatch(item -> !"persona_hair".equals(item.type()))) {
+                throw new IOException("Hair color needs the hair category");
+            }
+            final int index = matchingPieceIndex(entries, categoryItems);
+            if (index < 0) {
+                throw new IOException("This character has no hair piece to tint");
+            }
+            final JsonObject hair = entries.get(index).getAsJsonObject();
+            final JsonArray colors = array(hair, "col");
+            if (colors.size() != 4) {
+                throw new IOException("This hair piece has no native color channels");
+            }
+            colors.set(0, new JsonPrimitive(color));
+        }
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
+    private static JsonObject editRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                          final JsonObject edited) throws IOException {
         final JsonArray objects = new JsonArray();
         objects.add(appearanceObject("personaProfile", wardrobe.settingsProfile()));
         objects.add(appearanceObject("personaProfile" + slotNumber, edited));
