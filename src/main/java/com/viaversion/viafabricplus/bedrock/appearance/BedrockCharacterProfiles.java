@@ -22,6 +22,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
@@ -40,6 +41,31 @@ public final class BedrockCharacterProfiles {
                 case EYEBROWS -> 1;
                 case SCLERA -> 2;
             };
+        }
+    }
+
+    public enum Height {
+        SMALLER("Smaller", "c3ea4527-e2d7-4aae-86a4-0bb3d1b98d84/d", "142782c6-93bb-4e5a-af32-df6cd4164dca/d"),
+        SMALL("Small", "98ec3d94-064e-493f-b251-04761563c5a8/d", "05539998-c08b-408f-9211-4f42fd8bebc1/d"),
+        MEDIUM("Medium", "1042557f-d1f9-44e3-ba78-f404e8fb7363/d", "8f96d1f8-e9bb-40d2-acc8-eb79746c5d7c/d"),
+        TALL("Tall", "7b75b1d1-1ff6-4ca7-a8d8-49e5f3b3ff97/d", "b6e896c8-a385-4284-b1f3-94696698d1e8/d");
+
+        private final String label;
+        private final String firstId;
+        private final String secondId;
+
+        Height(final String label, final String firstId, final String secondId) {
+            this.label = label;
+            this.firstId = firstId;
+            this.secondId = secondId;
+        }
+
+        public String label() {
+            return this.label;
+        }
+
+        private boolean contains(final String id) {
+            return this.firstId.equals(id) || this.secondId.equals(id);
         }
     }
 
@@ -174,6 +200,18 @@ public final class BedrockCharacterProfiles {
                                                                   final WardrobeItem selectedItem, final boolean remove) {
         return updateProfile(account, slotNumber, expectedProfileHash,
             current -> capeChangeRequest(current, slotNumber, categoryItems, selectedItem, remove));
+    }
+
+    public static CompletableFuture<AccountWardrobe> changeArmSize(final BedrockAuthManager account, final int slotNumber,
+                                                                    final String expectedProfileHash, final String armSize) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> armSizeChangeRequest(current, slotNumber, armSize));
+    }
+
+    public static CompletableFuture<AccountWardrobe> changeHeight(final BedrockAuthManager account, final int slotNumber,
+                                                                   final String expectedProfileHash, final Height height) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> heightChangeRequest(current, slotNumber, height));
     }
 
     public static CompletableFuture<AccountWardrobe> changeColor(final BedrockAuthManager account, final int slotNumber,
@@ -494,6 +532,96 @@ public final class BedrockCharacterProfiles {
                 collection.add("universalApp", reordered);
             }
         }
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
+    public static Optional<Height> height(final Slot slot) {
+        Height selected = null;
+        for (final Height option : Height.values()) {
+            if (slot.pieceIds().contains(option.firstId) && slot.pieceIds().contains(option.secondId)) {
+                if (selected != null) {
+                    return Optional.empty();
+                }
+                selected = option;
+            }
+        }
+        return Optional.ofNullable(selected);
+    }
+
+    static JsonObject armSizeChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                           final String armSize) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
+            || !("wide".equals(armSize) || "slim".equals(armSize))) {
+            throw new IOException("Invalid arm size");
+        }
+        final Slot target = wardrobe.slots().get(slotNumber - 1);
+        if (!target.occupied() || !("wide".equals(target.arm()) || "slim".equals(target.arm()))) {
+            throw new IOException("This character has no editable arm size");
+        }
+        if (armSize.equals(target.arm())) {
+            throw new IOException("This arm size is already equipped");
+        }
+        final JsonObject edited = target.profile().deepCopy();
+        final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
+        if (entries.isEmpty() || !entries.get(0).isJsonObject() || !entries.get(0).getAsJsonObject().has("skin")) {
+            throw new IOException("This character has no base entry");
+        }
+        entries.get(0).getAsJsonObject().addProperty("arm", armSize);
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
+    static JsonObject heightChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                          final Height height) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || height == null) {
+            throw new IOException("Invalid character height");
+        }
+        final Slot target = wardrobe.slots().get(slotNumber - 1);
+        final Height previous = height(target).orElseThrow(() -> new IOException("This character has no known height recipe"));
+        if (previous == height) {
+            throw new IOException("This height is already equipped");
+        }
+        final JsonObject edited = target.profile().deepCopy();
+        final JsonObject collection = object(edited, "personaCollection");
+        final JsonArray entries = array(collection, "universalApp");
+        final JsonArray remaining = new JsonArray();
+        int removed = 0;
+        for (final JsonElement entry : entries) {
+            if (!entry.isJsonObject()) {
+                remaining.add(entry.deepCopy());
+                continue;
+            }
+            final String id = string(entry.getAsJsonObject(), "id");
+            if (previous.contains(id)) {
+                removed++;
+            } else {
+                for (final Height option : Height.values()) {
+                    if (option.contains(id)) {
+                        throw new IOException("This character has conflicting height entries");
+                    }
+                }
+                remaining.add(entry.deepCopy());
+            }
+        }
+        if (removed != 2) {
+            throw new IOException("This character has an incomplete height recipe");
+        }
+        final int emotes = emoteStart(remaining, List.of());
+        final int insertion = emotes < 0 ? remaining.size() : emotes;
+        final JsonArray reordered = new JsonArray();
+        for (int index = 0; index <= remaining.size(); index++) {
+            if (index == insertion) {
+                final JsonObject first = new JsonObject();
+                first.addProperty("id", height.firstId);
+                reordered.add(first);
+                final JsonObject second = new JsonObject();
+                second.addProperty("id", height.secondId);
+                reordered.add(second);
+            }
+            if (index < remaining.size()) {
+                reordered.add(remaining.get(index));
+            }
+        }
+        collection.add("universalApp", reordered);
         return editRequest(wardrobe, slotNumber, edited);
     }
 

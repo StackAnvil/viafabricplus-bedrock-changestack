@@ -334,4 +334,52 @@ final class BedrockCharacterProfilesTest {
         assertEquals("11111111-1111-4111-8111-111111111111", wardrobe.slots().get(1).pieceIds().getLast());
     }
 
+    @Test
+    void changesNativeHeightPairAndArmSizeWithoutAlteringOtherPieces() throws Exception {
+        final JsonObject profiles = JsonParser.parseString("""
+            {"result":[
+              {"slotname":"personaProfile1","version":"0.1.0","profileHash":"first","personaCollection":{"universalApp":[
+                {"arm":"wide","cs_arm":"wide","skin":false},
+                {"id":"8f96d1f8-e9bb-40d2-acc8-eb79746c5d7c/d"},
+                {"id":"1042557f-d1f9-44e3-ba78-f404e8fb7363/d"},
+                {"id":"eyes/d","col":["#1","#2","#3","#4"]},
+                {"id":"11111111-1111-4111-8111-111111111111"},
+                {"id":"emote/de"},{"id":"/e"},{"id":"/e"},{"id":"/e"}]}},
+              {"slotname":"personaProfile2","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile3","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile4","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile5","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile","version":"0.1.0","personaCollection":{"universalApp":[
+                {"lastUsedPersonaSlot":"persona_profile_persona1"}]}}
+            ]}
+            """).getAsJsonObject();
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
+        assertEquals(BedrockCharacterProfiles.Height.MEDIUM,
+            BedrockCharacterProfiles.height(wardrobe.slots().getFirst()).orElseThrow());
+
+        final var changedArm = BedrockCharacterProfiles.armSizeChangeRequest(wardrobe, 1, "slim")
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals("slim", changedArm.get(0).getAsJsonObject().get("arm").getAsString());
+        assertEquals("wide", changedArm.get(0).getAsJsonObject().get("cs_arm").getAsString());
+        assertEquals(wardrobe.slots().getFirst().profile().getAsJsonObject("personaCollection")
+            .getAsJsonArray("universalApp").get(3), changedArm.get(3));
+
+        final var changedHeight = BedrockCharacterProfiles.heightChangeRequest(wardrobe, 1,
+                BedrockCharacterProfiles.Height.TALL)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(9, changedHeight.size());
+        assertEquals("eyes/d", changedHeight.get(1).getAsJsonObject().get("id").getAsString());
+        assertEquals("11111111-1111-4111-8111-111111111111",
+            changedHeight.get(2).getAsJsonObject().get("id").getAsString());
+        assertEquals("7b75b1d1-1ff6-4ca7-a8d8-49e5f3b3ff97/d",
+            changedHeight.get(3).getAsJsonObject().get("id").getAsString());
+        assertEquals("b6e896c8-a385-4284-b1f3-94696698d1e8/d",
+            changedHeight.get(4).getAsJsonObject().get("id").getAsString());
+        assertEquals("emote/de", changedHeight.get(5).getAsJsonObject().get("id").getAsString());
+        assertEquals("/e", changedHeight.get(8).getAsJsonObject().get("id").getAsString());
+        assertEquals("wide", wardrobe.slots().getFirst().arm());
+    }
+
 }
