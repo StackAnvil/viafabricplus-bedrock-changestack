@@ -60,6 +60,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private boolean modelFailed;
     private boolean liveFailed;
     private boolean personaSelected;
+    private boolean confirmDelete;
     private final Button[] slotButtons = new Button[5];
     private final Button[] categoryButtons = new Button[Category.values().length];
     private Button slotsTab;
@@ -67,6 +68,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private Button previousItem;
     private Button nextItem;
     private Button useSlot;
+    private Button deleteSlot;
     private Button editPiece;
     private Button colorButton;
     private Button colorChannelButton;
@@ -92,6 +94,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 _ -> {
                     this.selectedSlot = slot;
                     this.selectionFailed = false;
+                    this.confirmDelete = false;
                     this.updateControls();
                 }).bounds(left + index * 61, top + 24, 56, 20).build());
         }
@@ -107,13 +110,15 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             _ -> this.changePage(1)).build();
         this.useSlot = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.use_slot"),
             _ -> this.useSelectedSlot()).build();
+        this.deleteSlot = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.delete"),
+            _ -> this.deleteSelectedSlot()).build();
         this.editPiece = Button.builder(Component.empty(), _ -> this.changePiece()).build();
         this.colorButton = Button.builder(Component.empty(), _ -> this.toggleColors()).build();
         this.colorChannelButton = this.addRenderableWidget(Button.builder(Component.empty(), _ -> this.nextColorChannel())
             .bounds(left + 154, top + 52, 146, 20).build());
         this.refreshButton = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.refresh"),
             _ -> this.refresh()).build();
-        this.addFooter(this.previousItem, this.nextItem, this.useSlot, this.editPiece,
+        this.addFooter(this.previousItem, this.nextItem, this.useSlot, this.deleteSlot, this.editPiece,
             this.colorButton, this.refreshButton);
         if (this.items != null) {
             this.itemPage = Math.min(this.itemPage, Math.max(0, (this.items.size() - 1) / this.pageSize()));
@@ -393,6 +398,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     private void changeView(final View next) {
         this.view = next;
+        this.confirmDelete = false;
         this.updateControls();
         if (next == View.WARDROBE) {
             this.loadCategory();
@@ -530,6 +536,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.previousItem.visible = this.view == View.WARDROBE;
         this.nextItem.visible = this.view == View.WARDROBE;
         this.useSlot.visible = this.view == View.SLOTS;
+        this.deleteSlot.visible = this.view == View.SLOTS;
         this.editPiece.visible = this.view == View.WARDROBE || this.view == View.COLORS;
         this.colorButton.visible = this.view != View.WARDROBE
             || this.category == Category.HAIRS || this.category == Category.EYES;
@@ -550,12 +557,22 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                     this.wardrobe.slots().get(this.selectedSlot))
                 && !this.currentColor(this.category == Category.EYES ? ColorTarget.IRIS : ColorTarget.HAIR).isEmpty()));
         final boolean activeSlot = this.wardrobe != null && this.wardrobe.activeSlot() == this.selectedSlot + 1;
-        this.useSlot.setMessage(Component.translatable(activeSlot
+        final boolean occupied = this.wardrobe != null && this.wardrobe.slots().get(this.selectedSlot).occupied();
+        this.useSlot.setMessage(Component.translatable(!occupied
+            ? "bedrock_character_slots.viafabricplus.copy_active"
+            : activeSlot
             ? this.personaSelected ? "bedrock_character_slots.viafabricplus.world_active"
                 : "bedrock_character_slots.viafabricplus.use_in_worlds"
             : "bedrock_character_slots.viafabricplus.use_slot"));
         this.useSlot.active = this.wardrobe != null && !this.saving
-            && this.wardrobe.slots().get(this.selectedSlot).occupied() && (!activeSlot || !this.personaSelected);
+            && (occupied ? !activeSlot || !this.personaSelected
+                : this.wardrobe.activeSlot() > 0
+                    && this.wardrobe.slots().get(this.wardrobe.activeSlot() - 1).occupied());
+        this.deleteSlot.setMessage(Component.translatable(this.confirmDelete
+            ? "bedrock_character_slots.viafabricplus.confirm_delete"
+            : "bedrock_character_slots.viafabricplus.delete"));
+        this.deleteSlot.active = occupied && !this.saving && this.wardrobe.slots().stream()
+            .filter(Slot::occupied).count() > 1;
         final boolean hasPages = this.items != null && this.items.size() > this.pageSize();
         this.previousItem.active = hasPages;
         this.nextItem.active = hasPages;
@@ -679,6 +696,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private void useSelectedSlot() {
+        if (this.wardrobe != null && !this.wardrobe.slots().get(this.selectedSlot).occupied()) {
+            this.copyActiveCharacter();
+            return;
+        }
         if (this.wardrobe != null && this.wardrobe.activeSlot() == this.selectedSlot + 1) {
             final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
             if (account != null) {
@@ -687,6 +708,77 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         } else {
             this.selectSlot();
         }
+    }
+
+    private void copyActiveCharacter() {
+        final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
+        if (account == null || this.wardrobe == null || this.saving) {
+            return;
+        }
+        final Slot target = this.wardrobe.slots().get(this.selectedSlot);
+        this.saving = true;
+        this.selectionFailed = false;
+        this.updateControls();
+        BedrockCharacterProfiles.copyActiveToSlot(account, target.number(), target.profileHash())
+            .whenComplete((loaded, error) -> this.minecraft.execute(() -> {
+                if (this.minecraft.gui.screen() != this) {
+                    return;
+                }
+                if (error != null) {
+                    this.saving = false;
+                    this.selectionFailed = true;
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not copy Bedrock character", error);
+                } else {
+                    this.wardrobe = loaded;
+                    this.loadAvatar(account);
+                    if (this.personaSelected) {
+                        this.refreshPersona(account);
+                        return;
+                    }
+                    this.saving = false;
+                }
+                this.updateControls();
+            }));
+    }
+
+    private void deleteSelectedSlot() {
+        if (!this.confirmDelete) {
+            this.confirmDelete = true;
+            this.updateControls();
+            return;
+        }
+        final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
+        if (account == null || this.wardrobe == null || this.saving) {
+            return;
+        }
+        final Slot target = this.wardrobe.slots().get(this.selectedSlot);
+        final boolean deletingActive = this.wardrobe.activeSlot() == target.number();
+        this.confirmDelete = false;
+        this.saving = true;
+        this.selectionFailed = false;
+        this.updateControls();
+        BedrockCharacterProfiles.deleteSlot(account, target.number(), target.profileHash())
+            .whenComplete((loaded, error) -> this.minecraft.execute(() -> {
+                if (this.minecraft.gui.screen() != this) {
+                    return;
+                }
+                if (error != null) {
+                    this.saving = false;
+                    this.selectionFailed = true;
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not delete Bedrock character", error);
+                } else {
+                    this.wardrobe = loaded;
+                    if (deletingActive) {
+                        this.loadAvatar(account);
+                        if (this.personaSelected) {
+                            this.refreshPersona(account);
+                            return;
+                        }
+                    }
+                    this.saving = false;
+                }
+                this.updateControls();
+            }));
     }
 
     private void refreshPersona(final BedrockAuthManager account) {
@@ -754,6 +846,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.failed = false;
         this.selectionFailed = false;
         this.modelFailed = false;
+        this.confirmDelete = false;
         this.liveFailed = false;
         BedrockCharacterProfiles.load(account).whenComplete((loaded, error) -> this.minecraft.execute(() -> {
             if (this.minecraft.gui.screen() != this) {

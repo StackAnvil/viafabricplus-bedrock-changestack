@@ -188,4 +188,47 @@ final class BedrockCharacterProfilesTest {
         assertEquals("#fff3e3cf", sclera.get(2).getAsString());
     }
 
+    @Test
+    void copiesAndDeletesCharactersWithoutChangingOtherSlots() throws Exception {
+        final JsonObject profiles = JsonParser.parseString("""
+            {"result":[
+              {"slotname":"personaProfile1","version":"0.1.0","profileHash":"first","personaCollection":{"universalApp":[
+                {"arm":"wide","cs_arm":"wide","skcol":"#ffffe1c0","skin":false},
+                {"id":"eyes/one","col":["#0","#1","#2","#3"]}]}},
+              {"slotname":"personaProfile2","version":"0.1.0","profileHash":"second","personaCollection":{"universalApp":[
+                {"arm":"slim","cs_arm":"slim","skcol":"#ffb37b62","skin":false},
+                {"id":"eyes/two","col":["#4","#5","#6","#7"]}]}},
+              {"slotname":"personaProfile3","version":"0.1.0","profileHash":"third","personaCollection":{"universalApp":[
+                {"arm":"wide","cs_arm":"wide","skcol":"#ffffe1c0","skin":false}]}},
+              {"slotname":"personaProfile4","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile5","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile","version":"0.1.0","personaCollection":{"universalApp":[
+                {"id":"settings","lastUsedPersonaSlot":"persona_profile_persona1","isPlatformLocked":false}]}}
+            ]}
+            """).getAsJsonObject();
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
+
+        final var copy = BedrockCharacterProfiles.copyActiveRequest(wardrobe, 3).getAsJsonArray("appearanceObjects");
+        final var copied = copy.get(1).getAsJsonObject().getAsJsonObject("personaAppearance");
+        assertEquals(wardrobe.slots().getFirst().profile().get("personaCollection"), copied.get("personaCollection"));
+        assertEquals("persona_profile_persona3", copy.get(0).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
+        assertFalse(wardrobe.slots().get(2).occupied());
+
+        final var deletion = BedrockCharacterProfiles.deleteRequest(wardrobe, 1).getAsJsonArray("appearanceObjects");
+        final var remaining = deletion.get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(1, remaining.size());
+        assertEquals(wardrobe.slots().getFirst().profile().getAsJsonObject("personaCollection")
+            .getAsJsonArray("universalApp").get(0), remaining.get(0));
+        assertEquals("persona_profile_persona2", deletion.get(0).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
+        assertTrue(deletion.get(0).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .get("offlineUpdate").getAsBoolean());
+        assertEquals(1, wardrobe.slots().getFirst().pieceIds().size());
+        assertEquals("eyes/two", wardrobe.slots().get(1).pieceIds().getFirst());
+    }
+
 }
