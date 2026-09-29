@@ -30,7 +30,16 @@ import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 public final class BedrockCharacterProfiles {
 
     public enum ColorTarget {
-        SKIN, HAIR
+        SKIN, HAIR, IRIS, EYEBROWS, SCLERA;
+
+        public int channel() {
+            return switch (this) {
+                case SKIN -> -1;
+                case HAIR, IRIS -> 0;
+                case EYEBROWS -> 1;
+                case SCLERA -> 2;
+            };
+        }
     }
 
     // Swatches from the native Dressing Room in Bedrock 1.26.51.
@@ -49,6 +58,22 @@ public final class BedrockCharacterProfiles {
         "#ff2c1a1a", "#ff202832", "#ff281928", "#ff1b110d", "#ff646775", "#ff9698a2",
         "#ffed8dac", "#ffbd44b3", "#ff792aac", "#ff35399d", "#ff3aafd9", "#ff158991",
         "#ff546d1b", "#ff70b919", "#fff8c627", "#ffd87d3e", "#ffa12722"
+    );
+    public static final List<String> EYE_COLORS = List.of(
+        "#ffe9ecec", "#ff86baea", "#ff5c82a4", "#ff94a7b7", "#ff523d89", "#ff1b2e3f",
+        "#ffa7cb96", "#ff78946c", "#ffaabd52", "#ff236224", "#ff3d5732", "#ff436753",
+        "#ffbc8c70", "#ffaa8c3b", "#ff514613", "#ff582c1d", "#ff79482a", "#ff381d00",
+        "#ff240303", "#ff692b34", "#ff3e4447", "#ff8e8e86", "#ffed8dac", "#ffbd44b3",
+        "#ff792aac", "#ff35399d", "#ff3aafd9", "#ff158991", "#ff546d1b", "#ff70b919",
+        "#fff8c627", "#ffd87d3e", "#ffa12722", "#ff141519"
+    );
+    public static final List<String> SCLERA_COLORS = List.of(
+        "#ffe9ecec", "#fff3e3cf", "#ffd1b99c", "#ffa9957d", "#ff86baea", "#ff5c82a4",
+        "#ff94a7b7", "#ff1b2e3f", "#ffa7cb96", "#ff78946c", "#ffaabd52", "#ff3d5732",
+        "#ffbc8c70", "#ffaa8c3b", "#ff514613", "#ff79482a", "#ff472210", "#ffd3cbc6",
+        "#ff8e8e86", "#ffed8dac", "#ffbd44b3", "#ff792aac", "#ff35399d", "#ff3aafd9",
+        "#ff158991", "#ff546d1b", "#ff70b919", "#fff8c627", "#ffd87d3e", "#ffa12722",
+        "#ff141519"
     );
 
     private static final URI PROFILES = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/appearance/retrieve"
@@ -251,8 +276,13 @@ public final class BedrockCharacterProfiles {
     static JsonObject colorChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                          final ColorTarget target, final String color,
                                          final List<WardrobeItem> categoryItems) throws IOException {
-        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
-            || !(target == ColorTarget.SKIN ? SKIN_COLORS : HAIR_COLORS).contains(color)) {
+        final List<String> palette = switch (target) {
+            case SKIN -> SKIN_COLORS;
+            case HAIR, EYEBROWS -> HAIR_COLORS;
+            case IRIS -> EYE_COLORS;
+            case SCLERA -> SCLERA_COLORS;
+        };
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !palette.contains(color)) {
             throw new IOException("Invalid character color");
         }
         final JsonObject edited = wardrobe.slots().get(slotNumber - 1).profile().deepCopy();
@@ -267,19 +297,20 @@ public final class BedrockCharacterProfiles {
             }
             base.addProperty("skcol", color);
         } else {
-            if (categoryItems.isEmpty() || categoryItems.stream().anyMatch(item -> !"persona_hair".equals(item.type()))) {
-                throw new IOException("Hair color needs the hair category");
+            final String type = target == ColorTarget.HAIR ? "persona_hair" : "persona_eyes";
+            if (categoryItems.isEmpty() || categoryItems.stream().anyMatch(item -> !type.equals(item.type()))) {
+                throw new IOException("Character color needs the matching piece category");
             }
             final int index = matchingPieceIndex(entries, categoryItems);
             if (index < 0) {
-                throw new IOException("This character has no hair piece to tint");
+                throw new IOException("This character has no matching piece to tint");
             }
-            final JsonObject hair = entries.get(index).getAsJsonObject();
-            final JsonArray colors = array(hair, "col");
+            final JsonObject piece = entries.get(index).getAsJsonObject();
+            final JsonArray colors = array(piece, "col");
             if (colors.size() != 4) {
-                throw new IOException("This hair piece has no native color channels");
+                throw new IOException("This character piece has no native color channels");
             }
-            colors.set(0, new JsonPrimitive(color));
+            colors.set(target.channel(), new JsonPrimitive(color));
         }
         return editRequest(wardrobe, slotNumber, edited);
     }

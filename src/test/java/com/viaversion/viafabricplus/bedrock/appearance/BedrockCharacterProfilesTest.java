@@ -141,4 +141,51 @@ final class BedrockCharacterProfilesTest {
         assertEquals("#aabbcc", hairColor.get(0).getAsJsonObject().get("skcol").getAsString());
     }
 
+    @Test
+    void changesOnlyTheSelectedEyeColorChannel() throws Exception {
+        final JsonObject profiles = JsonParser.parseString("""
+            {"result":[
+              {"slotname":"personaProfile1","version":"0.0.1","profileHash":"first","personaCollection":{"universalApp":[
+                {"arm":"wide","skcol":"#ffb37b62","skin":false},
+                {"id":"eye-pack/d","col":["#ff523d89","#ff2e180e","#ffe9ecec","#0"]}]}},
+              {"slotname":"personaProfile2","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile3","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile4","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile5","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile","version":"0.1.0","personaCollection":{"universalApp":[
+                {"id":"settings","lastUsedPersonaSlot":"persona_profile_persona1"}]}}
+            ]}
+            """).getAsJsonObject();
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
+        final var eye = new BedrockCharacterProfiles.WardrobeItem("eye", "Eyes", "persona_eyes", "", "eye-pack");
+
+        final var entries = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
+            BedrockCharacterProfiles.ColorTarget.IRIS, "#ffaabd52", List.of(eye))
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+
+        assertEquals("#ffaabd52", entries.get(1).getAsJsonObject().getAsJsonArray("col").get(0).getAsString());
+        assertEquals("#ff2e180e", entries.get(1).getAsJsonObject().getAsJsonArray("col").get(1).getAsString());
+        assertEquals("#ffe9ecec", entries.get(1).getAsJsonObject().getAsJsonArray("col").get(2).getAsString());
+        assertEquals("#ffb37b62", entries.get(0).getAsJsonObject().get("skcol").getAsString());
+
+        final var eyebrows = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
+            BedrockCharacterProfiles.ColorTarget.EYEBROWS, "#ffede5f8", List.of(eye))
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .get(1).getAsJsonObject().getAsJsonArray("col");
+        assertEquals("#ff523d89", eyebrows.get(0).getAsString());
+        assertEquals("#ffede5f8", eyebrows.get(1).getAsString());
+        assertEquals("#ffe9ecec", eyebrows.get(2).getAsString());
+
+        final var sclera = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
+            BedrockCharacterProfiles.ColorTarget.SCLERA, "#fff3e3cf", List.of(eye))
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .get(1).getAsJsonObject().getAsJsonArray("col");
+        assertEquals("#ff523d89", sclera.get(0).getAsString());
+        assertEquals("#ff2e180e", sclera.get(1).getAsString());
+        assertEquals("#fff3e3cf", sclera.get(2).getAsString());
+    }
+
 }
