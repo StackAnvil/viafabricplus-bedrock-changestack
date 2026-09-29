@@ -57,6 +57,7 @@ public final class BedrockCharacterProfiles {
     private static final URI APPEARANCE = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/appearance");
     private static final URI STORE = URI.create("https://store.mktpl.minecraft-services.net/api/v2.0/layout/pages/");
     private static final URI AVATAR = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/profile/image/avatar");
+    private static final URI MODEL = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/profile/image/ModelBinary");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     private BedrockCharacterProfiles() {
@@ -363,6 +364,41 @@ public final class BedrockCharacterProfiles {
         });
     }
 
+    public static CompletableFuture<PreparedCharacter> loadActiveModel(final BedrockAuthManager account) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                final AccountWardrobe before = loadNow(account);
+                if (before.activeSlot() < 1 || before.activeSlot() > before.slots().size()) {
+                    throw new IOException("Select a character slot first");
+                }
+                final Slot active = before.slots().get(before.activeSlot() - 1);
+                if (!active.occupied() || active.profileHash().isBlank()) {
+                    throw new IOException("The active character has no saved appearance");
+                }
+                final String authorization = account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
+                final HttpRequest request = HttpRequest.newBuilder(MODEL)
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Authorization", authorization)
+                    .header("session-id", UUID.randomUUID().toString())
+                    .header("Accept", "model/gltf-binary, application/octet-stream")
+                    .GET().build();
+                final HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                if (response.statusCode() / 100 != 2) {
+                    throw new IOException("Bedrock character model request failed: HTTP " + response.statusCode());
+                }
+                final BedrockPersonaModel.Converted converted = BedrockPersonaModel.convert(response.body());
+                final AccountWardrobe after = loadNow(account);
+                if (after.activeSlot() != active.number()
+                    || !after.slots().get(active.number() - 1).profileHash().equals(active.profileHash())) {
+                    throw new IOException("The active character changed while its model was loading");
+                }
+                return new PreparedCharacter(active, converted);
+            } catch (Exception e) {
+                throw new IllegalStateException("Could not load the active Bedrock character model", e);
+            }
+        });
+    }
+
     private static ParsedProfiles parseProfiles(final JsonObject profiles) throws IOException {
         if (!profiles.has("result") || !profiles.get("result").isJsonArray()) {
             throw new IOException("Bedrock character profiles response has no slots");
@@ -551,6 +587,9 @@ public final class BedrockCharacterProfiles {
     }
 
     public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId) {
+    }
+
+    public record PreparedCharacter(Slot slot, BedrockPersonaModel.Converted model) {
     }
 
 }

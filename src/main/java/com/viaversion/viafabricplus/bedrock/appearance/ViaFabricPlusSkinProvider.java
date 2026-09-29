@@ -51,15 +51,27 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
             claims.put("SkinData", Base64.getEncoder().encodeToString(ImageType.getImageData(skin)));
             claims.put("SkinImageWidth", skin.getWidth());
             claims.put("SkinImageHeight", skin.getHeight());
-            claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(
-                ClassicSkinChange.resourcePatch(slim).getBytes(StandardCharsets.UTF_8)));
-            claims.put("ArmSize", slim ? "slim" : "wide");
+            if (appearance.persona() != null) {
+                final var persona = appearance.persona();
+                claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(
+                    persona.resourcePatch().getBytes(StandardCharsets.UTF_8)));
+                claims.put("SkinGeometryData", Base64.getEncoder().encodeToString(
+                    persona.geometry().getBytes(StandardCharsets.UTF_8)));
+                claims.put("PersonaSkin", true);
+                claims.put("ProfileHash", persona.profileHash());
+                claims.put("SkinColor", persona.skinColor());
+                claims.put("ArmSize", persona.armSize());
+            } else {
+                claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(
+                    BedrockSkinChange.resourcePatch(slim).getBytes(StandardCharsets.UTF_8)));
+                claims.put("ArmSize", slim ? "slim" : "wide");
+            }
             if (appearance.cape() != null) {
                 claims.put("CapeId", appearance.capeId());
                 claims.put("CapeData", Base64.getEncoder().encodeToString(ImageType.getImageData(appearance.cape())));
                 claims.put("CapeImageWidth", appearance.cape().getWidth());
                 claims.put("CapeImageHeight", appearance.cape().getHeight());
-                claims.put("CapeOnClassicSkin", true);
+                claims.put("CapeOnClassicSkin", appearance.persona() == null);
             }
         } catch (IOException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not load the selected Bedrock appearance; using Steve", e);
@@ -74,7 +86,7 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
 
     @Override
     public void setSkin(final UserConnection user, final UUID playerUuid, final SkinData skin) {
-        ClassicSkinChange.acknowledge(user, playerUuid, skin);
+        BedrockSkinChange.acknowledge(user, playerUuid, skin);
         BedrockPlayerSkins.accept(user, playerUuid, skin);
     }
 

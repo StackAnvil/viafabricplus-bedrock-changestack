@@ -28,6 +28,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import javax.imageio.ImageIO;
@@ -42,6 +43,8 @@ public final class BedrockAppearanceStore {
 
     private static final String METADATA = "appearance.json";
     private static final String CUSTOM_SKIN = "skin.png";
+    private static final String PERSONA_ATLAS = "persona-atlas.png";
+    private static final String PERSONA_MODEL = "persona-model.json";
     private static final String CAPE = "cape.png";
     private static final int MAX_FILE_BYTES = 8 * 1024 * 1024;
 
@@ -72,6 +75,7 @@ public final class BedrockAppearanceStore {
         boolean slim = false;
         String skinId = "";
         String capeId = "";
+        Persona persona = null;
         final Path metadata = directory.resolve(METADATA);
         if (Files.isRegularFile(metadata)) {
             try {
@@ -90,16 +94,37 @@ public final class BedrockAppearanceStore {
             case ALEX -> this.presets.apply(Selection.ALEX);
             case CUSTOM -> Files.isRegularFile(directory.resolve(CUSTOM_SKIN))
                 ? readPng(directory.resolve(CUSTOM_SKIN), false) : null;
+            case PERSONA -> {
+                if (!Files.isRegularFile(directory.resolve(PERSONA_ATLAS))
+                    || !Files.isRegularFile(directory.resolve(PERSONA_MODEL))) {
+                    yield null;
+                }
+                final BufferedImage atlas = readPng(directory.resolve(PERSONA_ATLAS), false);
+                if (Files.size(directory.resolve(PERSONA_MODEL)) > MAX_FILE_BYTES) {
+                    throw new IOException("The saved Bedrock character model is too large");
+                }
+                final JsonObject model;
+                try {
+                    model = JsonParser.parseString(Files.readString(directory.resolve(PERSONA_MODEL))).getAsJsonObject();
+                    persona = new Persona(model.get("geometry").getAsString(), model.get("resourcePatch").getAsString(),
+                        model.get("profileHash").getAsString(), model.get("armSize").getAsString(),
+                        model.get("skinColor").getAsString());
+                } catch (RuntimeException e) {
+                    throw new IOException("The saved Bedrock character model is invalid", e);
+                }
+                yield atlas;
+            }
         };
         if (skin == null) {
             selection = Selection.STEVE;
             skin = this.presets.apply(Selection.STEVE);
+            persona = null;
         }
         final Path capePath = directory.resolve(CAPE);
         final BufferedImage cape = Files.isRegularFile(capePath) ? readPng(capePath, true) : null;
         return new Appearance(selection, slim,
             skin, cape, skinId.isBlank() ? UUID.randomUUID().toString() : skinId,
-            cape != null && capeId.isBlank() ? UUID.randomUUID().toString() : capeId);
+            cape != null && capeId.isBlank() ? UUID.randomUUID().toString() : capeId, persona);
     }
 
     public boolean hasCustomSkin(final String accountId) {
@@ -111,16 +136,22 @@ public final class BedrockAppearanceStore {
         if (selection == Selection.CUSTOM && !Files.isRegularFile(this.directory(accountId).resolve(CUSTOM_SKIN))) {
             throw new IOException("Import a custom skin first");
         }
+        if (selection == Selection.PERSONA && current.persona() == null) {
+            throw new IOException("Load your account character first");
+        }
         final Appearance updated = new Appearance(selection, current.slim(), current.skin(), current.cape(),
-            UUID.randomUUID().toString(), current.capeId());
+            UUID.randomUUID().toString(), current.capeId(), selection == Selection.PERSONA ? current.persona() : null);
         this.saveMetadata(accountId, updated);
         return this.load(accountId);
     }
 
     public synchronized Appearance setSlim(final String accountId, final boolean slim) throws IOException {
         final Appearance current = this.load(accountId);
+        if (current.selection() == Selection.PERSONA) {
+            throw new IOException("Change character arms in Character Creator");
+        }
         final Appearance updated = new Appearance(current.selection(), slim, current.skin(), current.cape(),
-            UUID.randomUUID().toString(), current.capeId());
+            UUID.randomUUID().toString(), current.capeId(), current.persona());
         this.saveMetadata(accountId, updated);
         return this.load(accountId);
     }
@@ -136,7 +167,7 @@ public final class BedrockAppearanceStore {
         Files.createDirectories(directory);
         writePng(image, directory.resolve(CUSTOM_SKIN));
         final Appearance updated = new Appearance(Selection.CUSTOM, slim, image, current.cape(),
-            UUID.randomUUID().toString(), current.capeId());
+            UUID.randomUUID().toString(), current.capeId(), null);
         this.saveMetadata(accountId, updated);
         return updated;
     }
@@ -148,7 +179,7 @@ public final class BedrockAppearanceStore {
         Files.createDirectories(directory);
         writePng(image, directory.resolve(CAPE));
         final Appearance updated = new Appearance(current.selection(), current.slim(), current.skin(), image,
-            current.skinId(), UUID.randomUUID().toString());
+            current.skinId(), UUID.randomUUID().toString(), current.persona());
         this.saveMetadata(accountId, updated);
         return updated;
     }
@@ -157,7 +188,44 @@ public final class BedrockAppearanceStore {
         Files.deleteIfExists(this.directory(accountId).resolve(CAPE));
         final Appearance current = this.load(accountId);
         final Appearance updated = new Appearance(current.selection(), current.slim(), current.skin(), null,
-            current.skinId(), "");
+            current.skinId(), "", current.persona());
+        this.saveMetadata(accountId, updated);
+        return updated;
+    }
+
+    public synchronized Appearance importPersona(final String accountId, final BedrockPersonaModel.Converted converted,
+                                                 final String profileHash, final String armSize,
+                                                 final String skinColor) throws IOException {
+        if (converted == null || !List.of("wide", "slim").contains(armSize)
+            || profileHash == null || profileHash.isBlank() || profileHash.length() > 128
+            || skinColor == null || !skinColor.matches("#[0-9a-fA-F]{8}")) {
+            throw new IOException("The Bedrock character profile is incomplete");
+        }
+        final BufferedImage atlas = converted.atlas();
+        validateDimensions(atlas.getWidth(), atlas.getHeight(), false);
+        if (converted.geometry().length() > MAX_FILE_BYTES || converted.resourcePatch().length() > 512) {
+            throw new IOException("The Bedrock character model is too large");
+        }
+        final Appearance current = this.load(accountId);
+        final Path directory = this.directory(accountId);
+        Files.createDirectories(directory);
+        writePng(atlas, directory.resolve(PERSONA_ATLAS));
+        final JsonObject model = new JsonObject();
+        model.addProperty("geometry", converted.geometry());
+        model.addProperty("resourcePatch", converted.resourcePatch());
+        model.addProperty("profileHash", profileHash);
+        model.addProperty("armSize", armSize);
+        model.addProperty("skinColor", skinColor);
+        final Path temporary = Files.createTempFile(directory, "persona-", ".json");
+        try {
+            Files.writeString(temporary, model.toString(), StandardCharsets.UTF_8);
+            moveIntoPlace(temporary, directory.resolve(PERSONA_MODEL));
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+        final Persona persona = new Persona(converted.geometry(), converted.resourcePatch(), profileHash, armSize, skinColor);
+        final Appearance updated = new Appearance(Selection.PERSONA, "slim".equals(armSize), atlas, current.cape(),
+            UUID.randomUUID().toString(), current.capeId(), persona);
         this.saveMetadata(accountId, updated);
         return updated;
     }
@@ -254,15 +322,19 @@ public final class BedrockAppearanceStore {
     }
 
     public enum Selection {
-        STEVE, ALEX, CUSTOM
+        STEVE, ALEX, CUSTOM, PERSONA
     }
 
     public record Appearance(Selection selection, boolean slim, BufferedImage skin, BufferedImage cape,
-                             String skinId, String capeId) {
+                             String skinId, String capeId, Persona persona) {
 
         public boolean effectiveSlim() {
-            return this.selection == Selection.CUSTOM ? this.slim : this.selection == Selection.ALEX;
+            return this.selection == Selection.CUSTOM || this.selection == Selection.PERSONA
+                ? this.slim : this.selection == Selection.ALEX;
         }
+    }
+
+    public record Persona(String geometry, String resourcePatch, String profileHash, String armSize, String skinColor) {
     }
 
 }

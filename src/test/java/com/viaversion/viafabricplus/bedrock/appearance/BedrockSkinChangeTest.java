@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Persona;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import io.netty.buffer.Unpooled;
 import java.awt.image.BufferedImage;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-final class ClassicSkinChangeTest {
+final class BedrockSkinChangeTest {
 
     @Test
     void serializesImportedSkinAndCapeForLiveChange() {
@@ -28,9 +29,9 @@ final class ClassicSkinChangeTest {
         final BufferedImage capeImage = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
         skinImage.setRGB(1, 2, 0xFF1A2B3C);
         capeImage.setRGB(3, 4, 0xFF4D5E6F);
-        final Appearance appearance = new Appearance(Selection.CUSTOM, true, skinImage, capeImage, "skin", "cape");
+        final Appearance appearance = new Appearance(Selection.CUSTOM, true, skinImage, capeImage, "skin", "cape", null);
 
-        final var skin = ClassicSkinChange.skinData(appearance, "{}");
+        final var skin = BedrockSkinChange.skinData(appearance, "{}");
         final var bytes = Unpooled.buffer();
         try {
             new SkinType().write(bytes, skin);
@@ -50,12 +51,36 @@ final class ClassicSkinChangeTest {
     @Test
     void omitsCapeAfterItIsRemoved() {
         final Appearance appearance = new Appearance(Selection.STEVE, false,
-            new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), null, "skin", "");
+            new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), null, "skin", "", null);
 
-        final var skin = ClassicSkinChange.skinData(appearance, "{}");
+        final var skin = BedrockSkinChange.skinData(appearance, "{}");
         assertFalse(skin.capeOnClassic());
         assertNull(skin.capeData());
         assertFalse(skin.persona());
+    }
+
+    @Test
+    void serializesConvertedAccountCharacterForLiveChange() throws Exception {
+        final BufferedImage atlas = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+        atlas.setRGB(2, 3, 0xFF356789);
+        final Persona persona = new Persona("{\"minecraft:geometry\":[]}",
+            "{\"geometry\":{\"default\":\"geometry.test\"}}", "profile-hash", "slim", "#ff2474a8");
+        final Appearance appearance = new Appearance(Selection.PERSONA, true, atlas, null, "account-skin", "", persona);
+
+        final var skin = BedrockSkinChange.skinData(appearance, "");
+        final var bytes = Unpooled.buffer();
+        try {
+            new SkinType().write(bytes, skin);
+            final var decoded = new SkinType().read(bytes);
+            assertTrue(decoded.persona());
+            assertEquals("profile-hash", decoded.profileHash());
+            assertEquals("Slim", decoded.armSize());
+            assertEquals(0xFF356789, decoded.skinData().getRGB(2, 3));
+            assertEquals(persona.geometry(), decoded.geometryData());
+            assertEquals(0, bytes.readableBytes());
+        } finally {
+            bytes.release();
+        }
     }
 
     @Test
@@ -65,7 +90,7 @@ final class ClassicSkinChangeTest {
         players.addPlayer(UUID.randomUUID(), 12L, "");
         players.addPlayer(local, 34L, "");
 
-        assertEquals(local, ClassicSkinChange.bedrockPlayerUuid(players, 34L));
-        assertNull(ClassicSkinChange.bedrockPlayerUuid(players, 56L));
+        assertEquals(local, BedrockSkinChange.bedrockPlayerUuid(players, 34L));
+        assertNull(BedrockSkinChange.bedrockPlayerUuid(players, 56L));
     }
 }

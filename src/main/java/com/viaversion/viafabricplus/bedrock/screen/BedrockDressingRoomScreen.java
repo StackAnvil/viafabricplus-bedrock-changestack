@@ -24,7 +24,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack;
-import com.viaversion.viafabricplus.bedrock.appearance.ClassicSkinChange;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -91,6 +91,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private Appearance appearance;
     private Component status = Component.translatable("bedrock_dressing_room.viafabricplus.reconnect");
     private PlayerSkin previewSkin;
+    private PlayerSkinWidget previewWidget;
     private Button customButton;
     private Button modelButton;
     private Button removeCapeButton;
@@ -129,10 +130,11 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
         try {
             this.showAppearance(this.store.load(this.accountId));
-            final PlayerSkinWidget preview = new PlayerSkinWidget(145, this.previewHeight(), this.minecraft.getEntityModels(), () -> this.previewSkin);
-            preview.setX(left);
-            preview.setY(top + 30);
-            this.addRenderableWidget(preview);
+            this.previewWidget = new PlayerSkinWidget(145, this.previewHeight(), this.minecraft.getEntityModels(), () -> this.previewSkin);
+            this.previewWidget.setX(left);
+            this.previewWidget.setY(top + 30);
+            this.previewWidget.visible = this.appearance.selection() != Selection.PERSONA;
+            this.addRenderableWidget(this.previewWidget);
         } catch (IOException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not load the selected Bedrock appearance", e);
             this.status = Component.translatable("bedrock_dressing_room.viafabricplus.load_failed");
@@ -152,6 +154,10 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         final int left = this.width / 2 - 150;
         final int previewTop = this.contentTop() + 30;
         if (this.appearance != null) {
+            if (this.appearance.selection() == Selection.PERSONA) {
+                graphics.textWithWordWrap(this.font, Component.translatable("bedrock_dressing_room.viafabricplus.persona_preview"),
+                    left, previewTop + 26, 145, ACCENT_COLOR);
+            }
             graphics.text(this.font, Component.translatable("bedrock_dressing_room.viafabricplus.selected",
                 Component.translatable("bedrock_dressing_room.viafabricplus." + this.appearance.selection().name().toLowerCase(Locale.ROOT))),
                 left + 157, previewTop + 4, -1);
@@ -285,15 +291,21 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private void showAppearance(final Appearance appearance) {
         this.appearance = appearance;
         this.releasePreview();
-        this.registerPreview(PREVIEW_TEXTURE, appearance.skin());
-        this.previewRegistered = true;
+        if (appearance.selection() != Selection.PERSONA) {
+            this.registerPreview(PREVIEW_TEXTURE, appearance.skin());
+            this.previewRegistered = true;
+        }
         if (appearance.cape() != null) {
             this.registerPreview(CAPE_PREVIEW_TEXTURE, appearance.cape());
             this.capePreviewRegistered = true;
         }
-        this.previewSkin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(PREVIEW_TEXTURE, PREVIEW_TEXTURE),
-            appearance.cape() == null ? null : new ClientAsset.ResourceTexture(CAPE_PREVIEW_TEXTURE, CAPE_PREVIEW_TEXTURE),
-            null, appearance.effectiveSlim() ? PlayerModelType.SLIM : PlayerModelType.WIDE);
+        this.previewSkin = appearance.selection() == Selection.PERSONA ? null
+            : PlayerSkin.insecure(new ClientAsset.ResourceTexture(PREVIEW_TEXTURE, PREVIEW_TEXTURE),
+                appearance.cape() == null ? null : new ClientAsset.ResourceTexture(CAPE_PREVIEW_TEXTURE, CAPE_PREVIEW_TEXTURE),
+                null, appearance.effectiveSlim() ? PlayerModelType.SLIM : PlayerModelType.WIDE);
+        if (this.previewWidget != null) {
+            this.previewWidget.visible = appearance.selection() != Selection.PERSONA;
+        }
         this.customButton.active = appearance.selection() == Selection.CUSTOM || this.store.hasCustomSkin(this.accountId);
         this.modelButton.active = appearance.selection() == Selection.CUSTOM;
         this.modelButton.setMessage(Component.translatable(appearance.effectiveSlim()
@@ -304,7 +316,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     private void applyAppearance(final Appearance appearance) {
         this.showAppearance(appearance);
-        final CompletableFuture<Boolean> confirmation = ClassicSkinChange.request(appearance);
+        final CompletableFuture<Boolean> confirmation = BedrockSkinChange.request(appearance);
         if (confirmation != null) {
             this.status = Component.translatable("bedrock_dressing_room.viafabricplus.live_request");
             confirmation.whenComplete((confirmed, error) -> this.minecraft.execute(() -> {

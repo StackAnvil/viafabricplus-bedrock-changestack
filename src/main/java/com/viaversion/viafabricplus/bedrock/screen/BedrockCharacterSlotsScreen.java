@@ -9,12 +9,15 @@ package com.viaversion.viafabricplus.bedrock.screen;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.AccountWardrobe;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.Category;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.ColorTarget;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.Slot;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.WardrobeItem;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.util.List;
@@ -53,6 +56,9 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private boolean saving;
     private boolean selectionFailed;
     private boolean editFailed;
+    private boolean modelFailed;
+    private boolean liveFailed;
+    private boolean personaSelected;
     private final Button[] slotButtons = new Button[5];
     private Button slotsTab;
     private Button wardrobeTab;
@@ -94,7 +100,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.nextItem = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.next"),
             _ -> this.changeItem(1)).build();
         this.useSlot = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.use_slot"),
-            _ -> this.selectSlot()).build();
+            _ -> this.useSelectedSlot()).build();
         this.editPiece = Button.builder(Component.empty(), _ -> this.changePiece()).build();
         this.colorButton = Button.builder(Component.empty(), _ -> this.toggleColors()).build();
         this.refreshButton = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.refresh"),
@@ -151,11 +157,18 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         if (this.saving) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.saving"),
                 left, top + 64, ACCENT_COLOR);
+        } else if (this.modelFailed) {
+            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.model_failed"),
+                left, top + 64, 300, ACCENT_COLOR);
+        } else if (this.liveFailed) {
+            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.live_failed"),
+                left, top + 64, 300, ACCENT_COLOR);
         } else if (this.selectionFailed) {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.select_failed"),
                 left, top + 64, 300, ACCENT_COLOR);
         } else if (this.wardrobe.activeSlot() == slot.number()) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.active"),
+            graphics.text(this.font, Component.translatable(this.personaSelected
+                ? "bedrock_character_slots.viafabricplus.world_active" : "bedrock_character_slots.viafabricplus.active"),
                 left, top + 64, ACCENT_COLOR);
         }
         if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null) {
@@ -420,9 +433,13 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             && (this.view == View.SLOTS || this.category == Category.HAIRS && this.items != null
                 && !this.items.isEmpty() && this.isEquipped(this.items.get(this.selectedItem),
                     this.wardrobe.slots().get(this.selectedSlot)) && !this.currentColor(ColorTarget.HAIR).isEmpty()));
+        final boolean activeSlot = this.wardrobe != null && this.wardrobe.activeSlot() == this.selectedSlot + 1;
+        this.useSlot.setMessage(Component.translatable(activeSlot
+            ? this.personaSelected ? "bedrock_character_slots.viafabricplus.world_active"
+                : "bedrock_character_slots.viafabricplus.use_in_worlds"
+            : "bedrock_character_slots.viafabricplus.use_slot"));
         this.useSlot.active = this.wardrobe != null && !this.saving
-            && this.wardrobe.slots().get(this.selectedSlot).occupied()
-            && this.wardrobe.activeSlot() != this.selectedSlot + 1;
+            && this.wardrobe.slots().get(this.selectedSlot).occupied() && (!activeSlot || !this.personaSelected);
         final boolean hasItems = this.items != null && this.items.size() > 1;
         this.previousItem.active = hasItems;
         this.nextItem.active = hasItems;
@@ -472,6 +489,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                     this.wardrobe = loaded;
                     if (loaded.activeSlot() == slot.number()) {
                         this.loadAvatar(account);
+                        if (this.personaSelected) {
+                            this.refreshPersona(account);
+                            return;
+                        }
                     }
                 }
                 this.updateControls();
@@ -501,6 +522,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                     this.wardrobe = loaded;
                     if (loaded.activeSlot() == slot.number()) {
                         this.loadAvatar(account);
+                        if (this.personaSelected) {
+                            this.refreshPersona(account);
+                            return;
+                        }
                     }
                 }
                 this.updateControls();
@@ -520,13 +545,85 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             if (this.minecraft.gui.screen() != this) {
                 return;
             }
-            this.saving = false;
             if (error != null) {
+                this.saving = false;
                 this.selectionFailed = true;
                 ViaFabricPlusBedrock.impl().logger().warn("Could not select Bedrock character slot", error);
             } else {
                 this.wardrobe = loaded;
                 this.loadAvatar(account);
+                if (this.personaSelected) {
+                    this.refreshPersona(account);
+                    return;
+                }
+                this.saving = false;
+            }
+            this.updateControls();
+        }));
+    }
+
+    private void useSelectedSlot() {
+        if (this.wardrobe != null && this.wardrobe.activeSlot() == this.selectedSlot + 1) {
+            final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
+            if (account != null) {
+                this.preparePersona(account);
+            }
+        } else {
+            this.selectSlot();
+        }
+    }
+
+    private void refreshPersona(final BedrockAuthManager account) {
+        try {
+            ViaFabricPlusBedrock.impl().appearances()
+                .select(BedrockAppearanceStore.accountId(account), Selection.STEVE);
+            this.personaSelected = false;
+            this.preparePersona(account);
+        } catch (java.io.IOException e) {
+            this.saving = false;
+            this.modelFailed = true;
+            ViaFabricPlusBedrock.impl().logger().warn("Could not retire the previous account character", e);
+            this.updateControls();
+        }
+    }
+
+    private void preparePersona(final BedrockAuthManager account) {
+        this.saving = true;
+        this.modelFailed = false;
+        this.liveFailed = false;
+        this.updateControls();
+        final BedrockAppearanceStore store = ViaFabricPlusBedrock.impl().appearances();
+        final String accountId = BedrockAppearanceStore.accountId(account);
+        BedrockCharacterProfiles.loadActiveModel(account).thenApply(prepared -> {
+            try {
+                return store.importPersona(accountId, prepared.model(), prepared.slot().profileHash(),
+                    prepared.slot().arm(), prepared.slot().skinColor());
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("Could not save the account character model", e);
+            }
+        }).whenComplete((appearance, error) -> this.minecraft.execute(() -> {
+            if (this.minecraft.gui.screen() != this) {
+                return;
+            }
+            this.saving = false;
+            if (error != null) {
+                this.modelFailed = true;
+                ViaFabricPlusBedrock.impl().logger().warn("Could not use Bedrock account character in worlds", error);
+            } else {
+                this.personaSelected = true;
+                try {
+                    final var confirmation = BedrockSkinChange.request(appearance);
+                    if (confirmation != null) {
+                        confirmation.whenComplete((confirmed, liveError) -> this.minecraft.execute(() -> {
+                            if (this.minecraft.gui.screen() == this && (liveError != null || !Boolean.TRUE.equals(confirmed))) {
+                                this.liveFailed = true;
+                            }
+                        }));
+                    }
+                } catch (RuntimeException e) {
+                    this.liveFailed = true;
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not request live Bedrock character skin", e);
+                }
             }
             this.updateControls();
         }));
@@ -540,6 +637,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.loading = true;
         this.failed = false;
         this.selectionFailed = false;
+        this.modelFailed = false;
+        this.liveFailed = false;
         BedrockCharacterProfiles.load(account).whenComplete((loaded, error) -> this.minecraft.execute(() -> {
             if (this.minecraft.gui.screen() != this) {
                 return;
@@ -550,6 +649,22 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock character slots", error);
             } else {
                 this.wardrobe = loaded;
+                try {
+                    final var appearance = ViaFabricPlusBedrock.impl().appearances()
+                        .load(BedrockAppearanceStore.accountId(account));
+                    this.personaSelected = appearance.selection() == Selection.PERSONA
+                        && loaded.activeSlot() > 0
+                        && appearance.persona().profileHash()
+                            .equals(loaded.slots().get(loaded.activeSlot() - 1).profileHash());
+                    if (appearance.selection() == Selection.PERSONA && !this.personaSelected) {
+                        ViaFabricPlusBedrock.impl().appearances()
+                            .select(BedrockAppearanceStore.accountId(account), Selection.STEVE);
+                        this.modelFailed = true;
+                    }
+                } catch (java.io.IOException e) {
+                    this.personaSelected = false;
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not load selected Bedrock character model", e);
+                }
                 this.items = null;
                 this.loadedCategory = null;
                 this.itemsFailed = false;

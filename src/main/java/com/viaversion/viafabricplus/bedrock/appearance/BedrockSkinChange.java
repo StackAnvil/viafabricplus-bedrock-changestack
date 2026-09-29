@@ -24,12 +24,12 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-/** Requests a classic-skin change in an already connected Bedrock world. */
-public final class ClassicSkinChange {
+/** Requests a selected-skin change in an already connected Bedrock world. */
+public final class BedrockSkinChange {
 
     private static final ConcurrentHashMap<UserConnection, Pending> PENDING = new ConcurrentHashMap<>();
 
-    private ClassicSkinChange() {
+    private BedrockSkinChange() {
     }
 
     /** Returns a future for the server's matching skin packet, or null when no world is connected. */
@@ -51,8 +51,9 @@ public final class ClassicSkinChange {
             return null;
         }
 
-        final String geometryData = BedrockProtocol.MAPPINGS.getBedrockSkinPacks().get(DataValues.VANILLA_SKIN_PACK_KEY)
-            .content().getSortedJson("geometry.json").toString();
+        final String geometryData = appearance.persona() == null
+            ? BedrockProtocol.MAPPINGS.getBedrockSkinPacks().get(DataValues.VANILLA_SKIN_PACK_KEY)
+                .content().getSortedJson("geometry.json").toString() : "";
         final SkinData skin = skinData(appearance, geometryData);
         final CompletableFuture<Boolean> confirmation = new CompletableFuture<>();
         final Pending pending = new Pending(bedrockUuid, skin.skinId(), confirmation);
@@ -97,6 +98,13 @@ public final class ClassicSkinChange {
     }
 
     static SkinData skinData(final Appearance appearance, final String geometryData) {
+        if (appearance.persona() != null) {
+            final var persona = appearance.persona();
+            return new SkinData(appearance.skinId(), "", persona.resourcePatch(), appearance.skin(), List.of(),
+                appearance.cape(), persona.geometry(), "0.0.0", "", false, true, false, false,
+                appearance.cape() == null ? "" : appearance.capeId(), "", persona.armSize(), persona.skinColor(),
+                List.of(), List.of(), false, "False", persona.profileHash());
+        }
         return new SkinData(appearance.skinId(), "", resourcePatch(appearance.effectiveSlim()), appearance.skin(), List.of(),
             appearance.cape(), geometryData, "0.0.0", "", false, false, appearance.cape() != null, false,
             appearance.cape() == null ? "" : appearance.capeId(), "",

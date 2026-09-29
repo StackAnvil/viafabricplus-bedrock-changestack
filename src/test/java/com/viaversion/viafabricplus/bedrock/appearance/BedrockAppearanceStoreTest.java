@@ -88,6 +88,25 @@ final class BedrockAppearanceStoreTest {
         assertTrue(this.store().load("123").effectiveSlim());
     }
 
+    @Test
+    void persistsAccountCharacterAndReturnsToClassicSkin() throws IOException {
+        final BedrockAppearanceStore store = this.store();
+        final var model = new BedrockPersonaModel.Converted(
+            new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
+            "{\"minecraft:geometry\":[]}", "{\"geometry\":{\"default\":\"geometry.test\"}}");
+
+        final var selected = store.importPersona("123", model, "profile-hash", "slim", "#ff2474a8");
+        assertEquals(Selection.PERSONA, selected.selection());
+        assertTrue(selected.effectiveSlim());
+        final var restored = this.store().load("123");
+        assertEquals("profile-hash", restored.persona().profileHash());
+        assertEquals("#ff2474a8", restored.persona().skinColor());
+        assertEquals(128, restored.skin().getWidth());
+
+        store.select("123", Selection.STEVE);
+        assertNull(this.store().load("123").persona());
+    }
+
     private BedrockAppearanceStore store() {
         return new BedrockAppearanceStore(this.directory.resolve("appearances"),
             _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
