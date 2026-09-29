@@ -89,7 +89,8 @@ public final class BedrockImageCache {
         return host.equals("xboxlive.com") || host.endsWith(".xboxlive.com")
             || host.equals("xbox.com") || host.endsWith(".xbox.com")
             || host.equals("minecraft.net") || host.endsWith(".minecraft.net")
-            || host.equals("minecraft-services.net") || host.endsWith(".minecraft-services.net");
+            || host.equals("minecraft-services.net") || host.endsWith(".minecraft-services.net")
+            || host.matches("content\\d+\\.prod\\.catalog\\.playfab\\.com");
     }
 
     public static boolean drawBundled(final GuiGraphicsExtractor graphics, final String resource,

@@ -25,6 +25,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockFriendsScreen;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockLanScreen;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockRealmsScreen;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockServersScreen;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.impl.ViaFabricPlusScreen;
 import java.util.Arrays;
@@ -60,15 +61,19 @@ public abstract class MixinVFPScreen {
         final Button friends = friendsBuilder.build();
         final Button lan = Button.builder(Component.translatable("bedrock_lan.viafabricplus.button"),
             _ -> new BedrockLanScreen().open((Screen) (Object) this)).build();
+        final Button servers = Button.builder(Component.translatable("bedrock_servers.viafabricplus.button"),
+            _ -> new BedrockServersScreen().open((Screen) (Object) this)).build();
         // The realms screen connects to a server, which is not possible while already being connected to one
         realms.active = !missingAccount && Minecraft.getInstance().getConnection() == null;
         friends.active = !missingAccount;
         lan.active = Minecraft.getInstance().getConnection() == null;
+        servers.active = Minecraft.getInstance().getConnection() == null;
 
-        final Button[] result = Arrays.copyOf(buttons, buttons.length + 3);
+        final Button[] result = Arrays.copyOf(buttons, buttons.length + 4);
         result[buttons.length] = realms;
         result[buttons.length + 1] = friends;
         result[buttons.length + 2] = lan;
+        result[buttons.length + 3] = servers;
         return result;
     }
 
