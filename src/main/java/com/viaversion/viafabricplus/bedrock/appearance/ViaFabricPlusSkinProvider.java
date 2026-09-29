@@ -74,6 +74,7 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
 
     @Override
     public void setSkin(final UserConnection user, final UUID playerUuid, final SkinData skin) {
+        ClassicSkinChange.acknowledge(user, playerUuid, skin);
         BedrockPlayerSkins.accept(user, playerUuid, skin);
     }
 

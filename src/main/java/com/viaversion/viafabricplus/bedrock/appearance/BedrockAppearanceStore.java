@@ -21,6 +21,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -125,12 +126,16 @@ public final class BedrockAppearanceStore {
     }
 
     public synchronized Appearance importSkin(final String accountId, final Path source) throws IOException {
-        final BufferedImage image = readPng(source, false);
+        return this.importSkinImage(accountId, readPng(source, false), this.load(accountId).slim());
+    }
+
+    public synchronized Appearance importSkinImage(final String accountId, final BufferedImage image, final boolean slim) throws IOException {
+        validateDimensions(image.getWidth(), image.getHeight(), false);
         final Appearance current = this.load(accountId);
         final Path directory = this.directory(accountId);
         Files.createDirectories(directory);
         writePng(image, directory.resolve(CUSTOM_SKIN));
-        final Appearance updated = new Appearance(Selection.CUSTOM, current.slim(), image, current.cape(),
+        final Appearance updated = new Appearance(Selection.CUSTOM, slim, image, current.cape(),
             UUID.randomUUID().toString(), current.capeId());
         this.saveMetadata(accountId, updated);
         return updated;
@@ -183,31 +188,48 @@ public final class BedrockAppearanceStore {
             throw new IOException("The PNG file is missing or too large");
         }
         try (ImageInputStream input = ImageIO.createImageInputStream(path.toFile())) {
-            if (input == null) {
-                throw new IOException("Could not read the PNG file");
-            }
-            final var readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) {
+            return decodePng(input, cape);
+        }
+    }
+
+    static BufferedImage readSkin(final byte[] bytes) throws IOException {
+        if (bytes.length > MAX_FILE_BYTES) {
+            throw new IOException("The skin PNG is too large");
+        }
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            return decodePng(input, false);
+        }
+    }
+
+    private static BufferedImage decodePng(final ImageInputStream input, final boolean cape) throws IOException {
+        if (input == null) {
+            throw new IOException("Could not read the PNG file");
+        }
+        final var readers = ImageIO.getImageReaders(input);
+        if (!readers.hasNext()) {
+            throw new IOException("The file is not a PNG image");
+        }
+        final ImageReader reader = readers.next();
+        try {
+            if (!"png".equalsIgnoreCase(reader.getFormatName())) {
                 throw new IOException("The file is not a PNG image");
             }
-            final ImageReader reader = readers.next();
-            try {
-                if (!"png".equalsIgnoreCase(reader.getFormatName())) {
-                    throw new IOException("The file is not a PNG image");
-                }
-                reader.setInput(input);
-                final int width = reader.getWidth(0);
-                final int height = reader.getHeight(0);
-                final boolean valid = cape ? width == height * 2 && height >= 32 && height <= 512
-                    : width == height && width >= 64 && width <= 1024;
-                if (!valid || Integer.bitCount(width) != 1) {
-                    throw new IOException(cape ? "Capes must be 64x32 through 1024x512 PNGs"
-                        : "Skins must be square 64x64 through 1024x1024 PNGs");
-                }
-                return reader.read(0);
-            } finally {
-                reader.dispose();
-            }
+            reader.setInput(input);
+            final int width = reader.getWidth(0);
+            final int height = reader.getHeight(0);
+            validateDimensions(width, height, cape);
+            return reader.read(0);
+        } finally {
+            reader.dispose();
+        }
+    }
+
+    private static void validateDimensions(final int width, final int height, final boolean cape) throws IOException {
+        final boolean valid = cape ? width == height * 2 && height >= 32 && height <= 512
+            : width == height && width >= 64 && width <= 1024;
+        if (!valid || Integer.bitCount(width) != 1) {
+            throw new IOException(cape ? "Capes must be 64x32 through 1024x512 PNGs"
+                : "Skins must be square 64x64 through 1024x1024 PNGs");
         }
     }
 

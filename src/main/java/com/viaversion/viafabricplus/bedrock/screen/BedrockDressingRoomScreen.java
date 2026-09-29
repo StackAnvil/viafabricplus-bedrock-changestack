@@ -23,6 +23,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack;
 import com.viaversion.viafabricplus.bedrock.appearance.ClassicSkinChange;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.awt.image.BufferedImage;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -61,6 +63,9 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private static final ByteBuffer PNG_FILTER_NAME = MemoryUtil.memUTF8("PNG images");
     private static final ByteBuffer PNG_FILTER_PATTERN = MemoryUtil.memUTF8("png");
     private static final SDL_DialogFileFilter.Buffer PNG_FILTER = SDL_DialogFileFilter.calloc(1);
+    private static final ByteBuffer PACK_FILTER_NAME = MemoryUtil.memUTF8("Bedrock skin packs");
+    private static final ByteBuffer PACK_FILTER_PATTERN = MemoryUtil.memUTF8("mcpack;zip");
+    private static final SDL_DialogFileFilter.Buffer PACK_FILTER = SDL_DialogFileFilter.calloc(1);
     private static final AtomicLong NEXT_DIALOG_ID = new AtomicLong();
     private static final Map<Long, FileDialogRequest> OPEN_DIALOGS = new ConcurrentHashMap<>();
     private static final SDL_DialogFileCallback FILE_DIALOG_CALLBACK = SDL_DialogFileCallback.create((dialogId, files, _) -> {
@@ -71,12 +76,13 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         final String error = files == 0 ? SDLError.SDL_GetError() : null;
         final long firstFile = files == 0 ? 0 : MemoryUtil.memGetAddress(files);
         final String selected = firstFile == 0 ? null : MemoryUtil.memUTF8(firstFile);
-        request.screen.minecraft.schedule(() -> request.screen.finishFileDialog(request.cape, selected, error));
+        request.screen.minecraft.schedule(() -> request.screen.finishFileDialog(request.cape, request.pack, selected, error));
     });
 
     static {
         // SDL keeps the filter until the asynchronous file dialog callback completes.
         PNG_FILTER.get(0).name(PNG_FILTER_NAME).pattern(PNG_FILTER_PATTERN);
+        PACK_FILTER.get(0).name(PACK_FILTER_NAME).pattern(PACK_FILTER_PATTERN);
     }
 
     private final BedrockAppearanceStore store = ViaFabricPlusBedrock.impl().appearances();
@@ -114,6 +120,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
         this.addFooter(
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_skin"), _ -> this.chooseFile(false)).build(),
+            Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_pack"), _ -> this.choosePack()).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_cape"), _ -> this.chooseFile(true)).build(),
             this.removeCapeButton = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.remove_cape"), _ -> this.removeCape()).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.character_creator"),
@@ -133,9 +140,14 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     }
 
     @Override
+    public void renderTitle(final GuiGraphicsExtractor graphics) {
+        super.renderTitle(graphics);
+        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+    }
+
+    @Override
     public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        this.renderScreenTitle(graphics);
 
         final int left = this.width / 2 - 150;
         final int previewTop = this.contentTop() + 30;
@@ -156,7 +168,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     }
 
     private int contentTop() {
-        return Math.max(88, (this.height - 250) / 2);
+        return Math.max(CONTENT_TOP, (this.height - 250) / 2);
     }
 
     private int previewHeight() {
@@ -206,14 +218,23 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     }
 
     private void chooseFile(final boolean cape) {
+        this.chooseFile(cape, false);
+    }
+
+    private void choosePack() {
+        this.chooseFile(false, true);
+    }
+
+    private void chooseFile(final boolean cape, final boolean pack) {
         if (this.filePickerOpen) {
             return;
         }
         this.filePickerOpen = true;
         final long dialogId = NEXT_DIALOG_ID.incrementAndGet();
-        OPEN_DIALOGS.put(dialogId, new FileDialogRequest(this, cape));
+        OPEN_DIALOGS.put(dialogId, new FileDialogRequest(this, cape, pack));
         try {
-            SDLDialog.SDL_ShowOpenFileDialog(FILE_DIALOG_CALLBACK, dialogId, this.minecraft.getWindow().handle(), PNG_FILTER, (CharSequence) null, false);
+            SDLDialog.SDL_ShowOpenFileDialog(FILE_DIALOG_CALLBACK, dialogId, this.minecraft.getWindow().handle(),
+                pack ? PACK_FILTER : PNG_FILTER, (CharSequence) null, false);
         } catch (RuntimeException | LinkageError e) {
             OPEN_DIALOGS.remove(dialogId);
             this.filePickerOpen = false;
@@ -221,7 +242,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         }
     }
 
-    private void finishFileDialog(final boolean cape, final String selected, final String error) {
+    private void finishFileDialog(final boolean cape, final boolean pack, final String selected, final String error) {
         this.filePickerOpen = false;
         if (this.minecraft.gui.screen() != this) {
             return;
@@ -229,16 +250,33 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         if (error != null) {
             this.failed(new IOException("Could not open the file picker: " + error));
         } else if (selected != null) {
-            this.importFile(Path.of(selected), cape);
+            this.importFile(Path.of(selected), cape, pack);
         }
     }
 
-    private record FileDialogRequest(BedrockDressingRoomScreen screen, boolean cape) {
+    private record FileDialogRequest(BedrockDressingRoomScreen screen, boolean cape, boolean pack) {
     }
 
     private void importFile(final Path path, final boolean cape) {
+        final String filename = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        this.importFile(path, cape, !cape && (filename.endsWith(".mcpack") || filename.endsWith(".zip")));
+    }
+
+    private void importFile(final Path path, final boolean cape, final boolean pack) {
         try {
-            this.applyAppearance(cape ? this.store.importCape(this.accountId, path) : this.store.importSkin(this.accountId, path));
+            if (pack) {
+                new BedrockClassicSkinPackScreen(this, BedrockClassicSkinPack.read(path)).open(this);
+            } else {
+                this.applyAppearance(cape ? this.store.importCape(this.accountId, path) : this.store.importSkin(this.accountId, path));
+            }
+        } catch (IOException e) {
+            this.failed(e);
+        }
+    }
+
+    void importSkinPackSkin(final BufferedImage image, final boolean slim) {
+        try {
+            this.applyAppearance(this.store.importSkinImage(this.accountId, image, slim));
         } catch (IOException e) {
             this.failed(e);
         }
@@ -266,8 +304,16 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     private void applyAppearance(final Appearance appearance) {
         this.showAppearance(appearance);
-        if (ClassicSkinChange.request(appearance)) {
+        final CompletableFuture<Boolean> confirmation = ClassicSkinChange.request(appearance);
+        if (confirmation != null) {
             this.status = Component.translatable("bedrock_dressing_room.viafabricplus.live_request");
+            confirmation.whenComplete((confirmed, error) -> this.minecraft.execute(() -> {
+                if (this.minecraft.gui.screen() == this && this.appearance == appearance) {
+                    this.status = Component.translatable(error == null && confirmed
+                        ? "bedrock_dressing_room.viafabricplus.live_confirmed"
+                        : "bedrock_dressing_room.viafabricplus.live_unconfirmed");
+                }
+            }));
         }
     }
 

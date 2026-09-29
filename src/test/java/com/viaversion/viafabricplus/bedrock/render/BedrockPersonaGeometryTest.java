@@ -85,6 +85,13 @@ final class BedrockPersonaGeometryTest {
         assertNotNull(geometry);
         assertNotNull(geometry.face());
         assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
+
+        final SkinData.AnimationData bodyAnimation = new SkinData.AnimationData(
+            new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB), 2, 2F, 0);
+        final BedrockPlayerSkins.Geometry withBodyAnimation = BedrockPlayerSkins.personaGeometry(
+            "geometry.test.persona", "", data.toString(), bodyImage(), List.of(bodyAnimation, animations.getFirst()));
+        assertNotNull(withBodyAnimation);
+        assertNotNull(withBodyAnimation.face());
     }
 
     @Test

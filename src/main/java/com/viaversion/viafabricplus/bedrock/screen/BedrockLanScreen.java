@@ -47,10 +47,15 @@ public final class BedrockLanScreen extends VFPScreen {
     }
 
     @Override
+    public void renderTitle(final GuiGraphicsExtractor graphics) {
+        super.renderTitle(graphics);
+        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+    }
+
+    @Override
     protected void init() {
-        this.list = this.addRenderableWidget(new SlotList(this.minecraft, this.width, this.height, 87, FOOTER_HEIGHT,
+        this.list = this.addRenderableWidget(new SlotList(this.minecraft, this.width, this.height, CONTENT_TOP, FOOTER_HEIGHT,
             (this.font.lineHeight + 2) * 3));
-        this.addRenderableOnly((graphics, mouseX, mouseY, delta) -> this.renderScreenTitle(graphics));
         this.joinButton = Button.builder(Component.translatable("bedrock_lan.viafabricplus.join"), _ -> this.join()).build();
         this.loginButton = Button.builder(Component.empty(), _ -> this.toggleLogin()).build();
         this.refreshButton = Button.builder(Component.translatable("bedrock_lan.viafabricplus.refresh"), _ -> this.scan()).build();

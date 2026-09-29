@@ -75,6 +75,19 @@ final class BedrockAppearanceStoreTest {
         assertFalse(store.hasCustomSkin("123"));
     }
 
+    @Test
+    void keepsTheModelSelectedByAnImportedSkinPack() throws IOException {
+        final BedrockAppearanceStore store = this.store();
+        final BufferedImage skin = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+
+        store.importSkinImage("123", skin, true);
+
+        assertTrue(this.store().load("123").effectiveSlim());
+        assertThrows(IOException.class, () -> store.importSkinImage("123",
+            new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB), false));
+        assertTrue(this.store().load("123").effectiveSlim());
+    }
+
     private BedrockAppearanceStore store() {
         return new BedrockAppearanceStore(this.directory.resolve("appearances"),
             _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));

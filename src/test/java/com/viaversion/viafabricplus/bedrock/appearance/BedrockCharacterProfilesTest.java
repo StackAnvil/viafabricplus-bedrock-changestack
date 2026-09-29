@@ -2,12 +2,11 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BedrockCharacterProfilesTest {
@@ -16,24 +15,18 @@ final class BedrockCharacterProfilesTest {
     void separatesCharacterSlotsFromTheAccountSettingsProfile() throws Exception {
         final JsonObject profiles = JsonParser.parseString("""
             {"result":[
-              {"slotname":"personaProfile3","profileHash":"third","personaCollection":{"universalApp":[
-                {"arm":"slim","skcol":"#ffccaa","skin":"base"},{"id":"hat"},{"col":"#ff0000","id":"top"}]}},
-              {"slotname":"personaProfile1","profileHash":"first","personaCollection":{"universalApp":[
+              {"slotname":"personaProfile3","version":"0.0.1","profileHash":"third","personaCollection":{"universalApp":[
+                {"arm":"slim","cs_arm":"slim","skcol":"#ffccaa","skin":false},{"id":"hat"},{"col":["#ff0000","#0"],"id":"top"}]}},
+              {"slotname":"personaProfile1","version":"0.0.1","profileHash":"first","personaCollection":{"universalApp":[
                 {"arm":"wide","skcol":"#aabbcc","skin":"base"},{"id":"hair"}]}},
-              {"slotname":"personaProfile2","personaCollection":{"universalApp":[]}},
-              {"slotname":"personaProfile4","personaCollection":{"universalApp":[]}},
-              {"slotname":"personaProfile5","personaCollection":{"universalApp":[]}},
-              {"slotname":"personaProfile","personaCollection":{"universalApp":[
-                {"id":"settings","lastUsedPersonaSlot":3}]}}
-            ]}
+              {"slotname":"personaProfile2","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile4","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile5","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile","version":"0.1.0","personaCollection":{"universalApp":[
+                {"id":"settings","lastUsedPersonaSlot":"persona_profile_persona3","isPlatformLocked":false}]}}
+            ],"profileVersion":70}
             """).getAsJsonObject();
-        final JsonObject inventory = JsonParser.parseString("""
-            {"result":{"inventory":{"entitlements":[
-              {"id":"product","packId":"pack","ownership":"Purchased","offerIds":["offer"]}
-            ]}}}
-            """).getAsJsonObject();
-
-        final var wardrobe = BedrockCharacterProfiles.parse(profiles, inventory);
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
 
         assertEquals(5, wardrobe.slots().size());
         assertEquals("wide", wardrobe.slots().getFirst().arm());
@@ -42,27 +35,88 @@ final class BedrockCharacterProfilesTest {
         assertFalse(wardrobe.slots().get(1).occupied());
         assertTrue(wardrobe.slots().get(2).occupied());
         assertEquals(2, wardrobe.slots().get(2).pieceIds().size());
-        assertEquals(1, wardrobe.entitlements().size());
-        assertEquals("pack", wardrobe.entitlements().getFirst().packId());
-        assertEquals(1, wardrobe.entitlements().getFirst().offerIds().size());
+        assertEquals(3, wardrobe.activeSlot());
+        assertEquals(70, wardrobe.profileVersion());
+        assertEquals("slim", wardrobe.slots().get(2).profile().getAsJsonObject("personaCollection")
+            .getAsJsonArray("universalApp").get(0).getAsJsonObject().get("cs_arm").getAsString());
+
+        final JsonObject selection = BedrockCharacterProfiles.selectionRequest(wardrobe, 1);
+        final var objects = selection.getAsJsonArray("appearanceObjects");
+        assertEquals(2, objects.size());
+        final var settings = objects.get(0).getAsJsonObject().getAsJsonObject("personaAppearance");
+        assertEquals("persona_profile_persona1", settings.getAsJsonObject("personaCollection")
+            .getAsJsonArray("universalApp").get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
+        assertFalse(settings.getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .get(0).getAsJsonObject().get("isPlatformLocked").getAsBoolean());
+        assertEquals("persona_profile_persona3", wardrobe.settingsProfile().getAsJsonObject("personaCollection")
+            .getAsJsonArray("universalApp").get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
+        assertEquals("base", objects.get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .get(0).getAsJsonObject().get("skin").getAsString());
     }
 
     @Test
-    void includesOnlyPersonaPiecesFromTheMarketplaceCatalog() {
+    void readsFreeAndOwnedPersonaPiecesFromTheNativeLayout() {
         final JsonObject response = JsonParser.parseString("""
-            {"data":{"Item":{"Id":"piece","ContentType":"PersonaDurable",
-              "Title":{"en-US":"Blue Hat"},"DisplayProperties":{"pieceType":"persona_head"},
-              "Images":[{"Tag":"Thumbnail","Url":"https://example.test/hat.png"}]}}}
+            {"result":{"layout":[{"rows":[{"components":[{"items":[
+              {"id":"free","contentType":"PersonaDurable","title":"Blue Hat","pieceType":"persona_head",
+                "thumbnail":{"url":"https://example.test/hat.png"},"price":{"listPrice":0},
+                "ownership":"NotOwned","packIdentity":[{"type":"persona_piece","uuid":"pack-free"}]},
+              {"id":"paid","contentType":"PersonaDurable","title":"Paid Hat","pieceType":"persona_head",
+                "thumbnail":{"url":"https://example.test/paid.png"},"price":{"listPrice":120},
+                "ownership":"NotOwned","packIdentity":[{"type":"persona_piece","uuid":"pack-paid"}]},
+              {"id":"owned","contentType":"PersonaDurable","title":"Owned Hat","pieceType":"persona_head",
+                "thumbnail":{"url":"https://example.test/owned.png"},"price":{"listPrice":120},
+                "ownership":"Owned","packIdentity":[{"type":"persona_piece","uuid":"pack-owned"}]}
+            ]}]}]}]}}
             """).getAsJsonObject();
 
-        final var item = BedrockCharacterProfiles.catalogItem(response);
+        final var items = BedrockCharacterProfiles.catalogItems(response);
+        assertEquals(2, items.size());
+        assertEquals("pack-free", items.getFirst().packId());
+        assertEquals("https://example.test/hat.png", items.getFirst().thumbnailUrl());
+        assertEquals("pack-owned", items.get(1).packId());
+    }
 
-        assertNotNull(item);
-        assertEquals("Blue Hat", item.name());
-        assertEquals("persona_head", item.type());
-        assertEquals("https://example.test/hat.png", item.thumbnailUrl());
-        response.getAsJsonObject("data").getAsJsonObject("Item").addProperty("ContentType", "GrantBundle_V1.0");
-        assertNull(BedrockCharacterProfiles.catalogItem(response));
+    @Test
+    void replacesOrRemovesOnlyTheSelectedCategoryPiece() throws Exception {
+        final JsonObject profiles = JsonParser.parseString("""
+            {"result":[
+              {"slotname":"personaProfile1","version":"0.0.1","profileHash":"first","personaCollection":{"universalApp":[
+                {"arm":"wide","skcol":"#aabbcc","skin":false},
+                {"id":"pack-steve/d","col":["#aabbcc"]},{"id":"top/1"}]}},
+              {"slotname":"personaProfile2","version":"0.0.1","profileHash":"second","personaCollection":{"universalApp":[
+                {"arm":"wide","skcol":"#aabbcc","skin":false},
+                {"id":"pack-alex/f","col":["#112233"]},{"id":"top/2"}]}},
+              {"slotname":"personaProfile3","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile4","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile5","version":"0.0.1","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile","version":"0.1.0","personaCollection":{"universalApp":[
+                {"id":"settings","lastUsedPersonaSlot":"persona_profile_persona1"}]}}
+            ]}
+            """).getAsJsonObject();
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
+        final var steve = new BedrockCharacterProfiles.WardrobeItem("steve", "Steve hair", "persona_hair", "", "pack-steve");
+        final var alex = new BedrockCharacterProfiles.WardrobeItem("alex", "Alex hair", "persona_hair", "", "pack-alex");
+        final var category = List.of(steve, alex);
+
+        final var replacement = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, category, alex, false)
+            .getAsJsonArray("appearanceObjects");
+        final var replacedPieces = replacement.get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals("pack-alex/f", replacedPieces.get(1).getAsJsonObject().get("id").getAsString());
+        assertEquals("#112233", replacedPieces.get(1).getAsJsonObject().getAsJsonArray("col").get(0).getAsString());
+        assertEquals("top/1", replacedPieces.get(2).getAsJsonObject().get("id").getAsString());
+        assertEquals("pack-steve/d", wardrobe.slots().getFirst().pieceIds().getFirst());
+        assertEquals("persona_profile_persona1", replacement.get(0).getAsJsonObject()
+            .getAsJsonObject("personaAppearance").getAsJsonObject("personaCollection")
+            .getAsJsonArray("universalApp").get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
+
+        final var removal = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, category, steve, true)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(2, removal.size());
+        assertEquals("top/1", removal.get(1).getAsJsonObject().get("id").getAsString());
     }
 
 }

@@ -257,21 +257,33 @@ public final class BedrockPlayerSkins {
                 return null;
             }
             BedrockGeometry.playerModel(parsedBody, false, bodyMeshes);
-            if (face == null) {
-                return animations.isEmpty() ? new Geometry(parsedBody, Map.copyOf(bodyMeshes), null) : null;
+            // Body32x32 and Body128x128 animations do not change the geometry
+            // binding. Keep the static body visible while their texture layout
+            // is unsupported by this renderer.
+            SkinData.AnimationData faceAnimation = null;
+            for (final SkinData.AnimationData animation : animations) {
+                if (animation.type() == 1) {
+                    if (faceAnimation != null) {
+                        return null;
+                    }
+                    faceAnimation = animation;
+                }
             }
-            if (animations.size() != 1 || animations.getFirst().type() != 1 || !supportedImage(animations.getFirst().image())) {
+            if (face == null) {
+                return faceAnimation == null ? new Geometry(parsedBody, Map.copyOf(bodyMeshes), null) : null;
+            }
+            if (faceAnimation == null || !supportedImage(faceAnimation.image())) {
                 return null;
             }
             final BedrockGeometryModel parsedFace = parsePersonaModel(face);
             BedrockGeometry.playerModel(parsedFace, false, faceMeshes);
             try {
-                new BedrockPersonaFaceAnimation(animations.getFirst(), parsedFace);
+                new BedrockPersonaFaceAnimation(faceAnimation, parsedFace);
             } catch (IllegalArgumentException e) {
                 return null;
             }
             return new Geometry(parsedBody, Map.copyOf(bodyMeshes),
-                new Face(parsedFace, Map.copyOf(faceMeshes), animations.getFirst()));
+                new Face(parsedFace, Map.copyOf(faceMeshes), faceAnimation));
         } catch (RuntimeException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Failed to parse Bedrock persona geometry", e);
             return null;
