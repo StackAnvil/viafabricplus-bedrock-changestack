@@ -87,7 +87,7 @@ final class BedrockCharacterProfilesTest {
                 {"id":"pack-steve/d","col":["#aabbcc","#0","#0","#0"]},{"id":"top/1"}]}},
               {"slotname":"personaProfile2","version":"0.0.1","profileHash":"second","personaCollection":{"universalApp":[
                 {"arm":"wide","skcol":"#aabbcc","skin":false},
-                {"id":"pack-alex/f","col":["#112233","#0","#0","#0"]},{"id":"top/2"}]}},
+                {"id":"pack-alex/f","col":["#112233","#0","#0","#0"]},{"id":"top/2"},{"id":"hat/1"}]}},
               {"slotname":"personaProfile3","version":"0.0.1","personaCollection":{"universalApp":[]}},
               {"slotname":"personaProfile4","version":"0.0.1","personaCollection":{"universalApp":[]}},
               {"slotname":"personaProfile5","version":"0.0.1","personaCollection":{"universalApp":[]}},
@@ -117,6 +117,13 @@ final class BedrockCharacterProfilesTest {
             .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         assertEquals(2, removal.size());
         assertEquals("top/1", removal.get(1).getAsJsonObject().get("id").getAsString());
+
+        final var hat = new BedrockCharacterProfiles.WardrobeItem("hat", "Hat", "persona_head", "", "hat");
+        final var added = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, List.of(hat), hat, false)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(4, added.size());
+        assertEquals("hat/1", added.get(3).getAsJsonObject().get("id").getAsString());
 
         final var skinColor = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
             BedrockCharacterProfiles.ColorTarget.SKIN, "#ffffe1c0", List.of())

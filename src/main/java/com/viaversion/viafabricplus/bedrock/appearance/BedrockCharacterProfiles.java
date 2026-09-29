@@ -214,23 +214,20 @@ public final class BedrockCharacterProfiles {
         final JsonObject edited = target.profile().deepCopy();
         final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
         final int existing = matchingPieceIndex(entries, categoryItems);
-        if (existing < 0) {
-            throw new IOException("This character has no piece in that category to replace");
-        }
-        final String existingId = string(entries.get(existing).getAsJsonObject(), "id");
+        final String existingId = existing < 0 ? "" : string(entries.get(existing).getAsJsonObject(), "id");
         if (remove) {
-            if (!belongsToPack(existingId, selectedItem.packId())) {
+            if (existing < 0 || !selectedItem.matches(existingId)) {
                 throw new IOException("This piece is not equipped in the selected character");
             }
             entries.remove(existing);
         } else {
-            if (belongsToPack(existingId, selectedItem.packId())) {
+            if (selectedItem.matches(existingId)) {
                 throw new IOException("This piece is already equipped");
             }
             JsonObject source = null;
             for (final Slot slot : wardrobe.slots()) {
                 for (final JsonElement entry : array(object(slot.profile(), "personaCollection"), "universalApp")) {
-                    if (entry.isJsonObject() && belongsToPack(string(entry.getAsJsonObject(), "id"), selectedItem.packId())) {
+                    if (entry.isJsonObject() && selectedItem.matches(string(entry.getAsJsonObject(), "id"))) {
                         source = entry.getAsJsonObject();
                         break;
                     }
@@ -242,7 +239,11 @@ public final class BedrockCharacterProfiles {
             if (source == null) {
                 throw new IOException("This piece is not in a saved character");
             }
-            entries.set(existing, source.deepCopy());
+            if (existing < 0) {
+                entries.add(source.deepCopy());
+            } else {
+                entries.set(existing, source.deepCopy());
+            }
         }
         return editRequest(wardrobe, slotNumber, edited);
     }
@@ -299,16 +300,11 @@ public final class BedrockCharacterProfiles {
                 continue;
             }
             final String id = string(entries.get(index).getAsJsonObject(), "id");
-            if (categoryItems.stream().anyMatch(item -> belongsToPack(id, item.packId()))) {
+            if (categoryItems.stream().anyMatch(item -> item.matches(id))) {
                 return index;
             }
         }
         return -1;
-    }
-
-    private static boolean belongsToPack(final String id, final String packId) {
-        return !packId.isBlank() && (id.equalsIgnoreCase(packId)
-            || id.regionMatches(true, 0, packId + "/", 0, packId.length() + 1));
     }
 
     private static JsonObject appearanceObject(final String name, final JsonObject profile) throws IOException {
@@ -587,6 +583,10 @@ public final class BedrockCharacterProfiles {
     }
 
     public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId) {
+        public boolean matches(final String pieceId) {
+            return !this.packId.isBlank() && (pieceId.equalsIgnoreCase(this.packId)
+                || pieceId.regionMatches(true, 0, this.packId + "/", 0, this.packId.length() + 1));
+        }
     }
 
     public record PreparedCharacter(Slot slot, BedrockPersonaModel.Converted model) {
