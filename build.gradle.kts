@@ -71,6 +71,12 @@ dependencies {
     }
     shade("dev.opencollab:libdatachannel-java-arch-detect:0.24.5.0-20260921.140330-12")
     shade("com.microsoft.signalr.messagepack:signalr-messagepack:9.0.4")
+    // SignalR still requests MessagePack 0.8.20 and Jackson 2.9 transitively.
+    // Keep the embedded adapter and Jackson 2 jars compatible with Jackson 3 hosts.
+    shade("org.msgpack:jackson-dataformat-msgpack:0.9.12")
+    shade("com.fasterxml.jackson.core:jackson-annotations:2.22")
+    shade("com.fasterxml.jackson.core:jackson-core:2.22.3")
+    shade("com.fasterxml.jackson.core:jackson-databind:2.22.3")
 }
 
 includeTransitiveJijDependencies()
