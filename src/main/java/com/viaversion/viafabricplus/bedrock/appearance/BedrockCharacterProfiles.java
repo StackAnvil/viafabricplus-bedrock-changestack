@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
 /** Reads the five Character Creator recipes saved to a Bedrock account. */
@@ -103,6 +104,7 @@ public final class BedrockCharacterProfiles {
     private static final URI STORE = URI.create("https://store.mktpl.minecraft-services.net/api/v2.0/layout/pages/");
     private static final URI AVATAR = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/profile/image/avatar");
     private static final URI MODEL = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/profile/image/ModelBinary");
+    private static final Pattern CAPE_ID = Pattern.compile("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     private BedrockCharacterProfiles() {
@@ -164,6 +166,14 @@ public final class BedrockCharacterProfiles {
                                                                        final boolean remove) {
         return updateProfile(account, slotNumber, expectedProfileHash,
             current -> emoteChangeRequest(current, slotNumber, categoryItems, selectedItem, wheelSlot, remove));
+    }
+
+    public static CompletableFuture<AccountWardrobe> changeCape(final BedrockAuthManager account, final int slotNumber,
+                                                                  final String expectedProfileHash,
+                                                                  final List<WardrobeItem> categoryItems,
+                                                                  final WardrobeItem selectedItem, final boolean remove) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> capeChangeRequest(current, slotNumber, categoryItems, selectedItem, remove));
     }
 
     public static CompletableFuture<AccountWardrobe> changeColor(final BedrockAuthManager account, final int slotNumber,
@@ -429,6 +439,64 @@ public final class BedrockCharacterProfiles {
         return editRequest(wardrobe, slotNumber, edited);
     }
 
+    static JsonObject capeChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                        final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
+                                        final boolean remove) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !categoryItems.contains(selectedItem)
+            || categoryItems.stream().anyMatch(item -> !"persona_capes".equals(item.type()))) {
+            throw new IOException("Invalid cape selection");
+        }
+        final Slot target = wardrobe.slots().get(slotNumber - 1);
+        if (!target.occupied()) {
+            throw new IOException("Create a character before editing its cape");
+        }
+        final JsonObject edited = target.profile().deepCopy();
+        final JsonObject collection = object(edited, "personaCollection");
+        final JsonArray entries = array(collection, "universalApp");
+        int existing = -1;
+        for (int index = 0; index < entries.size(); index++) {
+            if (entries.get(index).isJsonObject()
+                && CAPE_ID.matcher(string(entries.get(index).getAsJsonObject(), "id")).matches()) {
+                if (existing >= 0) {
+                    throw new IOException("This character has multiple saved capes");
+                }
+                existing = index;
+            }
+        }
+        if (remove) {
+            if (existing < 0 || !selectedItem.matches(string(entries.get(existing).getAsJsonObject(), "id"))) {
+                throw new IOException("This cape is not equipped in the selected character");
+            }
+            entries.remove(existing);
+        } else {
+            if (!CAPE_ID.matcher(selectedItem.packId()).matches()) {
+                throw new IOException("This cape has no complete pack ID");
+            }
+            if (existing >= 0 && selectedItem.matches(string(entries.get(existing).getAsJsonObject(), "id"))) {
+                throw new IOException("This cape is already equipped");
+            }
+            final JsonObject cape = new JsonObject();
+            cape.addProperty("id", selectedItem.packId());
+            if (existing >= 0) {
+                entries.set(existing, cape);
+            } else {
+                final int emotes = emoteStart(entries, List.of());
+                final int insertion = emotes < 0 ? entries.size() : emotes;
+                final JsonArray reordered = new JsonArray();
+                for (int index = 0; index <= entries.size(); index++) {
+                    if (index == insertion) {
+                        reordered.add(cape);
+                    }
+                    if (index < entries.size()) {
+                        reordered.add(entries.get(index).deepCopy());
+                    }
+                }
+                collection.add("universalApp", reordered);
+            }
+        }
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
     public static List<String> emoteIds(final Slot slot, final List<WardrobeItem> categoryItems) {
         final JsonArray entries = array(object(slot.profile(), "personaCollection"), "universalApp");
         final int start = emoteStart(entries, categoryItems);
@@ -472,7 +540,7 @@ public final class BedrockCharacterProfiles {
         int start = entries.size();
         while (start > 0 && entries.get(start - 1).isJsonObject()) {
             final String id = string(entries.get(start - 1).getAsJsonObject(), "id");
-            if (!"/e".equals(id) && !id.endsWith("/de")
+            if (!id.endsWith("/e") && !id.endsWith("/de")
                 && categoryItems.stream().noneMatch(item -> item.matches(id))) {
                 break;
             }
@@ -817,6 +885,7 @@ public final class BedrockCharacterProfiles {
         FOOTWEAR("DressingRoom_Footwears", "Footwear"),
         FACE_ITEMS("DressingRoom_FaceItems", "Face items"),
         BACK_ITEMS("DressingRoom_BackItems", "Back items"),
+        CAPES("DressingRoom_Capes", "Capes"),
         EMOTES("DressingRoom_Emotes", "Emotes");
 
         private final String page;

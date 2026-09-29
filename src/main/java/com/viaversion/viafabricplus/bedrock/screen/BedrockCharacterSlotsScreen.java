@@ -297,7 +297,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         } else if (this.isSaved(item)) {
             graphics.textWithWordWrap(this.font, Component.translatable(this.category == Category.EMOTES
                     ? "bedrock_character_slots.viafabricplus.emote_available"
-                    : "bedrock_character_slots.viafabricplus.saved_piece"),
+                    : this.category == Category.CAPES ? "bedrock_character_slots.viafabricplus.cape_available"
+                        : "bedrock_character_slots.viafabricplus.saved_piece"),
                 detailLeft, top + 152, statusWidth, ACCENT_COLOR);
         } else {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.catalog_only"),
@@ -417,7 +418,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     private boolean isSaved(final WardrobeItem item) {
         return this.wardrobe.slots().stream().anyMatch(slot -> this.isEquipped(item, slot))
-            || BedrockCharacterProfiles.hasStarterEmote(item);
+            || BedrockCharacterProfiles.hasStarterEmote(item) || this.category == Category.CAPES;
     }
 
     private boolean isEquippedHere(final WardrobeItem item, final Slot slot) {
@@ -620,15 +621,22 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             final WardrobeItem item = this.items.get(this.selectedItem);
             final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
             final boolean equipped = this.isEquippedHere(item, slot);
-            this.editPiece.setMessage(Component.translatable(equipped
-                ? this.category == Category.EMOTES ? "bedrock_character_slots.viafabricplus.remove_emote"
-                    : "bedrock_character_slots.viafabricplus.remove_piece"
-                : this.category == Category.EMOTES ? "bedrock_character_slots.viafabricplus.use_emote"
-                    : "bedrock_character_slots.viafabricplus.use_piece"));
+            this.editPiece.setMessage(Component.translatable(this.pieceActionLabel(equipped)));
             this.editPiece.active = !this.saving && slot.occupied() && (equipped || this.isSaved(item));
         } else {
             this.editPiece.active = false;
         }
+    }
+
+    private String pieceActionLabel(final boolean equipped) {
+        return switch (this.category) {
+            case EMOTES -> equipped ? "bedrock_character_slots.viafabricplus.remove_emote"
+                : "bedrock_character_slots.viafabricplus.use_emote";
+            case CAPES -> equipped ? "bedrock_character_slots.viafabricplus.remove_cape"
+                : "bedrock_character_slots.viafabricplus.use_cape";
+            default -> equipped ? "bedrock_character_slots.viafabricplus.remove_piece"
+                : "bedrock_character_slots.viafabricplus.use_piece";
+        };
     }
 
     private void changePiece() {
@@ -649,6 +657,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         final var operation = this.category == Category.EMOTES
             ? BedrockCharacterProfiles.changeSavedEmote(account, slot.number(), slot.profileHash(),
                 this.items, item, this.selectedEmoteSlot, remove)
+            : this.category == Category.CAPES
+                ? BedrockCharacterProfiles.changeCape(account, slot.number(), slot.profileHash(), this.items, item, remove)
             : BedrockCharacterProfiles.changeSavedPiece(account, slot.number(), slot.profileHash(), this.items, item, remove);
         operation
             .whenComplete((loaded, error) -> this.minecraft.execute(() -> {

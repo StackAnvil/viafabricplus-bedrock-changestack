@@ -67,15 +67,19 @@ final class BedrockCharacterProfilesTest {
                 "ownership":"NotOwned","packIdentity":[{"type":"persona_piece","uuid":"pack-paid"}]},
               {"id":"owned","contentType":"PersonaDurable","title":"Owned Hat","pieceType":"persona_head",
                 "thumbnail":{"url":"https://example.test/owned.png"},"price":{"listPrice":120},
-                "ownership":"Owned","packIdentity":[{"type":"persona_piece","uuid":"pack-owned"}]}
+                "ownership":"Owned","packIdentity":[{"type":"persona_piece","uuid":"pack-owned"}]},
+              {"id":"cape","contentType":"PersonaDurable","title":"Owned Cape","pieceType":"persona_capes",
+                "thumbnail":{"url":"https://example.test/cape.png"},"price":null,
+                "ownership":"Purchased","packIdentity":[{"type":"persona_piece","uuid":"pack-cape"}]}
             ]}]}]}]}}
             """).getAsJsonObject();
 
         final var items = BedrockCharacterProfiles.catalogItems(response);
-        assertEquals(2, items.size());
+        assertEquals(3, items.size());
         assertEquals("pack-free", items.getFirst().packId());
         assertEquals("https://example.test/hat.png", items.getFirst().thumbnailUrl());
         assertEquals("pack-owned", items.get(1).packId());
+        assertEquals("pack-cape", items.get(2).packId());
     }
 
     @Test
@@ -284,6 +288,50 @@ final class BedrockCharacterProfilesTest {
             .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         assertEquals("/e", removed.get(2).getAsJsonObject().get("id").getAsString());
         assertEquals("body/d", removed.get(1).getAsJsonObject().get("id").getAsString());
+    }
+
+    @Test
+    void putsCatalogCapesBeforeEmotesAndReplacesTheEquippedCape() throws Exception {
+        final JsonObject profiles = JsonParser.parseString("""
+            {"result":[
+              {"slotname":"personaProfile1","version":"0.1.0","profileHash":"first","personaCollection":{"universalApp":[
+                {"arm":"wide","skin":false},{"id":"body/d"},{"id":"emote/de"},
+                {"id":"/e"},{"id":"/e"},{"id":"/e"}]}},
+              {"slotname":"personaProfile2","version":"0.1.0","profileHash":"second","personaCollection":{"universalApp":[
+                {"arm":"wide","skin":false},{"id":"body/d"},
+                {"id":"11111111-1111-4111-8111-111111111111"}]}},
+              {"slotname":"personaProfile3","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile4","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile5","version":"0.1.0","personaCollection":{"universalApp":[]}},
+              {"slotname":"personaProfile","version":"0.1.0","personaCollection":{"universalApp":[
+                {"lastUsedPersonaSlot":"persona_profile_persona1"}]}}
+            ]}
+            """).getAsJsonObject();
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
+        final var first = new BedrockCharacterProfiles.WardrobeItem("first", "First cape", "persona_capes", "",
+            "11111111-1111-4111-8111-111111111111");
+        final var second = new BedrockCharacterProfiles.WardrobeItem("second", "Second cape", "persona_capes", "",
+            "22222222-2222-4222-8222-222222222222");
+        final var category = List.of(first, second);
+
+        final var inserted = BedrockCharacterProfiles.capeChangeRequest(wardrobe, 1, category, second, false)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals("22222222-2222-4222-8222-222222222222", inserted.get(2).getAsJsonObject().get("id").getAsString());
+        assertEquals("emote/de", inserted.get(3).getAsJsonObject().get("id").getAsString());
+
+        final var replaced = BedrockCharacterProfiles.capeChangeRequest(wardrobe, 2, category, second, false)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(3, replaced.size());
+        assertEquals("22222222-2222-4222-8222-222222222222", replaced.get(2).getAsJsonObject().get("id").getAsString());
+
+        final var removed = BedrockCharacterProfiles.capeChangeRequest(wardrobe, 2, category, first, true)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(2, removed.size());
+        assertEquals("body/d", removed.get(1).getAsJsonObject().get("id").getAsString());
+        assertEquals("11111111-1111-4111-8111-111111111111", wardrobe.slots().get(1).pieceIds().getLast());
     }
 
 }
