@@ -12,15 +12,19 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +34,20 @@ import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
 /** Reads the five Character Creator recipes saved to a Bedrock account. */
 public final class BedrockCharacterProfiles {
+
+    public enum Starter {
+        ALEX, NOOR, ARI, SUNNY, MAKENA, EFE, ZURI, KAI, STEVE;
+
+        public String label() {
+            final String name = this.name().toLowerCase(Locale.ROOT);
+            return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        }
+
+        public String skinColor() {
+            return array(object(STARTER_CHARACTERS.get(this), "personaCollection"), "universalApp")
+                .get(0).getAsJsonObject().get("skcol").getAsString();
+        }
+    }
 
     public enum ColorTarget {
         SKIN, HAIR, IRIS, EYEBROWS, SCLERA;
@@ -103,25 +121,36 @@ public final class BedrockCharacterProfiles {
         "#ff141519"
     );
 
-    // Complete starter recipe saved by the native Bedrock 1.26.51 Create Character flow.
-    private static final JsonObject STARTER_CHARACTER = JsonParser.parseString("""
-        {"version":"0.1.0","personaCollection":{"universalApp":[
-          {"arm":"wide","cs_arm":"wide","skcol":"#ff7e5337","skin":false},
-          {"id":"8f96d1f8-e9bb-40d2-acc8-eb79746c5d7c/d"},
-          {"id":"1042557f-d1f9-44e3-ba78-f404e8fb7363/d"},
-          {"col":["#0","#0","#ff45220e","#0"],"id":"83c940ce-d7b8-4603-8d73-c1234e322cce/d"},
-          {"col":["#ff381d00","#ff1b110d","#ffe9ecec","#0"],"id":"a0f263b3-e093-4c85-aadb-3759417898ff/d"},
-          {"id":"bb0321e0-9712-e35a-52cc-f3c83e0065f4/d"},
-          {"id":"d42123c3-25b2-74e7-5720-b59e4280017a/d"},
-          {"id":"6791bf52-fb55-3bdf-a20d-6bf9f6c83987/d"},
-          {"id":"69422c5a-60b1-25eb-cfdd-a45626416758/d"},
-          {"col":["#ff1b110d","#0","#0","#0"],"id":"99bdbaae-309b-d64b-42ad-0194a57db891/d"},
-          {"id":"17428c4c-3813-4ea1-b3a9-d6a32f83afca/de"},
-          {"id":"ce5c0300-7f03-455d-aaf1-352e4927b54d/de"},
-          {"id":"9a469a61-c83b-4ba9-b507-bdbe64430582/de"},
-          {"id":"4c8ae710-df2e-47cd-814d-cc7bf21a3d67/de"}
-        ]}}
-        """).getAsJsonObject();
+    // Preset appearances from the nine default characters bundled with Bedrock 1.26.51.
+    private static final Map<Starter, JsonObject> STARTER_CHARACTERS = loadStarterCharacters();
+
+    private static Map<Starter, JsonObject> loadStarterCharacters() {
+        final Map<Starter, JsonObject> characters = new EnumMap<>(Starter.class);
+        final var input = BedrockCharacterProfiles.class.getResourceAsStream(
+            "/assets/viafabricplus-bedrock/character-presets.json");
+        if (input == null) {
+            throw new IllegalStateException("The Bedrock starter character catalog is missing");
+        }
+        try (var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            final JsonObject catalog = JsonParser.parseReader(reader).getAsJsonObject();
+            for (final JsonElement element : catalog.getAsJsonArray("presets")) {
+                final JsonObject preset = element.getAsJsonObject();
+                final Starter starter = Starter.valueOf(string(preset, "name").toUpperCase(Locale.ROOT));
+                final JsonObject recipe = new JsonObject();
+                recipe.add("version", catalog.get("version").deepCopy());
+                final JsonObject collection = new JsonObject();
+                collection.add("universalApp", preset.getAsJsonArray("appearance").deepCopy());
+                recipe.add("personaCollection", collection);
+                characters.put(starter, recipe);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not load the Bedrock starter characters", e);
+        }
+        if (characters.size() != Starter.values().length) {
+            throw new IllegalStateException("The Bedrock starter character catalog is incomplete");
+        }
+        return Map.copyOf(characters);
+    }
 
     private static final URI PROFILES = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/appearance/retrieve"
         + "?profilenames=personaProfile1&profilenames=personaProfile2&profilenames=personaProfile3"
@@ -228,9 +257,9 @@ public final class BedrockCharacterProfiles {
     }
 
     public static CompletableFuture<AccountWardrobe> createStarterCharacter(final BedrockAuthManager account, final int slotNumber,
-                                                                             final String expectedProfileHash) {
+                                                                             final String expectedProfileHash, final Starter starter) {
         return updateProfile(account, slotNumber, expectedProfileHash,
-            current -> createStarterRequest(current, slotNumber));
+            current -> createStarterRequest(current, slotNumber, starter));
     }
 
     public static CompletableFuture<AccountWardrobe> deleteSlot(final BedrockAuthManager account, final int slotNumber,
@@ -334,9 +363,10 @@ public final class BedrockCharacterProfiles {
             wardrobe.slots().get(wardrobe.activeSlot() - 1).profile());
     }
 
-    static JsonObject createStarterRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
+    static JsonObject createStarterRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                           final Starter starter) throws IOException {
         requireEmptySlot(wardrobe, slotNumber);
-        return editRequest(slotNumber, settingsForSlot(wardrobe, slotNumber), STARTER_CHARACTER);
+        return editRequest(slotNumber, settingsForSlot(wardrobe, slotNumber), STARTER_CHARACTERS.get(starter));
     }
 
     private static void requireEmptySlot(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
@@ -420,7 +450,10 @@ public final class BedrockCharacterProfiles {
                 }
             }
             if (source == null) {
-                throw new IOException("This piece is not in a saved character");
+                source = presetPiece(selectedItem);
+            }
+            if (source == null) {
+                throw new IOException("This piece has no complete saved or preset recipe");
             }
             if (existing < 0) {
                 entries.add(source.deepCopy());
@@ -636,16 +669,19 @@ public final class BedrockCharacterProfiles {
         return List.copyOf(ids);
     }
 
-    public static boolean hasStarterEmote(final WardrobeItem item) {
-        if (!"persona_emote".equals(item.type())) {
-            return false;
-        }
-        for (final JsonElement entry : array(object(STARTER_CHARACTER, "personaCollection"), "universalApp")) {
-            if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {
-                return true;
+    public static boolean hasPresetPiece(final WardrobeItem item) {
+        return presetPiece(item) != null;
+    }
+
+    private static JsonObject presetPiece(final WardrobeItem item) {
+        for (final Starter starter : Starter.values()) {
+            for (final JsonElement entry : array(object(STARTER_CHARACTERS.get(starter), "personaCollection"), "universalApp")) {
+                if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {
+                    return entry.getAsJsonObject();
+                }
             }
         }
-        return false;
+        return null;
     }
 
     private static JsonObject savedEmote(final AccountWardrobe wardrobe, final WardrobeItem item) {
@@ -656,12 +692,7 @@ public final class BedrockCharacterProfiles {
                 }
             }
         }
-        for (final JsonElement entry : array(object(STARTER_CHARACTER, "personaCollection"), "universalApp")) {
-            if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {
-                return entry.getAsJsonObject();
-            }
-        }
-        return null;
+        return presetPiece(item);
     }
 
     private static int emoteStart(final JsonArray entries, final List<WardrobeItem> categoryItems) {

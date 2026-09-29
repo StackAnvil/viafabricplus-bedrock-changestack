@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.util.HashSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -129,6 +130,18 @@ final class BedrockCharacterProfilesTest {
         assertEquals(4, added.size());
         assertEquals("hat/1", added.get(3).getAsJsonObject().get("id").getAsString());
 
+        final var presetEntries = BedrockCharacterProfiles.createStarterRequest(wardrobe, 3,
+            BedrockCharacterProfiles.Starter.ALEX).getAsJsonArray("appearanceObjects").get(1).getAsJsonObject()
+            .getAsJsonObject("personaAppearance").getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        final String presetId = presetEntries.get(4).getAsJsonObject().get("id").getAsString();
+        final var presetItem = new BedrockCharacterProfiles.WardrobeItem(presetId, presetId, "persona_top", "",
+            presetId.substring(0, 36));
+        assertTrue(BedrockCharacterProfiles.hasPresetPiece(presetItem));
+        final var fromPreset = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1,
+            List.of(presetItem), presetItem, false).getAsJsonArray("appearanceObjects").get(1).getAsJsonObject()
+            .getAsJsonObject("personaAppearance").getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(presetId, fromPreset.get(fromPreset.size() - 1).getAsJsonObject().get("id").getAsString());
+
         final var skinColor = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
             BedrockCharacterProfiles.ColorTarget.SKIN, "#ffffe1c0", List.of())
             .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
@@ -220,13 +233,26 @@ final class BedrockCharacterProfilesTest {
             .get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
         assertFalse(wardrobe.slots().get(2).occupied());
 
-        final var created = BedrockCharacterProfiles.createStarterRequest(wardrobe, 3)
+        final var created = BedrockCharacterProfiles.createStarterRequest(wardrobe, 3,
+            BedrockCharacterProfiles.Starter.ZURI)
             .getAsJsonArray("appearanceObjects");
         final var starter = created.get(1).getAsJsonObject().getAsJsonObject("personaAppearance");
         final var starterPieces = starter.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         assertEquals(14, starterPieces.size());
         assertTrue(starterPieces.get(0).getAsJsonObject().has("skin"));
         assertEquals(4, starterPieces.get(3).getAsJsonObject().getAsJsonArray("col").size());
+
+        final var recipes = new HashSet<String>();
+        for (final var preset : BedrockCharacterProfiles.Starter.values()) {
+            final var request = BedrockCharacterProfiles.createStarterRequest(wardrobe, 3, preset);
+            final var appearance = request.getAsJsonArray("appearanceObjects").get(1).getAsJsonObject()
+                .getAsJsonObject("personaAppearance").getAsJsonObject("personaCollection")
+                .getAsJsonArray("universalApp");
+            assertTrue(appearance.size() >= 14);
+            assertTrue(appearance.get(0).getAsJsonObject().has("cs_arm"));
+            recipes.add(appearance.toString());
+        }
+        assertEquals(BedrockCharacterProfiles.Starter.values().length, recipes.size());
         assertEquals("persona_profile_persona3", created.get(0).getAsJsonObject().getAsJsonObject("personaAppearance")
             .getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
             .get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
