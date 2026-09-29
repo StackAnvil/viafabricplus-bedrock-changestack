@@ -216,6 +216,18 @@ final class BedrockCharacterProfilesTest {
             .get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
         assertFalse(wardrobe.slots().get(2).occupied());
 
+        final var created = BedrockCharacterProfiles.createStarterRequest(wardrobe, 3)
+            .getAsJsonArray("appearanceObjects");
+        final var starter = created.get(1).getAsJsonObject().getAsJsonObject("personaAppearance");
+        final var starterPieces = starter.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        assertEquals(14, starterPieces.size());
+        assertTrue(starterPieces.get(0).getAsJsonObject().has("skin"));
+        assertEquals(4, starterPieces.get(3).getAsJsonObject().getAsJsonArray("col").size());
+        assertEquals("persona_profile_persona3", created.get(0).getAsJsonObject().getAsJsonObject("personaAppearance")
+            .getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .get(0).getAsJsonObject().get("lastUsedPersonaSlot").getAsString());
+        assertFalse(wardrobe.slots().get(2).occupied());
+
         final var deletion = BedrockCharacterProfiles.deleteRequest(wardrobe, 1).getAsJsonArray("appearanceObjects");
         final var remaining = deletion.get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
             .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");

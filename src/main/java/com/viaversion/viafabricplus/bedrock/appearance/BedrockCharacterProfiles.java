@@ -76,6 +76,26 @@ public final class BedrockCharacterProfiles {
         "#ff141519"
     );
 
+    // Complete starter recipe saved by the native Bedrock 1.26.51 Create Character flow.
+    private static final JsonObject STARTER_CHARACTER = JsonParser.parseString("""
+        {"version":"0.1.0","personaCollection":{"universalApp":[
+          {"arm":"wide","cs_arm":"wide","skcol":"#ff7e5337","skin":false},
+          {"id":"8f96d1f8-e9bb-40d2-acc8-eb79746c5d7c/d"},
+          {"id":"1042557f-d1f9-44e3-ba78-f404e8fb7363/d"},
+          {"col":["#0","#0","#ff45220e","#0"],"id":"83c940ce-d7b8-4603-8d73-c1234e322cce/d"},
+          {"col":["#ff381d00","#ff1b110d","#ffe9ecec","#0"],"id":"a0f263b3-e093-4c85-aadb-3759417898ff/d"},
+          {"id":"bb0321e0-9712-e35a-52cc-f3c83e0065f4/d"},
+          {"id":"d42123c3-25b2-74e7-5720-b59e4280017a/d"},
+          {"id":"6791bf52-fb55-3bdf-a20d-6bf9f6c83987/d"},
+          {"id":"69422c5a-60b1-25eb-cfdd-a45626416758/d"},
+          {"col":["#ff1b110d","#0","#0","#0"],"id":"99bdbaae-309b-d64b-42ad-0194a57db891/d"},
+          {"id":"17428c4c-3813-4ea1-b3a9-d6a32f83afca/de"},
+          {"id":"ce5c0300-7f03-455d-aaf1-352e4927b54d/de"},
+          {"id":"9a469a61-c83b-4ba9-b507-bdbe64430582/de"},
+          {"id":"4c8ae710-df2e-47cd-814d-cc7bf21a3d67/de"}
+        ]}}
+        """).getAsJsonObject();
+
     private static final URI PROFILES = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/appearance/retrieve"
         + "?profilenames=personaProfile1&profilenames=personaProfile2&profilenames=personaProfile3"
         + "&profilenames=personaProfile4&profilenames=personaProfile5&profilenames=personaProfile");
@@ -148,6 +168,12 @@ public final class BedrockCharacterProfiles {
                                                                        final String expectedProfileHash) {
         return updateProfile(account, slotNumber, expectedProfileHash,
             current -> copyActiveRequest(current, slotNumber));
+    }
+
+    public static CompletableFuture<AccountWardrobe> createStarterCharacter(final BedrockAuthManager account, final int slotNumber,
+                                                                             final String expectedProfileHash) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> createStarterRequest(current, slotNumber));
     }
 
     public static CompletableFuture<AccountWardrobe> deleteSlot(final BedrockAuthManager account, final int slotNumber,
@@ -242,16 +268,25 @@ public final class BedrockCharacterProfiles {
     }
 
     static JsonObject copyActiveRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
-        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
-            || wardrobe.slots().get(slotNumber - 1).occupied()) {
-            throw new IOException("Choose an empty character slot");
-        }
+        requireEmptySlot(wardrobe, slotNumber);
         if (wardrobe.activeSlot() < 1 || wardrobe.activeSlot() > wardrobe.slots().size()
             || !wardrobe.slots().get(wardrobe.activeSlot() - 1).occupied()) {
             throw new IOException("Select a saved character to copy first");
         }
         return editRequest(slotNumber, settingsForSlot(wardrobe, slotNumber),
             wardrobe.slots().get(wardrobe.activeSlot() - 1).profile());
+    }
+
+    static JsonObject createStarterRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
+        requireEmptySlot(wardrobe, slotNumber);
+        return editRequest(slotNumber, settingsForSlot(wardrobe, slotNumber), STARTER_CHARACTER);
+    }
+
+    private static void requireEmptySlot(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
+            || wardrobe.slots().get(slotNumber - 1).occupied()) {
+            throw new IOException("Choose an empty character slot");
+        }
     }
 
     static JsonObject deleteRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
