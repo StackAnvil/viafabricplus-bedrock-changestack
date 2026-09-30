@@ -99,7 +99,7 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
             final Skin skin = this.pack.skins().get(this.selected);
             this.selectedImage = this.pack.image(skin);
             final var appearance = new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.CUSTOM,
-                skin.slim(), this.selectedImage, null, "preview", "", skin.model(), null);
+                skin.slim(), this.selectedImage, null, "preview", "", skin.model(), skin.options(), null);
             this.preview = BedrockPlayerSkins.preview(appearance.skinData(""));
             this.previewSkin = this.preview.skin();
         } catch (IOException e) {

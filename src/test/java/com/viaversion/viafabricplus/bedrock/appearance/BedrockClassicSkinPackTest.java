@@ -21,6 +21,45 @@ final class BedrockClassicSkinPackTest {
     Path directory;
 
     @Test
+    void preservesClassicAliasesAndExplicitFlagsAcrossSelectionAndTransport() throws IOException {
+        final Path archive = this.directory.resolve("animated.mcpack");
+        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+            put(zip, "skins.json", """
+                {"skins":[{"geometry":"geometry.humanoid.customSlim","texture":"skin.png",
+                  "animations":{"move.arms":"animation.player.move.arms.zombie","look_at_target":""},
+                  "hide_armor":true,"enable_attachables":false,"held_item_ignores_lighting":true}]}
+                """);
+            put(zip, "skin.png", image(64, 64));
+        }
+        final var pack = BedrockClassicSkinPack.read(archive);
+        final var skin = pack.skins().getFirst();
+        final var store = new BedrockAppearanceStore(this.directory.resolve("appearances"),
+            _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
+        store.importSkinImage("123", pack.image(skin), skin.slim(), skin.model(), skin.options());
+        assertEquals(skin.options(), store.load("123").classicOptions());
+        store.select("123", BedrockAppearanceStore.Selection.STEVE);
+        assertEquals(BedrockClassicOptions.EMPTY, store.load("123").classicOptions());
+        store.select("123", BedrockAppearanceStore.Selection.CUSTOM);
+        store.setSlim("123", false);
+        final var wire = store.load("123").skinData("");
+        final var buffer = io.netty.buffer.Unpooled.buffer();
+        final net.raphimc.viabedrock.protocol.model.SkinData decoded;
+        try {
+            final var type = new net.raphimc.viabedrock.protocol.types.model.SkinType();
+            type.write(buffer, wire);
+            decoded = type.read(buffer);
+        } finally { buffer.release(); }
+        final var patch = com.google.gson.JsonParser.parseString(decoded.skinResourcePatch()).getAsJsonObject();
+        assertEquals(skin.options(), BedrockClassicOptions.read(patch));
+        assertEquals("geometry.humanoid.custom", patch.getAsJsonObject("geometry").get("default").getAsString());
+        org.junit.jupiter.api.Assertions.assertTrue(decoded.animationData().isEmpty());
+        org.junit.jupiter.api.Assertions.assertFalse(decoded.persona());
+        store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), true);
+        assertEquals(BedrockClassicOptions.EMPTY, store.load("123").classicOptions());
+    }
+
+    @Test
     void readsSkinModelsNamesAndTexturesFromPack() throws IOException {
         final Path archive = this.directory.resolve("skins.mcpack");
         try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
@@ -101,7 +140,7 @@ final class BedrockClassicSkinPackTest {
         assertEquals(32, texture.getHeight());
         final var store = new BedrockAppearanceStore(this.directory.resolve("appearances"),
             _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
-        store.importSkinImage("123", texture, skin.slim(), model);
+        store.importSkinImage("123", texture, skin.slim(), model, skin.options());
         final var restored = store.load("123");
         assertEquals(model, restored.classicModel());
         assertEquals(32, restored.skin().getHeight());
@@ -131,7 +170,7 @@ final class BedrockClassicSkinPackTest {
             _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
         final var before = store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), false);
         assertThrows(IOException.class, () -> store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB),
-            false, new BedrockClassicModel(cyclic, "geometry.cycle")));
+            false, new BedrockClassicModel(cyclic, "geometry.cycle"), BedrockClassicOptions.EMPTY));
         assertEquals(before.skinId(), store.load("123").skinId());
     }
 

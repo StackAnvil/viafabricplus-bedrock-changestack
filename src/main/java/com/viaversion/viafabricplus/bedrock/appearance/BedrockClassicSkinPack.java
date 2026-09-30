@@ -75,7 +75,7 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
                 }
                 final String skinKey = string(definition, "localization_name");
                 final String name = names.getOrDefault("skin." + key + "." + skinKey, skinKey);
-                skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim"), model));
+                skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim"), model, BedrockClassicOptions.read(definition)));
                 if (skins.size() > 256) {
                     throw new IOException("The skin pack contains too many skins");
                 }
@@ -208,7 +208,7 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
         return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "";
     }
 
-    public record Skin(String name, String texture, boolean slim, BedrockClassicModel model) {
+    public record Skin(String name, String texture, boolean slim, BedrockClassicModel model, BedrockClassicOptions options) {
     }
 
 }
