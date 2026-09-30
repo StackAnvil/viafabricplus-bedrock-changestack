@@ -27,6 +27,11 @@ final class BedrockPersonaModelTest {
         assertEquals(128, converted.atlas().getWidth());
         assertEquals(0xFF2474A8, converted.atlas().getRGB(0, 0));
         assertEquals(24F, body.getAsJsonArray("pivot").get(1).getAsFloat());
+        assertEquals(-5F, body.getAsJsonArray("pivot").get(2).getAsFloat());
+        assertEquals(-6F, mesh.getAsJsonArray("positions").get(0).getAsJsonArray().get(2).getAsFloat());
+        assertEquals(-1F, mesh.getAsJsonArray("normals").get(0).getAsJsonArray().get(2).getAsFloat());
+        assertEquals(25F, mesh.getAsJsonArray("positions").get(1).getAsJsonArray().get(1).getAsFloat());
+        assertEquals(1F, mesh.getAsJsonArray("positions").get(2).getAsJsonArray().get(0).getAsFloat());
         assertEquals(24F, mesh.getAsJsonArray("positions").get(0).getAsJsonArray().get(1).getAsFloat());
         assertEquals(1F, mesh.getAsJsonArray("uvs").get(0).getAsJsonArray().get(1).getAsFloat());
         assertEquals("tri_list", mesh.get("polys").getAsString());
@@ -60,7 +65,7 @@ final class BedrockPersonaModelTest {
              "textures":[{"source":0}],
              "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
              "meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"material":0}]}],
-             "nodes":[{"name":"root","children":[1]},{"name":"body","translation":[0,24,0],"mesh":0}],
+             "nodes":[{"name":"root","translation":[0,0,2],"children":[1]},{"name":"body","translation":[0,24,3],"mesh":0}],
              "scenes":[{"nodes":[0]}]}
             """.formatted(imageOffset + texture.length, imageOffset, texture.length);
         final byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
@@ -74,7 +79,7 @@ final class BedrockPersonaModelTest {
         }
         glb.putInt(binaryLength).putInt(0x004E4942);
         for (final float value : new float[] {
-            0, 0, 0, 1, 0, 0, 0, 1, 0,
+            0, 0, 1, 1, 0, 1, 0, 1, 1,
             0, 0, 1, 0, 0, 1, 0, 0, 1,
             0, 0, 1, 0, 1, 1
         }) {

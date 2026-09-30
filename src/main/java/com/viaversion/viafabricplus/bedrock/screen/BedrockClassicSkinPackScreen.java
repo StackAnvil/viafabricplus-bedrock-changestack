@@ -6,7 +6,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import com.mojang.blaze3d.platform.NativeImage;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack.Skin;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
@@ -15,18 +16,12 @@ import java.io.IOException;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlayerSkinWidget;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.core.ClientAsset;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.jspecify.annotations.NonNull;
 
 /** Lets the player inspect and select one skin from a local Classic Skin pack. */
 public final class BedrockClassicSkinPackScreen extends VFPScreen {
-
-    private static final Identifier PREVIEW = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "skin_pack/preview");
 
     private final BedrockDressingRoomScreen dressingRoom;
     private final BedrockClassicSkinPack pack;
@@ -34,7 +29,7 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
     private PlayerSkin previewSkin;
     private BufferedImage selectedImage;
     private Component error;
-    private boolean previewRegistered;
+    private BedrockPlayerSkins.Preview preview;
 
     public BedrockClassicSkinPackScreen(final BedrockDressingRoomScreen dressingRoom, final BedrockClassicSkinPack pack) {
         super(Component.literal(pack.name()), true);
@@ -103,17 +98,10 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
         try {
             final Skin skin = this.pack.skins().get(this.selected);
             this.selectedImage = this.pack.image(skin);
-            final NativeImage nativeImage = new NativeImage(this.selectedImage.getWidth(), this.selectedImage.getHeight(), false);
-            for (int y = 0; y < this.selectedImage.getHeight(); y++) {
-                for (int x = 0; x < this.selectedImage.getWidth(); x++) {
-                    final int argb = this.selectedImage.getRGB(x, y);
-                    nativeImage.setPixelABGR(x, y, (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF));
-                }
-            }
-            this.minecraft.getTextureManager().register(PREVIEW, new DynamicTexture(PREVIEW::toString, nativeImage));
-            this.previewRegistered = true;
-            this.previewSkin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(PREVIEW, PREVIEW), null, null,
-                skin.slim() ? PlayerModelType.SLIM : PlayerModelType.WIDE);
+            final var appearance = new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.CUSTOM,
+                skin.slim(), this.selectedImage, null, "preview", "", skin.model(), null);
+            this.preview = BedrockPlayerSkins.preview(appearance.skinData(""));
+            this.previewSkin = this.preview.skin();
         } catch (IOException e) {
             this.error = Component.literal(e.getMessage());
         }
@@ -125,13 +113,13 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
         }
         final Skin skin = this.pack.skins().get(this.selected);
         this.minecraft.gui.setScreen(this.dressingRoom);
-        this.dressingRoom.importSkinPackSkin(this.selectedImage, skin.slim());
+        this.dressingRoom.importSkinPackSkin(this.selectedImage, skin);
     }
 
     private void releasePreview() {
-        if (this.previewRegistered) {
-            this.minecraft.getTextureManager().release(PREVIEW);
-            this.previewRegistered = false;
+        if (this.preview != null) {
+            this.preview.close();
+            this.preview = null;
         }
     }
 

@@ -80,6 +80,59 @@ final class BedrockClassicSkinPackTest {
         assertThrows(IOException.class, () -> BedrockClassicSkinPack.read(archive));
     }
 
+    @Test
+    void retainsCustomGeometryAndRectangularTextureThroughStoreAndWire() throws IOException {
+        final Path archive = this.directory.resolve("custom.mcpack");
+        final String geometry = """
+            {"format_version":"1.8.0","geometry.robot":{"texturewidth":64,"textureheight":32,
+              "bones":[{"name":"body","pivot":[0,12,0],"cubes":[{"origin":[-4,0,-2],"size":[8,24,4],"uv":[0,0]}]}]}}
+            """;
+        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            put(zip, "Robot/manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+            put(zip, "Robot/skins.json", "{\"skins\":[{\"geometry\":\"geometry.robot\",\"texture\":\"robot.png\"}]}");
+            put(zip, "Robot/geometry.json", geometry);
+            put(zip, "Robot/robot.png", image(64, 32));
+        }
+        final var pack = BedrockClassicSkinPack.read(archive);
+        final var skin = pack.skins().getFirst();
+        final var model = skin.model();
+        final var texture = pack.image(skin);
+        assertEquals(32, texture.getHeight());
+        final var store = new BedrockAppearanceStore(this.directory.resolve("appearances"),
+            _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
+        store.importSkinImage("123", texture, skin.slim(), model);
+        final var restored = store.load("123");
+        assertEquals(model, restored.classicModel());
+        assertEquals(32, restored.skin().getHeight());
+        final var wire = restored.skinData("unused standard geometry");
+        assertEquals(model.geometry(), wire.geometryData());
+        assertEquals(model.resourcePatch(), wire.skinResourcePatch());
+        org.junit.jupiter.api.Assertions.assertFalse(wire.persona());
+        assertThrows(IOException.class, () -> store.setSlim("123", true));
+        store.select("123", BedrockAppearanceStore.Selection.STEVE);
+        org.junit.jupiter.api.Assertions.assertNull(store.load("123").classicModel());
+        store.select("123", BedrockAppearanceStore.Selection.CUSTOM);
+        assertEquals(model, store.load("123").classicModel());
+        store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), true);
+        org.junit.jupiter.api.Assertions.assertNull(store.load("123").classicModel());
+    }
+
+    @Test
+    void rejectsCyclesAndMissingGeometryWithoutReplacingTheStoredSkin() throws IOException {
+        final String cyclic = """
+            {"minecraft:geometry":[{"description":{"identifier":"geometry.cycle","texture_width":64,"texture_height":64},
+            "bones":[{"name":"a","parent":"b"},{"name":"b","parent":"a"}]}]}
+            """;
+        assertThrows(IOException.class, () -> BedrockClassicModel.read(cyclic, "geometry.cycle"));
+        assertThrows(IOException.class, () -> BedrockClassicModel.read(cyclic, "geometry.missing"));
+        final var store = new BedrockAppearanceStore(this.directory.resolve("appearances"),
+            _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
+        final var before = store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), false);
+        assertThrows(IOException.class, () -> store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB),
+            false, new BedrockClassicModel(cyclic, "geometry.cycle")));
+        assertEquals(before.skinId(), store.load("123").skinId());
+    }
+
     private static void put(final ZipOutputStream zip, final String name, final String value) throws IOException {
         put(zip, name, value.getBytes(StandardCharsets.UTF_8));
     }

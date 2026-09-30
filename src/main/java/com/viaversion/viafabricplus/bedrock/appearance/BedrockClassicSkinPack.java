@@ -56,9 +56,9 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
                 }
                 final JsonObject definition = element.getAsJsonObject();
                 final String geometry = string(definition, "geometry");
-                if (!"geometry.humanoid.custom".equals(geometry) && !"geometry.humanoid.customSlim".equals(geometry)) {
-                    continue;
-                }
+                final boolean standard = "geometry.humanoid.custom".equals(geometry) || "geometry.humanoid.customSlim".equals(geometry);
+                final BedrockClassicModel model = standard ? null : BedrockClassicModel.read(
+                    json(zip, root + "geometry.json").toString(), geometry);
                 final String texture = string(definition, "texture");
                 if (!safePath(texture) || !texture.endsWith(".png")
                     || zip.getEntry(root + texture) == null) {
@@ -66,7 +66,7 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
                 }
                 final String skinKey = string(definition, "localization_name");
                 final String name = names.getOrDefault("skin." + key + "." + skinKey, skinKey);
-                skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim")));
+                skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim"), model));
                 if (skins.size() > 256) {
                     throw new IOException("The skin pack contains too many skins");
                 }
@@ -86,7 +86,8 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
             throw new IOException("The skin is not in this pack");
         }
         try (ZipFile zip = new ZipFile(this.path.toFile())) {
-            return BedrockAppearanceStore.readSkin(bytes(zip, skin.texture(), MAX_SKIN_BYTES));
+            return skin.model() == null ? BedrockAppearanceStore.readSkin(bytes(zip, skin.texture(), MAX_SKIN_BYTES))
+                : BedrockAppearanceStore.readTexture(bytes(zip, skin.texture(), MAX_SKIN_BYTES));
         }
     }
 
@@ -186,7 +187,7 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
         return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "";
     }
 
-    public record Skin(String name, String texture, boolean slim) {
+    public record Skin(String name, String texture, boolean slim, BedrockClassicModel model) {
     }
 
 }

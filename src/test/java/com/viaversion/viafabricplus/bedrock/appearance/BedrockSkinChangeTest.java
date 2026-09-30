@@ -30,7 +30,7 @@ final class BedrockSkinChangeTest {
         final BufferedImage capeImage = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
         skinImage.setRGB(1, 2, 0xFF1A2B3C);
         capeImage.setRGB(3, 4, 0xFF4D5E6F);
-        final Appearance appearance = new Appearance(Selection.CUSTOM, true, skinImage, capeImage, "skin", "cape", null);
+        final Appearance appearance = new Appearance(Selection.CUSTOM, true, skinImage, capeImage, "skin", "cape", null, null);
 
         final var skin = BedrockSkinChange.skinData(appearance, "{}");
         final var bytes = Unpooled.buffer();
@@ -52,7 +52,7 @@ final class BedrockSkinChangeTest {
     @Test
     void omitsCapeAfterItIsRemoved() {
         final Appearance appearance = new Appearance(Selection.STEVE, false,
-            new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), null, "skin", "", null);
+            new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), null, "skin", "", null, null);
 
         final var skin = BedrockSkinChange.skinData(appearance, "{}");
         assertFalse(skin.capeOnClassic());
@@ -71,7 +71,7 @@ final class BedrockSkinChangeTest {
                     List.of("#ff112233", "#0", "#0", "#0")))), List.of(
                     new net.raphimc.viabedrock.protocol.model.SkinData.AnimationData(
                         new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB), 1, 2, 1)));
-        final Appearance appearance = new Appearance(Selection.PERSONA, true, atlas, null, "account-skin", "", persona);
+        final Appearance appearance = new Appearance(Selection.PERSONA, true, atlas, null, "account-skin", "", null, persona);
 
         final var skin = BedrockSkinChange.skinData(appearance, "");
         final var bytes = Unpooled.buffer();

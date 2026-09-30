@@ -10,7 +10,6 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Ap
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -98,20 +97,8 @@ public final class BedrockSkinChange {
     }
 
     static SkinData skinData(final Appearance appearance, final String geometryData) {
-        if (appearance.persona() != null) {
-            final var persona = appearance.persona();
-            return new SkinData(appearance.skinId(), "", persona.resourcePatch(), appearance.skin(), persona.animations(),
-                appearance.cape(), persona.geometry(), "1.14.0", "", false, true, false, false,
-                appearance.cape() == null ? "" : appearance.capeId(), "", persona.armSize(), persona.skinColor(),
-                persona.profile().pieces(), persona.profile().tints(), false, "False", persona.profileHash());
-        }
-        return new SkinData(appearance.skinId(), "", resourcePatch(appearance.effectiveSlim()), appearance.skin(), List.of(),
-            appearance.cape(), geometryData, "0.0.0", "", false, false, appearance.cape() != null, false,
-            appearance.cape() == null ? "" : appearance.capeId(), "",
-            appearance.effectiveSlim() ? "slim" : "wide", "#0", List.of(), List.of(), false, "False", "");
+        return appearance.skinData(geometryData);
     }
 
-    static String resourcePatch(final boolean slim) {
-        return "{\"geometry\":{\"default\":\"geometry.humanoid.custom" + (slim ? "Slim" : "") + "\"}}";
-    }
+
 }

@@ -18,7 +18,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import com.mojang.blaze3d.platform.NativeImage;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
@@ -40,11 +40,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlayerSkinWidget;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.core.ClientAsset;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.jspecify.annotations.NonNull;
 import org.lwjgl.sdl.SDLDialog;
@@ -58,8 +54,6 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     public static final Component TITLE = Component.translatable("screen.viafabricplus.bedrock_dressing_room");
 
-    private static final Identifier PREVIEW_TEXTURE = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "dressing_room/preview");
-    private static final Identifier CAPE_PREVIEW_TEXTURE = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "dressing_room/cape");
     private static final ByteBuffer PNG_FILTER_NAME = MemoryUtil.memUTF8("PNG images");
     private static final ByteBuffer PNG_FILTER_PATTERN = MemoryUtil.memUTF8("png");
     private static final SDL_DialogFileFilter.Buffer PNG_FILTER = SDL_DialogFileFilter.calloc(1);
@@ -95,8 +89,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private Button customButton;
     private Button modelButton;
     private Button removeCapeButton;
-    private boolean previewRegistered;
-    private boolean capePreviewRegistered;
+    private BedrockPlayerSkins.Preview preview;
     private boolean filePickerOpen;
 
     public BedrockDressingRoomScreen() {
@@ -133,7 +126,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             this.previewWidget = new PlayerSkinWidget(145, this.previewHeight(), this.minecraft.getEntityModels(), () -> this.previewSkin);
             this.previewWidget.setX(left);
             this.previewWidget.setY(top + 30);
-            this.previewWidget.visible = this.appearance.selection() != Selection.PERSONA;
+            this.previewWidget.visible = true;
             this.addRenderableWidget(this.previewWidget);
         } catch (IOException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not load the selected Bedrock appearance", e);
@@ -154,18 +147,14 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         final int left = this.width / 2 - 150;
         final int previewTop = this.contentTop() + 30;
         if (this.appearance != null) {
-            if (this.appearance.selection() == Selection.PERSONA) {
-                graphics.textWithWordWrap(this.font, Component.translatable("bedrock_dressing_room.viafabricplus.persona_preview"),
-                    left, previewTop + 26, 145, ACCENT_COLOR);
-            }
             graphics.text(this.font, Component.translatable("bedrock_dressing_room.viafabricplus.selected",
                 Component.translatable("bedrock_dressing_room.viafabricplus." + this.appearance.selection().name().toLowerCase(Locale.ROOT))),
                 left + 157, previewTop + 4, -1);
             graphics.text(this.font, Component.translatable(this.appearance.cape() == null
                 ? "bedrock_dressing_room.viafabricplus.no_cape" : "bedrock_dressing_room.viafabricplus.cape_selected"),
                 left + 157, previewTop + 56, -1);
-            if (this.capePreviewRegistered && this.previewHeight() >= 130) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, CAPE_PREVIEW_TEXTURE, left + 157, previewTop + 74, 0, 0,
+            if (this.previewSkin != null && this.previewSkin.cape() != null && this.previewHeight() >= 130) {
+                graphics.blit(RenderPipelines.GUI_TEXTURED, this.previewSkin.cape().id(), left + 157, previewTop + 74, 0, 0,
                     64, 32, this.appearance.cape().getWidth(), this.appearance.cape().getHeight(),
                     this.appearance.cape().getWidth(), this.appearance.cape().getHeight());
             }
@@ -280,41 +269,29 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         }
     }
 
-    void importSkinPackSkin(final BufferedImage image, final boolean slim) {
+    void importSkinPackSkin(final BufferedImage image, final BedrockClassicSkinPack.Skin skin) {
         try {
-            this.applyAppearance(this.store.importSkinImage(this.accountId, image, slim));
+            this.applyAppearance(this.store.importSkinImage(this.accountId, image, skin.slim(), skin.model()));
         } catch (IOException e) {
             this.failed(e);
         }
     }
 
-    private void showAppearance(final Appearance appearance) {
+    private void showAppearance(final Appearance appearance) throws IOException {
         this.appearance = appearance;
         this.releasePreview();
-        if (appearance.selection() != Selection.PERSONA) {
-            this.registerPreview(PREVIEW_TEXTURE, appearance.skin());
-            this.previewRegistered = true;
-        }
-        if (appearance.cape() != null) {
-            this.registerPreview(CAPE_PREVIEW_TEXTURE, appearance.cape());
-            this.capePreviewRegistered = true;
-        }
-        this.previewSkin = appearance.selection() == Selection.PERSONA ? null
-            : PlayerSkin.insecure(new ClientAsset.ResourceTexture(PREVIEW_TEXTURE, PREVIEW_TEXTURE),
-                appearance.cape() == null ? null : new ClientAsset.ResourceTexture(CAPE_PREVIEW_TEXTURE, CAPE_PREVIEW_TEXTURE),
-                null, appearance.effectiveSlim() ? PlayerModelType.SLIM : PlayerModelType.WIDE);
-        if (this.previewWidget != null) {
-            this.previewWidget.visible = appearance.selection() != Selection.PERSONA;
-        }
+        this.preview = BedrockPlayerSkins.preview(appearance.skinData(""));
+        this.previewSkin = this.preview.skin();
+        if (this.previewWidget != null) this.previewWidget.visible = true;
         this.customButton.active = appearance.selection() == Selection.CUSTOM || this.store.hasCustomSkin(this.accountId);
-        this.modelButton.active = appearance.selection() == Selection.CUSTOM;
+        this.modelButton.active = appearance.selection() == Selection.CUSTOM && appearance.classicModel() == null;
         this.modelButton.setMessage(Component.translatable(appearance.effectiveSlim()
             ? "bedrock_dressing_room.viafabricplus.slim" : "bedrock_dressing_room.viafabricplus.wide"));
         this.removeCapeButton.active = appearance.cape() != null;
         this.status = Component.translatable("bedrock_dressing_room.viafabricplus.reconnect");
     }
 
-    private void applyAppearance(final Appearance appearance) {
+    private void applyAppearance(final Appearance appearance) throws IOException {
         this.showAppearance(appearance);
         final CompletableFuture<Boolean> confirmation = BedrockSkinChange.request(appearance);
         if (confirmation != null) {
@@ -329,25 +306,10 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         }
     }
 
-    private void registerPreview(final Identifier id, final BufferedImage image) {
-        final NativeImage nativeImage = new NativeImage(image.getWidth(), image.getHeight(), false);
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                final int argb = image.getRGB(x, y);
-                nativeImage.setPixelABGR(x, y, (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF));
-            }
-        }
-        this.minecraft.getTextureManager().register(id, new DynamicTexture(id::toString, nativeImage));
-    }
-
     private void releasePreview() {
-        if (this.previewRegistered) {
-            this.minecraft.getTextureManager().release(PREVIEW_TEXTURE);
-            this.previewRegistered = false;
-        }
-        if (this.capePreviewRegistered) {
-            this.minecraft.getTextureManager().release(CAPE_PREVIEW_TEXTURE);
-            this.capePreviewRegistered = false;
+        if (this.preview != null) {
+            this.preview.close();
+            this.preview = null;
         }
     }
 

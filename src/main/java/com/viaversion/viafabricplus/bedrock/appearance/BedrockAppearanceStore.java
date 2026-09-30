@@ -37,12 +37,15 @@ import javax.imageio.stream.ImageInputStream;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.DataValues;
+import net.raphimc.viabedrock.protocol.model.SkinData;
+import net.raphimc.viabedrock.protocol.model.SkinData.AnimationData;
 
 /** Stores the selected classic appearance separately for each Bedrock account. */
 public final class BedrockAppearanceStore {
 
     private static final String METADATA = "appearance.json";
     private static final String CUSTOM_SKIN = "skin.png";
+    private static final String CLASSIC_MODEL = "classic-model.json";
     private static final String PERSONA_ATLAS = "persona-atlas.png";
     private static final String PERSONA_MODEL = "persona-model.json";
     private static final String CAPE = "cape.png";
@@ -89,17 +92,26 @@ public final class BedrockAppearanceStore {
             }
         }
 
+        BedrockClassicModel classicModel = null;
+        final Path modelPath = directory.resolve(CLASSIC_MODEL);
+        if (selection == Selection.CUSTOM && Files.isRegularFile(modelPath)) {
+            if (Files.size(modelPath) > 2 * 1024 * 1024) throw new IOException("The saved skin geometry is too large");
+            try {
+                final JsonObject model = JsonParser.parseString(Files.readString(modelPath)).getAsJsonObject();
+                classicModel = BedrockClassicModel.read(model.get("geometry").getAsString(), model.get("identifier").getAsString());
+            } catch (RuntimeException e) { throw new IOException("The saved skin geometry is invalid", e); }
+        }
         BufferedImage skin = switch (selection) {
             case STEVE -> this.presets.apply(Selection.STEVE);
             case ALEX -> this.presets.apply(Selection.ALEX);
             case CUSTOM -> Files.isRegularFile(directory.resolve(CUSTOM_SKIN))
-                ? readPng(directory.resolve(CUSTOM_SKIN), false) : null;
+                ? readPng(directory.resolve(CUSTOM_SKIN), classicModel == null ? TextureKind.SKIN : TextureKind.MODEL) : null;
             case PERSONA -> {
                 if (!Files.isRegularFile(directory.resolve(PERSONA_ATLAS))
                     || !Files.isRegularFile(directory.resolve(PERSONA_MODEL))) {
                     yield null;
                 }
-                final BufferedImage atlas = readPng(directory.resolve(PERSONA_ATLAS), false);
+                final BufferedImage atlas = readPng(directory.resolve(PERSONA_ATLAS), TextureKind.SKIN);
                 if (Files.size(directory.resolve(PERSONA_MODEL)) > MAX_FILE_BYTES) {
                     throw new IOException("The saved Bedrock character model is too large");
                 }
@@ -121,13 +133,14 @@ public final class BedrockAppearanceStore {
         if (skin == null) {
             selection = Selection.STEVE;
             skin = this.presets.apply(Selection.STEVE);
+            classicModel = null;
             persona = null;
         }
         final Path capePath = directory.resolve(CAPE);
-        final BufferedImage cape = Files.isRegularFile(capePath) ? readPng(capePath, true) : null;
+        final BufferedImage cape = Files.isRegularFile(capePath) ? readPng(capePath, TextureKind.CAPE) : null;
         return new Appearance(selection, slim,
             skin, cape, skinId.isBlank() ? UUID.randomUUID().toString() : skinId,
-            cape != null && capeId.isBlank() ? UUID.randomUUID().toString() : capeId, persona);
+            cape != null && capeId.isBlank() ? UUID.randomUUID().toString() : capeId, classicModel, persona);
     }
 
     public boolean hasCustomSkin(final String accountId) {
@@ -143,46 +156,63 @@ public final class BedrockAppearanceStore {
             throw new IOException("Load your account character first");
         }
         final Appearance updated = new Appearance(selection, current.slim(), current.skin(), current.cape(),
-            UUID.randomUUID().toString(), current.capeId(), selection == Selection.PERSONA ? current.persona() : null);
+            UUID.randomUUID().toString(), current.capeId(), current.classicModel(), selection == Selection.PERSONA ? current.persona() : null);
         this.saveMetadata(accountId, updated);
         return this.load(accountId);
     }
 
     public synchronized Appearance setSlim(final String accountId, final boolean slim) throws IOException {
         final Appearance current = this.load(accountId);
+        if (current.classicModel() != null) throw new IOException("This skin pack defines its own model");
         if (current.selection() == Selection.PERSONA) {
             throw new IOException("Change character arms in Character Creator");
         }
         final Appearance updated = new Appearance(current.selection(), slim, current.skin(), current.cape(),
-            UUID.randomUUID().toString(), current.capeId(), current.persona());
+            UUID.randomUUID().toString(), current.capeId(), current.classicModel(), current.persona());
         this.saveMetadata(accountId, updated);
         return this.load(accountId);
     }
 
     public synchronized Appearance importSkin(final String accountId, final Path source) throws IOException {
-        return this.importSkinImage(accountId, readPng(source, false), this.load(accountId).slim());
+        return this.importSkinImage(accountId, readPng(source, TextureKind.SKIN), this.load(accountId).slim());
     }
 
     public synchronized Appearance importSkinImage(final String accountId, final BufferedImage image, final boolean slim) throws IOException {
-        validateDimensions(image.getWidth(), image.getHeight(), false);
+        return this.importSkinImage(accountId, image, slim, null);
+    }
+
+    public synchronized Appearance importSkinImage(final String accountId, final BufferedImage image,
+                                                   final boolean slim, final BedrockClassicModel model) throws IOException {
+        validateDimensions(image.getWidth(), image.getHeight(), model == null ? TextureKind.SKIN : TextureKind.MODEL);
+        final BedrockClassicModel validatedModel = model == null ? null : BedrockClassicModel.read(model.geometry(), model.identifier());
+        final BufferedImage skin = model == null ? BedrockLegacySkin.convert(image) : image;
         final Appearance current = this.load(accountId);
         final Path directory = this.directory(accountId);
         Files.createDirectories(directory);
-        writePng(image, directory.resolve(CUSTOM_SKIN));
-        final Appearance updated = new Appearance(Selection.CUSTOM, slim, image, current.cape(),
-            UUID.randomUUID().toString(), current.capeId(), null);
+        writePng(skin, directory.resolve(CUSTOM_SKIN));
+        if (validatedModel == null) Files.deleteIfExists(directory.resolve(CLASSIC_MODEL));
+        else {
+            final JsonObject json = new JsonObject();
+            json.addProperty("geometry", validatedModel.geometry());
+            json.addProperty("identifier", validatedModel.identifier());
+            final Path temporary = Files.createTempFile(directory, "classic-", ".json");
+            try { Files.writeString(temporary, json.toString()); moveIntoPlace(temporary, directory.resolve(CLASSIC_MODEL)); }
+            finally { Files.deleteIfExists(temporary); }
+        }
+        final Appearance updated = new Appearance(Selection.CUSTOM, slim, skin, current.cape(),
+            UUID.randomUUID().toString(), current.capeId(), validatedModel, null);
         this.saveMetadata(accountId, updated);
         return updated;
     }
 
     public synchronized Appearance importCape(final String accountId, final Path source) throws IOException {
-        final BufferedImage image = readPng(source, true);
+        final BufferedImage image = readPng(source, TextureKind.CAPE);
         final Appearance current = this.load(accountId);
         final Path directory = this.directory(accountId);
         Files.createDirectories(directory);
         writePng(image, directory.resolve(CAPE));
         final Appearance updated = new Appearance(current.selection(), current.slim(), current.skin(), image,
-            current.skinId(), UUID.randomUUID().toString(), current.persona());
+            current.skinId(), UUID.randomUUID().toString(), current.classicModel(), current.persona());
         this.saveMetadata(accountId, updated);
         return updated;
     }
@@ -191,7 +221,7 @@ public final class BedrockAppearanceStore {
         Files.deleteIfExists(this.directory(accountId).resolve(CAPE));
         final Appearance current = this.load(accountId);
         final Appearance updated = new Appearance(current.selection(), current.slim(), current.skin(), null,
-            current.skinId(), "", current.persona());
+            current.skinId(), "", current.classicModel(), current.persona());
         this.saveMetadata(accountId, updated);
         return updated;
     }
@@ -205,7 +235,7 @@ public final class BedrockAppearanceStore {
             throw new IOException("The Bedrock character profile is incomplete");
         }
         final BufferedImage atlas = converted.atlas();
-        validateDimensions(atlas.getWidth(), atlas.getHeight(), false);
+        validateDimensions(atlas.getWidth(), atlas.getHeight(), TextureKind.SKIN);
         if (converted.geometry().length() > MAX_FILE_BYTES || converted.resourcePatch().length() > 512) {
             throw new IOException("The Bedrock character model is too large");
         }
@@ -233,7 +263,7 @@ public final class BedrockAppearanceStore {
         }
         final Persona persona = new Persona(converted.geometry(), converted.resourcePatch(), profileHash, armSize, skinColor, profile, converted.animations());
         final Appearance updated = new Appearance(Selection.PERSONA, "slim".equals(armSize), atlas, current.cape(),
-            UUID.randomUUID().toString(), current.capeId(), persona);
+            UUID.randomUUID().toString(), current.capeId(), null, persona);
         this.saveMetadata(accountId, updated);
         return updated;
     }
@@ -259,12 +289,12 @@ public final class BedrockAppearanceStore {
         }
     }
 
-    private static BufferedImage readPng(final Path path, final boolean cape) throws IOException {
+    private static BufferedImage readPng(final Path path, final TextureKind kind) throws IOException {
         if (!Files.isRegularFile(path) || Files.size(path) > MAX_FILE_BYTES) {
             throw new IOException("The PNG file is missing or too large");
         }
         try (ImageInputStream input = ImageIO.createImageInputStream(path.toFile())) {
-            return decodePng(input, cape);
+            return decodePng(input, kind);
         }
     }
 
@@ -273,11 +303,20 @@ public final class BedrockAppearanceStore {
             throw new IOException("The skin PNG is too large");
         }
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
-            return decodePng(input, false);
+            return decodePng(input, TextureKind.SKIN);
         }
     }
 
-    private static BufferedImage decodePng(final ImageInputStream input, final boolean cape) throws IOException {
+    static BufferedImage readTexture(final byte[] bytes) throws IOException {
+        if (bytes.length > MAX_FILE_BYTES) throw new IOException("The skin texture is too large");
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            return decodePng(input, TextureKind.MODEL);
+        }
+    }
+
+    private enum TextureKind { SKIN, CAPE, MODEL }
+
+    private static BufferedImage decodePng(final ImageInputStream input, final TextureKind kind) throws IOException {
         if (input == null) {
             throw new IOException("Could not read the PNG file");
         }
@@ -293,20 +332,25 @@ public final class BedrockAppearanceStore {
             reader.setInput(input);
             final int width = reader.getWidth(0);
             final int height = reader.getHeight(0);
-            validateDimensions(width, height, cape);
-            return reader.read(0);
+            validateDimensions(width, height, kind);
+            final BufferedImage image = reader.read(0);
+            return kind == TextureKind.SKIN ? BedrockLegacySkin.convert(image) : image;
         } finally {
             reader.dispose();
         }
     }
 
-    private static void validateDimensions(final int width, final int height, final boolean cape) throws IOException {
-        final boolean valid = cape ? width == height * 2 && height >= 32 && height <= 512
-            : width == height && width >= 64 && width <= 1024;
-        if (!valid || Integer.bitCount(width) != 1) {
-            throw new IOException(cape ? "Capes must be 64x32 through 1024x512 PNGs"
-                : "Skins must be square 64x64 through 1024x1024 PNGs");
-        }
+    private static void validateDimensions(final int width, final int height, final TextureKind kind) throws IOException {
+        final boolean valid = switch (kind) {
+            case CAPE -> width == height * 2 && height >= 32 && height <= 512 && Integer.bitCount(width) == 1;
+            case SKIN -> ((width == height && width >= 64 && width <= 1024) || (width == 64 && height == 32)) && Integer.bitCount(width) == 1;
+            case MODEL -> width >= 1 && height >= 1 && width <= 1024 && height <= 1024;
+        };
+        if (!valid) throw new IOException(switch (kind) {
+            case CAPE -> "Capes must be 64x32 through 1024x512 PNGs";
+            case SKIN -> "Skins must be 64x32 or square 64x64 through 1024x1024 PNGs";
+            case MODEL -> "Custom geometry textures must fit within 1024x1024 pixels";
+        });
     }
 
     private static void writePng(final BufferedImage image, final Path destination) throws IOException {
@@ -334,7 +378,21 @@ public final class BedrockAppearanceStore {
     }
 
     public record Appearance(Selection selection, boolean slim, BufferedImage skin, BufferedImage cape,
-                             String skinId, String capeId, Persona persona) {
+                             String skinId, String capeId, BedrockClassicModel classicModel, Persona persona) {
+
+        public SkinData skinData(final String standardGeometry) {
+            if (this.persona != null) {
+                return new SkinData(this.skinId, "", this.persona.resourcePatch(), this.skin,
+                    this.persona.animations(), this.cape, this.persona.geometry(), "1.14.0", "", false, true, false, false,
+                    this.cape == null ? "" : this.capeId, "", this.persona.armSize(), this.persona.skinColor(),
+                    this.persona.profile().pieces(), this.persona.profile().tints(), false, "False", this.persona.profileHash());
+            }
+            final String patch = this.classicModel == null ? "{\"geometry\":{\"default\":\"geometry.humanoid.custom" + (this.effectiveSlim() ? "Slim" : "") + "\"}}" : this.classicModel.resourcePatch();
+            return new SkinData(this.skinId, "", patch, this.skin, List.of(),
+                this.cape, this.classicModel == null ? standardGeometry : this.classicModel.geometry(), this.classicModel == null ? "0.0.0" : "1.14.0",
+                "", false, false, this.cape != null, false, this.cape == null ? "" : this.capeId, "", this.effectiveSlim() ? "slim" : "wide", "#0",
+                List.of(), List.of(), false, "False", "");
+        }
 
         public boolean effectiveSlim() {
             return this.selection == Selection.CUSTOM || this.selection == Selection.PERSONA
@@ -343,7 +401,7 @@ public final class BedrockAppearanceStore {
     }
 
     public record Persona(String geometry, String resourcePatch, String profileHash, String armSize, String skinColor, BedrockPersonaProfile profile,
-                          List<net.raphimc.viabedrock.protocol.model.SkinData.AnimationData> animations) {
+                          List<AnimationData> animations) {
         public Persona { animations = List.copyOf(animations); }
     }
 

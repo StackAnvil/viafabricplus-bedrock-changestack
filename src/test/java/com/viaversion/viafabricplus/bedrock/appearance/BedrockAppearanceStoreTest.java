@@ -68,7 +68,7 @@ final class BedrockAppearanceStoreTest {
     @Test
     void rejectsInvalidSkinWithoutChangingSelection() throws IOException {
         final BedrockAppearanceStore store = this.store();
-        final Path invalid = this.image(64, 32);
+        final Path invalid = this.image(64, 48);
 
         assertThrows(IOException.class, () -> store.importSkin("123", invalid));
         assertEquals(Selection.STEVE, store.load("123").selection());
@@ -84,8 +84,32 @@ final class BedrockAppearanceStoreTest {
 
         assertTrue(this.store().load("123").effectiveSlim());
         assertThrows(IOException.class, () -> store.importSkinImage("123",
-            new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB), false));
+            new BufferedImage(64, 48, BufferedImage.TYPE_INT_ARGB), false));
         assertTrue(this.store().load("123").effectiveSlim());
+    }
+
+    @Test
+    void expandsLegacyLimbsAndPersistsTheConvertedSkin() throws IOException {
+        final BufferedImage source = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 64; x++) source.setRGB(x, y, 0xFF000000 | y << 8 | x);
+        source.setRGB(32, 0, 0); // Keep the authored hat rather than treating it as a background.
+        final var imported = this.store().importSkinImage("123", source, false);
+        assertEquals(64, imported.skin().getHeight());
+        assertEquals(source.getRGB(7, 16), imported.skin().getRGB(20, 48));
+        assertEquals(source.getRGB(3, 20), imported.skin().getRGB(24, 52));
+        assertEquals(source.getRGB(11, 31), imported.skin().getRGB(16, 63));
+        assertEquals(source.getRGB(43, 20), imported.skin().getRGB(40, 52));
+        assertEquals(source.getRGB(51, 31), imported.skin().getRGB(32, 63));
+        assertEquals(0, imported.skin().getRGB(0, 32));
+        assertEquals(0, imported.skin().getRGB(48, 48));
+        assertEquals(32, source.getHeight());
+        final var restored = this.store().load("123");
+        assertEquals(imported.skin().getRGB(40, 52), restored.skin().getRGB(40, 52));
+        assertEquals(64, restored.skin().getHeight());
+        final Path png = this.directory.resolve("legacy.png");
+        ImageIO.write(source, "png", png.toFile());
+        assertEquals(restored.skin().getRGB(40, 52), this.store().importSkin("456", png).skin().getRGB(40, 52));
     }
 
     @Test

@@ -46,30 +46,25 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
             final String accountId = BedrockAppearanceStore.accountId(addon.account().get());
             final var appearance = addon.appearances().load(accountId);
             final var skin = appearance.skin();
-            final boolean slim = appearance.effectiveSlim();
             claims.put("SkinId", appearance.skinId());
             claims.put("SkinData", Base64.getEncoder().encodeToString(ImageType.getImageData(skin)));
             claims.put("SkinImageWidth", skin.getWidth());
             claims.put("SkinImageHeight", skin.getHeight());
+            final SkinData selected = appearance.skinData("");
+            claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(selected.skinResourcePatch().getBytes(StandardCharsets.UTF_8)));
+            claims.put("ArmSize", selected.armSize());
+            if (appearance.classicModel() != null || appearance.persona() != null) {
+                claims.put("SkinGeometryData", Base64.getEncoder().encodeToString(selected.geometryData().getBytes(StandardCharsets.UTF_8)));
+                claims.put("SkinGeometryDataEngineVersion", Base64.getEncoder().encodeToString(selected.geometryDataEngineVersion().getBytes(StandardCharsets.UTF_8)));
+            }
             if (appearance.persona() != null) {
                 final var persona = appearance.persona();
-                claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(
-                    persona.resourcePatch().getBytes(StandardCharsets.UTF_8)));
-                claims.put("SkinGeometryData", Base64.getEncoder().encodeToString(
-                    persona.geometry().getBytes(StandardCharsets.UTF_8)));
-                claims.put("SkinGeometryDataEngineVersion", Base64.getEncoder().encodeToString(
-                    "1.14.0".getBytes(StandardCharsets.UTF_8)));
                 claims.put("PersonaSkin", true);
                 claims.put("AnimatedImageData", BedrockPersonaAnimations.claims(persona.animations()));
                 claims.put("ProfileHash", persona.profileHash());
                 claims.put("SkinColor", persona.skinColor());
-                claims.put("ArmSize", persona.armSize());
                 claims.put("PersonaPieces", persona.profile().pieceClaims());
                 claims.put("PieceTintColors", persona.profile().tintClaims());
-            } else {
-                claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(
-                    BedrockSkinChange.resourcePatch(slim).getBytes(StandardCharsets.UTF_8)));
-                claims.put("ArmSize", slim ? "slim" : "wide");
             }
             if (appearance.cape() != null) {
                 claims.put("CapeId", appearance.capeId());

@@ -26,6 +26,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +34,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -67,39 +70,66 @@ public final class BedrockPlayerSkins {
             if (ViaFabricPlus.api().userConnection() != connection) {
                 return;
             }
-            final Appearance previous = APPEARANCES.remove(playerUuid);
-            if (previous != null) {
-                PLAYER_BY_TEXTURE.remove(previous.bodyId);
-                release(previous);
-            }
-            final Geometry geometry = geometry(skin);
-            if (skin.persona() && geometry == null) {
-                // A persona can contain a separate animated face or unsupported mesh
-                // layout. Keep the Java player visible with its ordinary fallback.
-                return;
-            }
-            final Identifier bodyId = textureId(playerUuid, "body");
-            register(bodyId, skin.skinData());
-            final Identifier capeId = supportedImage(skin.capeData()) ? textureId(playerUuid, "cape") : null;
-            if (capeId != null) {
-                register(capeId, skin.capeData());
-            }
-            final List<AnimatedSurface> surfaces = new ArrayList<>();
-            if (geometry != null) {
-                for (final Surface surface : geometry.surfaces()) {
-                    final Identifier id = textureId(playerUuid, "animation_" + surface.animation().type());
-                    final BedrockSkinAnimation animation = new BedrockSkinAnimation(surface.animation(), surface.model());
-                    register(id, animation.frame(0));
-                    surfaces.add(new AnimatedSurface(surface, id, animation));
-                }
-            }
-            final boolean slim = "slim".equalsIgnoreCase(skin.armSize()) || geometryName(skin).toLowerCase(Locale.ROOT).contains("slim");
-            final PlayerModelType modelType = slim ? PlayerModelType.SLIM : PlayerModelType.WIDE;
-            final PlayerSkin playerSkin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(bodyId, bodyId),
-                capeId == null ? null : new ClientAsset.ResourceTexture(capeId, capeId), null, modelType);
-            APPEARANCES.put(playerUuid, new Appearance(playerSkin, geometry, slim, bodyId, capeId, List.copyOf(surfaces)));
-            PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
+            install(playerUuid, skin);
         });
+    }
+
+    /** Creates a private menu appearance. Call and close it on the Minecraft thread. */
+    public static Preview preview(final SkinData skin) throws IOException {
+        if (skin == null || skin.skinData() == null || !supportedImage(skin.skinData())) {
+            throw new IllegalArgumentException("Invalid skin preview");
+        }
+        final UUID id = UUID.randomUUID();
+        final PlayerSkin installed = install(id, skin);
+        if (installed == null) throw new IOException("The skin preview geometry is unsupported");
+        return new Preview(id, installed);
+    }
+
+    public record Preview(UUID id, PlayerSkin skin) implements AutoCloseable {
+        @Override
+        public void close() {
+            final Appearance appearance = APPEARANCES.remove(this.id);
+            if (appearance != null) {
+                PLAYER_BY_TEXTURE.remove(appearance.bodyId);
+                release(appearance);
+            }
+        }
+    }
+
+    private static PlayerSkin install(final UUID playerUuid, final SkinData skin) {
+        final Appearance previous = APPEARANCES.remove(playerUuid);
+        if (previous != null) {
+            PLAYER_BY_TEXTURE.remove(previous.bodyId);
+            release(previous);
+        }
+        final Geometry geometry = geometry(skin);
+        if (skin.persona() && geometry == null) {
+            // A persona can contain a separate animated face or unsupported mesh
+            // layout. Keep the Java player visible with its ordinary fallback.
+            return null;
+        }
+        final Identifier bodyId = textureId(playerUuid, "body");
+        register(bodyId, skin.skinData());
+        final Identifier capeId = supportedImage(skin.capeData()) ? textureId(playerUuid, "cape") : null;
+        if (capeId != null) {
+            register(capeId, skin.capeData());
+        }
+        final List<AnimatedSurface> surfaces = new ArrayList<>();
+        if (geometry != null) {
+            for (final Surface surface : geometry.surfaces()) {
+                final Identifier id = textureId(playerUuid, "animation_" + surface.animation().type());
+                final BedrockSkinAnimation animation = new BedrockSkinAnimation(surface.animation(), surface.model());
+                register(id, animation.frame(0));
+                surfaces.add(new AnimatedSurface(surface, id, animation));
+            }
+        }
+        final boolean slim = "slim".equalsIgnoreCase(skin.armSize()) || geometryName(skin).toLowerCase(Locale.ROOT).contains("slim");
+        final PlayerModelType modelType = slim ? PlayerModelType.SLIM : PlayerModelType.WIDE;
+        final PlayerSkin playerSkin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(bodyId, bodyId),
+            capeId == null ? null : new ClientAsset.ResourceTexture(capeId, capeId), null, modelType);
+        APPEARANCES.put(playerUuid, new Appearance(playerSkin, geometry, slim, bodyId, capeId, List.copyOf(surfaces)));
+        PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
+        return playerSkin;
     }
 
     public static PlayerSkin skin(final UUID playerUuid, final PlayerSkin fallback) {
@@ -135,6 +165,31 @@ public final class BedrockPlayerSkins {
         final UUID playerUuid = PLAYER_BY_TEXTURE.get(skin.body().id());
         return playerUuid == null ? null : renderer(playerUuid);
     }
+
+    public static Model.Simple previewModel(final Identifier texture) {
+        final UUID id = PLAYER_BY_TEXTURE.get(texture);
+        final Appearance appearance = id == null ? null : APPEARANCES.get(id);
+        if (appearance == null || appearance.geometry == null) return null;
+        if (appearance.previewModel == null)
+            appearance.previewModel = new Model.Simple(BedrockGeometry.playerModel(appearance.geometry.model(), appearance.slim, appearance.geometry.meshes()).root(), RenderTypes::entityTranslucent);
+        return appearance.previewModel;
+    }
+
+    /** Supplies the additional animated surfaces in the same pose as a menu's primary skin. */
+    public static List<PreviewSurface> previewSurfaces(final Identifier texture) {
+        final UUID id = PLAYER_BY_TEXTURE.get(texture);
+        final Appearance appearance = id == null ? null : APPEARANCES.get(id);
+        if (appearance == null || appearance.surfaces.isEmpty()) return List.of();
+        if (appearance.previewSurfaces == null)
+            appearance.previewSurfaces = appearance.surfaces.stream().map(surface -> new PreviewSurface(
+                new Model.Simple(BedrockGeometry.playerModel(surface.geometry().model(), appearance.slim, surface.geometry().meshes()).root(), RenderTypes::entityTranslucent),
+                surface.texture())).toList();
+        final long now = System.currentTimeMillis();
+        for (final AnimatedSurface surface : appearance.surfaces) surface.animation().update(surface.texture(), now);
+        return appearance.previewSurfaces;
+    }
+
+    public record PreviewSurface(Model.Simple model, Identifier texture) {}
 
     public static void rendererContext(final EntityRendererProvider.Context context) {
         rendererContext = context;
@@ -392,6 +447,8 @@ public final class BedrockPlayerSkins {
         private final Identifier capeId;
         private final List<AnimatedSurface> surfaces;
         private AvatarRenderer<?> renderer;
+        private Model.Simple previewModel;
+        private List<PreviewSurface> previewSurfaces;
         private long rendererEpoch;
 
         private Appearance(final PlayerSkin skin, final Geometry geometry, final boolean slim,

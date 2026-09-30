@@ -173,7 +173,7 @@ public final class BedrockPersonaModel {
                     throw new IOException("Bedrock character model has an invalid translation");
                 }
                 for (int component = 0; component < 3; component++) {
-                    pivot[component] += translation.get(component).getAsFloat();
+                    pivot[component] += translation.get(component).getAsFloat() * (component == 2 ? -1F : 1F);
                 }
             }
             final JsonObject bone = new JsonObject();
@@ -213,16 +213,22 @@ public final class BedrockPersonaModel {
                 if (indices.length % 3 != 0 || (this.vertexCount += indices.length) > MAX_VERTICES) {
                     throw new IOException("Bedrock character model has too many vertices");
                 }
-                for (final int vertex : indices) {
+                // ModelBinary faces +Z; native skin geometry faces -Z. Reflect Z and reverse
+                // each triangle so its winding still agrees with the reflected normal.
+                for (int corner = 0; corner < indices.length; corner++) {
+                    final int vertex = indices[corner % 3 == 0 ? corner : corner % 3 == 1 ? corner + 1 : corner - 1];
                     if (vertex < 0 || vertex >= sourcePositions.length) {
                         throw new IOException("Bedrock character model has an invalid vertex index");
                     }
                     final float[] position = sourcePositions[vertex].clone();
+                    position[2] = -position[2];
                     for (int component = 0; component < 3; component++) {
                         position[component] += offset[component];
                     }
                     positions.add(vector(position));
-                    normals.add(vector(sourceNormals[vertex]));
+                    final float[] normal = sourceNormals[vertex].clone();
+                    normal[2] = -normal[2];
+                    normals.add(vector(normal));
                     final float[] uv = sourceUvs[vertex];
                     final JsonArray mapped = new JsonArray();
                     mapped.add((image.x() + uv[0] * image.image().getWidth()) / this.atlasSize);

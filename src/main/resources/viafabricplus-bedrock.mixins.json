@@ -53,6 +53,8 @@
     "features.render.MixinCustomEntity",
     "features.render.MixinEntityRenderDispatcher",
     "features.render.MixinMinecraftSkinLifecycle",
+    "features.render.MixinPlayerSkinWidget",
+    "features.render.MixinGuiSkinRenderer",
     "features.movement.MixinEntity",
     "features.movement.MixinEntityFluidInteraction",
     "features.movement.MixinEntityFluidInteraction_CurrentAccumulator",
