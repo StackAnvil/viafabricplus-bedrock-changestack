@@ -206,7 +206,7 @@ public final class BedrockCharacterProfiles {
         });
     }
 
-    public static CompletableFuture<AccountWardrobe> changeSavedPiece(final BedrockAuthManager account, final int slotNumber,
+    public static CompletableFuture<AccountWardrobe> changePiece(final BedrockAuthManager account, final int slotNumber,
                                                                        final String expectedProfileHash,
                                                                        final List<WardrobeItem> categoryItems,
                                                                        final WardrobeItem selectedItem, final boolean remove) {
@@ -214,7 +214,7 @@ public final class BedrockCharacterProfiles {
             current -> pieceChangeRequest(current, slotNumber, categoryItems, selectedItem, remove));
     }
 
-    public static CompletableFuture<AccountWardrobe> changeSavedEmote(final BedrockAuthManager account, final int slotNumber,
+    public static CompletableFuture<AccountWardrobe> changeEmote(final BedrockAuthManager account, final int slotNumber,
                                                                        final String expectedProfileHash,
                                                                        final List<WardrobeItem> categoryItems,
                                                                        final WardrobeItem selectedItem, final int wheelSlot,
@@ -453,10 +453,27 @@ public final class BedrockCharacterProfiles {
                 source = presetPiece(selectedItem);
             }
             if (source == null) {
-                throw new IOException("This piece has no complete saved or preset recipe");
+                source = catalogRecipe(selectedItem);
+                if (existing >= 0 && entries.get(existing).getAsJsonObject().has("col")) {
+                    source.add("col", entries.get(existing).getAsJsonObject().get("col").deepCopy());
+                }
             }
             if (existing < 0) {
-                entries.add(source.deepCopy());
+                final int wheel = emoteStart(entries, List.of());
+                if (wheel < 0) {
+                    entries.add(source.deepCopy());
+                } else {
+                    final JsonArray reordered = new JsonArray();
+                    for (int index = 0; index <= entries.size(); index++) {
+                        if (index == wheel) {
+                            reordered.add(source.deepCopy());
+                        }
+                        if (index < entries.size()) {
+                            reordered.add(entries.get(index));
+                        }
+                    }
+                    object(edited, "personaCollection").add("universalApp", reordered);
+                }
             } else {
                 entries.set(existing, source.deepCopy());
             }
@@ -684,7 +701,7 @@ public final class BedrockCharacterProfiles {
         return null;
     }
 
-    private static JsonObject savedEmote(final AccountWardrobe wardrobe, final WardrobeItem item) {
+    private static JsonObject savedEmote(final AccountWardrobe wardrobe, final WardrobeItem item) throws IOException {
         for (final Slot slot : wardrobe.slots()) {
             for (final JsonElement entry : array(object(slot.profile(), "personaCollection"), "universalApp")) {
                 if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {
@@ -692,7 +709,22 @@ public final class BedrockCharacterProfiles {
                 }
             }
         }
-        return presetPiece(item);
+        final JsonObject preset = presetPiece(item);
+        return preset != null ? preset : catalogRecipe(item);
+    }
+
+    static JsonObject catalogRecipe(final WardrobeItem item) throws IOException {
+        try {
+            UUID.fromString(item.packId());
+        } catch (IllegalArgumentException e) {
+            throw new IOException("This wardrobe item has an invalid pack ID", e);
+        }
+        final JsonObject recipe = new JsonObject();
+        final boolean builtin = BedrockPersonaProfile.defaultType(item.packId()) != null;
+        final String suffix = "persona_emote".equals(item.type()) ? builtin ? "/de" : "/e"
+            : builtin ? "/d" : item.owned() ? "" : "/f";
+        recipe.addProperty("id", item.packId() + suffix);
+        return recipe;
     }
 
     private static int emoteStart(final JsonArray entries, final List<WardrobeItem> categoryItems) {
@@ -863,12 +895,28 @@ public final class BedrockCharacterProfiles {
                     throw new IOException("Bedrock character model request failed: HTTP " + response.statusCode());
                 }
                 final BedrockPersonaModel.Converted converted = BedrockPersonaModel.convert(response.body());
+                final List<WardrobeItem> catalog = new ArrayList<>();
+                if (active.pieceIds().stream().anyMatch(id -> !id.endsWith("/d") && !id.endsWith("/de")
+                    && !id.endsWith("/e") && !id.matches("[0-9a-fA-F-]{36}\\.[0-9]+"))) {
+                    final Category[] categories = Category.values();
+                    for (int offset = 0; offset < categories.length; offset += 4) {
+                        final List<CompletableFuture<List<WardrobeItem>>> requests = new ArrayList<>();
+                        for (int index = offset; index < Math.min(offset + 4, categories.length); index++) {
+                            requests.add(loadItems(account, categories[index]));
+                        }
+                        for (final var category : requests) {
+                            catalog.addAll(category.join());
+                        }
+                    }
+                }
+                final BedrockPersonaProfile profile = BedrockPersonaProfile.from(active, catalog);
+                final var assembled = BedrockPersonaAssembler.assemble(converted, active, BedrockPersonaAssets.load(account, profile));
                 final AccountWardrobe after = loadNow(account);
                 if (after.activeSlot() != active.number()
                     || !after.slots().get(active.number() - 1).profileHash().equals(active.profileHash())) {
                     throw new IOException("The active character changed while its model was loading");
                 }
-                return new PreparedCharacter(active, converted);
+                return new PreparedCharacter(active, assembled, profile);
             } catch (Exception e) {
                 throw new IllegalStateException("Could not load the active Bedrock character model", e);
             }
@@ -988,7 +1036,7 @@ public final class BedrockCharacterProfiles {
             return null;
         }
         return new WardrobeItem(string(item, "id"), string(item, "title"), string(item, "pieceType"),
-            string(object(item, "thumbnail"), "url"), packId);
+            string(object(item, "thumbnail"), "url"), packId, owned);
     }
 
     private static JsonObject send(final HttpRequest request) throws IOException, InterruptedException {
@@ -1064,14 +1112,14 @@ public final class BedrockCharacterProfiles {
         }
     }
 
-    public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId) {
+    public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId, boolean owned) {
         public boolean matches(final String pieceId) {
             return !this.packId.isBlank() && (pieceId.equalsIgnoreCase(this.packId)
                 || pieceId.regionMatches(true, 0, this.packId + "/", 0, this.packId.length() + 1));
         }
     }
 
-    public record PreparedCharacter(Slot slot, BedrockPersonaModel.Converted model) {
+    public record PreparedCharacter(Slot slot, BedrockPersonaModel.Converted model, BedrockPersonaProfile profile) {
     }
 
 }

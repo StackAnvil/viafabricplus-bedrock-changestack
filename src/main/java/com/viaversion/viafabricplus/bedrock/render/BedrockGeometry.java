@@ -223,7 +223,7 @@ public final class BedrockGeometry {
                 position.get(0).getAsFloat() - bone.getPivot().getX(),
                 bone.getPivot().getY() - position.get(1).getAsFloat(),
                 position.get(2).getAsFloat() - bone.getPivot().getZ(),
-                uv.get(0).getAsFloat() / width, uv.get(1).getAsFloat() / height
+                uv.get(0).getAsFloat() / width, 1F - uv.get(1).getAsFloat() / height
             );
             normal.add(direction.get(0).getAsFloat(), -direction.get(1).getAsFloat(), direction.get(2).getAsFloat());
         }

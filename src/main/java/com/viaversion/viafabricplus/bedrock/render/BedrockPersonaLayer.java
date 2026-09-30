@@ -15,22 +15,22 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 
-final class BedrockPersonaFaceLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
+final class BedrockPersonaLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 
-    private final PlayerModel faceModel;
-    private final Identifier faceTexture;
+    private final PlayerModel surfaceModel;
+    private final Identifier surfaceTexture;
 
-    BedrockPersonaFaceLayer(final AvatarRenderer<?> parent, final PlayerModel faceModel, final Identifier faceTexture) {
+    BedrockPersonaLayer(final AvatarRenderer<?> parent, final PlayerModel surfaceModel, final Identifier surfaceTexture) {
         super(parent);
-        this.faceModel = faceModel;
-        this.faceTexture = faceTexture;
+        this.surfaceModel = surfaceModel;
+        this.surfaceTexture = surfaceTexture;
     }
 
     @Override
     public void submit(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
                        final AvatarRenderState state, final float yRot, final float xRot) {
-        this.faceModel.setupAnim(state);
-        collector.order(1).submitModel(this.faceModel, state, poseStack, RenderTypes.entityTranslucent(this.faceTexture),
+        this.surfaceModel.setupAnim(state);
+        collector.order(1).submitModel(this.surfaceModel, state, poseStack, RenderTypes.entityTranslucent(this.surfaceTexture),
             packedLight, OverlayTexture.NO_OVERLAY, state.outlineColor);
     }
 

@@ -44,6 +44,30 @@ final class BedrockClassicSkinPackTest {
     }
 
     @Test
+    void resolvesNestedTexturesRelativeToWrappedPackRoot() throws IOException {
+        final Path archive = this.directory.resolve("wrapped.mcpack");
+        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            put(zip, "Example/manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+            put(zip, "Example/skins.json", "{\"skins\":[{\"geometry\":\"geometry.humanoid.custom\",\"texture\":\"textures/skin.png\"}]}");
+            put(zip, "Example/textures/skin.png", image(128, 128));
+        }
+        final BedrockClassicSkinPack pack = BedrockClassicSkinPack.read(archive);
+        assertEquals(128, pack.image(pack.skins().getFirst()).getHeight());
+    }
+
+    @Test
+    void rejectsAmbiguousPackRoots() throws IOException {
+        final Path archive = this.directory.resolve("ambiguous.mcpack");
+        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            for (final String root : new String[]{"one/", "two/"}) {
+                put(zip, root + "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+                put(zip, root + "skins.json", "{}");
+            }
+        }
+        assertThrows(IOException.class, () -> BedrockClassicSkinPack.read(archive));
+    }
+
+    @Test
     void rejectsTexturesOutsideThePackRoot() throws IOException {
         final Path archive = this.directory.resolve("invalid.mcpack");
         try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {

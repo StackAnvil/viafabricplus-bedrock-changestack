@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -35,13 +37,15 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
             throw new IOException("The skin pack is missing or too large");
         }
         try (ZipFile zip = new ZipFile(path.toFile())) {
-            final JsonObject manifest = json(zip, "manifest.json");
+            validateEntries(zip);
+            final String root = packRoot(zip);
+            final JsonObject manifest = json(zip, root + "manifest.json");
             if (!isSkinPack(manifest)) {
                 throw new IOException("The archive is not a Bedrock skin pack");
             }
-            final JsonObject definitions = json(zip, "skins.json");
+            final JsonObject definitions = json(zip, root + "skins.json");
             final String key = string(definitions, "localization_name");
-            final Map<String, String> names = translations(zip);
+            final Map<String, String> names = translations(zip, root);
             final String packName = names.getOrDefault("skinpack." + key, key);
             final List<Skin> skins = new ArrayList<>();
             final JsonArray entries = definitions.has("skins") && definitions.get("skins").isJsonArray()
@@ -56,13 +60,13 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
                     continue;
                 }
                 final String texture = string(definition, "texture");
-                if (texture.isBlank() || texture.contains("/") || texture.contains("\\") || !texture.endsWith(".png")
-                    || zip.getEntry(texture) == null) {
+                if (!safePath(texture) || !texture.endsWith(".png")
+                    || zip.getEntry(root + texture) == null) {
                     continue;
                 }
                 final String skinKey = string(definition, "localization_name");
                 final String name = names.getOrDefault("skin." + key + "." + skinKey, skinKey);
-                skins.add(new Skin(name.isBlank() ? texture : name, texture, geometry.endsWith("customSlim")));
+                skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim")));
                 if (skins.size() > 256) {
                     throw new IOException("The skin pack contains too many skins");
                 }
@@ -86,6 +90,49 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
         }
     }
 
+    private static String packRoot(final ZipFile zip) throws IOException {
+        final List<String> roots = zip.stream()
+            .filter(entry -> !entry.isDirectory() && (entry.getName().equals("manifest.json")
+                || entry.getName().endsWith("/manifest.json")))
+            .map(entry -> entry.getName().substring(0, entry.getName().length() - "manifest.json".length()))
+            .filter(root -> zip.getEntry(root + "skins.json") != null)
+            .toList();
+        if (roots.size() != 1) {
+            throw new IOException("The archive must contain one skin pack manifest and skins.json");
+        }
+        return roots.getFirst();
+    }
+
+    private static void validateEntries(final ZipFile zip) throws IOException {
+        if (zip.size() > 4096) {
+            throw new IOException("The skin pack contains too many files");
+        }
+        final Set<String> names = new HashSet<>();
+        long size = 0;
+        final var entries = zip.entries();
+        while (entries.hasMoreElements()) {
+            final ZipEntry entry = entries.nextElement();
+            final String name = entry.getName();
+            final String path = entry.isDirectory() && name.endsWith("/")
+                ? name.substring(0, name.length() - 1) : name;
+            if (!safePath(path) || !names.add(name)) {
+                throw new IOException("The skin pack contains an invalid or duplicate path");
+            }
+            if (entry.getSize() < 0 || entry.getSize() > MAX_ARCHIVE_BYTES
+                || (size += entry.getSize()) > MAX_ARCHIVE_BYTES) {
+                throw new IOException("The expanded skin pack is too large");
+            }
+        }
+    }
+
+    private static boolean safePath(final String name) {
+        if (name.isBlank() || name.startsWith("/") || name.contains("\\") || name.contains(":")) return false;
+        for (final String part : name.split("/", -1)) {
+            if (part.isEmpty() || part.equals(".") || part.equals("..")) return false;
+        }
+        return true;
+    }
+
     private static boolean isSkinPack(final JsonObject manifest) {
         if (!manifest.has("modules") || !manifest.get("modules").isJsonArray()) {
             return false;
@@ -106,12 +153,12 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
         }
     }
 
-    private static Map<String, String> translations(final ZipFile zip) throws IOException {
-        if (zip.getEntry("texts/en_US.lang") == null) {
+    private static Map<String, String> translations(final ZipFile zip, final String root) throws IOException {
+        if (zip.getEntry(root + "texts/en_US.lang") == null) {
             return Map.of();
         }
         final Map<String, String> names = new HashMap<>();
-        final String contents = new String(bytes(zip, "texts/en_US.lang", MAX_METADATA_BYTES), StandardCharsets.UTF_8);
+        final String contents = new String(bytes(zip, root + "texts/en_US.lang", MAX_METADATA_BYTES), StandardCharsets.UTF_8);
         for (final String line : contents.split("\\R")) {
             final int equals = line.indexOf('=');
             if (equals > 0 && !line.startsWith("#")) {

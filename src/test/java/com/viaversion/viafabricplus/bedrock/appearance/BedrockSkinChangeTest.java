@@ -10,6 +10,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Pe
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import io.netty.buffer.Unpooled;
 import java.awt.image.BufferedImage;
+import java.util.List;
 import java.util.UUID;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.types.model.SkinType;
@@ -64,7 +65,12 @@ final class BedrockSkinChangeTest {
         final BufferedImage atlas = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         atlas.setRGB(2, 3, 0xFF356789);
         final Persona persona = new Persona("{\"minecraft:geometry\":[]}",
-            "{\"geometry\":{\"default\":\"geometry.test\"}}", "profile-hash", "slim", "#ff2474a8");
+            "{\"geometry\":{\"default\":\"geometry.test\"}}", "profile-hash", "slim", "#ff2474a8", new BedrockPersonaProfile(List.of(
+                new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceData("piece", "Hair", UUID.randomUUID().toString(), true, "")),
+                List.of(new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceTintData("Hair",
+                    List.of("#ff112233", "#0", "#0", "#0")))), List.of(
+                    new net.raphimc.viabedrock.protocol.model.SkinData.AnimationData(
+                        new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB), 1, 2, 1)));
         final Appearance appearance = new Appearance(Selection.PERSONA, true, atlas, null, "account-skin", "", persona);
 
         final var skin = BedrockSkinChange.skinData(appearance, "");
@@ -77,6 +83,14 @@ final class BedrockSkinChangeTest {
             assertEquals("Slim", decoded.armSize());
             assertEquals(0xFF356789, decoded.skinData().getRGB(2, 3));
             assertEquals(persona.geometry(), decoded.geometryData());
+            assertEquals(persona.profile().pieces(), decoded.personaPieces());
+            assertEquals(persona.profile().tints().getFirst().type(), decoded.tintColors().getFirst().type());
+            assertEquals(persona.profile().tints().getFirst().colors().stream()
+                .map(color -> Long.parseLong(color.substring(1), 16)).toList(),
+                decoded.tintColors().getFirst().colors().stream()
+                    .map(color -> Long.parseLong(color.substring(1), 16)).toList());
+            assertEquals(2, decoded.animations().getFirst().frames());
+            assertEquals(64, decoded.animations().getFirst().image().getHeight());
             assertEquals(0, bytes.readableBytes());
         } finally {
             bytes.release();

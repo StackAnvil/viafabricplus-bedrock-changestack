@@ -100,10 +100,10 @@ public final class BedrockSkinChange {
     static SkinData skinData(final Appearance appearance, final String geometryData) {
         if (appearance.persona() != null) {
             final var persona = appearance.persona();
-            return new SkinData(appearance.skinId(), "", persona.resourcePatch(), appearance.skin(), List.of(),
-                appearance.cape(), persona.geometry(), "0.0.0", "", false, true, false, false,
+            return new SkinData(appearance.skinId(), "", persona.resourcePatch(), appearance.skin(), persona.animations(),
+                appearance.cape(), persona.geometry(), "1.14.0", "", false, true, false, false,
                 appearance.cape() == null ? "" : appearance.capeId(), "", persona.armSize(), persona.skinColor(),
-                List.of(), List.of(), false, "False", persona.profileHash());
+                persona.profile().pieces(), persona.profile().tints(), false, "False", persona.profileHash());
         }
         return new SkinData(appearance.skinId(), "", resourcePatch(appearance.effectiveSlim()), appearance.skin(), List.of(),
             appearance.cape(), geometryData, "0.0.0", "", false, false, appearance.cape() != null, false,

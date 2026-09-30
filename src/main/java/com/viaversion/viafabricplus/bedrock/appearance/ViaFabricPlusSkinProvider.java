@@ -57,10 +57,15 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
                     persona.resourcePatch().getBytes(StandardCharsets.UTF_8)));
                 claims.put("SkinGeometryData", Base64.getEncoder().encodeToString(
                     persona.geometry().getBytes(StandardCharsets.UTF_8)));
+                claims.put("SkinGeometryDataEngineVersion", Base64.getEncoder().encodeToString(
+                    "1.14.0".getBytes(StandardCharsets.UTF_8)));
                 claims.put("PersonaSkin", true);
+                claims.put("AnimatedImageData", BedrockPersonaAnimations.claims(persona.animations()));
                 claims.put("ProfileHash", persona.profileHash());
                 claims.put("SkinColor", persona.skinColor());
                 claims.put("ArmSize", persona.armSize());
+                claims.put("PersonaPieces", persona.profile().pieceClaims());
+                claims.put("PieceTintColors", persona.profile().tintClaims());
             } else {
                 claims.put("SkinResourcePatch", Base64.getEncoder().encodeToString(
                     BedrockSkinChange.resourcePatch(slim).getBytes(StandardCharsets.UTF_8)));

@@ -108,7 +108,10 @@ public final class BedrockAppearanceStore {
                     model = JsonParser.parseString(Files.readString(directory.resolve(PERSONA_MODEL))).getAsJsonObject();
                     persona = new Persona(model.get("geometry").getAsString(), model.get("resourcePatch").getAsString(),
                         model.get("profileHash").getAsString(), model.get("armSize").getAsString(),
-                        model.get("skinColor").getAsString());
+                        model.get("skinColor").getAsString(), model.has("profile")
+                            ? BedrockPersonaProfile.fromJson(model.getAsJsonObject("profile"))
+                            : new BedrockPersonaProfile(List.of(), List.of()),
+                        BedrockPersonaAnimations.read(model.getAsJsonArray("animations")));
                 } catch (RuntimeException e) {
                     throw new IOException("The saved Bedrock character model is invalid", e);
                 }
@@ -195,8 +198,8 @@ public final class BedrockAppearanceStore {
 
     public synchronized Appearance importPersona(final String accountId, final BedrockPersonaModel.Converted converted,
                                                  final String profileHash, final String armSize,
-                                                 final String skinColor) throws IOException {
-        if (converted == null || !List.of("wide", "slim").contains(armSize)
+                                                 final String skinColor, final BedrockPersonaProfile profile) throws IOException {
+        if (converted == null || profile == null || !List.of("wide", "slim").contains(armSize)
             || profileHash == null || profileHash.isBlank() || profileHash.length() > 128
             || skinColor == null || !skinColor.matches("#[0-9a-fA-F]{8}")) {
             throw new IOException("The Bedrock character profile is incomplete");
@@ -209,13 +212,18 @@ public final class BedrockAppearanceStore {
         final Appearance current = this.load(accountId);
         final Path directory = this.directory(accountId);
         Files.createDirectories(directory);
-        writePng(atlas, directory.resolve(PERSONA_ATLAS));
         final JsonObject model = new JsonObject();
         model.addProperty("geometry", converted.geometry());
         model.addProperty("resourcePatch", converted.resourcePatch());
         model.addProperty("profileHash", profileHash);
         model.addProperty("armSize", armSize);
         model.addProperty("skinColor", skinColor);
+        model.add("profile", profile.toJson());
+        model.add("animations", BedrockPersonaAnimations.write(converted.animations()));
+        if (model.toString().getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES) {
+            throw new IOException("The assembled character exceeds the saved model size limit");
+        }
+        writePng(atlas, directory.resolve(PERSONA_ATLAS));
         final Path temporary = Files.createTempFile(directory, "persona-", ".json");
         try {
             Files.writeString(temporary, model.toString(), StandardCharsets.UTF_8);
@@ -223,7 +231,7 @@ public final class BedrockAppearanceStore {
         } finally {
             Files.deleteIfExists(temporary);
         }
-        final Persona persona = new Persona(converted.geometry(), converted.resourcePatch(), profileHash, armSize, skinColor);
+        final Persona persona = new Persona(converted.geometry(), converted.resourcePatch(), profileHash, armSize, skinColor, profile, converted.animations());
         final Appearance updated = new Appearance(Selection.PERSONA, "slim".equals(armSize), atlas, current.cape(),
             UUID.randomUUID().toString(), current.capeId(), persona);
         this.saveMetadata(accountId, updated);
@@ -334,7 +342,9 @@ public final class BedrockAppearanceStore {
         }
     }
 
-    public record Persona(String geometry, String resourcePatch, String profileHash, String armSize, String skinColor) {
+    public record Persona(String geometry, String resourcePatch, String profileHash, String armSize, String skinColor, BedrockPersonaProfile profile,
+                          List<net.raphimc.viabedrock.protocol.model.SkinData.AnimationData> animations) {
+        public Persona { animations = List.copyOf(animations); }
     }
 
 }

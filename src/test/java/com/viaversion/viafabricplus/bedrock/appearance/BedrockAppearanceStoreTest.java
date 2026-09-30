@@ -93,13 +93,22 @@ final class BedrockAppearanceStoreTest {
         final BedrockAppearanceStore store = this.store();
         final var model = new BedrockPersonaModel.Converted(
             new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
-            "{\"minecraft:geometry\":[]}", "{\"geometry\":{\"default\":\"geometry.test\"}}");
+            "{\"minecraft:geometry\":[]}", "{\"geometry\":{\"default\":\"geometry.test\"}}", java.util.List.of(
+                new net.raphimc.viabedrock.protocol.model.SkinData.AnimationData(
+                    new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB), 1, 2, 1)));
 
-        final var selected = store.importPersona("123", model, "profile-hash", "slim", "#ff2474a8");
+        final var profile = new BedrockPersonaProfile(java.util.List.of(
+            new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceData("piece", "Hair", "pack", true, "")),
+            java.util.List.of(new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceTintData("Hair",
+                java.util.List.of("#ff112233", "#0", "#0", "#0"))));
+        final var selected = store.importPersona("123", model, "profile-hash", "slim", "#ff2474a8", profile);
         assertEquals(Selection.PERSONA, selected.selection());
         assertTrue(selected.effectiveSlim());
         final var restored = this.store().load("123");
         assertEquals("profile-hash", restored.persona().profileHash());
+        assertEquals(profile, restored.persona().profile());
+        assertEquals(2, restored.persona().animations().getFirst().frames());
+        assertEquals(64, restored.persona().animations().getFirst().image().getHeight());
         assertEquals("#ff2474a8", restored.persona().skinColor());
         assertEquals(128, restored.skin().getWidth());
 

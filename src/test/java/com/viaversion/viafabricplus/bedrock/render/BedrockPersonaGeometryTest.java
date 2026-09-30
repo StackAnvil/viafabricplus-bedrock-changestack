@@ -33,7 +33,7 @@ final class BedrockPersonaGeometryTest {
         assertEquals(-2, face.vertices()[0].x());
         assertEquals(1, face.vertices()[0].y());
         assertEquals(0.5F, face.vertices()[0].u());
-        assertEquals(0.25F, face.vertices()[0].v());
+        assertEquals(0.75F, face.vertices()[0].v());
         assertEquals(-1F, face.normal().y());
     }
 

@@ -73,7 +73,8 @@ public final class BedrockPersonaModel {
         return model.convert();
     }
 
-    public record Converted(BufferedImage atlas, String geometry, String resourcePatch) {
+    public record Converted(BufferedImage atlas, String geometry, String resourcePatch, List<net.raphimc.viabedrock.protocol.model.SkinData.AnimationData> animations) {
+        public Converted { animations = List.copyOf(animations); }
     }
 
     private record Placement(BufferedImage image, int x, int y) {
@@ -149,7 +150,7 @@ public final class BedrockPersonaModel {
             geometry.addProperty("format_version", "1.12.0");
             geometry.add("minecraft:geometry", definitions);
             return new Converted(atlas, geometry.toString(),
-                "{\"geometry\":{\"default\":\"" + identifier + "\"}}");
+                "{\"geometry\":{\"default\":\"" + identifier + "\"}}", List.of());
         }
 
         private void visit(final int index, final String parent, final float[] offset,

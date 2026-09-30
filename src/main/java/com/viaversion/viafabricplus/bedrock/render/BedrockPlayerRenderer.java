@@ -18,6 +18,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import java.util.List;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -27,12 +28,14 @@ import net.minecraft.resources.Identifier;
 final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
     BedrockPlayerRenderer(final EntityRendererProvider.Context context, final PlayerModel model, final boolean slim,
-                          final PlayerModel faceModel, final Identifier faceTexture) {
+                          final List<Surface> surfaces) {
         super(context, slim);
         this.model = model;
-        if (faceModel != null && faceTexture != null) {
-            this.addLayer(new BedrockPersonaFaceLayer(this, faceModel, faceTexture));
+        for (final Surface surface : surfaces) {
+            this.addLayer(new BedrockPersonaLayer(this, surface.model(), surface.texture()));
         }
     }
 
+    record Surface(PlayerModel model, Identifier texture) {
+    }
 }

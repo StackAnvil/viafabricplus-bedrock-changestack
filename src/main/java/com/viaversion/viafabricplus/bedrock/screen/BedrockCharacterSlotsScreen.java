@@ -351,7 +351,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                         : "bedrock_character_slots.viafabricplus.saved_piece"),
                 detailLeft, top + 152, statusWidth, ACCENT_COLOR);
         } else {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.catalog_only"),
+            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.piece_available"),
                 detailLeft, top + 152, statusWidth, ACCENT_COLOR);
         }
         if (showAvatar) {
@@ -729,7 +729,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
             final boolean equipped = this.isEquippedHere(item, slot);
             this.editPiece.setMessage(Component.translatable(this.pieceActionLabel(equipped)));
-            this.editPiece.active = !this.saving && slot.occupied() && (equipped || this.isSaved(item));
+            this.editPiece.active = !this.saving && slot.occupied();
         } else {
             this.editPiece.active = false;
         }
@@ -815,11 +815,11 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.editFailed = false;
         this.updateControls();
         final var operation = this.category == Category.EMOTES
-            ? BedrockCharacterProfiles.changeSavedEmote(account, slot.number(), slot.profileHash(),
+            ? BedrockCharacterProfiles.changeEmote(account, slot.number(), slot.profileHash(),
                 this.items, item, this.selectedEmoteSlot, remove)
             : this.category == Category.CAPES
                 ? BedrockCharacterProfiles.changeCape(account, slot.number(), slot.profileHash(), this.items, item, remove)
-            : BedrockCharacterProfiles.changeSavedPiece(account, slot.number(), slot.profileHash(), this.items, item, remove);
+            : BedrockCharacterProfiles.changePiece(account, slot.number(), slot.profileHash(), this.items, item, remove);
         operation
             .whenComplete((loaded, error) -> this.minecraft.execute(() -> {
                 if (this.minecraft.gui.screen() != this) {
@@ -1024,7 +1024,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         BedrockCharacterProfiles.loadActiveModel(account).thenApply(prepared -> {
             try {
                 return store.importPersona(accountId, prepared.model(), prepared.slot().profileHash(),
-                    prepared.slot().arm(), prepared.slot().skinColor());
+                    prepared.slot().arm(), prepared.slot().skinColor(), prepared.profile());
             } catch (java.io.IOException e) {
                 throw new IllegalStateException("Could not save the account character model", e);
             }
