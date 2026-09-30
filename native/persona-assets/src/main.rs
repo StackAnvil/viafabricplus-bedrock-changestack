@@ -89,7 +89,7 @@ async fn acquire(request: Request) -> Result<usize> {
             .await?;
         let mut selected = BTreeMap::new();
         for (name, file) in files {
-            if let Some(name) = persona_path(&name)? {
+            if let Some(name) = asset_path(&name)? {
                 if file.keep_encrypted {
                     return Err("Encrypted persona entry".into());
                 }
@@ -219,11 +219,16 @@ async fn acquire(request: Request) -> Result<usize> {
     Ok(selected.len())
 }
 
-fn persona_path(path: &str) -> Result<Option<String>> {
+fn asset_path(path: &str) -> Result<Option<String>> {
     let path = path.replace('\\', "/");
-    let Some(relative) = path.strip_prefix("data/resource_packs/persona/") else {
-        return Ok(None);
-    };
+    let (relative, prefix) =
+        if let Some(relative) = path.strip_prefix("data/resource_packs/persona/") {
+            (relative, "")
+        } else if let Some(relative) = path.strip_prefix("data/resource_packs/vanilla/") {
+            (relative, "library/vanilla/")
+        } else {
+            return Ok(None);
+        };
     if relative.is_empty()
         || relative.split('/').any(|part| {
             part.is_empty()
@@ -235,7 +240,14 @@ fn persona_path(path: &str) -> Result<Option<String>> {
     {
         return Err("Invalid persona path".into());
     }
-    Ok(Some(relative.into()))
+    if !prefix.is_empty()
+        && !(relative.starts_with("models/") && relative.ends_with(".json")
+            || relative == "__brarchive/models.brarchive"
+            || relative.starts_with("__brarchive/models/") && relative.ends_with(".brarchive"))
+    {
+        return Ok(None);
+    }
+    Ok(Some(format!("{prefix}{relative}")))
 }
 
 #[cfg(test)]
@@ -262,6 +274,8 @@ mod tests {
         let files = index::ntfs(&mut remote, &header, &package).unwrap();
         let persona = files.len();
         assert!(files.contains_key("manifest.json"));
+        assert!(files.contains_key("library/vanilla/__brarchive/models.brarchive"));
+        assert!(files.contains_key("library/vanilla/__brarchive/models/entity.brarchive"));
 
         assert!(persona > 100);
         eprintln!(
@@ -312,17 +326,36 @@ mod tests {
         eprintln!("Acquired {count} official persona files");
     }
     #[test]
-    fn selects_only_persona_files() {
+    fn selects_persona_and_model_library_files() {
         assert_eq!(
-            persona_path("data\\resource_packs\\persona\\pieces\\wave.brarchive").unwrap(),
+            asset_path("data\\resource_packs\\persona\\pieces\\wave.brarchive").unwrap(),
             Some("pieces/wave.brarchive".into())
         );
-        assert!(persona_path("Minecraft.Windows.exe").unwrap().is_none());
+        for relative in [
+            "models/mobs.json",
+            "models/entity/zombie.v1.0.geo.json",
+            "__brarchive/models.brarchive",
+            "__brarchive/models/entity.brarchive",
+        ] {
+            assert_eq!(
+                asset_path(&format!("data/resource_packs/vanilla/{relative}")).unwrap(),
+                Some(format!("library/vanilla/{relative}"))
+            );
+        }
+        for relative in [
+            "textures/steve.png",
+            "__brarchive/textures.brarchive",
+            "models/../outside.json",
+        ] {
+            let result = asset_path(&format!("data/resource_packs/vanilla/{relative}"));
+            assert!(result.is_err() || result.unwrap().is_none());
+        }
+        assert!(asset_path("Minecraft.Windows.exe").unwrap().is_none());
         assert!(
-            persona_path("data/resource_packs/personality/a")
+            asset_path("data/resource_packs/personality/a")
                 .unwrap()
                 .is_none()
         );
-        assert!(persona_path("data/resource_packs/persona/../secret").is_err());
+        assert!(asset_path("data/resource_packs/persona/../secret").is_err());
     }
 }

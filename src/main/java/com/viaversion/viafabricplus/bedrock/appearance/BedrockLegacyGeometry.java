@@ -19,19 +19,14 @@ import java.util.Set;
 final class BedrockLegacyGeometry {
     private BedrockLegacyGeometry() {}
 
-    static JsonObject read(final JsonObject document, final String identifier) throws IOException {
+    static JsonObject read(
+            final JsonObject document,
+            final String identifier,
+            final BedrockClassicModel.ModelSource source)
+            throws IOException {
         final Map<String, Definition> definitions = legacyDefinitions(document);
-        if (definitions.values().stream().anyMatch(model -> !model.parent().isEmpty())
-                && document.has("format_version")) {
-            final String[] version = document.get("format_version").getAsString().split("\\.");
-            if (Integer.parseInt(version[0]) > 1
-                    || Integer.parseInt(version[0]) == 1
-                            && version.length > 1
-                            && Integer.parseInt(version[1]) >= 12)
-                throw new IOException("Geometry inheritance requires a format version before 1.12");
-        }
-        if (!definitions.containsKey(identifier)) return null;
-        final JsonObject selected = resolveLegacy(definitions, identifier, new HashSet<>());
+        if (!definitions.containsKey(identifier) && source.find(identifier) == null) return null;
+        final JsonObject selected = resolveLegacy(definitions, identifier, new HashSet<>(), source);
         final JsonObject description = new JsonObject();
         description.addProperty("identifier", identifier);
         description.add("texture_width", selected.remove("texturewidth"));
@@ -65,22 +60,64 @@ final class BedrockLegacyGeometry {
                                             names.length == 2 ? names[1] : ""))
                             != null) throw new IOException("The skin geometry name is ambiguous");
         }
+        if (definitions.values().stream().anyMatch(model -> !model.parent().isEmpty())
+                && document.has("format_version")) {
+            final String[] version = document.get("format_version").getAsString().split("\\.");
+            if (Integer.parseInt(version[0]) > 1
+                    || Integer.parseInt(version[0]) == 1
+                            && version.length > 1
+                            && Integer.parseInt(version[1]) >= 12)
+                throw new IOException("Geometry inheritance requires a format version before 1.12");
+        }
         return definitions;
     }
 
     private static JsonObject resolveLegacy(
             final Map<String, Definition> definitions,
             final String name,
-            final Set<String> ancestors)
+            final Set<String> ancestors,
+            final BedrockClassicModel.ModelSource source)
             throws IOException {
-        final Definition definition = definitions.get(name);
+        Definition definition = definitions.get(name);
+        if (definition == null) {
+            final JsonObject document = source.find(name);
+            if (document != null) {
+                if (document.has("minecraft:geometry")) {
+                    for (final var element : document.getAsJsonArray("minecraft:geometry")) {
+                        final JsonObject model = element.getAsJsonObject();
+                        final JsonObject description = model.getAsJsonObject("description");
+                        if (!name.equals(description.get("identifier").getAsString())) continue;
+                        if (definition != null)
+                            throw new IOException("The skin geometry name is ambiguous");
+                        final JsonObject legacy = model.deepCopy();
+                        legacy.remove("description");
+                        for (final String dimension : new String[] {"width", "height"}) {
+                            if (description.has("texture_" + dimension))
+                                legacy.add(
+                                        "texture" + dimension,
+                                        description.get("texture_" + dimension).deepCopy());
+                        }
+                        for (final var field : description.entrySet()) {
+                            if (field.getKey().startsWith("visible_bounds_"))
+                                legacy.add(field.getKey(), field.getValue().deepCopy());
+                        }
+                        definition = new Definition(legacy, "");
+                    }
+                } else {
+                    final var library = legacyDefinitions(document);
+                    library.forEach(definitions::putIfAbsent);
+                    definition = definitions.get(name);
+                }
+                if (definition != null) definitions.put(name, definition);
+            }
+        }
         if (definition == null) throw new IOException("The pack is missing a skin geometry parent");
         if (ancestors.size() >= 32 || !ancestors.add(name))
             throw new IOException("The skin geometry has an invalid inheritance chain");
         final JsonObject parent =
                 definition.parent().isEmpty()
                         ? null
-                        : resolveLegacy(definitions, definition.parent(), ancestors);
+                        : resolveLegacy(definitions, definition.parent(), ancestors, source);
         final JsonObject selected = definition.model().deepCopy();
         for (final String dimension : new String[] {"texturewidth", "textureheight"}) {
             if (!selected.has(dimension))

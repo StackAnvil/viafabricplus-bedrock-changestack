@@ -24,6 +24,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.awt.image.BufferedImage;
@@ -91,6 +92,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private Button removeCapeButton;
     private BedrockPlayerSkins.Preview preview;
     private boolean filePickerOpen;
+    private boolean packImportPending;
 
     public BedrockDressingRoomScreen() {
         super(TITLE, true);
@@ -260,7 +262,21 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private void importFile(final Path path, final boolean cape, final boolean pack) {
         try {
             if (pack) {
-                new BedrockClassicSkinPackScreen(this, BedrockClassicSkinPack.read(path)).open(this);
+                if (this.packImportPending) return;
+                this.packImportPending = true;
+                this.status = Component.translatable("bedrock_dressing_room.viafabricplus.loading_pack");
+                final var account = ViaFabricPlusBedrock.impl().account().get();
+                BedrockClassicAssets.load(path, account).whenComplete((loaded, error) -> this.minecraft.schedule(() -> {
+                    this.packImportPending = false;
+                    if (this.minecraft.gui.screen() != this
+                        || !this.accountId.equals(BedrockAppearanceStore.accountId(ViaFabricPlusBedrock.impl().account().get()))) return;
+                    if (error != null) {
+                        final Throwable cause = error.getCause() == null ? error : error.getCause();
+                        this.failed(cause instanceof IOException io ? io : new IOException("Could not load the skin pack", cause));
+                    } else {
+                        new BedrockClassicSkinPackScreen(this, loaded).open(this);
+                    }
+                }));
             } else {
                 this.applyAppearance(cape ? this.store.importCape(this.accountId, path) : this.store.importSkin(this.accountId, path));
             }

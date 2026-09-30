@@ -20,9 +20,11 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -89,6 +91,8 @@ final class BedrockBuiltinAssets {
             Files.createDirectory(raw);
             acquisition.download(raw);
             final Map<String, byte[]> files = unpack(raw);
+            if (!files.containsKey("library/vanilla/models/mobs.json"))
+                throw new IOException("The package is missing the built-in model library");
             final Contents contents = index(version, files);
             writeCache(zip, version, identity, files);
             // Re-read the saved representation before publishing it.
@@ -122,19 +126,22 @@ final class BedrockBuiltinAssets {
                 if (size > MAX_FILE_BYTES || (total += size) > MAX_TOTAL_BYTES)
                     throw new IOException("Persona assets exceed the size limit");
                 final byte[] bytes = Files.readAllBytes(path);
-                if (name.startsWith("__brarchive/") && name.endsWith(".brarchive"))
-                    archives.put(name, bytes);
+                if ((name.startsWith("__brarchive/")
+                                || name.startsWith("library/vanilla/__brarchive/"))
+                        && name.endsWith(".brarchive")) archives.put(name, bytes);
                 else files.put(name, bytes);
                 if (files.size() + archives.size() > 8192)
                     throw new IOException("Too many persona files");
             }
         }
         for (final var archive : archives.entrySet()) {
+            final String name = archive.getKey();
+            final int marker = name.indexOf("__brarchive/");
             final String prefix =
-                    archive.getKey()
-                                    .substring(
-                                            "__brarchive/".length(),
-                                            archive.getKey().length() - ".brarchive".length())
+                    name.substring(0, marker)
+                            + name.substring(
+                                    marker + "__brarchive/".length(),
+                                    name.length() - ".brarchive".length())
                             + "/";
             for (final var entry : BedrockBrArchive.read(archive.getValue()).entrySet()) {
                 if ((total += entry.getValue().length) > MAX_TOTAL_BYTES || files.size() >= 8192)
@@ -155,8 +162,9 @@ final class BedrockBuiltinAssets {
                 throw new IOException("The package has a different persona pack");
             final Map<UUID, BedrockPersonaAssets.Pack> pieces = new LinkedHashMap<>();
             for (final var entry : files.entrySet()) {
-                if (!entry.getKey().endsWith(".meta.json") || entry.getValue().length == 0)
-                    continue;
+                if (entry.getKey().startsWith("library/")
+                        || !entry.getKey().endsWith(".meta.json")
+                        || entry.getValue().length == 0) continue;
                 final JsonObject metadata = json(entry.getValue());
                 if (!metadata.has("piece_id")) continue;
                 final UUID id = UUID.fromString(metadata.get("piece_id").getAsString());
@@ -186,10 +194,57 @@ final class BedrockBuiltinAssets {
                         throw new IOException("Decoded persona textures exceed the size limit");
                 }
             }
-            return new Contents(version, Map.copyOf(files), Map.copyOf(pieces));
+            final Map<String, List<JsonObject>> models = new LinkedHashMap<>();
+            for (final var entry : files.entrySet()) {
+                if (!entry.getKey().startsWith("library/vanilla/models/")
+                        || !entry.getKey().endsWith(".json")) continue;
+                final JsonObject document = json(entry.getValue());
+                if (document.has("minecraft:geometry")) {
+                    for (final var element : document.getAsJsonArray("minecraft:geometry")) {
+                        final String identifier =
+                                element.getAsJsonObject()
+                                        .getAsJsonObject("description")
+                                        .get("identifier")
+                                        .getAsString();
+                        final JsonObject selected = new JsonObject();
+                        final var geometry = new com.google.gson.JsonArray();
+                        geometry.add(element.deepCopy());
+                        selected.add("minecraft:geometry", geometry);
+                        if (document.has("format_version"))
+                            selected.add(
+                                    "format_version", document.get("format_version").deepCopy());
+                        addModel(models, identifier, selected);
+                    }
+                } else {
+                    for (final var definition : document.entrySet()) {
+                        if (!definition.getKey().startsWith("geometry.")) continue;
+                        final String identifier = definition.getKey().split(":", -1)[0];
+                        final JsonObject selected = new JsonObject();
+                        selected.add(definition.getKey(), definition.getValue().deepCopy());
+                        if (document.has("format_version"))
+                            selected.add(
+                                    "format_version", document.get("format_version").deepCopy());
+                        addModel(models, identifier, selected);
+                    }
+                }
+            }
+            models.replaceAll((name, documents) -> List.copyOf(documents));
+            return new Contents(version, Map.copyOf(files), Map.copyOf(pieces), Map.copyOf(models));
         } catch (RuntimeException e) {
             throw new IOException("Invalid built-in persona metadata", e);
         }
+    }
+
+    private static void addModel(
+            final Map<String, List<JsonObject>> models,
+            final String identifier,
+            final JsonObject document)
+            throws IOException {
+        if (!BedrockClassicModel.IDENTIFIER.matcher(identifier).matches())
+            throw new IOException("Invalid built-in model identifier");
+        final List<JsonObject> definitions =
+                models.computeIfAbsent(identifier, name -> new ArrayList<>());
+        if (!definitions.contains(document)) definitions.add(document);
     }
 
     private static void acquire(
@@ -213,7 +268,7 @@ final class BedrockBuiltinAssets {
             final Map<String, byte[]> files)
             throws Exception {
         final JsonObject metadata = new JsonObject(), hashes = new JsonObject();
-        metadata.addProperty("format", 1);
+        metadata.addProperty("format", 2);
         metadata.addProperty("version", version);
         metadata.addProperty("package", identity);
         try (var zip = new ZipOutputStream(Files.newOutputStream(target))) {
@@ -249,7 +304,7 @@ final class BedrockBuiltinAssets {
         }
         try {
             final JsonObject metadata = json(files.remove(".asset-cache.json"));
-            if (metadata.get("format").getAsInt() != 1
+            if (metadata.get("format").getAsInt() != 2
                     || !version.equals(metadata.get("version").getAsString())
                     || !identity.equals(metadata.get("package").getAsString()))
                 throw new IOException("The persona cache belongs to a different package");
@@ -261,6 +316,8 @@ final class BedrockBuiltinAssets {
                         || !hash(entry.getValue()).equals(hashes.get(entry.getKey()).getAsString()))
                     throw new IOException("Persona cache checksum mismatch");
             }
+            if (!files.containsKey("library/vanilla/models/mobs.json"))
+                throw new IOException("The cache is missing the built-in model library");
             return index(version, files);
         } catch (RuntimeException e) {
             throw new IOException("Invalid persona cache metadata", e);
@@ -302,7 +359,16 @@ final class BedrockBuiltinAssets {
     record Contents(
             String version,
             Map<String, byte[]> files,
-            Map<UUID, BedrockPersonaAssets.Pack> pieces) {
+            Map<UUID, BedrockPersonaAssets.Pack> pieces,
+            Map<String, List<JsonObject>> models) {
+        JsonObject model(final String identifier) throws IOException {
+            final List<JsonObject> documents = models.get(identifier);
+            if (documents == null) return null;
+            if (documents.size() != 1)
+                throw new IOException("The built-in model name is ambiguous");
+            return documents.getFirst();
+        }
+
         BedrockPersonaAssets.Pack piece(final String id) throws IOException {
             try {
                 final var piece = pieces.get(UUID.fromString(id));

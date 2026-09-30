@@ -33,6 +33,10 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
     private static final int MAX_SKIN_BYTES = 8 * 1024 * 1024;
 
     public static BedrockClassicSkinPack read(final Path path) throws IOException {
+        return read(path, name -> null);
+    }
+
+    public static BedrockClassicSkinPack read(final Path path, final BedrockClassicModel.ModelSource source) throws IOException {
         if (!Files.isRegularFile(path) || Files.size(path) > MAX_ARCHIVE_BYTES) {
             throw new IOException("The skin pack is missing or too large");
         }
@@ -62,8 +66,7 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
                 if (standard && !definesGeometry(models, geometry)) {
                     model = null;
                 } else {
-                    if (models == null) throw new IOException("The pack is missing geometry.json");
-                    model = BedrockClassicModel.read(models.toString(), geometry);
+                    model = BedrockClassicModel.read(models == null ? "{}" : models.toString(), geometry, source);
                 }
                 final String texture = string(definition, "texture");
                 if (!safePath(texture) || !texture.endsWith(".png")

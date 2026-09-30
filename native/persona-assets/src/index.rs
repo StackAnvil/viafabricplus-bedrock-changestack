@@ -52,14 +52,28 @@ pub fn ntfs(
         let mut ntfs = Ntfs::new(&mut fs)?;
         ntfs.read_upcase_table(&mut fs)?;
         let mut dir = ntfs.root_directory(&mut fs)?;
-        for component in ["data", "resource_packs", "persona"] {
+        for component in ["data", "resource_packs"] {
             dir = child(&ntfs, &mut fs, &dir, component)?;
             if !dir.is_directory() {
-                return Err("Invalid persona directory".into());
+                return Err("Invalid package resource directory".into());
             }
         }
         let mut assets = BTreeMap::new();
-        walk(&ntfs, &mut fs, &dir, "", offset, &mut assets, 0)?;
+        for name in ["persona", "vanilla"] {
+            let pack = child(&ntfs, &mut fs, &dir, name)?;
+            if !pack.is_directory() {
+                return Err("Invalid package asset directory".into());
+            }
+            walk(
+                &ntfs,
+                &mut fs,
+                &pack,
+                &format!("data/resource_packs/{name}/"),
+                offset,
+                &mut assets,
+                0,
+            )?;
+        }
         for asset in assets.values_mut() {
             if let Asset::Segments { runs, .. } = asset {
                 for (index, run) in runs.iter_mut().enumerate() {
@@ -100,7 +114,7 @@ fn child<'n, T: Read + Seek>(
             return Ok(entry.to_file(ntfs, fs)?);
         }
     }
-    Err("The package has no persona directory".into())
+    Err("The package is missing a required asset directory".into())
 }
 
 fn walk<T: Read + Seek>(
@@ -132,6 +146,17 @@ fn walk<T: Read + Seek>(
         let path = format!("{prefix}{name}");
         let file = entry.to_file(ntfs, fs)?;
         if file.is_directory() {
+            if path.starts_with("data/resource_packs/vanilla/") {
+                let relative = path.strip_prefix("data/resource_packs/vanilla/").unwrap();
+                if !(relative == "models"
+                    || relative.starts_with("models/")
+                    || relative == "__brarchive"
+                    || relative == "__brarchive/models"
+                    || relative.starts_with("__brarchive/models/"))
+                {
+                    continue;
+                }
+            }
             walk(
                 ntfs,
                 fs,
@@ -143,6 +168,9 @@ fn walk<T: Read + Seek>(
             )?;
             continue;
         }
+        let Some(output_path) = crate::asset_path(&path)? else {
+            continue;
+        };
         let item = file.data(fs, "").ok_or("Missing asset stream")??;
         let attribute = item.to_attribute()?;
         let length = attribute.value_length();
@@ -185,7 +213,7 @@ fn walk<T: Read + Seek>(
                 return Err("Unsupported persona attribute-list stream".into());
             }
         };
-        if assets.insert(path, asset).is_some() {
+        if assets.insert(output_path, asset).is_some() {
             return Err("Duplicate persona file".into());
         }
     }

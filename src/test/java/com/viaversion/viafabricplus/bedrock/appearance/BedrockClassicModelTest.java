@@ -16,6 +16,89 @@ import java.nio.file.Path;
 
 final class BedrockClassicModelTest {
     @Test
+    void resolvesLibraryParentsWhileKeepingPackOverrides() throws IOException {
+        final JsonObject library =
+                JsonParser.parseString(
+                                """
+                                {"geometry.base":{"texturewidth":128,"textureheight":32,"bones":[{"name":"body"}]},
+                                 "geometry.middle:geometry.base":{"bones":[{"name":"hat","parent":"body"}]}}
+                                """)
+                        .getAsJsonObject();
+        final var model =
+                BedrockClassicModel.read(
+                        """
+                        {"geometry.base":{"texturewidth":64,"textureheight":128,"bones":[{"name":"body"}]},
+                         "geometry.child:geometry.middle":{"bones":[{"name":"antenna","parent":"hat"}]}}
+                        """,
+                        "geometry.child",
+                        name -> library);
+        final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
+        assertEquals(64, decoded.getTextureSize().getX());
+        assertEquals(128, decoded.getTextureSize().getY());
+        assertEquals(3, decoded.getParents().size());
+        assertEquals(model, BedrockClassicModel.read(model.geometry(), model.identifier()));
+    }
+
+    @Test
+    void resolvesModernLibraryParentsAndDirectLibraryModels() throws IOException {
+        final JsonObject library =
+                JsonParser.parseString(
+                                """
+                                {"format_version":"1.12.0","minecraft:geometry":[
+                                  {"description":{"identifier":"geometry.base","texture_width":128,"texture_height":32},
+                                   "bones":[{"name":"body","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}]}
+                                """)
+                        .getAsJsonObject();
+        final var source = (BedrockClassicModel.ModelSource) name -> library;
+        final var direct = BedrockClassicModel.read("{}", "geometry.base", source);
+        final var absent =
+                BedrockClassicModel.read(
+                        "{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[]}",
+                        "geometry.base",
+                        source);
+        assertEquals(direct, absent);
+        final var child =
+                BedrockClassicModel.read(
+                        """
+                        {"geometry.child:geometry.base":{"bones":[{"name":"hat","parent":"body"}]}}
+                        """,
+                        "geometry.child",
+                        source);
+        assertEquals(
+                128,
+                BedrockGeometryModel.fromJson(child.geometry()).getFirst().getTextureSize().getX());
+        assertEquals(
+                1,
+                BedrockGeometryModel.fromJson(direct.geometry())
+                        .getFirst()
+                        .getParents()
+                        .getFirst()
+                        .getCubes()
+                        .size());
+        assertEquals(
+                2, BedrockGeometryModel.fromJson(child.geometry()).getFirst().getParents().size());
+    }
+
+    @Test
+    void rejectsCyclesAcrossPackAndLibrary() {
+        final JsonObject library =
+                JsonParser.parseString(
+                                """
+                                {"geometry.parent:geometry.child":{"bones":[]}}
+                                """)
+                        .getAsJsonObject();
+        assertThrows(
+                IOException.class,
+                () ->
+                        BedrockClassicModel.read(
+                                """
+                                {"geometry.child:geometry.parent":{"bones":[]}}
+                                """,
+                                "geometry.child",
+                                name -> library));
+    }
+
+    @Test
     void inheritsBonesAndDimensionsThroughSeveralModels() throws IOException {
         final var model =
                 BedrockClassicModel.read(

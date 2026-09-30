@@ -35,6 +35,40 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @Test
+    void unpacksModelArchivesUnderTheirLibraryRoot() throws Exception {
+        Files.createDirectories(directory.resolve("library/vanilla/__brarchive/models"));
+        Files.write(
+                directory.resolve("library/vanilla/__brarchive/models/entity.brarchive"),
+                archive());
+        final var unpacked = BedrockBuiltinAssets.unpack(directory);
+        assertArrayEquals(
+                new byte[] {1, 2, 3}, unpacked.get("library/vanilla/models/entity/nested/one"));
+        assertEquals(2, unpacked.size());
+    }
+
+    @Test
+    void resolvesLibraryModelsAfterCacheReadback() throws Exception {
+        final var contents =
+                BedrockBuiltinAssets.cached(
+                        directory.resolve("cache/version.zip"),
+                        "version",
+                        "package",
+                        BedrockBuiltinAssetsTest::fixture);
+        final var skin =
+                BedrockClassicModel.read(
+                        "{\"geometry.child:geometry.humanoid\":{\"bones\":[{\"name\":\"hat\",\"parent\":\"body\"}]}}",
+                        "geometry.child",
+                        contents::model);
+        assertEquals(
+                2,
+                org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(skin.geometry())
+                        .getFirst()
+                        .getParents()
+                        .size());
+        assertNull(contents.model("geometry.absent"));
+    }
+
+    @Test
     void rejectsUnsignedOffsetsTraversalDuplicatesAndUnsupportedVersions() {
         for (final int field : new int[] {8, 16 + 248, 16 + 252}) {
             final byte[] invalid = archive();
@@ -101,6 +135,41 @@ final class BedrockBuiltinAssetsTest {
                                 java.util.Arrays.copyOf(bytes.array(), bytes.capacity() - 1)));
         bytes.put(27, (byte) 0x82);
         assertThrows(IOException.class, () -> BedrockPersonaSources.tga(bytes.array()));
+    }
+
+    @Test
+    void refreshesTheOldCacheSchemaBeforeResolvingModels() throws Exception {
+        final Path cache = directory.resolve("cache/version.zip");
+        final AtomicInteger downloads = new AtomicInteger();
+        final BedrockBuiltinAssets.Acquisition acquire =
+                root -> {
+                    downloads.incrementAndGet();
+                    fixture(root);
+                };
+        BedrockBuiltinAssets.cached(cache, "version", "package", acquire);
+        final Path old = directory.resolve("old.zip");
+        try (var input = new java.util.zip.ZipInputStream(Files.newInputStream(cache));
+                var output = new java.util.zip.ZipOutputStream(Files.newOutputStream(old))) {
+            for (java.util.zip.ZipEntry entry; (entry = input.getNextEntry()) != null; ) {
+                byte[] bytes = input.readAllBytes();
+                if (entry.getName().equals(".asset-cache.json")) {
+                    final var metadata =
+                            com.google.gson.JsonParser.parseString(
+                                            new String(bytes, StandardCharsets.UTF_8))
+                                    .getAsJsonObject();
+                    metadata.addProperty("format", 1);
+                    bytes = metadata.toString().getBytes(StandardCharsets.UTF_8);
+                }
+                output.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));
+                output.write(bytes);
+                output.closeEntry();
+            }
+        }
+        Files.move(old, cache, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        assertNotNull(
+                BedrockBuiltinAssets.cached(cache, "version", "package", acquire)
+                        .model("geometry.humanoid"));
+        assertEquals(2, downloads.get());
     }
 
     @Test
@@ -206,6 +275,43 @@ final class BedrockBuiltinAssetsTest {
         assertEquals(1, downloads.get());
         assertTrue(first.pieces().size() > 30);
         assertEquals(first.pieces().keySet(), second.pieces().keySet());
+        final var model =
+                BedrockClassicModel.read(
+                        "{\"geometry.child:geometry.humanoid\":{\"bones\":[]}}",
+                        "geometry.child",
+                        second::model);
+        assertTrue(
+                org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(
+                                        model.geometry())
+                                .getFirst()
+                                .getParents()
+                                .size()
+                        >= 6);
+        assertNotNull(second.model("geometry.zombie"));
+        int inherited = 0;
+        assertNotNull(second.model("geometry.llamaspit"));
+        final var legacy =
+                com.google.gson.JsonParser.parseString(
+                                new String(
+                                        second.files().get("library/vanilla/models/mobs.json"),
+                                        StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+        for (final String name : legacy.keySet()) {
+            if (!name.startsWith("geometry.") || !name.contains(":")) continue;
+            final String identifier = name.split(":", -1)[0];
+            final var resolved =
+                    assertDoesNotThrow(
+                            () -> BedrockClassicModel.read("{}", identifier, second::model),
+                            identifier);
+            assertFalse(
+                    org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(
+                                    resolved.geometry())
+                            .getFirst()
+                            .getParents()
+                            .isEmpty());
+            inherited++;
+        }
+        assertTrue(inherited >= 7);
         assertTrue(
                 BedrockEmotes.read(second.piece("4c8ae710-df2e-47cd-814d-cc7bf21a3d67"))
                                 .animation()
@@ -217,6 +323,10 @@ final class BedrockBuiltinAssetsTest {
         Files.writeString(
                 root.resolve("manifest.json"),
                 "{\"header\":{\"uuid\":\"2099de18-429a-465a-a49b-fc4710a17bb3\"}}");
+        Files.createDirectories(root.resolve("library/vanilla/models"));
+        Files.writeString(
+                root.resolve("library/vanilla/models/mobs.json"),
+                "{\"geometry.humanoid\":{\"bones\":[{\"name\":\"body\"}]}}");
         Files.createDirectories(root.resolve("pieces/test"));
         Files.writeString(
                 root.resolve("pieces/test/test.meta.json"),

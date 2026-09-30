@@ -24,6 +24,17 @@ public record BedrockClassicModel(String geometry, String identifier) {
 
     public static BedrockClassicModel read(final String data, final String identifier)
             throws IOException {
+        return read(data, identifier, name -> null);
+    }
+
+    @FunctionalInterface
+    public interface ModelSource {
+        JsonObject find(String identifier) throws IOException;
+    }
+
+    public static BedrockClassicModel read(
+            final String data, final String identifier, final ModelSource source)
+            throws IOException {
         if (data.length() > 1024 * 1024 || !IDENTIFIER.matcher(identifier).matches())
             throw new IOException("The classic skin geometry is too large or has an invalid name");
         try {
@@ -39,8 +50,10 @@ public record BedrockClassicModel(String geometry, String identifier) {
                         selected = model.deepCopy();
                     }
                 }
+                if (selected == null)
+                    selected = BedrockLegacyGeometry.read(new JsonObject(), identifier, source);
             } else {
-                selected = BedrockLegacyGeometry.read(document, identifier);
+                selected = BedrockLegacyGeometry.read(document, identifier, source);
             }
             if (selected == null)
                 throw new IOException("The pack is missing the selected skin geometry");
