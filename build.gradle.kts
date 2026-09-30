@@ -114,9 +114,12 @@ val buildPersonaHelper by tasks.registering(Exec::class) {
     outputs.file(nativeRoot.file("target/release/$helperName"))
 }
 val embedPersonaHelper by tasks.registering {
-    dependsOn(buildPersonaHelper)
-    inputs.file(nativeRoot.file("target/release/$helperName")).optional()
-    if (prebuiltPersonaHelpers.isPresent) inputs.dir(prebuiltPersonaHelpers)
+    if (prebuiltPersonaHelpers.isPresent) {
+        inputs.dir(prebuiltPersonaHelpers)
+    } else {
+        dependsOn(buildPersonaHelper)
+        inputs.file(nativeRoot.file("target/release/$helperName"))
+    }
     inputs.files(nativeRoot.file("LICENSE"), nativeRoot.file("NOTICE"))
     outputs.dir(helperResources)
     doLast {
