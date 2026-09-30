@@ -24,6 +24,8 @@ public final class BedrockEmotes {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
+                        if (isBuiltin(item.packId()))
+                            return read(BedrockBuiltinAssets.load(account).piece(item.packId()));
                         if (!item.owned() || !"persona_emote".equals(item.type()))
                             throw new IOException("Choose an owned emote");
                         final var packs =
@@ -39,6 +41,22 @@ public final class BedrockEmotes {
                     } catch (Exception e) {
                         throw new IllegalStateException(
                                 "Could not load the owned Bedrock emote", e);
+                    }
+                });
+    }
+
+    public static boolean isBuiltin(final String id) {
+        return "persona_emote".equals(BedrockPersonaProfile.defaultType(id));
+    }
+
+    static CompletableFuture<Emote> loadBuiltin(final BedrockAuthManager account, final UUID id) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return read(BedrockBuiltinAssets.load(account).piece(id.toString()));
+                    } catch (Exception e) {
+                        throw new IllegalStateException(
+                                "Could not load the built-in Bedrock emote", e);
                     }
                 });
     }
@@ -69,8 +87,7 @@ public final class BedrockEmotes {
                 if (animation == null) throw new IOException("The emote animation name is missing");
                 result =
                         new Emote(
-                                UUID.fromString(pack.id()),
-                                BedrockBoneAnimation.parse(animation));
+                                UUID.fromString(pack.id()), BedrockBoneAnimation.parse(animation));
             }
             if (result == null) throw new IOException("The pack has no emote animation");
             return result;

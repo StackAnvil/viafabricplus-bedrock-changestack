@@ -138,7 +138,9 @@ public final class BedrockEmotePlayback {
                                                     }
                                                     ITEMS.clear();
                                                     for (final var item : result.items()) {
-                                                        if (!item.owned()) continue;
+                                                        if (!item.owned()
+                                                                && !BedrockEmotes.isBuiltin(
+                                                                        item.packId())) continue;
                                                         try {
                                                             ITEMS.put(
                                                                     UUID.fromString(item.packId()),
@@ -187,6 +189,11 @@ public final class BedrockEmotePlayback {
     private static CompletableFuture<BedrockEmotes.Emote> asset(final UUID id) {
         final var cached = ASSETS.get(id);
         if (cached != null) return cached;
+        if (BedrockEmotes.isBuiltin(id.toString()) && account != null) {
+            final var future = BedrockEmotes.loadBuiltin(account, id);
+            ASSETS.put(id, future);
+            return future;
+        }
         final var item = ITEMS.get(id);
         if (item == null || account == null)
             return CompletableFuture.failedFuture(

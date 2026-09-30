@@ -12,6 +12,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotes;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.AccountWardrobe;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.Category;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.ColorTarget;
@@ -756,7 +757,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 && !sizeSlot.arm().equals(index == 0 ? "slim" : "wide");
         }
         this.previewEmote.visible = this.view == View.WARDROBE && this.category == Category.EMOTES;
-        this.previewEmote.active = this.items != null && !this.items.isEmpty() && this.items.get(this.selectedItem).owned();
+        this.previewEmote.active = this.items != null && !this.items.isEmpty() && (this.items.get(this.selectedItem).owned() || BedrockEmotes.isBuiltin(this.items.get(this.selectedItem).packId()));
         this.previousItem.visible = this.view == View.WARDROBE;
         this.nextItem.visible = this.view == View.WARDROBE;
         this.useSlot.visible = this.view == View.SLOTS;

@@ -68,58 +68,53 @@ final class BedrockPersonaAssembler {
                                                     entry.getKey(),
                                                     entry.getValue().getAsJsonObject()));
             }
-            for (final var file : pack.files().entrySet()) {
-                if (!file.getKey().endsWith(".meta.json")) continue;
-                final JsonObject metadata = json(file.getValue());
-                if (!metadata.has("geometry_sources")) continue;
-                for (final var element : metadata.getAsJsonArray("geometry_sources")) {
-                    final JsonObject source = element.getAsJsonObject();
-                    if (!source.has("animated")
-                            || !source.get("animated").getAsBoolean()
-                            || !matches(source, "arm_size", slot.arm())
-                            || !matches(source, "body_size", height)) continue;
-                    if (source.has("tint_map")) {
-                        throw new IOException("This animated persona piece needs tint map support");
-                    }
-                    final String texture = source.get("texture").getAsString();
-                    final String tileId = pack.id() + "/" + texture;
-                    Tile tile = tiles.get(tileId);
-                    final int count = source.get("frames").getAsInt();
-                    if (tile == null) {
-                        final BufferedImage image =
-                                BedrockPersonaAnimations.image(pack.files().get(texture));
-                        if (count < 1 || count > 256 || image.getHeight() % count != 0)
-                            throw new IOException("Invalid persona animation length");
-                        final int width = image.getWidth(), frameHeight = image.getHeight() / count;
-                        if (width > FRAME_SIZE || frameHeight > FRAME_SIZE)
-                            throw new IOException("A persona animation frame is too large");
-                        if (x + width > FRAME_SIZE) {
-                            x = 0;
-                            y += rowHeight;
-                            rowHeight = 0;
-                        }
-                        if (y + frameHeight > FRAME_SIZE)
-                            throw new IOException(
-                                    "The equipped animations exceed the texture atlas");
-                        tile = new Tile(image, x, y, count, frameHeight);
-                        tiles.put(tileId, tile);
-                        x += width;
-                        rowHeight = Math.max(rowHeight, frameHeight);
-                        frames = lcm(frames, count);
-                    } else if (count != tile.frames())
-                        throw new IOException(
-                                "A persona texture has conflicting animation lengths");
-                    final JsonObject geometry =
-                            geometries.get(source.get("geometry").getAsString());
-                    if (geometry == null)
-                        throw new IOException("A persona animation is missing its geometry");
-                    int sideMask = 0;
-                    for (final String recipe : slot.pieceIds()) {
-                        if (recipe.split("/", 2)[0].equalsIgnoreCase(pack.id()))
-                            sideMask |= BedrockLimbSide.fromRecipe(recipe).mask();
-                    }
-                    surfaces.add(new Surface(geometry, tile, sideMask == 0 ? 3 : sideMask));
+            for (final var asset :
+                    BedrockPersonaSources.read(
+                            pack,
+                            source ->
+                                    source.has("geometry")
+                                            && source.has("animated")
+                                            && source.get("animated").getAsBoolean()
+                                            && matches(source, "arm_size", slot.arm())
+                                            && matches(source, "body_size", height))) {
+                final JsonObject source = asset.source();
+                if (asset.tintMap() != null) {
+                    throw new IOException("This animated persona piece needs tint map support");
                 }
+                final String texture = source.get("texture").getAsString();
+                final String tileId = pack.id() + "/" + texture;
+                Tile tile = tiles.get(tileId);
+                final int count = asset.frames();
+                if (tile == null) {
+                    final BufferedImage image = asset.image();
+                    if (count < 1 || count > 256 || image.getHeight() % count != 0)
+                        throw new IOException("Invalid persona animation length");
+                    final int width = image.getWidth(), frameHeight = image.getHeight() / count;
+                    if (width > FRAME_SIZE || frameHeight > FRAME_SIZE)
+                        throw new IOException("A persona animation frame is too large");
+                    if (x + width > FRAME_SIZE) {
+                        x = 0;
+                        y += rowHeight;
+                        rowHeight = 0;
+                    }
+                    if (y + frameHeight > FRAME_SIZE)
+                        throw new IOException("The equipped animations exceed the texture atlas");
+                    tile = new Tile(image, x, y, count, frameHeight);
+                    tiles.put(tileId, tile);
+                    x += width;
+                    rowHeight = Math.max(rowHeight, frameHeight);
+                    frames = lcm(frames, count);
+                } else if (count != tile.frames())
+                    throw new IOException("A persona texture has conflicting animation lengths");
+                final JsonObject geometry = geometries.get(source.get("geometry").getAsString());
+                if (geometry == null)
+                    throw new IOException("A persona animation is missing its geometry");
+                int sideMask = 0;
+                for (final String recipe : slot.pieceIds()) {
+                    if (recipe.split("/", 2)[0].equalsIgnoreCase(pack.id()))
+                        sideMask |= BedrockLimbSide.fromRecipe(recipe).mask();
+                }
+                surfaces.add(new Surface(geometry, tile, sideMask == 0 ? 3 : sideMask));
             }
         }
         if (surfaces.isEmpty()) return preview;

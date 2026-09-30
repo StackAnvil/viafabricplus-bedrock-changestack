@@ -34,3 +34,5 @@ DS_Store
 # Misc
 
 run/
+# Bundled package helper build output
+/native/persona-assets/target/

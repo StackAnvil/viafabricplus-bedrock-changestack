@@ -1,0 +1,225 @@
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+final class BedrockBuiltinAssetsTest {
+    @TempDir Path directory;
+
+    @Test
+    void preservesSharedOffsetsNestedFilesAndLooseStubs() throws Exception {
+        final byte[] bytes = archive();
+        final var files = BedrockBrArchive.read(bytes);
+        assertArrayEquals(new byte[] {1, 2, 3}, files.get("nested/one"));
+        assertArrayEquals(files.get("nested/one"), files.get("two"));
+        assertFalse(files.containsKey("loose.png"));
+        Files.createDirectories(directory.resolve("__brarchive/pieces/test"));
+        Files.createDirectories(directory.resolve("pieces/test"));
+        Files.write(directory.resolve("__brarchive/pieces/test.brarchive"), bytes);
+        Files.write(directory.resolve("pieces/test/loose.png"), new byte[] {4});
+        final var unpacked = BedrockBuiltinAssets.unpack(directory);
+        assertArrayEquals(new byte[] {4}, unpacked.get("pieces/test/loose.png"));
+        assertArrayEquals(new byte[] {1, 2, 3}, unpacked.get("pieces/test/nested/one"));
+    }
+
+    @Test
+    void rejectsUnsignedOffsetsTraversalDuplicatesAndUnsupportedVersions() {
+        for (final int field : new int[] {8, 16 + 248, 16 + 252}) {
+            final byte[] invalid = archive();
+            ByteBuffer.wrap(invalid).order(ByteOrder.LITTLE_ENDIAN).putInt(field, -1);
+            assertThrows(IOException.class, () -> BedrockBrArchive.read(invalid));
+        }
+        final byte[] version = archive();
+        ByteBuffer.wrap(version).order(ByteOrder.LITTLE_ENDIAN).putInt(12, 2);
+        assertThrows(IOException.class, () -> BedrockBrArchive.read(version));
+        for (final String name :
+                new String[] {"../outside", "/absolute", "one//two", "nested/one"}) {
+            final byte[] invalid = archive();
+            descriptor(ByteBuffer.wrap(invalid).order(ByteOrder.LITTLE_ENDIAN), 1, name, 0, 3);
+            assertThrows(IOException.class, () -> BedrockBrArchive.read(invalid));
+        }
+    }
+
+    @Test
+    void decodesTintMaskChannelsAndBothImageOrigins() throws Exception {
+        final int[] colors = {0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000};
+        for (final int descriptor : new int[] {8, 0x28, 0x18, 0x38}) {
+            final ByteBuffer bytes = ByteBuffer.allocate(18 + 16).order(ByteOrder.LITTLE_ENDIAN);
+            bytes.put(2, (byte) 2);
+            bytes.putShort(12, (short) 2);
+            bytes.putShort(14, (short) 2);
+            bytes.put(16, (byte) 32);
+            bytes.put(17, (byte) descriptor);
+            bytes.position(18);
+            for (final int color : colors) bytes.putInt(color);
+            final var image = BedrockPersonaSources.tga(bytes.array());
+            for (int row = 0; row < 2; row++)
+                for (int column = 0; column < 2; column++) {
+                    final int x = (descriptor & 0x10) != 0 ? 1 - column : column;
+                    final int y = (descriptor & 0x20) != 0 ? row : 1 - row;
+                    assertEquals(colors[row * 2 + column], image.getRGB(x, y));
+                }
+            assertThrows(
+                    IOException.class,
+                    () -> BedrockPersonaSources.tga(java.util.Arrays.copyOf(bytes.array(), 25)));
+        }
+    }
+
+    @Test
+    void reusesChecksummedCacheAndKeepsOldCacheWhenRefreshFails() throws Exception {
+        final Path cache = directory.resolve("persona/1.26.51.1.zip");
+        final AtomicInteger downloads = new AtomicInteger();
+        final BedrockBuiltinAssets.Acquisition acquire =
+                staging -> {
+                    downloads.incrementAndGet();
+                    fixture(staging);
+                };
+        final var first = BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package-a", acquire);
+        final var second = BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package-a", acquire);
+        assertEquals(1, downloads.get());
+        assertArrayEquals(
+                first.files().get("pieces/test/texture.png"),
+                second.files().get("pieces/test/texture.png"));
+        final byte[] saved = Files.readAllBytes(cache);
+        assertThrows(
+                IOException.class,
+                () ->
+                        BedrockBuiltinAssets.cached(
+                                cache,
+                                "1.26.52.3",
+                                "package-b",
+                                staging -> {
+                                    throw new IOException("Unavailable package");
+                                }));
+        assertArrayEquals(saved, Files.readAllBytes(cache));
+        Files.write(cache, new byte[] {1, 2, 3});
+        BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package-a", acquire);
+        assertEquals(2, downloads.get());
+        try (var files = Files.list(cache.getParent())) {
+            assertEquals(1, files.count());
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
+    void readsAcquiredAssetsAndSamplesAllFourBuiltInEmotes() throws Exception {
+        final var files =
+                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+        final var assets = BedrockBuiltinAssets.index("1.26.51.1", files);
+        for (final String id :
+                new String[] {
+                    "4c8ae710-df2e-47cd-814d-cc7bf21a3d67",
+                    "9a469a61-c83b-4ba9-b507-bdbe64430582",
+                    "ce5c0300-7f03-455d-aaf1-352e4927b54d",
+                    "17428c4c-3813-4ea1-b3a9-d6a32f83afca"
+                }) {
+            final var emote = BedrockEmotes.read(assets.piece(id));
+            assertTrue(emote.animation().length() > 0);
+            final var playback = emote.animation().playback();
+            for (float time = 0; time <= emote.animation().length(); time += 1F / 60) {
+                final var pose = playback.sample(time, Map.of());
+                assertFalse(pose.isEmpty());
+                pose.values()
+                        .forEach(
+                                bone -> {
+                                    assertTrue(Float.isFinite(bone.position().y()));
+                                    assertTrue(Float.isFinite(bone.rotation().x()));
+                                });
+            }
+        }
+        final var eyes = assets.piece("a0f263b3-e093-4c85-aadb-3759417898ff");
+        assertNotNull(eyes.files().get("standard_neutral_and_blink.png"));
+        assertNotNull(eyes.files().get("standard_neutral_and_blink.tga"));
+        final var source = assets.textures().get(java.util.UUID.fromString(eyes.id())).getFirst();
+        assertTrue(source.face());
+        assertEquals(2, source.frames());
+        assertEquals(0x00FF0000, source.tintMap().getRGB(10, 12));
+        assertEquals(0x000000FF, source.tintMap().getRGB(9, 12));
+        assertEquals(0xFF000000, source.tintMap().getRGB(9, 44));
+        assertNotNull(
+                assets.piece("1042557f-d1f9-44e3-ba78-f404e8fb7363")
+                        .files()
+                        .get("medium.geometry.json"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_PACKAGE_REQUEST", matches = ".+")
+    void acquiresThroughTheBundledHelperAndReusesTheVersionedCache() throws Exception {
+        final var request =
+                com.google.gson.JsonParser.parseString(
+                                Files.readString(
+                                        Path.of(System.getenv("STACKANVIL_PACKAGE_REQUEST"))))
+                        .getAsJsonObject();
+        final var helper = BedrockPackageHelper.install(directory.resolve("helpers"));
+        final Path cache = directory.resolve("cache/1.26.51.1.zip");
+        final AtomicInteger downloads = new AtomicInteger();
+        final BedrockBuiltinAssets.Acquisition acquire =
+                staging -> {
+                    downloads.incrementAndGet();
+                    request.addProperty("output", staging.toAbsolutePath().toString());
+                    BedrockPackageHelper.acquire(helper, request);
+                };
+        final var first =
+                BedrockBuiltinAssets.cached(
+                        cache, "1.26.51.1", request.get("headerSha256").getAsString(), acquire);
+        final var second =
+                BedrockBuiltinAssets.cached(
+                        cache, "1.26.51.1", request.get("headerSha256").getAsString(), acquire);
+        assertEquals(1, downloads.get());
+        assertTrue(first.pieces().size() > 30);
+        assertEquals(first.pieces().keySet(), second.pieces().keySet());
+        assertTrue(
+                BedrockEmotes.read(second.piece("4c8ae710-df2e-47cd-814d-cc7bf21a3d67"))
+                                .animation()
+                                .length()
+                        > 0);
+    }
+
+    private static void fixture(final Path root) throws IOException {
+        Files.writeString(
+                root.resolve("manifest.json"),
+                "{\"header\":{\"uuid\":\"2099de18-429a-465a-a49b-fc4710a17bb3\"}}");
+        Files.createDirectories(root.resolve("pieces/test"));
+        Files.writeString(
+                root.resolve("pieces/test/test.meta.json"),
+                "{\"piece_id\":\"00000000-0000-0000-0000-000000000001\"}");
+        Files.write(root.resolve("pieces/test/texture.png"), new byte[] {1, 2, 3});
+    }
+
+    private static byte[] archive() {
+        final ByteBuffer bytes =
+                ByteBuffer.allocate(16 + 3 * 256 + 3).order(ByteOrder.LITTLE_ENDIAN);
+        bytes.putLong(0x267052A0B125277DL).putInt(3).putInt(1);
+        descriptor(bytes, 0, "nested/one", 0, 3);
+        descriptor(bytes, 1, "two", 0, 3);
+        descriptor(bytes, 2, "loose.png", 0, 0);
+        bytes.position(16 + 3 * 256);
+        bytes.put(new byte[] {1, 2, 3});
+        return bytes.array();
+    }
+
+    private static void descriptor(
+            final ByteBuffer bytes,
+            final int index,
+            final String name,
+            final int offset,
+            final int size) {
+        final byte[] encoded = name.getBytes(StandardCharsets.UTF_8);
+        bytes.position(16 + index * 256);
+        bytes.put((byte) encoded.length).put(encoded);
+        bytes.position(16 + index * 256 + 248);
+        bytes.putInt(offset).putInt(size);
+    }
+}

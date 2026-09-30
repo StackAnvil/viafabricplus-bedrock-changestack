@@ -50,12 +50,26 @@ final class BedrockPersonaAssets {
     static Map<String, Pack> load(
             final BedrockAuthManager account, final BedrockPersonaProfile profile)
             throws Exception {
-        return load(
-                account,
-                profile.pieces().stream()
-                        .filter(piece -> !piece.defaultPiece() && !piece.productId().isEmpty())
-                        .map(piece -> new Reference(piece.packId(), piece.productId()))
-                        .toList());
+        final Map<String, Pack> packs =
+                new LinkedHashMap<>(
+                        load(
+                                account,
+                                profile.pieces().stream()
+                                        .filter(
+                                                piece ->
+                                                        !piece.defaultPiece()
+                                                                && !piece.productId().isEmpty())
+                                        .map(
+                                                piece ->
+                                                        new Reference(
+                                                                piece.packId(), piece.productId()))
+                                        .toList()));
+        if (profile.pieces().stream().anyMatch(piece -> piece.defaultPiece())) {
+            final var builtins = BedrockBuiltinAssets.load(account);
+            for (final var piece : profile.pieces())
+                if (piece.defaultPiece()) packs.put(piece.id(), builtins.piece(piece.id()));
+        }
+        return Map.copyOf(packs);
     }
 
     static Map<String, Pack> load(
