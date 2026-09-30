@@ -174,8 +174,6 @@ final class BedrockBuiltinAssets {
             }
             if (pieces.isEmpty())
                 throw new IOException("The package has no built-in persona pieces");
-            final Map<UUID, java.util.List<BedrockPersonaSources.Texture>> sources =
-                    new LinkedHashMap<>();
             long pixels = 0;
             for (final var piece : pieces.entrySet()) {
                 final var textures = BedrockPersonaSources.read(piece.getValue());
@@ -187,10 +185,8 @@ final class BedrockBuiltinAssets {
                     if (pixels > 16 * 1024 * 1024)
                         throw new IOException("Decoded persona textures exceed the size limit");
                 }
-                sources.put(piece.getKey(), textures);
             }
-            return new Contents(
-                    version, Map.copyOf(files), Map.copyOf(pieces), Map.copyOf(sources));
+            return new Contents(version, Map.copyOf(files), Map.copyOf(pieces));
         } catch (RuntimeException e) {
             throw new IOException("Invalid built-in persona metadata", e);
         }
@@ -306,8 +302,7 @@ final class BedrockBuiltinAssets {
     record Contents(
             String version,
             Map<String, byte[]> files,
-            Map<UUID, BedrockPersonaAssets.Pack> pieces,
-            Map<UUID, java.util.List<BedrockPersonaSources.Texture>> textures) {
+            Map<UUID, BedrockPersonaAssets.Pack> pieces) {
         BedrockPersonaAssets.Pack piece(final String id) throws IOException {
             try {
                 final var piece = pieces.get(UUID.fromString(id));

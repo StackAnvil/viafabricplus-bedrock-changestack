@@ -11,10 +11,10 @@ import com.google.gson.JsonParser;
 
 import net.raphimc.viabedrock.protocol.model.SkinData.AnimationData;
 
+import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,6 +35,7 @@ final class BedrockPersonaAssembler {
             final Map<String, BedrockPersonaAssets.Pack> packs)
             throws IOException {
         if (packs.isEmpty()) return preview;
+        final var composed = BedrockPersonaFace.assemble(preview, slot, packs);
         final String height =
                 BedrockCharacterProfiles.height(slot)
                         .orElseThrow(
@@ -45,29 +46,10 @@ final class BedrockPersonaAssembler {
         final Map<String, Tile> tiles = new LinkedHashMap<>();
         int x = 0, y = 0, rowHeight = 0, frames = 1;
         for (final var pack : packs.values()) {
-            final Map<String, JsonObject> geometries = new LinkedHashMap<>();
-            for (final var file : pack.files().entrySet()) {
-                if (!file.getKey().endsWith(".geometry.json")) continue;
-                final JsonObject json = json(file.getValue());
-                if (json.has("minecraft:geometry"))
-                    json.getAsJsonArray("minecraft:geometry")
-                            .forEach(
-                                    model ->
-                                            geometries.put(
-                                                    model.getAsJsonObject()
-                                                            .getAsJsonObject("description")
-                                                            .get("identifier")
-                                                            .getAsString(),
-                                                    model.getAsJsonObject()));
-                else
-                    json.entrySet().stream()
-                            .filter(entry -> entry.getKey().startsWith("geometry."))
-                            .forEach(
-                                    entry ->
-                                            geometries.put(
-                                                    entry.getKey(),
-                                                    entry.getValue().getAsJsonObject()));
-            }
+            final var geometries = BedrockPersonaSources.geometries(pack);
+            final var equipped = BedrockPersonaSources.recipes(pack, slot);
+            final List<JsonObject> recipes =
+                    equipped.isEmpty() ? List.of(new JsonObject()) : equipped;
             for (final var asset :
                     BedrockPersonaSources.read(
                             pack,
@@ -77,48 +59,52 @@ final class BedrockPersonaAssembler {
                                             && source.get("animated").getAsBoolean()
                                             && matches(source, "arm_size", slot.arm())
                                             && matches(source, "body_size", height))) {
-                final JsonObject source = asset.source();
-                if (asset.tintMap() != null) {
-                    throw new IOException("This animated persona piece needs tint map support");
+                for (final var recipe : recipes) {
+                    final JsonObject source = asset.source();
+                    final String texture = source.get("texture").getAsString();
+                    final String tileId = pack.id() + "/" + texture + "/" + recipe;
+                    Tile tile = tiles.get(tileId);
+                    final int count = asset.frames();
+                    if (tile == null) {
+                        final BufferedImage image =
+                                BedrockPersonaTint.apply(
+                                        asset, BedrockPersonaTint.palette(asset, slot, recipe));
+                        if (count < 1 || count > 256 || image.getHeight() % count != 0)
+                            throw new IOException("Invalid persona animation length");
+                        final int width = image.getWidth(), frameHeight = image.getHeight() / count;
+                        if (width > FRAME_SIZE || frameHeight > FRAME_SIZE)
+                            throw new IOException("A persona animation frame is too large");
+                        if (x + width > FRAME_SIZE) {
+                            x = 0;
+                            y += rowHeight;
+                            rowHeight = 0;
+                        }
+                        if (y + frameHeight > FRAME_SIZE)
+                            throw new IOException(
+                                    "The equipped animations exceed the texture atlas");
+                        tile = new Tile(image, x, y, count, frameHeight);
+                        tiles.put(tileId, tile);
+                        x += width;
+                        rowHeight = Math.max(rowHeight, frameHeight);
+                        frames = lcm(frames, count);
+                    } else if (count != tile.frames())
+                        throw new IOException(
+                                "A persona texture has conflicting animation lengths");
+                    final JsonObject geometry =
+                            geometries.get(source.get("geometry").getAsString());
+                    if (geometry == null)
+                        throw new IOException("A persona animation is missing its geometry");
+                    final int sideMask =
+                            recipe.has("id")
+                                    ? BedrockLimbSide.fromRecipe(recipe.get("id").getAsString())
+                                            .mask()
+                                    : 3;
+                    surfaces.add(new Surface(geometry, tile, sideMask));
                 }
-                final String texture = source.get("texture").getAsString();
-                final String tileId = pack.id() + "/" + texture;
-                Tile tile = tiles.get(tileId);
-                final int count = asset.frames();
-                if (tile == null) {
-                    final BufferedImage image = asset.image();
-                    if (count < 1 || count > 256 || image.getHeight() % count != 0)
-                        throw new IOException("Invalid persona animation length");
-                    final int width = image.getWidth(), frameHeight = image.getHeight() / count;
-                    if (width > FRAME_SIZE || frameHeight > FRAME_SIZE)
-                        throw new IOException("A persona animation frame is too large");
-                    if (x + width > FRAME_SIZE) {
-                        x = 0;
-                        y += rowHeight;
-                        rowHeight = 0;
-                    }
-                    if (y + frameHeight > FRAME_SIZE)
-                        throw new IOException("The equipped animations exceed the texture atlas");
-                    tile = new Tile(image, x, y, count, frameHeight);
-                    tiles.put(tileId, tile);
-                    x += width;
-                    rowHeight = Math.max(rowHeight, frameHeight);
-                    frames = lcm(frames, count);
-                } else if (count != tile.frames())
-                    throw new IOException("A persona texture has conflicting animation lengths");
-                final JsonObject geometry = geometries.get(source.get("geometry").getAsString());
-                if (geometry == null)
-                    throw new IOException("A persona animation is missing its geometry");
-                int sideMask = 0;
-                for (final String recipe : slot.pieceIds()) {
-                    if (recipe.split("/", 2)[0].equalsIgnoreCase(pack.id()))
-                        sideMask |= BedrockLimbSide.fromRecipe(recipe).mask();
-                }
-                surfaces.add(new Surface(geometry, tile, sideMask == 0 ? 3 : sideMask));
             }
         }
-        if (surfaces.isEmpty()) return preview;
-        final JsonObject geometry = JsonParser.parseString(preview.geometry()).getAsJsonObject();
+        if (surfaces.isEmpty()) return composed;
+        final JsonObject geometry = JsonParser.parseString(composed.geometry()).getAsJsonObject();
         final JsonArray models = geometry.getAsJsonArray("minecraft:geometry");
         final Map<String, JsonObject> body = new LinkedHashMap<>(),
                 animated = new LinkedHashMap<>();
@@ -180,12 +166,13 @@ final class BedrockPersonaAssembler {
         animated.values().forEach(bones::add);
         model.add("bones", bones);
         models.add(model);
-        final JsonObject patch = JsonParser.parseString(preview.resourcePatch()).getAsJsonObject();
+        final JsonObject patch = JsonParser.parseString(composed.resourcePatch()).getAsJsonObject();
         patch.getAsJsonObject("geometry").addProperty("animated_128x128", identifier);
         final BufferedImage strip =
                 new BufferedImage(FRAME_SIZE, FRAME_SIZE * frames, BufferedImage.TYPE_INT_ARGB);
         final Graphics2D graphics = strip.createGraphics();
         try {
+            graphics.setComposite(AlphaComposite.Src);
             for (int frame = 0; frame < frames; frame++)
                 for (final var tile : tiles.values()) {
                     final int offset = frame % tile.frames() * tile.height();
@@ -204,11 +191,10 @@ final class BedrockPersonaAssembler {
         } finally {
             graphics.dispose();
         }
+        final List<AnimationData> animations = new ArrayList<>(composed.animations());
+        animations.add(new AnimationData(strip, 3, frames, 0));
         return new BedrockPersonaModel.Converted(
-                preview.atlas(),
-                geometry.toString(),
-                patch.toString(),
-                List.of(new AnimationData(strip, 3, frames, 0)));
+                composed.atlas(), geometry.toString(), patch.toString(), List.copyOf(animations));
     }
 
     private static boolean includesBone(final Surface surface, final JsonObject bone)
@@ -294,10 +280,6 @@ final class BedrockPersonaAssembler {
     private static boolean matches(
             final JsonObject source, final String property, final String expected) {
         return !source.has(property) || expected.equals(source.get(property).getAsString());
-    }
-
-    private static JsonObject json(final byte[] bytes) {
-        return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
     private record Tile(BufferedImage image, int x, int y, int frames, int height) {}

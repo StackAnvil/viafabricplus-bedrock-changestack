@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -14,7 +15,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 /** Decodes persona texture sources and their native channel masks without changing tint values. */
@@ -23,6 +26,70 @@ final class BedrockPersonaSources {
 
     static List<Texture> read(final BedrockPersonaAssets.Pack pack) throws IOException {
         return read(pack, source -> true);
+    }
+
+    static List<JsonObject> recipes(
+            final BedrockPersonaAssets.Pack pack, final BedrockCharacterProfiles.Slot slot) {
+        final List<JsonObject> result = new ArrayList<>();
+        for (final var entry :
+                slot.profile()
+                        .getAsJsonObject("personaCollection")
+                        .getAsJsonArray("universalApp")) {
+            final JsonObject recipe = entry.getAsJsonObject();
+            if (recipe.has("id")
+                    && recipe.get("id").getAsString().split("/", 2)[0].equalsIgnoreCase(pack.id()))
+                result.add(recipe);
+        }
+        return List.copyOf(result);
+    }
+
+    static Map<String, JsonObject> geometries(final BedrockPersonaAssets.Pack pack)
+            throws IOException {
+        final Map<String, JsonObject> result = new LinkedHashMap<>();
+        try {
+            for (final var file : pack.files().entrySet()) {
+                if (!file.getKey().endsWith(".geometry.json")) continue;
+                final JsonObject json =
+                        JsonParser.parseString(new String(file.getValue(), StandardCharsets.UTF_8))
+                                .getAsJsonObject();
+                omitNullFields(json);
+                if (json.has("minecraft:geometry")) {
+                    for (final var entry : json.getAsJsonArray("minecraft:geometry")) {
+                        final JsonObject geometry = entry.getAsJsonObject();
+                        final String name =
+                                geometry.getAsJsonObject("description")
+                                        .get("identifier")
+                                        .getAsString();
+                        if (result.putIfAbsent(name, geometry) != null)
+                            throw new IOException("A persona geometry name is ambiguous");
+                    }
+                } else {
+                    for (final var entry : json.entrySet())
+                        if (entry.getKey().startsWith("geometry.")
+                                && result.putIfAbsent(
+                                                entry.getKey(), entry.getValue().getAsJsonObject())
+                                        != null)
+                            throw new IOException("A persona geometry name is ambiguous");
+                }
+            }
+            return Map.copyOf(result);
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid persona geometry", invalid);
+        }
+    }
+
+    // Native exports write absent optional transforms as null. Bedrock geometry omits them.
+    private static void omitNullFields(final JsonElement element) {
+        if (element.isJsonObject()) {
+            final var entries = element.getAsJsonObject().entrySet().iterator();
+            while (entries.hasNext()) {
+                final var entry = entries.next();
+                if (entry.getValue().isJsonNull()) entries.remove();
+                else omitNullFields(entry.getValue());
+            }
+        } else if (element.isJsonArray()) {
+            element.getAsJsonArray().forEach(BedrockPersonaSources::omitNullFields);
+        }
     }
 
     static List<Texture> read(

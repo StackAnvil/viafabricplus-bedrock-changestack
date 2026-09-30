@@ -142,7 +142,7 @@ final class BedrockBuiltinAssetsTest {
         final var eyes = assets.piece("a0f263b3-e093-4c85-aadb-3759417898ff");
         assertNotNull(eyes.files().get("standard_neutral_and_blink.png"));
         assertNotNull(eyes.files().get("standard_neutral_and_blink.tga"));
-        final var source = assets.textures().get(java.util.UUID.fromString(eyes.id())).getFirst();
+        final var source = BedrockPersonaSources.read(eyes).getFirst();
         assertTrue(source.face());
         assertEquals(2, source.frames());
         assertEquals(0x00FF0000, source.tintMap().getRGB(10, 12));
