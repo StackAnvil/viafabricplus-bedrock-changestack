@@ -17,12 +17,60 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 
 /** Decodes persona texture sources and their native channel masks without changing tint values. */
 final class BedrockPersonaSources {
     private BedrockPersonaSources() {}
+
+    static List<JsonObject> metadata(final BedrockPersonaAssets.Pack pack) throws IOException {
+        final List<JsonObject> result = new ArrayList<>();
+        try {
+            for (final var entry : pack.files().entrySet()) {
+                if (!entry.getKey().endsWith(".meta.json")) continue;
+                if (entry.getValue().length > 2 * 1024 * 1024)
+                    throw new IOException("The persona metadata is too large");
+                result.add(
+                        JsonParser.parseString(new String(entry.getValue(), StandardCharsets.UTF_8))
+                                .getAsJsonObject());
+            }
+            return List.copyOf(result);
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid persona metadata", invalid);
+        }
+    }
+
+    static int order(final String type) throws IOException {
+        if (!type.startsWith("persona_"))
+            throw new IOException("A texture has an unknown persona piece type");
+        final String name =
+                "persona_hand".equals(type)
+                        ? "hands"
+                        : type.substring("persona_".length()).replace("_", "");
+        for (final var value :
+                net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.persona_PieceType
+                        .values())
+            if (value.name().replace("_", "").equalsIgnoreCase(name)) return value.getValue();
+        throw new IOException("A texture has an unknown persona piece type");
+    }
+
+    static boolean matches(final JsonObject source, final BedrockCharacterProfiles.Slot slot) {
+        final String height =
+                BedrockCharacterProfiles.height(slot)
+                        .map(value -> value.name().toLowerCase(Locale.ROOT))
+                        .orElse("");
+        return matches(source, "arm_size", slot.arm()) && matches(source, "body_size", height);
+    }
+
+    private static boolean matches(
+            final JsonObject source, final String property, final String expected) {
+        return !source.has(property)
+                || source.get(property).isJsonNull()
+                || source.get(property).getAsString().isEmpty()
+                || expected.equals(source.get(property).getAsString());
+    }
 
     static List<Texture> read(final BedrockPersonaAssets.Pack pack) throws IOException {
         return read(pack, source -> true);
@@ -97,13 +145,7 @@ final class BedrockPersonaSources {
             throws IOException {
         final List<Texture> result = new ArrayList<>();
         try {
-            for (final var entry : pack.files().entrySet()) {
-                if (!entry.getKey().endsWith(".meta.json")) continue;
-                if (entry.getValue().length > 2 * 1024 * 1024)
-                    throw new IOException("The persona metadata is too large");
-                final JsonObject metadata =
-                        JsonParser.parseString(new String(entry.getValue(), StandardCharsets.UTF_8))
-                                .getAsJsonObject();
+            for (final JsonObject metadata : metadata(pack)) {
                 for (final String group : List.of("texture_sources", "geometry_sources")) {
                     if (!metadata.has(group)) continue;
                     for (final var element : metadata.getAsJsonArray(group)) {
@@ -154,28 +196,48 @@ final class BedrockPersonaSources {
         final int depth = Byte.toUnsignedInt(input.get(16)),
                 descriptor = Byte.toUnsignedInt(input.get(17));
         final long pixels = (long) width * height;
+        final int type = Byte.toUnsignedInt(input.get(2));
         if (input.get(1) != 0
-                || input.get(2) != 2
+                || (type != 2 && type != 10)
                 || (depth != 24 && depth != 32)
                 || width < 1
                 || height < 1
                 || pixels > 4 * 1024 * 1024
                 || (descriptor & 0xC0) != 0
-                || 18L + id + pixels * (depth / 8) > bytes.length)
-            throw new IOException("Unsupported or truncated persona tint mask");
+                || 18L + id > bytes.length)
+            throw new IOException("Unsupported or truncated persona texture map");
         input.position(18 + id);
         final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        for (int row = 0; row < height; row++)
-            for (int column = 0; column < width; column++) {
-                final int blue = Byte.toUnsignedInt(input.get()),
-                        green = Byte.toUnsignedInt(input.get()),
-                        red = Byte.toUnsignedInt(input.get());
-                final int alpha = depth == 32 ? Byte.toUnsignedInt(input.get()) : 255;
-                final int x = (descriptor & 0x10) != 0 ? width - column - 1 : column;
-                final int y = (descriptor & 0x20) != 0 ? row : height - row - 1;
-                image.setRGB(x, y, alpha << 24 | red << 16 | green << 8 | blue);
+        try {
+            int written = 0;
+            while (written < pixels) {
+                final int packet = type == 10 ? Byte.toUnsignedInt(input.get()) : 0;
+                final int count = type == 10 ? (packet & 127) + 1 : (int) pixels - written;
+                if (count > pixels - written)
+                    throw new IOException("A persona texture map has an oversized run");
+                final boolean repeated = type == 10 && (packet & 128) != 0;
+                final int shared = repeated ? tgaPixel(input, depth) : 0;
+                for (int index = 0; index < count; index++) {
+                    final int value = repeated ? shared : tgaPixel(input, depth);
+                    final int column = written % width, row = written / width;
+                    final int x = (descriptor & 0x10) != 0 ? width - column - 1 : column;
+                    final int y = (descriptor & 0x20) != 0 ? row : height - row - 1;
+                    image.setRGB(x, y, value);
+                    written++;
+                }
             }
+        } catch (java.nio.BufferUnderflowException truncated) {
+            throw new IOException("A persona texture map is truncated", truncated);
+        }
         return image;
+    }
+
+    private static int tgaPixel(final ByteBuffer input, final int depth) {
+        final int blue = Byte.toUnsignedInt(input.get()),
+                green = Byte.toUnsignedInt(input.get()),
+                red = Byte.toUnsignedInt(input.get());
+        final int alpha = depth == 32 ? Byte.toUnsignedInt(input.get()) : 255;
+        return alpha << 24 | red << 16 | green << 8 | blue;
     }
 
     record Texture(

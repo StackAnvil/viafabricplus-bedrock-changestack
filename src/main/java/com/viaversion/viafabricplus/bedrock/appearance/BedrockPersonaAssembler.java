@@ -16,12 +16,9 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /** Replaces static preview surfaces with equipped animated geometry and texture strips. */
 final class BedrockPersonaAssembler {
@@ -36,12 +33,6 @@ final class BedrockPersonaAssembler {
             throws IOException {
         if (packs.isEmpty()) return preview;
         final var composed = BedrockPersonaFace.assemble(preview, slot, packs);
-        final String height =
-                BedrockCharacterProfiles.height(slot)
-                        .orElseThrow(
-                                () -> new IOException("The character has an unknown body size"))
-                        .name()
-                        .toLowerCase(Locale.ROOT);
         final List<Surface> surfaces = new ArrayList<>();
         final Map<String, Tile> tiles = new LinkedHashMap<>();
         int x = 0, y = 0, rowHeight = 0, frames = 1;
@@ -57,10 +48,28 @@ final class BedrockPersonaAssembler {
                                     source.has("geometry")
                                             && source.has("animated")
                                             && source.get("animated").getAsBoolean()
-                                            && matches(source, "arm_size", slot.arm())
-                                            && matches(source, "body_size", height))) {
+                                            && BedrockPersonaSources.matches(source, slot)
+                                            && recipes.stream()
+                                                    .anyMatch(
+                                                            recipe ->
+                                                                    BedrockPersonaGeometry.includes(
+                                                                            source,
+                                                                            recipe.has("id")
+                                                                                    ? BedrockLimbSide
+                                                                                            .fromRecipe(
+                                                                                                    recipe.get(
+                                                                                                                    "id")
+                                                                                                            .getAsString())
+                                                                                            .mask()
+                                                                                    : 3)))) {
                 for (final var recipe : recipes) {
                     final JsonObject source = asset.source();
+                    final int sideMask =
+                            recipe.has("id")
+                                    ? BedrockLimbSide.fromRecipe(recipe.get("id").getAsString())
+                                            .mask()
+                                    : 3;
+                    if (!BedrockPersonaGeometry.includes(source, sideMask)) continue;
                     final String texture = source.get("texture").getAsString();
                     final String tileId = pack.id() + "/" + texture + "/" + recipe;
                     Tile tile = tiles.get(tileId);
@@ -94,11 +103,6 @@ final class BedrockPersonaAssembler {
                             geometries.get(source.get("geometry").getAsString());
                     if (geometry == null)
                         throw new IOException("A persona animation is missing its geometry");
-                    final int sideMask =
-                            recipe.has("id")
-                                    ? BedrockLimbSide.fromRecipe(recipe.get("id").getAsString())
-                                            .mask()
-                                    : 3;
                     surfaces.add(new Surface(geometry, tile, sideMask));
                 }
             }
@@ -123,38 +127,25 @@ final class BedrockPersonaAssembler {
                         });
         for (final var surface : surfaces)
             for (final var element : surface.geometry().getAsJsonArray("bones")) {
-                if (!includesBone(surface, element.getAsJsonObject())) continue;
-                final JsonObject incoming = element.getAsJsonObject().deepCopy();
-                final String name = incoming.get("name").getAsString().toLowerCase(Locale.ROOT);
-                incoming.addProperty("name", name);
-                if (incoming.has("parent"))
-                    incoming.addProperty(
-                            "parent",
-                            incoming.get("parent").getAsString().toLowerCase(Locale.ROOT));
-                final JsonObject target =
-                        animated.computeIfAbsent(
-                                name,
-                                ignored -> {
-                                    final JsonObject pose = incoming.deepCopy();
-                                    pose.remove("cubes");
-                                    pose.remove("poly_mesh");
-                                    return pose;
-                                });
+                if (!BedrockPersonaGeometry.includes(
+                        surface.geometry(), element.getAsJsonObject(), surface.sideMask()))
+                    continue;
+                final JsonObject incoming =
+                        BedrockPersonaGeometry.canonical(element.getAsJsonObject());
+                final String name = incoming.get("name").getAsString();
                 if (!incoming.has("cubes") && !incoming.has("poly_mesh")) continue;
                 if (body.containsKey(name)) {
                     body.get(name).remove("poly_mesh");
                     body.get(name).remove("cubes");
                 }
-                rewriteUvs(incoming, surface.tile());
-                if (incoming.has("cubes")) {
-                    if (!target.has("cubes")) target.add("cubes", new JsonArray());
-                    incoming.getAsJsonArray("cubes").forEach(target.getAsJsonArray("cubes")::add);
-                }
-                if (incoming.has("poly_mesh")) {
-                    if (target.has("poly_mesh"))
-                        throw new IOException("Two animated pieces replace the same polygon mesh");
-                    target.add("poly_mesh", incoming.get("poly_mesh"));
-                }
+                BedrockPersonaGeometry.mapUvs(
+                        incoming,
+                        surface.tile().image().getWidth(),
+                        surface.tile().height(),
+                        surface.tile().x(),
+                        surface.tile().y(),
+                        FRAME_SIZE);
+                BedrockPersonaGeometry.merge(animated, incoming);
             }
         final String identifier = "geometry.persona.animated_pieces";
         final JsonObject model = new JsonObject(), description = new JsonObject();
@@ -197,73 +188,6 @@ final class BedrockPersonaAssembler {
                 composed.atlas(), geometry.toString(), patch.toString(), List.copyOf(animations));
     }
 
-    private static boolean includesBone(final Surface surface, final JsonObject bone)
-            throws IOException {
-        if (surface.sideMask() == 3) return true;
-        String name = bone.get("name").getAsString();
-        final Map<String, JsonObject> bones = new LinkedHashMap<>();
-        for (final var entry : surface.geometry().getAsJsonArray("bones")) {
-            final JsonObject node = entry.getAsJsonObject();
-            bones.put(node.get("name").getAsString(), node);
-        }
-        final Set<String> visited = new HashSet<>();
-        while (name != null) {
-            if (!visited.add(name))
-                throw new IOException("An animated limb has a cyclic bone hierarchy");
-            final String normalized = name.toLowerCase(Locale.ROOT);
-            if (normalized.startsWith("left")) return (surface.sideMask() & 1) != 0;
-            if (normalized.startsWith("right")) return (surface.sideMask() & 2) != 0;
-            final JsonObject node = bones.get(name);
-            name = node != null && node.has("parent") ? node.get("parent").getAsString() : null;
-        }
-        return true;
-    }
-
-    private static void rewriteUvs(final JsonObject bone, final Tile tile) throws IOException {
-        if (bone.has("cubes"))
-            for (final var element : bone.getAsJsonArray("cubes")) {
-                final JsonObject cube = element.getAsJsonObject();
-                if (!cube.has("uv")) continue;
-                if (cube.get("uv").isJsonArray())
-                    offset(cube.getAsJsonArray("uv"), tile.x(), tile.y());
-                else
-                    for (final var face : cube.getAsJsonObject("uv").entrySet())
-                        offset(
-                                face.getValue().getAsJsonObject().getAsJsonArray("uv"),
-                                tile.x(),
-                                tile.y());
-            }
-        if (bone.has("poly_mesh")) {
-            final JsonObject mesh = bone.getAsJsonObject("poly_mesh");
-            final boolean normalized =
-                    mesh.has("normalized_uvs") && mesh.get("normalized_uvs").getAsBoolean();
-            for (final var element : mesh.getAsJsonArray("uvs")) {
-                final JsonArray uv = element.getAsJsonArray(), mapped = new JsonArray();
-                final float u = uv.get(0).getAsFloat(), v = uv.get(1).getAsFloat();
-                mapped.add(
-                        normalized
-                                ? (tile.x() + u * tile.image().getWidth()) / FRAME_SIZE
-                                : tile.x() + u);
-                mapped.add(
-                        normalized
-                                ? 1F - (tile.y() + (1F - v) * tile.height()) / FRAME_SIZE
-                                : FRAME_SIZE - tile.y() - tile.height() + v);
-                uv.set(0, mapped.get(0));
-                uv.set(1, mapped.get(1));
-            }
-        }
-    }
-
-    private static void offset(final JsonArray uv, final int x, final int y) throws IOException {
-        if (uv == null || uv.size() != 2)
-            throw new IOException("A persona cube has invalid UV coordinates");
-        final JsonArray shifted = new JsonArray();
-        shifted.add(uv.get(0).getAsFloat() + x);
-        shifted.add(uv.get(1).getAsFloat() + y);
-        uv.set(0, shifted.get(0));
-        uv.set(1, shifted.get(1));
-    }
-
     private static int lcm(final int left, final int right) throws IOException {
         int a = left, b = right;
         while (b != 0) {
@@ -275,11 +199,6 @@ final class BedrockPersonaAssembler {
         if (length > 256)
             throw new IOException("The equipped animations have incompatible lengths");
         return length;
-    }
-
-    private static boolean matches(
-            final JsonObject source, final String property, final String expected) {
-        return !source.has(property) || expected.equals(source.get(property).getAsString());
     }
 
     private record Tile(BufferedImage image, int x, int y, int frames, int height) {}

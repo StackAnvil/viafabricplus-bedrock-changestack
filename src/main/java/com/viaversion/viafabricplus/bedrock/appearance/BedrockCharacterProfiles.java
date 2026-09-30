@@ -954,18 +954,6 @@ public final class BedrockCharacterProfiles {
                 if (!active.occupied() || active.profileHash().isBlank()) {
                     throw new IOException("The active character has no saved appearance");
                 }
-                final String authorization = account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
-                final HttpRequest request = HttpRequest.newBuilder(MODEL)
-                    .timeout(Duration.ofSeconds(20))
-                    .header("Authorization", authorization)
-                    .header("session-id", UUID.randomUUID().toString())
-                    .header("Accept", "model/gltf-binary, application/octet-stream")
-                    .GET().build();
-                final HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
-                if (response.statusCode() / 100 != 2) {
-                    throw new IOException("Bedrock character model request failed: HTTP " + response.statusCode());
-                }
-                final BedrockPersonaModel.Converted converted = BedrockPersonaModel.convert(response.body());
                 final List<WardrobeItem> catalog = new ArrayList<>();
                 if (active.pieceIds().stream().anyMatch(id -> !id.endsWith("/d") && !id.endsWith("/de")
                     && !id.endsWith("/e") && !id.matches("[0-9a-fA-F-]{36}\\.[0-9]+"))) {
@@ -981,7 +969,25 @@ public final class BedrockCharacterProfiles {
                     }
                 }
                 final BedrockPersonaProfile profile = BedrockPersonaProfile.from(active, catalog);
-                final var assembled = BedrockPersonaAssembler.assemble(converted, active, BedrockPersonaAssets.load(account, profile));
+                final var packs = BedrockPersonaAssets.load(account, profile);
+                final BedrockPersonaModel.Converted converted;
+                if (BedrockPersonaBody.available(active, profile, packs)) {
+                    converted = BedrockPersonaBody.assemble(active, packs);
+                } else {
+                    final String authorization = account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
+                    final HttpRequest request = HttpRequest.newBuilder(MODEL)
+                        .timeout(Duration.ofSeconds(20))
+                        .header("Authorization", authorization)
+                        .header("session-id", UUID.randomUUID().toString())
+                        .header("Accept", "model/gltf-binary, application/octet-stream")
+                        .GET().build();
+                    final HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                    if (response.statusCode() / 100 != 2) {
+                        throw new IOException("Bedrock character model request failed: HTTP " + response.statusCode());
+                    }
+                    converted = BedrockPersonaModel.convert(response.body());
+                }
+                final var assembled = BedrockPersonaAssembler.assemble(converted, active, packs);
                 final AccountWardrobe after = loadNow(account);
                 if (after.activeSlot() != active.number()
                     || !after.slots().get(active.number() - 1).profileHash().equals(active.profileHash())) {

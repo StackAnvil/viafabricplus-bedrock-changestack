@@ -57,17 +57,21 @@ final class BedrockPersonaAssets {
                                 profile.pieces().stream()
                                         .filter(
                                                 piece ->
-                                                        !piece.defaultPiece()
+                                                        BedrockPersonaProfile.defaultType(
+                                                                                piece.id())
+                                                                        == null
                                                                 && !piece.productId().isEmpty())
                                         .map(
                                                 piece ->
                                                         new Reference(
                                                                 piece.packId(), piece.productId()))
                                         .toList()));
-        if (profile.pieces().stream().anyMatch(piece -> piece.defaultPiece())) {
+        if (profile.pieces().stream()
+                .anyMatch(piece -> BedrockPersonaProfile.defaultType(piece.id()) != null)) {
             final var builtins = BedrockBuiltinAssets.load(account);
             for (final var piece : profile.pieces())
-                if (piece.defaultPiece()) packs.put(piece.id(), builtins.piece(piece.id()));
+                if (BedrockPersonaProfile.defaultType(piece.id()) != null)
+                    packs.put(piece.id(), builtins.piece(piece.id()));
         }
         return Map.copyOf(packs);
     }

@@ -78,6 +78,32 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @Test
+    void decodesCompressedMapsAndRejectsTruncatedOrOversizedRuns() throws Exception {
+        final ByteBuffer bytes =
+                ByteBuffer.allocate(18 + 1 + 8 + 1 + 4).order(ByteOrder.LITTLE_ENDIAN);
+        bytes.put(2, (byte) 10);
+        bytes.putShort(12, (short) 2);
+        bytes.putShort(14, (short) 2);
+        bytes.put(16, (byte) 32);
+        bytes.put(17, (byte) 0x28);
+        bytes.position(18);
+        bytes.put((byte) 1).putInt(0x00FF0000).putInt(0x0000FF00);
+        bytes.put((byte) 0x81).putInt(0xFF7F8100);
+        final var image = BedrockPersonaSources.tga(bytes.array());
+        assertEquals(0x00FF0000, image.getRGB(0, 0));
+        assertEquals(0x0000FF00, image.getRGB(1, 0));
+        assertEquals(0xFF7F8100, image.getRGB(0, 1));
+        assertEquals(0xFF7F8100, image.getRGB(1, 1));
+        assertThrows(
+                IOException.class,
+                () ->
+                        BedrockPersonaSources.tga(
+                                java.util.Arrays.copyOf(bytes.array(), bytes.capacity() - 1)));
+        bytes.put(27, (byte) 0x82);
+        assertThrows(IOException.class, () -> BedrockPersonaSources.tga(bytes.array()));
+    }
+
+    @Test
     void reusesChecksummedCacheAndKeepsOldCacheWhenRefreshFails() throws Exception {
         final Path cache = directory.resolve("persona/1.26.51.1.zip");
         final AtomicInteger downloads = new AtomicInteger();

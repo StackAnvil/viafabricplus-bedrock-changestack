@@ -40,7 +40,8 @@ final class BedrockPersonaFace {
                             pack,
                             source ->
                                     source.has("use_face_uv")
-                                            && source.get("use_face_uv").getAsBoolean())) {
+                                            && source.get("use_face_uv").getAsBoolean()
+                                            && BedrockPersonaSources.matches(source, slot))) {
                 if (recipes.size() != 1)
                     throw new IOException("A face piece has an ambiguous recipe");
                 final int height = texture.image().getHeight() / texture.frames();
@@ -53,7 +54,7 @@ final class BedrockPersonaFace {
                         new Layer(
                                 texture,
                                 BedrockPersonaTint.palette(texture, slot, recipes.getFirst()),
-                                order(type)));
+                                BedrockPersonaSources.order(type)));
             }
             for (final var file : pack.files().entrySet()) {
                 if (!file.getKey().endsWith(".meta.json")) continue;
@@ -65,7 +66,9 @@ final class BedrockPersonaFace {
                 final var geometries = BedrockPersonaSources.geometries(pack);
                 for (final var entry : meta.getAsJsonArray("geometry_sources")) {
                     final JsonObject source = entry.getAsJsonObject();
-                    if (!source.has("is_face") || !source.get("is_face").getAsBoolean()) continue;
+                    if (!source.has("is_face")
+                            || !source.get("is_face").getAsBoolean()
+                            || !BedrockPersonaSources.matches(source, slot)) continue;
                     final JsonObject model = geometries.get(source.get("geometry").getAsString());
                     if (model == null)
                         throw new IOException("The character is missing its face geometry");
@@ -144,17 +147,6 @@ final class BedrockPersonaFace {
         animations.add(new AnimationData(strip, 1, frames, frames == 2 ? 1 : 0));
         return new BedrockPersonaModel.Converted(
                 preview.atlas(), document.toString(), patch.toString(), List.copyOf(animations));
-    }
-
-    private static int order(final String type) throws IOException {
-        if (!type.startsWith("persona_"))
-            throw new IOException("A face texture has an unknown piece type");
-        final String name = type.substring("persona_".length()).replace("_", "");
-        for (final var value :
-                net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.persona_PieceType
-                        .values())
-            if (value.name().replace("_", "").equalsIgnoreCase(name)) return value.getValue();
-        throw new IOException("A face texture has an unknown piece type");
     }
 
     private record Layer(
