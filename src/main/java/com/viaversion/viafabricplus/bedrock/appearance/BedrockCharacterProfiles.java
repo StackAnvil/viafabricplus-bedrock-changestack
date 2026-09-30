@@ -1191,6 +1191,12 @@ public final class BedrockCharacterProfiles {
     }
 
     public record PreparedCharacter(Slot slot, BedrockPersonaModel.Converted model, BedrockPersonaProfile profile) {
+        public net.raphimc.viabedrock.protocol.model.SkinData skinData() {
+            final var persona = new BedrockAppearanceStore.Persona(this.model.geometry(), this.model.resourcePatch(),
+                this.slot.profileHash(), this.slot.arm(), this.slot.skinColor(), this.profile, this.model.animations());
+            return new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.PERSONA,
+                "slim".equals(this.slot.arm()), this.model.atlas(), null, "persona_" + this.slot.profileHash(), "", null, persona).skinData("");
+        }
     }
 
 }

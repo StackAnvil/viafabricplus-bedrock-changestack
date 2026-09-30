@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipInputStream;
@@ -48,10 +49,14 @@ final class BedrockPersonaAssets {
     static Map<String, Pack> load(
             final BedrockAuthManager account, final BedrockPersonaProfile profile)
             throws Exception {
-        if (profile.pieces().stream()
-                .allMatch(piece -> piece.defaultPiece() || piece.productId().isEmpty())) {
-            return Map.of();
-        }
+        return load(account, profile.pieces().stream()
+            .filter(piece -> !piece.defaultPiece() && !piece.productId().isEmpty())
+            .map(piece -> new Reference(piece.packId(), piece.productId())).toList());
+    }
+
+    static Map<String, Pack> load(final BedrockAuthManager account, final List<Reference> references)
+            throws Exception {
+        if (references.isEmpty()) return Map.of();
         final String authorization =
                 account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
         final JsonObject inventory =
@@ -72,10 +77,8 @@ final class BedrockPersonaAssets {
                                                 .getAsString()));
         final Map<String, byte[]> keys = receiptKeys(receipt);
         final Map<String, Pack> packs = new LinkedHashMap<>();
-        for (final var piece : profile.pieces()) {
-            if (piece.defaultPiece()
-                    || piece.productId().isEmpty()
-                    || packs.containsKey(piece.packId())) continue;
+        for (final Reference piece : references) {
+            if (packs.containsKey(piece.packId())) continue;
             final byte[] key = keys.get(piece.packId());
             // Free pieces without a receipt continue to use the service's assembled model.
             if (key == null) continue;
@@ -281,6 +284,8 @@ final class BedrockPersonaAssets {
             throw new IOException("The persona metadata is invalid", e);
         }
     }
+
+    record Reference(String packId, String productId) {}
 
     record Pack(String id, Map<String, byte[]> files) {}
 }

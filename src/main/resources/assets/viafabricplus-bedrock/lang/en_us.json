@@ -349,5 +349,10 @@
   "minecraftauth_library.viafabricplus.playfabtoken": "Obtained PlayFab Token",
   "minecraftauth_library.viafabricplus.minecraftsession": "Obtained Minecraft Session",
   "minecraftauth_library.viafabricplus.minecraftmultiplayertoken": "Obtained Minecraft Multiplayer Token",
-  "minecraftauth_library.viafabricplus.minecraftcertificatechain": "Obtained Minecraft Certificate Chain"
+  "minecraftauth_library.viafabricplus.minecraftcertificatechain": "Obtained Minecraft Certificate Chain",
+  "bedrock_emote.viafabricplus.preview": "Preview emote",
+  "bedrock_emote.viafabricplus.replay": "Replay",
+  "bedrock_emote.viafabricplus.stop": "Stop",
+  "bedrock_emote.viafabricplus.loading": "Loading emote…",
+  "bedrock_emote.viafabricplus.failed": "Could not load this emote."
 }

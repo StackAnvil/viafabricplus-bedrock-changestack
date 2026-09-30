@@ -84,8 +84,19 @@ public final class BedrockGeometry {
         return root(geometry, player, Map.of());
     }
 
+    public static BedrockAnimatedModel animatedModel(final BedrockGeometryModel geometry,
+                                                     final Map<String, JsonObject> meshes) {
+        final Map<String, ModelPart> parts = new HashMap<>();
+        return new BedrockAnimatedModel(root(geometry, false, meshes, parts), parts);
+    }
+
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
                                   final Map<String, JsonObject> meshes) {
+        return root(geometry, player, meshes, null);
+    }
+
+    private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
+                                  final Map<String, JsonObject> meshes, final Map<String, ModelPart> parts) {
         final Map<String, Bone> bones = new HashMap<>();
         final float textureWidth = geometry.getTextureSize().getX();
         final float textureHeight = geometry.getTextureSize().getY();
@@ -103,6 +114,7 @@ public final class BedrockGeometry {
                 children.put("mesh", meshPart(mesh, parent, textureWidth, textureHeight));
             }
             bones.put(parent.getName(), new Bone(parent, part, children));
+            if (parts != null) parts.put(parent.getName(), part);
         }
 
         final Map<String, ModelPart> roots = new HashMap<>();

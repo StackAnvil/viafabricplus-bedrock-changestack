@@ -19,6 +19,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -86,6 +87,16 @@ public final class BedrockPlayerSkins {
     }
 
     public record Preview(UUID id, PlayerSkin skin) implements AutoCloseable {
+        public void play(final BedrockBoneAnimation animation) {
+            final Appearance appearance = APPEARANCES.get(this.id);
+            if (appearance != null) appearance.playback = new PreviewPlayback(animation, animation.playback(), System.nanoTime());
+        }
+
+        public void stop() {
+            final Appearance appearance = APPEARANCES.get(this.id);
+            if (appearance != null) appearance.playback = null;
+        }
+
         @Override
         public void close() {
             final Appearance appearance = APPEARANCES.remove(this.id);
@@ -171,8 +182,17 @@ public final class BedrockPlayerSkins {
         final Appearance appearance = id == null ? null : APPEARANCES.get(id);
         if (appearance == null || appearance.geometry == null) return null;
         if (appearance.previewModel == null)
-            appearance.previewModel = new Model.Simple(BedrockGeometry.playerModel(appearance.geometry.model(), appearance.slim, appearance.geometry.meshes()).root(), RenderTypes::entityTranslucent);
-        return appearance.previewModel;
+            appearance.previewModel = BedrockGeometry.animatedModel(appearance.geometry.model(), appearance.geometry.meshes());
+        appearance.previewPose = Map.of();
+        if (appearance.playback != null) {
+            final PreviewPlayback playback = appearance.playback;
+            final float elapsed = (System.nanoTime() - playback.started()) / 1_000_000_000F;
+            if (!playback.animation().loop() && !playback.animation().holdLastFrame() && elapsed > playback.animation().length()) {
+                appearance.playback = null;
+            } else appearance.previewPose = playback.sample().sample(elapsed, Map.of());
+        }
+        appearance.previewModel.pose(appearance.previewPose);
+        return appearance.previewModel.model();
     }
 
     /** Supplies the additional animated surfaces in the same pose as a menu's primary skin. */
@@ -182,14 +202,19 @@ public final class BedrockPlayerSkins {
         if (appearance == null || appearance.surfaces.isEmpty()) return List.of();
         if (appearance.previewSurfaces == null)
             appearance.previewSurfaces = appearance.surfaces.stream().map(surface -> new PreviewSurface(
-                new Model.Simple(BedrockGeometry.playerModel(surface.geometry().model(), appearance.slim, surface.geometry().meshes()).root(), RenderTypes::entityTranslucent),
+                BedrockGeometry.animatedModel(surface.geometry().model(), surface.geometry().meshes()),
                 surface.texture())).toList();
         final long now = System.currentTimeMillis();
         for (final AnimatedSurface surface : appearance.surfaces) surface.animation().update(surface.texture(), now);
+        for (final PreviewSurface surface : appearance.previewSurfaces) surface.animatedModel().pose(appearance.previewPose);
         return appearance.previewSurfaces;
     }
 
-    public record PreviewSurface(Model.Simple model, Identifier texture) {}
+    public record PreviewSurface(BedrockAnimatedModel animatedModel, Identifier texture) {
+        public Model.Simple model() { return this.animatedModel.model(); }
+    }
+
+    private record PreviewPlayback(BedrockBoneAnimation animation, BedrockBoneAnimation.Playback sample, long started) {}
 
     public static void rendererContext(final EntityRendererProvider.Context context) {
         rendererContext = context;
@@ -447,7 +472,9 @@ public final class BedrockPlayerSkins {
         private final Identifier capeId;
         private final List<AnimatedSurface> surfaces;
         private AvatarRenderer<?> renderer;
-        private Model.Simple previewModel;
+        private BedrockAnimatedModel previewModel;
+        private PreviewPlayback playback;
+        private Map<String, BedrockBoneAnimation.Transform> previewPose = Map.of();
         private List<PreviewSurface> previewSurfaces;
         private long rendererEpoch;
 

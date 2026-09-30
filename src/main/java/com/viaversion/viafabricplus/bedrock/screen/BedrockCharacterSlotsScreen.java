@@ -85,6 +85,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private Button useSlot;
     private Button deleteSlot;
     private Button editPiece;
+    private Button previewEmote;
     private Button colorButton;
     private Button colorChannelButton;
     private Button refreshButton;
@@ -178,6 +179,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.deleteSlot = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.delete"),
             _ -> this.deleteSelectedSlot()).build();
         this.editPiece = Button.builder(Component.empty(), _ -> this.changePiece()).build();
+        this.previewEmote = Button.builder(Component.translatable("bedrock_emote.viafabricplus.preview"),
+            _ -> new BedrockEmotePreviewScreen(this.items.get(this.selectedItem)).open(this)).build();
         this.colorButton = Button.builder(Component.empty(), _ -> this.toggleColors()).build();
         this.colorChannelButton = this.addRenderableWidget(Button.builder(Component.empty(), _ -> this.nextColorChannel())
             .bounds(left + 154, top + 52, 146, 20).build());
@@ -186,7 +189,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.presetBackButton = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.back"),
             _ -> this.changeView(View.SLOTS)).build();
         this.addFooter(this.previousItem, this.nextItem, this.useSlot, this.deleteSlot, this.editPiece,
-            this.colorButton, this.refreshButton, this.presetBackButton);
+            this.colorButton, this.refreshButton, this.presetBackButton, this.previewEmote);
         if (this.items != null) {
             this.itemPage = Math.min(this.itemPage, Math.max(0, (this.items.size() - 1) / this.pageSize()));
         }
@@ -746,6 +749,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 && ("wide".equals(sizeSlot.arm()) || "slim".equals(sizeSlot.arm()))
                 && !sizeSlot.arm().equals(index == 0 ? "slim" : "wide");
         }
+        this.previewEmote.visible = this.view == View.WARDROBE && this.category == Category.EMOTES;
+        this.previewEmote.active = this.items != null && !this.items.isEmpty() && this.items.get(this.selectedItem).owned();
         this.previousItem.visible = this.view == View.WARDROBE;
         this.nextItem.visible = this.view == View.WARDROBE;
         this.useSlot.visible = this.view == View.SLOTS;
@@ -808,7 +813,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             this.editPiece.active = false;
         }
         final List<Button> footer = List.of(this.previousItem, this.nextItem, this.useSlot, this.deleteSlot,
-                this.editPiece, this.colorButton, this.refreshButton, this.presetBackButton)
+                this.editPiece, this.colorButton, this.refreshButton, this.presetBackButton, this.previewEmote)
             .stream().filter(button -> button.visible).toList();
         final int buttonWidth = Math.min(120, (this.width - 24 - (footer.size() - 1) * 4) / footer.size());
         int x = (this.width - footer.size() * buttonWidth - (footer.size() - 1) * 4) / 2;
