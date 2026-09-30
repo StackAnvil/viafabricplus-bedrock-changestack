@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipInputStream;
@@ -49,13 +50,16 @@ final class BedrockPersonaAssets {
     static Map<String, Pack> load(
             final BedrockAuthManager account, final BedrockPersonaProfile profile)
             throws Exception {
-        return load(account, profile.pieces().stream()
-            .filter(piece -> !piece.defaultPiece() && !piece.productId().isEmpty())
-            .map(piece -> new Reference(piece.packId(), piece.productId())).toList());
+        return load(
+                account,
+                profile.pieces().stream()
+                        .filter(piece -> !piece.defaultPiece() && !piece.productId().isEmpty())
+                        .map(piece -> new Reference(piece.packId(), piece.productId()))
+                        .toList());
     }
 
-    static Map<String, Pack> load(final BedrockAuthManager account, final List<Reference> references)
-            throws Exception {
+    static Map<String, Pack> load(
+            final BedrockAuthManager account, final List<Reference> references) throws Exception {
         if (references.isEmpty()) return Map.of();
         final String authorization =
                 account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
@@ -108,13 +112,7 @@ final class BedrockPersonaAssets {
                     break;
                 }
             }
-            if (download == null
-                    || !"https".equals(download.getScheme())
-                    || download.getUserInfo() != null
-                    || download.getHost() == null
-                    || !download.getHost().matches("xforgeassets[0-9]+\\.xboxlive\\.com")) {
-                throw new IOException("The persona catalog returned an invalid asset location");
-            }
+            validateDownload(download);
             final byte[] bytes =
                     request(
                             HttpRequest.newBuilder(download)
@@ -125,6 +123,22 @@ final class BedrockPersonaAssets {
             packs.put(piece.packId(), decode(bytes, piece.packId(), key));
         }
         return Map.copyOf(packs);
+    }
+
+    static void validateDownload(final URI download) throws IOException {
+        if (download == null
+                || !"https".equalsIgnoreCase(download.getScheme())
+                || download.getUserInfo() != null
+                || download.getFragment() != null
+                || (download.getPort() != -1 && download.getPort() != 443)
+                || download.getHost() == null) {
+            throw new IOException("The persona catalog returned an invalid asset location");
+        }
+        final String host = download.getHost().toLowerCase(Locale.ROOT);
+        if (!host.matches("xforgeassets[0-9]+\\.xboxlive\\.com")
+                && !host.matches("content[0-9]+\\.prod\\.catalog\\.playfab\\.com")) {
+            throw new IOException("The persona catalog returned an invalid asset location");
+        }
     }
 
     static Map<String, byte[]> receiptKeys(final JsonObject receipt) throws IOException {

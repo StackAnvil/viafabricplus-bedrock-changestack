@@ -11,6 +11,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +27,31 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 final class BedrockPersonaAssetsTest {
+    @Test
+    void acceptsNativeContentHostsAndRejectsDeceptiveAssetLocations() {
+        for (final String host :
+                new String[] {
+                    "xforgeassets001.xboxlive.com",
+                    "content1.prod.catalog.playfab.com",
+                    "content2.prod.catalog.playfab.com"
+                }) {
+            final URI asset = URI.create("https://" + host + "/pack.zip");
+            assertDoesNotThrow(() -> BedrockPersonaAssets.validateDownload(asset));
+            for (final URI invalid :
+                    new URI[] {
+                        URI.create("http://" + host + "/pack.zip"),
+                        URI.create("https://" + host + ".example.com/pack.zip"),
+                        URI.create("https://" + host + "@example.com/pack.zip"),
+                        URI.create("https://" + host + ":8443/pack.zip"),
+                        URI.create("https://" + host + "/pack.zip#fragment")
+                    }) {
+                assertThrows(
+                        IOException.class, () -> BedrockPersonaAssets.validateDownload(invalid));
+            }
+        }
+        assertThrows(IOException.class, () -> BedrockPersonaAssets.validateDownload(null));
+    }
+
     @Test
     void decodesOnlyThePackAuthorizedByTheReceipt() throws Exception {
         final String id = UUID.randomUUID().toString();
