@@ -19,6 +19,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -141,7 +142,7 @@ public final class BedrockPlayerSkins {
         final PlayerModelType modelType = slim ? PlayerModelType.SLIM : PlayerModelType.WIDE;
         final PlayerSkin playerSkin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(bodyId, bodyId),
             capeId == null ? null : new ClientAsset.ResourceTexture(capeId, capeId), null, modelType);
-        APPEARANCES.put(playerUuid, new Appearance(playerSkin, geometry, slim, bodyId, capeId, List.copyOf(surfaces)));
+        APPEARANCES.put(playerUuid, new Appearance(playerSkin, geometry, slim, bodyId, capeId, List.copyOf(surfaces), options(skin)));
         PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
         return playerSkin;
     }
@@ -149,6 +150,25 @@ public final class BedrockPlayerSkins {
     public static PlayerSkin skin(final UUID playerUuid, final PlayerSkin fallback) {
         final Appearance appearance = APPEARANCES.get(playerUuid);
         return appearance == null ? fallback : appearance.skin;
+    }
+
+    /** Returns options belonging to this installed skin, including standard player models. */
+    public static BedrockClassicOptions options(final PlayerSkin skin) {
+        if (skin == null || skin.body() == null) return BedrockClassicOptions.EMPTY;
+        final UUID id = PLAYER_BY_TEXTURE.get(skin.body().id());
+        final Appearance appearance = id == null ? null : APPEARANCES.get(id);
+        return appearance == null ? BedrockClassicOptions.EMPTY : appearance.options;
+    }
+
+    private static BedrockClassicOptions options(final SkinData skin) {
+        if (skin.skinResourcePatch() == null || skin.skinResourcePatch().isBlank())
+            return BedrockClassicOptions.EMPTY;
+        try {
+            return BedrockClassicOptions.read(com.google.gson.JsonParser.parseString(skin.skinResourcePatch()).getAsJsonObject());
+        } catch (IOException | RuntimeException e) {
+            ViaFabricPlusBedrock.impl().logger().warn("Failed to parse Bedrock skin options", e);
+            return BedrockClassicOptions.EMPTY;
+        }
     }
 
     public static AvatarRenderer<?> renderer(final UUID playerUuid) {
@@ -482,6 +502,7 @@ public final class BedrockPlayerSkins {
         private final boolean slim;
         private final Identifier bodyId;
         private final Identifier capeId;
+        private final BedrockClassicOptions options;
         private final List<AnimatedSurface> surfaces;
         private AvatarRenderer<?> renderer;
         private BedrockAnimatedModel previewModel;
@@ -491,12 +512,13 @@ public final class BedrockPlayerSkins {
         private long rendererEpoch;
 
         private Appearance(final PlayerSkin skin, final Geometry geometry, final boolean slim,
-                           final Identifier bodyId, final Identifier capeId, final List<AnimatedSurface> surfaces) {
+                           final Identifier bodyId, final Identifier capeId, final List<AnimatedSurface> surfaces, final BedrockClassicOptions options) {
             this.skin = skin;
             this.geometry = geometry;
             this.slim = slim;
             this.bodyId = bodyId;
             this.capeId = capeId;
+            this.options = options;
             this.surfaces = surfaces;
         }
     }

@@ -53,6 +53,7 @@
     "features.render.MixinCustomEntity",
     "features.render.MixinEntityRenderDispatcher",
     "features.render.MixinMinecraftSkinLifecycle",
+    "features.render.MixinLivingEntitySkinLayers",
     "features.render.MixinOptionsEmote",
     "features.render.MixinAvatarEmoteState",
     "features.render.MixinAvatarEmoteRenderer",
