@@ -354,5 +354,11 @@
   "bedrock_emote.viafabricplus.replay": "Replay",
   "bedrock_emote.viafabricplus.stop": "Stop",
   "bedrock_emote.viafabricplus.loading": "Loading emote…",
-  "bedrock_emote.viafabricplus.failed": "Could not load this emote."
+  "bedrock_emote.viafabricplus.failed": "Could not load this emote.",
+  "bedrock_emote.viafabricplus.wheel": "Emotes",
+  "bedrock_emote.viafabricplus.change": "Change emotes",
+  "bedrock_emote.viafabricplus.position": "%s: %s",
+  "bedrock_emote.viafabricplus.unassigned": "Unassigned",
+  "bedrock_emote.viafabricplus.unavailable": "The animation asset is unavailable for this account.",
+  "key.viafabricplus-bedrock.emote": "Open emote wheel"
 }

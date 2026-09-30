@@ -32,6 +32,8 @@ import com.viaversion.viafabricplus.bedrock.settings.BedrockSettings;
 import com.viaversion.viaversion.api.Via;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
+import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
+import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -61,6 +63,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         new ViaFabricPlusViaBedrockPlatform();
         Via.getManager().getProviders().use(NettyPipelineProvider.class, new ViaFabricPlusNettyPipelineProvider());
         Via.getManager().getProviders().use(SkinProvider.class, new ViaFabricPlusSkinProvider());
+        Via.getManager().getProviders().use(EmoteProvider.class, new ViaFabricPlusEmoteProvider());
     }
 
     public static ViaFabricPlusBedrock impl() {

@@ -77,7 +77,9 @@ public final class BedrockGeometry {
 
     public static PlayerModel playerModel(final BedrockGeometryModel geometry, final boolean slim,
                                           final Map<String, JsonObject> meshes) {
-        return new PlayerModel(root(geometry, true, meshes), slim);
+        final Map<String, ModelPart> roots = new HashMap<>();
+        final ModelPart root = root(geometry, true, meshes, null, roots);
+        return new BedrockPlayerModel(root, slim, roots, animatedModel(geometry, meshes));
     }
 
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player) {
@@ -87,7 +89,7 @@ public final class BedrockGeometry {
     public static BedrockAnimatedModel animatedModel(final BedrockGeometryModel geometry,
                                                      final Map<String, JsonObject> meshes) {
         final Map<String, ModelPart> parts = new HashMap<>();
-        return new BedrockAnimatedModel(root(geometry, false, meshes, parts), parts);
+        return new BedrockAnimatedModel(root(geometry, false, meshes, parts), parts, geometry);
     }
 
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
@@ -97,6 +99,12 @@ public final class BedrockGeometry {
 
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
                                   final Map<String, JsonObject> meshes, final Map<String, ModelPart> parts) {
+        return root(geometry, player, meshes, parts, null);
+    }
+
+    private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
+                                  final Map<String, JsonObject> meshes, final Map<String, ModelPart> parts,
+                                  final Map<String, ModelPart> rootChildren) {
         final Map<String, Bone> bones = new HashMap<>();
         final float textureWidth = geometry.getTextureSize().getX();
         final float textureHeight = geometry.getTextureSize().getY();
@@ -117,7 +125,7 @@ public final class BedrockGeometry {
             if (parts != null) parts.put(parent.getName(), part);
         }
 
-        final Map<String, ModelPart> roots = new HashMap<>();
+        final Map<String, ModelPart> roots = rootChildren == null ? new HashMap<>() : rootChildren;
         final Map<String, Map<String, ModelPart>> playerChildren = new HashMap<>();
         for (Bone bone : bones.values()) {
             final String name = player ? playerPartName(bone.definition.getName()) : bone.definition.getName();

@@ -69,7 +69,7 @@ public final class BedrockEmotes {
                 if (animation == null) throw new IOException("The emote animation name is missing");
                 result =
                         new Emote(
-                                UUID.fromString(metadata.get("piece_id").getAsString()),
+                                UUID.fromString(pack.id()),
                                 BedrockBoneAnimation.parse(animation));
             }
             if (result == null) throw new IOException("The pack has no emote animation");

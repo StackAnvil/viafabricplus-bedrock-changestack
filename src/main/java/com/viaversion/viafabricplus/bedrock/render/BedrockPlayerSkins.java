@@ -20,6 +20,9 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.DataValues;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -150,7 +153,15 @@ public final class BedrockPlayerSkins {
 
     public static AvatarRenderer<?> renderer(final UUID playerUuid) {
         final Appearance appearance = APPEARANCES.get(playerUuid);
-        if (appearance == null || appearance.geometry == null || rendererContext == null) {
+        if (appearance != null && appearance.geometry == null && appearance.emoteGeometry == null && BedrockEmotePlayback.playing(playerUuid)) {
+            final var definitions = BedrockProtocol.MAPPINGS.getBedrockSkinPacks().get(DataValues.VANILLA_SKIN_PACK_KEY).content().getSortedJson("geometry.json");
+            final String name = "geometry.humanoid.custom" + (appearance.slim ? "Slim" : "");
+            final var model = BedrockGeometryModel.fromJson(definitions).stream().filter(value -> value.getIdentifier().equals(name)).findFirst().orElse(null);
+            if (model != null) appearance.emoteGeometry = new Geometry(model, Map.of(), List.of());
+        }
+        final Geometry geometry = appearance == null ? null : appearance.geometry == null
+            ? BedrockEmotePlayback.playing(playerUuid) ? appearance.emoteGeometry : null : appearance.geometry;
+        if (appearance == null || geometry == null || rendererContext == null) {
             return null;
         }
         if (appearance.renderer == null || appearance.rendererEpoch != rendererEpoch) {
@@ -158,7 +169,7 @@ public final class BedrockPlayerSkins {
                 BedrockGeometry.playerModel(surface.geometry().model(), appearance.slim, surface.geometry().meshes()),
                 surface.texture())).toList();
             appearance.renderer = new BedrockPlayerRenderer(rendererContext,
-                BedrockGeometry.playerModel(appearance.geometry.model(), appearance.slim, appearance.geometry.meshes()),
+                BedrockGeometry.playerModel(geometry.model(), appearance.slim, geometry.meshes()),
                 appearance.slim, surfaces);
             appearance.rendererEpoch = rendererEpoch;
         }
@@ -467,6 +478,7 @@ public final class BedrockPlayerSkins {
     private static final class Appearance {
         private final PlayerSkin skin;
         private final Geometry geometry;
+        private Geometry emoteGeometry;
         private final boolean slim;
         private final Identifier bodyId;
         private final Identifier capeId;

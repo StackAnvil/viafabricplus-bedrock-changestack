@@ -19,6 +19,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -29,6 +30,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 public abstract class MixinMinecraftSkinLifecycle {
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void tickBedrockEmotes(final CallbackInfo ci) {
+        BedrockEmotePlayback.tick();
+    }
 
     @Inject(method = "setLevel", at = @At("HEAD"))
     private void clearBedrockSkinsOnDisconnect(final ClientLevel level, final CallbackInfo ci) {

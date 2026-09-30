@@ -34,9 +34,10 @@ final class BedrockEmotesTest {
                 }}}
                 """
                         .getBytes(StandardCharsets.UTF_8));
-        final var pack = new BedrockPersonaAssets.Pack(UUID.randomUUID().toString(), files);
+        final UUID packId = UUID.randomUUID();
+        final var pack = new BedrockPersonaAssets.Pack(packId.toString(), files);
         final var emote = BedrockEmotes.read(pack);
-        assertEquals(id, emote.id());
+        assertEquals(packId, emote.id());
         assertEquals(4.75F, emote.animation().length());
         assertEquals(
                 90,

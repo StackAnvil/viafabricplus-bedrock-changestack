@@ -95,6 +95,12 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         super(TITLE, true);
     }
 
+    public BedrockCharacterSlotsScreen(final Category category) {
+        this();
+        this.category = category;
+        this.view = View.WARDROBE;
+    }
+
     @Override
     protected void init() {
         super.init();
