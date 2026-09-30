@@ -44,6 +44,7 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
                 throw new IOException("The archive is not a Bedrock skin pack");
             }
             final JsonObject definitions = json(zip, root + "skins.json");
+            final JsonObject models = zip.getEntry(root + "geometry.json") == null ? null : json(zip, root + "geometry.json");
             final String key = string(definitions, "localization_name");
             final Map<String, String> names = translations(zip, root);
             final String packName = names.getOrDefault("skinpack." + key, key);
@@ -57,8 +58,13 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
                 final JsonObject definition = element.getAsJsonObject();
                 final String geometry = string(definition, "geometry");
                 final boolean standard = "geometry.humanoid.custom".equals(geometry) || "geometry.humanoid.customSlim".equals(geometry);
-                final BedrockClassicModel model = standard ? null : BedrockClassicModel.read(
-                    json(zip, root + "geometry.json").toString(), geometry);
+                final BedrockClassicModel model;
+                if (standard && !definesGeometry(models, geometry)) {
+                    model = null;
+                } else {
+                    if (models == null) throw new IOException("The pack is missing geometry.json");
+                    model = BedrockClassicModel.read(models.toString(), geometry);
+                }
                 final String texture = string(definition, "texture");
                 if (!safePath(texture) || !texture.endsWith(".png")
                     || zip.getEntry(root + texture) == null) {
@@ -76,7 +82,7 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
             }
             return new BedrockClassicSkinPack(path, packName.isBlank() ? path.getFileName().toString() : packName,
                 List.copyOf(skins));
-        } catch (IllegalStateException | com.google.gson.JsonParseException e) {
+        } catch (RuntimeException e) {
             throw new IOException("The skin pack metadata is invalid", e);
         }
     }
@@ -89,6 +95,18 @@ public record BedrockClassicSkinPack(Path path, String name, List<Skin> skins) {
             return skin.model() == null ? BedrockAppearanceStore.readSkin(bytes(zip, skin.texture(), MAX_SKIN_BYTES))
                 : BedrockAppearanceStore.readTexture(bytes(zip, skin.texture(), MAX_SKIN_BYTES));
         }
+    }
+
+    private static boolean definesGeometry(final JsonObject models, final String identifier) {
+        if (models == null) return false;
+        if (models.has("minecraft:geometry")) {
+            for (final var element : models.getAsJsonArray("minecraft:geometry")) {
+                final JsonObject description = element.getAsJsonObject().getAsJsonObject("description");
+                if (identifier.equals(string(description, "identifier"))) return true;
+            }
+            return false;
+        }
+        return models.keySet().stream().anyMatch(name -> name.equals(identifier) || name.startsWith(identifier + ":"));
     }
 
     private static String packRoot(final ZipFile zip) throws IOException {

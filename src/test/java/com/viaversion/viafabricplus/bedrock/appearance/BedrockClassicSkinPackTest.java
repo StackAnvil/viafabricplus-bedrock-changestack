@@ -84,12 +84,13 @@ final class BedrockClassicSkinPackTest {
     void retainsCustomGeometryAndRectangularTextureThroughStoreAndWire() throws IOException {
         final Path archive = this.directory.resolve("custom.mcpack");
         final String geometry = """
-            {"format_version":"1.8.0","geometry.robot":{"texturewidth":64,"textureheight":32,
-              "bones":[{"name":"body","pivot":[0,12,0],"cubes":[{"origin":[-4,0,-2],"size":[8,24,4],"uv":[0,0]}]}]}}
+            {"format_version":"1.8.0","geometry.base":{"texturewidth":64,"textureheight":32,
+              "bones":[{"name":"body","pivot":[0,12,0],"cubes":[{"origin":[-4,0,-2],"size":[8,24,4],"uv":[0,0]}]}]},
+              "geometry.humanoid.custom:geometry.base":{"bones":[{"name":"antenna","parent":"body","pivot":[0,24,0]}]}}
             """;
         try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
             put(zip, "Robot/manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
-            put(zip, "Robot/skins.json", "{\"skins\":[{\"geometry\":\"geometry.robot\",\"texture\":\"robot.png\"}]}");
+            put(zip, "Robot/skins.json", "{\"skins\":[{\"geometry\":\"geometry.humanoid.custom\",\"texture\":\"robot.png\"}]}");
             put(zip, "Robot/geometry.json", geometry);
             put(zip, "Robot/robot.png", image(64, 32));
         }
@@ -107,6 +108,7 @@ final class BedrockClassicSkinPackTest {
         final var wire = restored.skinData("unused standard geometry");
         assertEquals(model.geometry(), wire.geometryData());
         assertEquals(model.resourcePatch(), wire.skinResourcePatch());
+        assertEquals(2, org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(wire.geometryData()).getFirst().getParents().size());
         org.junit.jupiter.api.Assertions.assertFalse(wire.persona());
         assertThrows(IOException.class, () -> store.setSlim("123", true));
         store.select("123", BedrockAppearanceStore.Selection.STEVE);

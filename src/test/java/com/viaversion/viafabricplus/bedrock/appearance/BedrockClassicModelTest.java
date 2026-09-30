@@ -1,0 +1,190 @@
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+final class BedrockClassicModelTest {
+    @Test
+    void inheritsBonesAndDimensionsThroughSeveralModels() throws IOException {
+        final var model =
+                BedrockClassicModel.read(
+                        """
+                        {"format_version":"1.8.0",
+                          "geometry.base":{"texturewidth":128,"textureheight":32,"bones":[
+                            {"name":"body","pivot":[0,12,0],"cubes":[{"origin":[0,0,0],"size":[2,2,2],"uv":[0,0]}]},
+                            {"name":"head","parent":"body","pivot":[0,24,0]}]},
+                          "geometry.middle:geometry.base":{"textureheight":64,"bones":[{"name":"accessory","parent":"head"}]},
+                          "geometry.child:geometry.middle":{"visible_bounds_height":3,"bones":[
+                            {"name":"body","pivot":[0,10,0],"cubes":[{"origin":[2,0,0],"size":[1,1,1],"uv":[8,0]}]}]}}
+                        """,
+                        "geometry.child");
+        final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
+        assertEquals(128, decoded.getTextureSize().getX());
+        assertEquals(64, decoded.getTextureSize().getY());
+        assertEquals(3, decoded.getParents().size());
+        final var body =
+                decoded.getParents().stream()
+                        .filter(b -> b.getName().equals("body"))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(2, body.getCubes().size());
+        assertEquals(10, body.getPivot().getY());
+        final var accessory =
+                decoded.getParents().stream()
+                        .filter(b -> b.getName().equals("accessory"))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals("head", accessory.getParent());
+        assertEquals(
+                3,
+                selected(model)
+                        .getAsJsonObject("description")
+                        .get("visible_bounds_height")
+                        .getAsInt());
+        assertEquals(model, BedrockClassicModel.read(model.geometry(), model.identifier()));
+    }
+
+    @Test
+    void freezesCubeDefaultsBeforeApplyingChildBoneFlags() throws IOException {
+        final var model =
+                BedrockClassicModel.read(
+                        """
+                        {"geometry.base":{"bones":[{"name":"body","mirror":true,"inflate":0.5,"neverRender":true,
+                          "cubes":[{"origin":[0,0,0],"size":[2,2,2],"uv":[0,0]}]}]},
+                         "geometry.child:geometry.base":{"bones":[{"name":"body","mirror":false,"inflate":1,
+                          "cubes":[{"origin":[2,0,0],"size":[1,1,1],"uv":[8,0],"inflate":0.25}]}]}}
+                        """,
+                        "geometry.child");
+        final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
+        assertEquals(64, decoded.getTextureSize().getX());
+        assertEquals(64, decoded.getTextureSize().getY());
+        final var cubes = decoded.getParents().getFirst().getCubes();
+        assertEquals(2, cubes.size());
+        assertTrue(cubes.get(0).isMirror());
+        assertFalse(cubes.get(1).isMirror());
+        assertEquals(0.5, cubes.get(0).getInflate());
+        assertEquals(0.25, cubes.get(1).getInflate());
+        assertEquals(
+                0,
+                BedrockGeometryModel.fromJson(
+                                BedrockClassicModel.read(
+                                                """
+                                                {"geometry.hidden":{"bones":[{"name":"body","neverRender":true,
+                                                  "cubes":[{"origin":[0,0,0],"size":[2,2,2],"uv":[0,0]}]}]}}
+                                                """,
+                                                "geometry.hidden")
+                                        .geometry())
+                        .getFirst()
+                        .getParents()
+                        .getFirst()
+                        .getCubes()
+                        .size());
+    }
+
+    @Test
+    void mergesPolygonBuffersWithIndependentIndicesAndUvUnits() throws IOException {
+        final var model =
+                BedrockClassicModel.read(
+                        """
+                        {"geometry.base":{"texturewidth":128,"textureheight":64,"bones":[{"name":"body","poly_mesh":{
+                          "positions":[[0,0,0],[1,0,0],[0,1,0]],"normals":[[0,0,1]],
+                          "uvs":[[0,0],[128,0],[0,64]],"polys":[[[0,0,0],[1,0,1],[2,0,2]]]}}]},
+                         "geometry.child:geometry.base":{"bones":[{"name":"body","poly_mesh":{
+                          "normalized_uvs":true,"positions":[[0,0,1],[1,0,1],[0,1,1]],
+                          "normals":[[0,1,0],[0,1,0],[0,1,0]],"uvs":[[0,0],[1,0],[0,1]],"polys":"tri_list"}}]}}
+                        """,
+                        "geometry.child");
+        final var mesh =
+                selected(model)
+                        .getAsJsonArray("bones")
+                        .get(0)
+                        .getAsJsonObject()
+                        .getAsJsonObject("poly_mesh");
+        assertEquals(6, mesh.getAsJsonArray("positions").size());
+        assertEquals(4, mesh.getAsJsonArray("normals").size());
+        assertEquals(6, mesh.getAsJsonArray("uvs").size());
+        final JsonArray child = mesh.getAsJsonArray("polys").get(1).getAsJsonArray();
+        assertEquals(4, child.get(1).getAsJsonArray().get(0).getAsInt());
+        assertEquals(2, child.get(1).getAsJsonArray().get(1).getAsInt());
+        assertEquals(4, child.get(1).getAsJsonArray().get(2).getAsInt());
+        assertEquals(1, mesh.getAsJsonArray("uvs").get(1).getAsJsonArray().get(0).getAsDouble());
+    }
+
+    @Test
+    void rejectsMissingCyclicAndAmbiguousParentsAndModernInheritance() {
+        for (final String geometry :
+                new String[] {
+                    "{\"geometry.child:geometry.missing\":{}}",
+                    "{\"geometry.child:geometry.parent\":{},\"geometry.parent:geometry.child\":{}}",
+                    "{\"geometry.child\":{},\"geometry.child:geometry.parent\":{},\"geometry.parent\":{}}",
+                    "{\"format_version\":\"1.12.0\",\"geometry.child:geometry.parent\":{},\"geometry.parent\":{}}"
+                })
+            assertThrows(
+                    IOException.class, () -> BedrockClassicModel.read(geometry, "geometry.child"));
+        final JsonObject deep = new JsonObject();
+        for (int depth = 0; depth < 33; depth++)
+            deep.add(
+                    "geometry.level" + depth + (depth < 32 ? ":geometry.level" + (depth + 1) : ""),
+                    new JsonObject());
+        assertThrows(
+                IOException.class,
+                () -> BedrockClassicModel.read(deep.toString(), "geometry.level0"));
+    }
+
+    @Test
+    void validatesHierarchyAfterMergingRatherThanWithinEachFragment() throws IOException {
+        final var model =
+                BedrockClassicModel.read(
+                        """
+                        {"geometry.base":{"bones":[{"name":"body"}]},
+                         "geometry.child:geometry.base":{"bones":[{"name":"head","parent":"body"}]}}
+                        """,
+                        "geometry.child");
+        assertEquals(
+                2, BedrockGeometryModel.fromJson(model.geometry()).getFirst().getParents().size());
+        assertThrows(
+                IOException.class,
+                () ->
+                        BedrockClassicModel.read(
+                                """
+                                {"geometry.base":{"bones":[{"name":"body","parent":"head"}]},
+                                 "geometry.child:geometry.base":{"bones":[{"name":"head","parent":"body"}]}}
+                                """,
+                                "geometry.child"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_LEGACY_GEOMETRY", matches = ".+")
+    void decodesThePublishedMojangLegacyModelLibrary() throws IOException {
+        final String data = Files.readString(Path.of(System.getenv("STACKANVIL_LEGACY_GEOMETRY")));
+        final var document = JsonParser.parseString(data).getAsJsonObject();
+        int inherited = 0;
+        for (final String key : document.keySet()) {
+            if (!key.contains(":")) continue;
+            final var model = BedrockClassicModel.read(data, key.substring(0, key.indexOf(':')));
+            assertEquals(1, BedrockGeometryModel.fromJson(model.geometry()).size());
+            assertEquals(model, BedrockClassicModel.read(model.geometry(), model.identifier()));
+            inherited++;
+        }
+        assertTrue(inherited >= 7);
+    }
+
+    private static JsonObject selected(final BedrockClassicModel model) {
+        return JsonParser.parseString(model.geometry())
+                .getAsJsonObject()
+                .getAsJsonArray("minecraft:geometry")
+                .get(0)
+                .getAsJsonObject();
+    }
+}

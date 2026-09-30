@@ -16,12 +16,15 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** Selected custom geometry from a Classic Skin pack, normalized for persistence and transport. */
 public record BedrockClassicModel(String geometry, String identifier) {
+    static final Pattern IDENTIFIER = Pattern.compile("geometry\\.[a-zA-Z0-9_.'-]{1,128}");
+
     public static BedrockClassicModel read(final String data, final String identifier)
             throws IOException {
-        if (data.length() > 1024 * 1024 || !identifier.matches("geometry\\.[a-zA-Z0-9_.-]{1,128}"))
+        if (data.length() > 1024 * 1024 || !IDENTIFIER.matcher(identifier).matches())
             throw new IOException("The classic skin geometry is too large or has an invalid name");
         try {
             final JsonObject document = JsonParser.parseString(data).getAsJsonObject();
@@ -36,13 +39,8 @@ public record BedrockClassicModel(String geometry, String identifier) {
                         selected = model.deepCopy();
                     }
                 }
-            } else if (document.has(identifier)) {
-                selected = document.getAsJsonObject(identifier).deepCopy();
-                final JsonObject description = new JsonObject();
-                description.addProperty("identifier", identifier);
-                description.add("texture_width", selected.remove("texturewidth"));
-                description.add("texture_height", selected.remove("textureheight"));
-                selected.add("description", description);
+            } else {
+                selected = BedrockLegacyGeometry.read(document, identifier);
             }
             if (selected == null)
                 throw new IOException("The pack is missing the selected skin geometry");
@@ -85,6 +83,8 @@ public record BedrockClassicModel(String geometry, String identifier) {
             normalized.addProperty("format_version", "1.12.0");
             normalized.add("minecraft:geometry", models);
             final String geometry = normalized.toString();
+            if (geometry.length() > 1024 * 1024)
+                throw new IOException("The assembled skin geometry is too large");
             if (BedrockGeometryModel.fromJson(geometry).size() != 1)
                 throw new IOException("The skin geometry could not be decoded");
             return new BedrockClassicModel(geometry, identifier);
