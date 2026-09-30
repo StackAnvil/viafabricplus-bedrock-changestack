@@ -48,6 +48,9 @@
   "bedrock_lan.viafabricplus.scan_failed": "Could not scan the LAN",
   "screen.viafabricplus.bedrock_party": "Bedrock Party",
   "screen.viafabricplus.bedrock_dressing_room": "Bedrock Dressing Room",
+  "bedrock_character_slots.viafabricplus.limb_both": "Both",
+  "bedrock_character_slots.viafabricplus.limb_left": "Left",
+  "bedrock_character_slots.viafabricplus.limb_right": "Right",
   "screen.viafabricplus.bedrock_character_slots": "Bedrock Character Creator",
   "screen.viafabricplus.accept_invite": "Accept an invitation code",
 

@@ -214,6 +214,33 @@ public final class BedrockCharacterProfiles {
             current -> pieceChangeRequest(current, slotNumber, categoryItems, selectedItem, remove));
     }
 
+    public static CompletableFuture<AccountWardrobe> changeLimb(final BedrockAuthManager account, final int slotNumber,
+                                                               final String expectedProfileHash, final List<WardrobeItem> categoryItems,
+                                                               final WardrobeItem selectedItem, final BedrockLimbSide side, final boolean remove) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> limbChangeRequest(current, slotNumber, categoryItems, selectedItem, side, remove));
+    }
+
+    public static boolean canEditLimbSides(final AccountWardrobe wardrobe, final Slot slot,
+                                            final List<WardrobeItem> categoryItems, final WardrobeItem item) {
+        if (!item.owned()) return false;
+        try {
+            if (!BedrockLimbSide.supportsSides(string(recipeFor(wardrobe, item), "id"))) return false;
+        } catch (IOException e) {
+            return false;
+        }
+        return slot.pieceIds().stream().filter(id -> categoryItems.stream().anyMatch(piece -> piece.matches(id)))
+            .allMatch(BedrockLimbSide::supportsSides);
+    }
+
+    public static boolean limbEquipped(final Slot slot, final WardrobeItem item, final BedrockLimbSide side) {
+        int mask = 0;
+        for (final String id : slot.pieceIds()) {
+            if (item.matches(id)) mask |= BedrockLimbSide.fromRecipe(id).mask();
+        }
+        return (mask & side.mask()) == side.mask();
+    }
+
     public static CompletableFuture<AccountWardrobe> changeEmote(final BedrockAuthManager account, final int slotNumber,
                                                                        final String expectedProfileHash,
                                                                        final List<WardrobeItem> categoryItems,
@@ -481,6 +508,53 @@ public final class BedrockCharacterProfiles {
         return editRequest(wardrobe, slotNumber, edited);
     }
 
+    static JsonObject limbChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                       final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
+                                       final BedrockLimbSide side, final boolean remove) throws IOException {
+        final String type = selectedItem.type();
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !categoryItems.contains(selectedItem)
+            || !("persona_arms".equals(type) || "persona_legs".equals(type))
+            || categoryItems.stream().anyMatch(item -> !type.equals(item.type()))) {
+            throw new IOException("Invalid character limb selection");
+        }
+        final Slot slot = wardrobe.slots().get(slotNumber - 1);
+        if (!slot.occupied()) throw new IOException("Create a character before editing its limbs");
+        if (remove && !limbEquipped(slot, selectedItem, side)) {
+            throw new IOException("This piece is not equipped on the selected limbs");
+        }
+        final JsonObject edited = slot.profile().deepCopy();
+        final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
+        JsonObject source = null;
+        JsonElement previousColors = null;
+        final JsonArray kept = new JsonArray();
+        for (final JsonElement element : entries) {
+            final JsonObject entry = element.getAsJsonObject();
+            final String id = string(entry, "id");
+            final boolean category = categoryItems.stream().anyMatch(item -> item.matches(id));
+            if (!category || remove && !selectedItem.matches(id)) {
+                kept.add(entry);
+                continue;
+            }
+            if (selectedItem.matches(id)) source = entry.deepCopy();
+            final int mask = BedrockLimbSide.fromRecipe(id).mask();
+            if ((mask & side.mask()) != 0 && entry.has("col")) previousColors = entry.get("col");
+            final int remaining = mask & ~side.mask();
+            if (remaining != 0) {
+                entry.addProperty("id", BedrockLimbSide.fromMask(remaining).recipe(id));
+                kept.add(entry);
+            }
+        }
+        if (!remove) {
+            if (source == null) source = recipeFor(wardrobe, selectedItem).deepCopy();
+            source.addProperty("id", side.recipe(string(source, "id")));
+            if (!source.has("col") && previousColors != null) source.add("col", previousColors.deepCopy());
+            final int wheel = emoteStart(kept, List.of());
+            kept.asList().add(wheel < 0 ? kept.size() : wheel, source);
+        }
+        object(edited, "personaCollection").add("universalApp", kept);
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
     static JsonObject emoteChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                          final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
                                          final int wheelSlot, final boolean remove) throws IOException {
@@ -513,10 +587,7 @@ public final class BedrockCharacterProfiles {
             if (selectedItem.matches(equippedId)) {
                 throw new IOException("This emote is already in the selected wheel position");
             }
-            final JsonObject source = savedEmote(wardrobe, selectedItem);
-            if (source == null) {
-                throw new IOException("This emote has no saved recipe");
-            }
+            final JsonObject source = recipeFor(wardrobe, selectedItem).deepCopy();
             for (int index = 0; index < 4; index++) {
                 if (selectedItem.matches(string(entries.get(start + index).getAsJsonObject(), "id"))) {
                     entries.set(start + index, emptyEmote());
@@ -701,7 +772,7 @@ public final class BedrockCharacterProfiles {
         return null;
     }
 
-    private static JsonObject savedEmote(final AccountWardrobe wardrobe, final WardrobeItem item) throws IOException {
+    private static JsonObject recipeFor(final AccountWardrobe wardrobe, final WardrobeItem item) throws IOException {
         for (final Slot slot : wardrobe.slots()) {
             for (final JsonElement entry : array(object(slot.profile(), "personaCollection"), "universalApp")) {
                 if (entry.isJsonObject() && item.matches(string(entry.getAsJsonObject(), "id"))) {

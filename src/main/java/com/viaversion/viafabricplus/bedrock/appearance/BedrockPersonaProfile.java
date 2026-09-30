@@ -75,7 +75,8 @@ public record BedrockPersonaProfile(List<PersonaPieceData> pieces, List<PersonaP
             } catch (IllegalArgumentException e) {
                 throw new IOException("An equipped persona piece has an invalid ID", e);
             }
-            final String packetType = packetType(type);
+            final String packetType = "persona_arms".equals(type) || "persona_legs".equals(type)
+                ? BedrockLimbSide.fromRecipe(recipeId).packetType(type) : packetType(type);
             pieces.add(new PersonaPieceData(id, packetType, pack, builtin, product));
             if (entry.has("col")) {
                 final List<String> colors = new ArrayList<>();

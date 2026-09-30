@@ -1,0 +1,173 @@
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.List;
+import java.util.UUID;
+
+final class BedrockLimbSelectionTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"persona_arms", "persona_legs"})
+    void splitsBothSidesPreservesColorsAndKeepsIndependentEquips(final String type)
+            throws Exception {
+        final var old = item(type);
+        final var next = item(type);
+        final var category = List.of(old, next);
+        final var initial =
+                BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
+        final var originalEntries = entries(initial.profile());
+        final var arm = new JsonObject();
+        arm.addProperty("id", old.packId());
+        arm.add("col", JsonParser.parseString("[\"#ff112233\",\"#0\",\"#0\",\"#0\"]"));
+        originalEntries.asList().add(originalEntries.size() - 4, arm);
+        final var before = initial.profile().deepCopy();
+        final var free = initial.profile().deepCopy();
+        entries(free).asList().stream()
+                .map(e -> e.getAsJsonObject())
+                .filter(e -> old.matches(id(e)))
+                .forEach(e -> e.addProperty("id", old.packId() + "/f"));
+        final var freeSlot = slot(free);
+        final var freeWardrobe =
+                new BedrockCharacterProfiles.AccountWardrobe(
+                        List.of(freeSlot), 1, 1, new JsonObject());
+        assertFalse(
+                BedrockCharacterProfiles.canEditLimbSides(freeWardrobe, freeSlot, category, next));
+        assertThrows(
+                java.io.IOException.class,
+                () -> change(free, category, next, BedrockLimbSide.RIGHT, false));
+        final var changed = change(initial.profile(), category, next, BedrockLimbSide.RIGHT, false);
+        final var left = piece(changed, old, BedrockLimbSide.LEFT);
+        final var right = piece(changed, next, BedrockLimbSide.RIGHT);
+        assertEquals(arm.get("col"), left.get("col"));
+        assertEquals(arm.get("col"), right.get("col"));
+        assertEquals(before, initial.profile());
+        assertEquals(
+                originalEntries.get(originalEntries.size() - 4),
+                entries(changed).get(entries(changed).size() - 4));
+
+        final var both = change(changed, category, next, BedrockLimbSide.LEFT, false);
+        assertTrue(BedrockCharacterProfiles.limbEquipped(slot(both), next, BedrockLimbSide.BOTH));
+        assertEquals(
+                2,
+                entries(both).asList().stream()
+                        .filter(e -> next.matches(id(e.getAsJsonObject())))
+                        .count());
+        final var claims = BedrockPersonaProfile.from(slot(both), category).pieces();
+        assertEquals(
+                1,
+                claims.stream()
+                        .filter(
+                                p ->
+                                        p.type()
+                                                .equals(
+                                                        type.equals("persona_arms")
+                                                                ? "LeftArm"
+                                                                : "LeftLeg"))
+                        .count());
+        assertEquals(
+                1,
+                claims.stream()
+                        .filter(
+                                p ->
+                                        p.type()
+                                                .equals(
+                                                        type.equals("persona_arms")
+                                                                ? "RightArm"
+                                                                : "RightLeg"))
+                        .count());
+
+        final var removed = change(both, category, next, BedrockLimbSide.RIGHT, true);
+        assertTrue(
+                BedrockCharacterProfiles.limbEquipped(slot(removed), next, BedrockLimbSide.LEFT));
+        assertFalse(
+                BedrockCharacterProfiles.limbEquipped(slot(removed), next, BedrockLimbSide.RIGHT));
+        assertEquals(
+                piece(both, next, BedrockLimbSide.LEFT),
+                piece(removed, next, BedrockLimbSide.LEFT));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"persona_arms", "persona_legs"})
+    void replacesBothIndependentSidesInARecipeWithoutAnEmoteWheel(final String type)
+            throws Exception {
+        final var old = item(type);
+        final var next = item(type);
+        final var initial =
+                BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE)
+                        .profile();
+        final var data = entries(initial);
+        for (int i = 0; i < 4; i++) data.remove(data.size() - 1);
+        for (final var side : List.of(BedrockLimbSide.LEFT, BedrockLimbSide.RIGHT)) {
+            final var piece = new JsonObject();
+            piece.addProperty("id", side.recipe(old.packId()));
+            data.add(piece);
+        }
+        final var changed = change(initial, List.of(old, next), next, BedrockLimbSide.BOTH, false);
+        assertFalse(
+                entries(changed).asList().stream()
+                        .anyMatch(e -> old.matches(id(e.getAsJsonObject()))));
+        assertEquals(
+                next.packId(),
+                id(entries(changed).get(entries(changed).size() - 1).getAsJsonObject()));
+        assertTrue(
+                BedrockCharacterProfiles.limbEquipped(slot(changed), next, BedrockLimbSide.BOTH));
+    }
+
+    private static BedrockCharacterProfiles.WardrobeItem item(final String type) {
+        return new BedrockCharacterProfiles.WardrobeItem(
+                UUID.randomUUID().toString(), "", type, "", UUID.randomUUID().toString(), true);
+    }
+
+    private static BedrockCharacterProfiles.Slot slot(final JsonObject profile) {
+        final var ids =
+                entries(profile).asList().stream()
+                        .map(e -> id(e.getAsJsonObject()))
+                        .filter(id -> !id.isEmpty())
+                        .toList();
+        return new BedrockCharacterProfiles.Slot(1, "wide", "#ffb37b62", ids, "", profile);
+    }
+
+    private static JsonObject change(
+            final JsonObject profile,
+            final List<BedrockCharacterProfiles.WardrobeItem> category,
+            final BedrockCharacterProfiles.WardrobeItem item,
+            final BedrockLimbSide side,
+            final boolean remove)
+            throws Exception {
+        final var settings = profile.deepCopy();
+        final var wardrobe =
+                new BedrockCharacterProfiles.AccountWardrobe(
+                        List.of(slot(profile)), 1, 1, settings);
+        return BedrockCharacterProfiles.limbChangeRequest(wardrobe, 1, category, item, side, remove)
+                .getAsJsonArray("appearanceObjects")
+                .get(1)
+                .getAsJsonObject()
+                .getAsJsonObject("personaAppearance");
+    }
+
+    private static JsonObject piece(
+            final JsonObject profile,
+            final BedrockCharacterProfiles.WardrobeItem item,
+            final BedrockLimbSide side) {
+        return entries(profile).asList().stream()
+                .map(e -> e.getAsJsonObject())
+                .filter(e -> item.matches(id(e)) && BedrockLimbSide.fromRecipe(id(e)) == side)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static JsonArray entries(final JsonObject profile) {
+        return profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+    }
+
+    private static String id(final JsonObject entry) {
+        return entry.has("id") ? entry.get("id").getAsString() : "";
+    }
+}

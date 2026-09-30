@@ -47,6 +47,19 @@ final class BedrockPersonaAssemblerTest {
         final var bones = models.get(1).getAsJsonObject().getAsJsonArray("bones");
         final JsonObject right = bones.get(2).getAsJsonObject().getAsJsonArray("cubes").get(0).getAsJsonObject();
         assertEquals(2, right.getAsJsonObject("uv").getAsJsonObject("north").getAsJsonArray("uv").get(0).getAsInt());
+        final JsonObject rightRecipe = slot.profile().deepCopy();
+        final JsonObject arm = new JsonObject();
+        arm.addProperty("id", pack.id() + "/r");
+        rightRecipe.getAsJsonObject("personaCollection").getAsJsonArray("universalApp").add(arm);
+        final var rightSlot = new BedrockCharacterProfiles.Slot(slot.number(), slot.arm(), slot.skinColor(),
+            java.util.stream.Stream.concat(slot.pieceIds().stream(), java.util.stream.Stream.of(pack.id() + "/r")).toList(),
+            slot.profileHash(), rightRecipe);
+        final var rightOnly = BedrockPersonaAssembler.assemble(preview, rightSlot, Map.of(pack.id(), pack));
+        final var rightModels = JsonParser.parseString(rightOnly.geometry()).getAsJsonObject().getAsJsonArray("minecraft:geometry");
+        assertTrue(rightModels.get(0).getAsJsonObject().getAsJsonArray("bones").get(1).getAsJsonObject().has("cubes"));
+        final var rightBones = rightModels.get(1).getAsJsonObject().getAsJsonArray("bones");
+        assertFalse(rightBones.get(1).getAsJsonObject().has("cubes"));
+        assertTrue(rightBones.get(2).getAsJsonObject().has("cubes"));
         assertTrue(JsonParser.parseString(preview.geometry()).getAsJsonObject().getAsJsonArray("minecraft:geometry")
             .get(0).getAsJsonObject().getAsJsonArray("bones").get(1).getAsJsonObject().has("cubes"));
     }

@@ -16,10 +16,12 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Replaces static preview surfaces with equipped animated geometry and texture strips. */
 final class BedrockPersonaAssembler {
@@ -111,7 +113,12 @@ final class BedrockPersonaAssembler {
                             geometries.get(source.get("geometry").getAsString());
                     if (geometry == null)
                         throw new IOException("A persona animation is missing its geometry");
-                    surfaces.add(new Surface(geometry, tile));
+                    int sideMask = 0;
+                    for (final String recipe : slot.pieceIds()) {
+                        if (recipe.split("/", 2)[0].equalsIgnoreCase(pack.id()))
+                            sideMask |= BedrockLimbSide.fromRecipe(recipe).mask();
+                    }
+                    surfaces.add(new Surface(geometry, tile, sideMask == 0 ? 3 : sideMask));
                 }
             }
         }
@@ -135,6 +142,7 @@ final class BedrockPersonaAssembler {
                         });
         for (final var surface : surfaces)
             for (final var element : surface.geometry().getAsJsonArray("bones")) {
+                if (!includesBone(surface, element.getAsJsonObject())) continue;
                 final JsonObject incoming = element.getAsJsonObject().deepCopy();
                 final String name = incoming.get("name").getAsString().toLowerCase(Locale.ROOT);
                 incoming.addProperty("name", name);
@@ -208,6 +216,28 @@ final class BedrockPersonaAssembler {
                 List.of(new AnimationData(strip, 3, frames, 0)));
     }
 
+    private static boolean includesBone(final Surface surface, final JsonObject bone)
+            throws IOException {
+        if (surface.sideMask() == 3) return true;
+        String name = bone.get("name").getAsString();
+        final Map<String, JsonObject> bones = new LinkedHashMap<>();
+        for (final var entry : surface.geometry().getAsJsonArray("bones")) {
+            final JsonObject node = entry.getAsJsonObject();
+            bones.put(node.get("name").getAsString(), node);
+        }
+        final Set<String> visited = new HashSet<>();
+        while (name != null) {
+            if (!visited.add(name))
+                throw new IOException("An animated limb has a cyclic bone hierarchy");
+            final String normalized = name.toLowerCase(Locale.ROOT);
+            if (normalized.startsWith("left")) return (surface.sideMask() & 1) != 0;
+            if (normalized.startsWith("right")) return (surface.sideMask() & 2) != 0;
+            final JsonObject node = bones.get(name);
+            name = node != null && node.has("parent") ? node.get("parent").getAsString() : null;
+        }
+        return true;
+    }
+
     private static void rewriteUvs(final JsonObject bone, final Tile tile) throws IOException {
         if (bone.has("cubes"))
             for (final var element : bone.getAsJsonArray("cubes")) {
@@ -277,5 +307,5 @@ final class BedrockPersonaAssembler {
 
     private record Tile(BufferedImage image, int x, int y, int frames, int height) {}
 
-    private record Surface(JsonObject geometry, Tile tile) {}
+    private record Surface(JsonObject geometry, Tile tile, int sideMask) {}
 }
