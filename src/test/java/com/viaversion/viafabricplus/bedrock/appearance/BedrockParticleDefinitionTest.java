@@ -20,14 +20,18 @@ import java.util.Arrays;
 final class BedrockParticleDefinitionTest {
     @Test
     void decodesHashedComponentsAndMolangVariants() throws Exception {
-        final var parsed =
-                BedrockParticleDefinition.read(definition()).getAsJsonObject("particle_effect");
-        final var emitter =
-                parsed.getAsJsonObject("components")
-                        .getAsJsonObject("minecraft:emitter_lifetime_once");
-        assertEquals(1.25F, emitter.get("active_time").getAsFloat());
-        assertFalse(parsed.has("curves"));
-        assertFalse(parsed.has("events"));
+        for (final int patch : new int[] {10, 30}) {
+            final byte[] bytes = definition();
+            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putShort(8, (short) patch);
+            final var parsed =
+                    BedrockParticleDefinition.read(bytes).getAsJsonObject("particle_effect");
+            final var emitter =
+                    parsed.getAsJsonObject("components")
+                            .getAsJsonObject("minecraft:emitter_lifetime_once");
+            assertEquals(1.25F, emitter.get("active_time").getAsFloat());
+            assertFalse(parsed.has("curves"));
+            assertFalse(parsed.has("events"));
+        }
     }
 
     @Test
@@ -106,6 +110,27 @@ final class BedrockParticleDefinitionTest {
             }
         }
         assertEquals(115, count);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
+    void matchesLicensedVersionedOverlayDefinitions() throws Exception {
+        final Path root = Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"));
+        final var paths =
+                JsonParser.parseString(
+                                Files.readString(root.resolve("overlay-particle-reference.json")))
+                        .getAsJsonArray();
+        for (final var path : paths) {
+            final String relative = path.getAsString();
+            equivalent(
+                    JsonParser.parseString(
+                            Files.readString(
+                                    root.resolve("decoded-overlay-particles").resolve(relative))),
+                    BedrockParticleDefinition.read(
+                            Files.readAllBytes(
+                                    root.resolve("overlay-package-unpacked").resolve(relative))));
+        }
+        assertEquals(108, paths.size());
     }
 
     private static void equivalent(final JsonElement expected, final JsonElement actual) {
