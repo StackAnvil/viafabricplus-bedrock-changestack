@@ -44,25 +44,119 @@ final class BedrockItemAnimationTest {
     @Test
     void separatesStartupCyclesTridentChargeAndStoppedUse() {
         final var food = new BedrockItemAnimation.Item("apple", 32, false);
-        final var startup = new BedrockItemAnimation.Use(food, 28, false).variables();
+        final var startup =
+                new BedrockItemAnimation.Use(food, food, 28, BedrockItemAnimation.Action.OTHER)
+                        .variables();
         assertEquals(0.5F, startup.get("use_item_startup_progress"));
         assertEquals(0F, startup.get("use_item_interval_progress"));
-        final var cycle = new BedrockItemAnimation.Use(food, 21, false).variables();
+        final var cycle =
+                new BedrockItemAnimation.Use(food, food, 21, BedrockItemAnimation.Action.OTHER)
+                        .variables();
         assertEquals(1F, cycle.get("use_item_startup_progress"));
         assertEquals(0.75F, cycle.get("use_item_interval_progress"));
         assertEquals(0F, cycle.get("charge_amount"));
         final var trident = new BedrockItemAnimation.Item("trident", 72000, false);
-        final var charge = new BedrockItemAnimation.Use(trident, 71995, true).variables();
+        final var charge =
+                new BedrockItemAnimation.Use(
+                                trident, trident, 71995, BedrockItemAnimation.Action.TRIDENT)
+                        .variables();
         assertEquals(1F, charge.get("is_brandishing_spear"));
         assertEquals(0.5F, charge.get("charge_amount"));
         assertEquals(
                 0F,
-                new BedrockItemAnimation.Use(trident, 0, true)
+                new BedrockItemAnimation.Use(
+                                trident, trident, 0, BedrockItemAnimation.Action.TRIDENT)
                         .variables()
                         .get("is_brandishing_spear"));
         assertTrue(
-                new BedrockItemAnimation.Use(BedrockItemAnimation.Item.EMPTY, 0, true)
+                new BedrockItemAnimation.Use(
+                                BedrockItemAnimation.Item.EMPTY,
+                                BedrockItemAnimation.Item.EMPTY,
+                                0,
+                                BedrockItemAnimation.Action.TRIDENT)
                         .variables().values().stream().allMatch(value -> value == 0));
+    }
+
+    @Test
+    void clearsSpecializedUseStatesAtCompletionAndWhenTheCarriedStackIsAbsent() {
+        final var item = new BedrockItemAnimation.Item("fixture", 32, false);
+        final var states =
+                Map.of(
+                        BedrockItemAnimation.Action.SPYGLASS, "is_holding_spyglass",
+                        BedrockItemAnimation.Action.GOAT_HORN, "is_tooting_goat_horn",
+                        BedrockItemAnimation.Action.BRUSH, "is_using_brush");
+        for (final var action : BedrockItemAnimation.Action.values()) {
+            for (final int remaining : new int[] {-1, 0, 1, 32}) {
+                for (final var active : List.of(item, BedrockItemAnimation.Item.EMPTY)) {
+                    final var variables =
+                            new BedrockItemAnimation.Use(active, active, remaining, action)
+                                    .variables();
+                    for (final var state : states.entrySet())
+                        assertEquals(
+                                active == item && remaining > 0 && action == state.getKey()
+                                        ? 1F
+                                        : 0F,
+                                variables.get(state.getValue()));
+                }
+            }
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_ITEM_ACTIONS", matches = ".+")
+    void matchesNativeSpecializedUseStatesWithIndependentCarriedAndActiveStacks() throws Exception {
+        final Path fixture =
+                Path.of(
+                        System.getenv("STACKANVIL_ITEM_ACTIONS"),
+                        "native-specialized-actions.json");
+        for (final var raw : JsonParser.parseString(Files.readString(fixture)).getAsJsonArray()) {
+            final var row = raw.getAsJsonObject();
+            final var active =
+                    row.get("active").getAsBoolean()
+                            ? new BedrockItemAnimation.Item("fixture", 32, false)
+                            : BedrockItemAnimation.Item.EMPTY;
+            final var main =
+                    row.get("main").getAsBoolean()
+                            ? new BedrockItemAnimation.Item(
+                                    "fixture", row.get("main_max").getAsInt(), false)
+                            : BedrockItemAnimation.Item.EMPTY;
+            final var action =
+                    switch (row.get("action").getAsInt()) {
+                        case 6 -> BedrockItemAnimation.Action.TRIDENT;
+                        case 10 -> BedrockItemAnimation.Action.SPYGLASS;
+                        case 11 -> BedrockItemAnimation.Action.GOAT_HORN;
+                        case 12 -> BedrockItemAnimation.Action.BRUSH;
+                        default -> BedrockItemAnimation.Action.OTHER;
+                    };
+            final var variables =
+                    new BedrockItemAnimation.Use(
+                                    active, main, row.get("remaining").getAsInt(), action)
+                            .variables();
+            assertEquals(
+                    row.get("spyglass").getAsFloat(),
+                    variables.get("is_holding_spyglass"),
+                    row.toString());
+            assertEquals(
+                    row.get("horn").getAsFloat(),
+                    variables.get("is_tooting_goat_horn"),
+                    row.toString());
+            assertEquals(
+                    row.get("brush").getAsFloat(), variables.get("is_using_brush"), row.toString());
+            assertEquals(
+                    row.get("spear").getAsFloat(),
+                    variables.get("is_brandishing_spear"),
+                    row.toString());
+            assertEquals(
+                    row.get("charge").getAsFloat(), variables.get("charge_amount"), row.toString());
+            assertEquals(
+                    row.get("startup").getAsFloat(),
+                    variables.get("use_item_startup_progress"),
+                    row.toString());
+            assertEquals(
+                    row.get("interval").getAsFloat(),
+                    variables.get("use_item_interval_progress"),
+                    row.toString());
+        }
     }
 
     @Test
@@ -79,7 +173,11 @@ final class BedrockItemAnimationTest {
                                     "food", row.get("max").getAsInt(), false)
                             : BedrockItemAnimation.Item.EMPTY;
             final var variables =
-                    new BedrockItemAnimation.Use(active, row.get("remaining").getAsInt(), false)
+                    new BedrockItemAnimation.Use(
+                                    active,
+                                    active,
+                                    row.get("remaining").getAsInt(),
+                                    BedrockItemAnimation.Action.OTHER)
                             .variables();
             assertEquals(
                     row.get("startup").getAsFloat(),
@@ -101,8 +199,11 @@ final class BedrockItemAnimationTest {
             final var variables =
                     new BedrockItemAnimation.Use(
                                     active,
+                                    active,
                                     row.get("remaining").getAsInt(),
-                                    row.get("action").getAsInt() == 6)
+                                    row.get("action").getAsInt() == 6
+                                            ? BedrockItemAnimation.Action.TRIDENT
+                                            : BedrockItemAnimation.Action.OTHER)
                             .variables();
             assertEquals(
                     row.get("spear").getAsFloat(),

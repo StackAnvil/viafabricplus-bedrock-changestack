@@ -21,14 +21,23 @@ public record BedrockItemAnimation(
         public static final Item EMPTY = new Item("", 0, false);
     }
 
+    public enum Action {
+        OTHER,
+        TRIDENT,
+        SPYGLASS,
+        GOAT_HORN,
+        BRUSH
+    }
+
     /** The native player keeps the active use stack separate from its equipped hands. */
-    public record Use(Item item, int remainingTicks, boolean trident) {
+    public record Use(Item activeItem, Item mainHand, int remainingTicks, Action mainHandAction) {
         public Map<String, Float> variables() {
-            final boolean active = !this.item.name().isEmpty();
-            final int elapsed = this.item.maxUseTicks() - this.remainingTicks;
-            final int startupTicks = this.item.maxUseTicks() - 24;
+            final boolean active = !this.activeItem.name().isEmpty();
+            final int elapsed = this.activeItem.maxUseTicks() - this.remainingTicks;
+            final int startupTicks = this.activeItem.maxUseTicks() - 24;
             final int intervalTicks = elapsed - startupTicks;
-            final boolean brandishing = active && this.trident && this.remainingTicks > 0;
+            final boolean specialized = !this.mainHand.name().isEmpty() && this.remainingTicks > 0;
+            final boolean brandishing = specialized && this.mainHandAction == Action.TRIDENT;
             return Map.of(
                     "use_item_startup_progress",
                             !active
@@ -39,7 +48,19 @@ public record BedrockItemAnimation(
                     "use_item_interval_progress",
                             active && intervalTicks > 0 ? (intervalTicks & 3) * 0.25F : 0F,
                     "is_brandishing_spear", brandishing ? 1F : 0F,
-                    "charge_amount", brandishing ? Math.clamp(elapsed / 10F, 0, 1) : 0F);
+                    "charge_amount",
+                            brandishing
+                                    ? Math.clamp(
+                                            (this.mainHand.maxUseTicks() - this.remainingTicks)
+                                                    / 10F,
+                                            0,
+                                            1)
+                                    : 0F,
+                    "is_holding_spyglass",
+                            specialized && this.mainHandAction == Action.SPYGLASS ? 1F : 0F,
+                    "is_tooting_goat_horn",
+                            specialized && this.mainHandAction == Action.GOAT_HORN ? 1F : 0F,
+                    "is_using_brush", specialized && this.mainHandAction == Action.BRUSH ? 1F : 0F);
         }
     }
 

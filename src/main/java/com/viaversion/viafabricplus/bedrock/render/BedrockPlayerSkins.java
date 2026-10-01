@@ -317,11 +317,13 @@ public final class BedrockPlayerSkins {
                                 });
         final Map<String, Float> variables = new HashMap<>();
         final ItemStack useItem = entity.getUseItem();
+        final ItemStack carriedItem = entity.getMainHandItem();
         variables.putAll(
                 new BedrockItemAnimation.Use(
                         item(useItem, entity),
+                        item(carriedItem, entity),
                         entity.getUseItemRemainingTicks(),
-                        useItem.getUseAnimation() == ItemUseAnimation.TRIDENT)
+                        action(carriedItem.getUseAnimation()))
                         .variables());
         variables.put("attack_time", state.swingAnimation);
         variables.put("player_x_rotation", state.xRot);
@@ -343,6 +345,16 @@ public final class BedrockPlayerSkins {
         return actor.sample(
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
                 new BedrockActorAnimation.Frame(queries, variables));
+    }
+
+    private static BedrockItemAnimation.Action action(final ItemUseAnimation animation) {
+        return switch (animation) {
+            case TRIDENT -> BedrockItemAnimation.Action.TRIDENT;
+            case SPYGLASS -> BedrockItemAnimation.Action.SPYGLASS;
+            case TOOT_HORN -> BedrockItemAnimation.Action.GOAT_HORN;
+            case BRUSH -> BedrockItemAnimation.Action.BRUSH;
+            default -> BedrockItemAnimation.Action.OTHER;
+        };
     }
 
     private static BedrockItemAnimation.Item item(final ItemStack stack, final Avatar entity) {

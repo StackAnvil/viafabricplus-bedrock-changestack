@@ -309,6 +309,54 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void suppliesSpecializedUseStatesToAuthoredAnimationTracksAndClearsThemAfterUse()
+            throws Exception {
+        final var actor =
+                BedrockActorAnimation.read(
+                                json(
+                                        "{\"animations\":{\"use\":\"animation.use\"},\"scripts\":{\"animate\":[\"use\"]}}"),
+                                Map.of(),
+                                json(
+                                        """
+                                        {"animation.use":{"loop":true,"bones":{"arm":{"rotation":[
+                                          "variable.is_holding_spyglass * 20",
+                                          "variable.is_tooting_goat_horn * 40",
+                                          "variable.is_using_brush * 60"]}}}}
+                                        """),
+                                new JsonObject(),
+                                "1.10.0")
+                        .playback();
+        final var item = new BedrockItemAnimation.Item("fixture", 32, false);
+        float time = 0;
+        for (final var action : BedrockItemAnimation.Action.values()) {
+            final var variables = new BedrockItemAnimation.Use(item, item, 32, action).variables();
+            final var rotation =
+                    actor.sample(time, new BedrockActorAnimation.Frame(Map.of(), variables))
+                            .get("arm")
+                            .rotation();
+            assertEquals(
+                    new BedrockBoneAnimation.Vector(
+                            action == BedrockItemAnimation.Action.SPYGLASS ? 20F : 0F,
+                            action == BedrockItemAnimation.Action.GOAT_HORN ? 40F : 0F,
+                            action == BedrockItemAnimation.Action.BRUSH ? 60F : 0F),
+                    rotation);
+            time += 0.1F;
+        }
+        final var stopped =
+                new BedrockItemAnimation.Use(
+                                BedrockItemAnimation.Item.EMPTY,
+                                BedrockItemAnimation.Item.EMPTY,
+                                0,
+                                BedrockItemAnimation.Action.BRUSH)
+                        .variables();
+        assertEquals(
+                new BedrockBoneAnimation.Vector(0, 0, 0),
+                actor.sample(time, new BedrockActorAnimation.Frame(Map.of(), stopped))
+                        .get("arm")
+                        .rotation());
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
     void drivesLicensedChargingPoseIndependentlyOfItemUse() throws Exception {
         final var files =
@@ -358,7 +406,13 @@ final class BedrockActorAnimationTest {
                 queries.put("is_alive", true);
                 final Map<String, Float> variables =
                         new java.util.HashMap<>(
-                                new BedrockItemAnimation.Use(item, remaining, item == trident)
+                                new BedrockItemAnimation.Use(
+                                                item,
+                                                item,
+                                                remaining,
+                                                item == trident
+                                                        ? BedrockItemAnimation.Action.TRIDENT
+                                                        : BedrockItemAnimation.Action.OTHER)
                                         .variables());
                 variables.put("gliding_speed_value", 1F);
                 variables.put("is_holding_right", 1F);
@@ -391,7 +445,11 @@ final class BedrockActorAnimationTest {
             queries.put("is_alive", true);
             final Map<String, Float> variables =
                     new java.util.HashMap<>(
-                            new BedrockItemAnimation.Use(BedrockItemAnimation.Item.EMPTY, 0, false)
+                            new BedrockItemAnimation.Use(
+                                            BedrockItemAnimation.Item.EMPTY,
+                                            BedrockItemAnimation.Item.EMPTY,
+                                            0,
+                                            BedrockItemAnimation.Action.OTHER)
                                     .variables());
             variables.put("gliding_speed_value", 1F);
             variables.put("is_holding_right", 1F);
