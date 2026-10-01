@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Timestamped alias and locator declarations, normalized in stable source order. */
+/** Alias and locator declarations in timeline or controller entry order. */
 public record BedrockAnimationSound(float time, String effect, String locator) {
     static List<BedrockAnimationSound> read(final JsonElement declared) throws IOException {
         if (declared == null) return List.of();
@@ -34,6 +34,19 @@ public record BedrockAnimationSound(float time, String effect, String locator) {
             throw new IOException("Invalid animation sound declaration", invalid);
         }
         entries.sort(Comparator.comparingDouble(BedrockAnimationSound::time));
+        return List.copyOf(entries);
+    }
+
+    static List<BedrockAnimationSound> entries(final JsonElement declared) throws IOException {
+        if (declared == null) return List.of();
+        if (!declared.isJsonArray() || declared.getAsJsonArray().size() > 4096)
+            throw new IOException("Invalid controller sound list");
+        final List<BedrockAnimationSound> entries = new ArrayList<>();
+        try {
+            for (final JsonElement value : declared.getAsJsonArray()) add(entries, 0, value);
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid controller sound declaration", invalid);
+        }
         return List.copyOf(entries);
     }
 

@@ -360,12 +360,14 @@ public final class BedrockActorAnimation {
                 }
                 if (this.controller == null) return;
                 final var saved = molang.saveVariables(this.controller.variables);
+                StatePlayback entered = null;
                 try {
                     final boolean first = this.current == null;
                     if (first) this.current = this.state(this.controller.initial);
                     if (first && this.controller.deferredEntry) {
                         this.current.reset();
-                        run(this.current.definition.entry);
+                        if (eventsEnabled) run(this.current.definition.entry);
+                        entered = this.current;
                     } else {
                         queryState = this.current;
                         this.current.time += delta;
@@ -377,42 +379,57 @@ public final class BedrockActorAnimation {
                             this.current.reset();
                             this.outgoing = previous.definition.blend.isEmpty() ? null : previous;
                             this.blendTime = 0;
-                            if (!first && previous != this.current) run(previous.definition.exit);
-                            if (first || previous != this.current)
-                                run(this.current.definition.entry);
+                            if (!first && previous != this.current && eventsEnabled)
+                                run(previous.definition.exit);
+                            if (first || previous != this.current) {
+                                if (eventsEnabled) run(this.current.definition.entry);
+                                entered = this.current;
+                            }
                             transitioned = true;
                             break;
                         }
-                        if (first && !transitioned) run(this.current.definition.entry);
+                        if (first && !transitioned) {
+                            if (eventsEnabled) run(this.current.definition.entry);
+                            entered = this.current;
+                        }
                     }
-                    if (this.outgoing == null) {
-                        this.current.apply(time, weight, queries, pose);
-                        return;
-                    }
-                    this.outgoing.time += delta;
-                    this.blendTime += delta;
-                    final float oldWeight = curve(this.outgoing.definition.blend, this.blendTime);
-                    if (oldWeight < Math.ulp(1F)) {
-                        final StatePlayback previous = this.outgoing;
-                        this.outgoing = null;
-                        this.blendTime = 0;
-                        this.current.apply(time, weight, queries, pose);
-                        previous.time = 0;
-                    } else if (this.outgoing.definition.shortestPath) {
-                        final Map<String, BedrockBoneAnimation.Transform>
-                                before = new LinkedHashMap<>(),
-                                after = new LinkedHashMap<>();
-                        this.outgoing.apply(time, 1, queries, before);
-                        this.current.apply(time, 1, queries, after);
-                        BedrockBoneAnimation.blendStates(pose, before, after, 1 - oldWeight);
-                    } else {
-                        // The target controller uses curve weights directly during a crossfade.
-                        this.outgoing.apply(time, oldWeight, queries, pose);
-                        this.current.apply(time, 1 - oldWeight, queries, pose);
-                    }
+                    this.applyStates(time, weight, queries, pose);
+                    // The native controller queues entry sounds after its sampled children.
+                    if (entered != null && eventsEnabled)
+                        entered.definition.sounds.forEach(Playback.this::sound);
                 } finally {
                     queryState = null;
                     molang.restoreVariables(saved);
+                }
+            }
+
+            private void applyStates(
+                    final float time, final float weight, final Map<String, ?> queries,
+                    final Map<String, BedrockBoneAnimation.Transform> pose) {
+                if (this.outgoing == null) {
+                    this.current.apply(time, weight, queries, pose);
+                    return;
+                }
+                this.outgoing.time += delta;
+                this.blendTime += delta;
+                final float oldWeight = curve(this.outgoing.definition.blend, this.blendTime);
+                if (oldWeight < Math.ulp(1F)) {
+                    final StatePlayback previous = this.outgoing;
+                    this.outgoing = null;
+                    this.blendTime = 0;
+                    this.current.apply(time, weight, queries, pose);
+                    previous.time = 0;
+                } else if (this.outgoing.definition.shortestPath) {
+                    final Map<String, BedrockBoneAnimation.Transform>
+                            before = new LinkedHashMap<>(),
+                            after = new LinkedHashMap<>();
+                    this.outgoing.apply(time, 1, queries, before);
+                    this.current.apply(time, 1, queries, after);
+                    BedrockBoneAnimation.blendStates(pose, before, after, 1 - oldWeight);
+                } else {
+                    // The target controller uses curve weights directly during a crossfade.
+                    this.outgoing.apply(time, oldWeight, queries, pose);
+                    this.current.apply(time, 1 - oldWeight, queries, pose);
                 }
             }
         }
@@ -487,6 +504,7 @@ public final class BedrockActorAnimation {
             List<Transition> transitions,
             List<BedrockMolang.Program> entry,
             List<BedrockMolang.Program> exit,
+            List<BedrockAnimationSound> sounds,
             Map<String, Variable> variables,
             List<Point> blend,
             boolean shortestPath) {}
@@ -506,9 +524,8 @@ public final class BedrockActorAnimation {
                 throw new IOException("Invalid actor controller state count");
             for (final var entry : source.entrySet()) {
                 final JsonObject state = entry.getValue().getAsJsonObject();
-                for (final String unsupported : List.of("particle_effects", "sound_effects"))
-                    if (state.has(unsupported))
-                        throw new IOException("This actor controller needs effect playback");
+                if (state.has("particle_effects"))
+                    throw new IOException("This actor controller needs particle playback");
                 final List<Transition> transitions = new ArrayList<>();
                 if (state.has("transitions"))
                     for (final JsonElement transition : state.getAsJsonArray("transitions")) {
@@ -554,6 +571,7 @@ public final class BedrockActorAnimation {
                                 List.copyOf(transitions),
                                 programs(state.get("on_entry")),
                                 programs(state.get("on_exit")),
+                                BedrockAnimationSound.entries(state.get("sound_effects")),
                                 java.util.Collections.unmodifiableMap(variables),
                                 blend(state.get("blend_transition")),
                                 state.has("blend_via_shortest_path")
