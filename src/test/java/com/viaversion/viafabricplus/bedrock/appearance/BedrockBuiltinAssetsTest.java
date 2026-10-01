@@ -252,6 +252,21 @@ final class BedrockBuiltinAssetsTest {
                                     throw new IOException("Unavailable package");
                                 }));
         assertArrayEquals(saved, Files.readAllBytes(cache));
+        final var malformedSample = new com.google.gson.JsonObject();
+        malformedSample.add("sounds", new com.google.gson.JsonObject());
+        final var malformedCatalog = new com.google.gson.JsonObject();
+        malformedCatalog.add("test", malformedSample);
+        for (final byte[] invalid : new byte[][] {
+            new byte[] {0, 1, (byte) 255, 2},
+            malformedCatalog.toString().getBytes(StandardCharsets.UTF_8)
+        }) {
+            assertThrows(IOException.class, () -> BedrockBuiltinAssets.cached(
+                    cache, "1.26.51.1", "package-b", staging -> {
+                        fixture(staging);
+                        Files.write(staging.resolve("library/vanilla/sounds/sound_definitions.json"), invalid);
+                    }));
+            assertArrayEquals(saved, Files.readAllBytes(cache));
+        }
         Files.write(cache, new byte[] {1, 2, 3});
         BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package-a", acquire);
         assertEquals(2, downloads.get());
@@ -404,7 +419,8 @@ final class BedrockBuiltinAssetsTest {
                 java.util.List.of(
                         "entity/player.entity.json",
                         "animations/player.animation.json",
-                        "animation_controllers/player.animation_controllers.json")) {
+                        "animation_controllers/player.animation_controllers.json",
+                        "sounds/sound_definitions.json")) {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());
             Files.writeString(path, "{}");
@@ -419,10 +435,10 @@ final class BedrockBuiltinAssetsTest {
             Files.writeString(
                     manifest, "{\"header\":{\"uuid\":\"" + uuid + "\",\"version\":[1,26,51]}}");
         }
-        // Cache storage keeps compiled definitions and sound banks opaque.
+        // Cache storage keeps compiled particles, textures, and sound banks opaque.
         for (final String file : java.util.List.of(
-                "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
-                "particles/basic_bubble.json", "textures/particle/particles.png")) {
+                "sounds/emote/clap.fsb", "particles/basic_bubble.json",
+                "textures/particle/particles.png")) {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());
             Files.write(path, new byte[] {0, 1, (byte) 255, 2});

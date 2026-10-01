@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntUnaryOperator;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -389,6 +390,27 @@ final class BedrockBuiltinAssets {
                 throw new IOException("Invalid built-in sound bank path");
             return BedrockSoundBank.read(library.file(path));
         }
+
+        ResolvedSound soundEvent(
+                final String name,
+                final IntUnaryOperator random,
+                final float volume,
+                final float pitch,
+                final boolean forceNonpositional) throws IOException {
+            final BedrockSoundEvent event = library.soundDefinitions().get(name);
+            if (event == null) return null;
+            final BedrockSoundEvent.Selection selection =
+                    event.select(random, volume, pitch, forceNonpositional);
+            if (selection == null) return null;
+            final String path = selection.sample().name();
+            return new ResolvedSound(
+                    event, selection, this.sound(path.endsWith(".fsb") ? path : path + ".fsb"));
+        }
+
+        record ResolvedSound(
+                BedrockSoundEvent event,
+                BedrockSoundEvent.Selection selection,
+                BedrockSoundBank.Audio audio) {}
 
         JsonObject particle(final String path) throws IOException {
             validPath(path);

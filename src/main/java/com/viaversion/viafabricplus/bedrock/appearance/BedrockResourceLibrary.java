@@ -26,6 +26,7 @@ final class BedrockResourceLibrary {
             Pattern.compile("(?:[a-z0-9_.-]{1,64}:)?geometry\\.[a-zA-Z0-9_.'-]{1,128}");
     private final List<Pack> packs;
     private final Map<String, List<JsonObject>> models;
+    private final Map<String, BedrockSoundEvent> sounds;
 
     private BedrockResourceLibrary(final List<Pack> packs) throws IOException {
         this.packs = List.copyOf(packs);
@@ -63,6 +64,7 @@ final class BedrockResourceLibrary {
         }
         models.replaceAll((name, documents) -> List.copyOf(documents));
         this.models = Map.copyOf(models);
+        this.sounds = this.readSounds();
     }
 
     static BedrockResourceLibrary read(final Map<String, byte[]> files) throws IOException {
@@ -211,9 +213,13 @@ final class BedrockResourceLibrary {
         }
     }
 
-    Map<String, Definition> soundDefinitions() throws IOException {
+    Map<String, BedrockSoundEvent> soundDefinitions() {
+        return this.sounds;
+    }
+
+    private Map<String, BedrockSoundEvent> readSounds() throws IOException {
         try {
-            final Map<String, Definition> resolved = new LinkedHashMap<>();
+            final Map<String, JsonObject> resolved = new LinkedHashMap<>();
             for (final Pack pack : this.packs) {
                 final byte[] bytes = pack.files.get("sounds/sound_definitions.json");
                 if (bytes == null) continue;
@@ -222,19 +228,18 @@ final class BedrockResourceLibrary {
                         document.has("sound_definitions")
                                 ? document.getAsJsonObject("sound_definitions")
                                 : document;
-                final String version =
-                        document.has("format_version")
-                                ? document.get("format_version").getAsString()
-                                : "1.0.0";
                 for (final var entry : definitions.entrySet()) {
                     if (entry.getKey().equals("format_version")) continue;
                     resolved.put(
                             entry.getKey(),
-                            new Definition(entry.getValue().getAsJsonObject(), version));
+                            entry.getValue().getAsJsonObject());
                 }
                 if (resolved.size() > 4096) throw new IOException("Too many sound definitions");
             }
-            return Map.copyOf(resolved);
+            final Map<String, BedrockSoundEvent> sounds = new LinkedHashMap<>();
+            for (final var entry : resolved.entrySet())
+                sounds.put(entry.getKey(), BedrockSoundEvent.read(entry.getValue()));
+            return Map.copyOf(sounds);
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid sound definition catalog", invalid);
         }

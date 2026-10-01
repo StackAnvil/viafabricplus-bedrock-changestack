@@ -148,8 +148,8 @@ final class BedrockResourceLibraryTest {
         final var library = BedrockResourceLibrary.read(files);
         final var sounds = library.soundDefinitions();
         assertEquals(2, sounds.size());
-        assertEquals(10, sounds.get("shared").value().get("max_distance").getAsInt());
-        assertFalse(sounds.get("shared").value().has("category"));
+        assertEquals(10, sounds.get("shared").maximumDistance());
+        assertTrue(sounds.get("shared").category().isEmpty());
         for (final String path :
                 List.of("particles/test.json", "sounds/test.fsb", "textures/particle/test.png"))
             assertArrayEquals(new byte[] {10}, library.file(path));
