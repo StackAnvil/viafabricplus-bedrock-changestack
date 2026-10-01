@@ -123,12 +123,29 @@ final class BedrockMolang {
                                 });
     }
 
+    BedrockMolang copy() {
+        final BedrockMolang copy = new BedrockMolang();
+        copy.variables.setAllFrom(this.variables);
+        copy.queries = Map.copyOf(this.queries);
+        copy.time = this.time;
+        copy.elapsed = this.elapsed;
+        copy.delta = this.delta;
+        return copy;
+    }
+
     void queries(
             final Map<String, ?> queries,
             final float time,
             final float elapsed,
             final float delta) {
         this.queries = queries;
+        this.time = time;
+        this.elapsed = elapsed;
+        this.delta = delta;
+    }
+
+    /** Advances particle clocks while retaining the captured actor query bindings. */
+    void clock(final float time, final float elapsed, final float delta) {
         this.time = time;
         this.elapsed = elapsed;
         this.delta = delta;

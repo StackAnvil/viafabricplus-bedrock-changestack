@@ -29,6 +29,7 @@ public final class BedrockBoneAnimation {
     private final BedrockMolang.Program loopDelay;
     private final List<TimelineEntry> timeline;
     private final List<BedrockAnimationSound> sounds;
+    private final List<BedrockAnimationParticle> particles;
 
     private BedrockBoneAnimation(
             final float length,
@@ -41,7 +42,8 @@ public final class BedrockBoneAnimation {
             final BedrockMolang.Program startDelay,
             final BedrockMolang.Program loopDelay,
             final List<TimelineEntry> timeline,
-            final List<BedrockAnimationSound> sounds) {
+            final List<BedrockAnimationSound> sounds,
+            final List<BedrockAnimationParticle> particles) {
         this.length = length;
         this.loop = loop;
         this.holdLastFrame = holdLastFrame;
@@ -53,6 +55,7 @@ public final class BedrockBoneAnimation {
         this.loopDelay = loopDelay;
         this.timeline = timeline;
         this.sounds = sounds;
+        this.particles = particles;
     }
 
     public float length() {
@@ -76,8 +79,6 @@ public final class BedrockBoneAnimation {
 
     public static BedrockBoneAnimation parse(final JsonObject animation) throws IOException {
         try {
-            if (animation.has("particle_effects"))
-                throw new IOException("This animation needs particle playback");
             final JsonObject definitions = animation.has("bones")
                     ? animation.getAsJsonObject("bones") : new JsonObject();
             if (definitions.size() > 256)
@@ -85,9 +86,11 @@ public final class BedrockBoneAnimation {
             final Map<String, Bone> bones = new LinkedHashMap<>();
             final List<TimelineEntry> timeline = TimelineEntry.parse(animation.get("timeline"));
             final List<BedrockAnimationSound> sounds = BedrockAnimationSound.read(animation.get("sound_effects"));
+            final var particles = BedrockAnimationParticle.timeline(animation.get("particle_effects"));
             float end = Math.max(
                     timeline.isEmpty() ? 0 : timeline.getLast().time,
                     sounds.isEmpty() ? 0 : sounds.getLast().time());
+            end = Math.max(end, particles.isEmpty() ? 0 : particles.getLast().time());
             for (final var entry : definitions.entrySet()) {
                 final JsonObject definition = entry.getValue().getAsJsonObject();
                 final JsonObject relative = definition.getAsJsonObject("relative_to");
@@ -129,7 +132,7 @@ public final class BedrockBoneAnimation {
                     BedrockMolang.Program.parse(animation.get("start_delay"), 0),
                     BedrockMolang.Program.parse(animation.get("loop_delay"), 0),
                     timeline,
-                    sounds);
+                    sounds, particles);
         } catch (RuntimeException e) {
             throw new IOException("Invalid Bedrock bone animation", e);
         }
@@ -270,10 +273,25 @@ public final class BedrockBoneAnimation {
             return this.sample(elapsed, queries, currentPose, true, null);
         }
 
+        public Map<String, Transform> sample(
+                final float elapsed, final Map<String, ?> queries, final boolean eventsEnabled,
+                final Consumer<BedrockAnimationSound> soundOutput,
+                final Consumer<BedrockAnimationParticle.Cue> particleOutput) {
+            return this.sample(elapsed, queries, Map.of(), eventsEnabled, soundOutput, particleOutput);
+        }
+
         Map<String, Transform> sample(
                 final float elapsed, final Map<String, ?> queries,
                 final Map<String, Transform> currentPose, final boolean eventsEnabled,
                 final Consumer<BedrockAnimationSound> soundOutput) {
+            return this.sample(elapsed, queries, currentPose, eventsEnabled, soundOutput, null);
+        }
+
+        Map<String, Transform> sample(
+                final float elapsed, final Map<String, ?> queries,
+                final Map<String, Transform> currentPose, final boolean eventsEnabled,
+                final Consumer<BedrockAnimationSound> soundOutput,
+                final Consumer<BedrockAnimationParticle.Cue> particleOutput) {
             if (!Float.isFinite(elapsed)) return Map.of();
             final float time = Math.max(0, elapsed);
             if (time < this.previousElapsed) {
@@ -339,6 +357,10 @@ public final class BedrockBoneAnimation {
                     });
             this.pose = Map.copyOf(result);
             if (eventsEnabled) {
+                if (particleOutput != null)
+                    for (final BedrockAnimationParticle particle : particles)
+                        if (this.previousEventTime < particle.time() && particle.time() <= this.clock)
+                            particleOutput.accept(new BedrockAnimationParticle.Cue(particle, this.molang.copy()));
                 if (soundOutput != null)
                     for (final BedrockAnimationSound sound : sounds)
                         if (this.previousEventTime < sound.time() && sound.time() <= this.clock)

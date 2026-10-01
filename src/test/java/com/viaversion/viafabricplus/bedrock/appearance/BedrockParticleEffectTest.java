@@ -1,0 +1,220 @@
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+final class BedrockParticleEffectTest {
+    @Test
+    void decodesTheSameParticlePixelsFromPngAndTga() throws Exception {
+        final var image = new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        final byte[] tga = new byte[18 + 3 * 2 * 4];
+        tga[2] = 2; tga[12] = 3; tga[14] = 2; tga[16] = 32; tga[17] = 0x28;
+        final var pixels = java.nio.ByteBuffer.wrap(tga).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        pixels.position(18);
+        for (int y = 0; y < 2; y++) for (int x = 0; x < 3; x++) {
+            final int color = (127 + y * 127) << 24 | x * 100 << 16 | y * 120 << 8 | 99;
+            image.setRGB(x, y, color); pixels.putInt(color);
+        }
+        final var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", png);
+        for (final byte[] bytes : List.of(tga, png.toByteArray())) {
+            final var decoded = BedrockParticleTexture.read(bytes);
+            assertEquals(image.getWidth(), decoded.getWidth());
+            assertEquals(image.getHeight(), decoded.getHeight());
+            for (int y = 0; y < 2; y++) for (int x = 0; x < 3; x++) assertEquals(image.getRGB(x, y), decoded.getRGB(x, y));
+        }
+        assertThrows(IOException.class, () -> BedrockParticleTexture.read(java.util.Arrays.copyOf(tga, tga.length - 1)));
+    }
+
+    @Test
+    void isolatesParticleVariablesAndPreservesActorQueries() throws Exception {
+        final JsonObject document = burst();
+        final var components = components(document);
+        components.add("minecraft:particle_initialization", json("""
+                {"creation_expression":"v.phase=0;", "per_render_expression":"v.phase=v.phase+1;"}
+                """));
+        components.add("minecraft:particle_appearance_billboard", json("""
+                {"size":["v.phase+q.scale",0.25],"facing_camera_mode":"rotate_xyz"}
+                """));
+        final var environment = new BedrockMolang();
+        environment.variable("phase", 9);
+        environment.queries(Map.of("scale", 2), 0, 0, 0);
+        final var emitter = BedrockParticleEffect.read(document).emitter(environment.copy(), new Random(1));
+        emitter.advance(0, 10, Vec3.ZERO);
+        final var first = emitter.visuals();
+        assertEquals(2, first.size());
+        assertEquals(3, first.get(0).width());
+        assertEquals(first.get(0).width(), first.get(1).width());
+        emitter.advance(50_000_000, 8, Vec3.ZERO);
+        assertEquals(4, emitter.visuals().getFirst().width());
+        assertEquals(9, environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.phase\""), 0), 0));
+    }
+
+    @Test
+    void keepsBornParticlesAtTheirOriginAndReusesExpiredCapacity() throws Exception {
+        final var document = burst();
+        final var components = components(document);
+        components.remove("minecraft:emitter_rate_instant");
+        components.add("minecraft:emitter_rate_steady", json("{\"spawn_rate\":10,\"max_particles\":1}"));
+        components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":0.1}"));
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2));
+        final var first = new Vec3(1, 2, 3);
+        final var second = new Vec3(4, 5, 6);
+        emitter.advance(100_000_000, 1, first);
+        assertEquals(first, emitter.visuals().getFirst().origin());
+        emitter.advance(50_000_000, 0, second);
+        assertEquals(first, emitter.visuals().getFirst().origin());
+        emitter.advance(50_000_000, 0, second);
+        assertEquals(1, emitter.size());
+        assertEquals(second, emitter.visuals().getFirst().origin());
+        emitter.advance(1_000_000_000, 0, second);
+        assertEquals(0, emitter.size());
+        assertFalse(emitter.alive());
+    }
+
+    @Test
+    void retainsNativeSteadyRateUntilTheNextEmission() throws Exception {
+        final var document = burst();
+        final var components = components(document);
+        components.remove("minecraft:emitter_rate_instant");
+        components.add("minecraft:emitter_rate_steady", json("{\"spawn_rate\":\"v.rate\",\"max_particles\":50}"));
+        components.add("minecraft:emitter_lifetime_once", json("{\"active_time\":10}"));
+        components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":10}"));
+        final var environment = new BedrockMolang();
+        final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(3));
+        final long[] deltas = {62_500_000,62_500_000,62_500_000,937_500_000,500_000_000};
+        final float[] rates = {8,1,16,16,2};
+        final int[] counts = {0,1,1,2,10};
+        for (int index = 0; index < deltas.length; index++) {
+            environment.variable("rate", rates[index]);
+            emitter.advance(deltas[index], 50, Vec3.ZERO);
+            assertEquals(counts[index], emitter.size());
+        }
+    }
+
+    @Test
+    void rejectsComponentsThatNeedAnotherRuntime() throws Exception {
+        for (final String name : List.of("emitter_local_space", "particle_motion_collision", "particle_lifetime_events",
+                "emitter_lifetime_looping", "emitter_rate_manual", "emitter_shape_sphere")) {
+            final var document = burst();
+            components(document).add("minecraft:" + name, new JsonObject());
+            assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
+        }
+        final var document = burst();
+        components(document).add("minecraft:particle_appearance_billboard", json("{\"facing_camera_mode\":\"direction_x\"}"));
+        assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="STACKANVIL_PARTICLE_REFERENCE", matches=".+")
+    void matchesNativeDynamicMotionAndAngularUpdates() throws Exception {
+        final var cases = fixture("native-particle-motion-result.json").getAsJsonArray("cases");
+        for (final var row : cases) {
+            final var config = row.getAsJsonObject().getAsJsonObject("config");
+            final var expected = row.getAsJsonObject().getAsJsonObject("values");
+            final var motion = new JsonObject();
+            motion.add("linear_acceleration", config.get("acceleration"));
+            motion.add("linear_drag_coefficient", config.get("drag"));
+            motion.add("rotation_acceleration", config.get("rotation_acceleration"));
+            motion.add("rotation_drag_coefficient", config.get("rotation_drag"));
+            final var parsed = BedrockParticleEffect.Motion.read(motion);
+            final var environment = new BedrockMolang();
+            final var position = vector(config, "position");
+            final var velocity = vector(config, "velocity");
+            final long nanos = config.get("nanos").getAsLong();
+            parsed.advance(position, velocity, nanos, environment);
+            compare(vector(expected,"position"), position);
+            compare(vector(expected,"velocity"), velocity);
+            final var spin = parsed.spin(config.get("rotation").getAsFloat(), config.get("rotation_speed").getAsFloat(), nanos, environment);
+            assertEquals(expected.get("rotation").getAsFloat(), spin.angle());
+            assertEquals(expected.get("rotation_speed").getAsFloat(), spin.speed());
+        }
+        assertEquals(200, cases.size());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="STACKANVIL_PARTICLE_REFERENCE", matches=".+")
+    void matchesNativeRectanglesFlipbooksAndVelocityThresholds() throws Exception {
+        final var cases = fixture("native-particle-billboard-result.json").getAsJsonArray("cases");
+        for (final var row : cases) {
+            final var config = row.getAsJsonObject().getAsJsonObject("config");
+            final var expected = row.getAsJsonObject().getAsJsonObject("values");
+            final var value = new JsonObject();
+            value.add("size", config.has("size") ? config.get("size") : JsonParser.parseString("[-2,0.4]"));
+            value.addProperty("facing_camera_mode", "rotate_xyz");
+            final var direction = json("{\"mode\":\"derive_from_velocity\"}");
+            // The native fixture's threshold is the reader's already squared runtime field.
+            direction.addProperty("min_speed_threshold", Math.sqrt(config.has("threshold") ? config.get("threshold").getAsFloat() : .01F));
+            if (config.has("mode") && config.get("mode").getAsInt() == 1) {
+                direction.addProperty("mode", "custom_direction");
+                direction.add("custom_direction", JsonParser.parseString("[-0.5,0.25,2]"));
+            }
+            value.add("direction", direction);
+            final var uv = json("{\"texture_width\":128,\"texture_height\":64,\"uv\":[16,24],\"uv_size\":[-8,4]}");
+            if (!config.has("flipbook") || config.get("flipbook").getAsBoolean()) {
+                final var flip = json("{\"base_UV\":[56,12],\"size_UV\":[8,4],\"step_UV\":[-8,2]}");
+                flip.add("max_frame", config.get("max_frame"));
+                flip.add("stretch_to_lifetime", config.get("stretch"));
+                flip.add("loop", config.get("loop"));
+                flip.addProperty("frames_per_second", config.has("fps") ? config.get("fps").getAsFloat() : 8);
+                uv.add("flipbook", flip);
+            }
+            value.add("uv", uv);
+            final var declared = BedrockParticleEffect.Billboard.read(value);
+            final var parsed = new BedrockParticleEffect.Billboard(declared.size(), declared.uv(), declared.uvSize(),
+                    declared.base(), declared.step(), declared.frames(), declared.inverseWidth(), declared.inverseHeight(),
+                    declared.fps(), declared.stretch(), declared.loop(), declared.flipbook(), declared.mode(),
+                    declared.customDirection(), declared.direction(),
+                    config.has("threshold") ? config.get("threshold").getAsFloat() : .01F);
+            final var velocity = config.has("velocity") ? vector(config,"velocity") : new Vector3f(2,-1,3);
+            final var previous = config.has("previous_direction") ? vector(config,"previous_direction") : new Vector3f(0,1,0);
+            final var view = parsed.sample(new BedrockMolang(), config.get("age").getAsFloat(), config.get("lifetime").getAsFloat(), velocity, previous);
+            final var size = expected.getAsJsonArray("size");
+            final var coords = expected.getAsJsonArray("uv");
+            assertEquals(size.get(0).getAsFloat(), view.width());
+            assertEquals(size.get(1).getAsFloat(), view.height());
+            assertEquals(coords.get(0).getAsFloat(), view.u0());
+            assertEquals(coords.get(1).getAsFloat(), view.v0());
+            assertEquals(coords.get(2).getAsFloat(), view.u1());
+            assertEquals(coords.get(3).getAsFloat(), view.v1());
+            compare(vector(expected,"direction"), previous);
+        }
+        assertEquals(492, cases.size());
+    }
+
+    private static void compare(final Vector3f expected, final Vector3f actual) {
+        for (int index = 0; index < 3; index++) assertEquals(expected.get(index), actual.get(index));
+    }
+    private static Vector3f vector(final JsonObject value, final String name) {
+        final var array = value.getAsJsonArray(name);
+        return new Vector3f(array.get(0).getAsFloat(), array.get(1).getAsFloat(), array.get(2).getAsFloat());
+    }
+    private static JsonObject fixture(final String name) throws IOException {
+        return json(Files.readString(Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE")).resolve(name)));
+    }
+    private static JsonObject json(final String text) { return JsonParser.parseString(text).getAsJsonObject(); }
+    private static JsonObject components(final JsonObject document) { return document.getAsJsonObject("particle_effect").getAsJsonObject("components"); }
+    static JsonObject burst() {
+        return json("""
+                {"particle_effect":{"description":{"identifier":"test:burst","basic_render_parameters":{
+                "material":"particles_blend","texture":"textures/particles/test"}},"components":{
+                "minecraft:emitter_lifetime_once":{"active_time":0.5},"minecraft:emitter_rate_instant":{"num_particles":2},
+                "minecraft:emitter_shape_point":{"direction":[0,1,0]},"minecraft:particle_initial_speed":0,
+                "minecraft:particle_lifetime_expression":{"max_lifetime":1},
+                "minecraft:particle_motion_dynamic":{},"minecraft:particle_appearance_billboard":{"size":[0.5,0.25]}}}}
+                """);
+    }
+}

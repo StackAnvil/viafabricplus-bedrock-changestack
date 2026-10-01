@@ -26,6 +26,32 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void resolvesServerParticlesAndTheirTexturesAcrossPackOverrides() throws Exception {
+        final java.util.List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> packs = new java.util.ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+            content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
+                    + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+            final var definition = BedrockParticleEffectTest.burst();
+            final var parameters = definition.getAsJsonObject("particle_effect").getAsJsonObject("description").getAsJsonObject("basic_render_parameters");
+            parameters.addProperty("texture", "textures/particles/shared");
+            definition.getAsJsonObject("particle_effect").getAsJsonObject("components")
+                    .getAsJsonObject("minecraft:emitter_rate_instant").addProperty("num_particles", index + 1);
+            content.putString("particles/" + index + ".json", definition.toString());
+            content.put("textures/particles/shared" + (index == 0 ? ".png" : ".tga"), new byte[] {(byte) index});
+            content.put("textures/unrelated.png", new byte[] {42});
+            packs.add(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content));
+        }
+        final var library = BedrockResourceLibrary.serverEffects(new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(packs.reversed()));
+        final var effect = BedrockParticleEffect.read(library.particle("test:burst"));
+        final var emitter = effect.emitter(new BedrockMolang(), new java.util.Random(1));
+        emitter.advance(0, 10, net.minecraft.world.phys.Vec3.ZERO);
+        assertEquals(2, emitter.size());
+        assertArrayEquals(new byte[] {1}, library.particleTexture("textures/particles/shared"));
+        assertNull(library.particleTexture("textures/unrelated"));
+    }
+
+    @Test
     void ordersNumericLayersAndOverridesIdentifiersAcrossDifferentFiles() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         for (final String pack :

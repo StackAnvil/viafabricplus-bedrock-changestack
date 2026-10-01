@@ -20,25 +20,57 @@ import java.util.regex.Pattern;
 
 /** Vanilla resources in pack order, with identifier overrides and per-resource format versions. */
 final class BedrockResourceLibrary {
-    static BedrockResourceLibrary serverSounds(final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack)
+    static BedrockResourceLibrary serverEffects(final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack)
             throws IOException {
         final List<Pack> packs = new ArrayList<>();
+        final java.util.Set<String> textures = new java.util.LinkedHashSet<>();
+        final List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> stackPacks = List.copyOf(stack.getPackStackBottomToTop());
+        final List<Map<String, byte[]>> selected = new ArrayList<>();
         long total = 0;
         int count = 0;
-        for (final var pack : stack.getPackStackBottomToTop()) {
+        for (final var pack : stackPacks) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
-            for (final String extension : List.of(".json", ".fsb", ".ogg")) {
-                for (final String path : pack.content().getFilesDeep("sounds/", extension)) {
-                    BedrockBuiltinAssets.validPath(path);
-                    final byte[] bytes = pack.content().get(path);
+            final List<String> paths = new ArrayList<>();
+            for (final String extension : List.of(".json", ".fsb", ".ogg"))
+                paths.addAll(pack.content().getFilesDeep("sounds/", extension));
+            paths.addAll(pack.content().getFilesDeep("particles/", ".json"));
+            for (final String path : paths) {
+                BedrockBuiltinAssets.validPath(path);
+                final byte[] bytes = pack.content().get(path);
+                total += bytes.length;
+                if (++count > 8192 || bytes.length > BedrockBuiltinAssets.MAX_FILE_BYTES
+                        || total > BedrockBuiltinAssets.MAX_TOTAL_BYTES)
+                    throw new IOException("Server effect library exceeds resource limits");
+                files.put(path, bytes);
+                if (path.startsWith("particles/")) {
+                    try {
+                        final String texture = BedrockParticleDefinition.read(bytes).getAsJsonObject("particle_effect")
+                                .getAsJsonObject("description").getAsJsonObject("basic_render_parameters").get("texture").getAsString();
+                        BedrockBuiltinAssets.validPath(texture);
+                        if (!texture.startsWith("textures/")) throw new IOException("Invalid server particle texture");
+                        textures.add(texture);
+                    } catch (RuntimeException invalid) { throw new IOException("Invalid server particle definition", invalid); }
+                }
+            }
+            selected.add(files);
+        }
+        for (int index = 0; index < stackPacks.size(); index++) {
+            final var content = stackPacks.get(index).content();
+            final var files = selected.get(index);
+            for (final String texture : textures) {
+                final List<String> paths = texture.endsWith(".png") || texture.endsWith(".tga")
+                        ? List.of(texture) : List.of(texture + ".png", texture + ".tga");
+                for (final String path : paths) {
+                    final byte[] bytes = content.get(path);
+                    if (bytes == null) continue;
                     total += bytes.length;
                     if (++count > 8192 || bytes.length > BedrockBuiltinAssets.MAX_FILE_BYTES
                             || total > BedrockBuiltinAssets.MAX_TOTAL_BYTES)
-                        throw new IOException("Server sound library exceeds resource limits");
+                        throw new IOException("Server effect library exceeds resource limits");
                     files.put(path, bytes);
                 }
             }
-            packs.add(new Pack(Integer.toString(packs.size()), Map.copyOf(files)));
+            packs.add(new Pack(Integer.toString(index), Map.copyOf(files)));
         }
         return new BedrockResourceLibrary(packs);
     }
@@ -159,6 +191,39 @@ final class BedrockResourceLibrary {
         for (int index = this.packs.size() - 1; index >= 0; index--) {
             final byte[] bytes = this.packs.get(index).files.get(path);
             if (bytes != null) return bytes;
+        }
+        return null;
+    }
+
+    JsonObject particle(final String identifier) throws IOException {
+        JsonObject selected = null;
+        int count = 0;
+        for (final Pack pack : this.packs) {
+            final Map<String, JsonObject> local = new LinkedHashMap<>();
+            for (final var entry : pack.files.entrySet()) {
+                if (!entry.getKey().startsWith("particles/") || !entry.getKey().endsWith(".json")) continue;
+                if (++count > 4096) throw new IOException("Too many particle definitions");
+                final JsonObject document = BedrockParticleDefinition.read(entry.getValue());
+                final String name = document.getAsJsonObject("particle_effect").getAsJsonObject("description").get("identifier").getAsString();
+                final JsonObject previous = local.putIfAbsent(name, document);
+                if (previous != null && !previous.equals(document)) throw new IOException("Conflicting particle identifiers");
+            }
+            if (local.containsKey(identifier)) selected = local.get(identifier);
+        }
+        return selected;
+    }
+
+    byte[] particleTexture(final String path) throws IOException {
+        BedrockBuiltinAssets.validPath(path);
+        if (!path.startsWith("textures/")) throw new IOException("Invalid particle texture path");
+        for (int index = this.packs.size() - 1; index >= 0; index--) {
+            final Map<String, byte[]> files = this.packs.get(index).files;
+            if (path.endsWith(".png") || path.endsWith(".tga")) {
+                if (files.containsKey(path)) return files.get(path);
+            } else {
+                for (final String extension : List.of(".png", ".tga"))
+                    if (files.containsKey(path + extension)) return files.get(path + extension);
+            }
         }
         return null;
     }

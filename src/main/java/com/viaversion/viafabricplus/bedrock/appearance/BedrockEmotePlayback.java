@@ -66,6 +66,7 @@ public final class BedrockEmotePlayback {
         final UserConnection current = ViaFabricPlus.api().userConnection();
         if (current != connection) {
             BedrockSoundPlayback.stop();
+            BedrockParticlePlayback.stop();
             PLAYING.clear();
             AVAILABLE.clear();
             REQUESTS.clear();
@@ -78,6 +79,7 @@ public final class BedrockEmotePlayback {
         final BedrockAuthManager selected = ViaFabricPlusBedrock.impl().account().get();
         if (selected != account) {
             BedrockSoundPlayback.stop();
+            BedrockParticlePlayback.stop();
             account = selected;
             generation++;
             ITEMS.clear();
@@ -403,6 +405,13 @@ public final class BedrockEmotePlayback {
     public static Map<String, BedrockBoneAnimation.Transform> sample(
             final UUID player, final net.minecraft.world.phys.Vec3 position,
             final boolean eventsEnabled, final java.util.function.Consumer<BedrockAnimationSound> sounds) {
+        return sample(player, position, eventsEnabled, sounds, null);
+    }
+
+    public static Map<String, BedrockBoneAnimation.Transform> sample(
+            final UUID player, final net.minecraft.world.phys.Vec3 position, final boolean eventsEnabled,
+            final java.util.function.Consumer<BedrockAnimationSound> sounds,
+            final java.util.function.Consumer<BedrockAnimationParticle.Cue> particles) {
         Playing playing = PLAYING.get(player);
         final long now = System.nanoTime();
         if (playing == null) return Map.of();
@@ -422,7 +431,7 @@ public final class BedrockEmotePlayback {
             PLAYING.put(player, playing);
         }
         final var pose =
-                playing.animation().sample((now - playing.started()) / 1_000_000_000F, Map.of(), eventsEnabled, sounds);
+                playing.animation().sample((now - playing.started()) / 1_000_000_000F, Map.of(), eventsEnabled, sounds, particles);
         if (playing.animation().stopped()) PLAYING.remove(player);
         return pose;
     }

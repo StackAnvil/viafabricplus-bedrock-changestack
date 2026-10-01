@@ -73,7 +73,9 @@
     "features.sound.MixinBedrockChannelAccess",
     "features.sound.MixinBedrockChannel",
     "features.sound.MixinBedrockSoundManager",
-    "features.sound.MixinBedrockSoundEngine"
+    "features.sound.MixinBedrockSoundEngine",
+    "features.particle.MixinBedrockParticleEngine",
+    "features.particle.MixinBedrockParticleRenderType"
   ],
   "injectors": {
     "defaultRequire": 1

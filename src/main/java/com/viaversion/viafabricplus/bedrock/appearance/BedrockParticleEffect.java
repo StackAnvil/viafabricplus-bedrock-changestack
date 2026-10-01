@@ -1,0 +1,420 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import org.joml.Vector3f;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.random.RandomGenerator;
+
+/** Parsed emitter components with independent Molang state for each emitted particle. */
+final class BedrockParticleEffect {
+    private static final Set<String> COMPONENTS = Set.of(
+            "minecraft:emitter_initialization", "minecraft:emitter_lifetime_once",
+            "minecraft:emitter_rate_instant", "minecraft:emitter_rate_steady",
+            "minecraft:emitter_shape_point", "minecraft:emitter_shape_custom",
+            "minecraft:particle_initialization", "minecraft:particle_initial_speed",
+            "minecraft:particle_initial_spin", "minecraft:particle_lifetime_expression",
+            "minecraft:particle_motion_dynamic", "minecraft:particle_motion_parametric",
+            "minecraft:particle_appearance_billboard", "minecraft:particle_appearance_tinting",
+            "minecraft:particle_appearance_lighting");
+    final String texture, material;
+    final boolean lighting;
+    private final BedrockMolang.Program creation, update, particleCreation, particleUpdate;
+    private final BedrockMolang.Program activeTime, count, rate, capacity, lifetime, expiration;
+    private final BedrockMolang.Program rotation, rotationRate;
+    private final List<BedrockMolang.Program> offset, direction, speed;
+    private final Motion motion;
+    private final List<BedrockMolang.Program> parametric, parametricDirection;
+    private final BedrockMolang.Program parametricRotation;
+    private final Billboard billboard;
+    private final Tint tint;
+
+    private BedrockParticleEffect(final JsonObject definition) throws IOException {
+        if (definition.has("curves") && !definition.getAsJsonObject("curves").isEmpty()
+                || definition.has("events") && !definition.getAsJsonObject("events").isEmpty())
+            throw new IOException("This particle effect needs curves or event playback");
+        final JsonObject description = definition.getAsJsonObject("description");
+        final JsonObject render = description.getAsJsonObject("basic_render_parameters");
+        this.texture = render.get("texture").getAsString();
+        BedrockBuiltinAssets.validPath(this.texture);
+        if (!this.texture.startsWith("textures/")) throw new IOException("Invalid particle texture");
+        this.material = render.get("material").getAsString();
+        if (!Set.of("particles_alpha", "particles_blend").contains(this.material))
+            throw new IOException("Unsupported particle material: " + this.material);
+        final JsonObject components = definition.getAsJsonObject("components");
+        if (components == null || components.size() > 64) throw new IOException("Invalid particle components");
+        for (final String component : components.keySet())
+            if (!COMPONENTS.contains(component)) throw new IOException("Unsupported particle component: " + component);
+        if (components.has("minecraft:emitter_shape_point") && components.has("minecraft:emitter_shape_custom"))
+            throw new IOException("Ambiguous particle shape");
+        if (components.has("minecraft:emitter_rate_instant") == components.has("minecraft:emitter_rate_steady"))
+            throw new IOException("The particle effect needs one automatic emission rate");
+        final JsonObject emitterInit = object(components, "emitter_initialization");
+        this.creation = program(emitterInit, "creation_expression", 0);
+        this.update = program(emitterInit, "per_update_expression", 0);
+        final JsonObject particleInit = object(components, "particle_initialization");
+        this.particleCreation = program(particleInit, "creation_expression", 0);
+        this.particleUpdate = program(particleInit, "per_render_expression", 0);
+        if (!components.has("minecraft:emitter_lifetime_once"))
+            throw new IOException("The particle effect needs emitter lifetime playback");
+        this.activeTime = program(object(components, "emitter_lifetime_once"), "active_time", 10);
+        this.count = components.has("minecraft:emitter_rate_instant")
+                ? program(object(components, "emitter_rate_instant"), "num_particles", 10) : null;
+        final JsonObject steady = object(components, "emitter_rate_steady");
+        this.rate = program(steady, "spawn_rate", 1);
+        this.capacity = program(steady, "max_particles", 50);
+        final JsonObject shape = components.has("minecraft:emitter_shape_custom")
+                ? object(components, "emitter_shape_custom") : object(components, "emitter_shape_point");
+        this.offset = vector(shape.get("offset"), 3, 0);
+        this.direction = vector(shape.get("direction"), 3, 0);
+        final JsonElement speed = components.get("minecraft:particle_initial_speed");
+        this.speed = speed != null && speed.isJsonArray() ? vector(speed, 3, 0)
+                : List.of(BedrockMolang.Program.parse(speed, 0));
+        final JsonObject life = object(components, "particle_lifetime_expression");
+        this.lifetime = program(life, "max_lifetime", 1);
+        this.expiration = program(life, "expiration_expression", 0);
+        final JsonObject spin = object(components, "particle_initial_spin");
+        this.rotation = program(spin, "rotation", 0);
+        this.rotationRate = program(spin, "rotation_rate", 0);
+        if (components.has("minecraft:particle_motion_dynamic") && components.has("minecraft:particle_motion_parametric"))
+            throw new IOException("Ambiguous particle motion");
+        this.motion = components.has("minecraft:particle_motion_dynamic")
+                ? Motion.read(object(components, "particle_motion_dynamic")) : null;
+        final JsonObject parameter = components.getAsJsonObject("minecraft:particle_motion_parametric");
+        this.parametric = parameter == null ? null : vector(parameter.get("relative_position"), 3, 0);
+        this.parametricDirection = parameter == null ? null : vector(parameter.get("direction"), 3, 0);
+        this.parametricRotation = parameter == null ? null : program(parameter, "rotation", 0);
+        this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
+        this.tint = Tint.read(object(components, "particle_appearance_tinting").get("color"));
+        this.lighting = components.has("minecraft:particle_appearance_lighting");
+    }
+
+    static BedrockParticleEffect read(final JsonObject document) throws IOException {
+        try { return new BedrockParticleEffect(document.getAsJsonObject("particle_effect")); }
+        catch (RuntimeException invalid) { throw new IOException("Invalid particle effect", invalid); }
+    }
+
+    Emitter emitter(final BedrockMolang environment, final RandomGenerator random) {
+        return new Emitter(environment, random);
+    }
+
+    final class Emitter {
+        private final BedrockMolang environment;
+        private final RandomGenerator random;
+        private final List<Particle> particles = new ArrayList<>();
+        private final float duration;
+        private float age, remainder, cachedRate;
+        private int maximum;
+        private boolean emitted;
+
+        private Emitter(final BedrockMolang environment, final RandomGenerator random) {
+            this.environment = environment;
+            this.random = random;
+            randomVariables(environment, random, "emitter");
+            environment.variable("emitter_age", 0);
+            environment.evaluate(creation, 0);
+            this.duration = Math.max(0, environment.evaluate(activeTime, 10));
+            environment.variable("emitter_lifetime", this.duration);
+        }
+
+        boolean alive() { return !this.emitted || this.age < this.duration || !this.particles.isEmpty(); }
+        int size() { return this.particles.size(); }
+
+        void advance(final long nanos, final int available, final net.minecraft.world.phys.Vec3 origin) {
+            final float seconds = (float) nanos / 1_000_000_000F;
+            this.age += seconds;
+            this.environment.variable("emitter_age", this.age);
+            this.environment.clock(this.age, this.age, seconds);
+            this.environment.evaluate(update, 0);
+            final int previousSize = this.particles.size();
+            this.particles.removeIf(particle -> !particle.advance(nanos, this.age, this.duration));
+            int requested = 0;
+            if (count != null) {
+                if (!this.emitted) {
+                    this.maximum = 1000;
+                    requested = boundedCount(this.environment.evaluate(count, 10), 1000);
+                }
+            } else if (this.age <= this.duration) {
+                if (this.maximum == 0) {
+                    this.maximum = boundedCount(this.environment.evaluate(capacity, 50), 1000);
+                    this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
+                }
+                this.remainder += seconds;
+                final float interval = 1F / this.cachedRate;
+                if (this.remainder >= interval) {
+                    requested = boundedCount((float) Math.floor(this.remainder / interval), 1000);
+                    this.remainder %= interval;
+                    this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
+                }
+            }
+            this.emitted = true;
+            final int room = Math.min(Math.max(0, available + previousSize - this.particles.size()), this.maximum - this.particles.size());
+            for (int index = 0; index < Math.min(requested, room); index++)
+                this.particles.add(new Particle(this.environment.copy(), this.random, origin));
+        }
+
+        List<Visual> visuals() {
+            final List<Visual> result = new ArrayList<>();
+            for (final Particle particle : this.particles) result.add(particle.visual());
+            return List.copyOf(result);
+        }
+    }
+
+    private final class Particle {
+        private final BedrockMolang environment;
+        private final Vector3f origin, position, velocity, facing;
+        private final net.minecraft.world.phys.Vec3 worldOrigin;
+        private final float duration;
+        private float age, rotation, rotationRate;
+
+        private Particle(final BedrockMolang environment, final RandomGenerator random, final net.minecraft.world.phys.Vec3 origin) {
+            this.worldOrigin = origin;
+            this.environment = environment;
+            randomVariables(environment, random, "particle");
+            environment.variable("particle_age", 0);
+            environment.evaluate(particleCreation, 0);
+            this.duration = Math.max(0, environment.evaluate(lifetime, 1));
+            environment.variable("particle_lifetime", this.duration);
+            this.origin = evaluated(offset, environment);
+            this.position = new Vector3f(this.origin);
+            this.velocity = speed.size() == 3 ? evaluated(speed, environment)
+                    : initialVelocity(environment);
+            this.facing = new Vector3f(this.velocity);
+            if (this.facing.lengthSquared() > 0) this.facing.normalize();
+            this.rotation = environment.evaluate(BedrockParticleEffect.this.rotation, 0);
+            this.rotationRate = environment.evaluate(BedrockParticleEffect.this.rotationRate, 0);
+        }
+
+        private Vector3f initialVelocity(final BedrockMolang environment) {
+            final Vector3f direction = evaluated(BedrockParticleEffect.this.direction, environment);
+            if (direction.lengthSquared() > Math.ulp(1F)) direction.normalize();
+            return direction.mul(environment.evaluate(speed.getFirst(), 0));
+        }
+
+        private boolean advance(final long nanos, final float emitterAge, final float emitterLifetime) {
+            final float seconds = (float) nanos / 1_000_000_000F;
+            this.age += seconds;
+            this.environment.variable("particle_age", this.age);
+            this.environment.variable("emitter_age", emitterAge);
+            this.environment.variable("emitter_lifetime", emitterLifetime);
+            this.environment.clock(this.age, this.age, seconds);
+            if (this.age >= this.duration || this.environment.evaluate(expiration, 0) != 0) return false;
+            if (parametric != null) {
+                this.position.set(this.origin).add(evaluated(parametric, this.environment));
+                this.facing.set(evaluated(parametricDirection, this.environment));
+                this.rotation = this.environment.evaluate(parametricRotation, 0);
+            } else if (motion != null) {
+                motion.advance(this.position, this.velocity, nanos, this.environment);
+                final var spin = motion.spin(this.rotation, this.rotationRate, nanos, this.environment);
+                this.rotation = spin.angle;
+                this.rotationRate = spin.speed;
+            }
+            return this.position.isFinite() && this.velocity.isFinite();
+        }
+
+        private Visual visual() {
+            this.environment.evaluate(particleUpdate, 0);
+            final var view = billboard.sample(this.environment, this.age, this.duration, this.velocity, this.facing);
+            return new Visual(this.worldOrigin, new Vector3f(this.position), view.width, view.height, this.rotation,
+                    view.u0, view.v0, view.u1, view.v1, tint.sample(this.environment), billboard.mode);
+        }
+    }
+
+    record Visual(net.minecraft.world.phys.Vec3 origin, Vector3f position, float width, float height, float rotation,
+                  float u0, float v0, float u1, float v1, int color, String mode) {}
+
+    record Motion(List<BedrockMolang.Program> acceleration, BedrockMolang.Program drag,
+                  BedrockMolang.Program angularAcceleration, BedrockMolang.Program angularDrag) {
+        static Motion read(final JsonObject value) throws IOException {
+            return new Motion(vector(value.get("linear_acceleration"), 3, 0),
+                    program(value, "linear_drag_coefficient", 0), program(value, "rotation_acceleration", 0),
+                    program(value, "rotation_drag_coefficient", 0));
+        }
+
+        void advance(final Vector3f position, final Vector3f velocity, final long nanos, final BedrockMolang environment) {
+            final float seconds = (float) nanos / 1_000_000_000F;
+            final float drag = environment.evaluate(this.drag, 0);
+            final Vector3f acceleration = evaluated(this.acceleration, environment);
+            velocity.set(nextVelocity(velocity.x, acceleration.x, drag, seconds),
+                    nextVelocity(velocity.y, acceleration.y, drag, seconds),
+                    nextVelocity(velocity.z, acceleration.z, drag, seconds));
+            position.add(velocity.x * seconds, velocity.y * seconds, velocity.z * seconds);
+        }
+
+        Spin spin(final float angle, final float speed, final long nanos, final BedrockMolang environment) {
+            final float seconds = (float) nanos / 1_000_000_000F;
+            final float next = (environment.evaluate(this.angularAcceleration, 0)
+                    - environment.evaluate(this.angularDrag, 0) * speed) * seconds + speed;
+            return new Spin(angle + next * seconds, next);
+        }
+
+        static float nextVelocity(final float velocity, final float acceleration, final float drag, final float seconds) {
+            if (Math.abs(drag) <= Math.ulp(1F)) return acceleration * seconds + velocity;
+            final float exponential = (float) Math.exp(seconds * drag);
+            if (exponential >= Float.MAX_VALUE) return 0;
+            final float terminal = acceleration * (1F / drag);
+            return (terminal * exponential + (velocity - terminal)) * (1F / exponential);
+        }
+    }
+
+    record Spin(float angle, float speed) {}
+
+    record Billboard(List<BedrockMolang.Program> size, List<BedrockMolang.Program> uv,
+                     List<BedrockMolang.Program> uvSize, List<BedrockMolang.Program> base,
+                     List<BedrockMolang.Program> step, BedrockMolang.Program frames,
+                     float inverseWidth, float inverseHeight, float fps, boolean stretch, boolean loop,
+                     boolean flipbook, String mode, boolean customDirection,
+                     List<BedrockMolang.Program> direction, float thresholdSquared) {
+        static Billboard read(final JsonObject value) throws IOException {
+            final String mode = value.has("facing_camera_mode") ? value.get("facing_camera_mode").getAsString() : "lookat_xyz";
+            if (!Set.of("rotate_xyz", "lookat_xyz").contains(mode))
+                throw new IOException("Unsupported particle facing mode: " + mode);
+            final JsonObject uv = value.has("uv") ? value.getAsJsonObject("uv") : new JsonObject();
+            final JsonObject flip = uv.has("flipbook") ? uv.getAsJsonObject("flipbook") : null;
+            final JsonObject direction = value.has("direction") ? value.getAsJsonObject("direction") : new JsonObject();
+            final String directionMode = direction.has("mode") ? direction.get("mode").getAsString() : "derive_from_velocity";
+            if (!Set.of("derive_from_velocity", "custom_direction").contains(directionMode))
+                throw new IOException("Invalid particle direction mode");
+            final float threshold = number(direction, "min_speed_threshold", .01F);
+            final float width = number(uv, "texture_width", 1), height = number(uv, "texture_height", 1);
+            if (width <= 0 || height <= 0) throw new IOException("Invalid particle UV dimensions");
+            return new Billboard(vector(value.get("size"), 2, 1), vector(uv.get("uv"), 2, 0),
+                    vector((flip == null ? uv : flip).get(flip == null ? "uv_size" : "size_UV"), 2, 1),
+                    vector(flip == null ? null : flip.get("base_UV"), 2, 0),
+                    vector(flip == null ? null : flip.get("step_UV"), 2, 0),
+                    program(flip == null ? new JsonObject() : flip, "max_frame", 1),
+                    1F / width, 1F / height, flip == null ? 1 : number(flip, "frames_per_second", 1),
+                    flip != null && bool(flip, "stretch_to_lifetime"), flip != null && bool(flip, "loop"),
+                    flip != null, mode, directionMode.equals("custom_direction"),
+                    vector(direction.get("custom_direction"), 3, 0), threshold * threshold);
+        }
+
+        View sample(final BedrockMolang environment, final float age, final float lifetime,
+                    final Vector3f velocity, final Vector3f previousDirection) {
+            final float width = Math.max(0, environment.evaluate(this.size.get(0), 1));
+            final float height = Math.max(0, environment.evaluate(this.size.get(1), 1));
+            float u = environment.evaluate((this.flipbook ? this.base : this.uv).get(0), 0);
+            float v = environment.evaluate((this.flipbook ? this.base : this.uv).get(1), 0);
+            if (this.flipbook) {
+                final float frames = environment.evaluate(this.frames, 1);
+                final float rate = this.stretch ? 1F / (lifetime / frames) : this.fps;
+                final float clock = rate * age;
+                float frame = (float) Math.copySign(Math.floor(Math.abs(clock) + .5D), clock);
+                frame = this.loop ? frame % frames : frame >= frames ? frames - 1 : frame;
+                u += environment.evaluate(this.step.get(0), 0) * frame;
+                v += environment.evaluate(this.step.get(1), 0) * frame;
+            }
+            final float u1 = this.flipbook ? (environment.evaluate(this.uvSize.get(0), 1) + u) * this.inverseWidth
+                    : environment.evaluate(this.uvSize.get(0), 1) * this.inverseWidth + u * this.inverseWidth;
+            final float v1 = this.flipbook ? (environment.evaluate(this.uvSize.get(1), 1) + v) * this.inverseHeight
+                    : environment.evaluate(this.uvSize.get(1), 1) * this.inverseHeight + v * this.inverseHeight;
+            if (this.customDirection) previousDirection.set(evaluated(this.direction, environment));
+            else if (velocity.lengthSquared() > this.thresholdSquared)
+                previousDirection.set(velocity).mul(1F / (float) Math.sqrt(velocity.lengthSquared()));
+            return new View(width, height, u * this.inverseWidth, v * this.inverseHeight, u1, v1);
+        }
+    }
+
+    record View(float width, float height, float u0, float v0, float u1, float v1) {}
+    private record Stop(float time, List<BedrockMolang.Program> color) {}
+    private record Tint(List<Stop> stops, BedrockMolang.Program interpolant) {
+        static Tint read(final JsonElement color) throws IOException {
+            final List<Stop> stops = new ArrayList<>();
+            if (color != null && color.isJsonObject()) {
+                final var object = color.getAsJsonObject();
+                final var gradient = object.get("gradient");
+                if (gradient == null) throw new IOException("Missing particle tint gradient");
+                if (gradient.isJsonArray()) {
+                    final var array = gradient.getAsJsonArray();
+                    if (array.isEmpty() || array.size() > 256) throw new IOException("Invalid particle tint gradient");
+                    for (int index = 0; index < array.size(); index++)
+                        stops.add(new Stop(array.size() == 1 ? 0 : (float) index / (array.size() - 1), color(array.get(index))));
+                } else {
+                    for (final var entry : gradient.getAsJsonObject().entrySet()) {
+                        final float time = Float.parseFloat(entry.getKey());
+                        if (!Float.isFinite(time) || stops.size() >= 256) throw new IOException("Invalid particle tint stop");
+                        stops.add(new Stop(time, color(entry.getValue())));
+                    }
+                }
+                if (stops.isEmpty()) throw new IOException("Empty particle tint gradient");
+                stops.sort(Comparator.comparingDouble(Stop::time));
+                return new Tint(List.copyOf(stops), program(object, "interpolant", 0));
+            }
+            return new Tint(List.of(new Stop(0, color(color))), null);
+        }
+
+        int sample(final BedrockMolang environment) {
+            final float time = environment.evaluate(this.interpolant, 0);
+            Stop before = this.stops.getFirst(), after = before;
+            for (final Stop stop : this.stops) {
+                after = stop;
+                if (stop.time >= time) break;
+                before = stop;
+            }
+            final float blend = after.time == before.time ? 0 : Math.clamp((time - before.time) / (after.time - before.time), 0, 1);
+            final int[] channels = new int[4];
+            for (int channel = 0; channel < 4; channel++) {
+                final float from = environment.evaluate(before.color.get(channel), 1);
+                final float to = before == after ? from : environment.evaluate(after.color.get(channel), 1);
+                channels[channel] = (int) (Math.clamp(from + (to - from) * blend, 0, 1) * 255);
+            }
+            return channels[3] << 24 | channels[0] << 16 | channels[1] << 8 | channels[2];
+        }
+
+        private static List<BedrockMolang.Program> color(final JsonElement value) throws IOException {
+            if (value == null) return vector(null, 4, 1);
+            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+                final String hex = value.getAsString();
+                if (!hex.matches("#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?")) throw new IOException("Invalid particle tint color");
+                final long packed = Long.parseLong(hex.substring(1), 16);
+                return List.of(constant((packed >>> 16 & 255) / 255F), constant((packed >>> 8 & 255) / 255F),
+                        constant((packed & 255) / 255F), constant(hex.length() == 7 ? 1 : (packed >>> 24 & 255) / 255F));
+            }
+            final var array = value.getAsJsonArray();
+            if (array.size() != 3 && array.size() != 4) throw new IOException("Invalid particle tint channels");
+            final List<BedrockMolang.Program> result = new ArrayList<>();
+            for (final JsonElement channel : array) result.add(BedrockMolang.Program.parse(channel, 1));
+            if (result.size() == 3) result.add(constant(1));
+            return List.copyOf(result);
+        }
+    }
+
+    static int boundedCount(final float value, final int maximum) {
+        return Float.isFinite(value) ? (int) Math.clamp(value, 0, maximum) : 0;
+    }
+    private static void randomVariables(final BedrockMolang environment, final RandomGenerator random, final String prefix) {
+        for (int index = 1; index <= 4; index++) environment.variable(prefix + "_random_" + index, random.nextFloat());
+    }
+    static Vector3f evaluated(final List<BedrockMolang.Program> values, final BedrockMolang environment) {
+        return new Vector3f(environment.evaluate(values.get(0), 0), environment.evaluate(values.get(1), 0), environment.evaluate(values.get(2), 0));
+    }
+    static List<BedrockMolang.Program> vector(final JsonElement value, final int length, final float fallback) throws IOException {
+        final List<BedrockMolang.Program> result = new ArrayList<>();
+        if (value != null && (!value.isJsonArray() || value.getAsJsonArray().size() != length)) throw new IOException("Invalid particle vector");
+        for (int index = 0; index < length; index++) result.add(BedrockMolang.Program.parse(value == null ? null : value.getAsJsonArray().get(index), fallback));
+        return List.copyOf(result);
+    }
+    private static BedrockMolang.Program constant(final float value) { return new BedrockMolang.Program(value, null); }
+    private static BedrockMolang.Program program(final JsonObject value, final String name, final float fallback) throws IOException {
+        return BedrockMolang.Program.parse(value.get(name), fallback);
+    }
+    private static JsonObject object(final JsonObject value, final String name) {
+        return value.has("minecraft:" + name) ? value.getAsJsonObject("minecraft:" + name) : new JsonObject();
+    }
+    private static boolean bool(final JsonObject value, final String name) { return value.has(name) && value.get(name).getAsBoolean(); }
+    private static float number(final JsonObject value, final String name, final float fallback) throws IOException {
+        final float result = value.has(name) ? value.get(name).getAsFloat() : fallback;
+        if (!Float.isFinite(result) || Math.abs(result) > 32768) throw new IOException("Invalid particle number");
+        return result;
+    }
+}

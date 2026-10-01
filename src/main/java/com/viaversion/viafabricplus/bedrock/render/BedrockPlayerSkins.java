@@ -438,15 +438,21 @@ public final class BedrockPlayerSkins {
         final Appearance appearance = APPEARANCES.get(entity.getUUID());
         final var actor = actor(appearance);
         final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
+        final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
         final boolean eventsEnabled = !Minecraft.getInstance().isPaused();
         final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position(), eventsEnabled, sound -> {
             if (actor != null) {
                 final var cue = actor.soundCue(sound);
                 if (cue != null) sounds.add(cue);
             }
+        }, particle -> {
+            if (actor != null) {
+                final var cue = actor.particleCue(particle);
+                if (cue != null) particles.add(cue);
+            }
         });
         if (BedrockEmotePlayback.playing(entity.getUUID()) || !emote.isEmpty()) {
-            playSounds(appearance, entity, state, emote, sounds);
+            playEffects(appearance, entity, state, emote, sounds, particles);
             return emote;
         }
         if (actor == null) return Map.of();
@@ -531,31 +537,48 @@ public final class BedrockPlayerSkins {
         final var pose = actor.sample(
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
                 new BedrockActorAnimation.Frame(queries, variables),
-                eventsEnabled, sounds::add);
-        playSounds(appearance, entity, state, pose, sounds);
+                eventsEnabled, sounds::add, particles::add);
+        playEffects(appearance, entity, state, pose, sounds, particles);
         return pose;
     }
 
-    private static void playSounds(
+    private static void playEffects(
             final Appearance appearance, final Avatar entity, final AvatarRenderState state,
-            final Map<String, BedrockBoneAnimation.Transform> pose, final List<BedrockActorAnimation.SoundCue> sounds) {
-        if (appearance == null || sounds.isEmpty()) return;
+            final Map<String, BedrockBoneAnimation.Transform> pose, final List<BedrockActorAnimation.SoundCue> sounds,
+            final List<BedrockActorAnimation.ParticleCue> particles) {
+        if (appearance == null) return;
+        if (sounds.isEmpty() && particles.isEmpty() && appearance.soundModel == null) return;
         final Geometry geometry = geometry(appearance, true);
         if (geometry != null && appearance.soundModel == null)
             appearance.soundModel = BedrockGeometry.animatedModel(geometry.model(), geometry.meshes());
         if (appearance.soundModel != null) appearance.soundModel.pose(pose);
-        for (final var sound : sounds) {
-            net.minecraft.world.phys.Vec3 position = entity.position();
-            final var locator = geometry == null ? null : geometry.locators().get(sound.locator());
-            final var local = locator == null ? null : appearance.soundModel.locator(locator);
-            if (local != null) {
-                // Match the world model's X/Y flip, floor origin, pixel units, and body yaw.
-                local.set(-local.x, 24 - local.y, local.z).div(16)
-                        .rotateY((float) Math.toRadians(180 - state.bodyRot));
-                position = position.add(local.x, local.y, local.z);
+        for (final var sound : sounds)
+            sound.play(effectPosition(appearance, geometry, entity, state.bodyRot, sound.locator()));
+        for (final var particle : particles) {
+            if (particle.attached()) {
+                final var world = entity.level();
+                particle.play(() -> entity.isRemoved() || Minecraft.getInstance().level != world ? null
+                        : effectPosition(appearance, geometry, entity, entity.yBodyRot, particle.locator()));
+            } else {
+                final var position = effectPosition(appearance, geometry, entity, state.bodyRot, particle.locator());
+                particle.play(() -> position);
             }
-            sound.play(position);
         }
+    }
+
+    private static net.minecraft.world.phys.Vec3 effectPosition(
+            final Appearance appearance, final Geometry geometry, final Avatar entity, final float bodyRot,
+            final String name) {
+        var position = entity.position();
+        final var locator = geometry == null ? null : geometry.locators().get(name);
+        final var local = locator == null || appearance.soundModel == null ? null : appearance.soundModel.locator(locator);
+        if (local != null) {
+            // Match the world model's X/Y flip, floor origin, pixel units, and body yaw.
+            local.set(-local.x, 24 - local.y, local.z).div(16)
+                    .rotateY((float) Math.toRadians(180 - bodyRot));
+            position = position.add(local.x, local.y, local.z);
+        }
+        return position;
     }
 
     private static BedrockItemAnimation.Action action(final ItemUseAnimation animation) {

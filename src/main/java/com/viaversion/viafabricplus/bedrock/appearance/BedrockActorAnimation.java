@@ -49,7 +49,7 @@ public final class BedrockActorAnimation {
                     }
                 }
             }
-            return player == null ? null : new BedrockActorAnimation(player, Map.of(), animations, controllers, BedrockResourceLibrary.serverSounds(packs));
+            return player == null ? null : new BedrockActorAnimation(player, Map.of(), animations, controllers, BedrockResourceLibrary.serverEffects(packs));
         } catch (RuntimeException e) {
             throw new IOException("Invalid server player animation graph", e);
         }
@@ -68,6 +68,7 @@ public final class BedrockActorAnimation {
 
     private final Map<String, String> aliases;
     private final Map<String, String> soundAliases;
+    private final Map<String, String> particleAliases;
     private final BedrockResourceLibrary resources;
     private final Map<String, BedrockBoneAnimation> animations;
     private final Map<String, Controller> controllers;
@@ -92,6 +93,18 @@ public final class BedrockActorAnimation {
             }
         }
         this.soundAliases = Map.copyOf(soundAliases);
+        final Map<String, String> particleAliases = new LinkedHashMap<>();
+        final JsonObject particles = entity.getAsJsonObject("particle_effects");
+        if (particles != null) {
+            if (particles.size() > 4096) throw new IOException("Too many actor particle aliases");
+            for (final var entry : particles.entrySet()) {
+                final String name = entry.getValue().getAsString();
+                if (entry.getKey().length() > 512 || name.length() > 512)
+                    throw new IOException("Invalid actor particle alias");
+                particleAliases.put(entry.getKey(), name);
+            }
+        }
+        this.particleAliases = Map.copyOf(particleAliases);
         final Map<String, String> aliases = new LinkedHashMap<>();
         entity.getAsJsonObject("animations")
                 .entrySet()
@@ -217,6 +230,25 @@ public final class BedrockActorAnimation {
         }
     }
 
+    /** A particle alias with emitter-local initialization and an immutable event declaration. */
+    public final class ParticleCue {
+        private final String event;
+        private final BedrockAnimationParticle declaration;
+        private final BedrockMolang environment;
+        private ParticleCue(final String event, final BedrockAnimationParticle declaration, final BedrockMolang environment) {
+            this.event = event;
+            this.declaration = declaration;
+            this.environment = environment;
+        }
+        public String event() { return this.event; }
+        public String locator() { return this.declaration.locator(); }
+        public boolean attached() { return this.declaration.attached(); }
+        public void play(final java.util.function.Supplier<net.minecraft.world.phys.Vec3> position) {
+            if (resources != null) BedrockParticlePlayback.play(resources, this.event, this.environment,
+                    this.declaration.initialization(), position);
+        }
+    }
+
     public final class Playback {
         private BedrockMolang molang = new BedrockMolang();
         private List<Active> active;
@@ -227,6 +259,7 @@ public final class BedrockActorAnimation {
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
         private boolean eventsEnabled;
         private Consumer<SoundCue> soundOutput;
+        private Consumer<ParticleCue> particleOutput;
 
         public Map<String, BedrockBoneAnimation.Transform> sample(
                 final float time, final Frame input) {
@@ -236,10 +269,17 @@ public final class BedrockActorAnimation {
         public Map<String, BedrockBoneAnimation.Transform> sample(
                 final float time, final Frame input, final boolean eventsEnabled,
                 final Consumer<SoundCue> soundOutput) {
+            return this.sample(time, input, eventsEnabled, soundOutput, null);
+        }
+
+        public Map<String, BedrockBoneAnimation.Transform> sample(
+                final float time, final Frame input, final boolean eventsEnabled,
+                final Consumer<SoundCue> soundOutput, final Consumer<ParticleCue> particleOutput) {
             if (!Float.isFinite(time)) return Map.of();
             if (time == this.previousTime) return this.pose;
             this.eventsEnabled = eventsEnabled;
             this.soundOutput = soundOutput;
+            this.particleOutput = particleOutput;
             if (time < this.previousTime) {
                 this.molang = new BedrockMolang();
                 this.active = null;
@@ -274,6 +314,18 @@ public final class BedrockActorAnimation {
             if (this.soundOutput == null) return;
             final SoundCue cue = this.soundCue(sound);
             if (cue != null) this.soundOutput.accept(cue);
+        }
+
+        private void particle(final BedrockAnimationParticle.Cue declaration) {
+            if (this.particleOutput == null) return;
+            final var cue = this.particleCue(declaration);
+            if (cue != null) this.particleOutput.accept(cue);
+        }
+
+        public ParticleCue particleCue(final BedrockAnimationParticle.Cue cue) {
+            final BedrockAnimationParticle declaration = cue.declaration;
+            final String event = particleAliases.get(declaration.effect());
+            return event == null || event.isEmpty() ? null : new ParticleCue(event, declaration, cue.environment);
         }
 
         public SoundCue soundCue(final BedrockAnimationSound sound) {
@@ -354,7 +406,7 @@ public final class BedrockActorAnimation {
                 if (this.playback != null) {
                     this.elapsed += delta;
                     this.animation.compose(
-                            pose, this.playback.sample(this.elapsed, queries, pose, eventsEnabled, Playback.this::sound), weight);
+                            pose, this.playback.sample(this.elapsed, queries, pose, eventsEnabled, Playback.this::sound, Playback.this::particle), weight);
                     molang.queries(queries, 0, time, delta);
                     return;
                 }
@@ -395,8 +447,11 @@ public final class BedrockActorAnimation {
                     }
                     this.applyStates(time, weight, queries, pose);
                     // The native controller queues entry sounds after its sampled children.
-                    if (entered != null && eventsEnabled)
+                    if (entered != null && eventsEnabled) {
+                        entered.definition.particles.forEach(declaration -> Playback.this.particle(
+                                new BedrockAnimationParticle.Cue(declaration, molang.copy())));
                         entered.definition.sounds.forEach(Playback.this::sound);
+                    }
                 } finally {
                     queryState = null;
                     molang.restoreVariables(saved);
@@ -505,6 +560,7 @@ public final class BedrockActorAnimation {
             List<BedrockMolang.Program> entry,
             List<BedrockMolang.Program> exit,
             List<BedrockAnimationSound> sounds,
+            List<BedrockAnimationParticle> particles,
             Map<String, Variable> variables,
             List<Point> blend,
             boolean shortestPath) {}
@@ -524,8 +580,6 @@ public final class BedrockActorAnimation {
                 throw new IOException("Invalid actor controller state count");
             for (final var entry : source.entrySet()) {
                 final JsonObject state = entry.getValue().getAsJsonObject();
-                if (state.has("particle_effects"))
-                    throw new IOException("This actor controller needs particle playback");
                 final List<Transition> transitions = new ArrayList<>();
                 if (state.has("transitions"))
                     for (final JsonElement transition : state.getAsJsonArray("transitions")) {
@@ -572,6 +626,7 @@ public final class BedrockActorAnimation {
                                 programs(state.get("on_entry")),
                                 programs(state.get("on_exit")),
                                 BedrockAnimationSound.entries(state.get("sound_effects")),
+                                BedrockAnimationParticle.entries(state.get("particle_effects")),
                                 java.util.Collections.unmodifiableMap(variables),
                                 blend(state.get("blend_transition")),
                                 state.has("blend_via_shortest_path")
