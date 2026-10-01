@@ -397,6 +397,13 @@ final class BedrockBuiltinAssets {
             return BedrockSoundBank.read(files.get("library/vanilla/" + path));
         }
 
+        JsonObject particle(final String path) throws IOException {
+            validPath(path);
+            if (!path.startsWith("particles/") || !path.endsWith(".json"))
+                throw new IOException("Invalid built-in particle path");
+            return BedrockParticleDefinition.read(files.get("library/vanilla/" + path));
+        }
+
         BedrockMarketplaceAssets.Pack piece(final String id) throws IOException {
             try {
                 final var piece = pieces.get(UUID.fromString(id));
