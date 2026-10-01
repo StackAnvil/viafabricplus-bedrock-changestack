@@ -32,7 +32,7 @@ final class BedrockParticleEffect {
             "minecraft:particle_appearance_lighting");
     final String texture, material;
     final boolean lighting;
-    private final BedrockMolang.Program creation, update, particleCreation, particleUpdate;
+    private final BedrockMolang.Program creation, update, particleCreation, particleUpdate, particleRender;
     private final BedrockMolang.Program count, rate, capacity, lifetime, expiration;
     private final BedrockParticleLifetime emitterLifetime;
     private final BedrockMolang.Program rotation, rotationRate;
@@ -68,7 +68,8 @@ final class BedrockParticleEffect {
         this.update = program(emitterInit, "per_update_expression", 0);
         final JsonObject particleInit = object(components, "particle_initialization");
         this.particleCreation = program(particleInit, "creation_expression", 0);
-        this.particleUpdate = program(particleInit, "per_render_expression", 0);
+        this.particleUpdate = program(particleInit, "per_update_expression", 0);
+        this.particleRender = program(particleInit, "per_render_expression", 0);
         this.emitterLifetime = BedrockParticleLifetime.read(components);
         this.count = components.has("minecraft:emitter_rate_instant")
                 ? program(object(components, "emitter_rate_instant"), "num_particles", 10) : null;
@@ -138,8 +139,6 @@ final class BedrockParticleEffect {
             final var frame = this.clock.advance(nanos, bounds != null, this.environment,
                     () -> this.environment.evaluate(update, 0), this::restart);
             final float seconds = (float) frame.nanos() / 1_000_000_000F;
-            final int previousSize = this.particles.size();
-            this.particles.removeIf(particle -> !particle.advance(frame.nanos(), frame.age(), frame.lifetime(), terrain));
             int requested = 0;
             if (frame.emitting()) {
                 if (count != null) {
@@ -161,10 +160,18 @@ final class BedrockParticleEffect {
                     }
                 }
             }
-            final int room = Math.min(Math.max(0, available + previousSize - this.particles.size()), this.maximum - this.particles.size());
+            final int room = Math.min(Math.max(0, available), this.maximum - this.particles.size());
             for (int index = 0; index < Math.min(requested, room); index++) {
                 this.particles.add(new Particle(this.environment.copy(), this.random, origin, bounds));
                 this.emitted++;
+            }
+            // Native emits against the existing population, then updates newborns in this frame.
+            for (int index = 0; index < this.particles.size();) {
+                if (this.particles.get(index).advance(frame.nanos(), frame.age(), frame.lifetime(), terrain)) index++;
+                else {
+                    final Particle last = this.particles.removeLast();
+                    if (index < this.particles.size()) this.particles.set(index, last);
+                }
             }
         }
 
@@ -179,8 +186,9 @@ final class BedrockParticleEffect {
         private final BedrockMolang environment;
         private final Vector3f origin, position, velocity, facing;
         private final net.minecraft.world.phys.Vec3 worldOrigin;
-        private final float duration;
-        private float age, rotation, rotationRate;
+        private final long duration;
+        private long age;
+        private float delta, rotation, rotationRate;
 
         private Particle(final BedrockMolang environment, final RandomGenerator random, final net.minecraft.world.phys.Vec3 origin,
                          final net.minecraft.world.phys.AABB bounds) {
@@ -189,8 +197,8 @@ final class BedrockParticleEffect {
             randomVariables(environment, random, "particle");
             environment.variable("particle_age", 0);
             environment.evaluate(particleCreation, 0);
-            this.duration = Math.max(0, environment.evaluate(lifetime, 1));
-            environment.variable("particle_lifetime", this.duration);
+            this.duration = BedrockParticleLifetime.duration(environment.evaluate(lifetime, 1));
+            environment.variable("particle_lifetime", (float) this.duration / 1_000_000_000F);
             final var sample = shape.sample(environment, random, bounds);
             this.origin = sample.position();
             this.position = new Vector3f(this.origin);
@@ -203,12 +211,12 @@ final class BedrockParticleEffect {
 
         private boolean advance(final long nanos, final float emitterAge, final float emitterLifetime, final BedrockParticleCollision.Terrain terrain) {
             final float seconds = (float) nanos / 1_000_000_000F;
-            this.age += seconds;
-            this.environment.variable("particle_age", this.age);
+            final long previousAge = this.age;
+            this.delta = seconds;
+            this.context();
             this.environment.variable("emitter_age", emitterAge);
             this.environment.variable("emitter_lifetime", emitterLifetime);
-            this.environment.clock(this.age, this.age, seconds);
-            if (this.age >= this.duration || this.environment.evaluate(expiration, 0) != 0) return false;
+            this.environment.evaluate(particleUpdate, 0);
             final Vector3f previous = collision == null ? null : new Vector3f(this.position);
             if (parametric != null) {
                 this.position.set(this.origin).add(evaluated(parametric, this.environment));
@@ -227,12 +235,28 @@ final class BedrockParticleEffect {
                 final boolean contact = collision.collide(previous, this.position, this.velocity, nanos, this.environment, this.worldOrigin, terrain);
                 if (contact && collision.expireOnContact() && this.duration > 0) return false;
             }
-            return true;
+            this.age += nanos;
+            // Expiration expressions retain the context sampled before motion and age advancement.
+            return previousAge < this.duration && this.environment.evaluate(expiration, 0) == 0;
+        }
+
+        private float seconds() {
+            final float age = (float) this.age / 1_000_000_000F;
+            final float lifetime = (float) this.duration / 1_000_000_000F;
+            return lifetime < age ? lifetime : age <= 0 ? 0 : age;
+        }
+
+        private void context() {
+            final float seconds = this.seconds();
+            this.environment.variable("particle_age", seconds);
+            this.environment.variable("particle_lifetime", (float) this.duration / 1_000_000_000F);
+            this.environment.clock(seconds, seconds, this.delta);
         }
 
         private Visual visual() {
-            this.environment.evaluate(particleUpdate, 0);
-            final var view = billboard.sample(this.environment, this.age, this.duration, this.velocity, this.facing);
+            this.context();
+            this.environment.evaluate(particleRender, 0);
+            final var view = billboard.sample(this.environment, this.seconds(), (float) this.duration / 1_000_000_000F, this.velocity, this.facing);
             return new Visual(this.worldOrigin, new Vector3f(this.position), view.width, view.height, this.rotation,
                     view.u0, view.v0, view.u1, view.v1, tint.sample(this.environment), billboard.mode);
         }

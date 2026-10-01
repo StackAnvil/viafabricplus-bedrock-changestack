@@ -47,15 +47,20 @@ final class BedrockParticleLifetimeTest {
                 components.add("minecraft:emitter_rate_steady", JsonParser.parseString("{\"spawn_rate\":20,\"max_particles\":50}"));
             } else components.getAsJsonObject("minecraft:emitter_rate_instant").addProperty("num_particles", 3);
             final var environment = new BedrockMolang();
+            final int[] births = {0};
+            environment.queries(java.util.Map.of("birth", (BedrockActorAnimation.Query) _ -> ++births[0]), 0, 0, 0);
+            components.add("minecraft:particle_initialization", JsonParser.parseString("{\"creation_expression\":\"q.birth();\"}"));
             final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1));
             int creations = 1;
             for (final var step : row.getAsJsonArray("steps")) {
                 final var expected = step.getAsJsonObject();
                 final String context = row.get("kind") + "/" + row.get("rate") + "/" + row.get("first") + "/" + updates++;
+                births[0] = 0;
                 emitter.advance(expected.get("nanos").getAsLong(), 1000, Vec3.ZERO,
                         row.get("actor").getAsBoolean() ? new AABB(0, 0, 0, 1, 2, 1) : null, (x, y, z) -> List.of());
                 creations += expected.get("resets").getAsInt();
-                assertEquals(expected.get("births").getAsInt(), emitter.size(), context);
+                assertEquals(expected.get("births").getAsInt(), births[0], context);
+                assertEquals(0, emitter.size(), context);
                 assertEquals(creations, value(environment, "creations"), context);
                 assertEquals((float) expected.get("context_age").getAsLong() / 1_000_000_000F, value(environment, "emitter_age"), context);
                 assertEquals(!expected.get("expired").getAsBoolean() || emitter.size() > 0, emitter.alive(), context);
@@ -130,7 +135,7 @@ final class BedrockParticleLifetimeTest {
         assertEquals(2, emitter.size());
         emitter.advance(50_000_000, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
         assertTrue(emitter.alive());
-        for (int index = 0; index < 10; index++) emitter.advance(100_000_000, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
+        for (int index = 0; index < 11; index++) emitter.advance(100_000_000, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertFalse(emitter.alive());
     }

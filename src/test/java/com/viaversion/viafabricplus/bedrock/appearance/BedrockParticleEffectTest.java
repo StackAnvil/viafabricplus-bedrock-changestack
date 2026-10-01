@@ -64,7 +64,7 @@ final class BedrockParticleEffectTest {
     }
 
     @Test
-    void keepsBornParticlesAtTheirOriginAndReusesExpiredCapacity() throws Exception {
+    void retainsBirthOriginAndWaitsForFreeCapacityOnTheNextUpdate() throws Exception {
         final var document = burst();
         final var components = components(document);
         components.remove("minecraft:emitter_rate_instant");
@@ -76,8 +76,8 @@ final class BedrockParticleEffectTest {
         emitter.advance(100_000_000, 1, first, null, (x, y, z) -> List.of());
         assertEquals(first, emitter.visuals().getFirst().origin());
         emitter.advance(50_000_000, 0, second, null, (x, y, z) -> List.of());
-        assertEquals(first, emitter.visuals().getFirst().origin());
-        emitter.advance(50_000_000, 0, second, null, (x, y, z) -> List.of());
+        assertEquals(0, emitter.size());
+        emitter.advance(50_000_000, 1, second, null, (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
         assertEquals(second, emitter.visuals().getFirst().origin());
         for (int index = 0; index < 3; index++)

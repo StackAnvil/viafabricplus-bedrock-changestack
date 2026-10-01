@@ -82,7 +82,7 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
         }
     }
 
-    private static long duration(final float seconds) {
+    static long duration(final float seconds) {
         final float nanos = seconds * 1_000_000_000F;
         // cvttss2si returns the signed minimum for an out-of-range conversion.
         return !Float.isFinite(nanos) || nanos >= 0x1p63F || nanos < -0x1p63F ? Long.MIN_VALUE : (long) nanos;
