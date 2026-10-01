@@ -2,6 +2,10 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -195,7 +199,7 @@ final class BedrockResourceLibraryTest {
     @Test
     void executesSplitScriptBlocksInOneScopeAndPreservesEarlyReturn() throws Exception {
         final var entity =
-                com.google.gson.JsonParser.parseString(
+                JsonParser.parseString(
                                 """
                                 {"animations":{"pose":"animation.pose"},"scripts":{
                                   "initialize":["v.total=1;","v.tail=2;"],
@@ -204,7 +208,7 @@ final class BedrockResourceLibraryTest {
                                 """)
                         .getAsJsonObject();
         final var animations =
-                com.google.gson.JsonParser.parseString(
+                JsonParser.parseString(
                                 """
                                 {"animation.pose":{"loop":true,"bones":{"head":{"position":["v.total","v.tail",0]}}}}
                                 """)
@@ -214,7 +218,7 @@ final class BedrockResourceLibraryTest {
                                 entity,
                                 Map.of(),
                                 animations,
-                                new com.google.gson.JsonObject(),
+                                new JsonObject(),
                                 "1.10.0")
                         .playback();
         final var enabled = new BedrockActorAnimation.Frame(Map.of("enabled", true), Map.of());
@@ -231,17 +235,15 @@ final class BedrockResourceLibraryTest {
                                 new BedrockActorAnimation.Frame(Map.of("enabled", false), Map.of()))
                         .get("head")
                         .position());
-        final var oversized = new com.google.gson.JsonArray();
+        final var oversized = new JsonArray();
         for (int line = 0; line < 5; line++) oversized.add(" ".repeat(4096));
         assertThrows(IOException.class, () -> BedrockMolang.Program.script(oversized));
-        final var invalid = new com.google.gson.JsonArray();
-        invalid.add(new com.google.gson.JsonObject());
+        final var invalid = new JsonArray();
+        invalid.add(new JsonObject());
         assertThrows(IOException.class, () -> BedrockMolang.Program.script(invalid));
     }
 
-    @Test
-    @EnabledIfEnvironmentVariable(named = "STACKANVIL_VANILLA_OVERLAYS", matches = ".+")
-    void readsTheMatchingLicensedPlayerGraphAndSamplesEveryFrame() throws Exception {
+    private static BedrockResourceLibrary licensedLibrary() throws IOException {
         final Map<String, byte[]> files =
                 new LinkedHashMap<>(
                         BedrockBuiltinAssets.unpack(
@@ -255,7 +257,13 @@ final class BedrockResourceLibraryTest {
                     && BedrockResourceLibrary.packName(path[1]))
                 files.put(entry.getKey(), entry.getValue());
         }
-        final var library = BedrockResourceLibrary.read(files);
+        return BedrockResourceLibrary.read(files);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_VANILLA_OVERLAYS", matches = ".+")
+    void readsTheMatchingLicensedPlayerGraphAndSamplesEveryFrame() throws Exception {
+        final var library = licensedLibrary();
         assertEquals(
                 68,
                 library.entity("minecraft:player")
@@ -277,5 +285,48 @@ final class BedrockResourceLibraryTest {
             }
         }
         assertTrue(library.soundDefinitions().size() >= 1800);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_VANILLA_OVERLAYS", matches = ".+")
+    void evaluatesLicensedSpearScriptsThroughTheActorAndBoneSampler() throws Exception {
+        final var library = licensedLibrary();
+        final var entity =
+                library.entity("minecraft:player").getAsJsonObject("description").deepCopy();
+        final var aliases = new JsonObject();
+        aliases.addProperty("probe", "animation.probe");
+        entity.add("animations", aliases);
+        final var animate = new JsonArray();
+        animate.add("probe");
+        entity.getAsJsonObject("scripts").add("animate", animate);
+        final var animation =
+                JsonParser.parseString(
+                                """
+                                {"animation.probe":{"loop":true,"bones":{"arm":{"rotation":[
+                                  "v.fp_melee_spear_use_attachable_rotation_z",0,0]}}}}
+                                """)
+                        .getAsJsonObject();
+        final var playback =
+                BedrockActorAnimation.read(entity, Map.of(), animation, new JsonObject(), "1.26.0")
+                        .playback();
+        final BedrockActorAnimation.Query equipped = _ -> true;
+        for (int frame = 0; frame < 5; frame++) {
+            final float ticks = 10 + frame * .25F;
+            final var queries =
+                    Map.<String, Object>of(
+                            "equipped_item_any_tag", equipped,
+                            "main_hand_item_use_duration", 999F - ticks,
+                            "main_hand_item_max_duration", 1000F,
+                            "kinetic_weapon_delay", 20F,
+                            "kinetic_weapon_dismount_duration", 100F,
+                            "kinetic_weapon_knockback_duration", 150F,
+                            "kinetic_weapon_damage_duration", 200F);
+            final var pose =
+                    playback.sample(
+                            frame / 60F,
+                            new BedrockActorAnimation.Frame(
+                                    queries, Map.of("gliding_speed_value", 1F)));
+            assertEquals(-12.5F * frame, pose.get("arm").rotation().x(), .0001F);
+        }
     }
 }

@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
+import net.raphimc.viabedrock.api.util.MoLangEngine;
+
 import team.unnamed.mocha.MochaEngine;
 import team.unnamed.mocha.parser.ast.AccessExpression;
 import team.unnamed.mocha.parser.ast.ArrayAccessExpression;
@@ -35,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import net.raphimc.viabedrock.api.util.MoLangEngine;
 
 /** Actor-local variables and frame queries for parsed Molang expressions. */
 final class BedrockMolang {
@@ -46,6 +47,11 @@ final class BedrockMolang {
     private int iterations;
 
     BedrockMolang() {
+        this.engine
+                .scope()
+                .set(
+                        "math",
+                        BedrockMolangMath.extend((ObjectValue) this.engine.scope().get("math")));
         final ObjectValue query =
                 name ->
                         ObjectProperty.property(
@@ -230,11 +236,11 @@ final class BedrockMolang {
                 throw new IOException("Invalid animation expression");
             try {
                 final List<Expression> expressions =
-                        MochaEngine.createStandard().parse(MoLangEngine.normalizeAssignments(numericSuffixes(json.getAsString())));
+                        BedrockMolangParser.parse(numericSuffixes(json.getAsString()));
                 final Limits limits = new Limits(maxNodes);
                 final List<Expression> bounded = new ArrayList<>();
                 for (final Expression expression : expressions)
-                    bounded.add(limits.normalize(MoLangEngine.normalizeOperators(expression), 0));
+                    bounded.add(limits.normalize(expression, 0));
                 return new Program(0, List.copyOf(bounded));
             } catch (RuntimeException e) {
                 throw new IOException("Invalid Molang animation expression", e);
