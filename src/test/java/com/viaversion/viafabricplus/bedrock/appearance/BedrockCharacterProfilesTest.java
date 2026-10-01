@@ -12,6 +12,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BedrockCharacterProfilesTest {
+    @Test
+    void distinguishesFreelyAvailablePiecesFromRedemptionRequirements() {
+        final var item = JsonParser.parseString("""
+            {"contentType":"PersonaDurable","title":"Piece","id":"product","pieceType":"persona_arms",
+             "price":{"listPrice":0},"ownership":"NotOwned",
+             "packIdentity":[{"type":"persona_piece","uuid":"pack"}],"flags":{"requiresRedeem":false}}
+            """).getAsJsonObject();
+        assertTrue(BedrockCharacterProfiles.catalogItem(item).freelyAvailable());
+        item.getAsJsonObject("flags").addProperty("requiresRedeem", true);
+        assertFalse(BedrockCharacterProfiles.catalogItem(item).freelyAvailable());
+        item.addProperty("ownership", "Purchased");
+        assertTrue(BedrockCharacterProfiles.catalogItem(item).owned());
+    }
+
 
     @Test
     void separatesCharacterSlotsFromTheAccountSettingsProfile() throws Exception {
@@ -102,8 +116,8 @@ final class BedrockCharacterProfilesTest {
             ]}
             """).getAsJsonObject();
         final var wardrobe = BedrockCharacterProfiles.parse(profiles);
-        final var steve = new BedrockCharacterProfiles.WardrobeItem("steve", "Steve hair", "persona_hair", "", "pack-steve", true);
-        final var alex = new BedrockCharacterProfiles.WardrobeItem("alex", "Alex hair", "persona_hair", "", "pack-alex", true);
+        final var steve = new BedrockCharacterProfiles.WardrobeItem("steve", "Steve hair", "persona_hair", "", "pack-steve", true, false);
+        final var alex = new BedrockCharacterProfiles.WardrobeItem("alex", "Alex hair", "persona_hair", "", "pack-alex", true, false);
         final var category = List.of(steve, alex);
 
         final var replacement = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, category, alex, false)
@@ -124,7 +138,7 @@ final class BedrockCharacterProfilesTest {
         assertEquals(2, removal.size());
         assertEquals("top/1", removal.get(1).getAsJsonObject().get("id").getAsString());
 
-        final var hat = new BedrockCharacterProfiles.WardrobeItem("hat", "Hat", "persona_head", "", "hat", true);
+        final var hat = new BedrockCharacterProfiles.WardrobeItem("hat", "Hat", "persona_head", "", "hat", true, false);
         final var added = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, List.of(hat), hat, false)
             .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
             .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
@@ -136,7 +150,7 @@ final class BedrockCharacterProfilesTest {
             .getAsJsonObject("personaAppearance").getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         final String presetId = presetEntries.get(4).getAsJsonObject().get("id").getAsString();
         final var presetItem = new BedrockCharacterProfiles.WardrobeItem(presetId, presetId, "persona_top", "",
-            presetId.substring(0, 36), true);
+            presetId.substring(0, 36), true, false);
         assertTrue(BedrockCharacterProfiles.hasPresetPiece(presetItem));
         final var fromPreset = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1,
             List.of(presetItem), presetItem, false).getAsJsonArray("appearanceObjects").get(1).getAsJsonObject()
@@ -165,9 +179,9 @@ final class BedrockCharacterProfilesTest {
         final var settings = JsonParser.parseString("{\"version\":\"0.1.0\",\"personaCollection\":{\"universalApp\":[{\"lastUsedPersonaSlot\":\"persona_profile_persona1\"}]}}").getAsJsonObject();
         final var wardrobe = new BedrockCharacterProfiles.AccountWardrobe(List.of(slot), 1, 1, settings);
         final var existing = new BedrockCharacterProfiles.WardrobeItem("old", "Old", "persona_hair", "",
-            "2bb1473b-9a5c-4eae-9fd5-82302a6aa3da", false);
+            "2bb1473b-9a5c-4eae-9fd5-82302a6aa3da", false, true);
         final var owned = new BedrockCharacterProfiles.WardrobeItem("new", "New", "persona_hair", "",
-            "11111111-1111-4111-8111-111111111111", true);
+            "11111111-1111-4111-8111-111111111111", true, false);
         final var oldEntries = slot.profile().getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         final var request = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, List.of(existing, owned), owned, false);
         final var edited = request.getAsJsonArray("appearanceObjects").get(1).getAsJsonObject()
@@ -180,7 +194,7 @@ final class BedrockCharacterProfilesTest {
             if (index != 5) assertEquals(oldEntries.get(index), edited.get(index));
         }
         final var hat = new BedrockCharacterProfiles.WardrobeItem("hat", "Hat", "persona_head", "",
-            "22222222-2222-4222-8222-222222222222", true);
+            "22222222-2222-4222-8222-222222222222", true, false);
         final var withHat = BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, List.of(hat), hat, false)
             .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance")
             .getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
@@ -188,9 +202,9 @@ final class BedrockCharacterProfilesTest {
         for (int index = 0; index < 4; index++) {
             assertEquals(oldEntries.get(oldEntries.size() - 4 + index), withHat.get(withHat.size() - 4 + index));
         }
-        final var free = new BedrockCharacterProfiles.WardrobeItem("free", "Free", "persona_hair", "", owned.packId(), false);
+        final var free = new BedrockCharacterProfiles.WardrobeItem("free", "Free", "persona_hair", "", owned.packId(), false, true);
         assertTrue(BedrockCharacterProfiles.catalogRecipe(free).get("id").getAsString().endsWith("/f"));
-        final var emote = new BedrockCharacterProfiles.WardrobeItem("emote", "Emote", "persona_emote", "", owned.packId(), true);
+        final var emote = new BedrockCharacterProfiles.WardrobeItem("emote", "Emote", "persona_emote", "", owned.packId(), true, false);
         assertTrue(BedrockCharacterProfiles.catalogRecipe(emote).get("id").getAsString().endsWith("/e"));
     }
 
@@ -210,7 +224,7 @@ final class BedrockCharacterProfilesTest {
             ]}
             """).getAsJsonObject();
         final var wardrobe = BedrockCharacterProfiles.parse(profiles);
-        final var eye = new BedrockCharacterProfiles.WardrobeItem("eye", "Eyes", "persona_eyes", "", "eye-pack", true);
+        final var eye = new BedrockCharacterProfiles.WardrobeItem("eye", "Eyes", "persona_eyes", "", "eye-pack", true, false);
 
         final var entries = BedrockCharacterProfiles.colorChangeRequest(wardrobe, 1,
             BedrockCharacterProfiles.ColorTarget.IRIS, "#ffaabd52", List.of(eye))
@@ -326,7 +340,7 @@ final class BedrockCharacterProfilesTest {
             ]}
             """).getAsJsonObject();
         final var wardrobe = BedrockCharacterProfiles.parse(profiles);
-        final var alpha = new BedrockCharacterProfiles.WardrobeItem("alpha", "First", "persona_emote", "", "emote-alpha", true);
+        final var alpha = new BedrockCharacterProfiles.WardrobeItem("alpha", "First", "persona_emote", "", "emote-alpha", true, false);
         final var category = List.of(alpha);
 
         final var moved = BedrockCharacterProfiles.emoteChangeRequest(wardrobe, 1, category, alpha, 2, false)
@@ -371,9 +385,9 @@ final class BedrockCharacterProfilesTest {
             """).getAsJsonObject();
         final var wardrobe = BedrockCharacterProfiles.parse(profiles);
         final var first = new BedrockCharacterProfiles.WardrobeItem("first", "First cape", "persona_capes", "",
-            "11111111-1111-4111-8111-111111111111", true);
+            "11111111-1111-4111-8111-111111111111", true, false);
         final var second = new BedrockCharacterProfiles.WardrobeItem("second", "Second cape", "persona_capes", "",
-            "22222222-2222-4222-8222-222222222222", true);
+            "22222222-2222-4222-8222-222222222222", true, false);
         final var category = List.of(first, second);
 
         final var inserted = BedrockCharacterProfiles.capeChangeRequest(wardrobe, 1, category, second, false)

@@ -32,8 +32,7 @@ public final class BedrockEmotes {
                                 BedrockPersonaAssets.load(
                                         account,
                                         List.of(
-                                                new BedrockPersonaAssets.Reference(
-                                                        item.packId(), item.id())));
+                                                BedrockPersonaAssets.Reference.from(item)));
                         final var pack = packs.get(item.packId());
                         if (pack == null)
                             throw new IOException("This emote has no asset entitlement");

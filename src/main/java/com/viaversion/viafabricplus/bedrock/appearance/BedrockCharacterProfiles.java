@@ -1114,8 +1114,11 @@ public final class BedrockCharacterProfiles {
         if (packId.isBlank()) {
             return null;
         }
+        final JsonObject flags = object(item, "flags");
+        final boolean requiresRedeem = flags.has("requiresRedeem")
+            && flags.get("requiresRedeem").getAsBoolean();
         return new WardrobeItem(string(item, "id"), string(item, "title"), string(item, "pieceType"),
-            string(object(item, "thumbnail"), "url"), packId, owned);
+            string(object(item, "thumbnail"), "url"), packId, owned, free && !requiresRedeem);
     }
 
     private static JsonObject send(final HttpRequest request) throws IOException, InterruptedException {
@@ -1191,7 +1194,7 @@ public final class BedrockCharacterProfiles {
         }
     }
 
-    public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId, boolean owned) {
+    public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId, boolean owned, boolean freelyAvailable) {
         public boolean matches(final String pieceId) {
             return !this.packId.isBlank() && (pieceId.equalsIgnoreCase(this.packId)
                 || pieceId.regionMatches(true, 0, this.packId + "/", 0, this.packId.length() + 1));

@@ -33,6 +33,19 @@ final class BedrockPersonaTintTest {
     }
 
     @Test
+    void composesTranslucentHairOverTintedSkin() {
+        // Reference output from Bedrock 1.26.51.1's pixel compositor.
+        assertEquals(
+                0xFF98583D,
+                BedrockPersonaTint.blend(
+                        0xFFAF745B,
+                        0x99A03C12,
+                        0x00FF0000,
+                        new int[] {0xFF6D3923, 0, 0, 0},
+                        new int[] {0xFF6D3923, 0, 0, 0xFFB37D62}));
+    }
+
+    @Test
     void bindsArgbRecipeColorsAndUsesSkinToneForEyelids() throws Exception {
         final JsonObject metadata = new JsonObject(),
                 authored = new JsonObject(),

@@ -29,7 +29,7 @@ final class BedrockPersonaProfileTest {
         final var slot = starterSlot(BedrockCharacterProfiles.Starter.STEVE);
         final var entries = slot.profile().getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         final var owned = new BedrockCharacterProfiles.WardrobeItem("28c8346d-8b28-4968-b00b-6b89e3542a1a", "Office shirt",
-            "persona_top", "", "4a227a96-4467-412a-ba09-aee5f58bf344", true);
+            "persona_top", "", "4a227a96-4467-412a-ba09-aee5f58bf344", true, false);
         entries.add(BedrockCharacterProfiles.catalogRecipe(owned));
         entries.add(JsonParser.parseString("{\"id\":\"33a50358-82f8-07f0-8382-5c04a07628eb.0\"}"));
         final var profile = BedrockPersonaProfile.from(slot, List.of(owned));
@@ -52,7 +52,7 @@ final class BedrockPersonaProfileTest {
             "persona_face_accessory", "persona_arms", "persona_legs")) {
             final var slot = starterSlot(BedrockCharacterProfiles.Starter.STEVE);
             final var item = new BedrockCharacterProfiles.WardrobeItem(java.util.UUID.randomUUID().toString(), "",
-                type, "", java.util.UUID.randomUUID().toString(), true);
+                type, "", java.util.UUID.randomUUID().toString(), true, false);
             slot.profile().getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
                 .add(BedrockCharacterProfiles.catalogRecipe(item));
             final var profile = BedrockPersonaProfile.from(slot, List.of(item));

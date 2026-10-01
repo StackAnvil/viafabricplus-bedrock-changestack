@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,7 +35,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Downloads and decodes pieces authorized by the current account's entitlement receipt. */
+/** Downloads owned and freely available pieces using the current account's receipt keys. */
 final class BedrockPersonaAssets {
     private static final URI INVENTORY =
             URI.create(
@@ -62,7 +63,27 @@ final class BedrockPersonaAssets {
                                                 BedrockPersonaProfile.defaultType(piece.id())
                                                                 == null
                                                         && !piece.productId().isEmpty())
-                                .map(piece -> new Reference(piece.packId(), piece.productId()))
+                                .map(
+                                        piece ->
+                                                catalog.stream()
+                                                        .filter(
+                                                                item ->
+                                                                        item.id()
+                                                                                        .equals(
+                                                                                                piece
+                                                                                                        .productId())
+                                                                                && item.packId()
+                                                                                        .equals(
+                                                                                                piece
+                                                                                                        .packId()))
+                                                        .findFirst()
+                                                        .map(Reference::from)
+                                                        .orElseGet(
+                                                                () ->
+                                                                        new Reference(
+                                                                                piece.packId(),
+                                                                                piece.productId(),
+                                                                                false)))
                                 .toList());
         references.addAll(BedrockPersonaCape.references(slot, catalog));
         final Map<String, Pack> packs = new LinkedHashMap<>(load(account, references));
@@ -102,8 +123,7 @@ final class BedrockPersonaAssets {
         for (final Reference piece : references) {
             if (packs.containsKey(piece.packId())) continue;
             final byte[] key = keys.get(piece.packId());
-            // Free pieces without a receipt continue to use the service's assembled model.
-            if (key == null) continue;
+            if (key == null && (!piece.freelyAvailable() || keys.isEmpty())) continue;
             final JsonObject body = new JsonObject();
             body.addProperty("ItemId", UUID.fromString(piece.productId()).toString());
             final JsonObject catalog =
@@ -122,6 +142,7 @@ final class BedrockPersonaAssets {
                                                             body.toString())),
                                     MAX_JSON_BYTES));
             final JsonObject item = catalog.getAsJsonObject("data").getAsJsonObject("Item");
+            if (key == null && !freePersonaItem(item, piece)) continue;
             URI download = null;
             for (final var element : item.getAsJsonArray("Contents")) {
                 final JsonObject content = element.getAsJsonObject();
@@ -138,9 +159,35 @@ final class BedrockPersonaAssets {
                                     .header("Accept", "*/*")
                                     .GET(),
                             MAX_PACK_BYTES);
-            packs.put(piece.packId(), decode(bytes, piece.packId(), key));
+            packs.put(
+                    piece.packId(),
+                    decode(bytes, piece.packId(), key == null ? keys.values() : List.of(key)));
         }
         return Map.copyOf(packs);
+    }
+
+    static boolean freePersonaItem(final JsonObject item, final Reference reference)
+            throws IOException {
+        try {
+            if (!reference.freelyAvailable()
+                    || !reference.productId().equals(item.get("Id").getAsString())
+                    || !"PersonaDurable".equals(item.get("ContentType").getAsString()))
+                return false;
+            final JsonObject properties = item.getAsJsonObject("DisplayProperties");
+            final var price = properties.get("price");
+            if (price == null
+                    || !price.isJsonPrimitive()
+                    || !price.getAsJsonPrimitive().isNumber()
+                    || price.getAsBigDecimal().signum() != 0) return false;
+            for (final var identity : properties.getAsJsonArray("packIdentity")) {
+                final var pack = identity.getAsJsonObject();
+                if ("persona_piece".equals(pack.get("type").getAsString())
+                        && reference.packId().equals(pack.get("uuid").getAsString())) return true;
+            }
+            return false;
+        } catch (RuntimeException e) {
+            throw new IOException("The persona catalog returned invalid item metadata", e);
+        }
     }
 
     static void validateDownload(final URI download) throws IOException {
@@ -191,7 +238,8 @@ final class BedrockPersonaAssets {
         }
     }
 
-    static Pack decode(final byte[] source, final String expectedPack, final byte[] key)
+    static Pack decode(
+            final byte[] source, final String expectedPack, final Collection<byte[]> keys)
             throws IOException {
         try {
             Map<String, byte[]> files = unzip(source);
@@ -214,8 +262,25 @@ final class BedrockPersonaAssets {
                                     contents, 17, expectedPack.length(), StandardCharsets.UTF_8))) {
                 throw new IOException("The downloaded persona pack has an invalid content index");
             }
-            final JsonObject index =
-                    json(decrypt(Arrays.copyOfRange(contents, 256, contents.length), key));
+            final byte[] encryptedIndex = Arrays.copyOfRange(contents, 256, contents.length);
+            JsonObject index = null;
+            final List<byte[]> attempted = new ArrayList<>();
+            for (final byte[] key : keys) {
+                if (attempted.stream().anyMatch(previous -> Arrays.equals(previous, key))) continue;
+                attempted.add(key);
+                try {
+                    final JsonObject candidate = json(decrypt(encryptedIndex, key));
+                    if (candidate.has("content") && candidate.get("content").isJsonArray()) {
+                        index = candidate;
+                        break;
+                    }
+                } catch (IOException | GeneralSecurityException e) {
+                    // A free persona pack can share a key with a different receipt entry.
+                    // Try the remaining account keys without retaining or logging them.
+                }
+            }
+            if (index == null)
+                throw new IOException("No account receipt key decodes this persona pack");
             final Map<String, byte[]> decoded = new LinkedHashMap<>();
             for (final var element : index.getAsJsonArray("content")) {
                 final JsonObject entry = element.getAsJsonObject();
@@ -237,7 +302,7 @@ final class BedrockPersonaAssets {
             decoded.put("manifest.json", files.get("manifest.json"));
             return new Pack(expectedPack, Map.copyOf(decoded));
         } catch (GeneralSecurityException | RuntimeException e) {
-            throw new IOException("The entitled persona pack could not be decoded", e);
+            throw new IOException("The persona pack could not be decoded", e);
         }
     }
 
@@ -317,7 +382,11 @@ final class BedrockPersonaAssets {
         }
     }
 
-    record Reference(String packId, String productId) {}
+    record Reference(String packId, String productId, boolean freelyAvailable) {
+        static Reference from(final BedrockCharacterProfiles.WardrobeItem item) {
+            return new Reference(item.packId(), item.id(), item.freelyAvailable());
+        }
+    }
 
     record Pack(String id, Map<String, byte[]> files) {}
 }

@@ -42,7 +42,7 @@ record BedrockPersonaCape(
                 throw new IOException("The equipped cape catalog entry is ambiguous");
             if (!matches.isEmpty()) {
                 final var item = matches.getFirst();
-                references.add(new BedrockPersonaAssets.Reference(item.packId(), item.id()));
+                references.add(BedrockPersonaAssets.Reference.from(item));
             }
         }
         if (references.size() > 1)

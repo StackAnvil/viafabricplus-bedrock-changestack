@@ -122,7 +122,7 @@ final class BedrockLimbSelectionTest {
 
     private static BedrockCharacterProfiles.WardrobeItem item(final String type) {
         return new BedrockCharacterProfiles.WardrobeItem(
-                UUID.randomUUID().toString(), "", type, "", UUID.randomUUID().toString(), true);
+                UUID.randomUUID().toString(), "", type, "", UUID.randomUUID().toString(), true, false);
     }
 
     private static BedrockCharacterProfiles.Slot slot(final JsonObject profile) {

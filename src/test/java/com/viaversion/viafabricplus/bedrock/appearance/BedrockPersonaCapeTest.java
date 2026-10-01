@@ -128,9 +128,9 @@ final class BedrockPersonaCapeTest {
         final var catalog =
                 List.of(
                         new BedrockCharacterProfiles.WardrobeItem(
-                                product, "Cape", "persona_capes", "", pack, true));
+                                product, "Cape", "persona_capes", "", pack, true, false));
         final var references = BedrockPersonaCape.references(slot, catalog);
-        assertEquals(List.of(new BedrockPersonaAssets.Reference(pack, product)), references);
+        assertEquals(List.of(new BedrockPersonaAssets.Reference(pack, product, false)), references);
         final var handles = BedrockPersonaProfile.from(slot, catalog);
         assertFalse(handles.pieces().stream().anyMatch(piece -> piece.packId().equals(pack)));
         assertThrows(
@@ -163,8 +163,7 @@ final class BedrockPersonaCapeTest {
         final var capePack =
                 BedrockPersonaAssets.decode(
                         Files.readAllBytes(capture.resolve("cape-pack.zip")),
-                        packId,
-                        BedrockPersonaAssets.receiptKeys(receipt).get(packId));
+                        packId, List.of(BedrockPersonaAssets.receiptKeys(receipt).get(packId)));
         final var assets = BedrockPersonaBodyTest.assets();
         final var original =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);

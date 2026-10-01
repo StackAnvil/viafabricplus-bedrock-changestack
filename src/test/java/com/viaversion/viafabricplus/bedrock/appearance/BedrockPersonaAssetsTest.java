@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -80,13 +81,177 @@ final class BedrockPersonaAssetsTest {
         final byte[] archive = archive(id, key, fileKey, data);
         assertArrayEquals(
                 data,
-                BedrockPersonaAssets.decode(archive, id, keys.get(id)).files().get("texture.png"));
+                BedrockPersonaAssets.decode(archive, id, List.of(keys.get(id)))
+                        .files()
+                        .get("texture.png"));
         assertThrows(
                 IOException.class,
-                () -> BedrockPersonaAssets.decode(archive, UUID.randomUUID().toString(), key));
+                () ->
+                        BedrockPersonaAssets.decode(
+                                archive, UUID.randomUUID().toString(), List.of(key)));
         assertThrows(
-                IOException.class, () -> BedrockPersonaAssets.decode(archive, id, new byte[32]));
-        assertThrows(IOException.class, () -> BedrockPersonaAssets.decode(new byte[8], id, key));
+                IOException.class,
+                () -> BedrockPersonaAssets.decode(archive, id, List.of(new byte[32])));
+        assertThrows(
+                IOException.class,
+                () -> BedrockPersonaAssets.decode(new byte[8], id, List.of(key)));
+    }
+
+    @Test
+    void resolvesSharedReceiptKeysWithoutChangingPackIdentityChecks() throws Exception {
+        final String id = UUID.randomUUID().toString();
+        final byte[] key = new byte[32], fileKey = new byte[32], data = new byte[4096];
+        new java.util.Random(63).nextBytes(key);
+        Arrays.fill(fileKey, (byte) 'b');
+        new java.util.Random(7).nextBytes(data);
+        final byte[] inner = archive(id, key, fileKey, data);
+        final ByteArrayOutputStream wrapped = new ByteArrayOutputStream();
+        try (final ZipOutputStream zip = new ZipOutputStream(wrapped)) {
+            zip.putNextEntry(new ZipEntry("ppack0.zip"));
+            zip.write(inner);
+            zip.closeEntry();
+        }
+        final var candidates = List.of(new byte[32], new byte[32], key, key);
+        assertArrayEquals(
+                data,
+                BedrockPersonaAssets.decode(wrapped.toByteArray(), id, candidates)
+                        .files()
+                        .get("texture.png"));
+        assertThrows(
+                IOException.class,
+                () -> BedrockPersonaAssets.decode(wrapped.toByteArray(), id, List.of()));
+        assertThrows(
+                IOException.class,
+                () ->
+                        BedrockPersonaAssets.decode(
+                                wrapped.toByteArray(), id, List.of(new byte[32])));
+        assertThrows(
+                IOException.class,
+                () ->
+                        BedrockPersonaAssets.decode(
+                                wrapped.toByteArray(), UUID.randomUUID().toString(), candidates));
+    }
+
+    @Test
+    void limitsSharedKeyLoadingToMatchingFreePersonaCatalogItems() throws Exception {
+        final String pack = UUID.randomUUID().toString(), product = UUID.randomUUID().toString();
+        final var reference = new BedrockPersonaAssets.Reference(pack, product, true);
+        final JsonObject item = new JsonObject(),
+                properties = new JsonObject(),
+                identity = new JsonObject();
+        item.addProperty("Id", product);
+        item.addProperty("ContentType", "PersonaDurable");
+        properties.addProperty("price", 0);
+        identity.addProperty("type", "persona_piece");
+        identity.addProperty("uuid", pack);
+        final JsonArray identities = new JsonArray();
+        identities.add(identity);
+        properties.add("packIdentity", identities);
+        item.add("DisplayProperties", properties);
+        assertTrue(BedrockPersonaAssets.freePersonaItem(item, reference));
+        assertFalse(
+                BedrockPersonaAssets.freePersonaItem(
+                        item, new BedrockPersonaAssets.Reference(pack, product, false)));
+        properties.addProperty("price", 1);
+        assertFalse(BedrockPersonaAssets.freePersonaItem(item, reference));
+        properties.addProperty("price", 0);
+        identity.addProperty("uuid", UUID.randomUUID().toString());
+        assertFalse(BedrockPersonaAssets.freePersonaItem(item, reference));
+        identity.addProperty("uuid", pack);
+        item.addProperty("Id", UUID.randomUUID().toString());
+        assertFalse(BedrockPersonaAssets.freePersonaItem(item, reference));
+        item.addProperty("Id", product);
+        item.addProperty("ContentType", "Durable");
+        assertFalse(BedrockPersonaAssets.freePersonaItem(item, reference));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_FREE_PERSONA_ASSETS", matches = ".+")
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
+    void assemblesUnownedFreeHairAndClothingWithAccountReceiptKeys() throws Exception {
+        final Path directory = Path.of(System.getenv("STACKANVIL_FREE_PERSONA_ASSETS"));
+        final var receipt =
+                JsonParser.parseString(Files.readString(directory.resolve("receipt.json")))
+                        .getAsJsonObject();
+        final var keys = BedrockPersonaAssets.receiptKeys(receipt);
+        final var starter =
+                BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
+        final var packs =
+                new java.util.LinkedHashMap<>(
+                        BedrockPersonaBodyTest.packs(
+                                BedrockPersonaBodyTest.assets(),
+                                BedrockPersonaProfile.from(starter, List.of())));
+        final JsonObject profile = starter.profile().deepCopy();
+        final var entries =
+                profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        final List<BedrockCharacterProfiles.WardrobeItem> catalog = new java.util.ArrayList<>();
+        for (final String pack :
+                List.of(
+                        "1b8b4670-1efd-4fdf-e1e1-3103c02408ad",
+                        "407b2bc1-9c4e-4364-ad2f-da2f324dd9e3")) {
+            assertFalse(keys.containsKey(pack));
+            final var item =
+                    JsonParser.parseString(
+                                    Files.readString(directory.resolve(pack + "-catalog.json")))
+                            .getAsJsonObject()
+                            .getAsJsonObject("data")
+                            .getAsJsonObject("Item");
+            final var properties = item.getAsJsonObject("DisplayProperties");
+            final String type = properties.get("pieceType").getAsString();
+            packs.keySet().removeIf(id -> type.equals(BedrockPersonaProfile.defaultType(id)));
+            final var entry =
+                    new BedrockCharacterProfiles.WardrobeItem(
+                            item.get("Id").getAsString(),
+                            "Free piece",
+                            type,
+                            "",
+                            pack,
+                            false,
+                            true);
+            assertTrue(
+                    BedrockPersonaAssets.freePersonaItem(
+                            item, BedrockPersonaAssets.Reference.from(entry)));
+            catalog.add(entry);
+            packs.put(
+                    pack,
+                    BedrockPersonaAssets.decode(
+                            Files.readAllBytes(directory.resolve(pack + ".zip")),
+                            pack,
+                            keys.values()));
+            entries.asList()
+                    .removeIf(
+                            element ->
+                                    element.getAsJsonObject().has("id")
+                                            && type.equals(
+                                                    BedrockPersonaProfile.defaultType(
+                                                            element.getAsJsonObject()
+                                                                    .get("id")
+                                                                    .getAsString()
+                                                                    .split("/", 2)[0])));
+            entries.add(JsonParser.parseString("{\"id\":\"" + pack + "/f\"}"));
+        }
+        final var slot = BedrockPersonaBodyTest.slot(profile, starter.arm(), starter.skinColor());
+        final var handles = BedrockPersonaProfile.from(slot, catalog);
+        assertTrue(BedrockPersonaBody.available(slot, handles, packs));
+        final var body = BedrockPersonaBody.assemble(slot, packs, null);
+        final var nativeBody =
+                javax.imageio.ImageIO.read(directory.resolve("outfit-image-0.png").toFile());
+        assertArrayEquals(
+                nativeBody.getRGB(0, 0, 128, 128, null, 0, 128),
+                body.atlas().getRGB(1, 1, 128, 128, null, 0, 128));
+        final var assembled = BedrockPersonaAssembler.assemble(body, slot, packs);
+        // Evaluate the target game's compositor over the decoded layers independently.
+        // The model service differs at twelve translucent hair pixels in its static face.
+        final var nativeFace =
+                javax.imageio.ImageIO.read(
+                        directory.resolve("native-compositor-face.png").toFile());
+        final var face = assembled.animations().getFirst();
+        assertArrayEquals(
+                nativeFace.getRGB(0, 0, 32, 64, null, 0, 32),
+                face.image().getRGB(0, 0, 32, 64, null, 0, 32));
+        assertFalse(assembled.geometry().isBlank());
+        assertFalse(assembled.animations().isEmpty());
+        assertTrue(assembled.atlas().getWidth() > 128);
     }
 
     @Test
@@ -101,7 +266,7 @@ final class BedrockPersonaAssetsTest {
                 BedrockPersonaAssets.decode(
                         Files.readAllBytes(directory.resolve("arms-pack.zip")),
                         id,
-                        BedrockPersonaAssets.receiptKeys(receipt).get(id));
+                        List.of(BedrockPersonaAssets.receiptKeys(receipt).get(id)));
         final var preview =
                 BedrockPersonaModel.convert(
                         Files.readAllBytes(directory.resolve("arms-model.glb")));

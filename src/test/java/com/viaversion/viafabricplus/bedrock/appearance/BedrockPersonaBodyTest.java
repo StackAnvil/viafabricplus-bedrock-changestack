@@ -212,8 +212,7 @@ final class BedrockPersonaBodyTest {
                 id,
                 BedrockPersonaAssets.decode(
                         Files.readAllBytes(directory.resolve("arms-pack.zip")),
-                        id,
-                        BedrockPersonaAssets.receiptKeys(receipt).get(id)));
+                        id, List.of(BedrockPersonaAssets.receiptKeys(receipt).get(id))));
         entries.add(JsonParser.parseString("{\"id\":\"" + id + "\"}"));
         final var slot = slot(profile, original.arm(), capture.get("SkinColor").getAsString());
         final var local = BedrockPersonaBody.assemble(slot, packs, null);
