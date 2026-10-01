@@ -169,6 +169,31 @@ final class BedrockMolang {
                 Pattern.compile("(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[fF](?![\\w.])");
 
         static Program parse(final JsonElement json, final float fallback) throws IOException {
+            return parse(json, fallback, 4096, 512);
+        }
+
+        static Program script(final JsonElement json) throws IOException {
+            if (json == null || !json.isJsonArray()) return parse(json, 0);
+            if (json.getAsJsonArray().size() > 256)
+                throw new IOException("Too many actor animation scripts");
+            final StringBuilder combined = new StringBuilder();
+            for (final JsonElement line : json.getAsJsonArray()) {
+                if (!line.isJsonPrimitive()
+                        || !line.getAsJsonPrimitive().isString()
+                        || line.getAsString().length() > 4096
+                        || combined.length() + line.getAsString().length() > 16384)
+                    throw new IOException("Invalid actor animation script");
+                combined.append(line.getAsString());
+            }
+            return parse(new com.google.gson.JsonPrimitive(combined.toString()), 0, 16384, 2048);
+        }
+
+        private static Program parse(
+                final JsonElement json,
+                final float fallback,
+                final int maxLength,
+                final int maxNodes)
+                throws IOException {
             if (json == null) return new Program(fallback, null);
             if (!json.isJsonPrimitive()) throw new IOException("Invalid animation expression");
             if (json.getAsJsonPrimitive().isNumber()) {
@@ -177,12 +202,12 @@ final class BedrockMolang {
                     throw new IOException("Invalid animation value");
                 return new Program(value, null);
             }
-            if (!json.getAsJsonPrimitive().isString() || json.getAsString().length() > 4096)
+            if (!json.getAsJsonPrimitive().isString() || json.getAsString().length() > maxLength)
                 throw new IOException("Invalid animation expression");
             try {
                 final List<Expression> expressions =
                         MochaEngine.createStandard().parse(numericSuffixes(json.getAsString()));
-                final Limits limits = new Limits();
+                final Limits limits = new Limits(maxNodes);
                 final List<Expression> bounded = new ArrayList<>();
                 for (final Expression expression : expressions)
                     bounded.add(limits.normalize(expression, 0));
@@ -226,6 +251,11 @@ final class BedrockMolang {
 
     private static final class Limits {
         private int nodes;
+        private final int maxNodes;
+
+        private Limits(final int maxNodes) {
+            this.maxNodes = maxNodes;
+        }
 
         private static Expression boundedBody(final Expression expression) throws IOException {
             if (!(expression instanceof ExecutionScopeExpression scope))
@@ -239,7 +269,7 @@ final class BedrockMolang {
         }
 
         Expression normalize(final Expression expression, final int depth) throws IOException {
-            if (++this.nodes > 512 || depth > 32)
+            if (++this.nodes > this.maxNodes || depth > 32)
                 throw new IOException("The animation expression is too complex");
             return switch (expression) {
                 case DoubleExpression _,

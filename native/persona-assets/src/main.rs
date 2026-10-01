@@ -245,10 +245,11 @@ fn library_asset(relative: &str) -> bool {
             .strip_suffix(".brarchive")
             .is_some_and(|directory| directory != "__brarchive" && library_directory(directory));
     }
-    relative.ends_with(".json")
-        && LIBRARY_DIRECTORIES
-            .iter()
-            .any(|directory| relative.starts_with(&format!("{directory}/")))
+    relative == "manifest.json"
+        || relative.ends_with(".json")
+            && LIBRARY_DIRECTORIES
+                .iter()
+                .any(|directory| relative.starts_with(&format!("{directory}/")))
         || relative.starts_with("sounds/")
             && (relative.ends_with(".fsb") || relative.ends_with(".ogg"))
         || (relative.starts_with("textures/particle/")
@@ -257,16 +258,34 @@ fn library_asset(relative: &str) -> bool {
             && (relative.ends_with(".png") || relative.ends_with(".tga"))
 }
 
+fn library_pack(name: &str) -> bool {
+    if matches!(name, "vanilla" | "vanilla_base") {
+        return true;
+    }
+    let Some(version) = name.strip_prefix("vanilla_") else {
+        return false;
+    };
+    let parts: Vec<_> = version.split('.').collect();
+    (2..=3).contains(&parts.len())
+        && parts.iter().all(|part| {
+            !part.is_empty()
+                && (part.len() == 1 || !part.starts_with('0'))
+                && part.bytes().all(|byte| byte.is_ascii_digit())
+                && part.parse::<i32>().is_ok()
+        })
+}
+
 fn asset_path(path: &str) -> Result<Option<String>> {
     let path = path.replace('\\', "/");
-    let (relative, prefix) =
-        if let Some(relative) = path.strip_prefix("data/resource_packs/persona/") {
-            (relative, "")
-        } else if let Some(relative) = path.strip_prefix("data/resource_packs/vanilla/") {
-            (relative, "library/vanilla/")
-        } else {
-            return Ok(None);
-        };
+    let Some(path) = path.strip_prefix("data/resource_packs/") else {
+        return Ok(None);
+    };
+    let Some((pack, relative)) = path.split_once('/') else {
+        return Ok(None);
+    };
+    if pack != "persona" && !library_pack(pack) {
+        return Ok(None);
+    }
     if relative.is_empty()
         || relative.split('/').any(|part| {
             part.is_empty()
@@ -278,10 +297,13 @@ fn asset_path(path: &str) -> Result<Option<String>> {
     {
         return Err("Invalid persona path".into());
     }
-    if !prefix.is_empty() && !library_asset(relative) {
+    if pack == "persona" {
+        return Ok(Some(relative.to_owned()));
+    }
+    if !library_asset(relative) {
         return Ok(None);
     }
-    Ok(Some(format!("{prefix}{relative}")))
+    Ok(Some(format!("library/{pack}/{relative}")))
 }
 
 #[cfg(test)]
@@ -413,6 +435,54 @@ mod tests {
                 .is_none()
         );
         assert!(asset_path("data/resource_packs/persona/../secret").is_err());
+    }
+
+    #[test]
+    fn selects_only_canonical_vanilla_layers() {
+        for pack in [
+            "vanilla",
+            "vanilla_base",
+            "vanilla_1.9.0",
+            "vanilla_1.14",
+            "vanilla_1.26.51",
+        ] {
+            assert!(library_pack(pack));
+            for relative in [
+                "manifest.json",
+                "models/mobs.json",
+                "__brarchive/particles.brarchive",
+            ] {
+                assert_eq!(
+                    asset_path(&format!("data/resource_packs/{pack}/{relative}")).unwrap(),
+                    Some(format!("library/{pack}/{relative}"))
+                );
+            }
+            assert!(
+                asset_path(&format!(
+                    "data/resource_packs/{pack}/models/../outside.json"
+                ))
+                .is_err()
+            );
+        }
+        for pack in [
+            "vanilla_music",
+            "vanilla_1",
+            "vanilla_1.26.51.0",
+            "vanilla_01.26.51",
+            "vanilla_1.26.51-beta",
+            "vanilla_-1.26.51",
+            "vanilla_1.26.4294967296",
+            "experimental_vanilla_experiments",
+            "beta",
+            "platform_gdk_pc",
+        ] {
+            assert!(!library_pack(pack));
+            assert!(
+                asset_path(&format!("data/resource_packs/{pack}/models/mobs.json"))
+                    .unwrap()
+                    .is_none()
+            );
+        }
     }
 
     #[test]

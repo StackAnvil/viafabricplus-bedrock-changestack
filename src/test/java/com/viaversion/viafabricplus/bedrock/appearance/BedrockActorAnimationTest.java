@@ -363,7 +363,8 @@ final class BedrockActorAnimationTest {
                 BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var actor =
                 BedrockActorAnimation.read(
-                                files, new BedrockClassicOptions(Map.of("bob", ""), Map.of()))
+                                BedrockResourceLibrary.read(files),
+                                new BedrockClassicOptions(Map.of("bob", ""), Map.of()))
                         .playback();
         final Map<String, Object> queries = new java.util.HashMap<>();
         queries.put("is_alive", true);
@@ -391,7 +392,9 @@ final class BedrockActorAnimationTest {
         final var food = new BedrockItemAnimation.Item("apple", 32, false);
         final var trident = new BedrockItemAnimation.Item("trident", 72000, false);
         for (final var item : List.of(food, trident)) {
-            final var actor = BedrockActorAnimation.read(files, options).playback();
+            final var actor =
+                    BedrockActorAnimation.read(BedrockResourceLibrary.read(files), options)
+                            .playback();
             for (final int elapsed : new int[] {0, 4, 8, 11, 16}) {
                 final int remaining = item.maxUseTicks() - elapsed;
                 final Map<String, Object> queries =
@@ -469,7 +472,8 @@ final class BedrockActorAnimationTest {
                 BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var actor =
                 BedrockActorAnimation.read(
-                                files, new BedrockClassicOptions(Map.of("bob", ""), Map.of()))
+                                BedrockResourceLibrary.read(files),
+                                new BedrockClassicOptions(Map.of("bob", ""), Map.of()))
                         .playback();
         final Map<String, Float> variables =
                 Map.of("gliding_speed_value", 1F, "is_holding_right", 1F);
@@ -530,7 +534,7 @@ final class BedrockActorAnimationTest {
                 BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var graph =
                 BedrockActorAnimation.read(
-                        files,
+                        BedrockResourceLibrary.read(files),
                         new BedrockClassicOptions(
                                 Map.of("move.arms", "animation.player.move.arms.zombie"),
                                 Map.of()));
@@ -574,7 +578,9 @@ final class BedrockActorAnimationTest {
                                     """
                                             .formatted(flag),
                                     "geometry.probe"));
-            final var playback = BedrockActorAnimation.read(files, options).playback();
+            final var playback =
+                    BedrockActorAnimation.read(BedrockResourceLibrary.read(files), options)
+                            .playback();
             final var frame =
                     new BedrockActorAnimation.Frame(
                             Map.of("is_alive", true, "is_sneaking", true),

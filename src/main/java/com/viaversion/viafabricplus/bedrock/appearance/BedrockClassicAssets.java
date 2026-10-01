@@ -56,7 +56,8 @@ public final class BedrockClassicAssets {
                         for (final var skin : pack.skins())
                             if (!skin.options().animations().isEmpty())
                                 BedrockActorAnimation.read(
-                                        BedrockBuiltinAssets.load(account).files(), skin.options());
+                                        BedrockBuiltinAssets.load(account).library(),
+                                        skin.options());
                         return pack;
                     } catch (Exception e) {
                         throw new CompletionException(e);
@@ -75,7 +76,7 @@ public final class BedrockClassicAssets {
                 () -> {
                     try {
                         return BedrockActorAnimation.read(
-                                BedrockBuiltinAssets.load(account).files(), options);
+                                BedrockBuiltinAssets.load(account).library(), options);
                     } catch (Exception e) {
                         throw new CompletionException(e);
                     }

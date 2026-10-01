@@ -59,10 +59,27 @@ pub fn ntfs(
             }
         }
         let mut assets = BTreeMap::new();
-        for name in ["persona", "vanilla"] {
-            let pack = child(&ntfs, &mut fs, &dir, name)?;
+        let pack_index = dir.directory_index(&mut fs)?;
+        let mut pack_entries = pack_index.entries();
+        let mut required = [false; 3];
+        while let Some(entry) = pack_entries.next(&mut fs) {
+            let entry = entry?;
+            let Some(key) = entry.key() else {
+                continue;
+            };
+            let name = key?.name().to_string_lossy();
+            if name != "persona" && !crate::library_pack(&name) {
+                continue;
+            }
+            let pack = entry.to_file(&ntfs, &mut fs)?;
             if !pack.is_directory() {
                 return Err("Invalid package asset directory".into());
+            }
+            for (index, required_name) in ["persona", "vanilla", "vanilla_base"].iter().enumerate()
+            {
+                if name == *required_name {
+                    required[index] = true;
+                }
             }
             walk(
                 &ntfs,
@@ -73,6 +90,9 @@ pub fn ntfs(
                 &mut assets,
                 0,
             )?;
+        }
+        if !required.into_iter().all(|present| present) {
+            return Err("The package is missing a required asset directory".into());
         }
         for asset in assets.values_mut() {
             if let Asset::Segments { runs, .. } = asset {
@@ -146,11 +166,12 @@ fn walk<T: Read + Seek>(
         let path = format!("{prefix}{name}");
         let file = entry.to_file(ntfs, fs)?;
         if file.is_directory() {
-            if path.starts_with("data/resource_packs/vanilla/") {
-                let relative = path.strip_prefix("data/resource_packs/vanilla/").unwrap();
-                if !crate::library_directory(relative) {
-                    continue;
-                }
+            if let Some(relative) = path.strip_prefix("data/resource_packs/")
+                && let Some((pack, relative)) = relative.split_once('/')
+                && crate::library_pack(pack)
+                && !crate::library_directory(relative)
+            {
+                continue;
             }
             walk(
                 ntfs,

@@ -36,15 +36,14 @@ final class BedrockBuiltinAssetsTest {
         assertArrayEquals(new byte[] {1, 2, 3}, unpacked.get("pieces/test/nested/one"));
     }
 
-    @Test
-    void unpacksModelArchivesUnderTheirLibraryRoot() throws Exception {
-        Files.createDirectories(directory.resolve("library/vanilla/__brarchive/models"));
-        Files.write(
-                directory.resolve("library/vanilla/__brarchive/models/entity.brarchive"),
-                archive());
+    @ParameterizedTest
+    @ValueSource(strings = {"vanilla", "vanilla_base", "vanilla_1.14", "vanilla_1.26.51"})
+    void unpacksModelArchivesUnderTheirLibraryRoot(final String pack) throws Exception {
+        final String root = "library/" + pack + "/";
+        Files.createDirectories(directory.resolve(root + "__brarchive/models"));
+        Files.write(directory.resolve(root + "__brarchive/models/entity.brarchive"), archive());
         final var unpacked = BedrockBuiltinAssets.unpack(directory);
-        assertArrayEquals(
-                new byte[] {1, 2, 3}, unpacked.get("library/vanilla/models/entity/nested/one"));
+        assertArrayEquals(new byte[] {1, 2, 3}, unpacked.get(root + "models/entity/nested/one"));
         assertEquals(2, unpacked.size());
     }
 
@@ -53,7 +52,7 @@ final class BedrockBuiltinAssetsTest {
         final var contents =
                 BedrockBuiltinAssets.cached(
                         directory.resolve("cache/version.zip"),
-                        "version",
+                        "1.26.51.1",
                         "package",
                         BedrockBuiltinAssetsTest::fixture);
         final var skin =
@@ -140,7 +139,7 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {2, 3})
+    @ValueSource(ints = {2, 3, 4})
     void refreshesOlderCachesBeforeResolvingEffectResources(final int format) throws Exception {
         final Path cache = directory.resolve("cache/version.zip");
         final AtomicInteger downloads = new AtomicInteger();
@@ -149,7 +148,7 @@ final class BedrockBuiltinAssetsTest {
                     downloads.incrementAndGet();
                     fixture(root);
                 };
-        BedrockBuiltinAssets.cached(cache, "version", "package", acquire);
+        BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package", acquire);
         final Path old = directory.resolve("old.zip");
         try (var input = new java.util.zip.ZipInputStream(Files.newInputStream(cache));
                 var output = new java.util.zip.ZipOutputStream(Files.newOutputStream(old))) {
@@ -170,7 +169,7 @@ final class BedrockBuiltinAssetsTest {
         }
         Files.move(old, cache, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         assertNotNull(
-                BedrockBuiltinAssets.cached(cache, "version", "package", acquire)
+                BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package", acquire)
                         .model("geometry.humanoid"));
         assertEquals(2, downloads.get());
     }
@@ -178,21 +177,32 @@ final class BedrockBuiltinAssetsTest {
     @Test
     void preservesOpaqueEffectResourcesAndRejectsIncompleteRefreshes() throws Exception {
         final Path cache = directory.resolve("cache/effects.zip");
-        final var first = BedrockBuiltinAssets.cached(cache, "version", "package-a",
-                BedrockBuiltinAssetsTest::fixture);
-        final var second = BedrockBuiltinAssets.cached(cache, "version", "package-a",
-                staging -> fail("A complete cache must not download again"));
+        final var first =
+                BedrockBuiltinAssets.cached(
+                        cache, "1.26.51.1", "package-a", BedrockBuiltinAssetsTest::fixture);
+        final var second =
+                BedrockBuiltinAssets.cached(
+                        cache,
+                        "1.26.51.1",
+                        "package-a",
+                        staging -> fail("A complete cache must not download again"));
         final byte[] saved = Files.readAllBytes(cache);
         for (final String path : java.util.List.of(
                 "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
                 "particles/basic_bubble.json", "textures/particle/particles.png")) {
             final String key = "library/vanilla/" + path;
             assertArrayEquals(first.files().get(key), second.files().get(key));
-            assertThrows(IOException.class, () -> BedrockBuiltinAssets.cached(
-                    cache, "version", "package-b", staging -> {
-                        fixture(staging);
-                        Files.delete(staging.resolve(key));
-                    }));
+            assertThrows(
+                    IOException.class,
+                    () ->
+                            BedrockBuiltinAssets.cached(
+                                    cache,
+                                    "1.26.51.1",
+                                    "package-b",
+                                    staging -> {
+                                        fixture(staging);
+                                        Files.delete(staging.resolve(key));
+                                    }));
             assertArrayEquals(saved, Files.readAllBytes(cache));
         }
         try (var files = Files.list(cache.getParent())) {
@@ -216,6 +226,21 @@ final class BedrockBuiltinAssetsTest {
                 first.files().get("pieces/test/texture.png"),
                 second.files().get("pieces/test/texture.png"));
         final byte[] saved = Files.readAllBytes(cache);
+        for (final String pack : java.util.List.of("vanilla_base", "vanilla_1.26.51")) {
+            assertThrows(IOException.class, () -> BedrockBuiltinAssets.cached(cache,
+                    "1.26.51.1", "package-b", staging -> {
+                        fixture(staging);
+                        Files.delete(staging.resolve("library/" + pack + "/manifest.json"));
+                    }));
+            assertArrayEquals(saved, Files.readAllBytes(cache));
+        }
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.cached(cache,
+                "1.26.51.1", "package-b", staging -> {
+                    fixture(staging);
+                    Files.writeString(staging.resolve("library/vanilla_1.26.51/manifest.json"),
+                            "{\"header\":{\"uuid\":\"0575c61f-a5da-4b7f-9961-ffda2908861e\",\"version\":[1,26,50]}}");
+                }));
+        assertArrayEquals(saved, Files.readAllBytes(cache));
         assertThrows(
                 IOException.class,
                 () ->
@@ -303,6 +328,24 @@ final class BedrockBuiltinAssetsTest {
         assertEquals(1, downloads.get());
         assertTrue(first.pieces().size() > 30);
         assertEquals(first.pieces().keySet(), second.pieces().keySet());
+        assertEquals(57, second.library().packNames().size());
+        assertEquals(
+                68,
+                second.library()
+                        .entity("minecraft:player")
+                        .getAsJsonObject("description")
+                        .getAsJsonObject("animations")
+                        .size());
+        assertTrue(second.library().soundDefinitions().size() >= 1800);
+        final var playback =
+                BedrockActorAnimation.read(second.library(), BedrockClassicOptions.EMPTY)
+                        .playback();
+        final var frame =
+                new BedrockActorAnimation.Frame(
+                        Map.of("is_alive", true),
+                        Map.of("is_paperdoll", 1F, "gliding_speed_value", 1F));
+        playback.sample(0, frame);
+        assertFalse(playback.sample(0.1F, frame).isEmpty());
         assertNotNull(second.files().get("library/vanilla/sounds/sound_definitions.json"));
         assertTrue(second.files().keySet().stream().anyMatch(path ->
                 path.startsWith("library/vanilla/sounds/") && path.endsWith(".fsb")));
@@ -357,11 +400,24 @@ final class BedrockBuiltinAssetsTest {
     }
 
     private static void fixture(final Path root) throws IOException {
-        for (final String file : java.util.List.of("entity/player.entity.json", "animations/player.animation.json",
-                "animation_controllers/player.animation_controllers.json")) {
+        for (final String file :
+                java.util.List.of(
+                        "entity/player.entity.json",
+                        "animations/player.animation.json",
+                        "animation_controllers/player.animation_controllers.json")) {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());
             Files.writeString(path, "{}");
+        }
+        for (final String pack : java.util.List.of("vanilla", "vanilla_base", "vanilla_1.26.51")) {
+            final Path manifest = root.resolve("library/" + pack + "/manifest.json");
+            Files.createDirectories(manifest.getParent());
+            final String uuid =
+                    pack.equals("vanilla_base")
+                            ? "9ae3d2cc-7811-404c-b578-cb27689c8ac5"
+                            : "0575c61f-a5da-4b7f-9961-ffda2908861e";
+            Files.writeString(
+                    manifest, "{\"header\":{\"uuid\":\"" + uuid + "\",\"version\":[1,26,51]}}");
         }
         // Cache storage keeps compiled definitions and sound banks opaque.
         for (final String file : java.util.List.of(

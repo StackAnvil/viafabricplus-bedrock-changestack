@@ -1,0 +1,281 @@
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+final class BedrockResourceLibraryTest {
+    private static void put(
+            final Map<String, byte[]> files,
+            final String pack,
+            final String path,
+            final String json) {
+        files.put("library/" + pack + "/" + path, json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void ordersNumericLayersAndOverridesIdentifiersAcrossDifferentFiles() throws Exception {
+        final Map<String, byte[]> files = new LinkedHashMap<>();
+        for (final String pack :
+                List.of("vanilla_1.10.0", "vanilla_base", "vanilla_1.9.0", "vanilla")) {
+            final int value =
+                    pack.equals("vanilla_1.10.0")
+                            ? 10
+                            : pack.equals("vanilla_1.9.0")
+                                    ? 9
+                                    : pack.equals("vanilla_base") ? 2 : 1;
+            put(
+                    files,
+                    pack,
+                    "models/" + value + ".json",
+                    "{\"geometry.test\":{\"bones\":[{\"name\":\"head\",\"pivot\":["
+                            + value
+                            + ",0,0]}]}}");
+            put(
+                    files,
+                    pack,
+                    "animations/" + value + ".json",
+                    "{\"animations\":{\"animation.test\":{\"loop\":true,\"bones\":{\"head\":{\"position\":["
+                            + value
+                            + ",0,0]}}}}}");
+        }
+        put(
+                files,
+                "vanilla",
+                "animations/retained.json",
+                "{\"animations\":{\"animation.retained\":{\"bones\":{\"body\":{\"position\":[0,3,0]}}}}}");
+        put(
+                files,
+                "vanilla",
+                "entity/player.entity.json",
+                "{\"minecraft:client_entity\":{\"description\":{\"identifier\":\"minecraft:player\",\"animations\":{\"root\":\"animation.absent\"},\"scripts\":{\"animate\":[\"root\"]}}}}");
+        put(
+                files,
+                "vanilla_1.10.0",
+                "entity/renamed.json",
+                "{\"minecraft:client_entity\":{\"description\":{\"identifier\":\"minecraft:player\",\"animations\":{\"root\":\"animation.test\",\"retained\":\"animation.retained\"},\"scripts\":{\"animate\":[\"root\",\"retained\"]}}}}");
+        final var library = BedrockResourceLibrary.read(files);
+        final var pose =
+                BedrockActorAnimation.read(library, BedrockClassicOptions.EMPTY)
+                        .playback()
+                        .sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+        assertEquals(10, pose.get("head").position().x());
+        assertEquals(3, pose.get("body").position().y());
+        final var geometry =
+                org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(
+                                BedrockClassicModel.read("{}", "geometry.test", library::model)
+                                        .geometry())
+                        .getFirst();
+        assertEquals(10, geometry.getParents().getFirst().getPivot().getX());
+    }
+
+    @Test
+    void keepsControllerFormatsWhenHigherPacksAddOtherIdentifiers() throws Exception {
+        final Map<String, byte[]> files = new LinkedHashMap<>();
+        put(
+                files,
+                "vanilla",
+                "entity/player.json",
+                "{\"minecraft:client_entity\":{\"description\":{\"identifier\":\"minecraft:player\",\"animations\":{\"legacy\":\"controller.animation.legacy\",\"modern\":\"controller.animation.modern\",\"a\":\"animation.a\",\"b\":\"animation.b\",\"c\":\"animation.c\",\"d\":\"animation.d\"},\"scripts\":{\"animate\":[\"legacy\",\"modern\"]}}}}");
+        put(
+                files,
+                "vanilla",
+                "animations/pose.json",
+                "{\"animations\":{\"animation.a\":{\"loop\":true,\"bones\":{\"legacy\":{\"position\":[1,0,0]}}},\"animation.b\":{\"loop\":true,\"bones\":{\"modern\":{\"position\":[2,0,0]}}},\"animation.c\":{\"loop\":true,\"bones\":{\"legacy\":{\"position\":[3,0,0]}}},\"animation.d\":{\"loop\":true,\"bones\":{\"modern\":{\"position\":[4,0,0]}}}}}");
+        for (final String pack : List.of("vanilla", "vanilla_1.26.51")) {
+            final boolean modern = !pack.equals("vanilla");
+            put(
+                    files,
+                    pack,
+                    "animation_controllers/shared.json",
+                    "{\"format_version\":\""
+                            + (modern ? "1.18.10" : "1.10.0")
+                            + "\",\"animation_controllers\":{\"controller.animation."
+                            + (modern ? "modern" : "legacy")
+                            + "\":{\"states\":{\"default\":{\"animations\":[\""
+                            + (modern ? "b" : "a")
+                            + "\"],\"transitions\":[{\"next\":1}]},\"next\":{\"animations\":[\""
+                            + (modern ? "d" : "c")
+                            + "\"]}}}}}");
+        }
+        final var playback =
+                BedrockActorAnimation.read(
+                                BedrockResourceLibrary.read(files), BedrockClassicOptions.EMPTY)
+                        .playback();
+        final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
+        final var first = playback.sample(0, frame);
+        assertEquals(3, first.get("legacy").position().x());
+        assertEquals(2, first.get("modern").position().x());
+        assertEquals(4, playback.sample(0.1F, frame).get("modern").position().x());
+    }
+
+    @Test
+    void mergesSoundCatalogEntriesAndResolvesOpaqueResourcesByPackOrder() throws Exception {
+        final Map<String, byte[]> files = new LinkedHashMap<>();
+        put(
+                files,
+                "vanilla",
+                "sounds/sound_definitions.json",
+                "{\"retained\":{\"sounds\":[\"old\"]},\"shared\":{\"category\":\"ambient\",\"sounds\":[\"old\"]}}");
+        put(
+                files,
+                "vanilla_1.10.0",
+                "sounds/sound_definitions.json",
+                "{\"format_version\":\"1.14.0\",\"sound_definitions\":{\"shared\":{\"sounds\":[\"new\"],\"max_distance\":10}}}");
+        put(
+                files,
+                "vanilla_1.9.0",
+                "sounds/sound_definitions.json",
+                "{\"shared\":{\"sounds\":[\"middle\"],\"max_distance\":9}}");
+        for (final String path :
+                List.of("particles/test.json", "sounds/test.fsb", "textures/particle/test.png")) {
+            files.put("library/vanilla/" + path, new byte[] {1});
+            files.put("library/vanilla_1.9.0/" + path, new byte[] {9});
+            files.put("library/vanilla_1.10.0/" + path, new byte[] {10});
+        }
+        final var library = BedrockResourceLibrary.read(files);
+        final var sounds = library.soundDefinitions();
+        assertEquals(2, sounds.size());
+        assertEquals(10, sounds.get("shared").value().get("max_distance").getAsInt());
+        assertFalse(sounds.get("shared").value().has("category"));
+        for (final String path :
+                List.of("particles/test.json", "sounds/test.fsb", "textures/particle/test.png"))
+            assertArrayEquals(new byte[] {10}, library.file(path));
+        assertThrows(IOException.class, () -> library.file("../outside"));
+    }
+
+    @Test
+    void rejectsAmbiguousIdentifiersWithinOnePackAndInvalidLayerNames() throws Exception {
+        final Map<String, byte[]> files = new LinkedHashMap<>();
+        put(files, "vanilla", "models/one.json", "{\"geometry.test\":{\"bones\":[]}}");
+        put(
+                files,
+                "vanilla",
+                "models/two.json",
+                "{\"geometry.test\":{\"bones\":[{\"name\":\"head\"}]}}");
+        put(
+                files,
+                "vanilla",
+                "models/blocks/test.json",
+                "{\"minecraft:geometry\":[{\"description\":{\"identifier\":\"minecraft:geometry.test\"},\"bones\":[]}]}");
+        final var library = BedrockResourceLibrary.read(files);
+        assertThrows(IOException.class, () -> library.model("geometry.test"));
+        assertNotNull(library.model("minecraft:geometry.test"));
+        for (final String pack :
+                List.of(
+                        "vanilla_music",
+                        "vanilla_1",
+                        "vanilla_01.26.51",
+                        "vanilla_1.26.2147483648",
+                        "experimental_vanilla"))
+            assertThrows(
+                    IOException.class,
+                    () ->
+                            BedrockResourceLibrary.read(
+                                    Map.of("library/" + pack + "/manifest.json", new byte[] {})));
+        assertThrows(
+                IOException.class,
+                () ->
+                        BedrockResourceLibrary.read(
+                                Map.of(
+                                        "library/vanilla_1.14/manifest.json",
+                                        new byte[] {},
+                                        "library/vanilla_1.14.0/manifest.json",
+                                        new byte[] {})));
+    }
+
+    @Test
+    void executesSplitScriptBlocksInOneScopeAndPreservesEarlyReturn() throws Exception {
+        final var entity =
+                com.google.gson.JsonParser.parseString(
+                                """
+                                {"animations":{"pose":"animation.pose"},"scripts":{
+                                  "initialize":["v.total=1;","v.tail=2;"],
+                                  "pre_animation":["t.amount=4;","q.enabled ? {","v.total=v.total+t.amount;","};","return 0;","v.tail=999;"],
+                                  "animate":["pose"]}}
+                                """)
+                        .getAsJsonObject();
+        final var animations =
+                com.google.gson.JsonParser.parseString(
+                                """
+                                {"animation.pose":{"loop":true,"bones":{"head":{"position":["v.total","v.tail",0]}}}}
+                                """)
+                        .getAsJsonObject();
+        final var playback =
+                BedrockActorAnimation.read(
+                                entity,
+                                Map.of(),
+                                animations,
+                                new com.google.gson.JsonObject(),
+                                "1.10.0")
+                        .playback();
+        final var enabled = new BedrockActorAnimation.Frame(Map.of("enabled", true), Map.of());
+        assertEquals(
+                new BedrockBoneAnimation.Vector(5, 2, 0),
+                playback.sample(0, enabled).get("head").position());
+        assertEquals(
+                new BedrockBoneAnimation.Vector(9, 2, 0),
+                playback.sample(0.1F, enabled).get("head").position());
+        assertEquals(
+                new BedrockBoneAnimation.Vector(9, 2, 0),
+                playback.sample(
+                                0.2F,
+                                new BedrockActorAnimation.Frame(Map.of("enabled", false), Map.of()))
+                        .get("head")
+                        .position());
+        final var oversized = new com.google.gson.JsonArray();
+        for (int line = 0; line < 5; line++) oversized.add(" ".repeat(4096));
+        assertThrows(IOException.class, () -> BedrockMolang.Program.script(oversized));
+        final var invalid = new com.google.gson.JsonArray();
+        invalid.add(new com.google.gson.JsonObject());
+        assertThrows(IOException.class, () -> BedrockMolang.Program.script(invalid));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_VANILLA_OVERLAYS", matches = ".+")
+    void readsTheMatchingLicensedPlayerGraphAndSamplesEveryFrame() throws Exception {
+        final Map<String, byte[]> files =
+                new LinkedHashMap<>(
+                        BedrockBuiltinAssets.unpack(
+                                Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
+        for (final var entry :
+                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_VANILLA_OVERLAYS")))
+                        .entrySet()) {
+            final String[] path = entry.getKey().split("/", 3);
+            if (path.length == 3
+                    && path[0].equals("library")
+                    && BedrockResourceLibrary.packName(path[1]))
+                files.put(entry.getKey(), entry.getValue());
+        }
+        final var library = BedrockResourceLibrary.read(files);
+        assertEquals(
+                68,
+                library.entity("minecraft:player")
+                        .getAsJsonObject("description")
+                        .getAsJsonObject("animations")
+                        .size());
+        final var playback =
+                BedrockActorAnimation.read(library, BedrockClassicOptions.EMPTY).playback();
+        final var frame =
+                new BedrockActorAnimation.Frame(
+                        Map.of("is_alive", true),
+                        Map.of("is_paperdoll", 1F, "gliding_speed_value", 1F));
+        for (int index = 0; index < 120; index++) {
+            final var pose = playback.sample(index / 60F, frame);
+            assertFalse(pose.isEmpty());
+            for (final var bone : pose.values()) {
+                assertTrue(Float.isFinite(bone.rotation().x()));
+                assertTrue(Float.isFinite(bone.position().y()));
+            }
+        }
+        assertTrue(library.soundDefinitions().size() >= 1800);
+    }
+}

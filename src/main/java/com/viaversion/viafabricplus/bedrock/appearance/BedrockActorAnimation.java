@@ -7,10 +7,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -63,56 +61,28 @@ public final class BedrockActorAnimation {
     }
 
     static BedrockActorAnimation read(
-            final Map<String, byte[]> files, final BedrockClassicOptions options)
+            final BedrockResourceLibrary library, final BedrockClassicOptions options)
             throws IOException {
         final Map<String, JsonObject> animations = new LinkedHashMap<>();
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
+        library.definitions("animations", "animations")
+                .forEach((name, resource) -> animations.put(name, resource.value()));
+        for (final var entry :
+                library.definitions("animation_controllers", "animation_controllers").entrySet()) {
+            final var resource = entry.getValue();
+            controllers.put(
+                    entry.getKey(),
+                    new ControllerResource(
+                            resource.value(), deferredEntry(resource.formatVersion())));
+        }
         try {
-            for (final var entry : files.entrySet()) {
-                final String name = entry.getKey();
-                final String field =
-                        name.startsWith("library/vanilla/animations/")
-                                ? "animations"
-                                : name.startsWith("library/vanilla/animation_controllers/")
-                                        ? "animation_controllers"
-                                        : null;
-                if (field == null || !name.endsWith(".json")) continue;
-                final JsonObject document = json(entry.getValue());
-                final JsonObject definitions = document.getAsJsonObject(field);
-                if (definitions == null) continue;
-                final boolean deferred =
-                        field.equals("animation_controllers")
-                                && deferredEntry(
-                                        document.has("format_version")
-                                                ? document.get("format_version").getAsString()
-                                                : "1.10.0");
-                for (final var definition : definitions.entrySet()) {
-                    final JsonObject value = definition.getValue().getAsJsonObject();
-                    if (field.equals("animations")) {
-                        final JsonObject previous =
-                                animations.putIfAbsent(definition.getKey(), value);
-                        if (previous != null && !previous.equals(value))
-                            throw new IOException("Ambiguous actor animation resource");
-                    } else {
-                        final ControllerResource resource = new ControllerResource(value, deferred);
-                        final ControllerResource previous =
-                                controllers.putIfAbsent(definition.getKey(), resource);
-                        if (previous != null && !previous.equals(resource))
-                            throw new IOException("Ambiguous actor animation resource");
-                    }
-                }
-                if (animations.size() > 4096 || controllers.size() > 4096)
-                    throw new IOException("Too many actor animation resources");
-            }
             return new BedrockActorAnimation(
-                    json(files.get("library/vanilla/entity/player.entity.json"))
-                            .getAsJsonObject("minecraft:client_entity")
-                            .getAsJsonObject("description"),
+                    library.entity("minecraft:player").getAsJsonObject("description"),
                     options.animations(),
                     animations,
                     controllers);
-        } catch (RuntimeException e) {
-            throw new IOException("Invalid actor animation library", e);
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid actor animation library", invalid);
         }
     }
 
@@ -152,8 +122,8 @@ public final class BedrockActorAnimation {
             final int depth)
             throws IOException {
         final String name = this.aliases.get(alias);
-        if (name == null) throw new IOException("The actor animation alias is missing: " + alias);
-        if (name.isEmpty()) return;
+        // Matching vanilla controllers retain references to aliases removed by newer entities.
+        if (name == null || name.isEmpty()) return;
         if (depth > 32 || !chain.add(name))
             throw new IOException("Cyclic actor animation controller");
         if (name.startsWith("controller.animation.")) {
@@ -565,19 +535,7 @@ public final class BedrockActorAnimation {
 
     private static List<BedrockMolang.Program> programs(final JsonElement definitions)
             throws IOException {
-        if (definitions == null) return List.of();
-        final List<BedrockMolang.Program> result = new ArrayList<>();
-        if (definitions.isJsonArray())
-            for (final JsonElement value : definitions.getAsJsonArray())
-                result.add(BedrockMolang.Program.parse(value, 0));
-        else result.add(BedrockMolang.Program.parse(definitions, 0));
-        if (result.size() > 256) throw new IOException("Too many actor animation scripts");
-        return List.copyOf(result);
+        return definitions == null ? List.of() : List.of(BedrockMolang.Program.script(definitions));
     }
 
-    private static JsonObject json(final byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length > 8 * 1024 * 1024)
-            throw new IOException("Missing or oversized actor animation document");
-        return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-    }
 }

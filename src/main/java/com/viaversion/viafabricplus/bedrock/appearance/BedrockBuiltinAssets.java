@@ -20,7 +20,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -35,7 +34,7 @@ import java.util.zip.ZipOutputStream;
 final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
-    private static final int CACHE_FORMAT = 4;
+    private static final int CACHE_FORMAT = 5;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final Map<String, Contents> LOADED = new LinkedHashMap<>();
 
@@ -92,7 +91,7 @@ final class BedrockBuiltinAssets {
             Files.createDirectory(raw);
             acquisition.download(raw);
             final Map<String, byte[]> files = unpack(raw);
-            requireLibrary(files);
+            requireLibrary(files, version);
             final Contents contents = index(version, files);
             writeCache(zip, version, identity, files);
             // Re-read the saved representation before publishing it.
@@ -126,8 +125,13 @@ final class BedrockBuiltinAssets {
                 if (size > MAX_FILE_BYTES || (total += size) > MAX_TOTAL_BYTES)
                     throw new IOException("Persona assets exceed the size limit");
                 final byte[] bytes = Files.readAllBytes(path);
-                if ((name.startsWith("__brarchive/")
-                                || name.startsWith("library/vanilla/__brarchive/"))
+                final String[] parts = name.split("/", 3);
+                final boolean libraryArchive =
+                        parts.length == 3
+                                && parts[0].equals("library")
+                                && BedrockResourceLibrary.packName(parts[1])
+                                && parts[2].startsWith("__brarchive/");
+                if ((name.startsWith("__brarchive/") || libraryArchive)
                         && name.endsWith(".brarchive")) archives.put(name, bytes);
                 else files.put(name, bytes);
                 if (files.size() + archives.size() > 8192)
@@ -194,57 +198,14 @@ final class BedrockBuiltinAssets {
                         throw new IOException("Decoded persona textures exceed the size limit");
                 }
             }
-            final Map<String, List<JsonObject>> models = new LinkedHashMap<>();
-            for (final var entry : files.entrySet()) {
-                if (!entry.getKey().startsWith("library/vanilla/models/")
-                        || !entry.getKey().endsWith(".json")) continue;
-                final JsonObject document = json(entry.getValue());
-                if (document.has("minecraft:geometry")) {
-                    for (final var element : document.getAsJsonArray("minecraft:geometry")) {
-                        final String identifier =
-                                element.getAsJsonObject()
-                                        .getAsJsonObject("description")
-                                        .get("identifier")
-                                        .getAsString();
-                        final JsonObject selected = new JsonObject();
-                        final var geometry = new com.google.gson.JsonArray();
-                        geometry.add(element.deepCopy());
-                        selected.add("minecraft:geometry", geometry);
-                        if (document.has("format_version"))
-                            selected.add(
-                                    "format_version", document.get("format_version").deepCopy());
-                        addModel(models, identifier, selected);
-                    }
-                } else {
-                    for (final var definition : document.entrySet()) {
-                        if (!definition.getKey().startsWith("geometry.")) continue;
-                        final String identifier = definition.getKey().split(":", -1)[0];
-                        final JsonObject selected = new JsonObject();
-                        selected.add(definition.getKey(), definition.getValue().deepCopy());
-                        if (document.has("format_version"))
-                            selected.add(
-                                    "format_version", document.get("format_version").deepCopy());
-                        addModel(models, identifier, selected);
-                    }
-                }
-            }
-            models.replaceAll((name, documents) -> List.copyOf(documents));
-            return new Contents(version, Map.copyOf(files), Map.copyOf(pieces), Map.copyOf(models));
+            return new Contents(
+                    version,
+                    Map.copyOf(files),
+                    Map.copyOf(pieces),
+                    BedrockResourceLibrary.read(files));
         } catch (RuntimeException e) {
             throw new IOException("Invalid built-in persona metadata", e);
         }
-    }
-
-    private static void addModel(
-            final Map<String, List<JsonObject>> models,
-            final String identifier,
-            final JsonObject document)
-            throws IOException {
-        if (!BedrockClassicModel.IDENTIFIER.matcher(identifier).matches())
-            throw new IOException("Invalid built-in model identifier");
-        final List<JsonObject> definitions =
-                models.computeIfAbsent(identifier, name -> new ArrayList<>());
-        if (!definitions.contains(document)) definitions.add(document);
     }
 
     private static void acquire(
@@ -316,14 +277,46 @@ final class BedrockBuiltinAssets {
                         || !hash(entry.getValue()).equals(hashes.get(entry.getKey()).getAsString()))
                     throw new IOException("Persona cache checksum mismatch");
             }
-            requireLibrary(files);
+            requireLibrary(files, version);
             return index(version, files);
         } catch (RuntimeException e) {
             throw new IOException("Invalid persona cache metadata", e);
         }
     }
 
-    private static void requireLibrary(final Map<String, byte[]> files) throws IOException {
+    private static void requireLibrary(final Map<String, byte[]> files, final String version)
+            throws IOException {
+        final String[] parts = version.split("\\.");
+        if (parts.length != 4
+                || !BedrockResourceLibrary.packName(
+                        "vanilla_" + String.join(".", java.util.Arrays.copyOf(parts, 3))))
+            throw new IOException("Invalid persona package version");
+        final BedrockResourceLibrary library = BedrockResourceLibrary.read(files);
+        final String latest = "vanilla_" + String.join(".", java.util.Arrays.copyOf(parts, 3));
+        if (!library.packNames().containsAll(List.of("vanilla", "vanilla_base", latest)))
+            throw new IOException("The cache is missing the versioned vanilla resource stack");
+        for (final String pack : library.packNames()) {
+            final JsonObject manifest = json(files.get("library/" + pack + "/manifest.json"));
+            final JsonObject header = manifest.getAsJsonObject("header");
+            final String expected =
+                    pack.equals("vanilla_base")
+                            ? "9ae3d2cc-7811-404c-b578-cb27689c8ac5"
+                            : "0575c61f-a5da-4b7f-9961-ffda2908861e";
+            if (!expected.equals(header.get("uuid").getAsString()))
+                throw new IOException("The package has a different vanilla resource pack");
+            if (!pack.equals("vanilla") && !pack.equals("vanilla_base")) {
+                final String[] packVersion = pack.substring("vanilla_".length()).split("\\.");
+                final var declared = header.getAsJsonArray("version");
+                if (declared.size() != 3) throw new IOException("Invalid vanilla overlay version");
+                for (int part = 0; part < 3; part++)
+                    if (declared.get(part).getAsInt()
+                            != (part < packVersion.length
+                                    ? Integer.parseInt(packVersion[part])
+                                    : 0))
+                        throw new IOException(
+                                "The vanilla overlay version does not match its directory");
+            }
+        }
         for (final String path : List.of(
                 "models/mobs.json", "entity/player.entity.json", "animations/player.animation.json",
                 "animation_controllers/player.animation_controllers.json",
@@ -340,9 +333,13 @@ final class BedrockBuiltinAssets {
 
     private static boolean hasResource(
             final Map<String, byte[]> files, final String directory, final String... extensions) {
-        return files.entrySet().stream().anyMatch(entry ->
-                entry.getValue().length > 0 && entry.getKey().startsWith("library/vanilla/" + directory)
-                        && java.util.Arrays.stream(extensions).anyMatch(entry.getKey()::endsWith));
+        return files.entrySet().stream()
+                .anyMatch(
+                        entry ->
+                                entry.getValue().length > 0
+                                        && entry.getKey().startsWith("library/vanilla/" + directory)
+                                        && java.util.Arrays.stream(extensions)
+                                                .anyMatch(entry.getKey()::endsWith));
     }
 
     static void validPath(final String name) throws IOException {
@@ -381,27 +378,23 @@ final class BedrockBuiltinAssets {
             String version,
             Map<String, byte[]> files,
             Map<UUID, BedrockMarketplaceAssets.Pack> pieces,
-            Map<String, List<JsonObject>> models) {
+            BedrockResourceLibrary library) {
         JsonObject model(final String identifier) throws IOException {
-            final List<JsonObject> documents = models.get(identifier);
-            if (documents == null) return null;
-            if (documents.size() != 1)
-                throw new IOException("The built-in model name is ambiguous");
-            return documents.getFirst();
+            return library.model(identifier);
         }
 
         BedrockSoundBank.Audio sound(final String path) throws IOException {
             validPath(path);
             if (!path.startsWith("sounds/") || !path.endsWith(".fsb"))
                 throw new IOException("Invalid built-in sound bank path");
-            return BedrockSoundBank.read(files.get("library/vanilla/" + path));
+            return BedrockSoundBank.read(library.file(path));
         }
 
         JsonObject particle(final String path) throws IOException {
             validPath(path);
             if (!path.startsWith("particles/") || !path.endsWith(".json"))
                 throw new IOException("Invalid built-in particle path");
-            return BedrockParticleDefinition.read(files.get("library/vanilla/" + path));
+            return BedrockParticleDefinition.read(library.file(path));
         }
 
         BedrockMarketplaceAssets.Pack piece(final String id) throws IOException {
