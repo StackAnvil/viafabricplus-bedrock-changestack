@@ -50,14 +50,14 @@ final class BedrockParticleLifetimeTest {
             final int[] births = {0};
             environment.queries(java.util.Map.of("birth", (BedrockActorAnimation.Query) _ -> ++births[0]), 0, 0, 0);
             components.add("minecraft:particle_initialization", JsonParser.parseString("{\"creation_expression\":\"q.birth();\"}"));
-            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1));
+            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
             int creations = 1;
             for (final var step : row.getAsJsonArray("steps")) {
                 final var expected = step.getAsJsonObject();
                 final String context = row.get("kind") + "/" + row.get("rate") + "/" + row.get("first") + "/" + updates++;
                 births[0] = 0;
-                emitter.advance(expected.get("nanos").getAsLong(), 1000, Vec3.ZERO,
-                        row.get("actor").getAsBoolean() ? new AABB(0, 0, 0, 1, 2, 1) : null, (x, y, z) -> List.of());
+                emitter.advance(expected.get("nanos").getAsLong(), 1000,
+                        row.get("actor").getAsBoolean() ? new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(0, 0, 0, 1, 2, 1)) : null, (x, y, z) -> List.of());
                 creations += expected.get("resets").getAsInt();
                 assertEquals(expected.get("births").getAsInt(), births[0], context);
                 assertEquals(0, emitter.size(), context);
@@ -130,12 +130,12 @@ final class BedrockParticleLifetimeTest {
         final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
         components.remove("minecraft:emitter_lifetime_once");
         components.add("minecraft:emitter_lifetime_expression", new JsonObject());
-        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1));
-        emitter.advance(0, 10, Vec3.ZERO, new AABB(0, 0, 0, 1, 2, 1), (x, y, z) -> List.of());
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
+        emitter.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(0, 0, 0, 1, 2, 1)), (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
-        emitter.advance(50_000_000, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
+        emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
         assertTrue(emitter.alive());
-        for (int index = 0; index < 11; index++) emitter.advance(100_000_000, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
+        for (int index = 0; index < 11; index++) emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertFalse(emitter.alive());
     }

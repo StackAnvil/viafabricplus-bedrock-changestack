@@ -32,6 +32,15 @@ final class BedrockModelLocatorsTest {
                 new BedrockBoneAnimation.Vector(0, 0, 90), new BedrockBoneAnimation.Vector(2, 2, 2), false)));
         assertEquals(16, model.locator(parsed.get("tip")).y, .00001F);
         assertEquals(12, model.locator(parsed.get("fixed")).y, .00001F);
+        final var world = model.worldLocator(parsed.get("tip"), new net.minecraft.world.phys.Vec3(10, 20, 30), 180);
+        assertEquals(20.5F, world.m31(), .00001F);
+        final var direction = world.transformDirection(new org.joml.Vector3f(1, 0, 0));
+        assertEquals(0, direction.x, .00001F);
+        assertEquals(2, direction.y, .00001F);
+        assertEquals(0, direction.z, .00001F);
+        final var unscaledDirection = model.worldLocator(parsed.get("fixed"), net.minecraft.world.phys.Vec3.ZERO, 180)
+                .transformDirection(new org.joml.Vector3f(1, 0, 0));
+        assertEquals(1, unscaledDirection.y, .00001F);
         model.pose(Map.of());
         assertEquals(8, model.locator(parsed.get("tip")).y, .00001F);
         assertThrows(UnsupportedOperationException.class, () -> parsed.clear());

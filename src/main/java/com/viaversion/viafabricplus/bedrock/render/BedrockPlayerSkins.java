@@ -22,6 +22,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
@@ -555,17 +556,27 @@ public final class BedrockPlayerSkins {
         for (final var sound : sounds)
             sound.play(effectPosition(appearance, geometry, entity, state.bodyRot, sound.locator()));
         final var world = entity.level();
-        final java.util.function.Supplier<net.minecraft.world.phys.AABB> bounds = () ->
-                entity.isRemoved() || Minecraft.getInstance().level != world ? null : entity.getBoundingBox();
         for (final var particle : particles) {
             if (particle.attached()) {
-                particle.play(() -> entity.isRemoved() || Minecraft.getInstance().level != world ? null
-                        : effectPosition(appearance, geometry, entity, entity.yBodyRot, particle.locator()), bounds);
+                particle.play(net.minecraft.world.phys.Vec3.ZERO,
+                        () -> entity.isRemoved() || Minecraft.getInstance().level != world ? null
+                                : particleAttachment(appearance, geometry, entity, particle.locator()));
             } else {
                 final var position = effectPosition(appearance, geometry, entity, state.bodyRot, particle.locator());
-                particle.play(() -> position, bounds);
+                particle.play(position, null);
             }
         }
+    }
+
+    private static BedrockParticleAttachment particleAttachment(
+            final Appearance appearance, final Geometry geometry, final Avatar entity, final String name) {
+        final float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        final float yaw = net.minecraft.util.Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+        final var position = entity.getPosition(partialTick);
+        final var locator = geometry == null ? null : geometry.locators().get(name);
+        final var world = locator == null || appearance.soundModel == null ? null
+                : appearance.soundModel.worldLocator(locator, position, yaw);
+        return new BedrockParticleAttachment(position, yaw, world, entity.getBoundingBox());
     }
 
     private static net.minecraft.world.phys.Vec3 effectPosition(

@@ -58,7 +58,7 @@ public final class BedrockParticlePlayback {
     private BedrockParticlePlayback() {}
 
     static void play(final BedrockResourceLibrary resources, final String event, final BedrockMolang environment,
-                     final BedrockMolang.Program initialization, final Supplier<Vec3> origin, final Supplier<AABB> bounds) {
+                     final BedrockMolang.Program initialization, final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || EMITTERS.size() >= 512 || PENDING.incrementAndGet() > 32) {
             if (minecraft.level != null && EMITTERS.size() < 512) PENDING.decrementAndGet();
@@ -78,11 +78,10 @@ public final class BedrockParticlePlayback {
         asset.whenComplete((loaded, error) -> minecraft.execute(() -> {
             try {
                 if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel || EMITTERS.size() >= 512) return;
-                final Vec3 position = origin.get();
-                if (!valid(position)) return;
+                if (!valid(origin) || attachment != null && attachment.get() == null) return;
                 environment.evaluate(initialization, 0);
-                final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current());
-                EMITTERS.add(new Playing(loaded, emitter, origin, bounds));
+                final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), origin);
+                EMITTERS.add(new Playing(loaded, emitter, attachment));
             } catch (RuntimeException invalid) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", event, invalid);
             } finally { PENDING.decrementAndGet(); }
@@ -178,14 +177,13 @@ public final class BedrockParticlePlayback {
         int population = EMITTERS.stream().mapToInt(playing -> playing.emitter.size()).sum();
         for (final var iterator = EMITTERS.iterator(); iterator.hasNext();) {
             final Playing playing = iterator.next();
-            final Vec3 origin = playing.origin.get();
-            if (!valid(origin)) { population -= playing.emitter.size(); iterator.remove(); continue; }
             final int before = playing.emitter.size();
-            playing.emitter.advance(elapsed, MAX_PARTICLES - population, origin, playing.bounds.get(), terrain);
+            playing.emitter.advance(elapsed, MAX_PARTICLES - population,
+                    playing.attachment == null ? null : playing.attachment.get(), terrain);
             population += playing.emitter.size() - before;
             if (!playing.emitter.alive()) { iterator.remove(); continue; }
             for (final var visual : playing.emitter.visuals()) {
-                final Vec3 position = visual.origin().add(visual.position().x, visual.position().y, visual.position().z);
+                final Vec3 position = new Vec3(visual.position().x, visual.position().y, visual.position().z);
                 final double radius = Math.hypot(visual.width(), visual.height());
                 if (!valid(position) || !Float.isFinite(visual.u0()) || !Float.isFinite(visual.v0())
                         || !Float.isFinite(visual.u1()) || !Float.isFinite(visual.v1()) || radius <= 0 || radius > 32768
@@ -244,7 +242,7 @@ public final class BedrockParticlePlayback {
 
     private record Key(BedrockResourceLibrary resources, String event) {}
     private record Loaded(BedrockParticleEffect effect, Identifier texture, RenderType type, long bytes) {}
-    private record Playing(Loaded loaded, BedrockParticleEffect.Emitter emitter, Supplier<Vec3> origin, Supplier<AABB> bounds) {}
+    private record Playing(Loaded loaded, BedrockParticleEffect.Emitter emitter, Supplier<BedrockParticleAttachment> attachment) {}
     private record Quad(RenderType type, float x, float y, float z, Quaternionf rotation, float width, float height,
                         float u0, float v0, float u1, float v1, int color, int light) {}
 }

@@ -52,13 +52,13 @@ final class BedrockParticleEffectTest {
         final var environment = new BedrockMolang();
         environment.variable("phase", 9);
         environment.queries(Map.of("scale", 2), 0, 0, 0);
-        final var emitter = BedrockParticleEffect.read(document).emitter(environment.copy(), new Random(1));
-        emitter.advance(0, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
+        final var emitter = BedrockParticleEffect.read(document).emitter(environment.copy(), new Random(1), Vec3.ZERO);
+        emitter.advance(0, 10, null, (x, y, z) -> List.of());
         final var first = emitter.visuals();
         assertEquals(2, first.size());
         assertEquals(3, first.get(0).width());
         assertEquals(first.get(0).width(), first.get(1).width());
-        emitter.advance(50_000_000, 8, Vec3.ZERO, null, (x, y, z) -> List.of());
+        emitter.advance(50_000_000, 8, null, (x, y, z) -> List.of());
         assertEquals(4, emitter.visuals().getFirst().width());
         assertEquals(9, environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.phase\""), 0), 0));
     }
@@ -70,18 +70,18 @@ final class BedrockParticleEffectTest {
         components.remove("minecraft:emitter_rate_instant");
         components.add("minecraft:emitter_rate_steady", json("{\"spawn_rate\":10,\"max_particles\":1}"));
         components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":0.1}"));
-        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2));
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
         final var first = new Vec3(1, 2, 3);
         final var second = new Vec3(4, 5, 6);
-        emitter.advance(100_000_000, 1, first, null, (x, y, z) -> List.of());
-        assertEquals(first, emitter.visuals().getFirst().origin());
-        emitter.advance(50_000_000, 0, second, null, (x, y, z) -> List.of());
+        emitter.advance(100_000_000, 1, new BedrockParticleAttachment(first, 180, null, null), (x, y, z) -> List.of());
+        assertEquals(new Vector3f((float) first.x, (float) first.y, (float) first.z), emitter.visuals().getFirst().position());
+        emitter.advance(50_000_000, 0, new BedrockParticleAttachment(second, 180, null, null), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
-        emitter.advance(50_000_000, 1, second, null, (x, y, z) -> List.of());
+        emitter.advance(50_000_000, 1, new BedrockParticleAttachment(second, 180, null, null), (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
-        assertEquals(second, emitter.visuals().getFirst().origin());
+        assertEquals(new Vector3f((float) second.x, (float) second.y, (float) second.z), emitter.visuals().getFirst().position());
         for (int index = 0; index < 3; index++)
-            emitter.advance(100_000_000, 0, second, null, (x, y, z) -> List.of());
+            emitter.advance(100_000_000, 0, new BedrockParticleAttachment(second, 180, null, null), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertFalse(emitter.alive());
     }
@@ -95,20 +95,20 @@ final class BedrockParticleEffectTest {
         components.add("minecraft:emitter_lifetime_once", json("{\"active_time\":10}"));
         components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":10}"));
         final var environment = new BedrockMolang();
-        final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(3));
+        final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(3), Vec3.ZERO);
         final long[] deltas = {62_500_000,62_500_000,62_500_000,93_750_000,50_000_000};
         final float[] rates = {8,1,16,16,2};
         final int[] counts = {0,1,1,1,1};
         for (int index = 0; index < deltas.length; index++) {
             environment.variable("rate", rates[index]);
-            emitter.advance(deltas[index], 50, Vec3.ZERO, null, (x, y, z) -> List.of());
+            emitter.advance(deltas[index], 50, null, (x, y, z) -> List.of());
             assertEquals(counts[index], emitter.size());
         }
     }
 
     @Test
     void rejectsComponentsThatNeedAnotherRuntime() throws Exception {
-        for (final String name : List.of("emitter_local_space", "particle_lifetime_events",
+        for (final String name : List.of("particle_lifetime_events",
                 "emitter_rate_manual")) {
             final var document = burst();
             components(document).add("minecraft:" + name, new JsonObject());

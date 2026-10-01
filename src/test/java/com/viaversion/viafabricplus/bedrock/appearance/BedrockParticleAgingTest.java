@@ -40,10 +40,10 @@ final class BedrockParticleAgingTest {
             expiry.addProperty("expiration_expression", "q.expire(v.particle_age)");
             components.add("minecraft:particle_lifetime_expression", expiry);
             components.add("minecraft:particle_initialization", json("""
-                    {"creation_expression":"v.index=q.born();",
+                    {"creation_expression":"q.born();",
                      "per_update_expression":"q.update(v.particle_age);"}
                     """));
-            components.add("minecraft:emitter_shape_point", json("{\"offset\":[\"v.index\",0,0]}"));
+            components.add("minecraft:emitter_shape_point", json("{\"offset\":[\"q.birth_position()\",0,0]}"));
             components.add("minecraft:particle_initial_speed", JsonParser.parseString("[2,-1,0.5]"));
             components.add("minecraft:particle_motion_dynamic", json("{\"linear_acceleration\":[1,2,-0.5]}"));
             components.add("minecraft:particle_appearance_billboard", json("{\"size\":[\"v.particle_age\",1]}"));
@@ -51,18 +51,19 @@ final class BedrockParticleAgingTest {
             final int[] born = {0};
             final var environment = new BedrockMolang();
             environment.queries(Map.of(
+                    "birth_position", (BedrockActorAnimation.Query) _ -> born[0] + 1,
                     "born", (BedrockActorAnimation.Query) _ -> { observed.add(new Callback("birth", 0)); return ++born[0]; },
                     "update", (BedrockActorAnimation.Query) args -> { observed.add(new Callback("update", ((Number) args.getFirst()).floatValue())); return 0; },
                     "expire", (BedrockActorAnimation.Query) args -> {
                         observed.add(new Callback("expiration", ((Number) args.getFirst()).floatValue()));
                         return config.get("expire").getAsBoolean() ? 1 : 0;
                     }), 0, 0, 0);
-            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1));
+            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
             for (final var item : row.getAsJsonArray("steps")) {
                 final var step = item.getAsJsonObject();
                 observed.clear();
                 final int previousBirths = born[0];
-                emitter.advance(step.get("nanos").getAsLong(), 1000, Vec3.ZERO, null, (x, y, z) -> List.of());
+                emitter.advance(step.get("nanos").getAsLong(), 1000, null, (x, y, z) -> List.of());
                 assertEquals(step.get("births").getAsInt(), born[0] - previousBirths, "update " + updates);
                 final List<Callback> expectedCallbacks = new ArrayList<>();
                 for (final var event : step.getAsJsonArray("events")) {
@@ -102,13 +103,13 @@ final class BedrockParticleAgingTest {
         components.add("minecraft:particle_appearance_billboard", json("""
                 {"size":["v.updates*100+v.renders","v.sample+v.particle_age"]}
                 """));
-        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1));
-        emitter.advance(75_000_000, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
+        emitter.advance(75_000_000, 10, null, (x, y, z) -> List.of());
         final var first = emitter.visuals().getFirst();
         assertEquals(101, first.width());
         assertEquals(.05F, first.height());
         assertEquals(102, emitter.visuals().getFirst().width());
-        emitter.advance(0, 10, Vec3.ZERO, null, (x, y, z) -> List.of());
+        emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
     }
 

@@ -74,23 +74,23 @@ final class BedrockParticleCollisionTest {
             components.getAsJsonObject("minecraft:particle_motion_collision").addProperty("expire_on_contact", expire);
             final var environment = new BedrockMolang();
             environment.variable("contact", enabled ? 1 : 0);
-            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new java.util.Random(1));
             final var origin = new Vec3(10, 0, 0);
+            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new java.util.Random(1), origin);
             final BedrockParticleCollision.Terrain terrain = (x, y, z) -> {
                 assertTrue(enabled);
                 return x == 11 && y == 0 && z == 0 ? List.of(new BedrockParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
             };
-            emitter.advance(0, 2, origin, null, terrain);
-            emitter.advance(50_000_000, 0, origin, null, terrain);
+            emitter.advance(0, 2, null, terrain);
+            emitter.advance(50_000_000, 0, null, terrain);
             if (enabled && expire) {
                 assertEquals(0, emitter.size());
             } else {
                 assertEquals(2, emitter.size());
-                final float first = emitter.visuals().getFirst().position().x;
+                final float first = emitter.visuals().getFirst().position().x - (float) origin.x;
                 if (enabled) assertTrue(first < .9F && first > .899F);
                 else assertEquals(1.5F, first);
-                emitter.advance(50_000_000, 0, origin, null, terrain);
-                final float next = emitter.visuals().getFirst().position().x;
+                emitter.advance(50_000_000, 0, null, terrain);
+                final float next = emitter.visuals().getFirst().position().x - (float) origin.x;
                 if (enabled) assertEquals(first - .5F, next);
                 else assertEquals(2.5F, next);
             }

@@ -47,6 +47,11 @@ public final class BedrockAnimatedModel {
     }
 
     Vector3f locator(final BedrockModelLocators.Locator locator) {
+        final Matrix4f matrix = this.locatorTransform(locator);
+        return matrix == null ? null : matrix.getTranslation(new Vector3f());
+    }
+
+    Matrix4f locatorTransform(final BedrockModelLocators.Locator locator) {
         final ModelPart bone = this.parts.get(normalize(locator.bone()));
         if (bone == null) return null;
         final Matrix4f matrix = new Matrix4f(this.global(bone, new HashMap<>()));
@@ -55,7 +60,17 @@ public final class BedrockAnimatedModel {
             if (scale.x == 0 || scale.y == 0 || scale.z == 0) return null;
             matrix.scale(1 / scale.x, 1 / scale.y, 1 / scale.z);
         }
-        return matrix.transformPosition(new Vector3f(locator.x(), locator.y(), locator.z()));
+        return matrix.translate(locator.x(), locator.y(), locator.z());
+    }
+
+    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position, final float yaw) {
+        final Matrix4f local = this.locatorTransform(locator);
+        if (local == null) return null;
+        // Bone translations are pixels; particle directions retain the bone's rotation and scale.
+        local.m30(local.m30() / 16F).m31(local.m31() / 16F).m32(local.m32() / 16F);
+        return new Matrix4f().translation((float) position.x, (float) position.y, (float) position.z)
+                .rotateY((float) Math.toRadians(180 - yaw)).translate(0, 1.5F, 0)
+                .scale(-1, -1, 1).mul(local).scale(-1, -1, 1);
     }
 
     public void pose(final Map<String, BedrockBoneAnimation.Transform> transforms) {
