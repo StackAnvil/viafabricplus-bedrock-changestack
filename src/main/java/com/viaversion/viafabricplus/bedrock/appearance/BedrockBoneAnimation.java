@@ -248,6 +248,13 @@ public final class BedrockBoneAnimation {
         }
 
         public Map<String, Transform> sample(final float elapsed, final Map<String, ?> queries) {
+            return this.sample(elapsed, queries, Map.of());
+        }
+
+        Map<String, Transform> sample(
+                final float elapsed,
+                final Map<String, ?> queries,
+                final Map<String, Transform> currentPose) {
             if (!Float.isFinite(elapsed)) return Map.of();
             final float time = Math.max(0, elapsed);
             if (time < this.previousElapsed) {
@@ -291,19 +298,26 @@ public final class BedrockBoneAnimation {
             this.molang.queries(queries, this.clock, time, delta);
             final Map<String, Transform> result = new LinkedHashMap<>();
             bones.forEach(
-                    (name, bone) ->
-                            result.put(
-                                    name,
-                                    new Transform(
-                                            bone.position()
-                                                    .sample(this.clock, this.molang)
-                                                    .blend(ZERO, weight),
-                                            bone.rotation()
-                                                    .sample(this.clock, this.molang)
-                                                    .blend(ZERO, weight),
-                                            bone.scale()
-                                                    .sample(this.clock, this.molang)
-                                                    .blend(ONE, weight), bone.entityRelativeRotation)));
+                    (name, bone) -> {
+                        final Transform current =
+                                overridePose
+                                        ? new Transform(ZERO, ZERO, ONE, false)
+                                        : currentPose.getOrDefault(
+                                                name, new Transform(ZERO, ZERO, ONE, false));
+                        result.put(
+                                name,
+                                new Transform(
+                                        bone.position()
+                                                .sample(this.clock, this.molang, current.position())
+                                                .blend(ZERO, weight),
+                                        bone.rotation()
+                                                .sample(this.clock, this.molang, current.rotation())
+                                                .blend(ZERO, weight),
+                                        bone.scale()
+                                                .sample(this.clock, this.molang, current.scale())
+                                                .blend(ONE, weight),
+                                        bone.entityRelativeRotation));
+                    });
             this.pose = Map.copyOf(result);
             for (final TimelineEntry entry : timeline)
                 if (this.previousEventTime < entry.time && entry.time <= this.clock)
@@ -383,11 +397,11 @@ public final class BedrockBoneAnimation {
             return new Components(scalar, scalar, scalar, fallback);
         }
 
-        private Vector evaluate(final BedrockMolang molang) {
+        private Vector evaluate(final BedrockMolang molang, final Vector current) {
             return new Vector(
-                    molang.evaluate(this.x, this.fallback.x),
-                    molang.evaluate(this.y, this.fallback.y),
-                    molang.evaluate(this.z, this.fallback.z));
+                    this.x == null ? this.fallback.x : molang.evaluate(this.x, current.x),
+                    this.y == null ? this.fallback.y : molang.evaluate(this.y, current.y),
+                    this.z == null ? this.fallback.z : molang.evaluate(this.z, current.z));
         }
     }
 
@@ -443,9 +457,9 @@ public final class BedrockBoneAnimation {
             return this.keyframes.getLast().time;
         }
 
-        private Vector sample(final float time, final BedrockMolang molang) {
+        private Vector sample(final float time, final BedrockMolang molang, final Vector current) {
             if (time < this.keyframes.getFirst().time)
-                return this.keyframes.getFirst().pre.evaluate(molang);
+                return this.keyframes.getFirst().pre.evaluate(molang, current);
             // Search sorted times so dense native emotes do not scan every keyframe per frame.
             int low = 0, high = this.keyframes.size();
             while (low < high) {
@@ -455,19 +469,19 @@ public final class BedrockBoneAnimation {
             }
             final int previousIndex = low - 1;
             final Keyframe previous = this.keyframes.get(previousIndex);
-            final Vector value = previous.post.evaluate(molang);
+            final Vector value = previous.post.evaluate(molang, current);
             if (low == this.keyframes.size() || time == previous.time) return value;
             final Keyframe next = this.keyframes.get(low);
             final float fraction = (time - previous.time) / (next.time - previous.time);
-            final Vector nextValue = next.pre.evaluate(molang);
+            final Vector nextValue = next.pre.evaluate(molang, current);
             if (!previous.catmull && !next.catmull) return value.interpolate(nextValue, fraction);
             final Vector before =
-                    this.keyframes.get(Math.max(0, previousIndex - 1)).post.evaluate(molang);
+                    this.keyframes.get(Math.max(0, previousIndex - 1)).post.evaluate(molang, current);
             final Vector after =
                     this.keyframes
                             .get(Math.min(this.keyframes.size() - 1, low + 1))
                             .pre
-                            .evaluate(molang);
+                            .evaluate(molang, current);
             return value.catmull(before, nextValue, after, fraction);
         }
     }

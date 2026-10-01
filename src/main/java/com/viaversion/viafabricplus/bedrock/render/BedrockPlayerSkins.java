@@ -26,6 +26,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -41,9 +42,11 @@ import net.minecraft.core.ClientAsset;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.model.SkinData;
@@ -285,25 +288,16 @@ public final class BedrockPlayerSkins {
                 "sleep_rotation",
                 state.bedOrientation == null ? 0F : state.bedOrientation.toYRot());
         queries.put("cape_flap_amount", Math.clamp(state.capeFlap / 32F, 0, 1));
-        queries.put("main_hand_item_use_duration", state.ticksUsingItem);
-        queries.put("main_hand_item_max_duration", entity.getMainHandItem().getUseDuration(entity));
-        queries.put("item_is_charged", CrossbowItem.isCharged(entity.getMainHandItem()));
-        queries.put(
-                "get_equipped_item_name",
-                (BedrockActorAnimation.Query)
-                        arguments -> {
-                            final boolean offHand =
-                                    !arguments.isEmpty()
-                                            && ("off_hand".equals(arguments.getFirst())
-                                                    || arguments.getFirst() instanceof Number number
-                                                            && number.intValue() == 1);
-                            return BuiltInRegistries.ITEM
-                                    .getKey(
-                                            offHand
-                                                    ? entity.getOffhandItem().getItem()
-                                                    : entity.getMainHandItem().getItem())
-                                    .getPath();
-                        });
+        final boolean mainRight = entity.getMainArm() == HumanoidArm.RIGHT;
+        queries.putAll(
+                new BedrockItemAnimation(
+                        item(entity.getMainHandItem(), entity),
+                        item(entity.getOffhandItem(), entity),
+                        item(mainRight ? state.rightHandItemStack : state.leftHandItemStack, entity),
+                        item(mainRight ? state.leftHandItemStack : state.rightHandItemStack, entity),
+                        entity.getUseItemRemainingTicks())
+                        .queries());
+        queries.put("is_using_item", entity.isUsingItem());
         queries.put(
                 "position_delta",
                 (BedrockActorAnimation.Query)
@@ -337,6 +331,14 @@ public final class BedrockPlayerSkins {
         return actor.sample(
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
                 new BedrockActorAnimation.Frame(queries, variables));
+    }
+
+    private static BedrockItemAnimation.Item item(final ItemStack stack, final Avatar entity) {
+        if (stack == null || stack.isEmpty()) return BedrockItemAnimation.Item.EMPTY;
+        return new BedrockItemAnimation.Item(
+                BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
+                stack.getUseDuration(entity),
+                CrossbowItem.isCharged(stack));
     }
 
     public static AvatarRenderer<?> renderer(final PlayerSkin skin, final float ageInTicks) {

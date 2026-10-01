@@ -296,7 +296,7 @@ public final class BedrockActorAnimation {
                 if (this.playback != null) {
                     this.elapsed += delta;
                     this.animation.compose(
-                            pose, this.playback.sample(this.elapsed, queries), weight);
+                            pose, this.playback.sample(this.elapsed, queries, pose), weight);
                     molang.queries(queries, 0, time, delta);
                     return;
                 }

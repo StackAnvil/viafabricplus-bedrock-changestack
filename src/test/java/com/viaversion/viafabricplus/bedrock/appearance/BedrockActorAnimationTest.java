@@ -44,6 +44,37 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void evaluatesChannelThisAgainstEarlierWeightedTracksWithoutInheritingMissingChannels()
+            throws IOException {
+        final var actor =
+                BedrockActorAnimation.read(
+                                json(
+                                        """
+                                        {"animations":{"base":"animation.base","relative":"animation.relative"},
+                                         "scripts":{"animate":["base",{"relative":0.5}]}}
+                                        """),
+                                Map.of(),
+                                json(
+                                        """
+                                        {"animation.base":{"loop":true,"bones":{"arm":{
+                                          "position":[2,4,6],"rotation":[10,20,30],"scale":[2,3,4]}}},
+                                         "animation.relative":{"loop":true,"bones":{"arm":{
+                                          "position":["-this",0,0],"rotation":["-60-this",0,0],
+                                          "scale":["1/this",1,1]}}}}
+                                        """),
+                                new JsonObject(),
+                                "1.10.0")
+                        .playback();
+        final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
+        for (final float time : new float[] {0, 0.1F}) {
+            final var arm = actor.sample(time, frame).get("arm");
+            assertEquals(new BedrockBoneAnimation.Vector(1, 4, 6), arm.position());
+            assertEquals(new BedrockBoneAnimation.Vector(-25, 20, 30), arm.rotation());
+            assertEquals(new BedrockBoneAnimation.Vector(1.5F, 3, 4), arm.scale());
+        }
+    }
+
+    @Test
     void usesStringQueriesTransitionOrderNestedControllersAndEmptyOverrides() throws IOException {
         final var graph =
                 BedrockActorAnimation.read(
@@ -274,6 +305,67 @@ final class BedrockActorAnimationTest {
                                 json(
                                         "{\"controller.animation.root\":{\"states\":{\"default\":{\"transitions\":[{\"absent\":1}]}}}}"),
                                 "1.10.0"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
+    void drivesLicensedCrossbowChargingHoldingAndReleaseFromItemQueries() throws Exception {
+        final var files =
+                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+        final var actor =
+                BedrockActorAnimation.read(
+                                files, new BedrockClassicOptions(Map.of("bob", ""), Map.of()))
+                        .playback();
+        final Map<String, Float> variables =
+                Map.of("gliding_speed_value", 1F, "is_holding_right", 1F);
+        final var crossbow = new BedrockItemAnimation.Item("crossbow", 25, false);
+        final var charged = new BedrockItemAnimation.Item("crossbow", 25, true);
+        final Map<String, Object> queries = new java.util.HashMap<>();
+        queries.put("is_alive", true);
+        queries.putAll(
+                new BedrockItemAnimation(
+                                crossbow,
+                                BedrockItemAnimation.Item.EMPTY,
+                                crossbow,
+                                BedrockItemAnimation.Item.EMPTY,
+                                25)
+                        .queries());
+        final var start = actor.sample(0, new BedrockActorAnimation.Frame(queries, variables));
+        assertEquals(-65, start.get("leftarm").rotation().x());
+        assertEquals(-60, start.get("rightarm").rotation().x());
+        queries.putAll(
+                new BedrockItemAnimation(
+                                crossbow,
+                                BedrockItemAnimation.Item.EMPTY,
+                                crossbow,
+                                BedrockItemAnimation.Item.EMPTY,
+                                12)
+                        .queries());
+        final var pull = actor.sample(0.1F, new BedrockActorAnimation.Frame(queries, variables));
+        assertEquals(-67.6F, pull.get("leftarm").rotation().x(), 0.0001F);
+        assertEquals(15.6F, pull.get("leftarm").rotation().y(), 0.0001F);
+        queries.putAll(
+                new BedrockItemAnimation(
+                                charged,
+                                BedrockItemAnimation.Item.EMPTY,
+                                charged,
+                                BedrockItemAnimation.Item.EMPTY,
+                                0)
+                        .queries());
+        final var hold = actor.sample(0.2F, new BedrockActorAnimation.Frame(queries, variables));
+        assertEquals(-93, hold.get("leftarm").rotation().x());
+        assertEquals(-93, hold.get("rightarm").rotation().x());
+        queries.putAll(
+                new BedrockItemAnimation(
+                                crossbow,
+                                BedrockItemAnimation.Item.EMPTY,
+                                crossbow,
+                                BedrockItemAnimation.Item.EMPTY,
+                                0)
+                        .queries());
+        final var release = actor.sample(0.3F, new BedrockActorAnimation.Frame(queries, variables));
+        assertEquals(0, release.get("leftarm").rotation().x());
+        assertEquals(-18, release.get("rightarm").rotation().x());
     }
 
     @Test

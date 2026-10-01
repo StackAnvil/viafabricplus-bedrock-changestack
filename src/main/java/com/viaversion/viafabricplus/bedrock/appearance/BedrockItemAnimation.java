@@ -1,0 +1,95 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The target player's item queries use remaining ticks and distinguish equipped and rendered hands.
+ */
+public record BedrockItemAnimation(
+        Item mainHand,
+        Item offHand,
+        Item renderedMainHand,
+        Item renderedOffHand,
+        int remainingTicks) {
+    public record Item(String name, int maxUseTicks, boolean charged) {
+        public static final Item EMPTY = new Item("", 0, false);
+    }
+
+    public Map<String, Object> queries() {
+        return Map.of(
+                "main_hand_item_use_duration",
+                        this.mainHand.name().isEmpty() ? 0 : this.remainingTicks,
+                "main_hand_item_max_duration",
+                        this.mainHand.name().isEmpty() ? 0 : this.mainHand.maxUseTicks(),
+                "item_remaining_use_duration", (BedrockActorAnimation.Query) this::remaining,
+                "item_is_charged",
+                        (BedrockActorAnimation.Query)
+                                arguments -> {
+                                    final Item item = this.hand(arguments, false);
+                                    return item != null && item.charged();
+                                },
+                "get_equipped_item_name",
+                        (BedrockActorAnimation.Query)
+                                arguments -> {
+                                    if (arguments.size() > 2) return "";
+                                    final boolean rendered =
+                                            arguments.size() == 2
+                                                    && arguments.get(1) instanceof Number number
+                                                    && number.floatValue() != 0;
+                                    final Item item = this.hand(arguments, rendered);
+                                    return item == null ? "" : item.name();
+                                });
+    }
+
+    private Item hand(final List<Object> arguments, final boolean rendered) {
+        if (arguments.isEmpty() || "main_hand".equals(arguments.getFirst()))
+            return rendered ? this.renderedMainHand : this.mainHand;
+        if ("off_hand".equals(arguments.getFirst()))
+            return rendered ? this.renderedOffHand : this.offHand;
+        if (arguments.getFirst() instanceof Number number && Float.isFinite(number.floatValue())) {
+            return switch ((int) number.floatValue()) {
+                case 0 -> rendered ? this.renderedMainHand : this.mainHand;
+                case 1 -> rendered ? this.renderedOffHand : this.offHand;
+                default -> null;
+            };
+        }
+        return null;
+    }
+
+    private float remaining(final List<Object> arguments) {
+        if (arguments.size() > 2) return 0;
+        Item item = this.mainHand;
+        Number normalization = null;
+        if (!arguments.isEmpty()) {
+            final Object first = arguments.getFirst();
+            if (first instanceof String slot) {
+                item =
+                        switch (slot) {
+                            case "main_hand" -> this.mainHand;
+                            case "off_hand" -> this.offHand;
+                            default -> null;
+                        };
+                if (arguments.size() == 2) {
+                    if (!(arguments.get(1) instanceof Number number)) return 0;
+                    normalization = number;
+                }
+            } else if (first instanceof Number number && arguments.size() == 1) {
+                normalization = number;
+            } else return 0;
+        }
+        if (item == null || item.name().isEmpty()) return 0;
+        if (normalization == null) {
+            // The target retains the ticks-to-seconds bug for an explicit slot-only argument.
+            return this.remainingTicks * (arguments.isEmpty() ? 0.05F : 20F);
+        }
+        if (item.maxUseTicks() < 1) return 0;
+        return normalization.floatValue()
+                * Math.clamp((float) this.remainingTicks / item.maxUseTicks(), 0, 1);
+    }
+}
