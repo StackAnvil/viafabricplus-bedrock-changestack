@@ -43,7 +43,7 @@ public final class BedrockActorAnimation {
             final JsonObject entity,
             final Map<String, String> overrides,
             final Map<String, JsonObject> animationDefinitions,
-            final Map<String, JsonObject> controllerDefinitions)
+            final Map<String, ControllerResource> controllerDefinitions)
             throws IOException {
         final Map<String, String> aliases = new LinkedHashMap<>();
         entity.getAsJsonObject("animations")
@@ -65,8 +65,8 @@ public final class BedrockActorAnimation {
     static BedrockActorAnimation read(
             final Map<String, byte[]> files, final BedrockClassicOptions options)
             throws IOException {
-        final Map<String, JsonObject> animations = new LinkedHashMap<>(),
-                controllers = new LinkedHashMap<>();
+        final Map<String, JsonObject> animations = new LinkedHashMap<>();
+        final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
         try {
             for (final var entry : files.entrySet()) {
                 final String name = entry.getKey();
@@ -77,17 +77,31 @@ public final class BedrockActorAnimation {
                                         ? "animation_controllers"
                                         : null;
                 if (field == null || !name.endsWith(".json")) continue;
-                final JsonObject definitions = json(entry.getValue()).getAsJsonObject(field);
+                final JsonObject document = json(entry.getValue());
+                final JsonObject definitions = document.getAsJsonObject(field);
                 if (definitions == null) continue;
-                final Map<String, JsonObject> target =
-                        field.equals("animations") ? animations : controllers;
+                final boolean deferred =
+                        field.equals("animation_controllers")
+                                && deferredEntry(
+                                        document.has("format_version")
+                                                ? document.get("format_version").getAsString()
+                                                : "1.10.0");
                 for (final var definition : definitions.entrySet()) {
                     final JsonObject value = definition.getValue().getAsJsonObject();
-                    final JsonObject previous = target.putIfAbsent(definition.getKey(), value);
-                    if (previous != null && !previous.equals(value))
-                        throw new IOException("Ambiguous actor animation resource");
+                    if (field.equals("animations")) {
+                        final JsonObject previous =
+                                animations.putIfAbsent(definition.getKey(), value);
+                        if (previous != null && !previous.equals(value))
+                            throw new IOException("Ambiguous actor animation resource");
+                    } else {
+                        final ControllerResource resource = new ControllerResource(value, deferred);
+                        final ControllerResource previous =
+                                controllers.putIfAbsent(definition.getKey(), resource);
+                        if (previous != null && !previous.equals(resource))
+                            throw new IOException("Ambiguous actor animation resource");
+                    }
                 }
-                if (target.size() > 4096)
+                if (animations.size() > 4096 || controllers.size() > 4096)
                     throw new IOException("Too many actor animation resources");
             }
             return new BedrockActorAnimation(
@@ -106,10 +120,12 @@ public final class BedrockActorAnimation {
             final JsonObject entity,
             final Map<String, String> overrides,
             final JsonObject animations,
-            final JsonObject controllers)
+            final JsonObject controllers,
+            final String controllerFormat)
             throws IOException {
-        final Map<String, JsonObject> animationDefinitions = new LinkedHashMap<>(),
-                controllerDefinitions = new LinkedHashMap<>();
+        final Map<String, JsonObject> animationDefinitions = new LinkedHashMap<>();
+        final Map<String, ControllerResource> controllerDefinitions = new LinkedHashMap<>();
+        final boolean deferred = deferredEntry(controllerFormat);
         animations
                 .entrySet()
                 .forEach(
@@ -121,7 +137,9 @@ public final class BedrockActorAnimation {
                 .forEach(
                         entry ->
                                 controllerDefinitions.put(
-                                        entry.getKey(), entry.getValue().getAsJsonObject()));
+                                        entry.getKey(),
+                                        new ControllerResource(
+                                                entry.getValue().getAsJsonObject(), deferred)));
         return new BedrockActorAnimation(
                 entity, overrides, animationDefinitions, controllerDefinitions);
     }
@@ -129,7 +147,7 @@ public final class BedrockActorAnimation {
     private void resolve(
             final String alias,
             final Map<String, JsonObject> animations,
-            final Map<String, JsonObject> controllers,
+            final Map<String, ControllerResource> controllers,
             final Set<String> chain,
             final int depth)
             throws IOException {
@@ -140,10 +158,11 @@ public final class BedrockActorAnimation {
             throw new IOException("Cyclic actor animation controller");
         if (name.startsWith("controller.animation.")) {
             if (!this.controllers.containsKey(name)) {
-                final JsonObject definition = controllers.get(name);
-                if (definition == null)
+                final ControllerResource resource = controllers.get(name);
+                if (resource == null)
                     throw new IOException("The actor animation controller is missing: " + name);
-                final Controller controller = Controller.read(definition);
+                final Controller controller =
+                        Controller.read(resource.definition, resource.deferredEntry);
                 for (final State state : controller.states.values())
                     for (final Reference reference : state.animations)
                         this.resolve(reference.name, animations, controllers, chain, depth + 1);
@@ -163,115 +182,208 @@ public final class BedrockActorAnimation {
     }
 
     public final class Playback {
-        private final BedrockMolang molang = new BedrockMolang();
-        private final Map<String, Active> active = new HashMap<>();
-        private float previousTime;
+        private BedrockMolang molang = new BedrockMolang();
+        private List<Active> active;
+        private StatePlayback queryState;
+        private float previousTime = Float.NaN;
         private float delta;
-        private long frame;
-        private boolean initialized;
+        private int allocated;
+        private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
 
         public Map<String, BedrockBoneAnimation.Transform> sample(
                 final float time, final Frame input) {
-            final float delta = this.initialized ? Math.max(0, time - this.previousTime) : 0;
-            this.delta = delta;
+            if (!Float.isFinite(time)) return Map.of();
+            if (time == this.previousTime) return this.pose;
+            if (time < this.previousTime) {
+                this.molang = new BedrockMolang();
+                this.active = null;
+                this.allocated = 0;
+            }
+            this.delta = this.active == null ? 0 : Math.max(0, time - this.previousTime);
             this.previousTime = time;
-            this.frame++;
-            this.molang.queries(input.queries, time, time, delta);
-            if (!this.initialized) {
+            this.queryState = null;
+            final Map<String, Object> queries = new HashMap<>(input.queries);
+            queries.put(
+                    "state_time", (Query) _ -> this.queryState == null ? 0F : this.queryState.time);
+            queries.put(
+                    "all_animations_finished",
+                    (Query) _ -> this.queryState != null && this.queryState.allFinished());
+            queries.put(
+                    "any_animation_finished",
+                    (Query) _ -> this.queryState != null && this.queryState.anyFinished());
+            this.molang.queries(queries, 0, time, this.delta);
+            if (this.active == null) {
+                this.active = this.create(roots);
                 this.run(initialize);
-                this.initialized = true;
             }
             this.molang.variables(input.variables);
             this.run(preAnimation);
-            final Map<String, BedrockBoneAnimation.Transform> pose = new LinkedHashMap<>();
-            for (int index = 0; index < roots.size(); index++)
-                this.apply(roots.get(index), "root/" + index, time, 1, input.queries, pose, 0);
-            this.active.entrySet().removeIf(entry -> entry.getValue().frame != this.frame);
-            return Map.copyOf(pose);
+            final Map<String, BedrockBoneAnimation.Transform> result = new LinkedHashMap<>();
+            for (final Active value : this.active) value.apply(time, 1, queries, result);
+            this.pose = Map.copyOf(result);
+            return this.pose;
+        }
+
+        private List<Active> create(final List<Reference> references) {
+            final List<Active> values = new ArrayList<>();
+            for (final Reference reference : references) {
+                final String name = aliases.get(reference.name);
+                if (name == null || name.isEmpty()) continue;
+                if (++this.allocated > 4096) break;
+                values.add(new Active(reference, animations.get(name), controllers.get(name)));
+            }
+            return List.copyOf(values);
         }
 
         private void run(final List<BedrockMolang.Program> programs) {
             programs.forEach(program -> this.molang.evaluate(program, 0));
         }
 
-        private void apply(
-                final Reference reference,
-                final String path,
-                final float time,
-                final float inheritedWeight,
-                final Map<String, ?> queries,
-                final Map<String, BedrockBoneAnimation.Transform> pose,
-                final int depth) {
-            if (depth > 32 || this.active.size() > 4096) return;
-            final float weight =
-                    inheritedWeight * Math.clamp(this.molang.evaluate(reference.weight, 1), 0, 1);
-            final String name = aliases.get(reference.name);
-            if (weight <= 0 || name == null || name.isEmpty()) return;
-            Active value = this.active.get(path);
-            if (value == null || value.frame < this.frame - 1) {
-                value =
-                        new Active(
-                                time,
-                                animations.containsKey(name)
-                                        ? animations.get(name).playback(this.molang)
-                                        : null);
-                this.active.put(path, value);
+        private final class Active {
+            private final Reference reference;
+            private final BedrockBoneAnimation animation;
+            private final Controller controller;
+            private final Map<String, StatePlayback> states = new HashMap<>();
+            private BedrockBoneAnimation.Playback playback;
+            private StatePlayback current, outgoing;
+            private float elapsed, blendTime;
+
+            private Active(
+                    final Reference reference,
+                    final BedrockBoneAnimation animation,
+                    final Controller controller) {
+                this.reference = reference;
+                this.animation = animation;
+                this.controller = controller;
+                if (animation != null) this.playback = animation.playback(molang);
             }
-            value.frame = this.frame;
-            if (value.animation != null) {
-                final BedrockBoneAnimation animation = animations.get(name);
-                animation.compose(
-                        pose, value.animation.sample(time - value.started, queries), weight);
-                this.molang.queries(queries, time, time, this.delta);
-                return;
+
+            private boolean completed() {
+                return this.playback != null
+                        ? this.playback.completed()
+                        : this.current != null && this.current.completed;
             }
-            final Controller controller = controllers.get(name);
-            final var saved = this.molang.saveVariables(controller.variables);
-            try {
-                if (value.state == null) {
-                    value.state = controller.initial;
-                    this.run(controller.states.get(value.state).entry);
+
+            private void reset() {
+                this.elapsed = 0;
+                if (this.animation != null) this.playback = this.animation.playback(molang);
+                // Native nested controllers retain their selected state when their player resets.
+                else if (this.current != null) this.current.reset();
+            }
+
+            private StatePlayback state(final String name) {
+                return this.states.computeIfAbsent(
+                        name, key -> new StatePlayback(this.controller.states.get(key)));
+            }
+
+            private void apply(
+                    final float time,
+                    final float inheritedWeight,
+                    final Map<String, ?> queries,
+                    final Map<String, BedrockBoneAnimation.Transform> pose) {
+                final float weight = inheritedWeight * molang.evaluate(this.reference.weight, 1);
+                if (weight < Math.ulp(1F)) return;
+                if (this.playback != null) {
+                    this.elapsed += delta;
+                    this.animation.compose(
+                            pose, this.playback.sample(this.elapsed, queries), weight);
+                    molang.queries(queries, 0, time, delta);
+                    return;
                 }
-                State state = controller.states.get(value.state);
-                for (final var variable : state.variables.entrySet())
-                    this.molang.variable(
-                            variable.getKey(), variable.getValue().sample(this.molang));
-                for (final Transition transition : state.transitions) {
-                    if (this.molang.evaluate(transition.condition, 0) == 0) continue;
-                    this.run(state.exit);
-                    this.molang.restoreVariables(saved);
-                    value.state = transition.target;
-                    state = controller.states.get(value.state);
-                    this.run(state.entry);
-                    for (final var variable : state.variables.entrySet())
-                        this.molang.variable(
-                                variable.getKey(), variable.getValue().sample(this.molang));
-                    break;
+                final var saved = molang.saveVariables(this.controller.variables);
+                try {
+                    final boolean first = this.current == null;
+                    if (first) this.current = this.state(this.controller.initial);
+                    if (first && this.controller.deferredEntry) {
+                        this.current.reset();
+                        run(this.current.definition.entry);
+                    } else {
+                        queryState = this.current;
+                        this.current.time += delta;
+                        boolean transitioned = false;
+                        for (final Transition transition : this.current.definition.transitions) {
+                            if (molang.evaluate(transition.condition, 0) == 0) continue;
+                            final StatePlayback previous = this.current;
+                            this.current = this.state(transition.target);
+                            this.current.reset();
+                            this.outgoing = previous.definition.blend.isEmpty() ? null : previous;
+                            this.blendTime = 0;
+                            if (!first && previous != this.current) run(previous.definition.exit);
+                            if (first || previous != this.current)
+                                run(this.current.definition.entry);
+                            transitioned = true;
+                            break;
+                        }
+                        if (first && !transitioned) run(this.current.definition.entry);
+                    }
+                    if (this.outgoing == null) {
+                        this.current.apply(time, weight, queries, pose);
+                        return;
+                    }
+                    this.outgoing.time += delta;
+                    this.blendTime += delta;
+                    final float oldWeight = curve(this.outgoing.definition.blend, this.blendTime);
+                    if (oldWeight < Math.ulp(1F)) {
+                        final StatePlayback previous = this.outgoing;
+                        this.outgoing = null;
+                        this.blendTime = 0;
+                        this.current.apply(time, weight, queries, pose);
+                        previous.time = 0;
+                    } else if (this.outgoing.definition.shortestPath) {
+                        final Map<String, BedrockBoneAnimation.Transform>
+                                before = new LinkedHashMap<>(),
+                                after = new LinkedHashMap<>();
+                        this.outgoing.apply(time, 1, queries, before);
+                        this.current.apply(time, 1, queries, after);
+                        BedrockBoneAnimation.blendStates(pose, before, after, 1 - oldWeight);
+                    } else {
+                        // The target controller uses curve weights directly during a crossfade.
+                        this.outgoing.apply(time, oldWeight, queries, pose);
+                        this.current.apply(time, 1 - oldWeight, queries, pose);
+                    }
+                } finally {
+                    queryState = null;
+                    molang.restoreVariables(saved);
                 }
-                for (int index = 0; index < state.animations.size(); index++)
-                    this.apply(
-                            state.animations.get(index),
-                            path + "/" + value.state + "/" + index,
-                            time,
-                            weight,
-                            queries,
-                            pose,
-                            depth + 1);
-            } finally {
-                this.molang.restoreVariables(saved);
             }
         }
-    }
 
-    private static final class Active {
-        final float started;
-        final BedrockBoneAnimation.Playback animation;
-        String state;
-        long frame;
+        private final class StatePlayback {
+            private final State definition;
+            private final List<Active> children;
+            private float time;
+            private boolean completed;
 
-        Active(final float started, final BedrockBoneAnimation.Playback animation) {
-            this.started = started;
-            this.animation = animation;
+            private StatePlayback(final State definition) {
+                this.definition = definition;
+                this.children = create(definition.animations);
+            }
+
+            private boolean allFinished() {
+                return this.children.stream().allMatch(Active::completed);
+            }
+
+            private boolean anyFinished() {
+                return this.children.stream().anyMatch(Active::completed);
+            }
+
+            private void reset() {
+                this.time = 0;
+                this.completed = false;
+                this.children.forEach(Active::reset);
+            }
+
+            private void apply(
+                    final float time,
+                    final float weight,
+                    final Map<String, ?> queries,
+                    final Map<String, BedrockBoneAnimation.Transform> pose) {
+                if (weight < Math.ulp(1F)) return;
+                for (final var variable : this.definition.variables.entrySet())
+                    molang.variable(variable.getKey(), variable.getValue().sample(molang));
+                for (final Active child : this.children) child.apply(time, weight, queries, pose);
+                this.completed = this.allFinished();
+            }
         }
     }
 
@@ -284,18 +396,21 @@ public final class BedrockActorAnimation {
     private record Variable(BedrockMolang.Program input, List<Point> curve) {
         float sample(final BedrockMolang molang) {
             final float value = molang.evaluate(this.input, 0);
-            if (this.curve.isEmpty()) return value;
-            if (value <= this.curve.getFirst().input) return this.curve.getFirst().output;
-            for (int index = 1; index < this.curve.size(); index++) {
-                final Point right = this.curve.get(index), left = this.curve.get(index - 1);
-                if (value <= right.input)
-                    return left.output
-                            + (right.output - left.output)
-                                    * (value - left.input)
-                                    / (right.input - left.input);
-            }
-            return this.curve.getLast().output;
+            return this.curve.isEmpty() ? value : BedrockActorAnimation.curve(this.curve, value);
         }
+    }
+
+    private static float curve(final List<Point> points, final float value) {
+        if (value <= points.getFirst().input) return points.getFirst().output;
+        for (int index = 1; index < points.size(); index++) {
+            final Point right = points.get(index), left = points.get(index - 1);
+            if (value <= right.input)
+                return left.output
+                        + (right.output - left.output)
+                                * (value - left.input)
+                                / (right.input - left.input);
+        }
+        return points.getLast().output;
     }
 
     private record State(
@@ -303,25 +418,28 @@ public final class BedrockActorAnimation {
             List<Transition> transitions,
             List<BedrockMolang.Program> entry,
             List<BedrockMolang.Program> exit,
-            Map<String, Variable> variables) {}
+            Map<String, Variable> variables,
+            List<Point> blend,
+            boolean shortestPath) {}
 
-    private record Controller(String initial, Map<String, State> states, Set<String> variables) {
-        static Controller read(final JsonObject definition) throws IOException {
+    private record ControllerResource(JsonObject definition, boolean deferredEntry) {}
+
+    private record Controller(
+            String initial,
+            Map<String, State> states,
+            Set<String> variables,
+            boolean deferredEntry) {
+        static Controller read(final JsonObject definition, final boolean deferredEntry)
+                throws IOException {
             final Map<String, State> states = new LinkedHashMap<>();
             final JsonObject source = definition.getAsJsonObject("states");
             if (source == null || source.isEmpty() || source.size() > 128)
                 throw new IOException("Invalid actor controller state count");
             for (final var entry : source.entrySet()) {
                 final JsonObject state = entry.getValue().getAsJsonObject();
-                for (final String unsupported :
-                        List.of(
-                                "blend_transition",
-                                "blend_via_shortest_path",
-                                "particle_effects",
-                                "sound_effects"))
+                for (final String unsupported : List.of("particle_effects", "sound_effects"))
                     if (state.has(unsupported))
-                        throw new IOException(
-                                "This actor controller needs state blending or effects");
+                        throw new IOException("This actor controller needs effect playback");
                 final List<Transition> transitions = new ArrayList<>();
                 if (state.has("transitions"))
                     for (final JsonElement transition : state.getAsJsonArray("transitions")) {
@@ -367,7 +485,10 @@ public final class BedrockActorAnimation {
                                 List.copyOf(transitions),
                                 programs(state.get("on_entry")),
                                 programs(state.get("on_exit")),
-                                java.util.Collections.unmodifiableMap(variables)));
+                                java.util.Collections.unmodifiableMap(variables),
+                                blend(state.get("blend_transition")),
+                                state.has("blend_via_shortest_path")
+                                        && state.get("blend_via_shortest_path").getAsBoolean()));
             }
             final String initial =
                     definition.has("initial_state")
@@ -377,8 +498,38 @@ public final class BedrockActorAnimation {
                 throw new IOException("The actor controller initial state is missing");
             final Set<String> variables = new HashSet<>();
             states.values().forEach(state -> variables.addAll(state.variables.keySet()));
-            return new Controller(initial, Map.copyOf(states), Set.copyOf(variables));
+            return new Controller(
+                    initial, Map.copyOf(states), Set.copyOf(variables), deferredEntry);
         }
+    }
+
+    private static boolean deferredEntry(final String version) throws IOException {
+        final String[] parts = version.split("\\.", -1);
+        if (parts.length != 3) throw new IOException("Invalid actor controller format version");
+        final int[] threshold = {1, 18, 10};
+        int comparison = 0;
+        for (int index = 0; index < parts.length; index++) {
+            final int value;
+            try {
+                if (!parts[index].matches("[0-9]{1,5}")) throw new NumberFormatException();
+                value = Integer.parseInt(parts[index]);
+                if (value > 65535) throw new NumberFormatException();
+            } catch (NumberFormatException e) {
+                throw new IOException("Invalid actor controller format version", e);
+            }
+            if (comparison == 0) comparison = Integer.compare(value, threshold[index]);
+        }
+        return comparison >= 0;
+    }
+
+    private static List<Point> blend(final JsonElement definition) throws IOException {
+        if (definition == null) return List.of();
+        if (!definition.isJsonPrimitive() || !definition.getAsJsonPrimitive().isNumber())
+            throw new IOException("Invalid actor transition blend");
+        final float duration = definition.getAsFloat();
+        if (!Float.isFinite(duration) || duration < 0 || duration > 600)
+            throw new IOException("Invalid actor transition duration");
+        return duration == 0 ? List.of() : List.of(new Point(0, 1), new Point(duration, 0));
     }
 
     private static List<Reference> references(final JsonElement definitions) throws IOException {

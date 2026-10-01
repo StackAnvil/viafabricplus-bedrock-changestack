@@ -190,6 +190,40 @@ public final class BedrockBoneAnimation {
                 });
     }
 
+    static void blendStates(
+            final Map<String, Transform> pose,
+            final Map<String, Transform> before,
+            final Map<String, Transform> after,
+            final float fraction) {
+        final var names = new java.util.HashSet<>(before.keySet());
+        names.addAll(after.keySet());
+        final Transform identity = new Transform(ZERO, ZERO, ONE, false);
+        for (final String name : names) {
+            final Transform base = pose.getOrDefault(name, identity),
+                    old = before.getOrDefault(name, identity),
+                    next = after.getOrDefault(name, identity);
+            pose.put(
+                    name,
+                    new Transform(
+                            base.position.add(old.position.interpolate(next.position, fraction)),
+                            base.rotation.add(
+                                    new Vector(
+                                            angle(old.rotation.x, next.rotation.x, fraction),
+                                            angle(old.rotation.y, next.rotation.y, fraction),
+                                            angle(old.rotation.z, next.rotation.z, fraction))),
+                            base.scale.multiply(old.scale.interpolate(next.scale, fraction)),
+                            base.entityRelativeRotation
+                                    || old.entityRelativeRotation
+                                    || next.entityRelativeRotation));
+        }
+    }
+
+    private static float angle(final float before, final float after, final float fraction) {
+        final float shifted = after - before + 180;
+        final float remainder = shifted % 360;
+        return before + ((remainder < 0 ? remainder + 360 : remainder) - 180) * fraction;
+    }
+
     public final class Playback {
         private final BedrockMolang molang;
         private float previousElapsed = Float.NaN;

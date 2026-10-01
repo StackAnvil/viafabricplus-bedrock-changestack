@@ -32,7 +32,8 @@ final class BedrockActorAnimationTest {
                                 {"animation.a":{"loop":true,"bones":{"arm":{"rotation":["variable.counter",0,0],"position":[1,0,0]}}},
                                  "animation.b":{"loop":true,"bones":{"arm":{"rotation":[2,0,0],"position":[0,3,0]}}}}
                                 """),
-                        new JsonObject());
+                        new JsonObject(),
+                        "1.10.0");
         final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
         final var actor = graph.playback();
         final var first = actor.sample(0, frame).get("arm");
@@ -62,13 +63,15 @@ final class BedrockActorAnimationTest {
                                    "idle":{"animations":["idle"],"transitions":[{"first":"query.get_equipped_item_name == 'bow'"},{"second":"query.enabled"}]},
                                    "first":{"animations":["child","removed"]},"second":{"animations":["idle"]}}},
                                  "controller.animation.child":{"initial_state":"default","states":{"default":{"animations":[{"selected":"query.get_equipped_item_name('off_hand') != 'bow'"}]}}}}
-                                """));
+                                """),
+                        "1.10.0");
         final BedrockActorAnimation.Query items = arguments -> arguments.isEmpty() ? "bow" : "map";
+        final var selected = graph.playback();
+        selected.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
         assertEquals(
                 9,
-                graph.playback()
-                        .sample(
-                                0,
+                selected.sample(
+                                0.1F,
                                 new BedrockActorAnimation.Frame(
                                         Map.of("get_equipped_item_name", items, "enabled", 1F),
                                         Map.of()))
@@ -110,7 +113,8 @@ final class BedrockActorAnimationTest {
                                 {"controller.animation.root":{"states":{
                                    "default":{"animations":["before"],"transitions":[{"ready":"v.ready"}]},
                                    "ready":{"animations":["after"]}}}}
-                                """));
+                                """),
+                        "1.10.0");
         final var actor = graph.playback();
         final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
         assertEquals(0, actor.sample(0, frame).get("head").position().x());
@@ -136,14 +140,15 @@ final class BedrockActorAnimationTest {
                                 """
                                 {"controller.animation.root":{"initial_state":"on","states":{"on":{"on_entry":["variable.count=variable.count+1;"],"on_exit":["variable.count=variable.count+10;"],
                                  "animations":["move"],"transitions":[{"off":"!query.enabled"}]},"off":{"transitions":[{"on":"query.enabled"}]}}}}
-                                """));
+                                """),
+                        "1.10.0");
         final var actor = graph.playback();
         final var on = new BedrockActorAnimation.Frame(Map.of("enabled", 1F), Map.of());
         assertEquals(0, actor.sample(0, on).get("arm").rotation().x());
         assertEquals(5, actor.sample(0.5F, on).get("arm").rotation().x());
         assertTrue(actor.sample(1, new BedrockActorAnimation.Frame(Map.of(), Map.of())).isEmpty());
         final var restarted = actor.sample(1.5F, on).get("arm");
-        assertEquals(0, restarted.rotation().x());
+        assertEquals(5, restarted.rotation().x());
         assertEquals(12, restarted.position().x());
     }
 
@@ -167,7 +172,8 @@ final class BedrockActorAnimationTest {
                                 """
                                 {"controller.animation.parent":{"states":{"default":{"variables":{"level":{"input":"query.speed","remap_curve":{"0":2,"1":6}}},"animations":["child","pose"]}}},
                                  "controller.animation.child":{"states":{"default":{"variables":{"level":{"input":3}},"animations":["pose"]}}}}
-                                """));
+                                """),
+                        "1.10.0");
         final var actor = graph.playback();
         final var frame =
                 new BedrockActorAnimation.Frame(
@@ -192,7 +198,8 @@ final class BedrockActorAnimationTest {
                                 Map.of(),
                                 new JsonObject(),
                                 json(
-                                        "{\"controller.animation.root\":{\"states\":{\"default\":{\"animations\":[\"root\"]}}}}")));
+                                        "{\"controller.animation.root\":{\"states\":{\"default\":{\"animations\":[\"root\"]}}}}"),
+                                "1.10.0"));
         assertThrows(
                 IOException.class,
                 () ->
@@ -201,7 +208,8 @@ final class BedrockActorAnimationTest {
                                 Map.of(),
                                 new JsonObject(),
                                 json(
-                                        "{\"controller.animation.root\":{\"states\":{\"default\":{\"transitions\":[{\"absent\":1}]}}}}")));
+                                        "{\"controller.animation.root\":{\"states\":{\"default\":{\"transitions\":[{\"absent\":1}]}}}}"),
+                                "1.10.0"));
     }
 
     @Test
