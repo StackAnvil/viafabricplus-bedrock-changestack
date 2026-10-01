@@ -80,12 +80,13 @@ public final class BedrockBoneAnimation {
             float end = 0;
             for (final var entry : definitions.entrySet()) {
                 final JsonObject definition = entry.getValue().getAsJsonObject();
-                if (definition.has("relative_to"))
-                    throw new IOException("This animation needs entity-relative bone rotation");
+                final JsonObject relative = definition.getAsJsonObject("relative_to");
+                if (relative != null && (relative.size() != 1 || !relative.has("rotation") || !"entity".equals(relative.get("rotation").getAsString())))
+                    throw new IOException("Invalid animation rotation space");
                 final Channel position = Channel.parse(definition.get("position"), ZERO);
                 final Channel rotation = Channel.parse(definition.get("rotation"), ZERO);
                 final Channel scale = Channel.parse(definition.get("scale"), ONE);
-                bones.put(entry.getKey(), new Bone(position, rotation, scale));
+                bones.put(entry.getKey(), new Bone(position, rotation, scale, relative != null));
                 end =
                         Math.max(
                                 end,
@@ -118,16 +119,42 @@ public final class BedrockBoneAnimation {
     }
 
     public Playback playback() {
-        return new Playback();
+        return new Playback(new BedrockMolang());
+    }
+
+    Playback playback(final BedrockMolang molang) {
+        return new Playback(molang);
+    }
+
+    void compose(
+            final Map<String, Transform> pose,
+            final Map<String, Transform> sampled,
+            final float weight) {
+        sampled.forEach(
+                (name, transform) -> {
+                    final Transform previous =
+                            pose.getOrDefault(name, new Transform(ZERO, ZERO, ONE, false));
+                    final Transform base =
+                            this.overridePose ? new Transform(ZERO, ZERO, ONE, false) : previous;
+                    pose.put(
+                            name,
+                            new Transform(
+                                    base.position.add(transform.position.multiply(weight)),
+                                    base.rotation.add(transform.rotation.multiply(weight)),
+                                    base.scale.multiply(transform.scale.blend(ONE, weight)), base.entityRelativeRotation || transform.entityRelativeRotation));
+                });
     }
 
     public final class Playback {
-        private final BedrockMolang molang = new BedrockMolang();
+        private final BedrockMolang molang;
         private float previousElapsed;
         private float clock;
 
-        public Map<String, Transform> sample(
-                final float elapsed, final Map<String, Float> queries) {
+        private Playback(final BedrockMolang molang) {
+            this.molang = molang;
+        }
+
+        public Map<String, Transform> sample(final float elapsed, final Map<String, ?> queries) {
             final float delta = Math.max(0, elapsed - this.previousElapsed);
             this.molang.queries(queries, this.clock, elapsed, delta);
             this.clock =
@@ -152,14 +179,26 @@ public final class BedrockBoneAnimation {
                                                     .blend(ZERO, weight),
                                             bone.scale()
                                                     .sample(time, this.molang)
-                                                    .blend(ONE, weight))));
+                                                    .blend(ONE, weight), bone.entityRelativeRotation)));
             return Map.copyOf(result);
         }
     }
 
-    public record Transform(Vector position, Vector rotation, Vector scale) {}
+    public record Transform(Vector position, Vector rotation, Vector scale, boolean entityRelativeRotation) {}
 
     public record Vector(float x, float y, float z) {
+        private Vector add(final Vector value) {
+            return new Vector(this.x + value.x, this.y + value.y, this.z + value.z);
+        }
+
+        private Vector multiply(final float value) {
+            return new Vector(this.x * value, this.y * value, this.z * value);
+        }
+
+        private Vector multiply(final Vector value) {
+            return new Vector(this.x * value.x, this.y * value.y, this.z * value.z);
+        }
+
         private Vector blend(final Vector base, final float weight) {
             return new Vector(
                     base.x + (this.x - base.x) * weight,
@@ -189,7 +228,7 @@ public final class BedrockBoneAnimation {
         }
     }
 
-    private record Bone(Channel position, Channel rotation, Channel scale) {}
+    private record Bone(Channel position, Channel rotation, Channel scale, boolean entityRelativeRotation) {}
 
     private record Components(
             BedrockMolang.Program x,

@@ -241,9 +241,22 @@ fn asset_path(path: &str) -> Result<Option<String>> {
         return Err("Invalid persona path".into());
     }
     if !prefix.is_empty()
-        && !(relative.starts_with("models/") && relative.ends_with(".json")
-            || relative == "__brarchive/models.brarchive"
-            || relative.starts_with("__brarchive/models/") && relative.ends_with(".brarchive"))
+        && !(relative.ends_with(".json")
+            && [
+                "models/",
+                "animations/",
+                "animation_controllers/",
+                "entity/",
+            ]
+            .iter()
+            .any(|directory| relative.starts_with(directory))
+            || ["models", "animations", "animation_controllers", "entity"]
+                .iter()
+                .any(|directory| {
+                    relative == format!("__brarchive/{directory}.brarchive")
+                        || relative.starts_with(&format!("__brarchive/{directory}/"))
+                            && relative.ends_with(".brarchive")
+                }))
     {
         return Ok(None);
     }
@@ -326,7 +339,7 @@ mod tests {
         eprintln!("Acquired {count} official persona files");
     }
     #[test]
-    fn selects_persona_and_model_library_files() {
+    fn selects_persona_and_actor_library_files() {
         assert_eq!(
             asset_path("data\\resource_packs\\persona\\pieces\\wave.brarchive").unwrap(),
             Some("pieces/wave.brarchive".into())
@@ -336,6 +349,12 @@ mod tests {
             "models/entity/zombie.v1.0.geo.json",
             "__brarchive/models.brarchive",
             "__brarchive/models/entity.brarchive",
+            "animations/player.animation.json",
+            "animation_controllers/player.animation_controllers.json",
+            "entity/player.entity.json",
+            "__brarchive/animations.brarchive",
+            "__brarchive/animation_controllers.brarchive",
+            "__brarchive/entity.brarchive",
         ] {
             assert_eq!(
                 asset_path(&format!("data/resource_packs/vanilla/{relative}")).unwrap(),

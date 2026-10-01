@@ -11,7 +11,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 
 import java.util.Map;
 
-/** Uses the authored tree during emotes and Java's humanoid pose during ordinary movement. */
+/** Applies native actor and emote poses to the authored bone hierarchy. */
 final class BedrockPlayerModel extends PlayerModel {
     private final Map<String, ModelPart> children;
     private final Map<String, ModelPart> ordinary;
@@ -33,11 +33,11 @@ final class BedrockPlayerModel extends PlayerModel {
         this.children.clear();
         this.children.putAll(this.ordinary);
         super.setupAnim(state);
-        if (!(state instanceof BedrockEmoteRenderState emote) || emote.bedrockEmotePose().isEmpty())
+        if (!(state instanceof BedrockPlayerAnimationState emote) || emote.bedrockAnimationPose().isEmpty())
             return;
-        this.animated.pose(emote.bedrockEmotePose());
+        this.animated.pose(emote.bedrockAnimationPose());
         this.animated.copyHumanoidPose(this);
         this.children.clear();
-        this.children.put("emote", this.animated.model().root());
+        this.children.put("animated", this.animated.model().root());
     }
 }

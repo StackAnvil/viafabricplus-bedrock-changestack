@@ -138,7 +138,7 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @Test
-    void refreshesTheOldCacheSchemaBeforeResolvingModels() throws Exception {
+    void refreshesTheModelOnlyCacheBeforeResolvingActorResources() throws Exception {
         final Path cache = directory.resolve("cache/version.zip");
         final AtomicInteger downloads = new AtomicInteger();
         final BedrockBuiltinAssets.Acquisition acquire =
@@ -157,7 +157,7 @@ final class BedrockBuiltinAssetsTest {
                             com.google.gson.JsonParser.parseString(
                                             new String(bytes, StandardCharsets.UTF_8))
                                     .getAsJsonObject();
-                    metadata.addProperty("format", 1);
+                    metadata.addProperty("format", 2);
                     bytes = metadata.toString().getBytes(StandardCharsets.UTF_8);
                 }
                 output.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));
@@ -320,6 +320,12 @@ final class BedrockBuiltinAssetsTest {
     }
 
     private static void fixture(final Path root) throws IOException {
+        for (final String file : java.util.List.of("entity/player.entity.json", "animations/player.animation.json",
+                "animation_controllers/player.animation_controllers.json")) {
+            final Path path = root.resolve("library/vanilla/" + file);
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, "{}");
+        }
         Files.writeString(
                 root.resolve("manifest.json"),
                 "{\"header\":{\"uuid\":\"2099de18-429a-465a-a49b-fc4710a17bb3\"}}");

@@ -6,7 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
-import com.viaversion.viafabricplus.bedrock.render.BedrockEmoteRenderState;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
 
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 
@@ -16,16 +16,16 @@ import org.spongepowered.asm.mixin.Unique;
 import java.util.Map;
 
 @Mixin(AvatarRenderState.class)
-public abstract class MixinAvatarEmoteState implements BedrockEmoteRenderState {
-    @Unique private Map<String, BedrockBoneAnimation.Transform> bedrock$emotePose = Map.of();
+public abstract class MixinAvatarAnimationState implements BedrockPlayerAnimationState {
+    @Unique private Map<String, BedrockBoneAnimation.Transform> bedrock$animationPose = Map.of();
 
     @Override
-    public Map<String, BedrockBoneAnimation.Transform> bedrockEmotePose() {
-        return this.bedrock$emotePose;
+    public Map<String, BedrockBoneAnimation.Transform> bedrockAnimationPose() {
+        return this.bedrock$animationPose;
     }
 
     @Override
-    public void bedrockEmotePose(final Map<String, BedrockBoneAnimation.Transform> pose) {
-        this.bedrock$emotePose = pose;
+    public void bedrockAnimationPose(final Map<String, BedrockBoneAnimation.Transform> pose) {
+        this.bedrock$animationPose = pose;
     }
 }

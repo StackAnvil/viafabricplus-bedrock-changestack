@@ -148,11 +148,15 @@ fn walk<T: Read + Seek>(
         if file.is_directory() {
             if path.starts_with("data/resource_packs/vanilla/") {
                 let relative = path.strip_prefix("data/resource_packs/vanilla/").unwrap();
-                if !(relative == "models"
-                    || relative.starts_with("models/")
-                    || relative == "__brarchive"
-                    || relative == "__brarchive/models"
-                    || relative.starts_with("__brarchive/models/"))
+                if !(relative == "__brarchive"
+                    || ["models", "animations", "animation_controllers", "entity"]
+                        .iter()
+                        .any(|directory| {
+                            relative == *directory
+                                || relative.starts_with(&format!("{directory}/"))
+                                || relative == format!("__brarchive/{directory}")
+                                || relative.starts_with(&format!("__brarchive/{directory}/"))
+                        }))
                 {
                     continue;
                 }

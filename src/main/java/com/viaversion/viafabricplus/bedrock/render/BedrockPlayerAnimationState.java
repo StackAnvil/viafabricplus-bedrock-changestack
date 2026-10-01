@@ -9,8 +9,8 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 
 import java.util.Map;
 
-public interface BedrockEmoteRenderState {
-    Map<String, BedrockBoneAnimation.Transform> bedrockEmotePose();
+public interface BedrockPlayerAnimationState {
+    Map<String, BedrockBoneAnimation.Transform> bedrockAnimationPose();
 
-    void bedrockEmotePose(Map<String, BedrockBoneAnimation.Transform> pose);
+    void bedrockAnimationPose(Map<String, BedrockBoneAnimation.Transform> pose);
 }

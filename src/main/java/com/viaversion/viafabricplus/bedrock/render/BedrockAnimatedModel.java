@@ -48,6 +48,31 @@ public final class BedrockAnimatedModel {
 
     public void pose(final Map<String, BedrockBoneAnimation.Transform> transforms) {
         this.model.root().getAllParts().forEach(ModelPart::resetPose);
+        final Map<ModelPart, Quaternionf> rotations = new HashMap<>();
+        final Map<ModelPart, Quaternionf> entityRotations = new HashMap<>();
+        transforms.forEach(
+                (name, transform) -> {
+                    final ModelPart part = this.parts.get(normalize(name));
+                    if (part == null || !transform.entityRelativeRotation()) return;
+                    final Vector3f rest =
+                            this.rotation(part, rotations).getEulerAnglesZYX(new Vector3f());
+                    entityRotations.put(
+                            part,
+                            new Quaternionf()
+                                    .rotationZYX(
+                                            rest.z
+                                                    + (float)
+                                                            Math.toRadians(
+                                                                    transform.rotation().z()),
+                                            rest.y
+                                                    + (float)
+                                                            Math.toRadians(
+                                                                    transform.rotation().y()),
+                                            rest.x
+                                                    + (float)
+                                                            Math.toRadians(
+                                                                    transform.rotation().x())));
+                });
         transforms.forEach(
                 (name, transform) -> {
                     final ModelPart part = this.parts.get(normalize(name));
@@ -62,6 +87,42 @@ public final class BedrockAnimatedModel {
                     part.yScale *= transform.scale().y();
                     part.zScale *= transform.scale().z();
                 });
+        rotations.clear();
+        for (final ModelPart part : entityRotations.keySet())
+            this.resolveRotation(part, entityRotations, rotations);
+    }
+
+    private Quaternionf rotation(
+            final ModelPart part, final Map<ModelPart, Quaternionf> rotations) {
+        final Quaternionf cached = rotations.get(part);
+        if (cached != null) return cached;
+        final ModelPart parent = this.parents.get(part);
+        final Quaternionf value =
+                parent == null
+                        ? new Quaternionf()
+                        : new Quaternionf(this.rotation(parent, rotations));
+        value.mul(new Quaternionf().rotationZYX(part.zRot, part.yRot, part.xRot));
+        rotations.put(part, value);
+        return value;
+    }
+
+    private void resolveRotation(
+            final ModelPart part,
+            final Map<ModelPart, Quaternionf> absolute,
+            final Map<ModelPart, Quaternionf> rotations) {
+        if (rotations.containsKey(part)) return;
+        final ModelPart parent = this.parents.get(part);
+        if (parent != null) this.resolveRotation(parent, absolute, rotations);
+        final Quaternionf desired = absolute.get(part);
+        if (desired != null) {
+            final Quaternionf local =
+                    parent == null
+                            ? new Quaternionf(desired)
+                            : new Quaternionf(rotations.get(parent)).conjugate().mul(desired);
+            final Vector3f euler = local.getEulerAnglesZYX(new Vector3f());
+            part.setRotation(euler.x, euler.y, euler.z);
+        }
+        this.rotation(part, rotations);
     }
 
     /** Flatten global bone transforms only for armor and held-item attachment models. */

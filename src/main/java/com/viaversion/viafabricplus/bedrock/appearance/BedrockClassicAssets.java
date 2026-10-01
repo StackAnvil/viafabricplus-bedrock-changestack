@@ -41,8 +41,27 @@ public final class BedrockClassicAssets {
                                 }
                             };
                     try {
-                        return BedrockClassicSkinPack.read(path, source);
-                    } catch (IOException e) {
+                        final BedrockClassicSkinPack pack =
+                                BedrockClassicSkinPack.read(path, source);
+                        for (final var skin : pack.skins())
+                            if (!skin.options().animations().isEmpty())
+                                BedrockActorAnimation.read(
+                                        BedrockBuiltinAssets.load(account).files(), skin.options());
+                        return pack;
+                    } catch (Exception e) {
+                        throw new CompletionException(e);
+                    }
+                });
+    }
+
+    public static CompletableFuture<BedrockActorAnimation> animations(
+            final BedrockClassicOptions options, final BedrockAuthManager account) {
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        return BedrockActorAnimation.read(
+                                BedrockBuiltinAssets.load(account).files(), options);
+                    } catch (Exception e) {
                         throw new CompletionException(e);
                     }
                 });

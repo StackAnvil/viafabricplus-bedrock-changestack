@@ -93,6 +93,7 @@ final class BedrockBuiltinAssets {
             final Map<String, byte[]> files = unpack(raw);
             if (!files.containsKey("library/vanilla/models/mobs.json"))
                 throw new IOException("The package is missing the built-in model library");
+            requireActorLibrary(files);
             final Contents contents = index(version, files);
             writeCache(zip, version, identity, files);
             // Re-read the saved representation before publishing it.
@@ -268,7 +269,7 @@ final class BedrockBuiltinAssets {
             final Map<String, byte[]> files)
             throws Exception {
         final JsonObject metadata = new JsonObject(), hashes = new JsonObject();
-        metadata.addProperty("format", 2);
+        metadata.addProperty("format", 3);
         metadata.addProperty("version", version);
         metadata.addProperty("package", identity);
         try (var zip = new ZipOutputStream(Files.newOutputStream(target))) {
@@ -304,7 +305,7 @@ final class BedrockBuiltinAssets {
         }
         try {
             final JsonObject metadata = json(files.remove(".asset-cache.json"));
-            if (metadata.get("format").getAsInt() != 2
+            if (metadata.get("format").getAsInt() != 3
                     || !version.equals(metadata.get("version").getAsString())
                     || !identity.equals(metadata.get("package").getAsString()))
                 throw new IOException("The persona cache belongs to a different package");
@@ -318,10 +319,17 @@ final class BedrockBuiltinAssets {
             }
             if (!files.containsKey("library/vanilla/models/mobs.json"))
                 throw new IOException("The cache is missing the built-in model library");
+            requireActorLibrary(files);
             return index(version, files);
         } catch (RuntimeException e) {
             throw new IOException("Invalid persona cache metadata", e);
         }
+    }
+
+    private static void requireActorLibrary(final Map<String, byte[]> files) throws IOException {
+        for (final String path : List.of("entity/player.entity.json", "animations/player.animation.json",
+            "animation_controllers/player.animation_controllers.json"))
+            if (!files.containsKey("library/vanilla/" + path)) throw new IOException("The cache is missing the player animation library");
     }
 
     static void validPath(final String name) throws IOException {
