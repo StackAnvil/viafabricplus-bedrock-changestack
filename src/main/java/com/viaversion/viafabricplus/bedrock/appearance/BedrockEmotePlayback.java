@@ -333,10 +333,7 @@ public final class BedrockEmotePlayback {
             final long received,
             final long ticks) {
         REQUESTS.remove(player);
-        final float duration =
-                ticks > 0
-                        ? Math.min(ticks / 20F, emote.animation().length())
-                        : emote.animation().length();
+        final float duration = ticks > 0 ? ticks / 20F : Float.POSITIVE_INFINITY;
         final Playing playing =
                 new Playing(emote.id(), emote.animation().playback(), received, duration, null);
         if (!playing.expired(System.nanoTime())) PLAYING.put(player, playing);
@@ -366,7 +363,10 @@ public final class BedrockEmotePlayback {
                             position);
             PLAYING.put(player, playing);
         }
-        return playing.animation().sample((now - playing.started()) / 1_000_000_000F, Map.of());
+        final var pose =
+                playing.animation().sample((now - playing.started()) / 1_000_000_000F, Map.of());
+        if (playing.animation().stopped()) PLAYING.remove(player);
+        return pose;
     }
 
     private record AccountEmotes(
@@ -382,7 +382,8 @@ public final class BedrockEmotePlayback {
             float duration,
             net.minecraft.world.phys.Vec3 origin) {
         boolean expired(final long now) {
-            return now - this.started >= (long) (this.duration * 1_000_000_000D);
+            return this.animation.stopped()
+                    || (now - this.started) / 1_000_000_000D >= this.duration;
         }
     }
 }

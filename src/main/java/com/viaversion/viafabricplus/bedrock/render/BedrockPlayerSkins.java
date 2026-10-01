@@ -387,11 +387,10 @@ public final class BedrockPlayerSkins {
         if (appearance.playback != null) {
             final PreviewPlayback playback = appearance.playback;
             final float elapsed = (System.nanoTime() - playback.started()) / 1_000_000_000F;
-            if (!playback.animation().loop()
-                    && !playback.animation().holdLastFrame()
-                    && elapsed > playback.animation().length()) {
+            final var pose = playback.sample().sample(elapsed, Map.of());
+            if (playback.sample().stopped()) {
                 appearance.playback = null;
-            } else appearance.previewPose = playback.sample().sample(elapsed, Map.of());
+            } else if (!pose.isEmpty()) appearance.previewPose = pose;
         }
         appearance.previewModel.pose(appearance.previewPose);
         return appearance.previewModel.model();

@@ -24,6 +24,8 @@ public final class BedrockBoneAnimation {
     private final Map<String, Bone> bones;
     private final BedrockMolang.Program blendWeight;
     private final BedrockMolang.Program timeUpdate;
+    private final BedrockMolang.Program startDelay;
+    private final BedrockMolang.Program loopDelay;
 
     private BedrockBoneAnimation(
             final float length,
@@ -32,7 +34,9 @@ public final class BedrockBoneAnimation {
             final boolean overridePose,
             final Map<String, Bone> bones,
             final BedrockMolang.Program blendWeight,
-            final BedrockMolang.Program timeUpdate) {
+            final BedrockMolang.Program timeUpdate,
+            final BedrockMolang.Program startDelay,
+            final BedrockMolang.Program loopDelay) {
         this.length = length;
         this.loop = loop;
         this.holdLastFrame = holdLastFrame;
@@ -40,6 +44,8 @@ public final class BedrockBoneAnimation {
         this.bones = bones;
         this.blendWeight = blendWeight;
         this.timeUpdate = timeUpdate;
+        this.startDelay = startDelay;
+        this.loopDelay = loopDelay;
     }
 
     public float length() {
@@ -67,14 +73,13 @@ public final class BedrockBoneAnimation {
                     List.of(
                             "sound_effects",
                             "particle_effects",
-                            "timeline",
-                            "start_delay",
-                            "loop_delay")) {
+                            "timeline")) {
                 if (animation.has(field))
-                    throw new IOException("This animation needs effect or delay playback");
+                    throw new IOException("This animation needs effect or timeline playback");
             }
-            final JsonObject definitions = animation.getAsJsonObject("bones");
-            if (definitions == null || definitions.size() > 256)
+            final JsonObject definitions = animation.has("bones")
+                    ? animation.getAsJsonObject("bones") : new JsonObject();
+            if (definitions.size() > 256)
                 throw new IOException("Invalid animation bone count");
             final Map<String, Bone> bones = new LinkedHashMap<>();
             float end = 0;
@@ -112,7 +117,9 @@ public final class BedrockBoneAnimation {
                     BedrockMolang.Program.parse(animation.get("blend_weight"), 1),
                     animation.has("anim_time_update")
                             ? BedrockMolang.Program.parse(animation.get("anim_time_update"), 0)
-                            : null);
+                            : null,
+                    BedrockMolang.Program.parse(animation.get("start_delay"), 0),
+                    BedrockMolang.Program.parse(animation.get("loop_delay"), 0));
         } catch (RuntimeException e) {
             throw new IOException("Invalid Bedrock bone animation", e);
         }
@@ -147,24 +154,64 @@ public final class BedrockBoneAnimation {
 
     public final class Playback {
         private final BedrockMolang molang;
-        private float previousElapsed;
+        private float previousElapsed = Float.NaN;
         private float clock;
+        private float delay = Float.NaN;
+        private boolean completed;
+        private Map<String, Transform> pose = Map.of();
 
         private Playback(final BedrockMolang molang) {
             this.molang = molang;
         }
 
+        /** Whether this playback has reached its end at least once, including a loop. */
+        public boolean completed() {
+            return this.completed;
+        }
+
+        /** A stopped track contributes no pose; held tracks retain their final frame. */
+        public boolean stopped() {
+            return !loop && !holdLastFrame && this.clock > length;
+        }
+
         public Map<String, Transform> sample(final float elapsed, final Map<String, ?> queries) {
-            final float delta = Math.max(0, elapsed - this.previousElapsed);
-            this.molang.queries(queries, this.clock, elapsed, delta);
-            this.clock =
-                    timeUpdate == null
-                            ? Math.max(0, elapsed)
-                            : Math.max(0, this.molang.evaluate(timeUpdate, this.clock));
-            final float time = loop ? this.clock % length : Math.min(this.clock, length);
-            this.molang.queries(queries, time, elapsed, delta);
-            this.previousElapsed = elapsed;
+            if (!Float.isFinite(elapsed)) return Map.of();
+            final float time = Math.max(0, elapsed);
+            if (time < this.previousElapsed) {
+                this.previousElapsed = Float.NaN;
+                this.clock = 0;
+                this.delay = Float.NaN;
+                this.completed = false;
+            }
+            if (time == this.previousElapsed) return this.pose;
+            float delta = Float.isNaN(this.previousElapsed) ? time : time - this.previousElapsed;
+            this.previousElapsed = time;
+            this.pose = Map.of();
+            this.molang.queries(queries, this.clock, time, delta);
             final float weight = Math.clamp(this.molang.evaluate(blendWeight, 1), 0, 1);
+            if (weight < Math.ulp(1F)) return this.pose;
+            if (Float.isNaN(this.delay))
+                this.delay = Math.max(0, this.molang.evaluate(startDelay, 0));
+            if (this.delay > 0) {
+                this.delay -= delta;
+                // The target player retains the full delta when delay reaches exactly zero.
+                if (this.delay < 0) delta = -this.delay;
+            }
+            if (this.delay > 0) return this.pose;
+            this.molang.queries(queries, this.clock, time, delta);
+            this.clock = this.molang.evaluate(timeUpdate, this.clock + delta);
+            if (this.clock >= length) {
+                this.completed = true;
+                this.delay = 0;
+            }
+            if (holdLastFrame) this.clock = Math.min(this.clock, length);
+            else if (loop && this.completed) {
+                // The native completion flag persists, so this runs on every later active update.
+                this.delay = Math.max(0, this.molang.evaluate(loopDelay, 0));
+                if (this.clock > length) this.clock %= length;
+            }
+            if (this.stopped()) return this.pose;
+            this.molang.queries(queries, this.clock, time, delta);
             final Map<String, Transform> result = new LinkedHashMap<>();
             bones.forEach(
                     (name, bone) ->
@@ -172,15 +219,16 @@ public final class BedrockBoneAnimation {
                                     name,
                                     new Transform(
                                             bone.position()
-                                                    .sample(time, this.molang)
+                                                    .sample(this.clock, this.molang)
                                                     .blend(ZERO, weight),
                                             bone.rotation()
-                                                    .sample(time, this.molang)
+                                                    .sample(this.clock, this.molang)
                                                     .blend(ZERO, weight),
                                             bone.scale()
-                                                    .sample(time, this.molang)
+                                                    .sample(this.clock, this.molang)
                                                     .blend(ONE, weight), bone.entityRelativeRotation)));
-            return Map.copyOf(result);
+            this.pose = Map.copyOf(result);
+            return this.pose;
         }
     }
 
