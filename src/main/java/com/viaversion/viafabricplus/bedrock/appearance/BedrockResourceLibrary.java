@@ -141,6 +141,22 @@ final class BedrockResourceLibrary {
         return null;
     }
 
+    byte[] sound(final String path) throws IOException {
+        BedrockBuiltinAssets.validPath(path);
+        if (!path.startsWith("sounds/")) throw new IOException("Invalid built-in sound path");
+        if (path.endsWith(".fsb") || path.endsWith(".ogg")) return this.file(path);
+        // A higher pack can replace an FSB bank with an Ogg file. Resolve the pack
+        // before its extension, retaining the native FSB-before-Ogg search order.
+        for (int index = this.packs.size() - 1; index >= 0; index--) {
+            final Map<String, byte[]> files = this.packs.get(index).files;
+            for (final String extension : List.of(".fsb", ".ogg")) {
+                final byte[] bytes = files.get(path + extension);
+                if (bytes != null) return bytes;
+            }
+        }
+        return null;
+    }
+
     JsonObject model(final String identifier) throws IOException {
         final List<JsonObject> definitions = this.models.get(identifier);
         if (definitions == null) return null;

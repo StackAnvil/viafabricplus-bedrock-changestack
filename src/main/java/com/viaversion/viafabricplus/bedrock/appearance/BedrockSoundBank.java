@@ -15,7 +15,7 @@ import java.util.Arrays;
 
 /** Decodes the single-stream FSB5 banks supplied by the licensed Bedrock package. */
 final class BedrockSoundBank {
-    private static final int MAX_PCM_BYTES = 64 * 1024 * 1024;
+    static final int MAX_PCM_BYTES = 64 * 1024 * 1024;
     private static final int[] RATES = {
         4000, 8000, 11000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 96000
     };

@@ -385,10 +385,7 @@ final class BedrockBuiltinAssets {
         }
 
         BedrockSoundBank.Audio sound(final String path) throws IOException {
-            validPath(path);
-            if (!path.startsWith("sounds/") || !path.endsWith(".fsb"))
-                throw new IOException("Invalid built-in sound bank path");
-            return BedrockSoundBank.read(library.file(path));
+            return BedrockSoundFile.read(library.sound(path));
         }
 
         ResolvedSound soundEvent(
@@ -403,8 +400,7 @@ final class BedrockBuiltinAssets {
                     event.select(random, volume, pitch, forceNonpositional);
             if (selection == null) return null;
             final String path = selection.sample().name();
-            return new ResolvedSound(
-                    event, selection, this.sound(path.endsWith(".fsb") ? path : path + ".fsb"));
+            return new ResolvedSound(event, selection, this.sound(path));
         }
 
         record ResolvedSound(
