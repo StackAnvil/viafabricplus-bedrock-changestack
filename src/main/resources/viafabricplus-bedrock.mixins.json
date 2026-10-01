@@ -51,6 +51,7 @@
     "features.misc.MixinMinecraft",
     "features.render.MixinAbstractClientPlayer",
     "features.render.MixinCustomEntity",
+    "features.render.MixinBedrockPlayerActorState",
     "features.render.MixinEntityRenderDispatcher",
     "features.render.MixinMinecraftSkinLifecycle",
     "features.render.MixinLivingEntitySkinLayers",

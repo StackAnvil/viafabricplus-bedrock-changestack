@@ -310,6 +310,32 @@ final class BedrockActorAnimationTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
+    void drivesLicensedChargingPoseIndependentlyOfItemUse() throws Exception {
+        final var files =
+                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+        final var actor =
+                BedrockActorAnimation.read(
+                                files, new BedrockClassicOptions(Map.of("bob", ""), Map.of()))
+                        .playback();
+        final Map<String, Object> queries = new java.util.HashMap<>();
+        queries.put("is_alive", true);
+        queries.put("is_using_item", false);
+        final Map<String, Float> variables =
+                Map.of("gliding_speed_value", 1F, "is_holding_right", 1F, "charge_amount", 0.5F);
+        final boolean[] charging = {false, true, false};
+        for (int index = 0; index < charging.length; index++) {
+            queries.put("is_charging", charging[index]);
+            final var arm =
+                    actor.sample(index / 10F, new BedrockActorAnimation.Frame(queries, variables))
+                            .get("rightarm")
+                            .rotation();
+            assertEquals(charging[index] ? 11.25F : -18F, arm.x(), 0.0001F);
+            assertEquals(0F, arm.y());
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
     void drivesLicensedFoodUseAndTridentChargeFromTheActiveStack() throws Exception {
         final var files =
                 BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));

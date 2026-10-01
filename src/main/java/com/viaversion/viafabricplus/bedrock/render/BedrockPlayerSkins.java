@@ -279,6 +279,10 @@ public final class BedrockPlayerSkins {
         queries.put("is_riding", state.isPassenger);
         queries.put("is_swimming", state.isVisuallySwimming);
         queries.put("is_gliding", state.isFallFlying);
+        queries.put(
+                "is_charging",
+                BedrockPlayerActorState.isCharging(
+                        ViaFabricPlus.api().userConnection(), entity.getUUID()));
         queries.put("blocking", entity.isBlocking());
         queries.put("target_x_rotation", state.xRot);
         queries.put("target_y_rotation", state.yRot);
