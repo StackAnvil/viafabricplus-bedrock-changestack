@@ -30,6 +30,7 @@ final class BedrockPersonaFace {
             final BedrockCharacterProfiles.Slot slot,
             final Map<String, BedrockMarketplaceAssets.Pack> packs)
             throws IOException {
+        final var skinColor = BedrockPersonaTint.skinColor(slot, packs);
         final List<Layer> layers = new ArrayList<>();
         final Map<String, JsonObject> meshes = new LinkedHashMap<>();
         int size = 32, frames = 1;
@@ -53,7 +54,8 @@ final class BedrockPersonaFace {
                 layers.add(
                         new Layer(
                                 texture,
-                                BedrockPersonaTint.palette(texture, slot, recipes.getFirst()),
+                                BedrockPersonaTint.palette(
+                                        texture, slot, recipes.getFirst(), skinColor),
                                 BedrockPersonaSources.order(type)));
             }
             for (final var file : pack.files().entrySet()) {

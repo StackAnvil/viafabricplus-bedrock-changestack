@@ -49,6 +49,7 @@ final class BedrockPersonaBody {
             final JsonObject capeModel)
             throws IOException {
         final var cape = BedrockPersonaCape.read(slot, packs);
+        final var skinColor = BedrockPersonaTint.skinColor(slot, packs);
         final List<Piece> pieces = new ArrayList<>();
         for (final var pack : packs.values()) {
             final var recipes = BedrockPersonaSources.recipes(pack, slot);
@@ -113,7 +114,7 @@ final class BedrockPersonaBody {
                         new Layer(
                                 texture,
                                 BedrockPersonaTint.palette(
-                                        texture, slot, piece.recipes().getFirst())));
+                                        texture, slot, piece.recipes().getFirst(), skinColor)));
             }
             if (!piece.metadata().has("geometry_sources")) continue;
             final var geometries = BedrockPersonaSources.geometries(piece.pack());
@@ -170,7 +171,7 @@ final class BedrockPersonaBody {
                         BedrockPersonaTint.apply(
                                 surface.texture(),
                                 BedrockPersonaTint.palette(
-                                        surface.texture(), slot, surface.recipe())));
+                                        surface.texture(), slot, surface.recipe(), skinColor)));
         if (cape != null) images.put("cape", cape.image());
         final Map<String, Tile> tiles = pack(images);
         final int atlasSize = tiles.values().iterator().next().atlasSize();

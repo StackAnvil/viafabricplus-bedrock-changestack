@@ -27,6 +27,7 @@ final class BedrockPersonaAssembler {
             final Map<String, BedrockMarketplaceAssets.Pack> packs)
             throws IOException {
         if (packs.isEmpty()) return preview;
+        final var skinColor = BedrockPersonaTint.skinColor(slot, packs);
         final var composed = BedrockPersonaFace.assemble(preview, slot, packs);
         final JsonObject geometry = JsonParser.parseString(composed.geometry()).getAsJsonObject();
         final JsonArray models = geometry.getAsJsonArray("minecraft:geometry");
@@ -100,7 +101,9 @@ final class BedrockPersonaAssembler {
                                             + "/"
                                             + recipe,
                                     BedrockPersonaTint.apply(
-                                            asset, BedrockPersonaTint.palette(asset, slot, recipe)),
+                                            asset,
+                                            BedrockPersonaTint.palette(
+                                                    asset, slot, recipe, skinColor)),
                                     asset.frames());
                     final JsonObject model = geometries.get(source.get("geometry").getAsString());
                     if (model == null)

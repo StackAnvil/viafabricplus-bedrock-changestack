@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import org.jspecify.annotations.Nullable;
+
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.HashMap;
@@ -19,25 +21,66 @@ final class BedrockPersonaTint {
 
     private BedrockPersonaTint() {}
 
+    static @Nullable Integer skinColor(
+            final BedrockCharacterProfiles.Slot slot,
+            final Map<String, BedrockMarketplaceAssets.Pack> packs)
+            throws IOException {
+        JsonObject skin = null;
+        for (final var pack : packs.values()) {
+            if (BedrockPersonaSources.recipes(pack, slot).isEmpty()) continue;
+            for (final var metadata : BedrockPersonaSources.metadata(pack)) {
+                if (!metadata.has("piece_type")
+                        || !"persona_skin".equals(metadata.get("piece_type").getAsString()))
+                    continue;
+                if (skin != null && !skin.equals(metadata))
+                    throw new IOException("The equipped skin tint assets are ambiguous");
+                skin = metadata;
+            }
+        }
+        if (skin == null) return null;
+        return allowsOverride(skin)
+                ? parseColor(slot.skinColor())
+                : channels(skin.get("tint_color"))[0];
+    }
+
     static Palette palette(
             final BedrockPersonaSources.Texture texture,
             final BedrockCharacterProfiles.Slot slot,
-            final JsonObject recipe)
+            final JsonObject recipe,
+            final @Nullable Integer skinColor)
             throws IOException {
-        final int[] authored = channels(texture.metadata().get("tint_base_color"));
-        final int[] selected = channels(texture.metadata().get("tint_color"));
-        if (recipe.has("col")) {
-            final var colors = recipe.getAsJsonArray("col");
-            if (colors.size() != 4)
-                throw new IOException("A persona piece has an incomplete tint group");
-            for (int i = 0; i < 4; i++) selected[i] = parseColor(colors.get(i).getAsString());
+        final JsonObject metadata = texture.metadata();
+        final int[] authored = channels(metadata.get("tint_base_color"));
+        final String type =
+                metadata.has("piece_type") ? metadata.get("piece_type").getAsString() : "";
+        final int[] selected;
+        if ("persona_capes".equals(type)) {
+            selected = new int[4];
+        } else if ("persona_skin".equals(type)) {
+            selected = new int[4];
+            if (allowsOverride(metadata))
+                java.util.Arrays.fill(selected, parseColor(slot.skinColor()));
+        } else {
+            final JsonElement tint = metadata.get("tint_color");
+            selected = tint == null || tint.isJsonNull() ? authored.clone() : channels(tint);
+            if (allowsOverride(metadata) && recipe.has("col")) {
+                final var colors = recipe.getAsJsonArray("col");
+                if (colors.size() != 4)
+                    throw new IOException("A persona piece has an incomplete tint group");
+                for (int i = 0; i < 4; i++) selected[i] = parseColor(colors.get(i).getAsString());
+            }
+            // Every non-skin, non-cape piece uses the equipped skin's red tint as its alpha tint.
+            if (skinColor != null) selected[3] = skinColor;
         }
-        // The character's skin tone always supplies the alpha mask channel, including eyelids.
-        selected[3] = parseColor(slot.skinColor());
-        if (texture.metadata().has("piece_type")
-                && "persona_skin".equals(texture.metadata().get("piece_type").getAsString()))
-            selected[0] = selected[3];
         return new Palette(authored, selected);
+    }
+
+    private static boolean allowsOverride(final JsonObject metadata) throws IOException {
+        final JsonElement value = metadata.get("allow_tint_override");
+        if (value == null || value.isJsonNull()) return true;
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+            throw new IOException("A persona piece has an invalid tint override flag");
+        return value.getAsBoolean();
     }
 
     static BufferedImage apply(final BedrockPersonaSources.Texture texture, final Palette palette) {

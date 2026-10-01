@@ -84,7 +84,8 @@ record BedrockPersonaCape(
     }
 
     BufferedImage image() throws IOException {
-        return BedrockPersonaTint.apply(texture, BedrockPersonaTint.palette(texture, slot, recipe));
+        return BedrockPersonaTint.apply(
+                texture, BedrockPersonaTint.palette(texture, slot, recipe, 0));
     }
 
     void bind(
