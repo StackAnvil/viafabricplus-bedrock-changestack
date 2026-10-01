@@ -390,6 +390,13 @@ final class BedrockBuiltinAssets {
             return documents.getFirst();
         }
 
+        BedrockSoundBank.Audio sound(final String path) throws IOException {
+            validPath(path);
+            if (!path.startsWith("sounds/") || !path.endsWith(".fsb"))
+                throw new IOException("Invalid built-in sound bank path");
+            return BedrockSoundBank.read(files.get("library/vanilla/" + path));
+        }
+
         BedrockMarketplaceAssets.Pack piece(final String id) throws IOException {
             try {
                 final var piece = pieces.get(UUID.fromString(id));
