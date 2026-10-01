@@ -50,14 +50,33 @@ public final class BedrockCharacterProfiles {
     }
 
     public enum ColorTarget {
-        SKIN, HAIR, IRIS, EYEBROWS, SCLERA;
+        SKIN("", -1),
+        HAIR("persona_hair", 0),
+        FACIAL_HAIR("persona_facial_hair", 0),
+        IRIS("persona_eyes", 0),
+        EYEBROWS("persona_eyes", 1),
+        SCLERA("persona_eyes", 2),
+        MOUTH("persona_mouth", 2);
+
+        private final String pieceType;
+        private final int channel;
+
+        ColorTarget(final String pieceType, final int channel) {
+            this.pieceType = pieceType;
+            this.channel = channel;
+        }
 
         public int channel() {
+            return this.channel;
+        }
+
+        public List<String> palette() {
             return switch (this) {
-                case SKIN -> -1;
-                case HAIR, IRIS -> 0;
-                case EYEBROWS -> 1;
-                case SCLERA -> 2;
+                case SKIN -> SKIN_COLORS;
+                case HAIR, FACIAL_HAIR, EYEBROWS -> HAIR_COLORS;
+                case IRIS -> EYE_COLORS;
+                case SCLERA -> SCLERA_COLORS;
+                case MOUTH -> MOUTH_COLORS;
             };
         }
     }
@@ -120,6 +139,38 @@ public final class BedrockCharacterProfiles {
         "#ff158991", "#ff546d1b", "#ff70b919", "#fff8c627", "#ffd87d3e", "#ffa12722",
         "#ff141519"
     );
+
+    public static final List<String> MOUTH_COLORS =
+            List.of(
+                    "#ffede5f8",
+                    "#ffffe1c0",
+                    "#ffe57f61",
+                    "#ffffcd96",
+                    "#ffefbbb1",
+                    "#ffffbba8",
+                    "#ffee9a73",
+                    "#ffff8769",
+                    "#ffab7a41",
+                    "#ffaa613f",
+                    "#ff4f3b12",
+                    "#ff774320",
+                    "#ff3e2f16",
+                    "#ff45220e",
+                    "#ff302218",
+                    "#ff2a1919",
+                    "#ff646775",
+                    "#ff9698a2",
+                    "#ffed8dac",
+                    "#ffbd44b3",
+                    "#ff792aac",
+                    "#ff35399d",
+                    "#ff3aafd9",
+                    "#ff158991",
+                    "#ff546d1b",
+                    "#ff70b919",
+                    "#fff8c627",
+                    "#ffd87d3e",
+                    "#ffa12722");
 
     // Preset appearances from the nine default characters bundled with Bedrock 1.26.51.
     private static final Map<Starter, JsonObject> STARTER_CHARACTERS = loadStarterCharacters();
@@ -820,12 +871,7 @@ public final class BedrockCharacterProfiles {
     static JsonObject colorChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                          final ColorTarget target, final String color,
                                          final List<WardrobeItem> categoryItems) throws IOException {
-        final List<String> palette = switch (target) {
-            case SKIN -> SKIN_COLORS;
-            case HAIR, EYEBROWS -> HAIR_COLORS;
-            case IRIS -> EYE_COLORS;
-            case SCLERA -> SCLERA_COLORS;
-        };
+        final List<String> palette = target.palette();
         if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !palette.contains(color)) {
             throw new IOException("Invalid character color");
         }
@@ -844,7 +890,7 @@ public final class BedrockCharacterProfiles {
             }
             base.addProperty("skcol", color);
         } else {
-            final String type = target == ColorTarget.HAIR ? "persona_hair" : "persona_eyes";
+            final String type = target.pieceType;
             if (categoryItems.isEmpty() || categoryItems.stream().anyMatch(item -> !type.equals(item.type()))) {
                 throw new IOException("Character color needs the matching piece category");
             }
@@ -1188,6 +1234,17 @@ public final class BedrockCharacterProfiles {
         public String page() {
             return this.page;
         }
+
+        public List<ColorTarget> colorTargets() {
+            return switch (this) {
+                case HAIRS -> List.of(ColorTarget.HAIR);
+                case FACIAL_HAIRS -> List.of(ColorTarget.FACIAL_HAIR);
+                case MOUTHS -> List.of(ColorTarget.MOUTH);
+                case EYES -> List.of(ColorTarget.IRIS, ColorTarget.EYEBROWS, ColorTarget.SCLERA);
+                default -> List.of();
+            };
+        }
+
 
         public String label() {
             return this.label;

@@ -528,31 +528,31 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private List<String> palette() {
-        return switch (this.colorTarget) {
-            case SKIN -> BedrockCharacterProfiles.SKIN_COLORS;
-            case HAIR, EYEBROWS -> BedrockCharacterProfiles.HAIR_COLORS;
-            case IRIS -> BedrockCharacterProfiles.EYE_COLORS;
-            case SCLERA -> BedrockCharacterProfiles.SCLERA_COLORS;
-        };
+        return this.colorTarget.palette();
     }
 
     private String colorLabel() {
-        return switch (this.colorTarget) {
+        return colorLabel(this.colorTarget);
+    }
+
+    private static String colorLabel(final ColorTarget target) {
+        return switch (target) {
             case SKIN -> "bedrock_character_slots.viafabricplus.skin_tone";
             case HAIR -> "bedrock_character_slots.viafabricplus.hair_color";
+            case FACIAL_HAIR -> "bedrock_character_slots.viafabricplus.facial_hair_color";
             case IRIS -> "bedrock_character_slots.viafabricplus.iris_color";
             case EYEBROWS -> "bedrock_character_slots.viafabricplus.eyebrow_color";
             case SCLERA -> "bedrock_character_slots.viafabricplus.sclera_color";
+            case MOUTH -> "bedrock_character_slots.viafabricplus.mouth_color";
         };
     }
 
     private void nextColorChannel() {
-        this.colorTarget = switch (this.colorTarget) {
-            case IRIS -> ColorTarget.EYEBROWS;
-            case EYEBROWS -> ColorTarget.SCLERA;
-            case SCLERA -> ColorTarget.IRIS;
-            default -> this.colorTarget;
-        };
+        final List<ColorTarget> targets = this.category.colorTargets();
+        if (targets.size() < 2) {
+            return;
+        }
+        this.colorTarget = targets.get((targets.indexOf(this.colorTarget) + 1) % targets.size());
         this.selectedColor = this.palette().indexOf(this.currentColor());
         this.editFailed = false;
         this.updateControls();
@@ -593,7 +593,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         } else {
             this.colorOrigin = this.view;
             this.colorTarget = this.view == View.SLOTS ? ColorTarget.SKIN
-                : this.category == Category.EYES ? ColorTarget.IRIS : ColorTarget.HAIR;
+                : this.category.colorTargets().getFirst();
             this.selectedColor = this.palette().indexOf(this.currentColor());
             this.editFailed = false;
             this.view = View.COLORS;
@@ -764,9 +764,9 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.deleteSlot.visible = this.view == View.SLOTS;
         this.editPiece.visible = this.view == View.WARDROBE || this.view == View.COLORS;
         this.colorButton.visible = this.view == View.SLOTS || this.view == View.COLORS
-            || this.view == View.WARDROBE && (this.category == Category.HAIRS || this.category == Category.EYES);
+            || this.view == View.WARDROBE && !this.category.colorTargets().isEmpty();
         this.colorChannelButton.visible = this.view == View.COLORS && this.colorOrigin == View.WARDROBE
-            && this.category == Category.EYES;
+            && this.category.colorTargets().size() > 1;
         this.colorChannelButton.setMessage(Component.translatable(this.colorLabel()));
         this.refreshButton.visible = this.view != View.COLORS && this.view != View.PRESETS;
         this.presetBackButton.visible = this.view == View.PRESETS;
@@ -774,16 +774,16 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.colorButton.setMessage(Component.translatable(this.view == View.COLORS
             ? "bedrock_character_slots.viafabricplus.back"
             : this.view == View.SLOTS ? "bedrock_character_slots.viafabricplus.skin_tone"
-            : this.category == Category.EYES ? "bedrock_character_slots.viafabricplus.iris_color"
-            : "bedrock_character_slots.viafabricplus.hair_color"));
+            : this.category.colorTargets().isEmpty() ? "bedrock_character_slots.viafabricplus.choose_color"
+            : colorLabel(this.category.colorTargets().getFirst())));
         this.colorButton.active = !this.saving && (this.view == View.COLORS || this.wardrobe != null
             && this.wardrobe.slots().get(this.selectedSlot).occupied()
             && (this.view == View.SLOTS || this.view == View.WARDROBE
-                && (this.category == Category.HAIRS || this.category == Category.EYES)
+                && !this.category.colorTargets().isEmpty()
                 && this.items != null
                 && !this.items.isEmpty() && this.isEquipped(this.items.get(this.selectedItem),
                     this.wardrobe.slots().get(this.selectedSlot))
-                && !this.currentColor(this.category == Category.EYES ? ColorTarget.IRIS : ColorTarget.HAIR).isEmpty()));
+                && !this.currentColor(this.category.colorTargets().getFirst()).isEmpty()));
         final boolean activeSlot = this.wardrobe != null && this.wardrobe.activeSlot() == this.selectedSlot + 1;
         final boolean occupied = this.wardrobe != null && this.wardrobe.slots().get(this.selectedSlot).occupied();
         this.useSlot.setMessage(Component.translatable(!occupied
