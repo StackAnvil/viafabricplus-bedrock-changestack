@@ -969,10 +969,12 @@ public final class BedrockCharacterProfiles {
                     }
                 }
                 final BedrockPersonaProfile profile = BedrockPersonaProfile.from(active, catalog);
-                final var packs = BedrockPersonaAssets.load(account, profile);
+                final var packs = BedrockPersonaAssets.load(account, profile, active, catalog);
                 final BedrockPersonaModel.Converted converted;
                 if (BedrockPersonaBody.available(active, profile, packs)) {
-                    converted = BedrockPersonaBody.assemble(active, packs);
+                    final var cape = BedrockPersonaCape.read(active, packs);
+                    converted = BedrockPersonaBody.assemble(active, packs,
+                        cape == null ? null : BedrockBuiltinAssets.load(account).model("geometry.cape"));
                 } else {
                     final String authorization = account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
                     final HttpRequest request = HttpRequest.newBuilder(MODEL)

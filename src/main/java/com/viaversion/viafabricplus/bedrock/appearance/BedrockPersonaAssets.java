@@ -20,6 +20,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -48,24 +49,23 @@ final class BedrockPersonaAssets {
     private BedrockPersonaAssets() {}
 
     static Map<String, Pack> load(
-            final BedrockAuthManager account, final BedrockPersonaProfile profile)
+            final BedrockAuthManager account,
+            final BedrockPersonaProfile profile,
+            final BedrockCharacterProfiles.Slot slot,
+            final List<BedrockCharacterProfiles.WardrobeItem> catalog)
             throws Exception {
-        final Map<String, Pack> packs =
-                new LinkedHashMap<>(
-                        load(
-                                account,
-                                profile.pieces().stream()
-                                        .filter(
-                                                piece ->
-                                                        BedrockPersonaProfile.defaultType(
-                                                                                piece.id())
-                                                                        == null
-                                                                && !piece.productId().isEmpty())
-                                        .map(
-                                                piece ->
-                                                        new Reference(
-                                                                piece.packId(), piece.productId()))
-                                        .toList()));
+        final List<Reference> references =
+                new ArrayList<>(
+                        profile.pieces().stream()
+                                .filter(
+                                        piece ->
+                                                BedrockPersonaProfile.defaultType(piece.id())
+                                                                == null
+                                                        && !piece.productId().isEmpty())
+                                .map(piece -> new Reference(piece.packId(), piece.productId()))
+                                .toList());
+        references.addAll(BedrockPersonaCape.references(slot, catalog));
+        final Map<String, Pack> packs = new LinkedHashMap<>(load(account, references));
         if (profile.pieces().stream()
                 .anyMatch(piece -> BedrockPersonaProfile.defaultType(piece.id()) != null)) {
             final var builtins = BedrockBuiltinAssets.load(account);

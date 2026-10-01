@@ -30,9 +30,10 @@ final class BedrockPersonaBody {
                         piece ->
                                 !packs.containsKey(piece.id())
                                         && !packs.containsKey(piece.packId()))) return false;
+        final var cape = BedrockPersonaCape.read(slot, packs);
         for (final String id : slot.pieceIds()) {
             if (id.endsWith("/e") || id.endsWith("/de")) continue;
-            // Cape fields are separate from persona handles and need their own asset binding.
+            if (cape != null && cape.packId().equalsIgnoreCase(id.split("/", 2)[0])) continue;
             if (profile.pieces().stream()
                     .noneMatch(piece -> piece.id().equalsIgnoreCase(id.split("/", 2)[0])))
                 return false;
@@ -48,13 +49,16 @@ final class BedrockPersonaBody {
 
     static BedrockPersonaModel.Converted assemble(
             final BedrockCharacterProfiles.Slot slot,
-            final Map<String, BedrockPersonaAssets.Pack> packs)
+            final Map<String, BedrockPersonaAssets.Pack> packs,
+            final JsonObject capeModel)
             throws IOException {
+        final var cape = BedrockPersonaCape.read(slot, packs);
         final List<Piece> pieces = new ArrayList<>();
         for (final var pack : packs.values()) {
             final var recipes = BedrockPersonaSources.recipes(pack, slot);
             if (recipes.isEmpty()) throw new IOException("A persona pack has no equipped recipe");
-            for (final var metadata : BedrockPersonaSources.metadata(pack))
+            for (final var metadata : BedrockPersonaSources.metadata(pack)) {
+                if ("persona_capes".equals(metadata.get("piece_type").getAsString())) continue;
                 pieces.add(
                         new Piece(
                                 pack,
@@ -62,6 +66,7 @@ final class BedrockPersonaBody {
                                 recipes,
                                 BedrockPersonaSources.order(
                                         metadata.get("piece_type").getAsString())));
+            }
         }
         pieces.sort(
                 Comparator.comparingInt(Piece::order).thenComparing(piece -> piece.pack().id()));
@@ -165,6 +170,7 @@ final class BedrockPersonaBody {
                                 surface.texture(),
                                 BedrockPersonaTint.palette(
                                         surface.texture(), slot, surface.recipe())));
+        if (cape != null) images.put("cape", cape.image());
         final Map<String, Tile> tiles = pack(images);
         final int atlasSize = tiles.values().iterator().next().atlasSize();
         final BufferedImage atlas =
@@ -212,6 +218,10 @@ final class BedrockPersonaBody {
                             atlasSize);
                 BedrockPersonaGeometry.merge(bones, bone);
             }
+        }
+        if (cape != null) {
+            final Tile tile = tiles.get("cape");
+            cape.bind(bones, capeModel, tile.x(), tile.y(), atlasSize);
         }
         final String identifier = "geometry.persona.body";
         final JsonObject model = new JsonObject(), description = new JsonObject();

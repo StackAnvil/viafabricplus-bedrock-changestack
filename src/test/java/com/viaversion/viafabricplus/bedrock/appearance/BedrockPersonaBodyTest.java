@@ -87,7 +87,7 @@ final class BedrockPersonaBodyTest {
                 .getAsJsonArray("universalApp")
                 .add(JsonParser.parseString("{\"id\":\"" + replacement + "/l\"}"));
         final var slot = slot(profile, starter.arm(), starter.skinColor());
-        final var result = BedrockPersonaBody.assemble(slot, packs);
+        final var result = BedrockPersonaBody.assemble(slot, packs, null);
         assertEquals(256, result.atlas().getWidth());
         assertEquals(0xFF804020, result.atlas().getRGB(1, 1));
         assertEquals(result.atlas().getRGB(1, 1), result.atlas().getRGB(0, 0));
@@ -168,7 +168,7 @@ final class BedrockPersonaBodyTest {
                     assertTrue(BedrockPersonaBody.available(selected, handles, packs));
                     final var result =
                             BedrockPersonaAssembler.assemble(
-                                    BedrockPersonaBody.assemble(selected, packs), selected, packs);
+                                    BedrockPersonaBody.assemble(selected, packs, null), selected, packs);
                     assertDoesNotThrow(() -> parse(result));
                     assertEquals(1, result.animations().size());
                     assertTrue(bones(result).get("body").has("poly_mesh"));
@@ -216,7 +216,7 @@ final class BedrockPersonaBodyTest {
                         BedrockPersonaAssets.receiptKeys(receipt).get(id)));
         entries.add(JsonParser.parseString("{\"id\":\"" + id + "\"}"));
         final var slot = slot(profile, original.arm(), capture.get("SkinColor").getAsString());
-        final var local = BedrockPersonaBody.assemble(slot, packs);
+        final var local = BedrockPersonaBody.assemble(slot, packs, null);
         final byte[] rgba = Base64.getDecoder().decode(capture.get("SkinData").getAsString());
         final int width = capture.get("SkinImageWidth").getAsInt();
         for (int y = 0; y < 128; y++)
@@ -289,13 +289,13 @@ final class BedrockPersonaBodyTest {
                         .orElseThrow();
     }
 
-    private static BedrockBuiltinAssets.Contents assets() throws Exception {
+    static BedrockBuiltinAssets.Contents assets() throws Exception {
         return BedrockBuiltinAssets.index(
                 "1.26.51.1",
                 BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
     }
 
-    private static Map<String, BedrockPersonaAssets.Pack> packs(
+    static Map<String, BedrockPersonaAssets.Pack> packs(
             final BedrockBuiltinAssets.Contents assets, final BedrockPersonaProfile handles)
             throws Exception {
         final Map<String, BedrockPersonaAssets.Pack> result = new LinkedHashMap<>();
@@ -312,7 +312,7 @@ final class BedrockPersonaBodyTest {
                 .orElseThrow();
     }
 
-    private static BedrockCharacterProfiles.Slot slot(
+    static BedrockCharacterProfiles.Slot slot(
             final JsonObject profile, final String arm, final String color) {
         final List<String> ids =
                 profile
@@ -327,7 +327,7 @@ final class BedrockPersonaBodyTest {
         return new BedrockCharacterProfiles.Slot(1, arm, color, ids, "test-profile", profile);
     }
 
-    private static Map<String, JsonObject> bones(final BedrockPersonaModel.Converted model) {
+    static Map<String, JsonObject> bones(final BedrockPersonaModel.Converted model) {
         final Map<String, JsonObject> result = new LinkedHashMap<>();
         for (final var bone :
                 JsonParser.parseString(model.geometry())
