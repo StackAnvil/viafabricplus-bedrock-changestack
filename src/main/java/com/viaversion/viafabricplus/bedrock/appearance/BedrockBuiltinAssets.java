@@ -35,7 +35,8 @@ import java.util.zip.ZipOutputStream;
 final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
-    private static final int CACHE_FORMAT = 5;
+    private static final int MAX_LOGICAL_FILES = 32768;
+    private static final int CACHE_FORMAT = 6;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final Map<String, Contents> LOADED = new LinkedHashMap<>();
 
@@ -112,9 +113,14 @@ final class BedrockBuiltinAssets {
     }
 
     static Map<String, byte[]> unpack(final Path raw) throws IOException {
+        return unpack(raw, MAX_TOTAL_BYTES);
+    }
+
+    static Map<String, byte[]> unpack(final Path raw, final long maximumBytes) throws IOException {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         final Map<String, byte[]> archives = new LinkedHashMap<>();
-        long total = 0;
+        long inputBytes = 0;
+        long expandedBytes = 0;
         try (var paths = Files.walk(raw)) {
             for (final Path path : paths.sorted().toList()) {
                 if (Files.isSymbolicLink(path))
@@ -123,7 +129,7 @@ final class BedrockBuiltinAssets {
                 final String name = raw.relativize(path).toString().replace('\\', '/');
                 validPath(name);
                 final long size = Files.size(path);
-                if (size > MAX_FILE_BYTES || (total += size) > MAX_TOTAL_BYTES)
+                if (size > MAX_FILE_BYTES || (inputBytes += size) > maximumBytes)
                     throw new IOException("Persona assets exceed the size limit");
                 final byte[] bytes = Files.readAllBytes(path);
                 final String[] parts = name.split("/", 3);
@@ -134,7 +140,10 @@ final class BedrockBuiltinAssets {
                                 && parts[2].startsWith("__brarchive/");
                 if ((name.startsWith("__brarchive/") || libraryArchive)
                         && name.endsWith(".brarchive")) archives.put(name, bytes);
-                else files.put(name, bytes);
+                else {
+                    files.put(name, bytes);
+                    expandedBytes += size;
+                }
                 if (files.size() + archives.size() > 8192)
                     throw new IOException("Too many persona files");
             }
@@ -149,7 +158,8 @@ final class BedrockBuiltinAssets {
                                     name.length() - ".brarchive".length())
                             + "/";
             for (final var entry : BedrockBrArchive.read(archive.getValue()).entrySet()) {
-                if ((total += entry.getValue().length) > MAX_TOTAL_BYTES || files.size() >= 8192)
+                if ((expandedBytes += entry.getValue().length) > maximumBytes
+                        || files.size() >= MAX_LOGICAL_FILES)
                     throw new IOException("Unpacked persona assets exceed the size limit");
                 // Empty archive stubs leave the separately supplied loose file intact.
                 if (files.putIfAbsent(prefix + entry.getKey(), entry.getValue()) != null)
@@ -255,7 +265,7 @@ final class BedrockBuiltinAssets {
         try (var zip = new ZipInputStream(Files.newInputStream(cache))) {
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                 validPath(entry.getName());
-                if (entry.isDirectory() || files.size() >= 8193)
+                if (entry.isDirectory() || files.size() >= MAX_LOGICAL_FILES + 1)
                     throw new IOException("Invalid persona cache entry");
                 final byte[] bytes = zip.readNBytes(MAX_FILE_BYTES + 1);
                 if (bytes.length > MAX_FILE_BYTES
@@ -330,6 +340,8 @@ final class BedrockBuiltinAssets {
                 || !hasResource(files, "particles/", ".json")
                 || !hasResource(files, "textures/particle/", ".png", ".tga"))
             throw new IOException("The cache is missing the animation effect library");
+        if (!hasResource(files, "textures/items/", ".png", ".jpg", ".tga"))
+            throw new IOException("The cache is missing the vanilla image library");
     }
 
     private static boolean hasResource(

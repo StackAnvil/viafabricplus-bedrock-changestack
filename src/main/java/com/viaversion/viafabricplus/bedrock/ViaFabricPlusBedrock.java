@@ -26,12 +26,14 @@ import com.viaversion.viafabricplus.api.entrypoint.ViaFabricPlusEntrypoint;
 import com.viaversion.viafabricplus.bedrock.account.BedrockAccount;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusSkinProvider;
+import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusBuiltinResourcePackProvider;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.platform.ViaFabricPlusNettyPipelineProvider;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.platform.ViaFabricPlusViaBedrockPlatform;
 import com.viaversion.viafabricplus.bedrock.settings.BedrockSettings;
 import com.viaversion.viaversion.api.Via;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
+import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
 import org.apache.logging.log4j.LogManager;
@@ -63,6 +65,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         new ViaFabricPlusViaBedrockPlatform();
         Via.getManager().getProviders().use(NettyPipelineProvider.class, new ViaFabricPlusNettyPipelineProvider());
         Via.getManager().getProviders().use(SkinProvider.class, new ViaFabricPlusSkinProvider());
+        Via.getManager().getProviders().use(BuiltinResourcePackProvider.class, new ViaFabricPlusBuiltinResourcePackProvider());
         Via.getManager().getProviders().use(EmoteProvider.class, new ViaFabricPlusEmoteProvider());
     }
 

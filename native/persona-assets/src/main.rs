@@ -232,8 +232,7 @@ fn library_directory(relative: &str) -> bool {
     let relative = relative.strip_prefix("__brarchive/").unwrap_or(relative);
     relative == "__brarchive"
         || relative == "textures"
-        || relative == "textures/particle"
-        || relative.starts_with("textures/particle/")
+        || relative.starts_with("textures/")
         || LIBRARY_DIRECTORIES.iter().any(|directory| {
             relative == *directory || relative.starts_with(&format!("{directory}/"))
         })
@@ -252,10 +251,8 @@ fn library_asset(relative: &str) -> bool {
                 .any(|directory| relative.starts_with(&format!("{directory}/")))
         || relative.starts_with("sounds/")
             && (relative.ends_with(".fsb") || relative.ends_with(".ogg"))
-        || (relative.starts_with("textures/particle/")
-            || relative == "textures/flame_atlas.png"
-            || relative == "textures/flame_atlas.tga")
-            && (relative.ends_with(".png") || relative.ends_with(".tga"))
+        || relative.starts_with("textures/")
+            && (relative.ends_with(".png") || relative.ends_with(".jpg") || relative.ends_with(".tga"))
 }
 
 fn library_pack(name: &str) -> bool {
@@ -407,7 +404,13 @@ mod tests {
             "textures/particle/particles.png",
             "textures/particle/campfire_smoke.tga",
             "textures/flame_atlas.png",
+            "textures/items/bread.png",
+            "textures/items/potion_bottle_heal.png",
+            "textures/entity/CaseSensitive.jpg",
+            "textures/steve.png",
             "__brarchive/textures/particle.brarchive",
+            "__brarchive/textures/items.brarchive",
+            "__brarchive/textures/entity.brarchive",
             "__brarchive/textures.brarchive",
         ] {
             assert_eq!(
@@ -416,8 +419,6 @@ mod tests {
             );
         }
         for relative in [
-            "textures/steve.png",
-            "__brarchive/textures/entity.brarchive",
             "sounds/clap.exe",
             "models/clap.fsb",
             "particles/clap.ogg",
@@ -497,12 +498,14 @@ mod tests {
             "textures",
             "textures/particle",
             "__brarchive/textures/particle",
+            "textures/items",
+            "textures/entity",
+            "__brarchive/textures/items",
+            "__brarchive/textures/entity",
         ] {
             assert!(library_directory(relative), "{relative}");
         }
         for relative in [
-            "textures/entity",
-            "__brarchive/textures/entity",
             "soundscapes",
             "ui",
         ] {

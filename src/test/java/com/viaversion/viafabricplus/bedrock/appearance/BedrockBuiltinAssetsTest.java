@@ -48,6 +48,58 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @Test
+    void boundsInputAndExpandedBytesSeparately() throws Exception {
+        Files.createDirectories(directory.resolve("__brarchive"));
+        Files.write(directory.resolve("__brarchive/pieces.brarchive"), archive());
+        Files.write(directory.resolve("loose.png"), new byte[10]);
+        // Input is 797 bytes and the logical output is 16 bytes. Counting both
+        // representations together would incorrectly reject the 800-byte limit.
+        assertEquals(3, BedrockBuiltinAssets.unpack(directory, 800).size());
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.unpack(directory, 796));
+
+        Files.delete(directory.resolve("loose.png"));
+        Files.write(directory.resolve("__brarchive/pieces.brarchive"), sharedArchive(2, 1024));
+        // Shared offsets fit in 1552 input bytes but expand to 2048 logical bytes.
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.unpack(directory, 1700));
+        assertEquals(2, BedrockBuiltinAssets.unpack(directory, 2048).size());
+    }
+
+    @Test
+    void cachesExpandedLibrariesAboveTheRawFileLimitAndBoundsTheirLogicalCount() throws Exception {
+        final Path cache = directory.resolve("cache/images.zip");
+        final var first = BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package", staging -> {
+            fixture(staging);
+            final Path archives = staging.resolve("__brarchive/pieces");
+            Files.createDirectories(archives);
+            for (int index = 0; index < 3; index++)
+                Files.write(archives.resolve("layer" + index + ".brarchive"), sharedArchive(3000, 1));
+        });
+        assertTrue(first.files().size() > 8192);
+        final var restored = BedrockBuiltinAssets.cached(cache, "1.26.51.1", "package",
+                staging -> fail("A valid expanded cache must not download again"));
+        assertEquals(first.files().keySet(), restored.files().keySet());
+        assertArrayEquals(new byte[] {42}, restored.files().get("pieces/layer2/file2999"));
+
+        final Path raw = directory.resolve("oversized");
+        Files.createDirectories(raw.resolve("__brarchive"));
+        final byte[] archive = sharedArchive(4096, 1);
+        for (int index = 0; index < 8; index++)
+            Files.write(raw.resolve("__brarchive/layer" + index + ".brarchive"), archive);
+        assertEquals(32768, BedrockBuiltinAssets.unpack(raw).size());
+        Files.write(raw.resolve("extra.png"), new byte[] {1});
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.unpack(raw));
+    }
+
+    private static byte[] sharedArchive(final int count, final int payloadSize) {
+        final ByteBuffer bytes = ByteBuffer.allocate(16 + count * 256 + payloadSize).order(ByteOrder.LITTLE_ENDIAN);
+        bytes.putLong(0x267052A0B125277DL).putInt(count).putInt(1);
+        for (int index = 0; index < count; index++)
+            descriptor(bytes, index, "file" + index, 0, payloadSize);
+        java.util.Arrays.fill(bytes.array(), 16 + count * 256, bytes.capacity(), (byte) 42);
+        return bytes.array();
+    }
+
+    @Test
     void resolvesLibraryModelsAfterCacheReadback() throws Exception {
         final var contents =
                 BedrockBuiltinAssets.cached(
@@ -139,8 +191,8 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {2, 3, 4})
-    void refreshesOlderCachesBeforeResolvingEffectResources(final int format) throws Exception {
+    @ValueSource(ints = {2, 3, 4, 5})
+    void refreshesOlderCachesBeforeResolvingNativeResources(final int format) throws Exception {
         final Path cache = directory.resolve("cache/version.zip");
         final AtomicInteger downloads = new AtomicInteger();
         final BedrockBuiltinAssets.Acquisition acquire =
@@ -189,7 +241,7 @@ final class BedrockBuiltinAssetsTest {
         final byte[] saved = Files.readAllBytes(cache);
         for (final String path : java.util.List.of(
                 "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
-                "particles/basic_bubble.json", "textures/particle/particles.png")) {
+                "particles/basic_bubble.json", "textures/particle/particles.png", "textures/items/bread.png")) {
             final String key = "library/vanilla/" + path;
             assertArrayEquals(first.files().get(key), second.files().get(key));
             assertThrows(
@@ -438,7 +490,7 @@ final class BedrockBuiltinAssetsTest {
         // Cache storage keeps compiled particles, textures, and sound banks opaque.
         for (final String file : java.util.List.of(
                 "sounds/emote/clap.fsb", "particles/basic_bubble.json",
-                "textures/particle/particles.png")) {
+                "textures/particle/particles.png", "textures/items/bread.png")) {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());
             Files.write(path, new byte[] {0, 1, (byte) 255, 2});
