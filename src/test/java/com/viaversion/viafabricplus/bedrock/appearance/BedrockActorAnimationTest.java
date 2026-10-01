@@ -186,6 +186,70 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void keepsUnresolvedTracksInactiveWithoutCompletingControllerStates() throws IOException {
+        final var entity =
+                json(
+                        """
+                        {"animations":{"root":"controller.animation.root",
+                          "missing":"animation.missing","missing_controller":"controller.animation.missing",
+                          "finite":"animation.finite","observer":"animation.observer"},
+                         "scripts":{"initialize":["v.stage=0; v.animation_weights=0; v.controller_weights=0;"],
+                                    "animate":["root","observer"]}}
+                        """);
+        final var animations =
+                json(
+                        """
+                        {"animation.finite":{"animation_length":0.25,"loop":"hold_on_last_frame",
+                          "bones":{"arm":{"rotation":3}}},
+                         "animation.observer":{"loop":true,"bones":{"head":{
+                          "position":["v.stage",0,0],
+                          "rotation":["v.animation_weights","v.controller_weights",0]}}}}
+                        """);
+        final var controllers =
+                json(
+                        """
+                        {"controller.animation.root":{"states":{
+                          "default":{"animations":[
+                            {"missing":"v.animation_weights=v.animation_weights+1; return 1;"},
+                            {"missing_controller":"v.controller_weights=v.controller_weights+1; return 1;"},"finite"],
+                            "transitions":[{"all":"q.all_animations_finished"},{"any":"q.any_animation_finished"}]},
+                          "any":{"on_entry":["v.stage=2;"],"animations":[
+                            {"missing":"v.animation_weights=v.animation_weights+1; return 1;"},
+                            {"missing_controller":"v.controller_weights=v.controller_weights+1; return 1;"}],
+                            "transitions":[{"all":"q.all_animations_finished"}]},
+                          "all":{"on_entry":["v.stage=1;"]}}}}
+                        """);
+        final var graph =
+                BedrockActorAnimation.read(entity, Map.of(), animations, controllers, "1.10.0");
+        final var actor = graph.playback();
+        final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
+        final var first = actor.sample(0, frame);
+        assertEquals(3, first.get("arm").rotation().x());
+        assertEquals(new BedrockBoneAnimation.Vector(0, 1, 0), first.get("head").rotation());
+        assertEquals(0, actor.sample(0.25F, frame).get("head").position().x());
+        final var any = actor.sample(0.5F, frame);
+        assertEquals(2, any.get("head").position().x());
+        assertEquals(new BedrockBoneAnimation.Vector(0, 3, 0), any.get("head").rotation());
+        assertFalse(any.containsKey("arm"));
+        assertEquals(2, actor.sample(1, frame).get("head").position().x());
+        assertEquals(
+                new BedrockBoneAnimation.Vector(0, 1, 0),
+                actor.sample(0, frame).get("head").rotation());
+
+        final var removed =
+                BedrockActorAnimation.read(
+                                entity,
+                                Map.of("missing", "", "missing_controller", ""),
+                                animations,
+                                controllers,
+                                "1.10.0")
+                        .playback();
+        removed.sample(0, frame);
+        removed.sample(0.25F, frame);
+        assertEquals(1, removed.sample(0.5F, frame).get("head").position().x());
+    }
+
+    @Test
     void rejectsCyclesAndMissingStateTargetsBeforePlayback() {
         final var entity =
                 json(
@@ -240,5 +304,30 @@ final class BedrockActorAnimationTest {
                                 Map.of("is_paperdoll", 0F, "gliding_speed_value", 1F)));
         assertEquals(-126, riding.get("leftarm").rotation().x());
         assertEquals(-126, riding.get("rightarm").rotation().x());
+
+        for (final String flag :
+                java.util.List.of(
+                        "animationArmsDown",
+                        "animationArmsOutFront",
+                        "animationInvertedCrouch",
+                        "animationStatueOfLibertyArms",
+                        "animationSingleArmAnimation",
+                        "animationNoHeadBob",
+                        "animationSingleLegAnimation",
+                        "animationStationaryLegs",
+                        "animationUpsideDown")) {
+            final var options =
+                    BedrockClassicOptions.read(
+                            new JsonObject(),
+                            json("{\"geometry.probe\":{\"" + flag + "\":true}}"),
+                            "geometry.probe");
+            final var playback = BedrockActorAnimation.read(files, options).playback();
+            final var frame =
+                    new BedrockActorAnimation.Frame(
+                            Map.of("is_alive", true, "is_sneaking", true),
+                            Map.of("is_paperdoll", 1F, "gliding_speed_value", 1F));
+            assertFalse(playback.sample(0, frame).isEmpty(), flag);
+            assertFalse(playback.sample(0.1F, frame).isEmpty(), flag);
+        }
     }
 }

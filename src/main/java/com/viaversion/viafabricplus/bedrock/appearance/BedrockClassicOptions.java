@@ -64,6 +64,67 @@ public record BedrockClassicOptions(
         }
     }
 
+    /** Geometry flags override explicit skin aliases in the target's legacy conversion order. */
+    static BedrockClassicOptions read(
+            final JsonObject definition, final JsonObject models, final String identifier)
+            throws IOException {
+        final BedrockClassicOptions options = read(definition);
+        if (models == null || models.has("minecraft:geometry")) return options;
+        JsonObject selected = null;
+        for (final var entry : models.entrySet()) {
+            if (!entry.getKey().equals(identifier) && !entry.getKey().startsWith(identifier + ":"))
+                continue;
+            if (selected != null) throw new IOException("The skin geometry name is ambiguous");
+            if (!entry.getValue().isJsonObject())
+                throw new IOException("The legacy skin geometry must be an object");
+            selected = entry.getValue().getAsJsonObject();
+        }
+        if (selected == null) return options;
+        final Map<String, String> animations = new LinkedHashMap<>(options.animations());
+        if (geometryFlag(selected, "animationArmsDown"))
+            animations.put("move.arms", "animation.player.move.arms.stationary");
+        if (geometryFlag(selected, "animationArmsOutFront")) {
+            animations.put("move.arms", "animation.player.move.arms.zombie");
+            animations.put("riding.arms", "animation.player.riding.arms.zombie");
+            animations.put("holding", "animation.player.holding.zombie");
+        }
+        if (geometryFlag(selected, "animationInvertedCrouch"))
+            animations.put("sneaking", "animation.player.move.sneaking.inverted");
+        if (geometryFlag(selected, "animationStatueOfLibertyArms"))
+            animations.put("move.arms", "animation.player.move.arms.statue_of_liberty");
+        if (geometryFlag(selected, "animationSingleArmAnimation"))
+            animations.put("move.arms", "animation.player.move.arms.single");
+        if (geometryFlag(selected, "animationNoHeadBob"))
+            animations.put("bob", "animation.player.bob.stationary");
+        if (geometryFlag(selected, "animationSingleLegAnimation")) {
+            animations.put("move.legs", "animation.player.move.legs.single");
+            animations.put("swimming.legs", "animation.player.swim.legs.single");
+        }
+        if (geometryFlag(selected, "animationStationaryLegs")) {
+            animations.put("move.legs", "animation.player.move.legs.stationary");
+            animations.put("swimming.legs", "animation.player.swim.legs.stationary");
+        }
+        if (geometryFlag(selected, "animationUpsideDown")) {
+            animations.put("humanoid_base_pose", "animation.player.base_pose.upside_down");
+            animations.put("look_at_target", "animation.player.look_at_target.inverted");
+            animations.put("look_at_target_ui", "animation.player.look_at_target.inverted");
+            animations.put("move.legs", "animation.player.move.legs.inverted");
+        }
+        try {
+            return new BedrockClassicOptions(animations, options.rendering());
+        } catch (IllegalArgumentException e) {
+            throw new IOException("The assembled classic skin options are invalid", e);
+        }
+    }
+
+    private static boolean geometryFlag(final JsonObject model, final String name)
+            throws IOException {
+        if (!model.has(name)) return false;
+        if (!model.get(name).isJsonPrimitive() || !model.get(name).getAsJsonPrimitive().isBoolean())
+            throw new IOException("The legacy skin animation flag must be a boolean");
+        return model.get(name).getAsBoolean();
+    }
+
     public JsonObject write() {
         final JsonObject json = new JsonObject();
         if (!this.animations.isEmpty()) {

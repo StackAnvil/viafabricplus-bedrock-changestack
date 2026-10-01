@@ -60,6 +60,38 @@ final class BedrockClassicSkinPackTest {
     }
 
     @Test
+    void importsLegacyGeometryAliasesThroughPersistenceAndSkinClaims() throws IOException {
+        final Path archive = this.directory.resolve("legacy-animation.mcpack");
+        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+            put(zip, "skins.json", """
+                {"skins":[{"geometry":"geometry.legacy","texture":"skin.png",
+                  "animations":{"move.arms":"animation.example.arms","look_at_target":""},
+                  "hide_armor":false}]}
+                """);
+            put(zip, "geometry.json", """
+                {"format_version":"1.8.0","geometry.legacy":{
+                  "texturewidth":64,"textureheight":64,"animationArmsOutFront":true,
+                  "animationSingleArmAnimation":true,"bones":[{"name":"body",
+                    "cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[16,16]}]}]}}
+                """);
+            put(zip, "skin.png", image(64, 64));
+        }
+        final var pack = BedrockClassicSkinPack.read(archive);
+        final var skin = pack.skins().getFirst();
+        final var store = new BedrockAppearanceStore(this.directory.resolve("legacy-appearances"),
+            _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
+        store.importSkinImage("123", pack.image(skin), skin.slim(), skin.model(), skin.options());
+        final var restored = store.load("123");
+        assertEquals("animation.player.move.arms.single", restored.classicOptions().animations().get("move.arms"));
+        assertEquals("animation.player.riding.arms.zombie", restored.classicOptions().animations().get("riding.arms"));
+        assertEquals("", restored.classicOptions().animations().get("look_at_target"));
+        final var patch = com.google.gson.JsonParser.parseString(restored.skinData("").skinResourcePatch()).getAsJsonObject();
+        assertEquals(restored.classicOptions(), BedrockClassicOptions.read(patch));
+        assertEquals(skin.model(), restored.classicModel());
+    }
+
+    @Test
     void readsSkinModelsNamesAndTexturesFromPack() throws IOException {
         final Path archive = this.directory.resolve("skins.mcpack");
         try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {

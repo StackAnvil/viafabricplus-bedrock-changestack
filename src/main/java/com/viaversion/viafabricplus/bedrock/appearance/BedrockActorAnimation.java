@@ -159,20 +159,19 @@ public final class BedrockActorAnimation {
         if (name.startsWith("controller.animation.")) {
             if (!this.controllers.containsKey(name)) {
                 final ControllerResource resource = controllers.get(name);
-                if (resource == null)
-                    throw new IOException("The actor animation controller is missing: " + name);
-                final Controller controller =
-                        Controller.read(resource.definition, resource.deferredEntry);
-                for (final State state : controller.states.values())
-                    for (final Reference reference : state.animations)
-                        this.resolve(reference.name, animations, controllers, chain, depth + 1);
-                this.controllers.put(name, controller);
+                if (resource != null) {
+                    final Controller controller =
+                            Controller.read(resource.definition, resource.deferredEntry);
+                    for (final State state : controller.states.values())
+                        for (final Reference reference : state.animations)
+                            this.resolve(reference.name, animations, controllers, chain, depth + 1);
+                    this.controllers.put(name, controller);
+                }
             }
         } else if (!this.animations.containsKey(name)) {
             final JsonObject definition = animations.get(name);
-            if (definition == null)
-                throw new IOException("The actor animation resource is missing: " + name);
-            this.animations.put(name, BedrockBoneAnimation.parse(definition));
+            if (definition != null)
+                this.animations.put(name, BedrockBoneAnimation.parse(definition));
         }
         chain.remove(name);
     }
@@ -230,7 +229,12 @@ public final class BedrockActorAnimation {
                 final String name = aliases.get(reference.name);
                 if (name == null || name.isEmpty()) continue;
                 if (++this.allocated > 4096) break;
-                values.add(new Active(reference, animations.get(name), controllers.get(name)));
+                values.add(
+                        new Active(
+                                reference,
+                                name.startsWith("controller.animation."),
+                                animations.get(name),
+                                controllers.get(name)));
             }
             return List.copyOf(values);
         }
@@ -241,6 +245,7 @@ public final class BedrockActorAnimation {
 
         private final class Active {
             private final Reference reference;
+            private final boolean controllerReference;
             private final BedrockBoneAnimation animation;
             private final Controller controller;
             private final Map<String, StatePlayback> states = new HashMap<>();
@@ -250,9 +255,11 @@ public final class BedrockActorAnimation {
 
             private Active(
                     final Reference reference,
+                    final boolean controllerReference,
                     final BedrockBoneAnimation animation,
                     final Controller controller) {
                 this.reference = reference;
+                this.controllerReference = controllerReference;
                 this.animation = animation;
                 this.controller = controller;
                 if (animation != null) this.playback = animation.playback(molang);
@@ -281,6 +288,9 @@ public final class BedrockActorAnimation {
                     final float inheritedWeight,
                     final Map<String, ?> queries,
                     final Map<String, BedrockBoneAnimation.Transform> pose) {
+                // Unresolved native animation players retain their incomplete state without
+                // updates.
+                if (this.playback == null && !this.controllerReference) return;
                 final float weight = inheritedWeight * molang.evaluate(this.reference.weight, 1);
                 if (weight < Math.ulp(1F)) return;
                 if (this.playback != null) {
@@ -290,6 +300,7 @@ public final class BedrockActorAnimation {
                     molang.queries(queries, 0, time, delta);
                     return;
                 }
+                if (this.controller == null) return;
                 final var saved = molang.saveVariables(this.controller.variables);
                 try {
                     final boolean first = this.current == null;
