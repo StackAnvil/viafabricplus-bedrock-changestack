@@ -31,8 +31,7 @@ public final class BedrockEmotes {
                         final var packs =
                                 BedrockPersonaAssets.load(
                                         account,
-                                        List.of(
-                                                BedrockPersonaAssets.Reference.from(item)));
+                                        List.of(BedrockPersonaAssets.Reference.from(item)));
                         final var pack = packs.get(item.packId());
                         if (pack == null)
                             throw new IOException("This emote has no asset entitlement");
@@ -71,8 +70,9 @@ public final class BedrockEmotes {
                 if (!"persona_emote".equals(metadata.get("piece_type").getAsString())) continue;
                 if (result != null) throw new IOException("The emote pack has ambiguous metadata");
                 final var sources = metadata.getAsJsonArray("animation_sources");
-                if (sources == null || sources.size() != 1)
-                    throw new IOException("The emote needs multiple animation sources");
+                if (sources == null || sources.isEmpty())
+                    throw new IOException("The emote has no animation sources");
+                // Bedrock 1.26.51.1 selects the first declared source for an emote.
                 final var source = sources.get(0).getAsJsonObject();
                 final String path = source.get("animationFile").getAsString();
                 final byte[] bytes = pack.files().get(path);

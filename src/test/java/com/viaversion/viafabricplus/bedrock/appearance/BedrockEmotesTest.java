@@ -47,6 +47,67 @@ final class BedrockEmotesTest {
     }
 
     @Test
+    void selectsTheFirstSourceWithoutFallingBackToLaterDeclarations() throws Exception {
+        final var metadata =
+                com.google.gson.JsonParser.parseString(
+                                """
+                                {"piece_type":"persona_emote","animation_sources":[
+                                  {"name":"animation.first","animationFile":"first.animation.json"},
+                                  {"name":"animation.second","animationFile":"second.animation.json"}]}
+                                """)
+                        .getAsJsonObject();
+        final var files = new HashMap<String, byte[]>();
+        files.put(
+                "first.animation.json",
+                """
+                {"animations":{"animation.first":{"animation_length":2,
+                  "bones":{"rightarm":{"rotation":[30,0,0]}}}}}
+                """
+                        .getBytes(StandardCharsets.UTF_8));
+        files.put(
+                "second.animation.json",
+                """
+                {"animations":{"animation.second":{"animation_length":5,
+                  "bones":{"rightarm":{"rotation":[80,0,0]}}}}}
+                """
+                        .getBytes(StandardCharsets.UTF_8));
+        files.put("emote.meta.json", metadata.toString().getBytes(StandardCharsets.UTF_8));
+        final var pack = new BedrockPersonaAssets.Pack(UUID.randomUUID().toString(), files);
+        final var first = BedrockEmotes.read(pack);
+        assertEquals(2, first.animation().length());
+        assertEquals(
+                30,
+                first.animation().playback().sample(1, Map.of()).get("rightarm").rotation().x());
+
+        final var sources = metadata.getAsJsonArray("animation_sources");
+        sources.add(sources.remove(0));
+        files.put("emote.meta.json", metadata.toString().getBytes(StandardCharsets.UTF_8));
+        final var second = BedrockEmotes.read(pack);
+        assertEquals(5, second.animation().length());
+        assertEquals(
+                80,
+                second.animation().playback().sample(1, Map.of()).get("rightarm").rotation().x());
+
+        files.remove("first.animation.json");
+        assertEquals(5, BedrockEmotes.read(pack).animation().length());
+        files.remove("second.animation.json");
+        assertThrows(IOException.class, () -> BedrockEmotes.read(pack));
+        sources.add(sources.remove(0));
+        files.put("emote.meta.json", metadata.toString().getBytes(StandardCharsets.UTF_8));
+        files.put(
+                "second.animation.json",
+                """
+                {"animations":{"animation.second":{"bones":{}}}}
+                """
+                        .getBytes(StandardCharsets.UTF_8));
+        assertThrows(IOException.class, () -> BedrockEmotes.read(pack));
+        sources.remove(0);
+        sources.remove(0);
+        files.put("emote.meta.json", metadata.toString().getBytes(StandardCharsets.UTF_8));
+        assertThrows(IOException.class, () -> BedrockEmotes.read(pack));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_EMOTE_ASSETS", matches = ".+")
     void samplesEveryFrameOfTheTwoOwnedNativeAnimations() throws Exception {
         final Path directory = Path.of(System.getenv("STACKANVIL_EMOTE_ASSETS"));
