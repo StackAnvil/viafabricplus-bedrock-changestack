@@ -54,13 +54,7 @@ public final class BedrockAnimatedModel {
     Matrix4f locatorTransform(final BedrockModelLocators.Locator locator) {
         final ModelPart bone = this.parts.get(normalize(locator.bone()));
         if (bone == null) return null;
-        final Matrix4f matrix = new Matrix4f(this.global(bone, new HashMap<>()));
-        if (locator.ignoreScale()) {
-            final Vector3f scale = matrix.getScale(new Vector3f());
-            if (scale.x == 0 || scale.y == 0 || scale.z == 0) return null;
-            matrix.scale(1 / scale.x, 1 / scale.y, 1 / scale.z);
-        }
-        return matrix.translate(locator.x(), locator.y(), locator.z());
+        return BedrockModelLocators.transform(this.global(bone, new HashMap<>()), locator);
     }
 
     Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position, final float yaw) {

@@ -7,12 +7,13 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Static model-space locator offsets converted relative to their authored bone pivots. */
+/** Model-space locators converted relative to their authored bone pivots. */
 final class BedrockModelLocators {
     private BedrockModelLocators() {}
 
@@ -21,13 +22,17 @@ final class BedrockModelLocators {
             for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
                 final JsonObject model = entry.getAsJsonObject();
                 if (identifier.equals(model.getAsJsonObject("description").get("identifier").getAsString()))
-                    return model(model);
+                    return model(model, true);
             }
-        } else if (document.has(identifier)) return model(document.getAsJsonObject(identifier));
+        } else if (document.has(identifier)) return model(document.getAsJsonObject(identifier), false);
         return Map.of();
     }
 
     static Map<String, Locator> model(final JsonObject model) {
+        return model(model, true);
+    }
+
+    private static Map<String, Locator> model(final JsonObject model, final boolean modern) {
         final Map<String, Locator> locators = new LinkedHashMap<>();
         if (!model.has("bones")) return Map.of();
         for (final var entry : model.getAsJsonArray("bones")) {
@@ -40,10 +45,11 @@ final class BedrockModelLocators {
                 final JsonObject properties = value.isJsonObject() ? value.getAsJsonObject() : null;
                 final Vector3f offset = vector(properties == null ? value : properties.get("offset"));
                 offset.sub(pivot).mul(1, -1, 1);
+                final Vector3f rotation = vector(modern && properties != null ? properties.get("rotation") : null);
                 final boolean ignoreScale = properties != null && properties.has("ignore_inherited_scale")
                         && properties.get("ignore_inherited_scale").getAsBoolean();
                 if (location.getKey().length() > 512 || locators.size() >= 4096
-                        || locators.putIfAbsent(location.getKey(), new Locator(name, offset.x, offset.y, offset.z, ignoreScale)) != null)
+                        || locators.putIfAbsent(location.getKey(), new Locator(name, offset.x, offset.y, offset.z, rotation.x, rotation.y, rotation.z, ignoreScale)) != null)
                     throw new IllegalArgumentException("Invalid or ambiguous model locator");
             }
         }
@@ -61,5 +67,26 @@ final class BedrockModelLocators {
         return vector;
     }
 
-    record Locator(String bone, float x, float y, float z, boolean ignoreScale) {}
+    static Matrix4f transform(final Matrix4f bone, final Locator locator) {
+        final Matrix4f matrix = new Matrix4f(bone).translate(locator.x(), locator.y(), locator.z())
+                .rotateZYX((float) Math.toRadians(locator.rotationZ()), (float) Math.toRadians(locator.rotationY()),
+                        (float) Math.toRadians(locator.rotationX()));
+        if (!locator.ignoreScale()) return matrix;
+        // Native scale suppression preserves the translated attachment point and normalizes the final axes.
+        final float x = length(matrix.m00(), matrix.m01(), matrix.m02());
+        final float y = length(matrix.m10(), matrix.m11(), matrix.m12());
+        final float z = length(matrix.m20(), matrix.m21(), matrix.m22());
+        if (x == 0 || y == 0 || z == 0) return null;
+        final float inverseX = 1 / x, inverseY = 1 / y, inverseZ = 1 / z;
+        return matrix.m00(matrix.m00() * inverseX).m01(matrix.m01() * inverseX).m02(matrix.m02() * inverseX)
+                .m10(matrix.m10() * inverseY).m11(matrix.m11() * inverseY).m12(matrix.m12() * inverseY)
+                .m20(matrix.m20() * inverseZ).m21(matrix.m21() * inverseZ).m22(matrix.m22() * inverseZ);
+    }
+
+    private static float length(final float x, final float y, final float z) {
+        return (float) Math.sqrt((x * x + y * y) + z * z);
+    }
+
+    record Locator(String bone, float x, float y, float z,
+                   float rotationX, float rotationY, float rotationZ, boolean ignoreScale) {}
 }
