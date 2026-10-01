@@ -19,6 +19,17 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void evaluatesLongScriptFragmentsWithinTheAggregateBudget() throws IOException {
+        final var molang = new BedrockMolang();
+        final var script = BedrockMolang.Program.script(List.of(
+                "v.counter=0;" + "v.counter=v.counter+1;".repeat(240),
+                "return v.counter;"));
+        assertEquals(240, molang.value(script).getAsNumber());
+        assertThrows(IOException.class, () -> BedrockMolang.Program.script(List.of(" ".repeat(16385))));
+        assertThrows(IOException.class, () -> BedrockMolang.Program.script(List.of(" ".repeat(8193), " ".repeat(8193))));
+    }
+
+    @Test
     void sharesVariablesAcrossOrderedAnimationsAndKeepsActorStateIndependent() throws IOException {
         final var graph =
                 BedrockActorAnimation.read(

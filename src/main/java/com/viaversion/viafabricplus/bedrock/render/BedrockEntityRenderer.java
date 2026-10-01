@@ -21,12 +21,14 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore.RenderData;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -123,11 +125,16 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         for (var evaluated : renderData.models()) {
             final BedrockGeometryModel geometry = packs.getModels().entityModels().get(evaluated.geometryValue());
             if (geometry == null) {
+                ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity geometry {} for {}", evaluated.geometryValue(), renderData.identifier());
                 continue;
             }
             final Model<EntityRenderState> model = this.models.computeIfAbsent(evaluated.geometryValue(), _ -> BedrockGeometry.entityModel(geometry));
             final String path = "textures/item/entities/" + StringUtil.makeIdentifierValueSafe(evaluated.textureValue().replace("textures/", "")) + ".png";
             final Identifier texture = Identifier.fromNamespaceAndPath("viabedrock", path);
+            if (Minecraft.getInstance().getResourceManager().getResource(texture).isEmpty()) {
+                ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity texture {} for {}", evaluated.textureValue(), renderData.identifier());
+                continue;
+            }
             resolved.add(new RenderedModel(model, alphaTest ? RenderTypes.entityCutout(texture) : RenderTypes.entityTranslucent(texture)));
         }
         return List.copyOf(resolved);

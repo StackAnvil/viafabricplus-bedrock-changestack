@@ -32,6 +32,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinMinecraftSkinLifecycle {
 
     @Inject(method = "tick", at = @At("TAIL"))
+    private void tickBedrockSkins(final CallbackInfo ci) {
+        BedrockPlayerSkins.tick();
+    }
+
+    @Inject(method = "tick", at = @At("TAIL"))
     private void tickBedrockEmotes(final CallbackInfo ci) {
         BedrockEmotePlayback.tick();
     }

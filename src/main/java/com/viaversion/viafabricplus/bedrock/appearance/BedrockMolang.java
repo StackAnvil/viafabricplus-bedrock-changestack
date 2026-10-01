@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
 import team.unnamed.mocha.MochaEngine;
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import net.raphimc.viabedrock.api.util.MoLangEngine;
 
 /** Actor-local variables and frame queries for parsed Molang expressions. */
 final class BedrockMolang {
@@ -134,6 +136,23 @@ final class BedrockMolang {
         this.variables.set(name, NumberValue.of(value));
     }
 
+    void binding(final String name, final Map<String, ?> values) {
+        final MutableObjectBinding binding = new MutableObjectBinding();
+        values.forEach((key, value) -> binding.set(key.toLowerCase(java.util.Locale.ROOT), Value.of(value)));
+        this.engine.scope().set(name, binding);
+    }
+
+    Value value(final Program program) {
+        this.iterations = 0;
+        try {
+            return program.expressions() == null
+                    ? NumberValue.of(program.constant())
+                    : MoLangEngine.eval(this.engine.scope(), program.expressions());
+        } catch (EvaluationLimit e) {
+            return NumberValue.zero();
+        }
+    }
+
     Map<String, Value> saveVariables(final Set<String> names) {
         final Map<String, Value> saved = new HashMap<>();
         for (final String name : names) {
@@ -180,12 +199,17 @@ final class BedrockMolang {
             for (final JsonElement line : json.getAsJsonArray()) {
                 if (!line.isJsonPrimitive()
                         || !line.getAsJsonPrimitive().isString()
-                        || line.getAsString().length() > 4096
                         || combined.length() + line.getAsString().length() > 16384)
                     throw new IOException("Invalid actor animation script");
                 combined.append(line.getAsString());
             }
             return parse(new com.google.gson.JsonPrimitive(combined.toString()), 0, 16384, 2048);
+        }
+
+        static Program script(final List<String> lines) throws IOException {
+            final JsonArray json = new JsonArray();
+            lines.forEach(json::add);
+            return script(json);
         }
 
         private static Program parse(
@@ -206,11 +230,11 @@ final class BedrockMolang {
                 throw new IOException("Invalid animation expression");
             try {
                 final List<Expression> expressions =
-                        MochaEngine.createStandard().parse(numericSuffixes(json.getAsString()));
+                        MochaEngine.createStandard().parse(MoLangEngine.normalizeAssignments(numericSuffixes(json.getAsString())));
                 final Limits limits = new Limits(maxNodes);
                 final List<Expression> bounded = new ArrayList<>();
                 for (final Expression expression : expressions)
-                    bounded.add(limits.normalize(expression, 0));
+                    bounded.add(limits.normalize(MoLangEngine.normalizeOperators(expression), 0));
                 return new Program(0, List.copyOf(bounded));
             } catch (RuntimeException e) {
                 throw new IOException("Invalid Molang animation expression", e);

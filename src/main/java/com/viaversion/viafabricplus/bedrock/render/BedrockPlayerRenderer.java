@@ -24,6 +24,8 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
@@ -34,6 +36,12 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
         for (final Surface surface : surfaces) {
             this.addLayer(new BedrockPersonaLayer(this, surface.model(), surface.texture()));
         }
+        this.addLayer(new BedrockPlayerCostumeLayer(this));
+    }
+
+    @Override
+    protected RenderType getRenderType(final AvatarRenderState state, final boolean visible, final boolean translucent, final boolean glowing) {
+        return BedrockPlayerSkins.serverBodyVisible(state) ? super.getRenderType(state, visible, translucent, glowing) : null;
     }
 
     record Surface(PlayerModel model, Identifier texture) {

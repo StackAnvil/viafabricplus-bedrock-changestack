@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 
 import java.util.Map;
 import java.util.UUID;
@@ -32,7 +33,8 @@ public final class BedrockPlayerActorState implements StorableObject {
         }
         store.players.put(
                 player.javaUuid(),
-                new State(player, player.entityFlags().contains(ActorFlags.CHARGING)));
+                new State(player, player.entityFlags().contains(ActorFlags.CHARGING), player.entityProperties(),
+                        metadata(player, ActorDataIds.VARIANT), metadata(player, ActorDataIds.MARK_VARIANT)));
     }
 
     public static void remove(final UserConnection connection, final PlayerEntity player) {
@@ -49,5 +51,15 @@ public final class BedrockPlayerActorState implements StorableObject {
         return state != null && state.charging();
     }
 
-    private record State(PlayerEntity owner, boolean charging) {}
+    public static State state(final UserConnection connection, final UUID playerUuid) {
+        final BedrockPlayerActorState store = connection == null ? null : connection.get(BedrockPlayerActorState.class);
+        return store == null ? null : store.players.get(playerUuid);
+    }
+
+    private static int metadata(final PlayerEntity player, final ActorDataIds id) {
+        final var value = player.entityData().get(id);
+        return value != null && value.value() instanceof Number number ? number.intValue() : 0;
+    }
+
+    public record State(PlayerEntity owner, boolean charging, Map<String, Object> properties, int variant, int markVariant) {}
 }
