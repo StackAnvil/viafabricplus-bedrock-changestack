@@ -26,12 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
+
 import javax.imageio.ImageIO;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 final class BedrockAppearanceStoreTest {
 
@@ -89,6 +92,66 @@ final class BedrockAppearanceStoreTest {
     }
 
     @Test
+    void restoresGeometryAliasesForPreviouslySavedClassicSkins() throws IOException {
+        final var model =
+                BedrockClassicModel.read(
+                        """
+                        {"format_version":"1.12.0","minecraft:geometry":[{
+                          "description":{"identifier":"geometry.saved","texture_width":64,"texture_height":64},
+                          "animationArmsOutFront":true,"bones":[{"name":"body",
+                            "cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[16,16]}]}]}]}
+                        """,
+                        "geometry.saved");
+        final var original =
+                new BedrockClassicOptions(
+                        java.util.Map.of(
+                                "move.arms", "animation.example.arms", "look_at_target", ""),
+                        java.util.Map.of("hide_armor", false));
+        final var imported =
+                this.store()
+                        .importSkinImage(
+                                "123",
+                                new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB),
+                                false,
+                                model,
+                                original);
+        final Path saved = this.directory.resolve("appearances/123/classic-model.json");
+        final var document =
+                com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(saved))
+                        .getAsJsonObject();
+        document.add("options", original.write());
+        java.nio.file.Files.writeString(saved, document.toString());
+        final var expected =
+                new BedrockClassicOptions(
+                        java.util.Map.of(
+                                "move.arms",
+                                "animation.player.move.arms.zombie",
+                                "riding.arms",
+                                "animation.player.riding.arms.zombie",
+                                "holding",
+                                "animation.player.holding.zombie",
+                                "look_at_target",
+                                ""),
+                        original.rendering());
+        final var restored = this.store().load("123");
+        assertEquals(expected, imported.classicOptions());
+        assertEquals(expected, restored.classicOptions());
+        assertEquals(imported.skinId(), restored.skinId());
+        assertEquals(model, restored.classicModel());
+        assertEquals(
+                expected,
+                BedrockClassicOptions.read(
+                        com.google.gson.JsonParser.parseString(
+                                        restored.skinData("").skinResourcePatch())
+                                .getAsJsonObject()));
+        document.remove("options");
+        java.nio.file.Files.writeString(saved, document.toString());
+        assertEquals(
+                BedrockClassicOptions.read(new com.google.gson.JsonObject(), model),
+                this.store().load("123").classicOptions());
+    }
+
+    @Test
     void expandsLegacyLimbsAndPersistsTheConvertedSkin() throws IOException {
         final BufferedImage source = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 32; y++)
@@ -109,7 +172,9 @@ final class BedrockAppearanceStoreTest {
         assertEquals(64, restored.skin().getHeight());
         final Path png = this.directory.resolve("legacy.png");
         ImageIO.write(source, "png", png.toFile());
-        assertEquals(restored.skin().getRGB(40, 52), this.store().importSkin("456", png).skin().getRGB(40, 52));
+        assertEquals(
+                restored.skin().getRGB(40, 52),
+                this.store().importSkin("456", png).skin().getRGB(40, 52));
     }
 
     @Test
@@ -147,7 +212,10 @@ final class BedrockAppearanceStoreTest {
 
     private Path image(final int width, final int height) throws IOException {
         final Path path = this.directory.resolve(width + "x" + height + ".png");
-        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB), "png", path.toFile());
+        ImageIO.write(
+                new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB),
+                "png",
+                path.toFile());
         return path;
     }
 

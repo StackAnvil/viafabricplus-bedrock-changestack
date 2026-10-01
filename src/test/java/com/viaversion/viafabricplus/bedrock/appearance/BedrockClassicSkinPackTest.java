@@ -92,6 +92,49 @@ final class BedrockClassicSkinPackTest {
     }
 
     @Test
+    void preservesModernAndLibraryGeometryAliasesAcrossImportStoreAndTransport() throws IOException {
+        final String geometry = """
+            {"format_version":"1.12.0","minecraft:geometry":[{
+              "description":{"identifier":"geometry.modern","texture_width":64,"texture_height":64},
+              "animationArmsDown":true,"animationArmsOutFront":true,
+              "animationSingleArmAnimation":true,"bones":[{"name":"body",
+                "cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[16,16]}]}]},
+              {"description":{"identifier":"geometry.unused","texture_width":64,"texture_height":64},
+               "animationUpsideDown":true,"bones":[]}]}
+            """;
+        final var expected = new BedrockClassicOptions(java.util.Map.of(
+            "move.arms", "animation.player.move.arms.single",
+            "riding.arms", "animation.player.riding.arms.zombie",
+            "holding", "animation.player.holding.zombie",
+            "look_at_target", ""), java.util.Map.of("hide_armor", false));
+        for (final boolean fromLibrary : new boolean[]{false, true}) {
+            final Path archive = this.directory.resolve(fromLibrary ? "library.mcpack" : "modern.mcpack");
+            try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+                put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+                put(zip, "skins.json", """
+                    {"skins":[{"geometry":"geometry.modern","texture":"skin.png",
+                      "animations":{"move.arms":"animation.example.arms","look_at_target":""},
+                      "hide_armor":false}]}
+                    """);
+                if (!fromLibrary) put(zip, "geometry.json", geometry);
+                put(zip, "skin.png", image(64, 64));
+            }
+            final var pack = BedrockClassicSkinPack.read(archive, name -> fromLibrary
+                ? com.google.gson.JsonParser.parseString(geometry).getAsJsonObject() : null);
+            final var skin = pack.skins().getFirst();
+            assertEquals(expected, skin.options());
+            final var store = new BedrockAppearanceStore(this.directory.resolve(fromLibrary ? "library-store" : "modern-store"),
+                _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
+            store.importSkinImage("123", pack.image(skin), skin.slim(), skin.model(), skin.options());
+            final var restored = store.load("123");
+            assertEquals(expected, restored.classicOptions());
+            final var patch = com.google.gson.JsonParser.parseString(restored.skinData("").skinResourcePatch()).getAsJsonObject();
+            assertEquals(expected, BedrockClassicOptions.read(patch));
+            assertEquals(skin.model(), restored.classicModel());
+        }
+    }
+
+    @Test
     void readsSkinModelsNamesAndTexturesFromPack() throws IOException {
         final Path archive = this.directory.resolve("skins.mcpack");
         try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {

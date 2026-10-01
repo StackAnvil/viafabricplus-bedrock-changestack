@@ -100,7 +100,7 @@ public final class BedrockAppearanceStore {
             try {
                 final JsonObject model = JsonParser.parseString(Files.readString(modelPath)).getAsJsonObject();
                 if (model.has("geometry")) classicModel = BedrockClassicModel.read(model.get("geometry").getAsString(), model.get("identifier").getAsString());
-                if (model.has("options")) classicOptions = BedrockClassicOptions.read(model.getAsJsonObject("options"));
+                classicOptions = BedrockClassicOptions.read(model.has("options") ? model.getAsJsonObject("options") : new JsonObject(), classicModel);
             } catch (RuntimeException e) { throw new IOException("The saved skin geometry is invalid", e); }
         }
         BufferedImage skin = switch (selection) {
@@ -186,9 +186,9 @@ public final class BedrockAppearanceStore {
 
     public synchronized Appearance importSkinImage(final String accountId, final BufferedImage image,
                                                    final boolean slim, final BedrockClassicModel model, final BedrockClassicOptions options) throws IOException {
-        final BedrockClassicOptions validatedOptions = BedrockClassicOptions.read(options.write());
         validateDimensions(image.getWidth(), image.getHeight(), model == null ? TextureKind.SKIN : TextureKind.MODEL);
         final BedrockClassicModel validatedModel = model == null ? null : BedrockClassicModel.read(model.geometry(), model.identifier());
+        final BedrockClassicOptions validatedOptions = BedrockClassicOptions.read(options.write(), validatedModel);
         final BufferedImage skin = model == null ? BedrockLegacySkin.convert(image) : image;
         final Appearance current = this.load(accountId);
         final Path directory = this.directory(accountId);

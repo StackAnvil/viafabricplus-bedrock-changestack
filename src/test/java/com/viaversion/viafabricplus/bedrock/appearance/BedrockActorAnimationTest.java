@@ -566,8 +566,14 @@ final class BedrockActorAnimationTest {
             final var options =
                     BedrockClassicOptions.read(
                             new JsonObject(),
-                            json("{\"geometry.probe\":{\"" + flag + "\":true}}"),
-                            "geometry.probe");
+                            BedrockClassicModel.read(
+                                    """
+                                    {"format_version":"1.12.0","minecraft:geometry":[{
+                                      "description":{"identifier":"geometry.probe","texture_width":64,"texture_height":64},
+                                      "%s":true,"bones":[]}]}
+                                    """
+                                            .formatted(flag),
+                                    "geometry.probe"));
             final var playback = BedrockActorAnimation.read(files, options).playback();
             final var frame =
                     new BedrockActorAnimation.Frame(

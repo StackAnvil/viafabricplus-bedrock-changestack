@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -64,22 +65,22 @@ public record BedrockClassicOptions(
         }
     }
 
-    /** Geometry flags override explicit skin aliases in the target's legacy conversion order. */
-    static BedrockClassicOptions read(
-            final JsonObject definition, final JsonObject models, final String identifier)
+    /** Resolved geometry flags override explicit skin aliases in the target's conversion order. */
+    static BedrockClassicOptions read(final JsonObject definition, final BedrockClassicModel model)
             throws IOException {
         final BedrockClassicOptions options = read(definition);
-        if (models == null || models.has("minecraft:geometry")) return options;
-        JsonObject selected = null;
-        for (final var entry : models.entrySet()) {
-            if (!entry.getKey().equals(identifier) && !entry.getKey().startsWith(identifier + ":"))
-                continue;
-            if (selected != null) throw new IOException("The skin geometry name is ambiguous");
-            if (!entry.getValue().isJsonObject())
-                throw new IOException("The legacy skin geometry must be an object");
-            selected = entry.getValue().getAsJsonObject();
+        if (model == null) return options;
+        final JsonObject selected;
+        try {
+            selected =
+                    JsonParser.parseString(model.geometry())
+                            .getAsJsonObject()
+                            .getAsJsonArray("minecraft:geometry")
+                            .get(0)
+                            .getAsJsonObject();
+        } catch (RuntimeException e) {
+            throw new IOException("The resolved skin geometry is invalid", e);
         }
-        if (selected == null) return options;
         final Map<String, String> animations = new LinkedHashMap<>(options.animations());
         if (geometryFlag(selected, "animationArmsDown"))
             animations.put("move.arms", "animation.player.move.arms.stationary");
@@ -121,7 +122,7 @@ public record BedrockClassicOptions(
             throws IOException {
         if (!model.has(name)) return false;
         if (!model.get(name).isJsonPrimitive() || !model.get(name).getAsJsonPrimitive().isBoolean())
-            throw new IOException("The legacy skin animation flag must be a boolean");
+            throw new IOException("The skin geometry animation flag must be a boolean");
         return model.get(name).getAsBoolean();
     }
 
