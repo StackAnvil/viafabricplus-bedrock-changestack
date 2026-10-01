@@ -35,6 +35,7 @@ import java.util.zip.ZipOutputStream;
 final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
+    private static final int CACHE_FORMAT = 4;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final Map<String, Contents> LOADED = new LinkedHashMap<>();
 
@@ -91,9 +92,7 @@ final class BedrockBuiltinAssets {
             Files.createDirectory(raw);
             acquisition.download(raw);
             final Map<String, byte[]> files = unpack(raw);
-            if (!files.containsKey("library/vanilla/models/mobs.json"))
-                throw new IOException("The package is missing the built-in model library");
-            requireActorLibrary(files);
+            requireLibrary(files);
             final Contents contents = index(version, files);
             writeCache(zip, version, identity, files);
             // Re-read the saved representation before publishing it.
@@ -269,7 +268,7 @@ final class BedrockBuiltinAssets {
             final Map<String, byte[]> files)
             throws Exception {
         final JsonObject metadata = new JsonObject(), hashes = new JsonObject();
-        metadata.addProperty("format", 3);
+        metadata.addProperty("format", CACHE_FORMAT);
         metadata.addProperty("version", version);
         metadata.addProperty("package", identity);
         try (var zip = new ZipOutputStream(Files.newOutputStream(target))) {
@@ -305,7 +304,7 @@ final class BedrockBuiltinAssets {
         }
         try {
             final JsonObject metadata = json(files.remove(".asset-cache.json"));
-            if (metadata.get("format").getAsInt() != 3
+            if (metadata.get("format").getAsInt() != CACHE_FORMAT
                     || !version.equals(metadata.get("version").getAsString())
                     || !identity.equals(metadata.get("package").getAsString()))
                 throw new IOException("The persona cache belongs to a different package");
@@ -317,19 +316,33 @@ final class BedrockBuiltinAssets {
                         || !hash(entry.getValue()).equals(hashes.get(entry.getKey()).getAsString()))
                     throw new IOException("Persona cache checksum mismatch");
             }
-            if (!files.containsKey("library/vanilla/models/mobs.json"))
-                throw new IOException("The cache is missing the built-in model library");
-            requireActorLibrary(files);
+            requireLibrary(files);
             return index(version, files);
         } catch (RuntimeException e) {
             throw new IOException("Invalid persona cache metadata", e);
         }
     }
 
-    private static void requireActorLibrary(final Map<String, byte[]> files) throws IOException {
-        for (final String path : List.of("entity/player.entity.json", "animations/player.animation.json",
-            "animation_controllers/player.animation_controllers.json"))
-            if (!files.containsKey("library/vanilla/" + path)) throw new IOException("The cache is missing the player animation library");
+    private static void requireLibrary(final Map<String, byte[]> files) throws IOException {
+        for (final String path : List.of(
+                "models/mobs.json", "entity/player.entity.json", "animations/player.animation.json",
+                "animation_controllers/player.animation_controllers.json",
+                "sounds/sound_definitions.json")) {
+            final byte[] bytes = files.get("library/vanilla/" + path);
+            if (bytes == null || bytes.length == 0)
+                throw new IOException("The cache is missing a required player resource: " + path);
+        }
+        if (!hasResource(files, "sounds/", ".fsb", ".ogg")
+                || !hasResource(files, "particles/", ".json")
+                || !hasResource(files, "textures/particle/", ".png", ".tga"))
+            throw new IOException("The cache is missing the animation effect library");
+    }
+
+    private static boolean hasResource(
+            final Map<String, byte[]> files, final String directory, final String... extensions) {
+        return files.entrySet().stream().anyMatch(entry ->
+                entry.getValue().length > 0 && entry.getKey().startsWith("library/vanilla/" + directory)
+                        && java.util.Arrays.stream(extensions).anyMatch(entry.getKey()::endsWith));
     }
 
     static void validPath(final String name) throws IOException {

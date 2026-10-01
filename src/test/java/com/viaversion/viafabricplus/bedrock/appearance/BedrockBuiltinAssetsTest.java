@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -137,8 +139,9 @@ final class BedrockBuiltinAssetsTest {
         assertThrows(IOException.class, () -> BedrockPersonaSources.tga(bytes.array()));
     }
 
-    @Test
-    void refreshesTheModelOnlyCacheBeforeResolvingActorResources() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3})
+    void refreshesOlderCachesBeforeResolvingEffectResources(final int format) throws Exception {
         final Path cache = directory.resolve("cache/version.zip");
         final AtomicInteger downloads = new AtomicInteger();
         final BedrockBuiltinAssets.Acquisition acquire =
@@ -157,7 +160,7 @@ final class BedrockBuiltinAssetsTest {
                             com.google.gson.JsonParser.parseString(
                                             new String(bytes, StandardCharsets.UTF_8))
                                     .getAsJsonObject();
-                    metadata.addProperty("format", 2);
+                    metadata.addProperty("format", format);
                     bytes = metadata.toString().getBytes(StandardCharsets.UTF_8);
                 }
                 output.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));
@@ -170,6 +173,31 @@ final class BedrockBuiltinAssetsTest {
                 BedrockBuiltinAssets.cached(cache, "version", "package", acquire)
                         .model("geometry.humanoid"));
         assertEquals(2, downloads.get());
+    }
+
+    @Test
+    void preservesOpaqueEffectResourcesAndRejectsIncompleteRefreshes() throws Exception {
+        final Path cache = directory.resolve("cache/effects.zip");
+        final var first = BedrockBuiltinAssets.cached(cache, "version", "package-a",
+                BedrockBuiltinAssetsTest::fixture);
+        final var second = BedrockBuiltinAssets.cached(cache, "version", "package-a",
+                staging -> fail("A complete cache must not download again"));
+        final byte[] saved = Files.readAllBytes(cache);
+        for (final String path : java.util.List.of(
+                "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
+                "particles/basic_bubble.json", "textures/particle/particles.png")) {
+            final String key = "library/vanilla/" + path;
+            assertArrayEquals(first.files().get(key), second.files().get(key));
+            assertThrows(IOException.class, () -> BedrockBuiltinAssets.cached(
+                    cache, "version", "package-b", staging -> {
+                        fixture(staging);
+                        Files.delete(staging.resolve(key));
+                    }));
+            assertArrayEquals(saved, Files.readAllBytes(cache));
+        }
+        try (var files = Files.list(cache.getParent())) {
+            assertEquals(1, files.count());
+        }
     }
 
     @Test
@@ -275,6 +303,15 @@ final class BedrockBuiltinAssetsTest {
         assertEquals(1, downloads.get());
         assertTrue(first.pieces().size() > 30);
         assertEquals(first.pieces().keySet(), second.pieces().keySet());
+        assertNotNull(second.files().get("library/vanilla/sounds/sound_definitions.json"));
+        assertTrue(second.files().keySet().stream().anyMatch(path ->
+                path.startsWith("library/vanilla/sounds/") && path.endsWith(".fsb")));
+        assertTrue(second.files().keySet().stream().anyMatch(path ->
+                path.startsWith("library/vanilla/particles/") && path.endsWith(".json")));
+        for (final String texture : java.util.List.of(
+                "textures/particle/particles.png", "textures/particle/campfire_smoke.png",
+                "textures/flame_atlas.png"))
+            assertNotNull(second.files().get("library/vanilla/" + texture), texture);
         final var model =
                 BedrockClassicModel.read(
                         "{\"geometry.child:geometry.humanoid\":{\"bones\":[]}}",
@@ -325,6 +362,14 @@ final class BedrockBuiltinAssetsTest {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());
             Files.writeString(path, "{}");
+        }
+        // Cache storage keeps compiled definitions and sound banks opaque.
+        for (final String file : java.util.List.of(
+                "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
+                "particles/basic_bubble.json", "textures/particle/particles.png")) {
+            final Path path = root.resolve("library/vanilla/" + file);
+            Files.createDirectories(path.getParent());
+            Files.write(path, new byte[] {0, 1, (byte) 255, 2});
         }
         Files.writeString(
                 root.resolve("manifest.json"),

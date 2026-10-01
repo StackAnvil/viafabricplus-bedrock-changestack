@@ -219,6 +219,44 @@ async fn acquire(request: Request) -> Result<usize> {
     Ok(selected.len())
 }
 
+const LIBRARY_DIRECTORIES: [&str; 6] = [
+    "models",
+    "animations",
+    "animation_controllers",
+    "entity",
+    "sounds",
+    "particles",
+];
+
+fn library_directory(relative: &str) -> bool {
+    let relative = relative.strip_prefix("__brarchive/").unwrap_or(relative);
+    relative == "__brarchive"
+        || relative == "textures"
+        || relative == "textures/particle"
+        || relative.starts_with("textures/particle/")
+        || LIBRARY_DIRECTORIES.iter().any(|directory| {
+            relative == *directory || relative.starts_with(&format!("{directory}/"))
+        })
+}
+
+fn library_asset(relative: &str) -> bool {
+    if let Some(archive) = relative.strip_prefix("__brarchive/") {
+        return archive
+            .strip_suffix(".brarchive")
+            .is_some_and(|directory| directory != "__brarchive" && library_directory(directory));
+    }
+    relative.ends_with(".json")
+        && LIBRARY_DIRECTORIES
+            .iter()
+            .any(|directory| relative.starts_with(&format!("{directory}/")))
+        || relative.starts_with("sounds/")
+            && (relative.ends_with(".fsb") || relative.ends_with(".ogg"))
+        || (relative.starts_with("textures/particle/")
+            || relative == "textures/flame_atlas.png"
+            || relative == "textures/flame_atlas.tga")
+            && (relative.ends_with(".png") || relative.ends_with(".tga"))
+}
+
 fn asset_path(path: &str) -> Result<Option<String>> {
     let path = path.replace('\\', "/");
     let (relative, prefix) =
@@ -240,24 +278,7 @@ fn asset_path(path: &str) -> Result<Option<String>> {
     {
         return Err("Invalid persona path".into());
     }
-    if !prefix.is_empty()
-        && !(relative.ends_with(".json")
-            && [
-                "models/",
-                "animations/",
-                "animation_controllers/",
-                "entity/",
-            ]
-            .iter()
-            .any(|directory| relative.starts_with(directory))
-            || ["models", "animations", "animation_controllers", "entity"]
-                .iter()
-                .any(|directory| {
-                    relative == format!("__brarchive/{directory}.brarchive")
-                        || relative.starts_with(&format!("__brarchive/{directory}/"))
-                            && relative.ends_with(".brarchive")
-                }))
-    {
+    if !prefix.is_empty() && !library_asset(relative) {
         return Ok(None);
     }
     Ok(Some(format!("{prefix}{relative}")))
@@ -339,7 +360,7 @@ mod tests {
         eprintln!("Acquired {count} official persona files");
     }
     #[test]
-    fn selects_persona_and_actor_library_files() {
+    fn selects_persona_actor_and_effect_library_files() {
         assert_eq!(
             asset_path("data\\resource_packs\\persona\\pieces\\wave.brarchive").unwrap(),
             Some("pieces/wave.brarchive".into())
@@ -355,6 +376,17 @@ mod tests {
             "__brarchive/animations.brarchive",
             "__brarchive/animation_controllers.brarchive",
             "__brarchive/entity.brarchive",
+            "sounds/sound_definitions.json",
+            "sounds/emote/clap.fsb",
+            "sounds/emote/clap.ogg",
+            "particles/basic_bubble.json",
+            "__brarchive/sounds.brarchive",
+            "__brarchive/particles.brarchive",
+            "textures/particle/particles.png",
+            "textures/particle/campfire_smoke.tga",
+            "textures/flame_atlas.png",
+            "__brarchive/textures/particle.brarchive",
+            "__brarchive/textures.brarchive",
         ] {
             assert_eq!(
                 asset_path(&format!("data/resource_packs/vanilla/{relative}")).unwrap(),
@@ -363,7 +395,12 @@ mod tests {
         }
         for relative in [
             "textures/steve.png",
-            "__brarchive/textures.brarchive",
+            "__brarchive/textures/entity.brarchive",
+            "sounds/clap.exe",
+            "models/clap.fsb",
+            "particles/clap.ogg",
+            "textures/particle/particles.json",
+            "textures/flame_atlas.png.exe",
             "models/../outside.json",
         ] {
             let result = asset_path(&format!("data/resource_packs/vanilla/{relative}"));
@@ -376,5 +413,30 @@ mod tests {
                 .is_none()
         );
         assert!(asset_path("data/resource_packs/persona/../secret").is_err());
+    }
+
+    #[test]
+    fn traverses_selected_library_directories_and_their_archive_parents() {
+        for relative in [
+            "__brarchive",
+            "sounds",
+            "sounds/emote",
+            "particles",
+            "__brarchive/sounds",
+            "__brarchive/textures",
+            "textures",
+            "textures/particle",
+            "__brarchive/textures/particle",
+        ] {
+            assert!(library_directory(relative), "{relative}");
+        }
+        for relative in [
+            "textures/entity",
+            "__brarchive/textures/entity",
+            "soundscapes",
+            "ui",
+        ] {
+            assert!(!library_directory(relative), "{relative}");
+        }
     }
 }
