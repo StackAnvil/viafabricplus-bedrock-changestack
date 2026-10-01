@@ -20,6 +20,28 @@ import java.util.regex.Pattern;
 
 /** Vanilla resources in pack order, with identifier overrides and per-resource format versions. */
 final class BedrockResourceLibrary {
+    static BedrockResourceLibrary serverSounds(final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack)
+            throws IOException {
+        final List<Pack> packs = new ArrayList<>();
+        long total = 0;
+        int count = 0;
+        for (final var pack : stack.getPackStackBottomToTop()) {
+            final Map<String, byte[]> files = new LinkedHashMap<>();
+            for (final String extension : List.of(".json", ".fsb", ".ogg")) {
+                for (final String path : pack.content().getFilesDeep("sounds/", extension)) {
+                    BedrockBuiltinAssets.validPath(path);
+                    final byte[] bytes = pack.content().get(path);
+                    total += bytes.length;
+                    if (++count > 8192 || bytes.length > BedrockBuiltinAssets.MAX_FILE_BYTES
+                            || total > BedrockBuiltinAssets.MAX_TOTAL_BYTES)
+                        throw new IOException("Server sound library exceeds resource limits");
+                    files.put(path, bytes);
+                }
+            }
+            packs.add(new Pack(Integer.toString(packs.size()), Map.copyOf(files)));
+        }
+        return new BedrockResourceLibrary(packs);
+    }
     private static final Pattern VERSION_PACK =
             Pattern.compile("vanilla_(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:\\.(0|[1-9][0-9]*))?");
     private static final Pattern MODEL_IDENTIFIER =
@@ -155,6 +177,17 @@ final class BedrockResourceLibrary {
             }
         }
         return null;
+    }
+
+    BedrockBuiltinAssets.Contents.ResolvedSound soundEvent(
+            final String name, final java.util.function.IntUnaryOperator random,
+            final float volume, final float pitch, final boolean forceNonpositional) throws IOException {
+        final BedrockSoundEvent event = this.sounds.get(name);
+        if (event == null) return null;
+        final BedrockSoundEvent.Selection selection = event.select(random, volume, pitch, forceNonpositional);
+        if (selection == null) return null;
+        return new BedrockBuiltinAssets.Contents.ResolvedSound(
+                event, selection, BedrockSoundFile.read(this.sound(selection.sample().name())));
     }
 
     JsonObject model(final String identifier) throws IOException {

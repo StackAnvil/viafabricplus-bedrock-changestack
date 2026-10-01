@@ -46,6 +46,18 @@ public final class BedrockAnimatedModel {
         return this.model;
     }
 
+    Vector3f locator(final BedrockModelLocators.Locator locator) {
+        final ModelPart bone = this.parts.get(normalize(locator.bone()));
+        if (bone == null) return null;
+        final Matrix4f matrix = new Matrix4f(this.global(bone, new HashMap<>()));
+        if (locator.ignoreScale()) {
+            final Vector3f scale = matrix.getScale(new Vector3f());
+            if (scale.x == 0 || scale.y == 0 || scale.z == 0) return null;
+            matrix.scale(1 / scale.x, 1 / scale.y, 1 / scale.z);
+        }
+        return matrix.transformPosition(new Vector3f(locator.x(), locator.y(), locator.z()));
+    }
+
     public void pose(final Map<String, BedrockBoneAnimation.Transform> transforms) {
         this.model.root().getAllParts().forEach(ModelPart::resetPose);
         final Map<ModelPart, Quaternionf> rotations = new HashMap<>();

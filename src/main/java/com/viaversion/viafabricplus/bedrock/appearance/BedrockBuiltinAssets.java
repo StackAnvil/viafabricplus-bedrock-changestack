@@ -394,13 +394,7 @@ final class BedrockBuiltinAssets {
                 final float volume,
                 final float pitch,
                 final boolean forceNonpositional) throws IOException {
-            final BedrockSoundEvent event = library.soundDefinitions().get(name);
-            if (event == null) return null;
-            final BedrockSoundEvent.Selection selection =
-                    event.select(random, volume, pitch, forceNonpositional);
-            if (selection == null) return null;
-            final String path = selection.sample().name();
-            return new ResolvedSound(event, selection, this.sound(path));
+            return library.soundEvent(name, random, volume, pitch, forceNonpositional);
         }
 
         record ResolvedSound(

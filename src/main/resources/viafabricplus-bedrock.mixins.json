@@ -69,7 +69,11 @@
     "features.movement.MixinHoneyBlock",
     "features.movement.MixinLivingEntity",
     "features.movement.MixinLocalPlayer",
-    "features.movement.MixinPlayer"
+    "features.movement.MixinPlayer",
+    "features.sound.MixinBedrockChannelAccess",
+    "features.sound.MixinBedrockChannel",
+    "features.sound.MixinBedrockSoundManager",
+    "features.sound.MixinBedrockSoundEngine"
   ],
   "injectors": {
     "defaultRequire": 1

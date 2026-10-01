@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Immutable animation tracks with a separate Molang environment for each playback. */
 public final class BedrockBoneAnimation {
@@ -27,6 +28,7 @@ public final class BedrockBoneAnimation {
     private final BedrockMolang.Program startDelay;
     private final BedrockMolang.Program loopDelay;
     private final List<TimelineEntry> timeline;
+    private final List<BedrockAnimationSound> sounds;
 
     private BedrockBoneAnimation(
             final float length,
@@ -38,7 +40,8 @@ public final class BedrockBoneAnimation {
             final BedrockMolang.Program timeUpdate,
             final BedrockMolang.Program startDelay,
             final BedrockMolang.Program loopDelay,
-            final List<TimelineEntry> timeline) {
+            final List<TimelineEntry> timeline,
+            final List<BedrockAnimationSound> sounds) {
         this.length = length;
         this.loop = loop;
         this.holdLastFrame = holdLastFrame;
@@ -49,6 +52,7 @@ public final class BedrockBoneAnimation {
         this.startDelay = startDelay;
         this.loopDelay = loopDelay;
         this.timeline = timeline;
+        this.sounds = sounds;
     }
 
     public float length() {
@@ -72,17 +76,18 @@ public final class BedrockBoneAnimation {
 
     public static BedrockBoneAnimation parse(final JsonObject animation) throws IOException {
         try {
-            for (final String field : List.of("sound_effects", "particle_effects")) {
-                if (animation.has(field))
-                    throw new IOException("This animation needs sound or particle playback");
-            }
+            if (animation.has("particle_effects"))
+                throw new IOException("This animation needs particle playback");
             final JsonObject definitions = animation.has("bones")
                     ? animation.getAsJsonObject("bones") : new JsonObject();
             if (definitions.size() > 256)
                 throw new IOException("Invalid animation bone count");
             final Map<String, Bone> bones = new LinkedHashMap<>();
             final List<TimelineEntry> timeline = TimelineEntry.parse(animation.get("timeline"));
-            float end = timeline.isEmpty() ? 0 : timeline.getLast().time;
+            final List<BedrockAnimationSound> sounds = BedrockAnimationSound.read(animation.get("sound_effects"));
+            float end = Math.max(
+                    timeline.isEmpty() ? 0 : timeline.getLast().time,
+                    sounds.isEmpty() ? 0 : sounds.getLast().time());
             for (final var entry : definitions.entrySet()) {
                 final JsonObject definition = entry.getValue().getAsJsonObject();
                 final JsonObject relative = definition.getAsJsonObject("relative_to");
@@ -123,7 +128,8 @@ public final class BedrockBoneAnimation {
                             : null,
                     BedrockMolang.Program.parse(animation.get("start_delay"), 0),
                     BedrockMolang.Program.parse(animation.get("loop_delay"), 0),
-                    timeline);
+                    timeline,
+                    sounds);
         } catch (RuntimeException e) {
             throw new IOException("Invalid Bedrock bone animation", e);
         }
@@ -251,10 +257,23 @@ public final class BedrockBoneAnimation {
             return this.sample(elapsed, queries, Map.of());
         }
 
+        public Map<String, Transform> sample(
+                final float elapsed, final Map<String, ?> queries,
+                final boolean eventsEnabled, final Consumer<BedrockAnimationSound> sounds) {
+            return this.sample(elapsed, queries, Map.of(), eventsEnabled, sounds);
+        }
+
         Map<String, Transform> sample(
                 final float elapsed,
                 final Map<String, ?> queries,
                 final Map<String, Transform> currentPose) {
+            return this.sample(elapsed, queries, currentPose, true, null);
+        }
+
+        Map<String, Transform> sample(
+                final float elapsed, final Map<String, ?> queries,
+                final Map<String, Transform> currentPose, final boolean eventsEnabled,
+                final Consumer<BedrockAnimationSound> soundOutput) {
             if (!Float.isFinite(elapsed)) return Map.of();
             final float time = Math.max(0, elapsed);
             if (time < this.previousElapsed) {
@@ -319,9 +338,15 @@ public final class BedrockBoneAnimation {
                                         bone.entityRelativeRotation));
                     });
             this.pose = Map.copyOf(result);
-            for (final TimelineEntry entry : timeline)
-                if (this.previousEventTime < entry.time && entry.time <= this.clock)
-                    this.molang.evaluate(entry.script, 0);
+            if (eventsEnabled) {
+                if (soundOutput != null)
+                    for (final BedrockAnimationSound sound : sounds)
+                        if (this.previousEventTime < sound.time() && sound.time() <= this.clock)
+                            soundOutput.accept(sound);
+                for (final TimelineEntry entry : timeline)
+                    if (this.previousEventTime < entry.time && entry.time <= this.clock)
+                        this.molang.evaluate(entry.script, 0);
+            }
             this.previousEventTime = this.clock;
             return this.pose;
         }

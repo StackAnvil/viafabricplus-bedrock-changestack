@@ -415,7 +415,8 @@ public final class BedrockPlayerSkins {
                             .findFirst()
                             .orElse(null);
             if (model != null)
-                appearance.standardGeometry = new Geometry(model, Map.of(), List.of());
+                appearance.standardGeometry = new Geometry(model, Map.of(), List.of(),
+                        BedrockModelLocators.read(definitions, name));
         }
         return appearance.standardGeometry;
     }
@@ -434,10 +435,20 @@ public final class BedrockPlayerSkins {
     /** Samples the native actor graph once for the body and all of its attached surfaces. */
     public static Map<String, BedrockBoneAnimation.Transform> pose(
             final Avatar entity, final AvatarRenderState state) {
-        final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position());
-        if (!emote.isEmpty()) return emote;
         final Appearance appearance = APPEARANCES.get(entity.getUUID());
         final var actor = actor(appearance);
+        final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
+        final boolean eventsEnabled = !Minecraft.getInstance().isPaused();
+        final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position(), eventsEnabled, sound -> {
+            if (actor != null) {
+                final var cue = actor.soundCue(sound);
+                if (cue != null) sounds.add(cue);
+            }
+        });
+        if (BedrockEmotePlayback.playing(entity.getUUID()) || !emote.isEmpty()) {
+            playSounds(appearance, entity, state, emote, sounds);
+            return emote;
+        }
         if (actor == null) return Map.of();
         final Map<String, Object> queries = new HashMap<>();
         queries.put("life_time", state.ageInTicks / 20F);
@@ -517,9 +528,34 @@ public final class BedrockPlayerSkins {
         variables.put("is_first_person", 0F);
         variables.put("is_paperdoll", 0F);
         variables.put("map_face_icon", 0F);
-        return actor.sample(
+        final var pose = actor.sample(
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
-                new BedrockActorAnimation.Frame(queries, variables));
+                new BedrockActorAnimation.Frame(queries, variables),
+                eventsEnabled, sounds::add);
+        playSounds(appearance, entity, state, pose, sounds);
+        return pose;
+    }
+
+    private static void playSounds(
+            final Appearance appearance, final Avatar entity, final AvatarRenderState state,
+            final Map<String, BedrockBoneAnimation.Transform> pose, final List<BedrockActorAnimation.SoundCue> sounds) {
+        if (appearance == null || sounds.isEmpty()) return;
+        final Geometry geometry = geometry(appearance, true);
+        if (geometry != null && appearance.soundModel == null)
+            appearance.soundModel = BedrockGeometry.animatedModel(geometry.model(), geometry.meshes());
+        if (appearance.soundModel != null) appearance.soundModel.pose(pose);
+        for (final var sound : sounds) {
+            net.minecraft.world.phys.Vec3 position = entity.position();
+            final var locator = geometry == null ? null : geometry.locators().get(sound.locator());
+            final var local = locator == null ? null : appearance.soundModel.locator(locator);
+            if (local != null) {
+                // Match the world model's X/Y flip, floor origin, pixel units, and body yaw.
+                local.set(-local.x, 24 - local.y, local.z).div(16)
+                        .rotateY((float) Math.toRadians(180 - state.bodyRot));
+                position = position.add(local.x, local.y, local.z);
+            }
+            sound.play(position);
+        }
     }
 
     private static BedrockItemAnimation.Action action(final ItemUseAnimation animation) {
@@ -705,7 +741,7 @@ public final class BedrockPlayerSkins {
             final List<BedrockGeometryModel> models = BedrockGeometryModel.fromJson(data);
             final BedrockGeometryModel model = models.stream().filter(value -> value.getIdentifier().equals(name)).findFirst()
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());
-            return model == null ? null : new Geometry(model, Map.of(), List.of());
+            return model == null ? null : new Geometry(model, Map.of(), List.of(), BedrockModelLocators.read(data, model.getIdentifier()));
         } catch (RuntimeException e) {
             LOGGER.warn("Failed to parse Bedrock player geometry", e);
             return null;
@@ -800,7 +836,7 @@ public final class BedrockPlayerSkins {
                 return null;
             }
             BedrockGeometry.playerModel(parsedBody, false, bodyMeshes);
-            return new Geometry(parsedBody, Map.copyOf(bodyMeshes), List.copyOf(surfaces));
+            return new Geometry(parsedBody, Map.copyOf(bodyMeshes), List.copyOf(surfaces), BedrockModelLocators.model(body));
         } catch (RuntimeException e) {
             LOGGER.warn("Failed to parse Bedrock persona geometry", e);
             return null;
@@ -873,7 +909,8 @@ public final class BedrockPlayerSkins {
         return vector;
     }
 
-    record Geometry(BedrockGeometryModel model, Map<String, JsonObject> meshes, List<Surface> surfaces) {
+    record Geometry(BedrockGeometryModel model, Map<String, JsonObject> meshes, List<Surface> surfaces,
+                    Map<String, BedrockModelLocators.Locator> locators) {
         Surface face() {
             return this.surfaces.stream().filter(surface -> surface.animation().type() == 1).findFirst().orElse(null);
         }
@@ -889,6 +926,7 @@ public final class BedrockPlayerSkins {
         private final PlayerSkin skin;
         private final long started = System.nanoTime();
         private final Geometry geometry;
+        private BedrockAnimatedModel soundModel;
         private Geometry standardGeometry;
         private CompletableFuture<BedrockActorAnimation> actor;
         private BedrockActorAnimation.Playback actorPlayback;

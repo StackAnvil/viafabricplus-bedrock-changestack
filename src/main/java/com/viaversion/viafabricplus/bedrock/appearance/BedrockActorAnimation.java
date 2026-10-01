@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
@@ -48,7 +49,7 @@ public final class BedrockActorAnimation {
                     }
                 }
             }
-            return player == null ? null : new BedrockActorAnimation(player, Map.of(), animations, controllers);
+            return player == null ? null : new BedrockActorAnimation(player, Map.of(), animations, controllers, BedrockResourceLibrary.serverSounds(packs));
         } catch (RuntimeException e) {
             throw new IOException("Invalid server player animation graph", e);
         }
@@ -66,17 +67,31 @@ public final class BedrockActorAnimation {
     }
 
     private final Map<String, String> aliases;
+    private final Map<String, String> soundAliases;
+    private final BedrockResourceLibrary resources;
     private final Map<String, BedrockBoneAnimation> animations;
     private final Map<String, Controller> controllers;
     private final List<BedrockMolang.Program> initialize, preAnimation;
     private final List<Reference> roots;
 
     private BedrockActorAnimation(
-            final JsonObject entity,
-            final Map<String, String> overrides,
+            final JsonObject entity, final Map<String, String> overrides,
             final Map<String, JsonObject> animationDefinitions,
-            final Map<String, ControllerResource> controllerDefinitions)
-            throws IOException {
+            final Map<String, ControllerResource> controllerDefinitions,
+            final BedrockResourceLibrary resources) throws IOException {
+        this.resources = resources;
+        final Map<String, String> soundAliases = new LinkedHashMap<>();
+        final JsonObject sounds = entity.getAsJsonObject("sound_effects");
+        if (sounds != null) {
+            if (sounds.size() > 4096) throw new IOException("Too many actor sound aliases");
+            for (final var entry : sounds.entrySet()) {
+                final String name = entry.getValue().getAsString();
+                if (entry.getKey().length() > 512 || name.length() > 512)
+                    throw new IOException("Invalid actor sound alias");
+                soundAliases.put(entry.getKey(), name);
+            }
+        }
+        this.soundAliases = Map.copyOf(soundAliases);
         final Map<String, String> aliases = new LinkedHashMap<>();
         entity.getAsJsonObject("animations")
                 .entrySet()
@@ -114,7 +129,8 @@ public final class BedrockActorAnimation {
                     library.entity("minecraft:player").getAsJsonObject("description"),
                     options.animations(),
                     animations,
-                    controllers);
+                    controllers,
+                    library);
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid actor animation library", invalid);
         }
@@ -145,7 +161,7 @@ public final class BedrockActorAnimation {
                                         new ControllerResource(
                                                 entry.getValue().getAsJsonObject(), deferred)));
         return new BedrockActorAnimation(
-                entity, overrides, animationDefinitions, controllerDefinitions);
+                entity, overrides, animationDefinitions, controllerDefinitions, null);
     }
 
     private void resolve(
@@ -184,6 +200,23 @@ public final class BedrockActorAnimation {
         return new Playback();
     }
 
+    /** A resolved actor alias. The locator remains authored data for the position resolver. */
+    public final class SoundCue {
+        private final String event, locator;
+
+        private SoundCue(final String event, final String locator) {
+            this.event = event;
+            this.locator = locator;
+        }
+
+        public String event() { return this.event; }
+        public String locator() { return this.locator; }
+
+        public void play(final net.minecraft.world.phys.Vec3 position) {
+            if (resources != null) BedrockSoundPlayback.play(resources, this.event, position);
+        }
+    }
+
     public final class Playback {
         private BedrockMolang molang = new BedrockMolang();
         private List<Active> active;
@@ -192,11 +225,21 @@ public final class BedrockActorAnimation {
         private float delta;
         private int allocated;
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
+        private boolean eventsEnabled;
+        private Consumer<SoundCue> soundOutput;
 
         public Map<String, BedrockBoneAnimation.Transform> sample(
                 final float time, final Frame input) {
+            return this.sample(time, input, true, null);
+        }
+
+        public Map<String, BedrockBoneAnimation.Transform> sample(
+                final float time, final Frame input, final boolean eventsEnabled,
+                final Consumer<SoundCue> soundOutput) {
             if (!Float.isFinite(time)) return Map.of();
             if (time == this.previousTime) return this.pose;
+            this.eventsEnabled = eventsEnabled;
+            this.soundOutput = soundOutput;
             if (time < this.previousTime) {
                 this.molang = new BedrockMolang();
                 this.active = null;
@@ -225,6 +268,17 @@ public final class BedrockActorAnimation {
             for (final Active value : this.active) value.apply(time, 1, queries, result);
             this.pose = Map.copyOf(result);
             return this.pose;
+        }
+
+        private void sound(final BedrockAnimationSound sound) {
+            if (this.soundOutput == null) return;
+            final SoundCue cue = this.soundCue(sound);
+            if (cue != null) this.soundOutput.accept(cue);
+        }
+
+        public SoundCue soundCue(final BedrockAnimationSound sound) {
+            final String event = soundAliases.get(sound.effect());
+            return event == null || event.isEmpty() ? null : new SoundCue(event, sound.locator());
         }
 
         private List<Active> create(final List<Reference> references) {
@@ -300,7 +354,7 @@ public final class BedrockActorAnimation {
                 if (this.playback != null) {
                     this.elapsed += delta;
                     this.animation.compose(
-                            pose, this.playback.sample(this.elapsed, queries, pose), weight);
+                            pose, this.playback.sample(this.elapsed, queries, pose, eventsEnabled, Playback.this::sound), weight);
                     molang.queries(queries, 0, time, delta);
                     return;
                 }
