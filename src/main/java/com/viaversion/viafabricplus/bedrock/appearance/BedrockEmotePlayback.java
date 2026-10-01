@@ -5,7 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.serialization.JsonOps;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockEmoteWheelScreen;
@@ -14,12 +16,16 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.EmoteData;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashMap;
@@ -40,6 +46,8 @@ public final class BedrockEmotePlayback {
     private static final Map<UUID, CompletableFuture<BedrockEmotes.Emote>> ASSETS = new HashMap<>();
     private static final Map<UUID, List<UUID>> AVAILABLE = new HashMap<>();
     private static final Map<UUID, Long> REQUESTS = new HashMap<>();
+    private static final Map<UUID, BedrockEmoteMessages.Repeat> ANNOUNCEMENTS = new HashMap<>();
+    private static final int MUTE_EMOTE_CHAT = 2;
     private static List<String> names = List.of("", "", "", "");
     private static List<String> wheel = List.of("", "", "", "");
     private static BedrockAuthManager account;
@@ -60,6 +68,7 @@ public final class BedrockEmotePlayback {
             PLAYING.clear();
             AVAILABLE.clear();
             REQUESTS.clear();
+            ANNOUNCEMENTS.clear();
             connection = current;
             PENDING.clear();
             lastAdvertised = null;
@@ -75,6 +84,7 @@ public final class BedrockEmotePlayback {
             wheel = List.of("", "", "", "");
             names = List.of("", "", "", "");
             REQUESTS.clear();
+            ANNOUNCEMENTS.clear();
             loading = false;
             failed = false;
             if (account != null) refresh();
@@ -274,13 +284,18 @@ public final class BedrockEmotePlayback {
                         runtimeId, emote.id(), ticks, user.get(AuthData.class).getXuid(), "", 0));
         packet.sendToServer(BedrockProtocol.class);
         start(minecraft.player.getUUID(), emote, System.nanoTime(), ticks);
+        announce(user, minecraft.player.getUUID(), emote, 0);
         localEmoting = true;
         minecraft.gui.setScreen(null);
     }
 
     public static void receive(
-            final UserConnection user, final UUID player, final UUID emote, final long ticks) {
-        final Pending pending = new Pending(user, player, emote, System.nanoTime(), ticks);
+            final UserConnection user,
+            final UUID player,
+            final UUID emote,
+            final long ticks,
+            final int flags) {
+        final Pending pending = new Pending(user, player, emote, System.nanoTime(), ticks, flags);
         if (loading) {
             if (PENDING.size() == 32) PENDING.removeFirst();
             PENDING.addLast(pending);
@@ -291,12 +306,8 @@ public final class BedrockEmotePlayback {
         if (pending.user() != connection) return;
         final var advertised = AVAILABLE.get(pending.player());
         if (advertised != null && !advertised.contains(pending.emote())) return;
-        final Playing existing = PLAYING.get(pending.player());
         final var local = Minecraft.getInstance().player;
-        if (local != null
-                && local.getUUID().equals(pending.player())
-                && existing != null
-                && existing.id().equals(pending.emote())) return;
+        if (local != null && local.getUUID().equals(pending.player())) return;
         final long request = generation;
         REQUESTS.put(pending.player(), pending.received());
         PLAYING.remove(pending.player());
@@ -318,7 +329,46 @@ public final class BedrockEmotePlayback {
                                                             animation,
                                                             pending.received(),
                                                             pending.ticks());
+                                                    announce(
+                                                            pending.user(),
+                                                            pending.player(),
+                                                            animation,
+                                                            pending.flags());
                                                 }));
+    }
+
+    private static void announce(
+            final UserConnection user,
+            final UUID player,
+            final BedrockEmotes.Emote emote,
+            final int flags) {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if ((flags & MUTE_EMOTE_CHAT) != 0
+                || user.get(GameSessionStorage.class).isEmoteChatMuted()
+                || ViaFabricPlusBedrock.impl().settings().muteEmoteChat().isActive()
+                || !minecraft.computeChatAbilities().canReceivePlayerMessages()
+                || minecraft.isBlocked(player)) return;
+        final var listed = user.get(PlayerListStorage.class).getPlayer(player);
+        final String name;
+        if (listed != null) name = listed.value();
+        else if (minecraft.player != null && minecraft.player.getUUID().equals(player))
+            name = minecraft.player.getName().getString();
+        else return;
+        final Boolean alternate =
+                ANNOUNCEMENTS
+                        .computeIfAbsent(player, _ -> new BedrockEmoteMessages.Repeat())
+                        .select(emote.id(), System.nanoTime() / 1_000_000);
+        if (alternate == null) return;
+        final String message =
+                emote.messages().message(minecraft.options.languageCode, alternate, name);
+        if (message.isEmpty()) return;
+        final var component =
+                ComponentSerialization.CODEC
+                        .parse(
+                                JsonOps.INSTANCE,
+                                JsonParser.parseString(TextUtil.stringToJson(message)))
+                        .getOrThrow();
+        minecraft.gui.chatListener().handleSystemMessage(component, false);
     }
 
     public static void available(
@@ -373,7 +423,7 @@ public final class BedrockEmotePlayback {
             List<BedrockCharacterProfiles.WardrobeItem> items, List<String> wheel) {}
 
     private record Pending(
-            UserConnection user, UUID player, UUID emote, long received, long ticks) {}
+            UserConnection user, UUID player, UUID emote, long received, long ticks, int flags) {}
 
     private record Playing(
             UUID id,

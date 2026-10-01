@@ -10,6 +10,7 @@
   "bedrock_settings.viafabricplus.dressing_room": "Dressing Room",
   "bedrock_settings.viafabricplus.dressing_room.open": "Open",
   "bedrock_settings.viafabricplus.replace_default_port": "Replace default port in server list",
+  "bedrock_settings.viafabricplus.mute_emote_chat": "Mute emote chat",
   "bedrock_settings.viafabricplus.experimental_features": "Enable experimental features (may be unstable)",
 
   "bedrock_account.viafabricplus.notice": "Your browser should have opened.\nClosing this screen will cancel the process!",

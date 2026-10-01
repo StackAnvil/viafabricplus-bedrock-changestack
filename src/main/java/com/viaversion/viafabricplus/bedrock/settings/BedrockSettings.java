@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public final class BedrockSettings {
 
     private final BooleanSetting replaceDefaultPort;
+    private final BooleanSetting muteEmoteChat;
 
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
@@ -44,6 +45,7 @@ public final class BedrockSettings {
             () -> Component.translatable("bedrock_settings.viafabricplus.dressing_room.open"),
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
+        this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
     }
 
     private static Component accountName() {
@@ -65,6 +67,10 @@ public final class BedrockSettings {
 
     public BooleanSetting replaceDefaultPort() {
         return this.replaceDefaultPort;
+    }
+
+    public BooleanSetting muteEmoteChat() {
+        return this.muteEmoteChat;
     }
 
 }

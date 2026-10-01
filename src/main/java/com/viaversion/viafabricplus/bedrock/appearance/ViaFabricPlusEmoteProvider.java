@@ -26,7 +26,10 @@ public final class ViaFabricPlusEmoteProvider extends EmoteProvider {
             final long lengthTicks,
             final int flags) {
         Minecraft.getInstance()
-                .execute(() -> BedrockEmotePlayback.receive(user, player, emote, lengthTicks));
+                .execute(
+                        () ->
+                                BedrockEmotePlayback.receive(
+                                        user, player, emote, lengthTicks, flags));
     }
 
     @Override
