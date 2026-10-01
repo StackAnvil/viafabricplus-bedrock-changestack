@@ -68,7 +68,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     @Override
     public boolean shouldRender(final Interaction entity, final Frustum frustum, final double x, final double y, final double z, final float partialTicks) {
         if (CustomEntityRenderStore.get(entity.getUUID()) != null) {
-            return x * x + y * y + z * z <= 96D * 96D;
+            // The renderer supplies camera world coordinates, not entity-relative offsets.
+            return entity.distanceToSqr(x, y, z) <= 96D * 96D;
         }
         return super.shouldRender(entity, frustum, x, y, z, partialTicks);
     }
