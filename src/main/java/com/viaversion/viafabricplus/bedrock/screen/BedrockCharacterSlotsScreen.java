@@ -828,8 +828,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 && !this.category.colorTargets().isEmpty()
                 && this.items != null
                 && !this.items.isEmpty() && this.isEquipped(this.items.get(this.selectedItem),
-                    this.wardrobe.slots().get(this.selectedSlot))
-                && !this.currentColor(this.category.colorTargets().getFirst()).isEmpty()));
+                    this.wardrobe.slots().get(this.selectedSlot))));
         final boolean activeSlot = this.wardrobe != null && this.wardrobe.activeSlot() == this.selectedSlot + 1;
         final boolean occupied = this.wardrobe != null && this.wardrobe.slots().get(this.selectedSlot).occupied();
         this.useSlot.setMessage(Component.translatable(!occupied

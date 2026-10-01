@@ -931,7 +931,15 @@ public final class BedrockCharacterProfiles {
                 throw new IOException("This character has no matching piece to tint");
             }
             final JsonObject piece = entries.get(index).getAsJsonObject();
-            final JsonArray colors = array(piece, "col");
+            final JsonArray colors;
+            if (piece.has("col")) {
+                colors = array(piece, "col");
+            } else {
+                // Native tint insertion starts with four transparent channels.
+                colors = new JsonArray(4);
+                for (int channel = 0; channel < 4; channel++) colors.add("#0");
+                piece.add("col", colors);
+            }
             if (colors.size() != 4) {
                 throw new IOException("This character piece has no native color channels");
             }
