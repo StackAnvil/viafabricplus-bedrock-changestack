@@ -161,13 +161,27 @@ public final class BedrockParticlePlayback {
                 ? 0 : Math.round((clock - previousClock) * 50_000_000D);
         previousClock = clock;
         final List<Quad> quads = new ArrayList<>();
+        final Map<BlockPos, List<BedrockParticleCollision.Box>> collisionBoxes = new HashMap<>();
+        final BedrockParticleCollision.Terrain terrain = (x, y, z) -> {
+            final BlockPos cell = new BlockPos(x, y, z);
+            final var cached = collisionBoxes.get(cell);
+            if (cached != null) return cached;
+            final List<BedrockParticleCollision.Box> boxes = new ArrayList<>();
+            for (final var shape : level.getBlockCollisions(null, new AABB(x, y, z, x + 1D, y + 1D, z + 1D)))
+                for (final AABB box : shape.toAabbs())
+                    boxes.add(new BedrockParticleCollision.Box((float) box.minX, (float) box.minY, (float) box.minZ,
+                            (float) box.maxX, (float) box.maxY, (float) box.maxZ));
+            final var result = List.copyOf(boxes);
+            if (collisionBoxes.size() < 4096) collisionBoxes.put(cell, result);
+            return result;
+        };
         int population = EMITTERS.stream().mapToInt(playing -> playing.emitter.size()).sum();
         for (final var iterator = EMITTERS.iterator(); iterator.hasNext();) {
             final Playing playing = iterator.next();
             final Vec3 origin = playing.origin.get();
             if (!valid(origin)) { population -= playing.emitter.size(); iterator.remove(); continue; }
             final int before = playing.emitter.size();
-            playing.emitter.advance(elapsed, MAX_PARTICLES - population, origin);
+            playing.emitter.advance(elapsed, MAX_PARTICLES - population, origin, terrain);
             population += playing.emitter.size() - before;
             if (!playing.emitter.alive()) { iterator.remove(); continue; }
             for (final var visual : playing.emitter.visuals()) {

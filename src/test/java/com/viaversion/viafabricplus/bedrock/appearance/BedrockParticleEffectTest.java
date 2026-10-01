@@ -53,12 +53,12 @@ final class BedrockParticleEffectTest {
         environment.variable("phase", 9);
         environment.queries(Map.of("scale", 2), 0, 0, 0);
         final var emitter = BedrockParticleEffect.read(document).emitter(environment.copy(), new Random(1));
-        emitter.advance(0, 10, Vec3.ZERO);
+        emitter.advance(0, 10, Vec3.ZERO, (x, y, z) -> List.of());
         final var first = emitter.visuals();
         assertEquals(2, first.size());
         assertEquals(3, first.get(0).width());
         assertEquals(first.get(0).width(), first.get(1).width());
-        emitter.advance(50_000_000, 8, Vec3.ZERO);
+        emitter.advance(50_000_000, 8, Vec3.ZERO, (x, y, z) -> List.of());
         assertEquals(4, emitter.visuals().getFirst().width());
         assertEquals(9, environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.phase\""), 0), 0));
     }
@@ -73,14 +73,14 @@ final class BedrockParticleEffectTest {
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2));
         final var first = new Vec3(1, 2, 3);
         final var second = new Vec3(4, 5, 6);
-        emitter.advance(100_000_000, 1, first);
+        emitter.advance(100_000_000, 1, first, (x, y, z) -> List.of());
         assertEquals(first, emitter.visuals().getFirst().origin());
-        emitter.advance(50_000_000, 0, second);
+        emitter.advance(50_000_000, 0, second, (x, y, z) -> List.of());
         assertEquals(first, emitter.visuals().getFirst().origin());
-        emitter.advance(50_000_000, 0, second);
+        emitter.advance(50_000_000, 0, second, (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
         assertEquals(second, emitter.visuals().getFirst().origin());
-        emitter.advance(1_000_000_000, 0, second);
+        emitter.advance(1_000_000_000, 0, second, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertFalse(emitter.alive());
     }
@@ -100,14 +100,14 @@ final class BedrockParticleEffectTest {
         final int[] counts = {0,1,1,2,10};
         for (int index = 0; index < deltas.length; index++) {
             environment.variable("rate", rates[index]);
-            emitter.advance(deltas[index], 50, Vec3.ZERO);
+            emitter.advance(deltas[index], 50, Vec3.ZERO, (x, y, z) -> List.of());
             assertEquals(counts[index], emitter.size());
         }
     }
 
     @Test
     void rejectsComponentsThatNeedAnotherRuntime() throws Exception {
-        for (final String name : List.of("emitter_local_space", "particle_motion_collision", "particle_lifetime_events",
+        for (final String name : List.of("emitter_local_space", "particle_lifetime_events",
                 "emitter_lifetime_looping", "emitter_rate_manual", "emitter_shape_sphere")) {
             final var document = burst();
             components(document).add("minecraft:" + name, new JsonObject());

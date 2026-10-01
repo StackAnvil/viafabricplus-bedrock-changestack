@@ -24,7 +24,7 @@ final class BedrockParticleEffect {
             "minecraft:emitter_shape_point", "minecraft:emitter_shape_custom",
             "minecraft:particle_initialization", "minecraft:particle_initial_speed",
             "minecraft:particle_initial_spin", "minecraft:particle_lifetime_expression",
-            "minecraft:particle_motion_dynamic", "minecraft:particle_motion_parametric",
+            "minecraft:particle_motion_dynamic", "minecraft:particle_motion_parametric", "minecraft:particle_motion_collision",
             "minecraft:particle_appearance_billboard", "minecraft:particle_appearance_tinting",
             "minecraft:particle_appearance_lighting");
     final String texture, material;
@@ -34,6 +34,7 @@ final class BedrockParticleEffect {
     private final BedrockMolang.Program rotation, rotationRate;
     private final List<BedrockMolang.Program> offset, direction, speed;
     private final Motion motion;
+    private final BedrockParticleCollision collision;
     private final List<BedrockMolang.Program> parametric, parametricDirection;
     private final BedrockMolang.Program parametricRotation;
     private final Billboard billboard;
@@ -90,6 +91,8 @@ final class BedrockParticleEffect {
             throw new IOException("Ambiguous particle motion");
         this.motion = components.has("minecraft:particle_motion_dynamic")
                 ? Motion.read(object(components, "particle_motion_dynamic")) : null;
+        this.collision = components.has("minecraft:particle_motion_collision")
+                ? BedrockParticleCollision.read(object(components, "particle_motion_collision")) : null;
         final JsonObject parameter = components.getAsJsonObject("minecraft:particle_motion_parametric");
         this.parametric = parameter == null ? null : vector(parameter.get("relative_position"), 3, 0);
         this.parametricDirection = parameter == null ? null : vector(parameter.get("direction"), 3, 0);
@@ -130,14 +133,14 @@ final class BedrockParticleEffect {
         boolean alive() { return !this.emitted || this.age < this.duration || !this.particles.isEmpty(); }
         int size() { return this.particles.size(); }
 
-        void advance(final long nanos, final int available, final net.minecraft.world.phys.Vec3 origin) {
+        void advance(final long nanos, final int available, final net.minecraft.world.phys.Vec3 origin, final BedrockParticleCollision.Terrain terrain) {
             final float seconds = (float) nanos / 1_000_000_000F;
             this.age += seconds;
             this.environment.variable("emitter_age", this.age);
             this.environment.clock(this.age, this.age, seconds);
             this.environment.evaluate(update, 0);
             final int previousSize = this.particles.size();
-            this.particles.removeIf(particle -> !particle.advance(nanos, this.age, this.duration));
+            this.particles.removeIf(particle -> !particle.advance(nanos, this.age, this.duration, terrain));
             int requested = 0;
             if (count != null) {
                 if (!this.emitted) {
@@ -201,7 +204,7 @@ final class BedrockParticleEffect {
             return direction.mul(environment.evaluate(speed.getFirst(), 0));
         }
 
-        private boolean advance(final long nanos, final float emitterAge, final float emitterLifetime) {
+        private boolean advance(final long nanos, final float emitterAge, final float emitterLifetime, final BedrockParticleCollision.Terrain terrain) {
             final float seconds = (float) nanos / 1_000_000_000F;
             this.age += seconds;
             this.environment.variable("particle_age", this.age);
@@ -209,6 +212,7 @@ final class BedrockParticleEffect {
             this.environment.variable("emitter_lifetime", emitterLifetime);
             this.environment.clock(this.age, this.age, seconds);
             if (this.age >= this.duration || this.environment.evaluate(expiration, 0) != 0) return false;
+            final Vector3f previous = collision == null ? null : new Vector3f(this.position);
             if (parametric != null) {
                 this.position.set(this.origin).add(evaluated(parametric, this.environment));
                 this.facing.set(evaluated(parametricDirection, this.environment));
@@ -219,7 +223,14 @@ final class BedrockParticleEffect {
                 this.rotation = spin.angle;
                 this.rotationRate = spin.speed;
             }
-            return this.position.isFinite() && this.velocity.isFinite();
+            if (!this.position.isFinite() || !this.velocity.isFinite()) return false;
+            if (collision != null) {
+                for (int axis = 0; axis < 3; axis++)
+                    if (Math.abs(this.position.get(axis)) > 30_000_000 || Math.abs(previous.get(axis)) > 30_000_000) return false;
+                final boolean contact = collision.collide(previous, this.position, this.velocity, nanos, this.environment, this.worldOrigin, terrain);
+                if (contact && collision.expireOnContact() && this.duration > 0) return false;
+            }
+            return true;
         }
 
         private Visual visual() {
