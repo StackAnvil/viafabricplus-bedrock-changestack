@@ -75,7 +75,7 @@ final class BedrockPersonaTint {
         return new Palette(authored, selected);
     }
 
-    private static boolean allowsOverride(final JsonObject metadata) throws IOException {
+    static boolean allowsOverride(final JsonObject metadata) throws IOException {
         final JsonElement value = metadata.get("allow_tint_override");
         if (value == null || value.isJsonNull()) return true;
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())

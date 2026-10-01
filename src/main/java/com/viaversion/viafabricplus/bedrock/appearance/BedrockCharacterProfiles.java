@@ -50,7 +50,7 @@ public final class BedrockCharacterProfiles {
     }
 
     public enum ColorTarget {
-        SKIN("", -1),
+        SKIN("persona_skin", -1),
         HAIR("persona_hair", 0),
         FACIAL_HAIR("persona_facial_hair", 0),
         IRIS("persona_eyes", 0),
@@ -68,6 +68,10 @@ public final class BedrockCharacterProfiles {
 
         public int channel() {
             return this.channel;
+        }
+
+        public String pieceType() {
+            return this.pieceType;
         }
 
         public List<String> palette() {
@@ -325,8 +329,35 @@ public final class BedrockCharacterProfiles {
     public static CompletableFuture<AccountWardrobe> changeColor(final BedrockAuthManager account, final int slotNumber,
                                                                   final String expectedProfileHash, final ColorTarget target,
                                                                   final String color, final List<WardrobeItem> categoryItems) {
-        return updateProfile(account, slotNumber, expectedProfileHash,
-            current -> colorChangeRequest(current, slotNumber, target, color, categoryItems));
+        return load(account).thenCompose(current -> {
+            try {
+                colorChangeRequest(current, slotNumber, target, color, categoryItems);
+                final Slot slot = current.slots().get(slotNumber - 1);
+                if (!slot.profileHash().equals(expectedProfileHash))
+                    throw new IOException("This character changed on your account. Refresh before editing it");
+                return loadColorTargets(account, slot, List.of(target), categoryItems);
+            } catch (IOException e) {
+                return CompletableFuture.<List<ColorTarget>>failedFuture(e);
+            }
+        }).thenCompose(available -> {
+            if (!available.contains(target))
+                return CompletableFuture.failedFuture(new IOException("The equipped character piece does not allow this color change"));
+            // Asset acquisition can take time. Read and check the profile again immediately before saving.
+            return updateProfile(account, slotNumber, expectedProfileHash,
+                current -> colorChangeRequest(current, slotNumber, target, color, categoryItems));
+        });
+    }
+
+    public static CompletableFuture<List<ColorTarget>> loadColorTargets(final BedrockAuthManager account, final Slot slot,
+                                                                       final List<ColorTarget> requested,
+                                                                       final List<WardrobeItem> categoryItems) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return BedrockPersonaColors.load(account, slot, requested, categoryItems);
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not load Bedrock character colors", e);
+            }
+        });
     }
 
     public static CompletableFuture<AccountWardrobe> copyActiveToSlot(final BedrockAuthManager account, final int slotNumber,

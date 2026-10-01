@@ -52,6 +52,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private Category loadedCategory;
     private String activeAvatar;
     private long avatarRequest;
+    private long colorRequest;
+    private ColorContext colorContext;
+    private List<ColorTarget> availableColors = List.of();
+    private boolean colorsLoading;
     private View view = View.SLOTS;
     private View colorOrigin = View.SLOTS;
     private ColorTarget colorTarget = ColorTarget.SKIN;
@@ -548,7 +552,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private void nextColorChannel() {
-        final List<ColorTarget> targets = this.category.colorTargets();
+        final List<ColorTarget> targets = this.availableColors;
         if (targets.size() < 2) {
             return;
         }
@@ -591,9 +595,9 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         if (this.view == View.COLORS) {
             this.view = this.colorOrigin;
         } else {
+            if (this.availableColors.isEmpty()) return;
             this.colorOrigin = this.view;
-            this.colorTarget = this.view == View.SLOTS ? ColorTarget.SKIN
-                : this.category.colorTargets().getFirst();
+            this.colorTarget = this.availableColors.getFirst();
             this.selectedColor = this.palette().indexOf(this.currentColor());
             this.editFailed = false;
             this.view = View.COLORS;
@@ -694,6 +698,47 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         }));
     }
 
+    private record ColorContext(BedrockAuthManager account, String profileHash, String pieceId, List<ColorTarget> targets) {}
+
+    private void loadColors() {
+        final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
+        final View origin = this.view == View.COLORS ? this.colorOrigin : this.view;
+        final Slot slot = this.wardrobe == null ? null : this.wardrobe.slots().get(this.selectedSlot);
+        final WardrobeItem item = this.items == null || this.items.isEmpty() ? null : this.items.get(this.selectedItem);
+        final List<ColorTarget> targets = origin == View.SLOTS ? List.of(ColorTarget.SKIN)
+            : origin == View.WARDROBE && item != null && slot != null && this.isEquipped(item, slot)
+                ? this.category.colorTargets() : List.of();
+        if (account == null || this.loading || slot == null || !slot.occupied() || targets.isEmpty()) {
+            this.colorContext = null;
+            this.availableColors = List.of();
+            this.colorsLoading = false;
+            this.colorRequest++;
+            return;
+        }
+        final ColorContext context = new ColorContext(account, slot.profileHash(), origin == View.SLOTS ? "" : item.packId(), targets);
+        if (context.equals(this.colorContext)) return;
+        this.colorContext = context;
+        this.availableColors = List.of();
+        this.colorsLoading = true;
+        final long request = ++this.colorRequest;
+        BedrockCharacterProfiles.loadColorTargets(account, slot, targets,
+            origin == View.SLOTS ? List.of() : this.items).whenComplete((loaded, error) -> this.minecraft.execute(() -> {
+                if (request != this.colorRequest) return;
+                this.colorsLoading = false;
+                if (this.minecraft.gui.screen() != this
+                    || ViaFabricPlusBedrock.impl().account().get() != account) {
+                    this.colorContext = null;
+                    return;
+                }
+                if (error != null) {
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock character colors", error);
+                } else {
+                    this.availableColors = loaded;
+                }
+                this.updateControls();
+            }));
+    }
+
     private void changePage(final int offset) {
         if (this.items == null || this.items.isEmpty()) {
             return;
@@ -705,6 +750,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private void updateControls() {
+        this.loadColors();
         final boolean canEditSides = this.isLimbCategory() && this.wardrobe != null
             && this.items != null && !this.items.isEmpty()
             && BedrockCharacterProfiles.canEditLimbSides(this.wardrobe, this.wardrobe.slots().get(this.selectedSlot),
@@ -763,10 +809,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.useSlot.visible = this.view == View.SLOTS;
         this.deleteSlot.visible = this.view == View.SLOTS;
         this.editPiece.visible = this.view == View.WARDROBE || this.view == View.COLORS;
-        this.colorButton.visible = this.view == View.SLOTS || this.view == View.COLORS
-            || this.view == View.WARDROBE && !this.category.colorTargets().isEmpty();
+        this.colorButton.visible = this.view == View.COLORS || (this.colorsLoading || !this.availableColors.isEmpty())
+            && (this.view == View.SLOTS || this.view == View.WARDROBE);
         this.colorChannelButton.visible = this.view == View.COLORS && this.colorOrigin == View.WARDROBE
-            && this.category.colorTargets().size() > 1;
+            && this.availableColors.size() > 1;
         this.colorChannelButton.setMessage(Component.translatable(this.colorLabel()));
         this.refreshButton.visible = this.view != View.COLORS && this.view != View.PRESETS;
         this.presetBackButton.visible = this.view == View.PRESETS;
@@ -776,7 +822,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             : this.view == View.SLOTS ? "bedrock_character_slots.viafabricplus.skin_tone"
             : this.category.colorTargets().isEmpty() ? "bedrock_character_slots.viafabricplus.choose_color"
             : colorLabel(this.category.colorTargets().getFirst())));
-        this.colorButton.active = !this.saving && (this.view == View.COLORS || this.wardrobe != null
+        this.colorButton.active = !this.saving && (this.view == View.COLORS || !this.availableColors.isEmpty() && this.wardrobe != null
             && this.wardrobe.slots().get(this.selectedSlot).occupied()
             && (this.view == View.SLOTS || this.view == View.WARDROBE
                 && !this.category.colorTargets().isEmpty()
@@ -808,6 +854,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         if (this.view == View.COLORS) {
             this.editPiece.setMessage(Component.translatable("bedrock_character_slots.viafabricplus.apply_color"));
             this.editPiece.active = !this.saving && this.selectedColor >= 0
+                && this.availableColors.contains(this.colorTarget)
                 && (this.colorTarget == ColorTarget.SKIN || this.items != null)
                 && !this.palette().get(this.selectedColor).equals(this.currentColor());
         } else if (this.view == View.WARDROBE && this.wardrobe != null && this.items != null && !this.items.isEmpty()) {
@@ -943,7 +990,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     private void applyColor() {
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
-        if (account == null || this.wardrobe == null || this.saving || this.selectedColor < 0) {
+        if (account == null || this.wardrobe == null || this.saving || this.selectedColor < 0
+            || !this.availableColors.contains(this.colorTarget)) {
             return;
         }
         final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
@@ -1160,6 +1208,11 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             return;
         }
         this.loading = true;
+        this.colorContext = null;
+        this.availableColors = List.of();
+        this.colorsLoading = false;
+        this.colorRequest++;
+        this.updateControls();
         this.failed = false;
         this.selectionFailed = false;
         this.modelFailed = false;
