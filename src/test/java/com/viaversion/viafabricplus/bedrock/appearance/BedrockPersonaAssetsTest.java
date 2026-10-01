@@ -8,6 +8,8 @@ import com.google.gson.JsonParser;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -37,7 +39,7 @@ final class BedrockPersonaAssetsTest {
                     "content2.prod.catalog.playfab.com"
                 }) {
             final URI asset = URI.create("https://" + host + "/pack.zip");
-            assertDoesNotThrow(() -> BedrockPersonaAssets.validateDownload(asset));
+            assertDoesNotThrow(() -> BedrockMarketplaceAssets.validateDownload(asset));
             for (final URI invalid :
                     new URI[] {
                         URI.create("http://" + host + "/pack.zip"),
@@ -47,10 +49,11 @@ final class BedrockPersonaAssetsTest {
                         URI.create("https://" + host + "/pack.zip#fragment")
                     }) {
                 assertThrows(
-                        IOException.class, () -> BedrockPersonaAssets.validateDownload(invalid));
+                        IOException.class,
+                        () -> BedrockMarketplaceAssets.validateDownload(invalid));
             }
         }
-        assertThrows(IOException.class, () -> BedrockPersonaAssets.validateDownload(null));
+        assertThrows(IOException.class, () -> BedrockMarketplaceAssets.validateDownload(null));
     }
 
     @Test
@@ -75,30 +78,32 @@ final class BedrockPersonaAssetsTest {
         final JsonArray entitlements = new JsonArray();
         entitlements.add(entitlement);
         receipt.add("EntitlementReceipts", entitlements);
-        final var keys = BedrockPersonaAssets.receiptKeys(receipt);
+        final var keys = BedrockMarketplaceAssets.receiptKeys(receipt);
         assertArrayEquals(key, keys.get(id));
         assertFalse(keys.containsKey(UUID.randomUUID().toString()));
         final byte[] archive = archive(id, key, fileKey, data);
         assertArrayEquals(
                 data,
-                BedrockPersonaAssets.decode(archive, id, List.of(keys.get(id)))
+                BedrockMarketplaceAssets.decode(archive, id, List.of(keys.get(id)))
                         .files()
                         .get("texture.png"));
         assertThrows(
                 IOException.class,
                 () ->
-                        BedrockPersonaAssets.decode(
+                        BedrockMarketplaceAssets.decode(
                                 archive, UUID.randomUUID().toString(), List.of(key)));
         assertThrows(
                 IOException.class,
-                () -> BedrockPersonaAssets.decode(archive, id, List.of(new byte[32])));
+                () -> BedrockMarketplaceAssets.decode(archive, id, List.of(new byte[32])));
         assertThrows(
                 IOException.class,
-                () -> BedrockPersonaAssets.decode(new byte[8], id, List.of(key)));
+                () -> BedrockMarketplaceAssets.decode(new byte[8], id, List.of(key)));
     }
 
-    @Test
-    void resolvesSharedReceiptKeysWithoutChangingPackIdentityChecks() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"ppack0.zip", "spack0.zip", "named_skinpack.zip"})
+    void resolvesSharedReceiptKeysWithoutChangingPackIdentityChecks(final String wrapperName)
+            throws Exception {
         final String id = UUID.randomUUID().toString();
         final byte[] key = new byte[32], fileKey = new byte[32], data = new byte[4096];
         new java.util.Random(63).nextBytes(key);
@@ -107,28 +112,28 @@ final class BedrockPersonaAssetsTest {
         final byte[] inner = archive(id, key, fileKey, data);
         final ByteArrayOutputStream wrapped = new ByteArrayOutputStream();
         try (final ZipOutputStream zip = new ZipOutputStream(wrapped)) {
-            zip.putNextEntry(new ZipEntry("ppack0.zip"));
+            zip.putNextEntry(new ZipEntry(wrapperName));
             zip.write(inner);
             zip.closeEntry();
         }
         final var candidates = List.of(new byte[32], new byte[32], key, key);
         assertArrayEquals(
                 data,
-                BedrockPersonaAssets.decode(wrapped.toByteArray(), id, candidates)
+                BedrockMarketplaceAssets.decode(wrapped.toByteArray(), id, candidates)
                         .files()
                         .get("texture.png"));
         assertThrows(
                 IOException.class,
-                () -> BedrockPersonaAssets.decode(wrapped.toByteArray(), id, List.of()));
+                () -> BedrockMarketplaceAssets.decode(wrapped.toByteArray(), id, List.of()));
         assertThrows(
                 IOException.class,
                 () ->
-                        BedrockPersonaAssets.decode(
+                        BedrockMarketplaceAssets.decode(
                                 wrapped.toByteArray(), id, List.of(new byte[32])));
         assertThrows(
                 IOException.class,
                 () ->
-                        BedrockPersonaAssets.decode(
+                        BedrockMarketplaceAssets.decode(
                                 wrapped.toByteArray(), UUID.randomUUID().toString(), candidates));
     }
 
@@ -173,7 +178,7 @@ final class BedrockPersonaAssetsTest {
         final var receipt =
                 JsonParser.parseString(Files.readString(directory.resolve("receipt.json")))
                         .getAsJsonObject();
-        final var keys = BedrockPersonaAssets.receiptKeys(receipt);
+        final var keys = BedrockMarketplaceAssets.receiptKeys(receipt);
         final var starter =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
         final var packs =
@@ -214,7 +219,7 @@ final class BedrockPersonaAssetsTest {
             catalog.add(entry);
             packs.put(
                     pack,
-                    BedrockPersonaAssets.decode(
+                    BedrockMarketplaceAssets.decode(
                             Files.readAllBytes(directory.resolve(pack + ".zip")),
                             pack,
                             keys.values()));
@@ -263,10 +268,10 @@ final class BedrockPersonaAssetsTest {
                         .getAsJsonObject();
         final String id = "cb19d2bc-73c7-7bf2-6810-0fa769b1a04d";
         final var pack =
-                BedrockPersonaAssets.decode(
+                BedrockMarketplaceAssets.decode(
                         Files.readAllBytes(directory.resolve("arms-pack.zip")),
                         id,
-                        List.of(BedrockPersonaAssets.receiptKeys(receipt).get(id)));
+                        List.of(BedrockMarketplaceAssets.receiptKeys(receipt).get(id)));
         final var preview =
                 BedrockPersonaModel.convert(
                         Files.readAllBytes(directory.resolve("arms-model.glb")));

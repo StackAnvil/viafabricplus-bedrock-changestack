@@ -35,7 +35,7 @@ final class BedrockEmotesTest {
                 """
                         .getBytes(StandardCharsets.UTF_8));
         final UUID packId = UUID.randomUUID();
-        final var pack = new BedrockPersonaAssets.Pack(packId.toString(), files);
+        final var pack = new BedrockMarketplaceAssets.Pack(packId.toString(), files);
         final var emote = BedrockEmotes.read(pack);
         assertEquals(packId, emote.id());
         assertEquals(4.75F, emote.animation().length());
@@ -72,7 +72,7 @@ final class BedrockEmotesTest {
                 """
                         .getBytes(StandardCharsets.UTF_8));
         files.put("emote.meta.json", metadata.toString().getBytes(StandardCharsets.UTF_8));
-        final var pack = new BedrockPersonaAssets.Pack(UUID.randomUUID().toString(), files);
+        final var pack = new BedrockMarketplaceAssets.Pack(UUID.randomUUID().toString(), files);
         final var first = BedrockEmotes.read(pack);
         assertEquals(2, first.animation().length());
         assertEquals(
@@ -124,7 +124,7 @@ final class BedrockEmotesTest {
                     files.put(path.getFileName().toString(), Files.readAllBytes(path));
             }
             final var emote =
-                    BedrockEmotes.read(new BedrockPersonaAssets.Pack(entry.getKey(), files));
+                    BedrockEmotes.read(new BedrockMarketplaceAssets.Pack(entry.getKey(), files));
             assertEquals(entry.getValue(), emote.animation().length());
             final var playback = emote.animation().playback();
             for (float time = 0; time <= emote.animation().length(); time += 1F / 60) {

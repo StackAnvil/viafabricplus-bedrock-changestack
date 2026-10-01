@@ -114,14 +114,26 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         this.modelButton = this.addRenderableWidget(Button.builder(Component.empty(), _ -> this.toggleModel())
             .bounds(left + 157, top + 53, 143, 20).build());
 
-        this.addFooter(
+        final Button ownedPacks = Button.builder(Component.translatable("bedrock_owned_skin_packs.viafabricplus.title"),
+            _ -> new BedrockOwnedSkinPacksScreen(this).open(this)).build();
+        ownedPacks.active = ViaFabricPlusBedrock.impl().account().get() != null;
+        final List<Button> actions = List.of(
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_skin"), _ -> this.chooseFile(false)).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_pack"), _ -> this.choosePack()).build(),
+            ownedPacks,
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_cape"), _ -> this.chooseFile(true)).build(),
             this.removeCapeButton = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.remove_cape"), _ -> this.removeCape()).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.character_creator"),
                 _ -> new BedrockCharacterSlotsScreen().open(this)).build()
         );
+        final int actionWidth = Math.min(120, (this.width - 32) / 3);
+        final int actionLeft = (this.width - actionWidth * 3 - 8) / 2;
+        for (int index = 0; index < actions.size(); index++) {
+            this.addRenderableWidget(actions.get(index));
+            actions.get(index).setWidth(actionWidth);
+            actions.get(index).setX(actionLeft + index % 3 * (actionWidth + 4));
+            actions.get(index).setY(this.height - 54 + index / 3 * 24);
+        }
 
         try {
             this.showAppearance(this.store.load(this.accountId));
@@ -169,7 +181,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     }
 
     private int previewHeight() {
-        return Math.min(200, Math.max(60, this.height - this.contentTop() - 90));
+        return Math.min(200, Math.max(60, this.height - this.contentTop() - 114));
     }
 
     @Override

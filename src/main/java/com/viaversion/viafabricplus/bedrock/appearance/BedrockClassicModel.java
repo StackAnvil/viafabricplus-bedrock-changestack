@@ -71,6 +71,7 @@ public record BedrockClassicModel(String geometry, String identifier) {
             int cubes = 0;
             for (final var element : bones) {
                 final JsonObject bone = element.getAsJsonObject();
+                if (bone.has("parent") && bone.get("parent").isJsonNull()) bone.remove("parent");
                 final String name = bone.get("name").getAsString();
                 if (name.isBlank()
                         || parents.putIfAbsent(

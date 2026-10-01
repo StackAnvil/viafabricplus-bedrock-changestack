@@ -22,7 +22,7 @@ final class BedrockPersonaFaceTest {
     void repeatsStaticLayersAndCompositesBlinkFramesInNativePieceOrder() throws Exception {
         final var starter =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
-        final Map<String, BedrockPersonaAssets.Pack> packs = new LinkedHashMap<>();
+        final Map<String, BedrockMarketplaceAssets.Pack> packs = new LinkedHashMap<>();
         final BufferedImage skin = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 16; y++) for (int x = 0; x < 32; x++) skin.setRGB(x, y, 0xFFBB9966);
         final BufferedImage eyes = new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB);
@@ -58,7 +58,7 @@ final class BedrockPersonaFaceTest {
             javax.imageio.ImageIO.write(image, "png", png);
             packs.put(
                     id,
-                    new BedrockPersonaAssets.Pack(
+                    new BedrockMarketplaceAssets.Pack(
                             id,
                             Map.of(
                                     "piece.meta.json",
@@ -75,7 +75,7 @@ final class BedrockPersonaFaceTest {
                         .orElseThrow();
         packs.put(
                 bodyId,
-                new BedrockPersonaAssets.Pack(
+                new BedrockMarketplaceAssets.Pack(
                         bodyId,
                         Map.of(
                                 "body.meta.json",
@@ -179,7 +179,7 @@ final class BedrockPersonaFaceTest {
                         starter.pieceIds(),
                         starter.profileHash(),
                         profile);
-        final Map<String, BedrockPersonaAssets.Pack> packs = new LinkedHashMap<>();
+        final Map<String, BedrockMarketplaceAssets.Pack> packs = new LinkedHashMap<>();
         for (final var handle : BedrockPersonaProfile.from(slot, List.of()).pieces())
             packs.put(handle.id(), assets.piece(handle.id()));
         final BufferedImage atlas = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);

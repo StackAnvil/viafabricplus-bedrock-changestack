@@ -24,7 +24,7 @@ final class BedrockPersonaAssembler {
     static BedrockPersonaModel.Converted assemble(
             final BedrockPersonaModel.Converted preview,
             final BedrockCharacterProfiles.Slot slot,
-            final Map<String, BedrockPersonaAssets.Pack> packs)
+            final Map<String, BedrockMarketplaceAssets.Pack> packs)
             throws IOException {
         if (packs.isEmpty()) return preview;
         final var composed = BedrockPersonaFace.assemble(preview, slot, packs);

@@ -25,7 +25,7 @@ import java.util.function.Predicate;
 final class BedrockPersonaSources {
     private BedrockPersonaSources() {}
 
-    static List<JsonObject> metadata(final BedrockPersonaAssets.Pack pack) throws IOException {
+    static List<JsonObject> metadata(final BedrockMarketplaceAssets.Pack pack) throws IOException {
         final List<JsonObject> result = new ArrayList<>();
         try {
             for (final var entry : pack.files().entrySet()) {
@@ -72,12 +72,12 @@ final class BedrockPersonaSources {
                 || expected.equals(source.get(property).getAsString());
     }
 
-    static List<Texture> read(final BedrockPersonaAssets.Pack pack) throws IOException {
+    static List<Texture> read(final BedrockMarketplaceAssets.Pack pack) throws IOException {
         return read(pack, source -> true);
     }
 
     static List<JsonObject> recipes(
-            final BedrockPersonaAssets.Pack pack, final BedrockCharacterProfiles.Slot slot) {
+            final BedrockMarketplaceAssets.Pack pack, final BedrockCharacterProfiles.Slot slot) {
         final List<JsonObject> result = new ArrayList<>();
         for (final var entry :
                 slot.profile()
@@ -91,7 +91,7 @@ final class BedrockPersonaSources {
         return List.copyOf(result);
     }
 
-    static Map<String, JsonObject> geometries(final BedrockPersonaAssets.Pack pack)
+    static Map<String, JsonObject> geometries(final BedrockMarketplaceAssets.Pack pack)
             throws IOException {
         final Map<String, JsonObject> result = new LinkedHashMap<>();
         try {
@@ -141,7 +141,7 @@ final class BedrockPersonaSources {
     }
 
     static List<Texture> read(
-            final BedrockPersonaAssets.Pack pack, final Predicate<JsonObject> include)
+            final BedrockMarketplaceAssets.Pack pack, final Predicate<JsonObject> include)
             throws IOException {
         final List<Texture> result = new ArrayList<>();
         try {

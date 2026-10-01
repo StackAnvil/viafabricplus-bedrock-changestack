@@ -161,9 +161,9 @@ final class BedrockPersonaCapeTest {
                         .getAsJsonObject();
         final String packId = evidence.get("cape").getAsString();
         final var capePack =
-                BedrockPersonaAssets.decode(
+                BedrockMarketplaceAssets.decode(
                         Files.readAllBytes(capture.resolve("cape-pack.zip")),
-                        packId, List.of(BedrockPersonaAssets.receiptKeys(receipt).get(packId)));
+                        packId, List.of(BedrockMarketplaceAssets.receiptKeys(receipt).get(packId)));
         final var assets = BedrockPersonaBodyTest.assets();
         final var original =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);

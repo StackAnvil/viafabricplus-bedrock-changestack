@@ -52,7 +52,7 @@ record BedrockPersonaCape(
 
     static BedrockPersonaCape read(
             final BedrockCharacterProfiles.Slot slot,
-            final Map<String, BedrockPersonaAssets.Pack> packs)
+            final Map<String, BedrockMarketplaceAssets.Pack> packs)
             throws IOException {
         BedrockPersonaCape cape = null;
         for (final var pack : packs.values()) {

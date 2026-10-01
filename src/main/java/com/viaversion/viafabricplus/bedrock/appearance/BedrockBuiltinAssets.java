@@ -161,7 +161,7 @@ final class BedrockBuiltinAssets {
             final JsonObject manifest = json(files.get("manifest.json"));
             if (!PACK_ID.equals(manifest.getAsJsonObject("header").get("uuid").getAsString()))
                 throw new IOException("The package has a different persona pack");
-            final Map<UUID, BedrockPersonaAssets.Pack> pieces = new LinkedHashMap<>();
+            final Map<UUID, BedrockMarketplaceAssets.Pack> pieces = new LinkedHashMap<>();
             for (final var entry : files.entrySet()) {
                 if (entry.getKey().startsWith("library/")
                         || !entry.getKey().endsWith(".meta.json")
@@ -178,7 +178,7 @@ final class BedrockBuiltinAssets {
                                 local.put(name.substring(prefix.length()), bytes);
                         });
                 if (pieces.putIfAbsent(
-                                id, new BedrockPersonaAssets.Pack(id.toString(), Map.copyOf(local)))
+                                id, new BedrockMarketplaceAssets.Pack(id.toString(), Map.copyOf(local)))
                         != null) throw new IOException("Duplicate built-in persona piece");
             }
             if (pieces.isEmpty())
@@ -367,7 +367,7 @@ final class BedrockBuiltinAssets {
     record Contents(
             String version,
             Map<String, byte[]> files,
-            Map<UUID, BedrockPersonaAssets.Pack> pieces,
+            Map<UUID, BedrockMarketplaceAssets.Pack> pieces,
             Map<String, List<JsonObject>> models) {
         JsonObject model(final String identifier) throws IOException {
             final List<JsonObject> documents = models.get(identifier);
@@ -377,7 +377,7 @@ final class BedrockBuiltinAssets {
             return documents.getFirst();
         }
 
-        BedrockPersonaAssets.Pack piece(final String id) throws IOException {
+        BedrockMarketplaceAssets.Pack piece(final String id) throws IOException {
             try {
                 final var piece = pieces.get(UUID.fromString(id));
                 if (piece == null)

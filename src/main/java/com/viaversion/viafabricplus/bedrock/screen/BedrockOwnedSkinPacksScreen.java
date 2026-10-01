@@ -1,0 +1,266 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen;
+
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks.Item;
+import com.viaversion.viafabricplus.screen.base.VFPScreen;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+
+/** Browses owned account packs and opens the shared classic skin preview. */
+public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
+    private final BedrockDressingRoomScreen dressingRoom;
+    private final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
+    private final String accountId = BedrockAppearanceStore.accountId(this.account);
+    private List<Item> items;
+    private Item selected;
+    private PackList packs;
+    private Button open;
+    private Component status =
+            Component.translatable("bedrock_owned_skin_packs.viafabricplus.loading");
+    private boolean downloading;
+    private int request;
+
+    public BedrockOwnedSkinPacksScreen(final BedrockDressingRoomScreen dressingRoom) {
+        super(Component.translatable("bedrock_owned_skin_packs.viafabricplus.title"), true);
+        this.dressingRoom = dressingRoom;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        this.packs = this.addRenderableWidget(new PackList());
+        this.open =
+                Button.builder(
+                                Component.translatable(
+                                        "bedrock_owned_skin_packs.viafabricplus.open"),
+                                _ -> this.openSelected())
+                        .build();
+        final Button refresh =
+                Button.builder(
+                                Component.translatable(
+                                        "bedrock_owned_skin_packs.viafabricplus.refresh"),
+                                _ -> this.loadItems())
+                        .build();
+        refresh.active = this.account != null;
+        this.addFooter(this.open, refresh);
+        if (this.items != null) this.packs.populate();
+        else if (this.account == null)
+            this.status = Component.translatable("bedrock_owned_skin_packs.viafabricplus.sign_in");
+        else this.loadItems();
+        this.updateControls();
+    }
+
+    @Override
+    public void renderTitle(final GuiGraphicsExtractor graphics) {
+        super.renderTitle(graphics);
+        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+    }
+
+    @Override
+    public void extractRenderState(
+            final @NonNull GuiGraphicsExtractor graphics,
+            final int mouseX,
+            final int mouseY,
+            final float delta) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        final int width = Math.min(360, this.width - 24);
+        graphics.textWithWordWrap(
+                this.font, this.status, (this.width - width) / 2, 54, width, ACCENT_COLOR);
+    }
+
+    @Override
+    public void removed() {
+        this.request++;
+        if (this.downloading) this.status = Component.empty();
+        this.downloading = false;
+        super.removed();
+    }
+
+    private boolean current(final int request) {
+        return request == this.request
+                && this.minecraft.gui.screen() == this
+                && this.accountId.equals(
+                        BedrockAppearanceStore.accountId(
+                                ViaFabricPlusBedrock.impl().account().get()));
+    }
+
+    private void loadItems() {
+        if (this.account == null) return;
+        final int request = ++this.request;
+        this.downloading = false;
+        this.status = Component.translatable("bedrock_owned_skin_packs.viafabricplus.loading");
+        BedrockOwnedSkinPacks.list(this.account)
+                .whenComplete(
+                        (items, error) ->
+                                this.minecraft.schedule(
+                                        () -> {
+                                            if (!this.current(request)) return;
+                                            if (error != null) {
+                                                this.status =
+                                                        Component.translatable(
+                                                                "bedrock_owned_skin_packs.viafabricplus.load_failed");
+                                                ViaFabricPlusBedrock.impl()
+                                                        .logger()
+                                                        .warn(
+                                                                "Could not load account skin packs",
+                                                                error);
+                                            } else {
+                                                this.items = items;
+                                                this.selected =
+                                                        items.stream()
+                                                                .filter(
+                                                                        item ->
+                                                                                item.equals(
+                                                                                        this
+                                                                                                .selected))
+                                                                .findFirst()
+                                                                .orElse(null);
+                                                this.packs.populate();
+                                                this.status =
+                                                        items.isEmpty()
+                                                                ? Component.translatable(
+                                                                        "bedrock_owned_skin_packs.viafabricplus.empty")
+                                                                : Component.empty();
+                                            }
+                                            this.updateControls();
+                                        }));
+        this.updateControls();
+    }
+
+    private void openSelected() {
+        if (this.account == null || this.selected == null || this.downloading) return;
+        final int request = ++this.request;
+        final Item selected = this.selected;
+        this.downloading = true;
+        this.status = Component.translatable("bedrock_dressing_room.viafabricplus.loading_pack");
+        this.updateControls();
+        BedrockOwnedSkinPacks.load(this.account, selected)
+                .whenComplete(
+                        (pack, error) ->
+                                this.minecraft.schedule(
+                                        () -> {
+                                            if (!this.current(request)) return;
+                                            this.downloading = false;
+                                            if (!selected.equals(this.selected))
+                                                this.status = Component.empty();
+                                            else if (error != null) {
+                                                this.status =
+                                                        Component.translatable(
+                                                                "bedrock_owned_skin_packs.viafabricplus.download_failed");
+                                                ViaFabricPlusBedrock.impl()
+                                                        .logger()
+                                                        .warn(
+                                                                "Could not download the selected"
+                                                                        + " skin pack",
+                                                                error);
+                                            } else {
+                                                this.status = Component.empty();
+                                                new BedrockClassicSkinPackScreen(
+                                                                this.dressingRoom, pack)
+                                                        .open(this);
+                                            }
+                                            this.updateControls();
+                                        }));
+    }
+
+    private void updateControls() {
+        if (this.open != null)
+            this.open.active = this.selected != null && !this.downloading && this.account != null;
+    }
+
+    private final class PackList extends ObjectSelectionList<PackEntry> {
+        private PackList() {
+            super(
+                    BedrockOwnedSkinPacksScreen.this.minecraft,
+                    Math.min(360, BedrockOwnedSkinPacksScreen.this.width - 24),
+                    Math.max(36, BedrockOwnedSkinPacksScreen.this.height - 112),
+                    72,
+                    36);
+            this.setX((BedrockOwnedSkinPacksScreen.this.width - this.getWidth()) / 2);
+        }
+
+        @Override
+        public int getRowWidth() {
+            return this.getWidth() - 12;
+        }
+
+        private void populate() {
+            final Item selected = BedrockOwnedSkinPacksScreen.this.selected;
+            this.clearEntries();
+            for (final Item item : BedrockOwnedSkinPacksScreen.this.items) {
+                final var entry = new PackEntry(item);
+                this.addEntry(entry);
+                if (item.equals(selected)) this.setSelected(entry);
+            }
+        }
+
+        @Override
+        public void setSelected(final @Nullable PackEntry entry) {
+            super.setSelected(entry);
+            BedrockOwnedSkinPacksScreen.this.selected = entry == null ? null : entry.item;
+            BedrockOwnedSkinPacksScreen.this.updateControls();
+        }
+    }
+
+    private final class PackEntry extends ObjectSelectionList.Entry<PackEntry> {
+        private final Item item;
+
+        private PackEntry(final Item item) {
+            this.item = item;
+        }
+
+        @Override
+        public void extractContent(
+                final GuiGraphicsExtractor graphics,
+                final int mouseX,
+                final int mouseY,
+                final boolean hovered,
+                final float delta) {
+            final int left = BedrockOwnedSkinPacksScreen.this.packs.getRowLeft() + 4;
+            final int width = BedrockOwnedSkinPacksScreen.this.packs.getRowWidth() - 8;
+            graphics.text(
+                    BedrockOwnedSkinPacksScreen.this.font,
+                    BedrockOwnedSkinPacksScreen.this.font.plainSubstrByWidth(
+                            this.item.name(), width),
+                    left,
+                    this.getY() + 5,
+                    -1);
+            graphics.text(
+                    BedrockOwnedSkinPacksScreen.this.font,
+                    BedrockOwnedSkinPacksScreen.this.font.plainSubstrByWidth(
+                            this.item.creator(), width),
+                    left,
+                    this.getY() + 18,
+                    0xFFAAAAAA);
+        }
+
+        @Override
+        public boolean mouseClicked(final MouseButtonEvent click, final boolean doubled) {
+            BedrockOwnedSkinPacksScreen.this.packs.setSelected(this);
+            if (doubled) BedrockOwnedSkinPacksScreen.this.openSelected();
+            return true;
+        }
+
+        @Override
+        public Component getNarration() {
+            return Component.literal(this.item.name());
+        }
+    }
+}

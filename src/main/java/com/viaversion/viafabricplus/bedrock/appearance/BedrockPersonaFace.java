@@ -28,7 +28,7 @@ final class BedrockPersonaFace {
     static BedrockPersonaModel.Converted assemble(
             final BedrockPersonaModel.Converted preview,
             final BedrockCharacterProfiles.Slot slot,
-            final Map<String, BedrockPersonaAssets.Pack> packs)
+            final Map<String, BedrockMarketplaceAssets.Pack> packs)
             throws IOException {
         final List<Layer> layers = new ArrayList<>();
         final Map<String, JsonObject> meshes = new LinkedHashMap<>();

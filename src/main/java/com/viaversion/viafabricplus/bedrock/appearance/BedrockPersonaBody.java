@@ -25,7 +25,7 @@ final class BedrockPersonaBody {
     static boolean available(
             final BedrockCharacterProfiles.Slot slot,
             final BedrockPersonaProfile profile,
-            final Map<String, BedrockPersonaAssets.Pack> packs)
+            final Map<String, BedrockMarketplaceAssets.Pack> packs)
             throws IOException {
         if (profile.pieces().stream()
                 .anyMatch(
@@ -45,7 +45,7 @@ final class BedrockPersonaBody {
 
     static BedrockPersonaModel.Converted assemble(
             final BedrockCharacterProfiles.Slot slot,
-            final Map<String, BedrockPersonaAssets.Pack> packs,
+            final Map<String, BedrockMarketplaceAssets.Pack> packs,
             final JsonObject capeModel)
             throws IOException {
         final var cape = BedrockPersonaCape.read(slot, packs);
@@ -364,7 +364,7 @@ final class BedrockPersonaBody {
     }
 
     private record Piece(
-            BedrockPersonaAssets.Pack pack,
+            BedrockMarketplaceAssets.Pack pack,
             JsonObject metadata,
             List<JsonObject> recipes,
             int order) {}

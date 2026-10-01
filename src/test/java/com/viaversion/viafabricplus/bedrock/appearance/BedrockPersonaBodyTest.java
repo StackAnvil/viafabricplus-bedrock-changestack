@@ -137,7 +137,7 @@ final class BedrockPersonaBodyTest {
         final var entries =
                 profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         final var selected = slot(profile, original.arm(), capture.get("SkinColor").getAsString());
-        final Map<String, BedrockPersonaAssets.Pack> packs =
+        final Map<String, BedrockMarketplaceAssets.Pack> packs =
                 new LinkedHashMap<>(
                         packs(assets(), BedrockPersonaProfile.from(selected, List.of())));
         final Path directory = Path.of(System.getenv("STACKANVIL_PERSONA_ASSETS"));
@@ -147,9 +147,9 @@ final class BedrockPersonaBodyTest {
         final String id = "cb19d2bc-73c7-7bf2-6810-0fa769b1a04d";
         packs.put(
                 id,
-                BedrockPersonaAssets.decode(
+                BedrockMarketplaceAssets.decode(
                         Files.readAllBytes(directory.resolve("arms-pack.zip")),
-                        id, List.of(BedrockPersonaAssets.receiptKeys(receipt).get(id))));
+                        id, List.of(BedrockMarketplaceAssets.receiptKeys(receipt).get(id))));
         entries.add(JsonParser.parseString("{\"id\":\"" + id + "\"}"));
         final var slot = slot(profile, original.arm(), capture.get("SkinColor").getAsString());
         final var local = BedrockPersonaBody.assemble(slot, packs, null);
@@ -287,7 +287,7 @@ final class BedrockPersonaBodyTest {
                                 animatedPixels(128, 4),
                                 "small.png",
                                 animatedPixels(32, 8)));
-        final Map<String, BedrockPersonaAssets.Pack> packs = new LinkedHashMap<>(fixture.packs());
+        final Map<String, BedrockMarketplaceAssets.Pack> packs = new LinkedHashMap<>(fixture.packs());
         packs.put(id, pack);
         final var result = BedrockPersonaAssembler.assemble(body, fixture.slot(), packs);
         assertEquals(2, result.animations().size());
@@ -382,7 +382,7 @@ final class BedrockPersonaBodyTest {
         mask[18 + ((128 + 30) * 128 + 20) * 4 + 2] = (byte) 255;
         mask[18 + ((128 + 40) * 128 + 30) * 4 + 2] = (byte) 255;
         files.put("mask.tga", mask);
-        fixture.packs().put(topId, new BedrockPersonaAssets.Pack(topId, files));
+        fixture.packs().put(topId, new BedrockMarketplaceAssets.Pack(topId, files));
         final var profile = fixture.slot().profile().deepCopy();
         for (final var entry :
                 profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp"))
@@ -411,7 +411,7 @@ final class BedrockPersonaBodyTest {
     private static BodyFixture bodyFixture(final int frames) throws Exception {
         final var starter =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
-        final Map<String, BedrockPersonaAssets.Pack> packs = new LinkedHashMap<>();
+        final Map<String, BedrockMarketplaceAssets.Pack> packs = new LinkedHashMap<>();
         final String skeleton = id(starter, "persona_skeleton"), body = id(starter, "persona_body");
         packs.put(
                 skeleton,
@@ -480,7 +480,7 @@ final class BedrockPersonaBodyTest {
     }
 
     private record BodyFixture(
-            BedrockCharacterProfiles.Slot slot, Map<String, BedrockPersonaAssets.Pack> packs) {}
+            BedrockCharacterProfiles.Slot slot, Map<String, BedrockMarketplaceAssets.Pack> packs) {}
 
     private static double span(final JsonObject mesh) {
         final var positions = mesh.getAsJsonArray("positions").asList();
@@ -500,10 +500,10 @@ final class BedrockPersonaBodyTest {
                 BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
     }
 
-    static Map<String, BedrockPersonaAssets.Pack> packs(
+    static Map<String, BedrockMarketplaceAssets.Pack> packs(
             final BedrockBuiltinAssets.Contents assets, final BedrockPersonaProfile handles)
             throws Exception {
-        final Map<String, BedrockPersonaAssets.Pack> result = new LinkedHashMap<>();
+        final Map<String, BedrockMarketplaceAssets.Pack> result = new LinkedHashMap<>();
         for (final var handle : handles.pieces())
             result.put(handle.id(), assets.piece(handle.id()));
         return result;
@@ -553,7 +553,7 @@ final class BedrockPersonaBodyTest {
                         .getAsJsonObject());
     }
 
-    private static BedrockPersonaAssets.Pack pack(
+    private static BedrockMarketplaceAssets.Pack pack(
             final String id,
             final String meta,
             final String geometry,
@@ -561,7 +561,7 @@ final class BedrockPersonaBodyTest {
         final Map<String, byte[]> result = new LinkedHashMap<>(files);
         result.put("piece.meta.json", meta.getBytes(StandardCharsets.UTF_8));
         result.put("piece.geometry.json", geometry.getBytes(StandardCharsets.UTF_8));
-        return new BedrockPersonaAssets.Pack(id, result);
+        return new BedrockMarketplaceAssets.Pack(id, result);
     }
 
     private static byte[] clothingMap() {

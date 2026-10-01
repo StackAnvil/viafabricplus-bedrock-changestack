@@ -11,6 +11,7 @@ import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
@@ -20,6 +21,16 @@ public final class BedrockClassicAssets {
 
     public static CompletableFuture<BedrockClassicSkinPack> load(
             final Path path, final BedrockAuthManager account) {
+        return load(account, source -> BedrockClassicSkinPack.read(path, source));
+    }
+
+    public static CompletableFuture<BedrockClassicSkinPack> load(
+            final String name, final Map<String, byte[]> files, final BedrockAuthManager account) {
+        return load(account, source -> BedrockClassicSkinPack.read(name, files, source));
+    }
+
+    private static CompletableFuture<BedrockClassicSkinPack> load(
+            final BedrockAuthManager account, final PackReader reader) {
         return CompletableFuture.supplyAsync(
                 () -> {
                     final BedrockClassicModel.ModelSource source =
@@ -41,8 +52,7 @@ public final class BedrockClassicAssets {
                                 }
                             };
                     try {
-                        final BedrockClassicSkinPack pack =
-                                BedrockClassicSkinPack.read(path, source);
+                        final BedrockClassicSkinPack pack = reader.read(source);
                         for (final var skin : pack.skins())
                             if (!skin.options().animations().isEmpty())
                                 BedrockActorAnimation.read(
@@ -52,6 +62,11 @@ public final class BedrockClassicAssets {
                         throw new CompletionException(e);
                     }
                 });
+    }
+
+    @FunctionalInterface
+    private interface PackReader {
+        BedrockClassicSkinPack read(BedrockClassicModel.ModelSource source) throws IOException;
     }
 
     public static CompletableFuture<BedrockActorAnimation> animations(

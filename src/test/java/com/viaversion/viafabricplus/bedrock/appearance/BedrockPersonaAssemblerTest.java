@@ -44,7 +44,7 @@ final class BedrockPersonaAssemblerTest {
         tga[17] = 32;
         for (int pixel = 0; pixel < 32 * 64; pixel++) tga[18 + pixel * 4 + 2] = (byte) 255;
         final var pack =
-                new BedrockPersonaAssets.Pack(
+                new BedrockMarketplaceAssets.Pack(
                         id,
                         Map.of(
                                 "piece.meta.json",
@@ -150,7 +150,7 @@ final class BedrockPersonaAssemblerTest {
                  "geometry.right":{"bones":[{"name":"rightArmArmor","parent":"root","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":{"north":{"uv":[0,0],"uv_size":[1,1]}}}]}]}}
                 """;
         final var pack =
-                new BedrockPersonaAssets.Pack(
+                new BedrockMarketplaceAssets.Pack(
                         "pack",
                         Map.of(
                                 "piece.meta.json",

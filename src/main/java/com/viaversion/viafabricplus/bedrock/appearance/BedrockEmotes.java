@@ -59,7 +59,7 @@ public final class BedrockEmotes {
                 });
     }
 
-    static Emote read(final BedrockPersonaAssets.Pack pack) throws IOException {
+    static Emote read(final BedrockMarketplaceAssets.Pack pack) throws IOException {
         try {
             Emote result = null;
             for (final var file : pack.files().entrySet()) {
