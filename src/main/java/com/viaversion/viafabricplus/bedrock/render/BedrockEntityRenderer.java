@@ -173,7 +173,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             poseStack.rotateDegrees(Axis.YP, 180F - state.yaw);
             poseStack.scale(-1F, -1F, 1F);
             poseStack.translate(0F, -1.5F, 0F);
-            nodes.submitModel(rendered.model, state, poseStack, rendered.renderType, state.lightCoords, OverlayTexture.NO_OVERLAY, -1);
+            nodes.submitModel(rendered.model, state, poseStack, rendered.renderType, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
             poseStack.popPose();
         }
         super.submit(renderState, poseStack, nodes, camera);
