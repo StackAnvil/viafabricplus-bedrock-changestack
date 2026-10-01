@@ -21,6 +21,28 @@ public record BedrockItemAnimation(
         public static final Item EMPTY = new Item("", 0, false);
     }
 
+    /** The native player keeps the active use stack separate from its equipped hands. */
+    public record Use(Item item, int remainingTicks, boolean trident) {
+        public Map<String, Float> variables() {
+            final boolean active = !this.item.name().isEmpty();
+            final int elapsed = this.item.maxUseTicks() - this.remainingTicks;
+            final int startupTicks = this.item.maxUseTicks() - 24;
+            final int intervalTicks = elapsed - startupTicks;
+            final boolean brandishing = active && this.trident && this.remainingTicks > 0;
+            return Map.of(
+                    "use_item_startup_progress",
+                            !active
+                                    ? 0F
+                                    : intervalTicks > 0
+                                            ? 1F
+                                            : 1F - (float) -intervalTicks / startupTicks,
+                    "use_item_interval_progress",
+                            active && intervalTicks > 0 ? (intervalTicks & 3) * 0.25F : 0F,
+                    "is_brandishing_spear", brandishing ? 1F : 0F,
+                    "charge_amount", brandishing ? Math.clamp(elapsed / 10F, 0, 1) : 0F);
+        }
+    }
+
     public Map<String, Object> queries() {
         return Map.of(
                 "main_hand_item_use_duration",

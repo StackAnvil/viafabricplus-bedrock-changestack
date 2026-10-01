@@ -10,6 +10,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 final class BedrockActorAnimationTest {
@@ -305,6 +306,76 @@ final class BedrockActorAnimationTest {
                                 json(
                                         "{\"controller.animation.root\":{\"states\":{\"default\":{\"transitions\":[{\"absent\":1}]}}}}"),
                                 "1.10.0"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
+    void drivesLicensedFoodUseAndTridentChargeFromTheActiveStack() throws Exception {
+        final var files =
+                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+        final var options = new BedrockClassicOptions(Map.of("bob", ""), Map.of());
+        final var food = new BedrockItemAnimation.Item("apple", 32, false);
+        final var trident = new BedrockItemAnimation.Item("trident", 72000, false);
+        for (final var item : List.of(food, trident)) {
+            final var actor = BedrockActorAnimation.read(files, options).playback();
+            for (final int elapsed : new int[] {0, 4, 8, 11, 16}) {
+                final int remaining = item.maxUseTicks() - elapsed;
+                final Map<String, Object> queries =
+                        new java.util.HashMap<>(
+                                new BedrockItemAnimation(
+                                                item,
+                                                BedrockItemAnimation.Item.EMPTY,
+                                                item,
+                                                BedrockItemAnimation.Item.EMPTY,
+                                                remaining)
+                                        .queries());
+                queries.put("is_alive", true);
+                final Map<String, Float> variables =
+                        new java.util.HashMap<>(
+                                new BedrockItemAnimation.Use(item, remaining, item == trident)
+                                        .variables());
+                variables.put("gliding_speed_value", 1F);
+                variables.put("is_holding_right", 1F);
+                final var arm =
+                        actor.sample(
+                                        elapsed / 20F,
+                                        new BedrockActorAnimation.Frame(queries, variables))
+                                .get("rightarm")
+                                .rotation();
+                if (item == trident) {
+                    assertEquals(-166.5F - 22.5F * Math.min(elapsed / 10F, 1), arm.x(), 0.0001F);
+                    assertEquals(0F, arm.y());
+                } else {
+                    final float startup = Math.min(elapsed / 8F, 1);
+                    final float interval = elapsed > 8 ? ((elapsed - 8) & 3) / 4F : 0;
+                    assertEquals(-18F - 60F * startup + 11.25F * interval, arm.x(), 0.0001F);
+                    assertEquals(-22.5F * startup + 11.25F * interval, arm.y(), 0.0001F);
+                    assertEquals(-5.625F * startup + 11.25F * interval, arm.z(), 0.0001F);
+                }
+            }
+            final Map<String, Object> queries =
+                    new java.util.HashMap<>(
+                            new BedrockItemAnimation(
+                                            item,
+                                            BedrockItemAnimation.Item.EMPTY,
+                                            item,
+                                            BedrockItemAnimation.Item.EMPTY,
+                                            0)
+                                    .queries());
+            queries.put("is_alive", true);
+            final Map<String, Float> variables =
+                    new java.util.HashMap<>(
+                            new BedrockItemAnimation.Use(BedrockItemAnimation.Item.EMPTY, 0, false)
+                                    .variables());
+            variables.put("gliding_speed_value", 1F);
+            variables.put("is_holding_right", 1F);
+            assertEquals(
+                    -18F,
+                    actor.sample(1, new BedrockActorAnimation.Frame(queries, variables))
+                            .get("rightarm")
+                            .rotation()
+                            .x());
+        }
     }
 
     @Test

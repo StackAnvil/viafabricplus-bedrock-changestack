@@ -42,6 +42,86 @@ final class BedrockItemAnimationTest {
     }
 
     @Test
+    void separatesStartupCyclesTridentChargeAndStoppedUse() {
+        final var food = new BedrockItemAnimation.Item("apple", 32, false);
+        final var startup = new BedrockItemAnimation.Use(food, 28, false).variables();
+        assertEquals(0.5F, startup.get("use_item_startup_progress"));
+        assertEquals(0F, startup.get("use_item_interval_progress"));
+        final var cycle = new BedrockItemAnimation.Use(food, 21, false).variables();
+        assertEquals(1F, cycle.get("use_item_startup_progress"));
+        assertEquals(0.75F, cycle.get("use_item_interval_progress"));
+        assertEquals(0F, cycle.get("charge_amount"));
+        final var trident = new BedrockItemAnimation.Item("trident", 72000, false);
+        final var charge = new BedrockItemAnimation.Use(trident, 71995, true).variables();
+        assertEquals(1F, charge.get("is_brandishing_spear"));
+        assertEquals(0.5F, charge.get("charge_amount"));
+        assertEquals(
+                0F,
+                new BedrockItemAnimation.Use(trident, 0, true)
+                        .variables()
+                        .get("is_brandishing_spear"));
+        assertTrue(
+                new BedrockItemAnimation.Use(BedrockItemAnimation.Item.EMPTY, 0, true)
+                        .variables().values().stream().allMatch(value -> value == 0));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_ITEM_ACTIONS", matches = ".+")
+    void matchesNativeActiveUseTimingAndTridentState() throws Exception {
+        final Path fixtures = Path.of(System.getenv("STACKANVIL_ITEM_ACTIONS"));
+        for (final var raw :
+                JsonParser.parseString(Files.readString(fixtures.resolve("native-food.json")))
+                        .getAsJsonArray()) {
+            final var row = raw.getAsJsonObject();
+            final var active =
+                    row.get("active").getAsBoolean()
+                            ? new BedrockItemAnimation.Item(
+                                    "food", row.get("max").getAsInt(), false)
+                            : BedrockItemAnimation.Item.EMPTY;
+            final var variables =
+                    new BedrockItemAnimation.Use(active, row.get("remaining").getAsInt(), false)
+                            .variables();
+            assertEquals(
+                    row.get("startup").getAsFloat(),
+                    variables.get("use_item_startup_progress"),
+                    row.toString());
+            assertEquals(
+                    row.get("interval").getAsFloat(),
+                    variables.get("use_item_interval_progress"),
+                    row.toString());
+        }
+        for (final var raw :
+                JsonParser.parseString(Files.readString(fixtures.resolve("native-actions.json")))
+                        .getAsJsonArray()) {
+            final var row = raw.getAsJsonObject();
+            final var active =
+                    row.get("using").getAsBoolean()
+                            ? new BedrockItemAnimation.Item("fixture", 32, false)
+                            : BedrockItemAnimation.Item.EMPTY;
+            final var variables =
+                    new BedrockItemAnimation.Use(
+                                    active,
+                                    row.get("remaining").getAsInt(),
+                                    row.get("action").getAsInt() == 6)
+                            .variables();
+            assertEquals(
+                    row.get("spear").getAsFloat(),
+                    variables.get("is_brandishing_spear"),
+                    row.toString());
+            assertEquals(
+                    row.get("charge").getAsFloat(), variables.get("charge_amount"), row.toString());
+            assertEquals(
+                    row.get("startup").getAsFloat(),
+                    variables.get("use_item_startup_progress"),
+                    row.toString());
+            assertEquals(
+                    row.get("interval").getAsFloat(),
+                    variables.get("use_item_interval_progress"),
+                    row.toString());
+        }
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_ITEM_QUERIES", matches = ".+")
     void matchesIndependentNativeDurationAndChargedQueries() throws Exception {
         final var fixture =

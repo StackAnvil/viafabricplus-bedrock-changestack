@@ -47,6 +47,7 @@ import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.model.SkinData;
@@ -311,6 +312,13 @@ public final class BedrockPlayerSkins {
                                     default -> 0D;
                                 });
         final Map<String, Float> variables = new HashMap<>();
+        final ItemStack useItem = entity.getUseItem();
+        variables.putAll(
+                new BedrockItemAnimation.Use(
+                        item(useItem, entity),
+                        entity.getUseItemRemainingTicks(),
+                        useItem.getUseAnimation() == ItemUseAnimation.TRIDENT)
+                        .variables());
         variables.put("attack_time", state.swingAnimation);
         variables.put("player_x_rotation", state.xRot);
         variables.put("player_y_rotation", state.yRot);
