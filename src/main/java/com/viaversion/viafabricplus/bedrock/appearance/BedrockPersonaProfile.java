@@ -45,7 +45,7 @@ public record BedrockPersonaProfile(List<PersonaPieceData> pieces, List<PersonaP
             if (recipeId.endsWith("/e") || recipeId.endsWith("/de") || recipeId.matches("[0-9a-fA-F-]{36}\\.[0-9]+")) {
                 continue; // Emotes and classic capes have separate packet fields.
             }
-            final boolean builtin = recipeId.endsWith("/d");
+            final boolean builtin = recipeId.endsWith("/d") || recipeId.endsWith("/dl") || recipeId.endsWith("/dr");
             final String id = recipeId.split("/", 2)[0];
             final String type;
             final String pack;

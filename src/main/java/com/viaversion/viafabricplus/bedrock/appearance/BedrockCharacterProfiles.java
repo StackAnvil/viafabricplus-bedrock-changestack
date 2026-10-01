@@ -274,7 +274,8 @@ public final class BedrockCharacterProfiles {
 
     public static boolean canEditLimbSides(final AccountWardrobe wardrobe, final Slot slot,
                                             final List<WardrobeItem> categoryItems, final WardrobeItem item) {
-        if (!item.owned()) return false;
+        if (!("persona_arms".equals(item.type()) || "persona_legs".equals(item.type()))
+            || !(item.owned() || item.freelyAvailable() || hasPresetPiece(item))) return false;
         try {
             if (!BedrockLimbSide.supportsSides(string(recipeFor(wardrobe, item), "id"))) return false;
         } catch (IOException e) {
@@ -1002,6 +1003,7 @@ public final class BedrockCharacterProfiles {
                 }
                 final List<WardrobeItem> catalog = new ArrayList<>();
                 if (active.pieceIds().stream().anyMatch(id -> !id.endsWith("/d") && !id.endsWith("/de")
+                    && !id.endsWith("/dl") && !id.endsWith("/dr")
                     && !id.endsWith("/e") && !id.matches("[0-9a-fA-F-]{36}\\.[0-9]+"))) {
                     final Category[] categories = Category.values();
                     for (int offset = 0; offset < categories.length; offset += 4) {

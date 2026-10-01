@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -16,8 +18,10 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 
 final class BedrockPersonaAssemblerTest {
-    @Test
-    void retainsIndependentLimbTintsFromTheSameAnimatedPack() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "f"})
+    void retainsIndependentLimbTintsFromTheSameAnimatedPack(final String sourceFlags)
+            throws Exception {
         final var preview =
                 new BedrockPersonaModel.Converted(
                         new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
@@ -67,10 +71,18 @@ final class BedrockPersonaAssemblerTest {
                 profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         entries.add(
                 JsonParser.parseString(
-                        "{\"id\":\"" + id + "/l\",\"col\":[\"#FFB03020\",\"#0\",\"#0\",\"#0\"]}"));
+                        "{\"id\":\""
+                                + id
+                                + "/"
+                                + sourceFlags
+                                + "l\",\"col\":[\"#FFB03020\",\"#0\",\"#0\",\"#0\"]}"));
         entries.add(
                 JsonParser.parseString(
-                        "{\"id\":\"" + id + "/r\",\"col\":[\"#FF2030B0\",\"#0\",\"#0\",\"#0\"]}"));
+                        "{\"id\":\""
+                                + id
+                                + "/"
+                                + sourceFlags
+                                + "r\",\"col\":[\"#FF2030B0\",\"#0\",\"#0\",\"#0\"]}"));
         final var slot =
                 new BedrockCharacterProfiles.Slot(
                         starter.number(),

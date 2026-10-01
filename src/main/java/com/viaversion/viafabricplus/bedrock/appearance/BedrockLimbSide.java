@@ -7,7 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.io.IOException;
 
-/** Native owned-piece recipe suffixes for independent arms and legs. */
+/** Native recipe side flags for owned, free, and built-in arms and legs. */
 public enum BedrockLimbSide {
     BOTH("", 3),
     LEFT("l", 1),
@@ -26,19 +26,34 @@ public enum BedrockLimbSide {
     }
 
     public static BedrockLimbSide fromRecipe(final String id) {
-        return id.endsWith("/l") ? LEFT : id.endsWith("/r") ? RIGHT : BOTH;
+        return switch (flags(id)) {
+            case "l", "fl", "dl" -> LEFT;
+            case "r", "fr", "dr" -> RIGHT;
+            default -> BOTH;
+        };
     }
 
     static boolean supportsSides(final String id) {
-        return !id.contains("/") || fromRecipe(id) != BOTH;
+        if (id.endsWith("/")) return false;
+        return switch (flags(id)) {
+            case "", "l", "r", "f", "fl", "fr", "d", "dl", "dr" -> true;
+            default -> false;
+        };
     }
 
     public String recipe(final String id) throws IOException {
-        final String base = fromRecipe(id) == BOTH ? id : id.substring(0, id.length() - 2);
-        if (this == BOTH) return base;
-        if (base.contains("/"))
-            throw new IOException("This free limb piece needs a verified side recipe");
-        return base + "/" + this.suffix;
+        if (!supportsSides(id)) throw new IOException("This limb piece has unknown recipe flags");
+        final int separator = id.indexOf('/');
+        final String base = separator < 0 ? id : id.substring(0, separator);
+        final String flags = flags(id);
+        final String source = flags.startsWith("f") ? "f" : flags.startsWith("d") ? "d" : "";
+        final String suffix = source + this.suffix;
+        return suffix.isEmpty() ? base : base + "/" + suffix;
+    }
+
+    private static String flags(final String id) {
+        final int separator = id.indexOf('/');
+        return separator < 0 ? "" : id.substring(separator + 1);
     }
 
     public String packetType(final String category) {

@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
@@ -14,37 +15,34 @@ import java.util.UUID;
 
 final class BedrockLimbSelectionTest {
     @ParameterizedTest
-    @ValueSource(strings = {"persona_arms", "persona_legs"})
-    void splitsBothSidesPreservesColorsAndKeepsIndependentEquips(final String type)
-            throws Exception {
-        final var old = item(type);
-        final var next = item(type);
+    @CsvSource({
+        "persona_arms, false, false", "persona_arms, false, true",
+        "persona_arms, true, false", "persona_arms, true, true",
+        "persona_legs, false, false", "persona_legs, false, true",
+        "persona_legs, true, false", "persona_legs, true, true"
+    })
+    void splitsBothSidesPreservesColorsAndKeepsIndependentEquips(
+            final String type, final boolean oldFree, final boolean nextFree) throws Exception {
+        final var old = item(type, oldFree);
+        final var next = item(type, nextFree);
         final var category = List.of(old, next);
         final var initial =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
         final var originalEntries = entries(initial.profile());
         final var arm = new JsonObject();
-        arm.addProperty("id", old.packId());
+        arm.addProperty("id", old.packId() + (oldFree ? "/f" : ""));
         arm.add("col", JsonParser.parseString("[\"#ff112233\",\"#0\",\"#0\",\"#0\"]"));
         originalEntries.asList().add(originalEntries.size() - 4, arm);
         final var before = initial.profile().deepCopy();
-        final var free = initial.profile().deepCopy();
-        entries(free).asList().stream()
-                .map(e -> e.getAsJsonObject())
-                .filter(e -> old.matches(id(e)))
-                .forEach(e -> e.addProperty("id", old.packId() + "/f"));
-        final var freeSlot = slot(free);
-        final var freeWardrobe =
+        final var wardrobe =
                 new BedrockCharacterProfiles.AccountWardrobe(
-                        List.of(freeSlot), 1, 1, new JsonObject());
-        assertFalse(
-                BedrockCharacterProfiles.canEditLimbSides(freeWardrobe, freeSlot, category, next));
-        assertThrows(
-                java.io.IOException.class,
-                () -> change(free, category, next, BedrockLimbSide.RIGHT, false));
+                        List.of(initial), 1, 1, new JsonObject());
+        assertTrue(BedrockCharacterProfiles.canEditLimbSides(wardrobe, initial, category, next));
         final var changed = change(initial.profile(), category, next, BedrockLimbSide.RIGHT, false);
         final var left = piece(changed, old, BedrockLimbSide.LEFT);
         final var right = piece(changed, next, BedrockLimbSide.RIGHT);
+        assertEquals(old.packId() + (oldFree ? "/fl" : "/l"), id(left));
+        assertEquals(next.packId() + (nextFree ? "/fr" : "/r"), id(right));
         assertEquals(arm.get("col"), left.get("col"));
         assertEquals(arm.get("col"), right.get("col"));
         assertEquals(before, initial.profile());
@@ -121,8 +119,19 @@ final class BedrockLimbSelectionTest {
     }
 
     private static BedrockCharacterProfiles.WardrobeItem item(final String type) {
+        return item(type, false);
+    }
+
+    private static BedrockCharacterProfiles.WardrobeItem item(
+            final String type, final boolean free) {
         return new BedrockCharacterProfiles.WardrobeItem(
-                UUID.randomUUID().toString(), "", type, "", UUID.randomUUID().toString(), true, false);
+                UUID.randomUUID().toString(),
+                "",
+                type,
+                "",
+                UUID.randomUUID().toString(),
+                !free,
+                free);
     }
 
     private static BedrockCharacterProfiles.Slot slot(final JsonObject profile) {
