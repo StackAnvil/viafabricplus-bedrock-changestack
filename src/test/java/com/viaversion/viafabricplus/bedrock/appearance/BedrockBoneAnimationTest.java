@@ -2,6 +2,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import org.junit.jupiter.api.Test;
@@ -89,10 +91,12 @@ final class BedrockBoneAnimationTest {
 
     @Test
     void waitsForTheInitialDelayAndRetainsOnlyAnOvershootingFramesRemainder() throws Exception {
-        final var definition = animation("""
-                {"animation_length":2,"start_delay":"v.starts=(v.starts??0)+1;return 0.75;",
-                 "bones":{"head":{"position":["q.anim_time","v.starts","q.delta_time"]}}}
-                """);
+        final var definition =
+                animation(
+                        """
+                        {"animation_length":2,"start_delay":"v.starts=(v.starts??0)+1;return 0.75;",
+                         "bones":{"head":{"position":["q.anim_time","v.starts","q.delta_time"]}}}
+                        """);
         final var player = definition.playback();
         assertTrue(player.sample(0, Map.of()).isEmpty());
         assertTrue(player.sample(0.5F, Map.of()).isEmpty());
@@ -106,11 +110,14 @@ final class BedrockBoneAnimationTest {
 
     @Test
     void preservesNativeExactDelayAndLoopBoundariesAndPersistentCompletion() throws Exception {
-        final var player = animation("""
-                {"loop":true,"animation_length":1,"start_delay":0.5,
-                 "loop_delay":"v.loops=(v.loops??0)+1;return 0.5;",
-                 "bones":{"head":{"position":["q.anim_time","v.loops??0","q.delta_time"]}}}
-                """).playback();
+        final var player =
+                animation(
+                                """
+                                {"loop":true,"animation_length":1,"start_delay":0.5,
+                                 "loop_delay":"v.loops=(v.loops??0)+1;return 0.5;",
+                                 "bones":{"head":{"position":["q.anim_time","v.loops??0","q.delta_time"]}}}
+                                """)
+                        .playback();
         assertTrue(player.sample(0, Map.of()).isEmpty());
         assertEquals(new BedrockBoneAnimation.Vector(0.5F, 0, 0.5F),
                 player.sample(0.5F, Map.of()).get("head").position());
@@ -129,10 +136,13 @@ final class BedrockBoneAnimationTest {
 
     @Test
     void usesTheWrappedClockForMolangAndDoesNotAdvanceRepeatedRenderPasses() throws Exception {
-        final var player = animation("""
-                {"loop":true,"animation_length":1,"anim_time_update":"q.anim_time+q.delta_time*2",
-                 "bones":{"head":{"position":["q.anim_time","v.frames=(v.frames??0)+1;return v.frames;",0]}}}
-                """).playback();
+        final var player =
+                animation(
+                                """
+                                {"loop":true,"animation_length":1,"anim_time_update":"q.anim_time+q.delta_time*2",
+                                 "bones":{"head":{"position":["q.anim_time","v.frames=(v.frames??0)+1;return v.frames;",0]}}}
+                                """)
+                        .playback();
         assertEquals(0.5F, player.sample(0.25F, Map.of()).get("head").position().x());
         final var boundary = player.sample(0.5F, Map.of());
         assertEquals(1, boundary.get("head").position().x());
@@ -144,10 +154,13 @@ final class BedrockBoneAnimationTest {
 
     @Test
     void freezesTheClockAndDelayWhileTheTrackHasNoBlendWeight() throws Exception {
-        final var player = animation("""
-                {"animation_length":2,"blend_weight":"q.enabled","start_delay":0.25,
-                 "bones":{"head":{"position":["q.anim_time",0,0]}}}
-                """).playback();
+        final var player =
+                animation(
+                                """
+                                {"animation_length":2,"blend_weight":"q.enabled","start_delay":0.25,
+                                 "bones":{"head":{"position":["q.anim_time",0,0]}}}
+                                """)
+                        .playback();
         assertTrue(player.sample(1, Map.of()).isEmpty());
         assertTrue(player.sample(1.125F, Map.of("enabled", 1)).isEmpty());
         assertTrue(player.sample(2, Map.of()).isEmpty());
@@ -157,10 +170,13 @@ final class BedrockBoneAnimationTest {
 
     @Test
     void stopsAfterTheFinalFrameButKeepsHeldTracksAndReevaluatesDelaysOnRestart() throws Exception {
-        final var player = animation("""
-                {"animation_length":1,"start_delay":"v.starts=(v.starts??0)+1;return 0.25;",
-                 "bones":{"head":{"position":["q.anim_time","v.starts",0]}}}
-                """).playback();
+        final var player =
+                animation(
+                                """
+                                {"animation_length":1,"start_delay":"v.starts=(v.starts??0)+1;return 0.25;",
+                                 "bones":{"head":{"position":["q.anim_time","v.starts",0]}}}
+                                """)
+                        .playback();
         assertEquals(1, player.sample(1.25F, Map.of()).get("head").position().x());
         assertTrue(player.completed());
         assertFalse(player.stopped());
@@ -170,10 +186,13 @@ final class BedrockBoneAnimationTest {
         assertFalse(player.completed());
         assertFalse(player.stopped());
         assertEquals(2, player.sample(0.5F, Map.of()).get("head").position().y());
-        final var held = animation("""
-                {"loop":"hold_on_last_frame","animation_length":1,
-                 "bones":{"head":{"position":["q.anim_time",0,0]}}}
-                """).playback();
+        final var held =
+                animation(
+                                """
+                                {"loop":"hold_on_last_frame","animation_length":1,
+                                 "bones":{"head":{"position":["q.anim_time",0,0]}}}
+                                """)
+                        .playback();
         assertEquals(1, held.sample(2, Map.of()).get("head").position().x());
         assertTrue(held.completed());
         assertFalse(held.stopped());
@@ -188,9 +207,12 @@ final class BedrockBoneAnimationTest {
         for (final var element : cases) {
             final var data = element.getAsJsonObject();
             final var config = data.getAsJsonObject("config");
-            final var source = JsonParser.parseString("""
-                    {"animation_length":1,"bones":{"head":{"position":["q.anim_time","v.starts","v.loops??0"]}}}
-                    """).getAsJsonObject();
+            final var source =
+                    JsonParser.parseString(
+                                    """
+                                    {"animation_length":1,"bones":{"head":{"position":["q.anim_time","v.starts","v.loops??0"]}}}
+                                    """)
+                            .getAsJsonObject();
             source.addProperty("start_delay", "v.starts=(v.starts??0)+1;return "
                     + (config.has("start") ? config.get("start").getAsFloat() : 0) + ";");
             source.addProperty("loop_delay", "v.loops=(v.loops??0)+1;return "
@@ -236,6 +258,176 @@ final class BedrockBoneAnimationTest {
                             new BedrockBoneAnimation.Vector(1024, 0, 0),
                             definition.playback().sample(0, Map.of()).get("head").position());
                 });
+    }
+
+    @Test
+    void sortsTimelineScriptsStablyAndRunsThemAfterBonesInTheCurrentFrameContext()
+            throws Exception {
+        final var molang = new BedrockMolang();
+        final var definition =
+                animation(
+                        """
+                        {"timeline":{"0.75":"v.order=v.order*10+4;",
+                           "0":["v.order=1;return 0;","v.order=v.order*10+2;"],
+                           "0.0":"v.order=v.order*10+3;",
+                           "2":"v.event_time=q.anim_time;v.event_delta=q.delta_time;"},
+                         "bones":{"head":{"position":["v.order??0","v.event_time??0","v.event_delta??0"]}}}
+                        """);
+        assertEquals(2, definition.length());
+        final var player = definition.playback(molang);
+        assertEquals(
+                new BedrockBoneAnimation.Vector(0, 0, 0),
+                player.sample(0, Map.of()).get("head").position());
+        assertEquals(123, player.sample(0.5F, Map.of()).get("head").position().x());
+        assertEquals(123, player.sample(0.75F, Map.of()).get("head").position().x());
+        assertEquals(1234, player.sample(2, Map.of()).get("head").position().x());
+        assertEquals(
+                2,
+                molang.evaluate(
+                        BedrockMolang.Program.parse(JsonParser.parseString("\"v.event_time\""), 0),
+                        0));
+        assertEquals(
+                1.25F,
+                molang.evaluate(
+                        BedrockMolang.Program.parse(JsonParser.parseString("\"v.event_delta\""), 0),
+                        0));
+    }
+
+    @Test
+    void resetsTheTimelineCursorOnReplayAndRunsEventOnlyAnimations() throws Exception {
+        final var molang = new BedrockMolang();
+        final var player =
+                animation(
+                                """
+                                {"timeline":{"0":"v.starts=(v.starts??0)+1;",
+                                   "1":"v.ends=(v.ends??0)+1;"}}
+                                """)
+                        .playback(molang);
+        final var starts = BedrockMolang.Program.parse(JsonParser.parseString("\"v.starts\""), 0);
+        final var ends = BedrockMolang.Program.parse(JsonParser.parseString("\"v.ends??0\""), 0);
+        assertTrue(player.sample(0, Map.of()).isEmpty());
+        assertEquals(1, molang.evaluate(starts, 0));
+        player.sample(0, Map.of());
+        assertEquals(1, molang.evaluate(starts, 0));
+        player.sample(1, Map.of());
+        assertEquals(1, molang.evaluate(ends, 0));
+        player.sample(2, Map.of());
+        assertTrue(player.stopped());
+        player.sample(0, Map.of());
+        assertFalse(player.completed());
+        assertEquals(2, molang.evaluate(starts, 0));
+        assertEquals(1, molang.evaluate(ends, 0));
+    }
+
+    @Test
+    void rejectsInvalidAndOversizedTimelinesBeforePlayback() {
+        for (final String timeline :
+                new String[] {
+                    "[]", "{\"NaN\":\"v.a=1;\"}", "{\"-1\":\"v.a=1;\"}",
+                    "{\"601\":\"v.a=1;\"}", "{\"0\":null}", "{\"0\":[1]}",
+                    "{\"0\":{\"event\":\"attack\"}}", "{\"0\":\"v.a=);\"}"
+                })
+            assertThrows(IOException.class, () -> animation("{\"timeline\":" + timeline + "}"));
+        final var source = new JsonObject();
+        final var timeline = new JsonObject();
+        final var scripts = new JsonArray();
+        for (int i = 0; i < 4097; i++) scripts.add("v.a=1;");
+        timeline.add("0", scripts);
+        source.add("timeline", timeline);
+        assertThrows(IOException.class, () -> BedrockBoneAnimation.parse(source));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_ANIMATION_TIMELINE_RESULT", matches = ".+")
+    void matchesIndependentTargetGameTimelineNormalizationAndPlayback() throws Exception {
+        final var cases =
+                JsonParser.parseString(
+                                Files.readString(
+                                        Path.of(
+                                                System.getenv(
+                                                        "STACKANVIL_ANIMATION_TIMELINE_RESULT"))))
+                        .getAsJsonArray();
+        for (final var element : cases) {
+            final var data = element.getAsJsonObject();
+            final var config = data.getAsJsonObject("config");
+            final var source =
+                    JsonParser.parseString(
+                                    """
+                                    {"animation_length":1,"bones":{"head":{"position":["v.events??0","q.anim_time",0]}}}
+                                    """)
+                            .getAsJsonObject();
+            for (final String field : new String[] {"start_delay", "loop_delay"}) {
+                final String key = field.equals("start_delay") ? "start" : field;
+                source.addProperty(field, config.has(key) ? config.get(key).getAsFloat() : 0);
+            }
+            source.addProperty(
+                    "blend_weight", config.has("weight") ? config.get("weight").getAsFloat() : 1);
+            source.addProperty(
+                    "anim_time_update",
+                    "q.override ? q.clock : q.anim_time+q.delta_time*"
+                            + (config.has("speed") ? config.get("speed").getAsFloat() : 1));
+            final int mode = config.has("loop") ? config.get("loop").getAsInt() : 0;
+            if (mode == 2) source.addProperty("loop", "hold_on_last_frame");
+            else source.addProperty("loop", mode == 1);
+            final var timeline = new JsonObject();
+            final var entries = data.getAsJsonArray("entries");
+            for (int i = 0; i < entries.size(); i++) {
+                final String key = Float.toString(entries.get(i).getAsFloat());
+                if (!timeline.has(key)) timeline.add(key, new JsonArray());
+                timeline.getAsJsonArray(key)
+                        .add(
+                                "v.events=math.mod((v.events??0)*10+"
+                                        + (i + 1)
+                                        + ",30000);v.event_time=q.anim_time;v.event_delta=q.delta_time;");
+            }
+            source.add("timeline", timeline);
+            final var molang = new BedrockMolang();
+            final var player = BedrockBoneAnimation.parse(source).playback(molang);
+            final var count =
+                    BedrockMolang.Program.parse(JsonParser.parseString("\"v.events??0\""), 0);
+            final var eventTime =
+                    BedrockMolang.Program.parse(JsonParser.parseString("\"v.event_time??0\""), 0);
+            final var eventDelta =
+                    BedrockMolang.Program.parse(JsonParser.parseString("\"v.event_delta??0\""), 0);
+            float elapsed = 0, previous = Float.NaN;
+            for (final var frame : data.getAsJsonArray("steps")) {
+                final var expected = frame.getAsJsonObject();
+                elapsed += expected.get("delta").getAsFloat();
+                final var override = expected.get("clock_override");
+                final var pose =
+                        player.sample(
+                                elapsed,
+                                override.isJsonNull()
+                                        ? Map.of()
+                                        : Map.of("override", 1F, "clock", override.getAsFloat()));
+                assertEquals(expected.get("value").getAsInt(), molang.evaluate(count, 0));
+                assertEquals(expected.get("completed").getAsInt() == 1, player.completed());
+                assertEquals(expected.get("sampled").getAsBoolean(), !pose.isEmpty());
+                // Repeated Java render passes retain their already sampled pose.
+                if (!pose.isEmpty() && elapsed != previous) {
+                    assertEquals(
+                            expected.get("pose_events").getAsInt(),
+                            pose.get("head").position().x());
+                    assertEquals(
+                            expected.get("clock").getAsFloat(),
+                            pose.get("head").position().y(),
+                            0.000001F);
+                }
+                final var events = expected.getAsJsonArray("events");
+                if (!events.isEmpty()) {
+                    final var last = events.get(events.size() - 1).getAsJsonObject();
+                    assertEquals(
+                            last.get("clock").getAsFloat(),
+                            molang.evaluate(eventTime, 0),
+                            0.000001F);
+                    assertEquals(
+                            last.get("delta").getAsFloat(),
+                            molang.evaluate(eventDelta, 0),
+                            0.000001F);
+                }
+                previous = elapsed;
+            }
+        }
     }
 
     @Test

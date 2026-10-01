@@ -26,6 +26,7 @@ public final class BedrockBoneAnimation {
     private final BedrockMolang.Program timeUpdate;
     private final BedrockMolang.Program startDelay;
     private final BedrockMolang.Program loopDelay;
+    private final List<TimelineEntry> timeline;
 
     private BedrockBoneAnimation(
             final float length,
@@ -36,7 +37,8 @@ public final class BedrockBoneAnimation {
             final BedrockMolang.Program blendWeight,
             final BedrockMolang.Program timeUpdate,
             final BedrockMolang.Program startDelay,
-            final BedrockMolang.Program loopDelay) {
+            final BedrockMolang.Program loopDelay,
+            final List<TimelineEntry> timeline) {
         this.length = length;
         this.loop = loop;
         this.holdLastFrame = holdLastFrame;
@@ -46,6 +48,7 @@ public final class BedrockBoneAnimation {
         this.timeUpdate = timeUpdate;
         this.startDelay = startDelay;
         this.loopDelay = loopDelay;
+        this.timeline = timeline;
     }
 
     public float length() {
@@ -69,24 +72,24 @@ public final class BedrockBoneAnimation {
 
     public static BedrockBoneAnimation parse(final JsonObject animation) throws IOException {
         try {
-            for (final String field :
-                    List.of(
-                            "sound_effects",
-                            "particle_effects",
-                            "timeline")) {
+            for (final String field : List.of("sound_effects", "particle_effects")) {
                 if (animation.has(field))
-                    throw new IOException("This animation needs effect or timeline playback");
+                    throw new IOException("This animation needs sound or particle playback");
             }
             final JsonObject definitions = animation.has("bones")
                     ? animation.getAsJsonObject("bones") : new JsonObject();
             if (definitions.size() > 256)
                 throw new IOException("Invalid animation bone count");
             final Map<String, Bone> bones = new LinkedHashMap<>();
-            float end = 0;
+            final List<TimelineEntry> timeline = TimelineEntry.parse(animation.get("timeline"));
+            float end = timeline.isEmpty() ? 0 : timeline.getLast().time;
             for (final var entry : definitions.entrySet()) {
                 final JsonObject definition = entry.getValue().getAsJsonObject();
                 final JsonObject relative = definition.getAsJsonObject("relative_to");
-                if (relative != null && (relative.size() != 1 || !relative.has("rotation") || !"entity".equals(relative.get("rotation").getAsString())))
+                if (relative != null
+                        && (relative.size() != 1
+                                || !relative.has("rotation")
+                                || !"entity".equals(relative.get("rotation").getAsString())))
                     throw new IOException("Invalid animation rotation space");
                 final Channel position = Channel.parse(definition.get("position"), ZERO);
                 final Channel rotation = Channel.parse(definition.get("rotation"), ZERO);
@@ -119,9 +122,44 @@ public final class BedrockBoneAnimation {
                             ? BedrockMolang.Program.parse(animation.get("anim_time_update"), 0)
                             : null,
                     BedrockMolang.Program.parse(animation.get("start_delay"), 0),
-                    BedrockMolang.Program.parse(animation.get("loop_delay"), 0));
+                    BedrockMolang.Program.parse(animation.get("loop_delay"), 0),
+                    timeline);
         } catch (RuntimeException e) {
             throw new IOException("Invalid Bedrock bone animation", e);
+        }
+    }
+
+    private record TimelineEntry(float time, BedrockMolang.Program script) {
+        private static List<TimelineEntry> parse(final JsonElement json) throws IOException {
+            if (json == null) return List.of();
+            if (!json.isJsonObject() || json.getAsJsonObject().size() > 4096)
+                throw new IOException("Invalid animation timeline");
+            final List<TimelineEntry> entries = new ArrayList<>();
+            for (final var entry : json.getAsJsonObject().entrySet()) {
+                final float time = Float.parseFloat(entry.getKey());
+                if (!Float.isFinite(time) || time < 0 || time > 600)
+                    throw new IOException("Invalid animation event time");
+                final JsonElement value = entry.getValue();
+                if (value.isJsonArray()) {
+                    for (final JsonElement script : value.getAsJsonArray())
+                        add(entries, time, script);
+                } else add(entries, time, value);
+            }
+            // The target normalizes entries with a stable sort, including equal numeric keys.
+            entries.sort(Comparator.comparingDouble(TimelineEntry::time));
+            return List.copyOf(entries);
+        }
+
+        private static void add(
+                final List<TimelineEntry> entries, final float time, final JsonElement script)
+                throws IOException {
+            if (entries.size() >= 4096)
+                throw new IOException("Too many animation timeline scripts");
+            if (script.isJsonObject())
+                throw new IOException("This animation needs named actor event playback");
+            if (!script.isJsonPrimitive() || !script.getAsJsonPrimitive().isString())
+                throw new IOException("Invalid animation timeline script");
+            entries.add(new TimelineEntry(time, BedrockMolang.Program.parse(script, 0)));
         }
     }
 
@@ -156,6 +194,7 @@ public final class BedrockBoneAnimation {
         private final BedrockMolang molang;
         private float previousElapsed = Float.NaN;
         private float clock;
+        private float previousEventTime = -1;
         private float delay = Float.NaN;
         private boolean completed;
         private Map<String, Transform> pose = Map.of();
@@ -180,6 +219,7 @@ public final class BedrockBoneAnimation {
             if (time < this.previousElapsed) {
                 this.previousElapsed = Float.NaN;
                 this.clock = 0;
+                this.previousEventTime = -1;
                 this.delay = Float.NaN;
                 this.completed = false;
             }
@@ -208,7 +248,10 @@ public final class BedrockBoneAnimation {
             else if (loop && this.completed) {
                 // The native completion flag persists, so this runs on every later active update.
                 this.delay = Math.max(0, this.molang.evaluate(loopDelay, 0));
-                if (this.clock > length) this.clock %= length;
+                if (this.clock > length) {
+                    this.previousEventTime = -1;
+                    this.clock %= length;
+                }
             }
             if (this.stopped()) return this.pose;
             this.molang.queries(queries, this.clock, time, delta);
@@ -228,6 +271,10 @@ public final class BedrockBoneAnimation {
                                                     .sample(this.clock, this.molang)
                                                     .blend(ONE, weight), bone.entityRelativeRotation)));
             this.pose = Map.copyOf(result);
+            for (final TimelineEntry entry : timeline)
+                if (this.previousEventTime < entry.time && entry.time <= this.clock)
+                    this.molang.evaluate(entry.script, 0);
+            this.previousEventTime = this.clock;
             return this.pose;
         }
     }
