@@ -80,7 +80,8 @@ final class BedrockParticleEffectTest {
         emitter.advance(50_000_000, 0, second, null, (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
         assertEquals(second, emitter.visuals().getFirst().origin());
-        emitter.advance(1_000_000_000, 0, second, null, (x, y, z) -> List.of());
+        for (int index = 0; index < 3; index++)
+            emitter.advance(100_000_000, 0, second, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertFalse(emitter.alive());
     }
@@ -95,9 +96,9 @@ final class BedrockParticleEffectTest {
         components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":10}"));
         final var environment = new BedrockMolang();
         final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(3));
-        final long[] deltas = {62_500_000,62_500_000,62_500_000,937_500_000,500_000_000};
+        final long[] deltas = {62_500_000,62_500_000,62_500_000,93_750_000,50_000_000};
         final float[] rates = {8,1,16,16,2};
-        final int[] counts = {0,1,1,2,10};
+        final int[] counts = {0,1,1,1,1};
         for (int index = 0; index < deltas.length; index++) {
             environment.variable("rate", rates[index]);
             emitter.advance(deltas[index], 50, Vec3.ZERO, null, (x, y, z) -> List.of());
@@ -108,7 +109,7 @@ final class BedrockParticleEffectTest {
     @Test
     void rejectsComponentsThatNeedAnotherRuntime() throws Exception {
         for (final String name : List.of("emitter_local_space", "particle_lifetime_events",
-                "emitter_lifetime_looping", "emitter_rate_manual")) {
+                "emitter_rate_manual")) {
             final var document = burst();
             components(document).add("minecraft:" + name, new JsonObject());
             assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));

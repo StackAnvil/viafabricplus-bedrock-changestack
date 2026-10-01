@@ -20,6 +20,7 @@ import java.util.random.RandomGenerator;
 final class BedrockParticleEffect {
     private static final Set<String> COMPONENTS = Set.of(
             "minecraft:emitter_initialization", "minecraft:emitter_lifetime_once",
+            "minecraft:emitter_lifetime_looping", "minecraft:emitter_lifetime_expression",
             "minecraft:emitter_rate_instant", "minecraft:emitter_rate_steady",
             "minecraft:emitter_shape_point", "minecraft:emitter_shape_custom",
             "minecraft:emitter_shape_box", "minecraft:emitter_shape_sphere",
@@ -32,7 +33,8 @@ final class BedrockParticleEffect {
     final String texture, material;
     final boolean lighting;
     private final BedrockMolang.Program creation, update, particleCreation, particleUpdate;
-    private final BedrockMolang.Program activeTime, count, rate, capacity, lifetime, expiration;
+    private final BedrockMolang.Program count, rate, capacity, lifetime, expiration;
+    private final BedrockParticleLifetime emitterLifetime;
     private final BedrockMolang.Program rotation, rotationRate;
     private final BedrockParticleShape shape;
     private final InitialSpeed speed;
@@ -67,9 +69,7 @@ final class BedrockParticleEffect {
         final JsonObject particleInit = object(components, "particle_initialization");
         this.particleCreation = program(particleInit, "creation_expression", 0);
         this.particleUpdate = program(particleInit, "per_render_expression", 0);
-        if (!components.has("minecraft:emitter_lifetime_once"))
-            throw new IOException("The particle effect needs emitter lifetime playback");
-        this.activeTime = program(object(components, "emitter_lifetime_once"), "active_time", 10);
+        this.emitterLifetime = BedrockParticleLifetime.read(components);
         this.count = components.has("minecraft:emitter_rate_instant")
                 ? program(object(components, "emitter_rate_instant"), "num_particles", 10) : null;
         final JsonObject steady = object(components, "emitter_rate_steady");
@@ -112,56 +112,60 @@ final class BedrockParticleEffect {
         private final BedrockMolang environment;
         private final RandomGenerator random;
         private final List<Particle> particles = new ArrayList<>();
-        private final float duration;
-        private float age, remainder, cachedRate;
-        private int maximum;
-        private boolean emitted;
+        private final BedrockParticleLifetime.Clock clock;
+        private float remainder, cachedRate;
+        private int maximum, emitted;
 
         private Emitter(final BedrockMolang environment, final RandomGenerator random) {
             this.environment = environment;
             this.random = random;
-            randomVariables(environment, random, "emitter");
-            environment.variable("emitter_age", 0);
-            environment.evaluate(creation, 0);
-            this.duration = Math.max(0, environment.evaluate(activeTime, 10));
-            environment.variable("emitter_lifetime", this.duration);
+            this.clock = emitterLifetime.clock(environment);
+            this.restart();
         }
 
-        boolean alive() { return !this.emitted || this.age < this.duration || !this.particles.isEmpty(); }
+        private void restart() {
+            this.maximum = 0;
+            this.emitted = 0;
+            randomVariables(this.environment, this.random, "emitter");
+            this.environment.evaluate(creation, 0);
+        }
+
+        boolean alive() { return !this.clock.expired() || !this.particles.isEmpty(); }
         int size() { return this.particles.size(); }
 
         void advance(final long nanos, final int available, final net.minecraft.world.phys.Vec3 origin,
                      final net.minecraft.world.phys.AABB bounds, final BedrockParticleCollision.Terrain terrain) {
-            final float seconds = (float) nanos / 1_000_000_000F;
-            this.age += seconds;
-            this.environment.variable("emitter_age", this.age);
-            this.environment.clock(this.age, this.age, seconds);
-            this.environment.evaluate(update, 0);
+            final var frame = this.clock.advance(nanos, bounds != null, this.environment,
+                    () -> this.environment.evaluate(update, 0), this::restart);
+            final float seconds = (float) frame.nanos() / 1_000_000_000F;
             final int previousSize = this.particles.size();
-            this.particles.removeIf(particle -> !particle.advance(nanos, this.age, this.duration, terrain));
+            this.particles.removeIf(particle -> !particle.advance(frame.nanos(), frame.age(), frame.lifetime(), terrain));
             int requested = 0;
-            if (count != null) {
-                if (!this.emitted) {
-                    this.maximum = 1000;
-                    requested = boundedCount(this.environment.evaluate(count, 10), 1000);
-                }
-            } else if (this.age <= this.duration) {
-                if (this.maximum == 0) {
-                    this.maximum = boundedCount(this.environment.evaluate(capacity, 50), 1000);
-                    this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
-                }
-                this.remainder += seconds;
-                final float interval = 1F / this.cachedRate;
-                if (this.remainder >= interval) {
-                    requested = boundedCount((float) Math.floor(this.remainder / interval), 1000);
-                    this.remainder %= interval;
-                    this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
+            if (frame.emitting()) {
+                if (count != null) {
+                    if (this.emitted == 0) {
+                        this.maximum = 1000;
+                        requested = boundedCount(this.environment.evaluate(count, 10), 1000);
+                    }
+                } else {
+                    if (this.maximum == 0) {
+                        this.maximum = boundedCount(this.environment.evaluate(capacity, 50), 1000);
+                        this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
+                    }
+                    this.remainder += seconds;
+                    final float interval = 1F / this.cachedRate;
+                    if (this.remainder >= interval) {
+                        requested = boundedCount((float) Math.floor(this.remainder / interval), 1000);
+                        this.remainder %= interval;
+                        this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
+                    }
                 }
             }
-            this.emitted = true;
             final int room = Math.min(Math.max(0, available + previousSize - this.particles.size()), this.maximum - this.particles.size());
-            for (int index = 0; index < Math.min(requested, room); index++)
+            for (int index = 0; index < Math.min(requested, room); index++) {
                 this.particles.add(new Particle(this.environment.copy(), this.random, origin, bounds));
+                this.emitted++;
+            }
         }
 
         List<Visual> visuals() {
@@ -423,7 +427,7 @@ final class BedrockParticleEffect {
         return List.copyOf(result);
     }
     private static BedrockMolang.Program constant(final float value) { return new BedrockMolang.Program(value, null); }
-    private static BedrockMolang.Program program(final JsonObject value, final String name, final float fallback) throws IOException {
+    static BedrockMolang.Program program(final JsonObject value, final String name, final float fallback) throws IOException {
         return BedrockMolang.Program.parse(value.get(name), fallback);
     }
     private static JsonObject object(final JsonObject value, final String name) {
