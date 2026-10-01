@@ -84,7 +84,7 @@ public abstract class MixinEntityRenderDispatcher {
 
     @Inject(method = "getRenderer(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)Lnet/minecraft/client/renderer/entity/player/AvatarRenderer;", at = @At("HEAD"), cancellable = true)
     private void bedrockPlayerRenderState(final AvatarRenderState state, final CallbackInfoReturnable<AvatarRenderer<?>> cir) {
-        final AvatarRenderer<?> renderer = BedrockPlayerSkins.renderer(state.skin);
+        final AvatarRenderer<?> renderer = BedrockPlayerSkins.renderer(state.skin, state.ageInTicks);
         if (renderer != null) {
             cir.setReturnValue(renderer);
         }

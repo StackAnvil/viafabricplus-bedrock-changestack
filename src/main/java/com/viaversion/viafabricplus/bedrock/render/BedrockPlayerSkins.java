@@ -222,10 +222,6 @@ public final class BedrockPlayerSkins {
                 appearance.slim, surfaces);
             appearance.rendererEpoch = rendererEpoch;
         }
-        final long now = System.currentTimeMillis();
-        for (final AnimatedSurface surface : appearance.surfaces) {
-            surface.animation().update(surface.texture(), now);
-        }
         return appearance.renderer;
     }
 
@@ -343,12 +339,20 @@ public final class BedrockPlayerSkins {
                 new BedrockActorAnimation.Frame(queries, variables));
     }
 
-    public static AvatarRenderer<?> renderer(final PlayerSkin skin) {
+    public static AvatarRenderer<?> renderer(final PlayerSkin skin, final float ageInTicks) {
         if (skin == null || skin.body() == null) {
             return null;
         }
         final UUID playerUuid = PLAYER_BY_TEXTURE.get(skin.body().id());
-        return playerUuid == null ? null : renderer(playerUuid);
+        if (playerUuid == null) return null;
+        final AvatarRenderer<?> renderer = renderer(playerUuid);
+        final Appearance appearance = APPEARANCES.get(playerUuid);
+        if (renderer != null) {
+            for (final AnimatedSurface surface : appearance.surfaces) {
+                surface.animation().update(surface.texture(), ageInTicks / 20F);
+            }
+        }
+        return renderer;
     }
 
     public static Model.Simple previewModel(final Identifier texture) {
@@ -402,8 +406,8 @@ public final class BedrockPlayerSkins {
             appearance.previewSurfaces = appearance.surfaces.stream().map(surface -> new PreviewSurface(
                 BedrockGeometry.animatedModel(surface.geometry().model(), surface.geometry().meshes()),
                 surface.texture())).toList();
-        final long now = System.currentTimeMillis();
-        for (final AnimatedSurface surface : appearance.surfaces) surface.animation().update(surface.texture(), now);
+        final float lifeTime = (System.nanoTime() - appearance.started) / 1_000_000_000F;
+        for (final AnimatedSurface surface : appearance.surfaces) surface.animation().update(surface.texture(), lifeTime);
         for (final PreviewSurface surface : appearance.previewSurfaces) surface.animatedModel().pose(appearance.previewPose);
         return appearance.previewSurfaces;
     }
@@ -680,9 +684,9 @@ public final class BedrockPlayerSkins {
 
     private static final class Appearance {
         private final PlayerSkin skin;
+        private final long started = System.nanoTime();
         private final Geometry geometry;
         private Geometry standardGeometry;
-        private final long started = System.nanoTime();
         private CompletableFuture<BedrockActorAnimation> actor;
         private BedrockActorAnimation.Playback actorPlayback;
         private final boolean slim;
