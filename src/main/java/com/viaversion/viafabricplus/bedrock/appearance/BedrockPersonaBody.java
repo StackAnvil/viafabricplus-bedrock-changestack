@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import net.raphimc.viabedrock.protocol.model.SkinData.AnimationData;
+
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -38,12 +40,6 @@ final class BedrockPersonaBody {
                     .noneMatch(piece -> piece.id().equalsIgnoreCase(id.split("/", 2)[0])))
                 return false;
         }
-        for (final var pack : packs.values())
-            for (final var texture :
-                    BedrockPersonaSources.read(
-                            pack, source -> BedrockPersonaSources.matches(source, slot)))
-                if (!texture.face() && !texture.source().has("geometry") && texture.frames() > 1)
-                    return false;
         return true;
     }
 
@@ -73,7 +69,7 @@ final class BedrockPersonaBody {
         final List<Layer> layers = new ArrayList<>();
         final List<Surface> surfaces = new ArrayList<>();
         boolean skeleton = false, body = false;
-        int bodySize = 128;
+        int bodySize = 128, bodyFrames = 1;
         BufferedImage clothingMap = null;
         for (final var piece : pieces) {
             final String type = piece.metadata().get("piece_type").getAsString();
@@ -104,12 +100,13 @@ final class BedrockPersonaBody {
                 if (!texture.metadata().equals(piece.metadata())
                         || texture.face()
                         || texture.source().has("geometry")) continue;
-                if (texture.frames() != 1)
-                    throw new IOException("A shared body texture needs animated assembly");
+                if (texture.frames() > 1)
+                    BedrockPersonaAnimationAtlas.validate(texture.image(), texture.frames(), 128);
+                bodyFrames = Math.max(bodyFrames, texture.frames());
                 if (piece.recipes().size() != 1)
                     throw new IOException("A body texture has an ambiguous recipe");
                 final int size = texture.image().getWidth();
-                if (size != texture.image().getHeight())
+                if (size != texture.image().getHeight() / texture.frames())
                     throw new IOException("A shared body texture must be square");
                 bodySize = Math.max(bodySize, size);
                 layers.add(
@@ -157,7 +154,11 @@ final class BedrockPersonaBody {
         if (!skeleton || !body || layers.isEmpty())
             throw new IOException("The character is missing its skeleton, body or skin textures");
         if (bodySize > 1024) throw new IOException("The persona body texture is too large");
-        final BufferedImage bodyTexture = compose(layers, bodySize, clothingMap);
+        if (bodyFrames > 1 && bodySize != 128)
+            throw new IOException("An animated shared body texture needs 128-pixel layers");
+        final BufferedImage composed = compose(layers, bodySize, clothingMap, bodyFrames);
+        final BufferedImage bodyTexture = composed.getSubimage(0, 0, bodySize, bodySize);
+        final BufferedImage bodyStrip = bodyFrames > 1 ? composed : null;
         final Map<String, BufferedImage> images = new LinkedHashMap<>();
         images.put("body", bodyTexture);
         for (final var surface : surfaces)
@@ -190,7 +191,8 @@ final class BedrockPersonaBody {
         for (final var surface : surfaces)
             for (final String zone : zones(surface.source(), surface.side()))
                 owners.put(zone, surface);
-        final Map<String, JsonObject> bones = new LinkedHashMap<>();
+        final Map<String, JsonObject> bones = new LinkedHashMap<>(),
+                bodySurfaces = new LinkedHashMap<>();
         for (final var surface : surfaces) {
             final boolean animated = surface.texture() != null && surface.texture().frames() > 1;
             final List<String> zones = zones(surface.source(), surface.side());
@@ -206,6 +208,11 @@ final class BedrockPersonaBody {
                     continue;
                 final JsonObject bone = BedrockPersonaGeometry.canonical(incoming);
                 if (replaced || animated) {
+                    bone.remove("cubes");
+                    bone.remove("poly_mesh");
+                } else if (bodyStrip != null && surface.texture() == null) {
+                    BedrockPersonaGeometry.mapUvs(bone, bodySize, bodySize, 0, 0, bodySize);
+                    BedrockPersonaGeometry.merge(bodySurfaces, bone.deepCopy());
                     bone.remove("cubes");
                     bone.remove("poly_mesh");
                 } else
@@ -240,8 +247,32 @@ final class BedrockPersonaBody {
         final JsonObject patch = new JsonObject(), bindings = new JsonObject();
         bindings.addProperty("default", identifier);
         patch.add("geometry", bindings);
+        final List<AnimationData> animations = new ArrayList<>();
+        if (bodyStrip != null) {
+            final Map<String, JsonObject> animated = new LinkedHashMap<>();
+            for (final var entry : bones.entrySet()) {
+                final JsonObject pose = entry.getValue().deepCopy();
+                pose.remove("cubes");
+                pose.remove("poly_mesh");
+                animated.put(entry.getKey(), pose);
+            }
+            for (final var bone : bodySurfaces.values())
+                BedrockPersonaGeometry.merge(animated, bone);
+            final JsonObject animatedModel = new JsonObject(),
+                    animatedDescription = new JsonObject();
+            animatedDescription.addProperty("identifier", "geometry.persona.animated_body");
+            animatedDescription.addProperty("texture_width", bodySize);
+            animatedDescription.addProperty("texture_height", bodySize);
+            animatedModel.add("description", animatedDescription);
+            final JsonArray animatedBones = new JsonArray();
+            animated.values().forEach(animatedBones::add);
+            animatedModel.add("bones", animatedBones);
+            models.add(animatedModel);
+            bindings.addProperty("animated_128x128", "geometry.persona.animated_body");
+            animations.add(new AnimationData(bodyStrip, 3, bodyFrames, 0));
+        }
         return new BedrockPersonaModel.Converted(
-                atlas, document.toString(), patch.toString(), List.of());
+                atlas, document.toString(), patch.toString(), List.copyOf(animations));
     }
 
     private static List<String> zones(final JsonObject source, final int side) {
@@ -260,24 +291,36 @@ final class BedrockPersonaBody {
     }
 
     private static BufferedImage compose(
-            final List<Layer> layers, final int size, final BufferedImage clothingMap) {
-        final BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            final List<Layer> layers,
+            final int size,
+            final BufferedImage clothingMap,
+            final int frames) {
+        final BufferedImage image =
+                new BufferedImage(size, size * frames, BufferedImage.TYPE_INT_ARGB);
         for (final var layer : layers) {
             final var source = layer.texture();
-            for (int y = 0; y < size; y++) {
-                final int sy = (int) ((y + 0.5F) * source.image().getHeight() / size);
+            final int height = source.image().getHeight() / source.frames();
+            for (int y = 0; y < image.getHeight(); y++) {
+                final int offset = y / size % source.frames() * height;
+                final int sy = (int) ((y % size + 0.5F) * height / size) + offset;
                 for (int x = 0; x < size; x++) {
                     final int sx = (int) ((x + 0.5F) * source.image().getWidth() / size);
                     if (clothingMap != null && source.image().getRGB(sx, sy) >>> 24 != 0) {
                         final int map =
                                 clothingMap.getRGB(
                                         x * clothingMap.getWidth() / size,
-                                        y * clothingMap.getHeight() / size);
+                                        y % size * clothingMap.getHeight() / size);
                         final int dx = Math.clamp(x + ((map >>> 16) & 255) - 128, 0, size - 1);
-                        final int dy = Math.clamp(y + ((map >>> 8) & 255) - 128, 0, size - 1);
-                        if (map >>> 24 != 0 && (dx != x || dy != y)) {
+                        final int dy = Math.max(0, y + ((map >>> 8) & 255) - 128);
+                        if (map >>> 24 != 0 && (dx != x || dy != y) && dy < image.getHeight()) {
                             final int tx = (int) ((dx + 0.5F) * source.image().getWidth() / size);
-                            final int ty = (int) ((dy + 0.5F) * source.image().getHeight() / size);
+                            final int segment =
+                                    y / (size * source.frames()) * (size * source.frames());
+                            final int ty =
+                                    Math.clamp(
+                                            (dy - segment) * height / size,
+                                            0,
+                                            source.image().getHeight() - 1);
                             if (source.image().getRGB(tx, ty) >>> 24 == 0) image.setRGB(dx, dy, 0);
                         }
                     }

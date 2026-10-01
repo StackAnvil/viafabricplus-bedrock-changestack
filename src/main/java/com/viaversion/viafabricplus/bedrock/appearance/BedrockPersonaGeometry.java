@@ -156,6 +156,18 @@ final class BedrockPersonaGeometry {
             final int y,
             final int atlasSize)
             throws IOException {
+        mapUvs(bone, width, height, x, y, atlasSize, atlasSize);
+    }
+
+    static void mapUvs(
+            final JsonObject bone,
+            final int width,
+            final int height,
+            final int x,
+            final int y,
+            final int atlasWidth,
+            final int atlasHeight)
+            throws IOException {
         if (bone.has("cubes"))
             for (final var element : bone.getAsJsonArray("cubes")) {
                 final JsonObject cube = element.getAsJsonObject();
@@ -172,11 +184,11 @@ final class BedrockPersonaGeometry {
         for (final var element : mesh.getAsJsonArray("uvs")) {
             final JsonArray uv = element.getAsJsonArray();
             final float u = uv.get(0).getAsFloat(), v = uv.get(1).getAsFloat();
-            uv.set(0, new JsonPrimitive((x + u * (normalized ? width : 1)) / atlasSize));
+            uv.set(0, new JsonPrimitive((x + u * (normalized ? width : 1)) / atlasWidth));
             uv.set(
                     1,
                     new JsonPrimitive(
-                            1F - (y + height - v * (normalized ? height : 1)) / atlasSize));
+                            1F - (y + height - v * (normalized ? height : 1)) / atlasHeight));
         }
         mesh.addProperty("normalized_uvs", true);
     }

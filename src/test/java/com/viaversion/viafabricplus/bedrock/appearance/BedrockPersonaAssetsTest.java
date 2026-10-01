@@ -276,15 +276,15 @@ final class BedrockPersonaAssetsTest {
         assertEquals(1, assembled.animations().size());
         final var animation = assembled.animations().getFirst();
         assertEquals(16, animation.frames());
-        assertEquals(128, animation.image().getWidth());
-        assertEquals(2048, animation.image().getHeight());
+        assertEquals(32, animation.image().getWidth());
+        assertEquals(512, animation.image().getHeight());
         final var restored =
                 BedrockPersonaAnimations.read(
                                 BedrockPersonaAnimations.write(assembled.animations()))
                         .getFirst();
         assertArrayEquals(
-                animation.image().getRGB(0, 0, 128, 2048, null, 0, 128),
-                restored.image().getRGB(0, 0, 128, 2048, null, 0, 128));
+                animation.image().getRGB(0, 0, 32, 512, null, 0, 32),
+                restored.image().getRGB(0, 0, 32, 512, null, 0, 32));
         final var models =
                 JsonParser.parseString(assembled.geometry())
                         .getAsJsonObject()

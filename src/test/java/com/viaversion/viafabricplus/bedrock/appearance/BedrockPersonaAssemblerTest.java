@@ -28,17 +28,17 @@ final class BedrockPersonaAssemblerTest {
                         "{\"geometry\":{\"default\":\"geometry.test\"}}",
                         List.of());
         final String id = java.util.UUID.randomUUID().toString();
-        final var source = new BufferedImage(2, 4, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 4; y++) for (int x = 0; x < 2; x++) source.setRGB(x, y, 0xFFCC9966);
+        final var source = new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 32; x++) source.setRGB(x, y, 0xFFCC9966);
         final var png = new ByteArrayOutputStream();
         ImageIO.write(source, "png", png);
-        final byte[] tga = new byte[18 + 2 * 4 * 4];
+        final byte[] tga = new byte[18 + 32 * 64 * 4];
         tga[2] = 2;
-        tga[12] = 2;
-        tga[14] = 4;
+        tga[12] = 32;
+        tga[14] = 64;
         tga[16] = 32;
         tga[17] = 32;
-        for (int pixel = 0; pixel < 8; pixel++) tga[18 + pixel * 4 + 2] = (byte) 255;
+        for (int pixel = 0; pixel < 32 * 64; pixel++) tga[18 + pixel * 4 + 2] = (byte) 255;
         final var pack =
                 new BedrockPersonaAssets.Pack(
                         id,
@@ -108,8 +108,8 @@ final class BedrockPersonaAssemblerTest {
                         .getAsInt();
         assertNotEquals(left, right);
         for (int frame = 0; frame < 2; frame++) {
-            assertEquals(0xFFAF3020, animation.image().getRGB(left, frame * 128));
-            assertEquals(0xFF202FB0, animation.image().getRGB(right, frame * 128));
+            assertEquals(0xFFAF3020, animation.image().getRGB(left, frame * 32));
+            assertEquals(0xFF202FB0, animation.image().getRGB(right, frame * 32));
         }
     }
 
@@ -128,7 +128,7 @@ final class BedrockPersonaAssemblerTest {
                 """
                 {"geometry_sources":[
                   {"geometry":"geometry.left","texture":"first.png","animated":true,"frames":2,"arm_size":"wide","body_size":"medium"},
-                  {"geometry":"geometry.right","texture":"second.png","animated":true,"frames":3,"arm_size":"wide","body_size":"medium"},
+                  {"geometry":"geometry.right","texture":"second.png","animated":true,"frames":4,"arm_size":"wide","body_size":"medium"},
                   {"geometry":"geometry.unused","texture":"missing.png","animated":true,"frames":5,"arm_size":"slim","body_size":"medium"}]}
                 """;
         final String geometry =
@@ -148,15 +148,15 @@ final class BedrockPersonaAssemblerTest {
                                 "first.png",
                                 strip(2),
                                 "second.png",
-                                strip(3)));
+                                strip(4)));
         final var slot =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
         final var result = BedrockPersonaAssembler.assemble(preview, slot, Map.of(pack.id(), pack));
         final var animation = result.animations().getFirst();
-        assertEquals(6, animation.frames());
-        for (int frame = 0; frame < 6; frame++) {
-            assertEquals(0xFF000001 + frame % 2, animation.image().getRGB(0, frame * 128));
-            assertEquals(0xFF000001 + frame % 3, animation.image().getRGB(2, frame * 128));
+        assertEquals(4, animation.frames());
+        for (int frame = 0; frame < 4; frame++) {
+            assertEquals(0xFF000001 + frame % 2, animation.image().getRGB(0, frame * 32));
+            assertEquals(0xFF000001 + frame % 4, animation.image().getRGB(32, frame * 32));
         }
         final var models =
                 JsonParser.parseString(result.geometry())
@@ -173,7 +173,7 @@ final class BedrockPersonaAssemblerTest {
         final JsonObject right =
                 bones.get(2).getAsJsonObject().getAsJsonArray("cubes").get(0).getAsJsonObject();
         assertEquals(
-                2,
+                32,
                 right.getAsJsonObject("uv")
                         .getAsJsonObject("north")
                         .getAsJsonArray("uv")
@@ -224,8 +224,9 @@ final class BedrockPersonaAssemblerTest {
     }
 
     private static byte[] strip(final int frames) throws Exception {
-        final BufferedImage image = new BufferedImage(2, frames * 2, BufferedImage.TYPE_INT_ARGB);
-        for (int frame = 0; frame < frames; frame++) image.setRGB(0, frame * 2, 0xFF000001 + frame);
+        final BufferedImage image = new BufferedImage(32, frames * 32, BufferedImage.TYPE_INT_ARGB);
+        for (int frame = 0; frame < frames; frame++)
+            image.setRGB(0, frame * 32, 0xFF000001 + frame);
         final ByteArrayOutputStream output = new ByteArrayOutputStream();
         ImageIO.write(image, "png", output);
         return output.toByteArray();

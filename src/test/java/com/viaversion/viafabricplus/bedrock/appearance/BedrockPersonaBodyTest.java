@@ -23,71 +23,8 @@ import javax.imageio.ImageIO;
 final class BedrockPersonaBodyTest {
     @Test
     void composesLayersAndReplacesOnlyTheSelectedLimbZone() throws Exception {
-        final var starter =
-                BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
-        final Map<String, BedrockPersonaAssets.Pack> packs = new LinkedHashMap<>();
-        final String skeleton = id(starter, "persona_skeleton"), body = id(starter, "persona_body");
-        packs.put(
-                skeleton,
-                pack(
-                        skeleton,
-                        """
-                        {"piece_type":"persona_skeleton","geometry_sources":[{"geometry":"geometry.skeleton","arm_size":""}]}
-                        """,
-                        """
-                        {"geometry.skeleton":{"bones":[{"name":"root"},{"name":"body","parent":"root","pivot":[0,24,0]},
-                          {"name":"leftArm","parent":"body","pivot":[5,22,0]},{"name":"rightArm","parent":"body","pivot":[-5,22,0]}]}}
-                        """,
-                        Map.of()));
-        packs.put(
-                body,
-                pack(
-                        body,
-                        """
-                        {"piece_type":"persona_body","clothing_map":"clothing.tga","geometry_sources":[
-                          {"zone":"left_arm","geometry":"geometry.left","arm_size":"wide"},
-                          {"zone":"right_arm","geometry":"geometry.right","arm_size":"wide"},
-                          {"zone":"left_arm","geometry":"geometry.unused","arm_size":"slim"}]}
-                        """,
-                        """
-                        {"geometry.left":{"bones":[{"name":"leftArm","parent":"body","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]},
-                         "geometry.right":{"bones":[{"name":"rightArm","parent":"body","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}}
-                        """,
-                        Map.of("clothing.tga", clothingMap())));
-        final BufferedImage skin = image(128, 128, 0xFF804020), top = image(128, 128, 0);
-        top.setRGB(10, 12, 0xFF102040);
-        for (final var entry : Map.of("persona_skin", skin, "persona_top", top).entrySet()) {
-            final String id = id(starter, entry.getKey());
-            packs.put(
-                    id,
-                    pack(
-                            id,
-                            "{\"piece_type\":\""
-                                    + entry.getKey()
-                                    + "\",\"texture_sources\":[{\"texture\":\"texture.png\"}]}",
-                            "{}",
-                            Map.of("texture.png", png(entry.getValue()))));
-        }
-        final String replacement = java.util.UUID.randomUUID().toString();
-        packs.put(
-                replacement,
-                pack(
-                        replacement,
-                        """
-                        {"piece_type":"persona_arms","geometry_sources":[
-                          {"zone":["left_arm"],"side":"left","geometry":"geometry.arm","texture":"texture.png","body_size":"medium","arm_size":"wide"},
-                          {"zone":["right_arm"],"side":"right","geometry":"geometry.unused","texture":"missing.png","body_size":"medium","arm_size":"slim"}]}
-                        """,
-                        """
-                        {"geometry.arm":{"bones":[{"name":"leftArmArmor","parent":"leftArm","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}}
-                        """,
-                        Map.of("texture.png", png(image(2, 2, 0xFFCC9966)))));
-        final JsonObject profile = starter.profile().deepCopy();
-        profile.getAsJsonObject("personaCollection")
-                .getAsJsonArray("universalApp")
-                .add(JsonParser.parseString("{\"id\":\"" + replacement + "/l\"}"));
-        final var slot = slot(profile, starter.arm(), starter.skinColor());
-        final var result = BedrockPersonaBody.assemble(slot, packs, null);
+        final var fixture = bodyFixture(1);
+        final var result = BedrockPersonaBody.assemble(fixture.slot(), fixture.packs(), null);
         assertEquals(256, result.atlas().getWidth());
         assertEquals(0xFF804020, result.atlas().getRGB(1, 1));
         assertEquals(result.atlas().getRGB(1, 1), result.atlas().getRGB(0, 0));
@@ -275,6 +212,275 @@ final class BedrockPersonaBodyTest {
                         .mapToInt(bone -> bone.getAsJsonArray("cubes").size())
                         .sum());
     }
+
+    @Test
+    void composesAnimatedClothingWithoutMovingStaticPieceTextures() throws Exception {
+        final var fixture = bodyFixture(2);
+        final var body = BedrockPersonaBody.assemble(fixture.slot(), fixture.packs(), null);
+        final var result = BedrockPersonaAssembler.assemble(body, fixture.slot(), fixture.packs());
+        final var animation = result.animations().getFirst();
+        assertEquals(3, animation.type());
+        assertEquals(2, animation.frames());
+        assertEquals(128, animation.image().getWidth());
+        assertEquals(256, animation.image().getHeight());
+        assertEquals(0xFF102040, animation.image().getRGB(10, 12));
+        assertEquals(0, animation.image().getRGB(9, 13));
+        assertEquals(0xFF804020, animation.image().getRGB(10, 128 + 12));
+        assertEquals(0xFF804020, animation.image().getRGB(9, 128 + 13));
+        assertEquals(0xFF406020, animation.image().getRGB(20, 128 + 30));
+        assertEquals(0xFF804020, animation.image().getRGB(20, 30));
+        assertFalse(bones(result).get("rightarm").has("cubes"));
+        assertTrue(bones(result).get("leftarmarmor").has("cubes"));
+        final var model =
+                JsonParser.parseString(result.geometry())
+                        .getAsJsonObject()
+                        .getAsJsonArray("minecraft:geometry")
+                        .get(1)
+                        .getAsJsonObject();
+        final var animatedBones =
+                model.getAsJsonArray("bones").asList().stream()
+                        .map(element -> element.getAsJsonObject())
+                        .filter(bone -> bone.has("cubes"))
+                        .toList();
+        assertEquals(1, animatedBones.size());
+        assertEquals("rightarm", animatedBones.getFirst().get("name").getAsString());
+        assertEquals(
+                0,
+                animatedBones
+                        .getFirst()
+                        .getAsJsonArray("cubes")
+                        .get(0)
+                        .getAsJsonObject()
+                        .getAsJsonArray("uv")
+                        .get(0)
+                        .getAsInt());
+        assertDoesNotThrow(() -> parse(result));
+        final var restored =
+                BedrockPersonaAnimations.read(BedrockPersonaAnimations.write(result.animations()));
+        assertArrayEquals(
+                animation.image().getRGB(0, 0, 128, 256, null, 0, 128),
+                restored.getFirst().image().getRGB(0, 0, 128, 256, null, 0, 128));
+    }
+
+    @Test
+    void combinesSharedBodyAndGeometryStripsWithIndependentNativeGroups() throws Exception {
+        final var fixture = bodyFixture(2);
+        final var body = BedrockPersonaBody.assemble(fixture.slot(), fixture.packs(), null);
+        final String id = java.util.UUID.randomUUID().toString();
+        final var pack =
+                pack(
+                        id,
+                        """
+                        {"piece_type":"persona_arms","geometry_sources":[
+                          {"geometry":"geometry.large","texture":"large.png","animated":true,"frames":4},
+                          {"geometry":"geometry.small","texture":"small.png","animated":true,"frames":8}]}
+                        """,
+                        """
+                        {"geometry.large":{"bones":[{"name":"leftarmarmor","parent":"leftarm",
+                          "poly_mesh":{"normalized_uvs":true,"positions":[[0,0,0],[1,0,0],[0,1,0]],
+                            "normals":[[0,0,1]],"uvs":[[0,1],[1,1],[0,0]],"polys":[[[0,0,0],[1,0,1],[2,0,2]]]}}]},
+                         "geometry.small":{"bones":[{"name":"rightarmarmor","parent":"rightarm",
+                           "cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}}
+                        """,
+                        Map.of(
+                                "large.png",
+                                animatedPixels(128, 4),
+                                "small.png",
+                                animatedPixels(32, 8)));
+        final Map<String, BedrockPersonaAssets.Pack> packs = new LinkedHashMap<>(fixture.packs());
+        packs.put(id, pack);
+        final var result = BedrockPersonaAssembler.assemble(body, fixture.slot(), packs);
+        assertEquals(2, result.animations().size());
+        final var large =
+                result.animations().stream()
+                        .filter(animation -> animation.type() == 3)
+                        .findFirst()
+                        .orElseThrow();
+        final var small =
+                result.animations().stream()
+                        .filter(animation -> animation.type() == 2)
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(4, large.frames());
+        assertEquals(256, large.image().getWidth());
+        assertEquals(512, large.image().getHeight());
+        assertEquals(8, small.frames());
+        assertEquals(32, small.image().getWidth());
+        assertEquals(256, small.image().getHeight());
+        for (int frame = 0; frame < 4; frame++) {
+            assertEquals(
+                    frame % 2 == 0 ? 0xFF102040 : 0xFF804020,
+                    large.image().getRGB(10, frame * 128 + 12));
+            assertEquals(0xFF000001 + frame, large.image().getRGB(128, frame * 128));
+        }
+        for (int frame = 0; frame < 8; frame++)
+            assertEquals(0xFF000001 + frame, small.image().getRGB(0, frame * 32));
+        final var models =
+                JsonParser.parseString(result.geometry())
+                        .getAsJsonObject()
+                        .getAsJsonArray("minecraft:geometry");
+        final var meshes =
+                models.get(1).getAsJsonObject().getAsJsonArray("bones").asList().stream()
+                        .map(element -> element.getAsJsonObject())
+                        .filter(bone -> bone.has("poly_mesh"))
+                        .toList();
+        assertEquals(1, meshes.size());
+        final var uvs = meshes.getFirst().getAsJsonObject("poly_mesh").getAsJsonArray("uvs");
+        assertEquals(0.5F, uvs.get(0).getAsJsonArray().get(0).getAsFloat());
+        assertEquals(1F, uvs.get(0).getAsJsonArray().get(1).getAsFloat());
+        assertEquals(1F, uvs.get(1).getAsJsonArray().get(0).getAsFloat());
+        assertEquals(0F, uvs.get(2).getAsJsonArray().get(1).getAsFloat());
+        assertFalse(bones(result).get("leftarmarmor").has("cubes"));
+        assertDoesNotThrow(() -> parse(result));
+        final var claims = BedrockPersonaAnimations.claims(result.animations());
+        assertEquals(256, claims.getFirst().get("ImageWidth"));
+        assertEquals(4.0F, claims.getFirst().get("Frames"));
+    }
+
+    private static byte[] animatedPixels(final int size, final int frames) throws Exception {
+        final var image = image(size, size * frames, 0);
+        for (int frame = 0; frame < frames; frame++)
+            image.setRGB(0, frame * size, 0xFF000001 + frame);
+        return png(image);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_ANIMATED_BODY_RGBA", matches = ".+")
+    void matchesNativeAnimatedBodyCompositionAndPerFrameTintMasks() throws Exception {
+        final var fixture = bodyFixture(2);
+        final String topId = id(fixture.slot(), "persona_top");
+        final var previous = fixture.packs().get(topId);
+        final Map<String, byte[]> files = new LinkedHashMap<>(previous.files());
+        final var metadata =
+                JsonParser.parseString(
+                                new String(files.get("piece.meta.json"), StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+        metadata.add("tint_base_color", JsonParser.parseString("{\"r_color\":\"#102040\"}"));
+        metadata.add("tint_color", JsonParser.parseString("{\"r_color\":\"#CC8844\"}"));
+        metadata.getAsJsonArray("texture_sources")
+                .get(0)
+                .getAsJsonObject()
+                .addProperty("tint_map", "mask.tga");
+        files.put("piece.meta.json", metadata.toString().getBytes(StandardCharsets.UTF_8));
+        final var source =
+                javax.imageio.ImageIO.read(
+                        new java.io.ByteArrayInputStream(files.get("texture.png")));
+        source.setRGB(30, 128 + 40, 0x80102040);
+        source.setRGB(40, 127, 0xFF102040);
+        final byte[] clothing =
+                fixture.packs().get(id(fixture.slot(), "persona_body")).files().get("clothing.tga");
+        clothing[18 + (127 * 128 + 40) * 4 + 1] = (byte) 129;
+        clothing[18 + (127 * 128 + 40) * 4 + 2] = (byte) 128;
+        clothing[18 + (127 * 128 + 40) * 4 + 3] = (byte) 255;
+        files.put("texture.png", png(source));
+        final byte[] mask = new byte[18 + 128 * 256 * 4];
+        mask[2] = 2;
+        mask[12] = (byte) 128;
+        mask[15] = 1;
+        mask[16] = 32;
+        mask[17] = 32;
+        mask[18 + ((128 + 30) * 128 + 20) * 4 + 2] = (byte) 255;
+        mask[18 + ((128 + 40) * 128 + 30) * 4 + 2] = (byte) 255;
+        files.put("mask.tga", mask);
+        fixture.packs().put(topId, new BedrockPersonaAssets.Pack(topId, files));
+        final var profile = fixture.slot().profile().deepCopy();
+        for (final var entry :
+                profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp"))
+            if (entry.getAsJsonObject().has("id")
+                    && entry.getAsJsonObject().get("id").getAsString().startsWith(topId))
+                entry.getAsJsonObject().remove("col");
+        final var slot = slot(profile, fixture.slot().arm(), fixture.slot().skinColor());
+        final var body = BedrockPersonaBody.assemble(slot, fixture.packs(), null);
+        final var result = BedrockPersonaAssembler.assemble(body, slot, fixture.packs());
+        final var image = result.animations().getFirst().image();
+        final byte[] raw =
+                Files.readAllBytes(Path.of(System.getenv("STACKANVIL_ANIMATED_BODY_RGBA")));
+        assertEquals(image.getWidth() * image.getHeight() * 4, raw.length);
+        final int[] expected = new int[raw.length / 4];
+        for (int pixel = 0; pixel < expected.length; pixel++) {
+            final int offset = pixel * 4;
+            expected[pixel] =
+                    (raw[offset + 3] & 255) << 24
+                            | (raw[offset] & 255) << 16
+                            | (raw[offset + 1] & 255) << 8
+                            | raw[offset + 2] & 255;
+        }
+        assertArrayEquals(expected, image.getRGB(0, 0, 128, 256, null, 0, 128));
+    }
+
+    private static BodyFixture bodyFixture(final int frames) throws Exception {
+        final var starter =
+                BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
+        final Map<String, BedrockPersonaAssets.Pack> packs = new LinkedHashMap<>();
+        final String skeleton = id(starter, "persona_skeleton"), body = id(starter, "persona_body");
+        packs.put(
+                skeleton,
+                pack(
+                        skeleton,
+                        """
+                        {"piece_type":"persona_skeleton","geometry_sources":[{"geometry":"geometry.skeleton","arm_size":""}]}
+                        """,
+                        """
+                        {"geometry.skeleton":{"bones":[{"name":"root"},{"name":"body","parent":"root","pivot":[0,24,0]},
+                          {"name":"leftArm","parent":"body","pivot":[5,22,0]},{"name":"rightArm","parent":"body","pivot":[-5,22,0]}]}}
+                        """,
+                        Map.of()));
+        packs.put(
+                body,
+                pack(
+                        body,
+                        """
+                        {"piece_type":"persona_body","clothing_map":"clothing.tga","geometry_sources":[
+                          {"zone":"left_arm","geometry":"geometry.left","arm_size":"wide"},
+                          {"zone":"right_arm","geometry":"geometry.right","arm_size":"wide"},
+                          {"zone":"left_arm","geometry":"geometry.unused","arm_size":"slim"}]}
+                        """,
+                        """
+                        {"geometry.left":{"bones":[{"name":"leftArm","parent":"body","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]},
+                         "geometry.right":{"bones":[{"name":"rightArm","parent":"body","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}}
+                        """,
+                        Map.of("clothing.tga", clothingMap())));
+        final BufferedImage skin = image(128, 128, 0xFF804020), top = image(128, 128 * frames, 0);
+        top.setRGB(10, 12, 0xFF102040);
+        if (frames > 1) top.setRGB(20, 128 + 30, 0xFF406020);
+        for (final var entry : Map.of("persona_skin", skin, "persona_top", top).entrySet()) {
+            final String id = id(starter, entry.getKey());
+            packs.put(
+                    id,
+                    pack(
+                            id,
+                            "{\"piece_type\":\""
+                                    + entry.getKey()
+                                    + "\",\"texture_sources\":[{\"texture\":\"texture.png\",\"frames\":"
+                                    + (entry.getKey().equals("persona_top") ? frames : 1)
+                                    + ",\"animated\":true}]}",
+                            "{}",
+                            Map.of("texture.png", png(entry.getValue()))));
+        }
+        final String replacement = java.util.UUID.randomUUID().toString();
+        packs.put(
+                replacement,
+                pack(
+                        replacement,
+                        """
+                        {"piece_type":"persona_arms","geometry_sources":[
+                          {"zone":["left_arm"],"side":"left","geometry":"geometry.arm","texture":"texture.png","body_size":"medium","arm_size":"wide"},
+                          {"zone":["right_arm"],"side":"right","geometry":"geometry.unused","texture":"missing.png","body_size":"medium","arm_size":"slim"}]}
+                        """,
+                        """
+                        {"geometry.arm":{"bones":[{"name":"leftArmArmor","parent":"leftArm","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}}
+                        """,
+                        Map.of("texture.png", png(image(2, 2, 0xFFCC9966)))));
+        final JsonObject profile = starter.profile().deepCopy();
+        profile.getAsJsonObject("personaCollection")
+                .getAsJsonArray("universalApp")
+                .add(JsonParser.parseString("{\"id\":\"" + replacement + "/l\"}"));
+        final var slot = slot(profile, starter.arm(), starter.skinColor());
+        return new BodyFixture(slot, packs);
+    }
+
+    private record BodyFixture(
+            BedrockCharacterProfiles.Slot slot, Map<String, BedrockPersonaAssets.Pack> packs) {}
 
     private static double span(final JsonObject mesh) {
         final var positions = mesh.getAsJsonArray("positions").asList();
