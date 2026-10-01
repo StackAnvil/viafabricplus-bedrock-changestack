@@ -58,7 +58,7 @@ public final class BedrockParticlePlayback {
     private BedrockParticlePlayback() {}
 
     static void play(final BedrockResourceLibrary resources, final String event, final BedrockMolang environment,
-                     final BedrockMolang.Program initialization, final Supplier<Vec3> origin) {
+                     final BedrockMolang.Program initialization, final Supplier<Vec3> origin, final Supplier<AABB> bounds) {
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || EMITTERS.size() >= 512 || PENDING.incrementAndGet() > 32) {
             if (minecraft.level != null && EMITTERS.size() < 512) PENDING.decrementAndGet();
@@ -82,7 +82,7 @@ public final class BedrockParticlePlayback {
                 if (!valid(position)) return;
                 environment.evaluate(initialization, 0);
                 final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current());
-                EMITTERS.add(new Playing(loaded, emitter, origin));
+                EMITTERS.add(new Playing(loaded, emitter, origin, bounds));
             } catch (RuntimeException invalid) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", event, invalid);
             } finally { PENDING.decrementAndGet(); }
@@ -181,7 +181,7 @@ public final class BedrockParticlePlayback {
             final Vec3 origin = playing.origin.get();
             if (!valid(origin)) { population -= playing.emitter.size(); iterator.remove(); continue; }
             final int before = playing.emitter.size();
-            playing.emitter.advance(elapsed, MAX_PARTICLES - population, origin, terrain);
+            playing.emitter.advance(elapsed, MAX_PARTICLES - population, origin, playing.bounds.get(), terrain);
             population += playing.emitter.size() - before;
             if (!playing.emitter.alive()) { iterator.remove(); continue; }
             for (final var visual : playing.emitter.visuals()) {
@@ -244,7 +244,7 @@ public final class BedrockParticlePlayback {
 
     private record Key(BedrockResourceLibrary resources, String event) {}
     private record Loaded(BedrockParticleEffect effect, Identifier texture, RenderType type, long bytes) {}
-    private record Playing(Loaded loaded, BedrockParticleEffect.Emitter emitter, Supplier<Vec3> origin) {}
+    private record Playing(Loaded loaded, BedrockParticleEffect.Emitter emitter, Supplier<Vec3> origin, Supplier<AABB> bounds) {}
     private record Quad(RenderType type, float x, float y, float z, Quaternionf rotation, float width, float height,
                         float u0, float v0, float u1, float v1, int color, int light) {}
 }

@@ -243,9 +243,10 @@ public final class BedrockActorAnimation {
         public String event() { return this.event; }
         public String locator() { return this.declaration.locator(); }
         public boolean attached() { return this.declaration.attached(); }
-        public void play(final java.util.function.Supplier<net.minecraft.world.phys.Vec3> position) {
+        public void play(final java.util.function.Supplier<net.minecraft.world.phys.Vec3> position,
+                         final java.util.function.Supplier<net.minecraft.world.phys.AABB> bounds) {
             if (resources != null) BedrockParticlePlayback.play(resources, this.event, this.environment,
-                    this.declaration.initialization(), position);
+                    this.declaration.initialization(), position, bounds);
         }
     }
 

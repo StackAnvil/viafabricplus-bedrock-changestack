@@ -80,8 +80,8 @@ final class BedrockParticleCollisionTest {
                 assertTrue(enabled);
                 return x == 11 && y == 0 && z == 0 ? List.of(new BedrockParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
             };
-            emitter.advance(0, 2, origin, terrain);
-            emitter.advance(50_000_000, 0, origin, terrain);
+            emitter.advance(0, 2, origin, null, terrain);
+            emitter.advance(50_000_000, 0, origin, null, terrain);
             if (enabled && expire) {
                 assertEquals(0, emitter.size());
             } else {
@@ -89,7 +89,7 @@ final class BedrockParticleCollisionTest {
                 final float first = emitter.visuals().getFirst().position().x;
                 if (enabled) assertTrue(first < .9F && first > .899F);
                 else assertEquals(1.5F, first);
-                emitter.advance(50_000_000, 0, origin, terrain);
+                emitter.advance(50_000_000, 0, origin, null, terrain);
                 final float next = emitter.visuals().getFirst().position().x;
                 if (enabled) assertEquals(first - .5F, next);
                 else assertEquals(2.5F, next);

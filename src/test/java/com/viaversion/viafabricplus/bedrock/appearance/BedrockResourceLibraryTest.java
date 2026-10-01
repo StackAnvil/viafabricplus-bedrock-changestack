@@ -45,7 +45,7 @@ final class BedrockResourceLibraryTest {
         final var library = BedrockResourceLibrary.serverEffects(new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(packs.reversed()));
         final var effect = BedrockParticleEffect.read(library.particle("test:burst"));
         final var emitter = effect.emitter(new BedrockMolang(), new java.util.Random(1));
-        emitter.advance(0, 10, net.minecraft.world.phys.Vec3.ZERO, (x, y, z) -> List.of());
+        emitter.advance(0, 10, net.minecraft.world.phys.Vec3.ZERO, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
         assertArrayEquals(new byte[] {1}, library.particleTexture("textures/particles/shared"));
         assertNull(library.particleTexture("textures/unrelated"));

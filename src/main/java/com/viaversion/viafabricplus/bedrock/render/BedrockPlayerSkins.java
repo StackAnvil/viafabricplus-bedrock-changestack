@@ -554,14 +554,16 @@ public final class BedrockPlayerSkins {
         if (appearance.soundModel != null) appearance.soundModel.pose(pose);
         for (final var sound : sounds)
             sound.play(effectPosition(appearance, geometry, entity, state.bodyRot, sound.locator()));
+        final var world = entity.level();
+        final java.util.function.Supplier<net.minecraft.world.phys.AABB> bounds = () ->
+                entity.isRemoved() || Minecraft.getInstance().level != world ? null : entity.getBoundingBox();
         for (final var particle : particles) {
             if (particle.attached()) {
-                final var world = entity.level();
                 particle.play(() -> entity.isRemoved() || Minecraft.getInstance().level != world ? null
-                        : effectPosition(appearance, geometry, entity, entity.yBodyRot, particle.locator()));
+                        : effectPosition(appearance, geometry, entity, entity.yBodyRot, particle.locator()), bounds);
             } else {
                 final var position = effectPosition(appearance, geometry, entity, state.bodyRot, particle.locator());
-                particle.play(() -> position);
+                particle.play(() -> position, bounds);
             }
         }
     }
