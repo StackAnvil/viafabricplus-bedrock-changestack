@@ -80,6 +80,14 @@ final class BedrockActorMaterialDefinitionsTest {
         }
     }
 
+    @Test
+    void malformedDocumentsPreserveValidNeighborDefinitions() {
+        final var materials = BedrockActorMaterialDefinitions.read(List.of(
+            document("null"), document("[]"), document("false"), document("\"invalid\""),
+            document("{\"banner:entity_alphatest_one_sided\":{}}")));
+        assertTrue(materials.alphaTest("banner").orElseThrow().cull());
+    }
+
     private static BedrockActorMaterialDefinitions read(final String materials) {
         return BedrockActorMaterialDefinitions.read(List.of(document(materials)));
     }

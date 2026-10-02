@@ -41,7 +41,7 @@ public abstract class MixinCustomEntity {
     private void publishRenderModels(final CallbackInfoReturnable<Boolean> cir) {
         if (cir.getReturnValueZ()) {
             final CustomEntity entity = (CustomEntity) (Object) this;
-            CustomEntityRenderStore.update(entity.javaUuid(), entity.type(), this.models);
+            CustomEntityRenderStore.update(entity.javaUuid(), entity.type(), entity.scale(), this.models);
         }
     }
 

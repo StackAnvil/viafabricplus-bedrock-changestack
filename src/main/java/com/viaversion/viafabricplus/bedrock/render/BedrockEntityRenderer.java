@@ -89,6 +89,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             return;
         }
         state.models = List.of();
+        state.scale = 1F;
         state.animations = List.of();
         final UserConnection connection = ViaFabricPlus.api().userConnection();
         if (connection == null || !connection.has(ResourcePackStorage.class)) {
@@ -114,6 +115,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             this.animationLibrary = null;
         }
         state.models = this.resolveModels(renderData, packs);
+        state.scale = renderData.scale();
         state.animations = this.selectedAnimations.computeIfAbsent(renderData.identifier(), identifier -> {
             final var definition = packs.getEntities().get(identifier);
             if (definition == null || definition.entityData().getScripts().animates().isEmpty()) {
@@ -169,19 +171,26 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         }
         for (RenderedModel rendered : state.models) {
             poseStack.pushPose();
-            poseStack.rotateDegrees(Axis.YP, 180F - state.yaw);
-            poseStack.scale(-1F, -1F, 1F);
-            poseStack.translate(0F, -1.5F, 0F);
+            applyActorTransform(poseStack, state.yaw, state.scale);
             nodes.submitModel(rendered.model, state, poseStack, rendered.renderType, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
             poseStack.popPose();
         }
         super.submit(renderState, poseStack, nodes, camera);
     }
 
+    static void applyActorTransform(final PoseStack poseStack, final float yaw, final float scale) {
+        // Scale around the native actor origin before compensating for the Java model origin.
+        poseStack.scale(scale, scale, scale);
+        poseStack.rotateDegrees(Axis.YP, 180F - yaw);
+        poseStack.scale(-1F, -1F, 1F);
+        poseStack.translate(0F, -1.5F, 0F);
+    }
+
     public static final class State extends EntityRenderState {
         private List<RenderedModel> models = List.of();
         private List<BedrockEntityAnimation> animations = List.of();
         private float yaw;
+        private float scale = 1F;
 
         List<BedrockEntityAnimation> animations() {
             return this.animations;

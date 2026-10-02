@@ -71,8 +71,9 @@ public final class BedrockActorMaterialDefinitions {
     }
 
     private void add(final JsonObject document) {
-        final JsonObject materials = document.getAsJsonObject("materials");
-        if (materials == null) return;
+        final JsonElement materialElement = document.get("materials");
+        if (materialElement == null || !materialElement.isJsonObject()) return;
+        final JsonObject materials = materialElement.getAsJsonObject();
         for (var entry : materials.entrySet()) {
             if (!entry.getValue().isJsonObject()) continue;
             final int separator = entry.getKey().indexOf(':');

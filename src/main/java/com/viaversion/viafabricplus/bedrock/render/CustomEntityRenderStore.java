@@ -32,8 +32,8 @@ public final class CustomEntityRenderStore {
     private CustomEntityRenderStore() {
     }
 
-    public static void update(final UUID uuid, final String identifier, final List<CustomEntity.EvaluatedModel> models) {
-        MODELS.put(uuid, new RenderData(identifier, List.copyOf(models)));
+    public static void update(final UUID uuid, final String identifier, final float scale, final List<CustomEntity.EvaluatedModel> models) {
+        MODELS.put(uuid, new RenderData(identifier, scale, List.copyOf(models)));
     }
 
     public static RenderData get(final UUID uuid) {
@@ -48,7 +48,7 @@ public final class CustomEntityRenderStore {
         MODELS.clear();
     }
 
-    public record RenderData(String identifier, List<CustomEntity.EvaluatedModel> models) {
+    public record RenderData(String identifier, float scale, List<CustomEntity.EvaluatedModel> models) {
     }
 
 }
