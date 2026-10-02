@@ -82,6 +82,7 @@ final class BedrockMolang {
                                                                         ? this.elapsed
                                                                         : supplied;
                                                         case "delta_time" -> this.delta;
+                                                        case "spellcolor" -> supplied == null ? BedrockMolangColor.ZERO : supplied;
                                                         default -> supplied == null ? 0F : supplied;
                                                     });
                                         },

@@ -170,6 +170,7 @@ final class BedrockParticleEffect {
             this.world = world;
             this.countQueries = Map.copyOf(countQueries);
             environment.addQueries(BedrockParticleCounts.UNBOUND);
+            environment.addQueries(Map.of("spellcolor", BedrockMolangColor.ZERO));
             this.environment = environment;
             this.random = random;
             this.baseOrigin = transform.origin();

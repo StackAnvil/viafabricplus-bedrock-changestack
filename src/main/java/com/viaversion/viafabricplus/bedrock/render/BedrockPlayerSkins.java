@@ -499,7 +499,10 @@ public final class BedrockPlayerSkins {
         final Map<String, Object> queries = new HashMap<>();
         queries.put("life_time", state.ageInTicks / 20F);
         queries.put("is_alive", entity.isAlive());
-        final var nativeState = BedrockPlayerActorState.state(ViaFabricPlus.api().userConnection(), entity.getUUID());
+        final var connection = ViaFabricPlus.api().userConnection();
+        final var owner = BedrockPlayerActorState.owner(connection, entity.getUUID());
+        queries.put("spellcolor", (BedrockActorAnimation.Query) _ -> BedrockPlayerActorState.spellColor(connection, owner));
+        final var nativeState = BedrockPlayerActorState.state(connection, entity.getUUID());
         final Map<String, Object> properties = nativeState == null ? Map.of() : nativeState.properties();
         queries.put("mark_variant", nativeState == null ? 0 : nativeState.markVariant());
         queries.put("variant", nativeState == null ? 0 : nativeState.variant());

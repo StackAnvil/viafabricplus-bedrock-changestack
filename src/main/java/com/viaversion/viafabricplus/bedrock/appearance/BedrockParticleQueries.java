@@ -28,6 +28,7 @@ public final class BedrockParticleQueries {
         queries.put("frame_alpha", 0F);
         queries.put("life_time", 0F);
         queries.putAll(BedrockParticleCounts.UNBOUND);
+        queries.putIfAbsent("spellcolor", BedrockMolangColor.ZERO);
         return Map.copyOf(queries);
     }
 
