@@ -53,7 +53,8 @@ public final class BedrockScoreboardImages extends SimplePreparableReloadListene
                 final Map<Identifier, Image> images = parse(JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)));
                 for (final Image image : images.values()) {
                     if (!sameServerPack(resources, resource, image.texture)
-                        || !sameServerPack(resources, resource, image.font.withPrefix("font/").withSuffix(".json")))
+                        || !sameServerPack(resources, resource, image.font.withPrefix("font/").withSuffix(".json"))
+                        || image.background != null && !sameServerPack(resources, resource, image.background.texture))
                         return new Prepared(pending, Map.of());
                 }
                 return new Prepared(pending, images);
@@ -90,8 +91,26 @@ public final class BedrockScoreboardImages extends SimplePreparableReloadListene
                 || !textureName.equals(fontName.replace("viabedrock:", "viabedrock:textures/") + ".png"))
                 throw new IllegalArgumentException("Invalid scoreboard image identifier");
             final Identifier font = Identifier.parse(fontName);
+            final Background background;
+            if (image.has("background")) {
+                final var panel = image.getAsJsonObject("background");
+                final String backgroundTexture = panel.get("texture").getAsString();
+                if (!backgroundTexture.equals(textureName.replace(".png", "_background.png")))
+                    throw new IllegalArgumentException("Invalid scoreboard background identifier");
+                final float alpha = panel.get("alpha").getAsFloat();
+                if (!Float.isFinite(alpha) || alpha <= 0 || alpha > 1)
+                    throw new IllegalArgumentException("Invalid scoreboard background alpha");
+                background = new Background(Identifier.parse(backgroundTexture), alpha,
+                    integer(panel.get("base_width"), 1, 1024), integer(panel.get("base_height"), 1, 1024),
+                    integer(panel.get("slice"), 0, 512), integer(panel.get("padding_x"), 0, 1024), integer(panel.get("padding_y"), 0, 1024),
+                    integer(panel.get("row_offset_x"), -1024, 1024), integer(panel.get("row_offset_y"), -1024, 1024));
+                if (background.slice * 2 > Math.min(background.baseWidth, background.baseHeight))
+                    throw new IllegalArgumentException("Scoreboard background slice exceeds its base dimensions");
+            } else {
+                background = null;
+            }
             final Image definition = new Image(font, Identifier.parse(textureName), integer(image.get("width"), 1, 1024),
-                integer(image.get("height"), 1, 1024), integer(image.get("offset_x"), -1024, 1024), integer(image.get("offset_y"), -1024, 1024), integer(image.get("row_height"), 1, 64));
+                integer(image.get("height"), 1, 1024), integer(image.get("offset_x"), -1024, 1024), integer(image.get("offset_y"), -1024, 1024), integer(image.get("row_height"), 1, 64), background);
             if (images.putIfAbsent(font, definition) != null) throw new IllegalArgumentException("Duplicate scoreboard image font");
         }
         return Map.copyOf(images);
@@ -112,6 +131,9 @@ public final class BedrockScoreboardImages extends SimplePreparableReloadListene
     record Prepared(State pending, Map<Identifier, Image> images) {
     }
 
-    public record Image(Identifier font, Identifier texture, int width, int height, int offsetX, int offsetY, int rowHeight) {
+    public record Background(Identifier texture, float alpha, int baseWidth, int baseHeight, int slice, int paddingX, int paddingY, int rowOffsetX, int rowOffsetY) {
+    }
+
+    public record Image(Identifier font, Identifier texture, int width, int height, int offsetX, int offsetY, int rowHeight, Background background) {
     }
 }

@@ -105,11 +105,61 @@ class BedrockScoreboardImagesTest {
     @Test
     void positiveAndNegativeImageOffsetsRemainInsideTheHeaderBudget() {
         for (int y : new int[]{-20, -1, 0, 1, 20}) {
-            final var image = new BedrockScoreboardImages.Image(FONT, TEXTURE, 66, 21, 4, y, 10);
+            final var image = new BedrockScoreboardImages.Image(FONT, TEXTURE, 66, 21, 4, y, 10, null);
             final var layout = BedrockScoreboardRenderer.layout(640, 347, 100, 8, image);
             assertTrue(layout.imageY() >= layout.headerTop());
             assertTrue(layout.imageY() + image.height() <= layout.rowTop());
         }
+    }
+
+    @Test
+    void nineSlicePreservesBordersAndCoversTheAuthoredPanelExactlyOnce() {
+        final var image = BedrockScoreboardImages.parse(panelMetadata()).get(FONT);
+        final var layout = BedrockScoreboardRenderer.layout(640, 347, 110, 8, image);
+        assertEquals(113, layout.backgroundRight() - layout.backgroundLeft());
+        assertEquals(106, layout.backgroundBottom() - layout.backgroundTop());
+        assertEquals(layout.left() + 2, layout.rowX());
+        assertEquals(layout.headerTop() + 20, layout.rowTop());
+        final var quads = BedrockScoreboardRenderer.slices(layout, image.background());
+        assertEquals(9, quads.size());
+        assertEquals(2, quads.getFirst().right() - quads.getFirst().left());
+        assertEquals(2, quads.getFirst().sourceWidth());
+        final int[][] coverage = new int[106][113];
+        for (final var quad : quads) {
+            assertTrue(quad.u() >= 0 && quad.v() >= 0);
+            assertTrue(quad.u() + quad.sourceWidth() <= 6 && quad.v() + quad.sourceHeight() <= 6);
+            for (int y = quad.top(); y < quad.bottom(); y++) for (int x = quad.left(); x < quad.right(); x++)
+                coverage[y - layout.backgroundTop()][x - layout.backgroundLeft()]++;
+        }
+        for (final var row : coverage) for (final int covered : row) assertEquals(1, covered);
+    }
+
+    @Test
+    void malformedPanelMetadataNeverActivatesAnImage() {
+        for (int invalid = 0; invalid < 3; invalid++) {
+            final var metadata = panelMetadata();
+            final var panel = metadata.getAsJsonArray("images").get(0).getAsJsonObject().getAsJsonObject("background");
+            if (invalid == 0) panel.addProperty("alpha", Double.NaN);
+            if (invalid == 1) panel.addProperty("slice", 4);
+            if (invalid == 2) panel.addProperty("texture", "viabedrock:textures/other.png");
+            assertThrows(IllegalArgumentException.class, () -> BedrockScoreboardImages.parse(metadata));
+        }
+    }
+
+    private static JsonObject panelMetadata() {
+        final var metadata = metadata();
+        final var panel = new JsonObject();
+        panel.addProperty("texture", TEXTURE.toString().replace(".png", "_background.png"));
+        panel.addProperty("alpha", 0.5);
+        panel.addProperty("base_width", 6);
+        panel.addProperty("base_height", 6);
+        panel.addProperty("slice", 2);
+        panel.addProperty("padding_x", 3);
+        panel.addProperty("padding_y", 5);
+        panel.addProperty("row_offset_x", 2);
+        panel.addProperty("row_offset_y", -1);
+        metadata.getAsJsonArray("images").get(0).getAsJsonObject().add("background", panel);
+        return metadata;
     }
 
     private static net.minecraft.network.chat.MutableComponent title() {
