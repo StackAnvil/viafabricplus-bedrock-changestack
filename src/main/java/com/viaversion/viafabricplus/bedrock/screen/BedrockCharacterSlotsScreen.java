@@ -557,7 +557,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             return;
         }
         this.colorTarget = targets.get((targets.indexOf(this.colorTarget) + 1) % targets.size());
-        this.selectedColor = this.palette().indexOf(this.currentColor());
+        this.selectedColor = this.colorTarget.paletteIndex(this.currentColor());
         this.editFailed = false;
         this.updateControls();
     }
@@ -598,7 +598,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             if (this.availableColors.isEmpty()) return;
             this.colorOrigin = this.view;
             this.colorTarget = this.availableColors.getFirst();
-            this.selectedColor = this.palette().indexOf(this.currentColor());
+            this.selectedColor = this.colorTarget.paletteIndex(this.currentColor());
             this.editFailed = false;
             this.view = View.COLORS;
         }
@@ -855,7 +855,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             this.editPiece.active = !this.saving && this.selectedColor >= 0
                 && this.availableColors.contains(this.colorTarget)
                 && (this.colorTarget == ColorTarget.SKIN || this.items != null)
-                && !this.palette().get(this.selectedColor).equals(this.currentColor());
+                && this.selectedColor != this.colorTarget.paletteIndex(this.currentColor());
         } else if (this.view == View.WARDROBE && this.wardrobe != null && this.items != null && !this.items.isEmpty()) {
             final WardrobeItem item = this.items.get(this.selectedItem);
             final Slot slot = this.wardrobe.slots().get(this.selectedSlot);

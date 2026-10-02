@@ -119,7 +119,7 @@ final class BedrockPersonaTint {
         return result;
     }
 
-    private static int parseColor(final String value) throws IOException {
+    static int parseColor(final String value) throws IOException {
         if ("#0".equals(value)) return 0;
         if (value == null || !value.matches("#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?"))
             throw new IOException("A persona piece has an invalid tint color");

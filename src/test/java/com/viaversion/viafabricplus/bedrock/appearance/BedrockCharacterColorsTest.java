@@ -21,6 +21,31 @@ import java.util.List;
 
 final class BedrockCharacterColorsTest {
     @Test
+    void selectsTheSameSwatchForNativeRgbAndArgbRecipeColors() {
+        for (final var target : ColorTarget.values()) {
+            final var palette = target.palette();
+            for (int index = 0; index < palette.size(); index++) {
+                final var color = palette.get(index);
+                assertEquals(index, target.paletteIndex(color));
+                assertEquals(index, target.paletteIndex(color.toUpperCase(java.util.Locale.ROOT)));
+                assertEquals(index, target.paletteIndex("#" + color.substring(3)));
+                assertEquals(index, target.paletteIndex("#" + color.substring(3).toUpperCase(java.util.Locale.ROOT)));
+                assertEquals(-1, target.paletteIndex("#00" + color.substring(3)));
+            }
+        }
+    }
+
+    @Test
+    void leavesAbsentInvalidTransparentAndUnlistedColorsWithoutASelectedSwatch() {
+        for (final var target : ColorTarget.values()) {
+            assertEquals(-1, target.paletteIndex(null));
+            for (final var color : List.of("", "#0", "#00000000", "#123", "#1234567", "#gg1234", "#ff010203")) {
+                assertEquals(-1, target.paletteIndex(color));
+            }
+        }
+    }
+
+    @Test
     void initializesOnlyTheSelectedChannelWhenTheEquippedPieceHasNoTintGroup() throws Exception {
         for (final var target : ColorTarget.values()) {
             if (target == ColorTarget.SKIN) continue;

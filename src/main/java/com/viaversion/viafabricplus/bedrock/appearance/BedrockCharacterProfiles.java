@@ -83,6 +83,19 @@ public final class BedrockCharacterProfiles {
                 case MOUTH -> MOUTH_COLORS;
             };
         }
+
+        public int paletteIndex(final String value) {
+            try {
+                final int color = BedrockPersonaTint.parseColor(value);
+                final List<String> palette = this.palette();
+                for (int index = 0; index < palette.size(); index++) {
+                    if (BedrockPersonaTint.parseColor(palette.get(index)) == color) return index;
+                }
+            } catch (final IOException ignored) {
+                // Invalid saved colors have no selected swatch.
+            }
+            return -1;
+        }
     }
 
     public enum Height {
