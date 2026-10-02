@@ -32,7 +32,6 @@ import java.io.IOException;
 import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.data.bedrock.BedrockEntityData;
 
 /** Repeating and held bone channels with verified camera and timing MoLang queries. */
 record BedrockEntityAnimation(float length, boolean holdLastFrame, Map<String, Bone> bones) {
@@ -64,24 +63,6 @@ record BedrockEntityAnimation(float length, boolean holdLastFrame, Map<String, B
             }
         }
         return Map.copyOf(animations);
-    }
-
-    static List<BedrockEntityAnimation> select(final Map<String, BedrockEntityAnimation> library, final BedrockEntityData entity) {
-        final List<BedrockEntityAnimation> selected = new ArrayList<>();
-        for (var animate : entity.getScripts().animates()) {
-            if (!animate.expression().isBlank()) {
-                continue;
-            }
-            final String identifier = entity.getAnimations().get(animate.name());
-            if (identifier == null) {
-                continue;
-            }
-            final BedrockEntityAnimation animation = library.get(identifier);
-            if (animation != null) {
-                selected.add(animation);
-            }
-        }
-        return List.copyOf(selected);
     }
 
     static BedrockEntityAnimation parse(final JsonObject json) {

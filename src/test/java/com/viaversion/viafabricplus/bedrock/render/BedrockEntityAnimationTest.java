@@ -69,9 +69,9 @@ final class BedrockEntityAnimationTest {
         final var entity = new BedrockEntityData("test:mob", scripts, List.of(), Map.of(),
             Map.of("idle", "animation.test.idle", "walk", "animation.test.walk"), Map.of(), Map.of());
 
-        assertEquals(List.of(animation), BedrockEntityAnimation.select(Map.of(
+        assertEquals(List.of(animation), BedrockAnimationController.select(Map.of(
             "animation.test.idle", animation, "animation.test.walk", animation
-        ), entity));
+        ), Map.of(), entity));
     }
 
     @Test

@@ -63,6 +63,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     };
     private final Map<String, List<BedrockEntityAnimation>> selectedAnimations = new HashMap<>();
     private Map<String, BedrockEntityAnimation> animationLibrary;
+    private Map<String, BedrockAnimationController> animationControllers;
     private ResourcePackStorage currentPacks;
     private BedrockActorMaterialDefinitions materialDefinitions;
 
@@ -102,6 +103,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             this.uvAnimations.clear();
             this.selectedAnimations.clear();
             this.animationLibrary = null;
+            this.animationControllers = null;
             return;
         }
         final RenderData renderData = CustomEntityRenderStore.get(entity.getUUID());
@@ -117,18 +119,21 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             this.uvAnimations.clear();
             this.selectedAnimations.clear();
             this.animationLibrary = null;
+            this.animationControllers = null;
         }
         state.models = this.resolveModels(renderData, packs);
         state.scale = renderData.scale();
         state.animations = this.selectedAnimations.computeIfAbsent(renderData.identifier(), identifier -> {
             final var definition = packs.getEntities().get(identifier);
-            if (definition == null || definition.entityData().getScripts().animates().isEmpty()) {
+            if (definition == null || (definition.entityData().getScripts().animates().isEmpty()
+                && definition.entityData().getAnimationControllers().isEmpty())) {
                 return List.of();
             }
             if (this.animationLibrary == null) {
                 this.animationLibrary = BedrockEntityAnimation.load(packs);
+                this.animationControllers = BedrockAnimationController.load(packs);
             }
-            return BedrockEntityAnimation.select(this.animationLibrary, definition.entityData());
+            return BedrockAnimationController.select(this.animationLibrary, this.animationControllers, definition.entityData());
         });
         state.yaw = entity.getYRot();
     }
