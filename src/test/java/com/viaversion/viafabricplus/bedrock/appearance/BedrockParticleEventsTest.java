@@ -288,7 +288,7 @@ final class BedrockParticleEventsTest {
     }
     static JsonObject manual() {
         return json("""
-                {"particle_effect":{"description":{"basic_render_parameters":{"material":"particles_alpha","texture":"textures/particle/test"}},
+                {"particle_effect":{"description":{"identifier":"test:manual","basic_render_parameters":{"material":"particles_alpha","texture":"textures/particle/test"}},
                   "components":{"minecraft:emitter_rate_manual":{"max_particles":100},
                     "minecraft:particle_lifetime_expression":{"max_lifetime":10},
                     "minecraft:particle_motion_dynamic":{},"minecraft:particle_appearance_billboard":{}}}}

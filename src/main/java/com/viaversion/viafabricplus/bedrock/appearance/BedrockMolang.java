@@ -146,6 +146,12 @@ final class BedrockMolang {
 
     void queries(final Map<String, ?> queries) { this.queries = queries; }
 
+    void addQueries(final Map<String, ?> queries) {
+        final Map<String, Object> merged = new HashMap<>(this.queries);
+        merged.putAll(queries);
+        this.queries = Map.copyOf(merged);
+    }
+
     /** Advances particle clocks while retaining the captured actor query bindings. */
     void clock(final float time, final float elapsed, final float delta) {
         this.time = time;

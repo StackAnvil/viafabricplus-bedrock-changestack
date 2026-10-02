@@ -56,6 +56,7 @@ public final class BedrockParticlePlayback {
     private static final Map<Key, CompletableFuture<Loaded>> ASSETS = new HashMap<>();
     private static final Map<Key, CompletableFuture<Void>> GRAPHS = new HashMap<>();
     private static final List<Playing> EMITTERS = new ArrayList<>();
+    private static final BedrockParticleCounts COUNTS = new BedrockParticleCounts();
     private static long textureSequence;
     private static double previousClock = Double.NaN;
     private static ClientLevel level;
@@ -130,11 +131,12 @@ public final class BedrockParticlePlayback {
                     final var block = rewriter.blockState(tracker.getBlockState(new BlockPosition(x, y, z)));
                     return block == null ? null : block.namespacedIdentifier();
                 };
-                final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform, world);
+                final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform, world, COUNTS.queries(loaded.effect.identifier));
                 playing = new Playing(key, loaded, emitter, attachment, depth);
                 final Playing source = playing;
                 emitter.dispatcher(action -> dispatch(source, action));
                 EMITTERS.add(playing);
+                COUNTS.created(loaded.effect.identifier);
                 if (manual != null) parent.manualChildren.put(key, playing);
             }
             playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
@@ -236,6 +238,7 @@ public final class BedrockParticlePlayback {
             ASSETS.clear();
             GRAPHS.clear();
             EMITTERS.clear();
+            COUNTS.clear();
             previousClock = Double.NaN;
             level = null;
         };
@@ -269,13 +272,14 @@ public final class BedrockParticlePlayback {
         final var cameraMatrix = new BedrockParticleAttachment.Matrix(
                 new Matrix4f().rotation(camera.rotation()).get(new float[16]));
         // Prune before capturing the batch. Children appended during updates wait for the next batch.
-        for (final Playing playing : BedrockParticleFrames.batch(EMITTERS, playing -> playing.emitter.alive())) {
+        BedrockParticleFrames.advance(EMITTERS, COUNTS, playing -> playing.loaded.effect.identifier,
+                playing -> playing.emitter.alive(), playing -> {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();
             playing.emitter.queryContext(attachment, camera.position());
             playing.emitter.advance(elapsed, BedrockParticlePlayback::available, attachment, terrain);
             for (final String message : playing.emitter.drainLogs())
                 ViaFabricPlusBedrock.impl().logger().debug("Bedrock particle {}: {}", playing.key.event, message);
-        }
+        }, playing -> playing.emitter.size());
         // Manual child particles are visible in this frame even though new emitters have not advanced yet.
         for (final Playing playing : EMITTERS) {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();

@@ -27,6 +27,7 @@ public final class BedrockParticleQueries {
         queries.put("delta_time", ZERO);
         queries.put("frame_alpha", 0F);
         queries.put("life_time", 0F);
+        queries.putAll(BedrockParticleCounts.UNBOUND);
         return Map.copyOf(queries);
     }
 

@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
@@ -33,7 +35,7 @@ final class BedrockParticleEffect {
             "minecraft:particle_motion_dynamic", "minecraft:particle_motion_parametric", "minecraft:particle_motion_collision",
             "minecraft:particle_appearance_billboard", "minecraft:particle_appearance_tinting",
             "minecraft:particle_appearance_lighting", "minecraft:particle_expire_if_in_blocks", "minecraft:particle_expire_if_not_in_blocks");
-    final String texture, material;
+    final String identifier, texture, material;
     final boolean lighting;
     private final BedrockMolang.Program creation, update, particleCreation, particleUpdate, particleRender;
     private final BedrockMolang.Program count, rate, capacity, lifetime, expiration;
@@ -59,6 +61,7 @@ final class BedrockParticleEffect {
         this.events = BedrockParticleEvents.read(definition.get("events"));
         this.curves = BedrockParticleCurves.read(definition.get("curves"));
         final JsonObject description = definition.getAsJsonObject("description");
+        this.identifier = description.get("identifier").getAsString();
         final JsonObject render = description.getAsJsonObject("basic_render_parameters");
         this.texture = render.get("texture").getAsString();
         BedrockBuiltinAssets.validPath(this.texture);
@@ -134,13 +137,20 @@ final class BedrockParticleEffect {
 
     Emitter emitter(final BedrockMolang environment, final RandomGenerator random,
                     final BedrockParticleAttachment.Matrix transform, final BedrockParticleBlocks.World world) {
+        return this.emitter(environment, random, transform, world, Map.of());
+    }
+
+    Emitter emitter(final BedrockMolang environment, final RandomGenerator random,
+                    final BedrockParticleAttachment.Matrix transform, final BedrockParticleBlocks.World world,
+                    final Map<String, Object> countQueries) {
         if (blocks.required() && world == null) throw new IllegalArgumentException("Particle effect requires Bedrock block access");
-        return new Emitter(environment, random, transform, world);
+        return new Emitter(environment, random, transform, world, countQueries);
     }
 
     final class Emitter {
         private final BedrockMolang environment;
         private final RandomGenerator random;
+        private final Map<String, Object> countQueries;
         private final BedrockParticleBlocks.World world;
         private final List<Particle> particles = new ArrayList<>();
         private Consumer<BedrockParticleEvents.Action> dispatcher = _ -> {};
@@ -156,8 +166,10 @@ final class BedrockParticleEffect {
         private int maximum, emitted;
 
         private Emitter(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment.Matrix transform,
-                        final BedrockParticleBlocks.World world) {
+                        final BedrockParticleBlocks.World world, final Map<String, Object> countQueries) {
             this.world = world;
+            this.countQueries = Map.copyOf(countQueries);
+            environment.addQueries(BedrockParticleCounts.UNBOUND);
             this.environment = environment;
             this.random = random;
             this.baseOrigin = transform.origin();
@@ -165,6 +177,7 @@ final class BedrockParticleEffect {
             this.renderMatrix = this.baseMatrix;
             this.clock = emitterLifetime.clock(environment);
             this.restart();
+            environment.addQueries(this.countQueries);
         }
 
         private void restart() {
@@ -277,7 +290,8 @@ final class BedrockParticleEffect {
 
         void queryContext(final BedrockParticleAttachment attachment, final net.minecraft.world.phys.Vec3 camera) {
             this.contextValid = attachment == null ? !this.hadAttachment : attachment.hasActor();
-            final var queries = BedrockParticleQueries.sample(attachment, this.previousOrigin, camera);
+            final Map<String, Object> queries = new HashMap<>(BedrockParticleQueries.sample(attachment, this.previousOrigin, camera));
+            queries.putAll(this.countQueries);
             this.environment.queries(queries);
             for (final Particle particle : this.particles) particle.environment.queries(queries);
         }
