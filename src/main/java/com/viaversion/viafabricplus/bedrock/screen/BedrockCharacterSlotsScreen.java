@@ -67,6 +67,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private int selectedEmoteSlot;
     private int itemPage;
     private boolean loading;
+    private Component purchaseStatus;
     private boolean failed;
     private boolean itemsFailed;
     private boolean itemsLoading;
@@ -225,6 +226,9 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
         final int left = this.width / 2 - 150;
         final int top = this.contentTop() + 52;
+        if (this.purchaseStatus != null) {
+            graphics.centeredText(this.font, this.purchaseStatus, this.width / 2, this.contentTop() - 12, ACCENT_COLOR);
+        }
         if (this.loading && this.wardrobe == null) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.loading"), left, top, ACCENT_COLOR);
             return;
@@ -763,6 +767,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     private void updateControls() {
         this.loadColors();
+        this.refreshButton.active = !this.loading && !this.saving && ViaFabricPlusBedrock.impl().account().get() != null;
         final boolean canEditSides = this.isLimbCategory() && this.wardrobe != null
             && this.items != null && !this.items.isEmpty()
             && BedrockCharacterProfiles.canEditLimbSides(this.wardrobe, this.wardrobe.slots().get(this.selectedSlot),
@@ -805,12 +810,12 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         final Height currentHeight = sizeSlot == null ? null : BedrockCharacterProfiles.height(sizeSlot).orElse(null);
         for (int index = 0; index < this.heightButtons.length; index++) {
             this.heightButtons[index].visible = this.view == View.SIZE;
-            this.heightButtons[index].active = !this.saving && sizeSlot != null && sizeSlot.occupied()
+            this.heightButtons[index].active = !this.saving && !this.loading && sizeSlot != null && sizeSlot.occupied()
                 && currentHeight != null && currentHeight != Height.values()[index];
         }
         for (int index = 0; index < this.armSizeButtons.length; index++) {
             this.armSizeButtons[index].visible = this.view == View.SIZE;
-            this.armSizeButtons[index].active = !this.saving && sizeSlot != null && sizeSlot.occupied()
+            this.armSizeButtons[index].active = !this.saving && !this.loading && sizeSlot != null && sizeSlot.occupied()
                 && ("wide".equals(sizeSlot.arm()) || "slim".equals(sizeSlot.arm()))
                 && !sizeSlot.arm().equals(index == 0 ? "slim" : "wide");
         }
@@ -834,7 +839,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             : this.view == View.SLOTS ? "bedrock_character_slots.viafabricplus.skin_tone"
             : this.category.colorTargets().isEmpty() ? "bedrock_character_slots.viafabricplus.choose_color"
             : colorLabel(this.category.colorTargets().getFirst())));
-        this.colorButton.active = !this.saving && (this.view == View.COLORS || !this.availableColors.isEmpty() && this.wardrobe != null
+        this.colorButton.active = !this.saving && !this.loading && (this.view == View.COLORS || !this.availableColors.isEmpty() && this.wardrobe != null
             && this.wardrobe.slots().get(this.selectedSlot).occupied()
             && (this.view == View.SLOTS || this.view == View.WARDROBE
                 && !this.category.colorTargets().isEmpty()
@@ -849,13 +854,13 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             ? this.personaSelected ? "bedrock_character_slots.viafabricplus.world_active"
                 : "bedrock_character_slots.viafabricplus.use_in_worlds"
             : "bedrock_character_slots.viafabricplus.use_slot"));
-        this.useSlot.active = this.wardrobe != null && !this.saving
+        this.useSlot.active = this.wardrobe != null && !this.saving && !this.loading
             && (!occupied || !activeSlot || !this.personaSelected);
         this.deleteSlot.setMessage(Component.translatable(!occupied
             ? "bedrock_character_slots.viafabricplus.copy_active"
             : this.confirmDelete ? "bedrock_character_slots.viafabricplus.confirm_delete"
                 : "bedrock_character_slots.viafabricplus.delete"));
-        this.deleteSlot.active = this.wardrobe != null && !this.saving && (occupied
+        this.deleteSlot.active = this.wardrobe != null && !this.saving && !this.loading && (occupied
             ? this.wardrobe.slots().stream().filter(Slot::occupied).count() > 1
             : this.wardrobe.activeSlot() > 0
                 && this.wardrobe.slots().get(this.wardrobe.activeSlot() - 1).occupied());
@@ -864,7 +869,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.nextItem.active = hasPages;
         if (this.view == View.COLORS) {
             this.editPiece.setMessage(Component.translatable("bedrock_character_slots.viafabricplus.apply_color"));
-            this.editPiece.active = !this.saving && this.selectedColor >= 0
+            this.editPiece.active = !this.saving && !this.loading && this.selectedColor >= 0
                 && this.availableColors.contains(this.colorTarget)
                 && (this.colorTarget == ColorTarget.SKIN || this.items != null)
                 && this.selectedColor != this.colorTarget.paletteIndex(this.currentColor());
@@ -876,7 +881,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 ? Component.translatable(item.price() == 0 ? "bedrock_character_slots.viafabricplus.get"
                     : "bedrock_character_slots.viafabricplus.buy", item.price())
                 : Component.translatable(this.pieceActionLabel(equipped)));
-            this.editPiece.active = !this.saving && slot.occupied()
+            this.editPiece.active = !this.saving && !this.loading && slot.occupied()
                 && (equipped || item.canEquip() || item.price() >= 0);
         } else {
             this.editPiece.active = false;
@@ -1018,7 +1023,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private void acquireItem(final BedrockAuthManager account, final Category category, final WardrobeItem item) {
-        if (this.saving || ViaFabricPlusBedrock.impl().account().get() != account) return;
+        if (this.saving || this.loading || ViaFabricPlusBedrock.impl().account().get() != account) return;
         this.saving = true;
         this.acquiring = true;
         this.acquisitionFailed = false;
@@ -1264,10 +1269,11 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     private void refresh() {
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
-        if (account == null || this.loading) {
+        if (account == null || this.loading || this.saving) {
             return;
         }
         this.loading = true;
+        this.purchaseStatus = Component.translatable("bedrock_marketplace.viafabricplus.synchronizing");
         this.colorContext = null;
         this.availableColors = List.of();
         this.colorsLoading = false;
@@ -1278,11 +1284,29 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.modelFailed = false;
         this.confirmDelete = false;
         this.liveFailed = false;
-        BedrockCharacterProfiles.load(account).whenComplete((loaded, error) -> this.minecraft.execute(() -> {
-            if (this.minecraft.gui.screen() != this) {
+        BedrockMarketplaceTransactions.redeemXbox(account).whenComplete((result, error) -> this.minecraft.execute(() -> {
+            if (ViaFabricPlusBedrock.impl().account().get() != account || this.minecraft.gui.screen() != this) {
+                this.loading = false;
+                this.purchaseStatus = null;
                 return;
             }
+            if (error != null) {
+                this.purchaseStatus = Component.translatable("bedrock_marketplace.viafabricplus.sync_failed");
+                ViaFabricPlusBedrock.impl().logger().warn("Could not synchronize Microsoft Store purchases", error);
+            } else {
+                this.purchaseStatus = result.failed() == 0 ? null
+                    : Component.translatable("bedrock_marketplace.viafabricplus.sync_partial", result.failed());
+            }
+            this.loadWardrobe(account);
+        }));
+    }
+
+    private void loadWardrobe(final BedrockAuthManager account) {
+        BedrockCharacterProfiles.load(account).whenComplete((loaded, error) -> this.minecraft.execute(() -> {
             this.loading = false;
+            if (this.minecraft.gui.screen() != this || ViaFabricPlusBedrock.impl().account().get() != account) {
+                return;
+            }
             if (error != null) {
                 this.failed = true;
                 ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock character slots", error);

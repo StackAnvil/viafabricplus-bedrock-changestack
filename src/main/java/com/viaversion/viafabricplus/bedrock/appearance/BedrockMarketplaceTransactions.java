@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.Category;
@@ -16,18 +17,95 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 
-/** Acquires persona offers through the native Minecoin transaction flow. */
+/** Acquires persona offers and synchronizes Microsoft Store purchases through native transactions. */
 public final class BedrockMarketplaceTransactions {
     private static final URI VIRTUAL = URI.create(
             "https://entitlements.mktpl.minecraft-services.net/api/v1.0/transaction/virtual");
 
+    private static final URI XBOX_REDEMPTION = URI.create(
+            "https://entitlements.mktpl.minecraft-services.net/api/v1.0/transaction/redeem/xbox");
+
     private BedrockMarketplaceTransactions() {}
+
+    public static CompletableFuture<RedemptionResult> redeemXbox(final BedrockAuthManager account) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                final JsonObject body = redemptionRequest(account.getXboxUserProfile().getUpToDate().getId(),
+                        account.getPlayFabXstsToken().getUpToDate().getAuthorizationHeader(), UUID.randomUUID());
+                final RedemptionResult result = parseRedemption(transaction(account, XBOX_REDEMPTION, body));
+                // Refresh the receipt before callers reload persona or classic catalog ownership.
+                BedrockMarketplaceAssets.accountKeys(account);
+                return result;
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        });
+    }
+
+    private static JsonObject transaction(final BedrockAuthManager account, final URI endpoint, final JsonObject body)
+            throws Exception {
+        return JsonParser.parseString(new String(BedrockMarketplaceAssets.request(HttpRequest.newBuilder(endpoint)
+                .header("Authorization", account.getMinecraftSession().getUpToDate().getAuthorizationHeader())
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())), 2 * 1024 * 1024),
+                StandardCharsets.UTF_8)).getAsJsonObject();
+    }
+
+    static JsonObject redemptionRequest(final String userId, final String xboxToken, final UUID correlation)
+            throws IOException {
+        try {
+            if (userId == null || !userId.matches("[0-9]{1,20}") || Long.parseUnsignedLong(userId) == 0
+                    || xboxToken == null || !xboxToken.matches("XBL3\\.0 x=[^;\\r\\n]+;[^\\r\\n]+"))
+                throw new IOException("The account returned invalid Xbox redemption credentials");
+            final JsonObject authentication = new JsonObject();
+            authentication.addProperty("XboxToken", xboxToken);
+            final JsonObject marketplace = new JsonObject();
+            marketplace.addProperty("userId", userId);
+            marketplace.add("xboxAuthentication", authentication);
+            final JsonObject redemption = new JsonObject();
+            redemption.add("MarketplaceData", marketplace);
+            final JsonObject tags = new JsonObject();
+            tags.addProperty("CorrelationId", correlation.toString());
+            final JsonObject request = new JsonObject();
+            request.add("CustomTags", tags);
+            request.add("Redemption", redemption);
+            return request;
+        } catch (RuntimeException e) {
+            throw new IOException("The account returned invalid Xbox redemption credentials", e);
+        }
+    }
+
+    static RedemptionResult parseRedemption(final JsonObject response) throws IOException {
+        try {
+            final JsonObject result = response.getAsJsonObject("result");
+            final JsonArray succeeded = result.getAsJsonArray("succeeded");
+            final JsonArray failed = result.getAsJsonArray("failed");
+            if (succeeded == null || failed == null) throw new IOException("The Marketplace returned an invalid redemption result");
+            for (final var value : succeeded) {
+                if (!value.isJsonObject()) throw new IOException("The Marketplace returned an invalid redeemed offer");
+            }
+            for (final var value : failed) {
+                if (!value.isJsonObject()) throw new IOException("The Marketplace returned an invalid failed offer");
+            }
+            return new RedemptionResult(succeeded.size(), failed.size(), transactionIds(result.getAsJsonArray("transactionIds")));
+        } catch (RuntimeException e) {
+            throw new IOException("The Marketplace returned an invalid redemption result", e);
+        }
+    }
+
+    public record RedemptionResult(int succeeded, int failed, List<String> transactionIds) {
+        public RedemptionResult {
+            transactionIds = List.copyOf(transactionIds);
+        }
+    }
 
     public static CompletableFuture<List<WardrobeItem>> acquire(
             final BedrockAuthManager account, final Category category, final WardrobeItem selected) {
@@ -44,14 +122,7 @@ public final class BedrockMarketplaceTransactions {
                 try {
                     final JsonObject published = BedrockMarketplaceAssets.published(account, current.id());
                     final JsonObject body = purchaseRequest(current, published, UUID.randomUUID());
-                    final JsonObject response = JsonParser.parseString(new String(
-                            BedrockMarketplaceAssets.request(HttpRequest.newBuilder(VIRTUAL)
-                                    .header("Authorization", account.getMinecraftSession().getUpToDate().getAuthorizationHeader())
-                                    .header("Accept", "application/json")
-                                    .header("Content-Type", "application/json")
-                                    .POST(HttpRequest.BodyPublishers.ofString(body.toString())), 2 * 1024 * 1024),
-                            StandardCharsets.UTF_8)).getAsJsonObject();
-                    validatePurchase(current, response);
+                    validatePurchase(current, transaction(account, VIRTUAL, body));
                 } catch (Exception e) {
                     throw new CompletionException(e);
                 }
@@ -123,13 +194,21 @@ public final class BedrockMarketplaceTransactions {
             if (!selected.id().equals(result.get("offerId").getAsString())
                     || result.getAsJsonArray("transactionIds").isEmpty())
                 throw new IOException("The Marketplace returned an invalid purchase result");
-            for (final var id : result.getAsJsonArray("transactionIds")) {
-                if (!id.isJsonPrimitive() || !id.getAsJsonPrimitive().isString() || id.getAsString().isBlank()
-                        || id.getAsString().length() > 256)
-                    throw new IOException("The Marketplace returned an invalid transaction ID");
-            }
+            transactionIds(result.getAsJsonArray("transactionIds"));
         } catch (RuntimeException e) {
             throw new IOException("The Marketplace returned an invalid purchase result", e);
         }
+    }
+
+    private static List<String> transactionIds(final JsonArray values) throws IOException {
+        if (values == null) throw new IOException("The Marketplace returned no transaction IDs");
+        final List<String> ids = new ArrayList<>(values.size());
+        for (final var id : values) {
+            if (!id.isJsonPrimitive() || !id.getAsJsonPrimitive().isString() || id.getAsString().isBlank()
+                    || id.getAsString().length() > 256)
+                throw new IOException("The Marketplace returned an invalid transaction ID");
+            ids.add(id.getAsString());
+        }
+        return List.copyOf(ids);
     }
 }

@@ -378,5 +378,8 @@
   "bedrock_character_slots.viafabricplus.buy_confirm": "Buy %s?",
   "bedrock_character_slots.viafabricplus.buy_explanation": "Spend %s Minecoins on this item? You can equip it after the purchase completes.",
   "bedrock_character_slots.viafabricplus.acquiring": "Acquiring item...",
-  "bedrock_character_slots.viafabricplus.acquire_failed": "Could not confirm acquisition. Refresh the item list and check your balance before trying again."
+  "bedrock_character_slots.viafabricplus.acquire_failed": "Could not confirm acquisition. Refresh the item list and check your balance before trying again.",
+  "bedrock_marketplace.viafabricplus.synchronizing": "Synchronizing purchases...",
+  "bedrock_marketplace.viafabricplus.sync_failed": "Could not synchronize purchases",
+  "bedrock_marketplace.viafabricplus.sync_partial": "Could not synchronize %s purchases"
 }

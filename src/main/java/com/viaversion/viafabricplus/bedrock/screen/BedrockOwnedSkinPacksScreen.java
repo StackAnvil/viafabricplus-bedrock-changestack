@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockMarketplaceTransactions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks.Item;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 
@@ -32,9 +33,11 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
     private Item selected;
     private PackList packs;
     private Button open;
+    private Button refresh;
     private Component status =
             Component.translatable("bedrock_owned_skin_packs.viafabricplus.loading");
     private boolean downloading;
+    private boolean loading;
     private int request;
 
     public BedrockOwnedSkinPacksScreen(final BedrockDressingRoomScreen dressingRoom) {
@@ -52,14 +55,14 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
                                         "bedrock_owned_skin_packs.viafabricplus.open"),
                                 _ -> this.openSelected())
                         .build();
-        final Button refresh =
+        this.refresh =
                 Button.builder(
                                 Component.translatable(
                                         "bedrock_owned_skin_packs.viafabricplus.refresh"),
                                 _ -> this.loadItems())
                         .build();
-        refresh.active = this.account != null;
-        this.addFooter(this.open, refresh);
+        this.refresh.active = this.account != null;
+        this.addFooter(this.open, this.refresh);
         if (this.items != null) this.packs.populate();
         else if (this.account == null)
             this.status = Component.translatable("bedrock_owned_skin_packs.viafabricplus.sign_in");
@@ -90,6 +93,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
         this.request++;
         if (this.downloading) this.status = Component.empty();
         this.downloading = false;
+        this.loading = false;
         super.removed();
     }
 
@@ -102,16 +106,36 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
     }
 
     private void loadItems() {
-        if (this.account == null) return;
+        if (this.account == null || this.loading || this.downloading) return;
         final int request = ++this.request;
-        this.downloading = false;
-        this.status = Component.translatable("bedrock_owned_skin_packs.viafabricplus.loading");
+        this.loading = true;
+        this.status = Component.translatable("bedrock_marketplace.viafabricplus.synchronizing");
+        this.updateControls();
+        BedrockMarketplaceTransactions.redeemXbox(this.account).whenComplete((result, error) ->
+                this.minecraft.schedule(() -> {
+                    if (!this.current(request)) return;
+                    final Component purchaseStatus;
+                    if (error != null) {
+                        purchaseStatus = Component.translatable("bedrock_marketplace.viafabricplus.sync_failed");
+                        ViaFabricPlusBedrock.impl().logger().warn("Could not synchronize Microsoft Store purchases", error);
+                    } else {
+                        purchaseStatus = result.failed() == 0 ? null
+                            : Component.translatable("bedrock_marketplace.viafabricplus.sync_partial", result.failed());
+                    }
+                    this.loadCatalog(request, purchaseStatus);
+                }));
+    }
+
+    private void loadCatalog(final int request, final @Nullable Component purchaseStatus) {
+        this.status = purchaseStatus == null
+            ? Component.translatable("bedrock_owned_skin_packs.viafabricplus.loading") : purchaseStatus;
         BedrockOwnedSkinPacks.list(this.account)
                 .whenComplete(
                         (items, error) ->
                                 this.minecraft.schedule(
                                         () -> {
                                             if (!this.current(request)) return;
+                                            this.loading = false;
                                             if (error != null) {
                                                 this.status =
                                                         Component.translatable(
@@ -133,7 +157,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
                                                                 .findFirst()
                                                                 .orElse(null);
                                                 this.packs.populate();
-                                                this.status =
+                                                this.status = purchaseStatus != null ? purchaseStatus :
                                                         items.isEmpty()
                                                                 ? Component.translatable(
                                                                         "bedrock_owned_skin_packs.viafabricplus.empty")
@@ -145,7 +169,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
     }
 
     private void openSelected() {
-        if (this.account == null || this.selected == null || this.downloading) return;
+        if (this.account == null || this.selected == null || this.downloading || this.loading) return;
         final int request = ++this.request;
         final Item selected = this.selected;
         this.downloading = true;
@@ -182,7 +206,9 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
 
     private void updateControls() {
         if (this.open != null)
-            this.open.active = this.selected != null && !this.downloading && this.account != null;
+            this.open.active = this.selected != null && !this.downloading && !this.loading && this.account != null;
+        if (this.refresh != null)
+            this.refresh.active = this.account != null && !this.downloading && !this.loading;
     }
 
     private final class PackList extends ObjectSelectionList<PackEntry> {

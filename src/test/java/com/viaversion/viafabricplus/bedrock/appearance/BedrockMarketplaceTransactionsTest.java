@@ -4,9 +4,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.WardrobeItem;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import net.raphimc.minecraftauth.xbl.model.XblXstsToken;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -91,6 +95,77 @@ final class BedrockMarketplaceTransactionsTest {
         assertDoesNotThrow(() -> BedrockCharacterProfiles.pieceChangeRequest(wardrobe, 1, List.of(locked), locked, true));
         assertTrue(item(0, false, false).canEquip());
         assertTrue(item(120, true, true).canEquip());
+    }
+
+    @Test
+    void serializesTheAccountIdentityAndPlayFabXboxTokenForStoreRedemption() throws Exception {
+        final String userId = Long.toUnsignedString(UUID.randomUUID().getMostSignificantBits() | 1);
+        final var token = new XblXstsToken(Long.MAX_VALUE, UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        final UUID correlation = UUID.randomUUID();
+        final var request = BedrockMarketplaceTransactions.redemptionRequest(userId, token.getAuthorizationHeader(), correlation);
+        final var marketplace = request.getAsJsonObject("Redemption").getAsJsonObject("MarketplaceData");
+        assertEquals(userId, marketplace.get("userId").getAsString());
+        assertEquals(token.getAuthorizationHeader(), marketplace.getAsJsonObject("xboxAuthentication").get("XboxToken").getAsString());
+        assertEquals(correlation.toString(), request.getAsJsonObject("CustomTags").get("CorrelationId").getAsString());
+        assertFalse(request.has("OfferId"));
+        assertFalse(request.has("VirtualCurrency"));
+    }
+
+    @Test
+    void rejectsInvalidRedemptionCredentials() {
+        final var token = new XblXstsToken(Long.MAX_VALUE, UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        for (final String user : List.of("", "0", "-1", "invalid", "18446744073709551616")) {
+            assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.redemptionRequest(user,
+                token.getAuthorizationHeader(), UUID.randomUUID()));
+        }
+        for (final String value : List.of("", "token", "XBL3.0 x=hash;", "XBL3.0 x=;token", "XBL3.0 x=hash;token\n")) {
+            assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.redemptionRequest("1", value, UUID.randomUUID()));
+        }
+    }
+
+    @Test
+    void preservesPartialRedemptionsAndAllowsNoNewTransactions() throws Exception {
+        final var response = JsonParser.parseString("""
+            {"result":{"succeeded":[{},{}],"failed":[{}],"transactionIds":[]}}
+            """).getAsJsonObject();
+        var result = BedrockMarketplaceTransactions.parseRedemption(response);
+        assertEquals(2, result.succeeded());
+        assertEquals(1, result.failed());
+        assertTrue(result.transactionIds().isEmpty());
+        response.getAsJsonObject("result").getAsJsonArray("transactionIds").add("29");
+        result = BedrockMarketplaceTransactions.parseRedemption(response);
+        assertEquals(List.of("29"), result.transactionIds());
+        final var immutable = result;
+        assertThrows(UnsupportedOperationException.class, () -> immutable.transactionIds().add("30"));
+    }
+
+    @Test
+    void rejectsMalformedRedemptionListsAndTransactionIds() {
+        for (final String body : List.of("{}", "{\"result\":{}}",
+            "{\"result\":{\"succeeded\":[],\"failed\":[]}}",
+            "{\"result\":{\"succeeded\":[false],\"failed\":[],\"transactionIds\":[]}}",
+            "{\"result\":{\"succeeded\":[],\"failed\":[false],\"transactionIds\":[]}}",
+            "{\"result\":{\"succeeded\":[],\"failed\":[],\"transactionIds\":[29]}}")) {
+            assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseRedemption(
+                JsonParser.parseString(body).getAsJsonObject()));
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_XBOX_REDEMPTION", matches = ".+")
+    void matchesNativeStoreRedemptionAndItsSuccessfulResponse() throws Exception {
+        final var captured = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_XBOX_REDEMPTION"))))
+            .getAsJsonObject();
+        final var request = captured.getAsJsonObject("request");
+        final var marketplace = request.getAsJsonObject("Redemption").getAsJsonObject("MarketplaceData");
+        final var production = BedrockMarketplaceTransactions.redemptionRequest(marketplace.get("userId").getAsString(),
+            marketplace.getAsJsonObject("xboxAuthentication").get("XboxToken").getAsString(), UUID.randomUUID());
+        // Boolean comparison keeps private credentials out of assertion messages.
+        assertTrue(request.getAsJsonObject("Redemption").equals(production.getAsJsonObject("Redemption")));
+        final var result = BedrockMarketplaceTransactions.parseRedemption(captured.getAsJsonObject("response"));
+        assertTrue(result.succeeded() > 0);
+        assertEquals(0, result.failed());
+        assertTrue(result.transactionIds().isEmpty());
     }
 
     private static WardrobeItem item(final int price, final boolean owned, final boolean requiresRedeem) {
