@@ -18,16 +18,20 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
-import net.minecraft.resources.Identifier;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 
 final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
+
+    private final Map<Boolean, RenderType> nativeMaterials = new HashMap<>();
 
     BedrockPlayerRenderer(final EntityRendererProvider.Context context, final PlayerModel model, final boolean slim,
                           final List<Surface> surfaces) {
@@ -41,7 +45,17 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
     @Override
     protected RenderType getRenderType(final AvatarRenderState state, final boolean visible, final boolean translucent, final boolean glowing) {
-        return BedrockPlayerSkins.serverBodyVisible(state) ? super.getRenderType(state, visible, translucent, glowing) : null;
+        if (!BedrockPlayerSkins.serverBodyVisible(state)) return null;
+        if (usesNativeMaterial(state, visible, translucent)) {
+            final boolean netherLighting = BedrockActorRenderTypes.usesNetherLighting();
+            return this.nativeMaterials.computeIfAbsent(netherLighting, _ -> BedrockActorRenderTypes.create(
+                this.getTextureLocation(state), false, false, false, 1F, BedrockActorUvTransform.IDENTITY, netherLighting));
+        }
+        return super.getRenderType(state, visible, translucent, glowing);
+    }
+
+    static boolean usesNativeMaterial(final AvatarRenderState state, final boolean visible, final boolean translucent) {
+        return visible && !translucent && !state.isSpectator;
     }
 
     record Surface(PlayerModel model, Identifier texture) {

@@ -138,6 +138,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         final ResourcePackStorage packs
     ) {
         final List<RenderedModel> resolved = new ArrayList<>();
+        final boolean netherLighting = BedrockActorRenderTypes.usesNetherLighting();
         for (var evaluated : renderData.models()) {
             final BedrockGeometryModel geometry = packs.getModels().entityModels().get(evaluated.geometryValue());
             if (geometry == null) {
@@ -159,7 +160,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 final MaterialKey key;
                 final BedrockActorUvAnimation uv;
                 if (alphaTest.isPresent()) {
-                    key = new MaterialKey(texture, alphaTest.get().cull(), evaluated.ignoreLighting(), alphaTest.get().emissive(), evaluated.lightColorMultiplier(), BedrockActorUvTransform.IDENTITY);
+                    key = new MaterialKey(texture, alphaTest.get().cull(), evaluated.ignoreLighting(), alphaTest.get().emissive(), evaluated.lightColorMultiplier(), netherLighting, BedrockActorUvTransform.IDENTITY);
                     type = this.renderType(key);
                     uv = alphaTest.get().uvAnimation() ? this.uvAnimations.computeIfAbsent(evaluated.uvAnimation(), BedrockActorUvAnimation::compile) : null;
                 } else {
@@ -175,7 +176,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
 
     private RenderType renderType(final MaterialKey key) {
         return this.renderTypes.computeIfAbsent(key, _ -> BedrockActorRenderTypes.create(key.texture(), key.cull(),
-            key.ignoreLighting(), key.emissive(), key.multiplier(), key.uv()));
+            key.ignoreLighting(), key.emissive(), key.multiplier(), key.uv(), key.netherLighting()));
     }
 
     @Override
@@ -192,7 +193,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             if (rendered.uv != null) {
                 final MaterialKey key = rendered.material;
                 type = this.renderType(new MaterialKey(key.texture(), key.cull(), key.ignoreLighting(), key.emissive(),
-                    key.multiplier(), rendered.uv.evaluate(state.animationFrame)));
+                    key.multiplier(), key.netherLighting(), rendered.uv.evaluate(state.animationFrame)));
             } else {
                 type = rendered.renderType;
             }
@@ -229,7 +230,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private record ModelKey(String geometry, Set<String> bones) {
     }
 
-    private record MaterialKey(Identifier texture, boolean cull, boolean ignoreLighting, boolean emissive, float multiplier, BedrockActorUvTransform uv) {
+    private record MaterialKey(Identifier texture, boolean cull, boolean ignoreLighting, boolean emissive, float multiplier, boolean netherLighting, BedrockActorUvTransform uv) {
     }
 
     private record RenderedModel(Model<EntityRenderState> model, RenderType renderType, MaterialKey material, BedrockActorUvAnimation uv) {

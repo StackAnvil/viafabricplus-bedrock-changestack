@@ -34,10 +34,10 @@ void main() {
     if (color.a <= 0.5) {
         discard;
     }
-    color *= vertexColor * ColorModulator;
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
+    color.rgb *= vertexColor.rgb * ColorModulator.rgb;
 #ifndef IGNORE_LIGHTING
-    color *= lightMapColor;
+    color.rgb *= lightMapColor.rgb;
 #endif
 #endif
     fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,

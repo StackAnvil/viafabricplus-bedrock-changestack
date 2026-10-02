@@ -2,7 +2,6 @@
 #extension GL_ARB_separate_shader_objects : require
 
 #ifndef IGNORE_LIGHTING
-#include <minecraft:light.glsl>
 #include <minecraft:sample_lightmap.glsl>
 uniform sampler2D Sampler2;
 #endif
@@ -31,17 +30,18 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
     sphericalVertexDistance = fog_spherical_distance(Position);
     cylindricalVertexDistance = fog_cylindrical_distance(Position);
-#ifdef IGNORE_LIGHTING
-    // Native unlit ENTITY still shades world-space normals. The pose normal
-    // reaches this shader before the camera transform in ModelViewMat.
+    overlayColor = texelFetch(Sampler1, UV1, 0);
+    // Native ENTITY shades world-space normals before the camera transform.
     vec3 normal = normalize(Normal);
+    float verticalNormal = normal.y;
+#if defined(NETHER_LIGHTING) && !defined(IGNORE_LIGHTING)
+    verticalNormal = -verticalNormal;
+#endif
     float shade = 0.45 - 0.1 * normal.x * normal.x + 0.1 * normal.z * normal.z
-        + 0.275 * (normal.y + 1.0);
+        + 0.35 * (1.0 - overlayColor.a) + 0.275 * (verticalNormal + 1.0);
     vertexColor = vec4(Color.rgb * shade, Color.a);
-#else
-    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, Normal, Color);
+#ifndef IGNORE_LIGHTING
     lightMapColor = sample_lightmap(Sampler2, UV2);
 #endif
-    overlayColor = texelFetch(Sampler1, UV1, 0);
     texCoord0 = (TextureMat * vec4(UV0, 0.0, 1.0)).xy;
 }
