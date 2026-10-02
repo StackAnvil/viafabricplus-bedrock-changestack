@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
@@ -308,6 +309,25 @@ public final class BedrockCharacterProfiles {
             if (item.matches(id)) mask |= BedrockLimbSide.fromRecipe(id).mask();
         }
         return (mask & side.mask()) == side.mask();
+    }
+
+    public static boolean canResetLimb(final Slot slot, final Category category,
+                                      final List<WardrobeItem> items, final BedrockLimbSide side) {
+        if (!slot.occupied() || !(category == Category.ARMS || category == Category.LEGS)
+            || items.isEmpty() || items.stream().anyMatch(item ->
+                !(category == Category.ARMS ? "persona_arms" : "persona_legs").equals(item.type()))) return false;
+        final List<String> equipped = slot.pieceIds().stream()
+            .filter(id -> items.stream().anyMatch(item -> item.matches(id))).toList();
+        return equipped.stream().allMatch(BedrockLimbSide::supportsSides)
+            && equipped.stream().anyMatch(id -> (BedrockLimbSide.fromRecipe(id).mask() & side.mask()) != 0);
+    }
+
+    public static CompletableFuture<AccountWardrobe> resetLimb(final BedrockAuthManager account,
+                                                               final int slotNumber, final String expectedProfileHash,
+                                                               final Category category, final List<WardrobeItem> items,
+                                                               final BedrockLimbSide side) {
+        return updateProfile(account, slotNumber, expectedProfileHash,
+            current -> limbResetRequest(current, slotNumber, category, items, side));
     }
 
     public static CompletableFuture<AccountWardrobe> changeEmote(final BedrockAuthManager account, final int slotNumber,
@@ -624,24 +644,20 @@ public final class BedrockCharacterProfiles {
         final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
         JsonObject source = null;
         JsonElement previousColors = null;
-        final JsonArray kept = new JsonArray();
         for (final JsonElement element : entries) {
             final JsonObject entry = element.getAsJsonObject();
             final String id = string(entry, "id");
             final boolean category = categoryItems.stream().anyMatch(item -> item.matches(id));
             if (!category || remove && !selectedItem.matches(id)) {
-                kept.add(entry);
                 continue;
             }
             if (selectedItem.matches(id)) source = entry.deepCopy();
             final int mask = BedrockLimbSide.fromRecipe(id).mask();
             if ((mask & side.mask()) != 0 && entry.has("col")) previousColors = entry.get("col");
-            final int remaining = mask & ~side.mask();
-            if (remaining != 0) {
-                entry.addProperty("id", BedrockLimbSide.fromMask(remaining).recipe(id));
-                kept.add(entry);
-            }
         }
+        final JsonArray kept = withoutLimbSide(entries,
+            id -> categoryItems.stream().anyMatch(item -> item.matches(id))
+                && (!remove || selectedItem.matches(id)), side);
         if (!remove) {
             if (source == null) source = recipeFor(wardrobe, selectedItem).deepCopy();
             source.addProperty("id", side.recipe(string(source, "id")));
@@ -651,6 +667,39 @@ public final class BedrockCharacterProfiles {
         }
         object(edited, "personaCollection").add("universalApp", kept);
         return editRequest(wardrobe, slotNumber, edited);
+    }
+
+    static JsonObject limbResetRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                       final Category category, final List<WardrobeItem> items,
+                                       final BedrockLimbSide side) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
+            || !canResetLimb(wardrobe.slots().get(slotNumber - 1), category, items, side)) {
+            throw new IOException("This character has no removable piece on the selected limbs");
+        }
+        final JsonObject edited = wardrobe.slots().get(slotNumber - 1).profile().deepCopy();
+        final JsonObject collection = object(edited, "personaCollection");
+        collection.add("universalApp", withoutLimbSide(array(collection, "universalApp"),
+            id -> items.stream().anyMatch(item -> item.matches(id)), side));
+        return editRequest(wardrobe, slotNumber, edited);
+    }
+
+    private static JsonArray withoutLimbSide(final JsonArray entries, final Predicate<String> matches,
+                                             final BedrockLimbSide side) throws IOException {
+        final JsonArray kept = new JsonArray();
+        for (final JsonElement element : entries) {
+            final JsonObject entry = element.getAsJsonObject().deepCopy();
+            final String id = string(entry, "id");
+            if (!matches.test(id)) {
+                kept.add(entry);
+                continue;
+            }
+            final int remaining = BedrockLimbSide.fromRecipe(id).mask() & ~side.mask();
+            if (remaining != 0) {
+                entry.addProperty("id", BedrockLimbSide.fromMask(remaining).recipe(id));
+                kept.add(entry);
+            }
+        }
+        return kept;
     }
 
     static JsonObject emoteChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,

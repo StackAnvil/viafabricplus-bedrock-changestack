@@ -98,6 +98,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private Button wardrobeTab;
     private Button sizeTab;
     private Button previousItem;
+    private Button resetLimb;
     private Button nextItem;
     private Button useSlot;
     private Button deleteSlot;
@@ -202,6 +203,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.deleteSlot = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.delete"),
             _ -> this.deleteSelectedSlot()).build();
         this.editPiece = Button.builder(Component.empty(), _ -> this.changePiece()).build();
+        this.resetLimb = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.default_limb"),
+            _ -> this.resetLimb()).build();
         this.previewEmote = Button.builder(Component.translatable("bedrock_emote.viafabricplus.preview"),
             _ -> new BedrockEmotePreviewScreen(this.items.get(this.selectedItem)).open(this)).build();
         this.colorButton = Button.builder(Component.empty(), _ -> this.toggleColors()).build();
@@ -211,7 +214,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             _ -> this.refresh()).build();
         this.presetBackButton = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.back"),
             _ -> this.changeView(View.SLOTS)).build();
-        this.addFooter(this.previousItem, this.nextItem, this.useSlot, this.deleteSlot, this.editPiece,
+        this.addFooter(this.previousItem, this.nextItem, this.useSlot, this.deleteSlot, this.editPiece, this.resetLimb,
             this.colorButton, this.refreshButton, this.presetBackButton, this.previewEmote);
         if (this.items != null) {
             this.itemPage = Math.min(this.itemPage, Math.max(0, (this.items.size() - 1) / this.pageSize()));
@@ -828,8 +831,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.refreshButton.active = !this.loading && !this.saving && ViaFabricPlusBedrock.impl().account().get() != null;
         final boolean canEditSides = this.isLimbCategory() && this.wardrobe != null
             && this.items != null && !this.items.isEmpty()
-            && BedrockCharacterProfiles.canEditLimbSides(this.wardrobe, this.wardrobe.slots().get(this.selectedSlot),
-                this.items, this.items.get(this.selectedItem));
+            && (BedrockCharacterProfiles.canEditLimbSides(this.wardrobe, this.wardrobe.slots().get(this.selectedSlot),
+                this.items, this.items.get(this.selectedItem))
+                || BedrockCharacterProfiles.canResetLimb(this.wardrobe.slots().get(this.selectedSlot),
+                    this.category, this.items, BedrockLimbSide.BOTH));
         if (this.isLimbCategory() && !canEditSides) {
             this.limbSide = BedrockLimbSide.BOTH;
         }
@@ -884,6 +889,11 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.useSlot.visible = this.view == View.SLOTS;
         this.deleteSlot.visible = this.view == View.SLOTS;
         this.editPiece.visible = this.view == View.WARDROBE || this.view == View.COLORS;
+        this.resetLimb.visible = this.view == View.WARDROBE && this.isLimbCategory();
+        this.resetLimb.active = !this.saving && !this.loading && !this.itemsLoading && this.wardrobe != null
+            && this.items != null && this.loadedCategory == this.category
+            && BedrockCharacterProfiles.canResetLimb(this.wardrobe.slots().get(this.selectedSlot),
+                this.category, this.items, this.limbSide);
         this.colorButton.visible = this.view == View.COLORS || (this.colorsLoading || !this.availableColors.isEmpty())
             && (this.view == View.SLOTS || this.view == View.WARDROBE);
         this.colorChannelButton.visible = this.view == View.COLORS && this.colorOrigin == View.WARDROBE
@@ -945,7 +955,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             this.editPiece.active = false;
         }
         final List<Button> footer = List.of(this.previousItem, this.nextItem, this.useSlot, this.deleteSlot,
-                this.editPiece, this.colorButton, this.refreshButton, this.presetBackButton, this.previewEmote)
+                this.editPiece, this.resetLimb, this.colorButton, this.refreshButton, this.presetBackButton, this.previewEmote)
             .stream().filter(button -> button.visible).toList();
         final int buttonWidth = Math.min(120, (this.width - 24 - (footer.size() - 1) * 4) / footer.size());
         int x = (this.width - footer.size() * buttonWidth - (footer.size() - 1) * 4) / 2;
@@ -976,7 +986,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             return;
         }
         final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        this.saveSize(account, slot, BedrockCharacterProfiles.changeArmSize(
+        this.saveCharacterEdit(account, slot, BedrockCharacterProfiles.changeArmSize(
             account, slot.number(), slot.profileHash(), armSize));
     }
 
@@ -989,36 +999,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             return;
         }
         final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        this.saveSize(account, slot, BedrockCharacterProfiles.changeHeight(
+        this.saveCharacterEdit(account, slot, BedrockCharacterProfiles.changeHeight(
             account, slot.number(), slot.profileHash(), height));
-    }
-
-    private void saveSize(final BedrockAuthManager account, final Slot slot,
-                          final CompletableFuture<AccountWardrobe> operation) {
-        this.saving = true;
-        this.editFailed = false;
-        this.acquisitionFailed = false;
-        this.updateControls();
-        operation.whenComplete((loaded, error) -> this.minecraft.execute(() -> {
-            if (this.minecraft.gui.screen() != this) {
-                return;
-            }
-            this.saving = false;
-            if (error != null) {
-                this.editFailed = true;
-                ViaFabricPlusBedrock.impl().logger().warn("Could not change Bedrock character size", error);
-            } else {
-                this.wardrobe = loaded;
-                if (loaded.activeSlot() == slot.number()) {
-                    this.loadAvatar(account);
-                    if (this.personaSelected) {
-                        this.refreshPersona(account);
-                        return;
-                    }
-                }
-            }
-            this.updateControls();
-        }));
     }
 
     private void changePiece() {
@@ -1045,10 +1027,6 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             }
             return;
         }
-        this.saving = true;
-        this.editFailed = false;
-        this.acquisitionFailed = false;
-        this.updateControls();
         final var operation = this.category == Category.EMOTES
             ? BedrockCharacterProfiles.changeEmote(account, slot.number(), slot.profileHash(),
                 this.items, item, this.selectedEmoteSlot, remove)
@@ -1057,6 +1035,25 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             : this.isLimbCategory()
                 ? BedrockCharacterProfiles.changeLimb(account, slot.number(), slot.profileHash(), this.items, item, this.limbSide, remove)
                 : BedrockCharacterProfiles.changePiece(account, slot.number(), slot.profileHash(), this.items, item, remove);
+        this.saveCharacterEdit(account, slot, operation);
+    }
+
+    private void resetLimb() {
+        final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
+        if (account == null || this.wardrobe == null || this.items == null || this.saving
+            || this.loading || this.itemsLoading || this.loadedCategory != this.category) return;
+        final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
+        if (!BedrockCharacterProfiles.canResetLimb(slot, this.category, this.items, this.limbSide)) return;
+        this.saveCharacterEdit(account, slot, BedrockCharacterProfiles.resetLimb(account, slot.number(),
+            slot.profileHash(), this.category, this.items, this.limbSide));
+    }
+
+    private void saveCharacterEdit(final BedrockAuthManager account, final Slot slot,
+                                 final CompletableFuture<AccountWardrobe> operation) {
+        this.saving = true;
+        this.editFailed = false;
+        this.acquisitionFailed = false;
+        this.updateControls();
         operation
             .whenComplete((loaded, error) -> this.minecraft.execute(() -> {
                 if (this.minecraft.gui.screen() != this) {

@@ -12,8 +12,51 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.UUID;
+import java.io.IOException;
 
 final class BedrockLimbSelectionTest {
+    @ParameterizedTest
+    @CsvSource({"ARMS, false", "ARMS, true", "LEGS, false", "LEGS, true"})
+    void resetsOneSideThenBothWithoutChangingOtherPieces(
+            final BedrockCharacterProfiles.Category category, final boolean free) throws Exception {
+        final var type = category == BedrockCharacterProfiles.Category.ARMS ? "persona_arms" : "persona_legs";
+        final var item = item(type, free);
+        final var other = item(type, !free);
+        final var base = BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE).profile();
+        final var both = change(base, List.of(item, other), item, BedrockLimbSide.BOTH, false);
+        final var equipped = piece(both, item, BedrockLimbSide.BOTH);
+        equipped.add("col", JsonParser.parseString("[\"#ff112233\",\"#0\",\"#0\",\"#0\"]"));
+        final var before = both.deepCopy();
+        final var wardrobe = new BedrockCharacterProfiles.AccountWardrobe(List.of(slot(both)), 1, 1, base);
+        assertTrue(BedrockCharacterProfiles.canResetLimb(slot(both), category, List.of(item, other), BedrockLimbSide.RIGHT));
+        final var left = reset(wardrobe, category, List.of(item, other), BedrockLimbSide.RIGHT);
+        assertTrue(BedrockCharacterProfiles.limbEquipped(slot(left), item, BedrockLimbSide.LEFT));
+        assertEquals(equipped.get("col"), piece(left, item, BedrockLimbSide.LEFT).get("col"));
+        assertFalse(BedrockCharacterProfiles.limbEquipped(slot(left), item, BedrockLimbSide.RIGHT));
+        assertEquals(before, both);
+        assertFalse(BedrockCharacterProfiles.canResetLimb(slot(left), category, List.of(item, other), BedrockLimbSide.RIGHT));
+
+        final var split = change(left, List.of(item, other), other, BedrockLimbSide.RIGHT, false);
+        final var splitWardrobe = new BedrockCharacterProfiles.AccountWardrobe(List.of(slot(split)), 1, 1, base);
+        final var restored = reset(splitWardrobe, category, List.of(item, other), BedrockLimbSide.BOTH);
+        assertEquals(base, restored);
+        assertFalse(BedrockCharacterProfiles.canResetLimb(slot(restored), category, List.of(item, other), BedrockLimbSide.BOTH));
+        assertThrows(IOException.class, () -> reset(splitWardrobe, BedrockCharacterProfiles.Category.HAIRS,
+            List.of(item, other), BedrockLimbSide.BOTH));
+        piece(both, item, BedrockLimbSide.BOTH).addProperty("id", item.packId() + "/unknown");
+        assertFalse(BedrockCharacterProfiles.canResetLimb(slot(both), category, List.of(item, other), BedrockLimbSide.RIGHT));
+        final var unsupported = new BedrockCharacterProfiles.AccountWardrobe(List.of(slot(both)), 1, 1, base);
+        assertThrows(IOException.class, () -> reset(unsupported, category, List.of(item, other), BedrockLimbSide.RIGHT));
+    }
+
+    private static JsonObject reset(final BedrockCharacterProfiles.AccountWardrobe wardrobe,
+                                    final BedrockCharacterProfiles.Category category,
+                                    final List<BedrockCharacterProfiles.WardrobeItem> items,
+                                    final BedrockLimbSide side) throws IOException {
+        return BedrockCharacterProfiles.limbResetRequest(wardrobe, 1, category, items, side)
+            .getAsJsonArray("appearanceObjects").get(1).getAsJsonObject().getAsJsonObject("personaAppearance");
+    }
+
     @ParameterizedTest
     @CsvSource({
         "persona_arms, false, false", "persona_arms, false, true",
