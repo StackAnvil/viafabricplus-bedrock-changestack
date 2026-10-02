@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNameTagAnchors;
@@ -34,11 +35,12 @@ public abstract class MixinBedrockNameTags {
                                                            final FormattedCharSequence name, final int light,
                                                            final int color, final int background,
                                                            final Font.DisplayMode mode,
-                                                           final Operation<TextFeatureRenderer.Submit> original) {
+                                                           final Operation<TextFeatureRenderer.Submit> original,
+                                                           @Local(argsOnly = true) final boolean seeThrough) {
         final boolean nativeContext = BedrockNameTagAnchors.enabled(
                 ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST));
         return original.call(pose, x, y, name, light,
-                BedrockNameTags.foregroundColor(nativeContext, mode, color), background, mode);
+                BedrockNameTags.foregroundColor(nativeContext, seeThrough, mode, color), background, mode);
     }
 
     @WrapMethod(method = "submitNameTag")

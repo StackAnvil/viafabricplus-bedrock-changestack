@@ -17,14 +17,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockNameTagsTest {
     @Test
-    void preservesForegroundRgbAndRetainsOtherPassesAndConnections() {
+    void preservesForegroundRgbAcrossNativeOrdinaryAndCrouchedPasses() {
         for (final int color : new int[]{0x2054FF54, 0x80FFFFFF, 0x7F123456, 0xFFABCDEF}) {
             assertEquals(color | 0xFF000000,
-                    BedrockNameTags.foregroundColor(true, Font.DisplayMode.SEE_THROUGH, color));
+                    BedrockNameTags.foregroundColor(true, true, Font.DisplayMode.SEE_THROUGH, color));
+            assertEquals(color,
+                    BedrockNameTags.foregroundColor(true, true, Font.DisplayMode.NORMAL, color));
+            assertEquals(color & 0x00FFFFFF | 0x20000000,
+                    BedrockNameTags.foregroundColor(true, false, Font.DisplayMode.NORMAL, color));
+        }
+    }
+
+    @Test
+    void retainsOtherModesAndJavaConnections() {
+        for (final int color : new int[]{0x2054FF54, 0x80FFFFFF, 0x7F123456, 0xFFABCDEF}) {
             for (final Font.DisplayMode mode : Font.DisplayMode.values()) {
-                assertEquals(color, BedrockNameTags.foregroundColor(false, mode, color));
-                if (mode != Font.DisplayMode.SEE_THROUGH) {
-                    assertEquals(color, BedrockNameTags.foregroundColor(true, mode, color));
+                for (final boolean seeThrough : new boolean[]{false, true}) {
+                    assertEquals(color, BedrockNameTags.foregroundColor(false, seeThrough, mode, color));
+                    if (mode != Font.DisplayMode.NORMAL && mode != Font.DisplayMode.SEE_THROUGH) {
+                        assertEquals(color, BedrockNameTags.foregroundColor(true, seeThrough, mode, color));
+                    }
                 }
             }
         }

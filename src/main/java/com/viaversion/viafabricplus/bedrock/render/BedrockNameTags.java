@@ -18,8 +18,11 @@ public final class BedrockNameTags {
     private BedrockNameTags() {
     }
 
-    public static int foregroundColor(final boolean nativeContext, final Font.DisplayMode mode, final int color) {
-        return nativeContext && mode == Font.DisplayMode.SEE_THROUGH ? color | 0xFF000000 : color;
+    public static int foregroundColor(final boolean nativeContext, final boolean seeThrough,
+                                      final Font.DisplayMode mode, final int color) {
+        if (!nativeContext) return color;
+        if (!seeThrough && mode == Font.DisplayMode.NORMAL) return color & 0x00FFFFFF | 0x20000000;
+        return mode == Font.DisplayMode.SEE_THROUGH ? color | 0xFF000000 : color;
     }
 
     public static List<Line> layout(final Component name, final int lineHeight, final int baseline) {
