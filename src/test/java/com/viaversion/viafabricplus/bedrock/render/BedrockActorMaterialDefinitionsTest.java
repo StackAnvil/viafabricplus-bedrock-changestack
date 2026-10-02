@@ -28,6 +28,21 @@ final class BedrockActorMaterialDefinitionsTest {
     }
 
     @Test
+    void resolvesEmissiveAlphaInheritanceWithoutAcceptingOtherEffects() {
+        final var materials = read("""
+            {"cube:entity_emissive_alpha_one_sided":{},
+             "double_sided:cube":{"+states":["DisableCulling"]},
+             "unsupported:cube":{"+defines":["USE_ONLY_EMISSIVE"]}}
+            """);
+        assertTrue(materials.alphaTest("cube").orElseThrow().cull());
+        assertTrue(materials.alphaTest("cube").orElseThrow().emissive());
+        assertFalse(materials.alphaTest("double_sided").orElseThrow().cull());
+        assertTrue(materials.alphaTest("double_sided").orElseThrow().emissive());
+        assertTrue(materials.alphaTest("entity_emissive_alpha").orElseThrow().emissive());
+        assertTrue(materials.alphaTest("unsupported").isEmpty());
+    }
+
+    @Test
     void higherPackReplacesTheWholeDefinitionAndItsParent() {
         final var materials = BedrockActorMaterialDefinitions.read(List.of(document("""
             {"banner:entity_alphatest":{"+states":["DisableDepthWrite"]},
@@ -43,14 +58,16 @@ final class BedrockActorMaterialDefinitionsTest {
     }
 
     @Test
-    void replacementAndRemovalPreventUnsupportedInheritedFlags() {
+    void replacementAndRemovalSelectEffectiveShaderFlags() {
         final var materials = read("""
             {"emission:entity_alphatest":{"+defines":["USE_EMISSIVE"]},
              "removed:emission":{"-defines":["USE_EMISSIVE"]},
              "replacement:emission":{"defines":["USE_OVERLAY","ALPHA_TEST"],"states":[]},
              "opaque:entity_alphatest":{"-defines":["ALPHA_TEST"]}}
             """);
-        assertTrue(materials.alphaTest("emission").isEmpty());
+        assertTrue(materials.alphaTest("emission").orElseThrow().emissive());
+        assertFalse(materials.alphaTest("removed").orElseThrow().emissive());
+        assertFalse(materials.alphaTest("replacement").orElseThrow().emissive());
         assertFalse(materials.alphaTest("removed").orElseThrow().cull());
         assertTrue(materials.alphaTest("replacement").orElseThrow().cull());
         assertTrue(materials.alphaTest("opaque").isEmpty());

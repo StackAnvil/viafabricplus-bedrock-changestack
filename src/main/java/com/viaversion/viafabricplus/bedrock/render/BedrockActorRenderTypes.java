@@ -16,14 +16,16 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 
 public final class BedrockActorRenderTypes {
-    public static final List<RenderPipeline> PIPELINES = List.of(pipeline(false, false), pipeline(true, false), pipeline(false, true), pipeline(true, true));
+    public static final List<RenderPipeline> PIPELINES = List.of(
+        pipeline(false, false, false), pipeline(true, false, false), pipeline(false, true, false), pipeline(true, true, false),
+        pipeline(false, false, true), pipeline(true, false, true), pipeline(false, true, true), pipeline(true, true, true));
 
     private BedrockActorRenderTypes() {
     }
 
-    private static RenderPipeline pipeline(final boolean cull, final boolean ignoreLighting) {
+    private static RenderPipeline pipeline(final boolean cull, final boolean ignoreLighting, final boolean emissive) {
         final var builder = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_" + cull + "_" + ignoreLighting))
+            .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_" + cull + "_" + ignoreLighting + "_" + emissive))
             .withVertexShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
@@ -32,11 +34,14 @@ public final class BedrockActorRenderTypes {
         if (ignoreLighting) {
             builder.withShaderDefine("IGNORE_LIGHTING");
         }
+        if (emissive) {
+            builder.withShaderDefine("USE_EMISSIVE");
+        }
         return builder.build();
     }
 
-    public static RenderType create(final Identifier texture, final boolean cull, final boolean ignoreLighting, final float multiplier) {
-        final RenderPipeline pipeline = PIPELINES.get((ignoreLighting ? 2 : 0) + (cull ? 1 : 0));
+    public static RenderType create(final Identifier texture, final boolean cull, final boolean ignoreLighting, final boolean emissive, final float multiplier) {
+        final RenderPipeline pipeline = PIPELINES.get((emissive ? 4 : 0) + (ignoreLighting ? 2 : 0) + (cull ? 1 : 0));
         final RenderType type = RenderType.create("bedrock_actor", RenderSetup.builder(pipeline)
             .withTexture("Sampler0", texture).useLightmap().useOverlay().createRenderSetup());
         ((IBedrockActorRenderType) type).bedrock$lightColorMultiplier(multiplier);

@@ -153,8 +153,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 final var alphaTest = this.materialDefinitions.alphaTest(material.getKey());
                 final RenderType type;
                 if (alphaTest.isPresent()) {
-                    final MaterialKey key = new MaterialKey(texture, alphaTest.get().cull(), evaluated.ignoreLighting(), evaluated.lightColorMultiplier());
-                    type = this.renderTypes.computeIfAbsent(key, _ -> BedrockActorRenderTypes.create(texture, key.cull(), evaluated.ignoreLighting(), evaluated.lightColorMultiplier()));
+                    final MaterialKey key = new MaterialKey(texture, alphaTest.get().cull(), evaluated.ignoreLighting(), alphaTest.get().emissive(), evaluated.lightColorMultiplier());
+                    type = this.renderTypes.computeIfAbsent(key, _ -> BedrockActorRenderTypes.create(texture, key.cull(), key.ignoreLighting(), key.emissive(), key.multiplier()));
                 } else {
                     type = RenderTypes.entityTranslucent(texture);
                 }
@@ -207,7 +207,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private record ModelKey(String geometry, Set<String> bones) {
     }
 
-    private record MaterialKey(Identifier texture, boolean cull, boolean ignoreLighting, float multiplier) {
+    private record MaterialKey(Identifier texture, boolean cull, boolean ignoreLighting, boolean emissive, float multiplier) {
     }
 
     private record RenderedModel(Model<EntityRenderState> model, RenderType renderType) {

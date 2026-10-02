@@ -17,6 +17,19 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec4 color = texture(Sampler0, texCoord0);
+#ifdef USE_EMISSIVE
+    // Native AlphaTestEmissive uses inverse alpha as the emissive mask and
+    // discards only entirely empty texels, including their RGB channels.
+    if (dot(color, vec4(1.0)) <= 0.0) {
+        discard;
+    }
+    color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
+    vec3 lighting = vertexColor.rgb * ColorModulator.rgb;
+#ifndef IGNORE_LIGHTING
+    lighting *= lightMapColor.rgb;
+#endif
+    color.rgb *= mix(vec3(1.0), lighting, color.a);
+#else
     // Native ENTITY survives only when alpha is strictly above DiscardValue.x.
     if (color.a <= 0.5) {
         discard;
@@ -25,6 +38,7 @@ void main() {
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
 #ifndef IGNORE_LIGHTING
     color *= lightMapColor;
+#endif
 #endif
     fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,
         FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart,

@@ -31,7 +31,9 @@ public final class BedrockActorMaterialDefinitions {
                     "defines":["USE_OVERLAY"]},
                 "entity_nocull:entity":{"+states":["DisableCulling"]},
                 "entity_alphatest:entity_nocull":{"+defines":["ALPHA_TEST"]},
-                "entity_alphatest_one_sided:entity":{"+defines":["ALPHA_TEST"]}
+                "entity_alphatest_one_sided:entity":{"+defines":["ALPHA_TEST"]},
+                "entity_emissive_alpha:entity_nocull":{"+defines":["ALPHA_TEST","USE_EMISSIVE"]},
+                "entity_emissive_alpha_one_sided:entity":{"+defines":["ALPHA_TEST","USE_EMISSIVE"]}
             }}
             """).getAsJsonObject());
         documents.forEach(this::add);
@@ -62,11 +64,12 @@ public final class BedrockActorMaterialDefinitions {
             if (effective == null || !effective.verifiedFields
                 || !"shaders/entity.vertex".equals(effective.vertexShader)
                 || !"shaders/entity.fragment".equals(effective.fragmentShader)
-                || !effective.defines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST"))
+                || !(effective.defines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST"))
+                    || effective.defines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST", "USE_EMISSIVE")))
                 || !Set.of("DisableCulling").containsAll(effective.states)) {
                 return Optional.empty();
             }
-            return Optional.of(new AlphaTest(!effective.states.contains("DisableCulling")));
+            return Optional.of(new AlphaTest(!effective.states.contains("DisableCulling"), effective.defines.contains("USE_EMISSIVE")));
         });
     }
 
@@ -122,7 +125,7 @@ public final class BedrockActorMaterialDefinitions {
         return result;
     }
 
-    public record AlphaTest(boolean cull) {}
+    public record AlphaTest(boolean cull, boolean emissive) {}
     private record Definition(String parent, JsonObject fields) {}
     private record Effective(String vertexShader, String fragmentShader, Set<String> defines,
                              Set<String> states, boolean verifiedFields) {}
