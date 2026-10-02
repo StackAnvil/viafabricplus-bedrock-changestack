@@ -128,7 +128,7 @@
   "bedrock_character_slots.viafabricplus.saving_piece": "Saving character edit...",
   "bedrock_character_slots.viafabricplus.edit_failed": "Could not save this edit. Refresh the character and try again.",
   "bedrock_character_slots.viafabricplus.item_number": "%s of %s",
-  "bedrock_character_slots.viafabricplus.recipe_notice": "Use in worlds saves a static copy of this account character for your next Bedrock connection. Animated details are not included.",
+  "bedrock_character_slots.viafabricplus.recipe_notice": "Use in worlds saves this character for Bedrock connections. Refresh the saved appearance after changing the character in the native client.",
   "bedrock_character_slots.viafabricplus.use_slot": "Use this slot",
   "bedrock_character_slots.viafabricplus.copy_active": "Copy active",
   "bedrock_character_slots.viafabricplus.create": "Create new",

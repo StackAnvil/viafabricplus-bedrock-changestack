@@ -18,6 +18,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.screen.base.list.VFPList;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;
 import net.minecraft.client.Minecraft;
@@ -36,7 +37,7 @@ abstract class ActionList extends VFPList {
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
         final VFPListEntry clicked = this.getEntryAtPosition(event.x(), event.y());
         final boolean handled = super.mouseClicked(event, doubleClick);
-        if (handled && doubleClick && event.button() == 0 && clicked != null && clicked == this.getFocused()) {
+        if (handled && doubleClick && event.button() == InputConstants.MOUSE_BUTTON_LEFT && clicked != null && clicked == this.getFocused()) {
             this.activate(clicked);
         }
         return handled;

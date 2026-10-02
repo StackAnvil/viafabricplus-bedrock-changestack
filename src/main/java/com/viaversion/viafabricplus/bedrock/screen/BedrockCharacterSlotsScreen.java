@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
@@ -25,13 +26,18 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockMarketplaceTransac
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
@@ -61,6 +67,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private View view = View.SLOTS;
     private View colorOrigin = View.SLOTS;
     private ColorTarget colorTarget = ColorTarget.SKIN;
+    private final List<ColorSwatch> colorSwatches = new ArrayList<>();
     private int selectedColor;
     private int selectedSlot;
     private int selectedItem;
@@ -209,6 +216,14 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         if (this.items != null) {
             this.itemPage = Math.min(this.itemPage, Math.max(0, (this.items.size() - 1) / this.pageSize()));
         }
+        this.colorSwatches.clear();
+        int swatchCount = 0;
+        for (final ColorTarget target : ColorTarget.values()) {
+            swatchCount = Math.max(swatchCount, target.palette().size());
+        }
+        for (int index = 0; index < swatchCount; index++) {
+            this.colorSwatches.add(this.addRenderableWidget(new ColorSwatch(index)));
+        }
         this.updateControls();
         if (this.wardrobe == null && !this.loading) {
             this.refresh();
@@ -240,7 +255,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             return;
         }
         if (this.view == View.COLORS) {
-            this.renderColors(graphics, left, top);
+            this.renderColors(graphics, left, this.contentTop() + 8);
             return;
         }
         if (this.view == View.PRESETS) {
@@ -481,36 +496,32 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         graphics.text(this.font, Component.translatable(this.colorLabel()),
             left, top, -1);
         final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", slot.number()),
-            left + 158, top, ACCENT_COLOR);
+        if (!this.colorChannelButton.visible) {
+            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", slot.number()),
+                left + 158, top, ACCENT_COLOR);
+        }
         if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null
             && left + 428 <= this.width - 10) {
             BedrockImageCache.drawEncoded(graphics, slot.profileHash(), this.activeAvatar,
                 left + 320, top + 18, 108, 144);
         }
         final List<String> colors = this.palette();
-        for (int index = 0; index < colors.size(); index++) {
-            final int x = left + index % 6 * 48;
-            final int y = top + 18 + index / 6 * 34;
-            graphics.fill(x, y, x + 42, y + 30, index == this.selectedColor ? 0xFFFFFFFF : 0xFF555555);
-            graphics.fill(x + 2, y + 2, x + 40, y + 28, (int) Long.parseLong(colors.get(index).substring(1), 16));
-        }
         graphics.text(this.font, this.selectedColor >= 0 ? Component.literal(colors.get(this.selectedColor))
             : Component.translatable("bedrock_character_slots.viafabricplus.choose_color"),
-            left, top + 228, ACCENT_COLOR);
+            left, this.colorGridBottom() + 8, ACCENT_COLOR);
         if (this.saving) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.saving_piece"),
-                left, top + 244, ACCENT_COLOR);
+                left, this.colorGridBottom() + 24, ACCENT_COLOR);
         } else if (this.editFailed) {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.edit_failed"),
-                left, top + 244, 300, ACCENT_COLOR);
+                left, this.colorGridBottom() + 24, 300, ACCENT_COLOR);
         }
     }
 
     @Override
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
         if (this.view == View.WARDROBE && !this.saving && this.items != null && !this.items.isEmpty()
-            && event.button() == 0) {
+            && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             final int column = ((int) event.x() - this.gridLeft()) / 70;
             final int row = ((int) event.y() - this.gridTop()) / 72;
             if (event.x() >= this.gridLeft() && event.y() >= this.gridTop()
@@ -528,20 +539,66 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 }
             }
         }
-        if (this.view == View.COLORS && !this.saving && event.button() == 0) {
-            final int left = this.width / 2 - 150;
-            final int top = this.contentTop() + 52 + 18;
-            for (int index = 0; index < this.palette().size(); index++) {
-                final int x = left + index % 6 * 48;
-                final int y = top + index / 6 * 34;
-                if (event.x() >= x && event.x() < x + 42 && event.y() >= y && event.y() < y + 30) {
-                    this.selectedColor = index;
-                    this.updateControls();
-                    return true;
-                }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    private int colorGridTop() {
+        return this.contentTop() + 32;
+    }
+
+    private int colorRowHeight() {
+        final int rows = Math.max(1, (this.palette().size() + 5) / 6);
+        return Math.max(8, Math.min(30, (this.height - FOOTER_HEIGHT - this.colorGridTop() - 32) / rows - 4));
+    }
+
+    private int colorGridBottom() {
+        return this.colorGridTop() + (this.palette().size() + 5) / 6 * (this.colorRowHeight() + 4) - 4;
+    }
+
+    private void updateColorSwatches() {
+        final List<String> colors = this.palette();
+        final int rowHeight = this.colorRowHeight();
+        for (final ColorSwatch swatch : this.colorSwatches) {
+            swatch.visible = this.view == View.COLORS && this.wardrobe != null && swatch.index < colors.size();
+            swatch.active = !this.saving && !this.loading;
+            if (swatch.index < colors.size()) {
+                swatch.setRectangle(42, rowHeight, this.width / 2 - 150 + swatch.index % 6 * 48,
+                    this.colorGridTop() + swatch.index / 6 * (rowHeight + 4));
+                swatch.setMessage(Component.literal(colors.get(swatch.index)));
+                swatch.setTooltip(Tooltip.create(swatch.getMessage()));
             }
         }
-        return super.mouseClicked(event, doubleClick);
+        this.colorChannelButton.setY(this.contentTop() + 8);
+    }
+
+    private final class ColorSwatch extends AbstractButton {
+
+        private final int index;
+
+        private ColorSwatch(final int index) {
+            super(0, 0, 42, 30, Component.empty());
+            this.index = index;
+        }
+
+        @Override
+        public void onPress(final InputWithModifiers event) {
+            BedrockCharacterSlotsScreen.this.selectedColor = this.index;
+            BedrockCharacterSlotsScreen.this.updateControls();
+        }
+
+        @Override
+        protected void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+            final int border = this.index == BedrockCharacterSlotsScreen.this.selectedColor ? 0xFFFFFFFF
+                : this.isHoveredOrFocused() ? ACCENT_COLOR : 0xFF555555;
+            graphics.fill(this.getX(), this.getY(), this.getRight(), this.getBottom(), border);
+            graphics.fill(this.getX() + 2, this.getY() + 2, this.getRight() - 2, this.getBottom() - 2,
+                (int) Long.parseLong(this.getMessage().getString().substring(1), 16));
+        }
+
+        @Override
+        protected void updateWidgetNarration(final NarrationElementOutput output) {
+            this.defaultButtonNarrationText(output);
+        }
     }
 
     private List<String> palette() {
@@ -767,6 +824,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     private void updateControls() {
         this.loadColors();
+        this.updateColorSwatches();
         this.refreshButton.active = !this.loading && !this.saving && ViaFabricPlusBedrock.impl().account().get() != null;
         final boolean canEditSides = this.isLimbCategory() && this.wardrobe != null
             && this.items != null && !this.items.isEmpty()

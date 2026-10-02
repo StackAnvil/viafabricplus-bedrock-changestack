@@ -67,7 +67,7 @@ final class BedrockPersonaColors {
                 }
                 final var item = items.stream().filter(candidate -> candidate.matches(recipe)).findFirst().orElse(null);
                 if (item != null && requested.stream().anyMatch(target -> target.pieceType().equals(item.type())))
-                    references.add(new BedrockPersonaAssets.Reference(item.packId(), item.id(), item.freelyAvailable()));
+                    references.add(BedrockPersonaAssets.Reference.from(item));
             }
             final Map<String, BedrockMarketplaceAssets.Pack> packs = new LinkedHashMap<>(BedrockPersonaAssets.load(account, references));
             if (!builtins.isEmpty()) {
