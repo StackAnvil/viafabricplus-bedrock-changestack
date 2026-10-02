@@ -73,15 +73,15 @@ final class BedrockParticleEffectTest {
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
         final var first = new Vec3(1, 2, 3);
         final var second = new Vec3(4, 5, 6);
-        emitter.advance(100_000_000, 1, new BedrockParticleAttachment(first, 180, null, null), (x, y, z) -> List.of());
+        emitter.advance(100_000_000, 1, new BedrockParticleAttachment(first, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(new Vector3f((float) first.x, (float) first.y, (float) first.z), emitter.visuals().getFirst().position());
-        emitter.advance(50_000_000, 0, new BedrockParticleAttachment(second, 180, null, null), (x, y, z) -> List.of());
+        emitter.advance(50_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
-        emitter.advance(50_000_000, 1, new BedrockParticleAttachment(second, 180, null, null), (x, y, z) -> List.of());
+        emitter.advance(50_000_000, 1, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
         assertEquals(new Vector3f((float) second.x, (float) second.y, (float) second.z), emitter.visuals().getFirst().position());
         for (int index = 0; index < 3; index++)
-            emitter.advance(100_000_000, 0, new BedrockParticleAttachment(second, 180, null, null), (x, y, z) -> List.of());
+            emitter.advance(100_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertFalse(emitter.alive());
     }

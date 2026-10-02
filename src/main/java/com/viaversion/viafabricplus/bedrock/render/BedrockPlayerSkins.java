@@ -23,6 +23,7 @@ import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleQueries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
@@ -441,6 +442,8 @@ public final class BedrockPlayerSkins {
         final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
         final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
         final boolean eventsEnabled = !Minecraft.getInstance().isPaused();
+        final Map<String, Object> queries = actorQueries(entity, state);
+        if (appearance != null) appearance.particleQueries = queries;
         final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position(), eventsEnabled, sound -> {
             if (actor != null) {
                 final var cue = actor.soundCue(sound);
@@ -457,6 +460,42 @@ public final class BedrockPlayerSkins {
             return emote;
         }
         if (actor == null) return Map.of();
+        final Map<String, Float> variables = new HashMap<>();
+        final ItemStack useItem = entity.getUseItem();
+        final ItemStack carriedItem = entity.getMainHandItem();
+        variables.putAll(
+                new BedrockItemAnimation.Use(
+                        item(useItem, entity),
+                        item(carriedItem, entity),
+                        entity.getUseItemRemainingTicks(),
+                        action(carriedItem.getUseAnimation()))
+                        .variables());
+        variables.put("attack_time", state.swingAnimation);
+        variables.put("player_x_rotation", state.xRot);
+        variables.put("player_y_rotation", state.yRot);
+        variables.put("gliding_speed_value", Math.max(1, state.speedValue));
+        variables.put(
+                "is_holding_right",
+                state.rightHandItemStack == null || state.rightHandItemStack.isEmpty() ? 0F : 1F);
+        variables.put(
+                "is_holding_left",
+                state.leftHandItemStack == null || state.leftHandItemStack.isEmpty() ? 0F : 1F);
+        variables.put("swim_amount", state.swimAmount);
+        variables.put("leftarmswim_amount", state.swimAmount);
+        variables.put("rightarmswim_amount", state.swimAmount);
+        variables.put("bob_animation", 1F);
+        variables.put("is_first_person", 0F);
+        variables.put("is_paperdoll", 0F);
+        variables.put("map_face_icon", 0F);
+        final var pose = actor.sample(
+                (System.nanoTime() - appearance.started) / 1_000_000_000F,
+                new BedrockActorAnimation.Frame(queries, variables),
+                eventsEnabled, sounds::add, particles::add);
+        playEffects(appearance, entity, state, pose, sounds, particles);
+        return pose;
+    }
+
+    private static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state) {
         final Map<String, Object> queries = new HashMap<>();
         queries.put("life_time", state.ageInTicks / 20F);
         queries.put("is_alive", entity.isAlive());
@@ -467,6 +506,8 @@ public final class BedrockPlayerSkins {
         queries.put("property", (BedrockActorAnimation.Query) args -> args.isEmpty() ? 0 : properties.getOrDefault(String.valueOf(args.getFirst()), 0));
         queries.put("has_property", (BedrockActorAnimation.Query) args -> !args.isEmpty() && properties.containsKey(String.valueOf(args.getFirst())));
         queries.put("is_on_ground", entity.onGround());
+        queries.put("is_in_water", (BedrockActorAnimation.Query) _ -> entity.isInWater());
+        queries.put("ground_speed", (BedrockActorAnimation.Query) _ -> BedrockParticleQueries.groundSpeed(entity.getDeltaMovement()));
         queries.put("is_sneaking", state.isCrouching);
         queries.put("is_sleeping", entity.isSleeping());
         queries.put("is_riding", state.isPassenger);
@@ -508,39 +549,7 @@ public final class BedrockPlayerSkins {
                                     case 2 -> entity.getZ() - entity.zo;
                                     default -> 0D;
                                 });
-        final Map<String, Float> variables = new HashMap<>();
-        final ItemStack useItem = entity.getUseItem();
-        final ItemStack carriedItem = entity.getMainHandItem();
-        variables.putAll(
-                new BedrockItemAnimation.Use(
-                        item(useItem, entity),
-                        item(carriedItem, entity),
-                        entity.getUseItemRemainingTicks(),
-                        action(carriedItem.getUseAnimation()))
-                        .variables());
-        variables.put("attack_time", state.swingAnimation);
-        variables.put("player_x_rotation", state.xRot);
-        variables.put("player_y_rotation", state.yRot);
-        variables.put("gliding_speed_value", Math.max(1, state.speedValue));
-        variables.put(
-                "is_holding_right",
-                state.rightHandItemStack == null || state.rightHandItemStack.isEmpty() ? 0F : 1F);
-        variables.put(
-                "is_holding_left",
-                state.leftHandItemStack == null || state.leftHandItemStack.isEmpty() ? 0F : 1F);
-        variables.put("swim_amount", state.swimAmount);
-        variables.put("leftarmswim_amount", state.swimAmount);
-        variables.put("rightarmswim_amount", state.swimAmount);
-        variables.put("bob_animation", 1F);
-        variables.put("is_first_person", 0F);
-        variables.put("is_paperdoll", 0F);
-        variables.put("map_face_icon", 0F);
-        final var pose = actor.sample(
-                (System.nanoTime() - appearance.started) / 1_000_000_000F,
-                new BedrockActorAnimation.Frame(queries, variables),
-                eventsEnabled, sounds::add, particles::add);
-        playEffects(appearance, entity, state, pose, sounds, particles);
-        return pose;
+        return Map.copyOf(queries);
     }
 
     private static void playEffects(
@@ -576,7 +585,7 @@ public final class BedrockPlayerSkins {
         final var locator = geometry == null ? null : geometry.locators().get(name);
         final var world = locator == null || appearance.soundModel == null ? null
                 : appearance.soundModel.worldLocator(locator, position, yaw);
-        return new BedrockParticleAttachment(position, yaw, world, entity.getBoundingBox());
+        return new BedrockParticleAttachment(position, yaw, world, entity.getBoundingBox(), appearance.particleQueries);
     }
 
     private static net.minecraft.world.phys.Vec3 effectPosition(
@@ -963,6 +972,7 @@ public final class BedrockPlayerSkins {
         private final long started = System.nanoTime();
         private final Geometry geometry;
         private BedrockAnimatedModel soundModel;
+        private Map<String, Object> particleQueries = Map.of();
         private Geometry standardGeometry;
         private CompletableFuture<BedrockActorAnimation> actor;
         private BedrockActorAnimation.Playback actorPlayback;

@@ -105,7 +105,7 @@ final class BedrockParticleEventsTest {
         final var locator = new org.joml.Matrix4f().translation(10, 20, 30).scale(2, 3, -4);
         final var effect = BedrockParticleEffect.read(document);
         final var bound = effect.emitter(new BedrockMolang(), new Random(1), request.emitterTransform(true));
-        bound.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, locator, null), (x, y, z) -> List.of());
+        bound.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, locator, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(new Vector3f(12, 26, 18), bound.visuals().getFirst().position());
         assertArrayEquals(locator.get(new float[16]), bound.visuals().getFirst().matrix().values(), 0F);
         final var fallback = effect.emitter(new BedrockMolang(), new Random(1), request.emitterTransform(false));

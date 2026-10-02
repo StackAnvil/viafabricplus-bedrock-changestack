@@ -144,6 +144,8 @@ final class BedrockMolang {
         this.delta = delta;
     }
 
+    void queries(final Map<String, ?> queries) { this.queries = queries; }
+
     /** Advances particle clocks while retaining the captured actor query bindings. */
     void clock(final float time, final float elapsed, final float delta) {
         this.time = time;

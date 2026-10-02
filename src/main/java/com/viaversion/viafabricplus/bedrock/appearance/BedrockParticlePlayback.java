@@ -85,7 +85,8 @@ public final class BedrockParticlePlayback {
         asset.whenComplete((loaded, error) -> minecraft.execute(() -> {
             try {
                 if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel) return;
-                if (!valid(transform.origin()) || attachment != null && attachment.get() == null) return;
+                final var sampledAttachment = attachment == null ? null : attachment.get();
+                if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return;
                 Playing playing = manual == null ? null : parent.manualChildren.get(key);
                 if (playing != null && !playing.emitter.alive()) {
                     parent.manualChildren.remove(key);
@@ -108,6 +109,7 @@ public final class BedrockParticlePlayback {
                     EMITTERS.add(playing);
                     if (manual != null) parent.manualChildren.put(key, playing);
                 }
+                playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
                 if (parent != null) playing.emitter.initialize(initialization);
                 if (manual != null) {
                     final int population = EMITTERS.stream().mapToInt(active -> active.emitter.size()).sum();
@@ -222,14 +224,16 @@ public final class BedrockParticlePlayback {
         for (final var iterator = EMITTERS.iterator(); iterator.hasNext();) {
             final Playing playing = iterator.next();
             final int before = playing.emitter.size();
-            playing.emitter.advance(elapsed, MAX_PARTICLES - population,
-                    playing.attachment == null ? null : playing.attachment.get(), terrain);
+            final var attachment = playing.attachment == null ? null : playing.attachment.get();
+            playing.emitter.queryContext(attachment, camera.position());
+            playing.emitter.advance(elapsed, MAX_PARTICLES - population, attachment, terrain);
             population += playing.emitter.size() - before;
             for (final var event : playing.emitter.drainEvents())
                 if (children.size() < 1024) children.add(new Child(playing, event));
             for (final String message : playing.emitter.drainLogs())
                 ViaFabricPlusBedrock.impl().logger().debug("Bedrock particle {}: {}", playing.key.event, message);
             if (!playing.emitter.alive()) { iterator.remove(); continue; }
+            playing.emitter.queryContext(attachment, camera.position());
             for (final var visual : playing.emitter.visuals()) {
                 final Vec3 position = new Vec3(visual.position().x, visual.position().y, visual.position().z);
                 final double radius = Math.hypot(visual.width(), visual.height());

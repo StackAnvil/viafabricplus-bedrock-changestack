@@ -10,19 +10,25 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
+import java.util.Map;
+
 /** An actor and its optional world locator sampled together for an emitter update. */
 public final class BedrockParticleAttachment {
     private final Matrix rotating, fixed, locator;
     private final AABB bounds;
+    private final Map<String, Object> queries;
 
-    public BedrockParticleAttachment(final Vec3 position, final float yaw, final Matrix4fc locator, final AABB bounds) {
+    public BedrockParticleAttachment(final Vec3 position, final float yaw, final Matrix4fc locator, final AABB bounds,
+                                    final Map<String, Object> queries) {
         this.rotating = Matrix.actor(position, yaw);
         this.fixed = Matrix.actor(position, 0);
         this.locator = locator == null ? null : new Matrix(locator.get(new float[16]));
         this.bounds = bounds;
+        this.queries = Map.copyOf(queries);
     }
 
     AABB bounds() { return this.bounds; }
+    Map<String, Object> queries() { return this.queries; }
     boolean hasLocator(final boolean position) { return position && this.locator != null; }
 
     Matrix matrix(final boolean position, final boolean rotation) {

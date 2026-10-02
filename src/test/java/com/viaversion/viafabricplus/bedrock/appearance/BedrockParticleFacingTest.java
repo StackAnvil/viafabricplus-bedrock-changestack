@@ -98,7 +98,7 @@ final class BedrockParticleFacingTest {
                 """));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         final var locator = new Matrix4f().translation(10, 20, 30).scale(2, 3, -4);
-        emitter.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, locator, null), (x, y, z) -> List.of());
+        emitter.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, locator, null, java.util.Map.of()), (x, y, z) -> List.of());
         final var visual = emitter.visuals().getFirst();
         final Vector3f expected = new Vector3f(2, 6, -12).normalize();
         assertEquals(expected.x, visual.direction().x, 1e-6F);

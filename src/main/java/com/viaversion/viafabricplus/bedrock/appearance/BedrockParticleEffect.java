@@ -261,6 +261,12 @@ final class BedrockParticleEffect {
 
         void initialize(final BedrockMolang.Program expression) { this.environment.evaluate(expression, 0); }
 
+        void queryContext(final BedrockParticleAttachment attachment, final net.minecraft.world.phys.Vec3 camera) {
+            final var queries = BedrockParticleQueries.sample(attachment, this.previousOrigin, camera);
+            this.environment.queries(queries);
+            for (final Particle particle : this.particles) particle.environment.queries(queries);
+        }
+
         boolean emit(final Vector3f position, final Vector3f velocity, final int available) {
             if (!manual || this.clock.expired() || available <= 0 || !position.isFinite() || !velocity.isFinite()) return false;
             final int limit = manualCapacity(this.environment.evaluate(capacity, 50));

@@ -57,7 +57,7 @@ final class BedrockParticleLifetimeTest {
                 final String context = row.get("kind") + "/" + row.get("rate") + "/" + row.get("first") + "/" + updates++;
                 births[0] = 0;
                 emitter.advance(expected.get("nanos").getAsLong(), 1000,
-                        row.get("actor").getAsBoolean() ? new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(0, 0, 0, 1, 2, 1)) : null, (x, y, z) -> List.of());
+                        row.get("actor").getAsBoolean() ? new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(0, 0, 0, 1, 2, 1), java.util.Map.of()) : null, (x, y, z) -> List.of());
                 creations += expected.get("resets").getAsInt();
                 assertEquals(expected.get("births").getAsInt(), births[0], context);
                 assertEquals(0, emitter.size(), context);
@@ -131,7 +131,7 @@ final class BedrockParticleLifetimeTest {
         components.remove("minecraft:emitter_lifetime_once");
         components.add("minecraft:emitter_lifetime_expression", new JsonObject());
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
-        emitter.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(0, 0, 0, 1, 2, 1)), (x, y, z) -> List.of());
+        emitter.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(0, 0, 0, 1, 2, 1), java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
         emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
         assertTrue(emitter.alive());
