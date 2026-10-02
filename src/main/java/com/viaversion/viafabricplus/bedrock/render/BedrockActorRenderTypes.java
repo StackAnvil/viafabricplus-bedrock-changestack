@@ -35,8 +35,7 @@ public final class BedrockActorRenderTypes {
         return builder.build();
     }
 
-    public static RenderType create(final Identifier texture, final String material, final boolean ignoreLighting, final float multiplier) {
-        final boolean cull = "entity_alphatest_one_sided".equals(material);
+    public static RenderType create(final Identifier texture, final boolean cull, final boolean ignoreLighting, final float multiplier) {
         final RenderPipeline pipeline = PIPELINES.get((ignoreLighting ? 2 : 0) + (cull ? 1 : 0));
         final RenderType type = RenderType.create("bedrock_actor", RenderSetup.builder(pipeline)
             .withTexture("Sampler0", texture).useLightmap().useOverlay().createRenderSetup());

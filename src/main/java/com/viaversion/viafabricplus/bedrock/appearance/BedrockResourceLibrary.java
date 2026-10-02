@@ -47,7 +47,6 @@ final class BedrockResourceLibrary {
                         final String texture = BedrockParticleDefinition.read(bytes).getAsJsonObject("particle_effect")
                                 .getAsJsonObject("description").getAsJsonObject("basic_render_parameters").get("texture").getAsString();
                         BedrockBuiltinAssets.validPath(texture);
-                        if (!texture.startsWith("textures/")) throw new IOException("Invalid server particle texture");
                         textures.add(texture);
                     } catch (RuntimeException invalid) { throw new IOException("Invalid server particle definition", invalid); }
                 }
@@ -244,7 +243,6 @@ final class BedrockResourceLibrary {
 
     byte[] particleTexture(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
-        if (!path.startsWith("textures/")) throw new IOException("Invalid particle texture path");
         for (int index = this.packs.size() - 1; index >= 0; index--) {
             final Map<String, byte[]> files = this.packs.get(index).files;
             if (path.endsWith(".png") || path.endsWith(".tga")) {

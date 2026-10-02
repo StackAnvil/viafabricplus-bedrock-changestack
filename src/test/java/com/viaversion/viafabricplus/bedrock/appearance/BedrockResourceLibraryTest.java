@@ -52,6 +52,34 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void retainsEffectsWithPackRelativeOrMissingParticleTextures() throws Exception {
+        final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
+                + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+        final var visible = BedrockParticleEffectTest.burst();
+        content.putString("particles/visible.json", visible.toString());
+        content.put("textures/particles/test.png", new byte[] {17, 42});
+        final var untextured = BedrockParticleEffectTest.burst();
+        final var description = untextured.getAsJsonObject("particle_effect").getAsJsonObject("description");
+        description.addProperty("identifier", "test:untextured");
+        description.getAsJsonObject("basic_render_parameters").addProperty("texture", "_");
+        content.putString("particles/untextured.json", untextured.toString());
+        final var stack = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(
+                List.of(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content)));
+        final var library = BedrockResourceLibrary.serverEffects(stack);
+        assertArrayEquals(new byte[] {17, 42}, library.particleTexture("textures/particles/test"));
+        assertNull(library.particleTexture("_"));
+        final var emitter = BedrockParticleEffect.read(library.particle("test:burst"))
+                .emitter(new BedrockMolang(), new java.util.Random(1), net.minecraft.world.phys.Vec3.ZERO);
+        emitter.advance(0, 10, null, (x, y, z) -> List.of());
+        assertEquals(2, emitter.size());
+        assertThrows(IOException.class, () -> library.particleTexture("../particle"));
+        description.getAsJsonObject("basic_render_parameters").addProperty("texture", "../particle");
+        content.putString("particles/untextured.json", untextured.toString());
+        assertThrows(IOException.class, () -> BedrockResourceLibrary.serverEffects(stack));
+    }
+
+    @Test
     void ordersNumericLayersAndOverridesIdentifiersAcrossDifferentFiles() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         for (final String pack :
