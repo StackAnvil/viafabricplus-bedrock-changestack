@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 mod index;
 mod license;
+#[cfg(feature = "interactive-login")]
 mod login;
 mod remote;
 mod store;
+#[cfg(feature = "interactive-login")]
 mod webview;
 
 use msixvc::{models::xvd::XvdHeader, xvd::XvdFile};
@@ -32,14 +34,30 @@ struct Request {
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+#[derive(Debug)]
+struct InteractiveSignInRequired;
+
+impl std::fmt::Display for InteractiveSignInRequired {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Interactive Microsoft Store sign-in is required")
+    }
+}
+
+impl std::error::Error for InteractiveSignInRequired {}
+
 #[tokio::main]
 async fn main() {
     // Neither tokens nor license keys are part of the process protocol.
     std::panic::set_hook(Box::new(|_| eprintln!("The package service failed")));
     match run().await {
         Ok(count) => println!("{}", serde_json::json!({"ok": true, "files": count})),
-        Err(_) => {
-            println!("{}", serde_json::json!({"ok": false}));
+        Err(error) => {
+            let response = if error.is::<InteractiveSignInRequired>() {
+                serde_json::json!({"ok": false, "error": "interactive_sign_in_required"})
+            } else {
+                serde_json::json!({"ok": false})
+            };
+            println!("{response}");
             std::process::exit(1);
         }
     }
@@ -138,10 +156,13 @@ async fn acquire(request: Request) -> Result<usize> {
     backend.prune_expired()?;
     let tokens = TokenManager::new(backend, Arc::new(MemoryBackend::default()));
     xodus::tokens::device::ensure_device_credentials(&client, &tokens).await;
-    if tokens.get_user_sts_token().is_err()
-        && login::run(&client, &tokens).await != std::process::ExitCode::SUCCESS
-    {
-        return Err("Sign-in was cancelled".into());
+    if tokens.get_user_sts_token().is_err() {
+        #[cfg(feature = "interactive-login")]
+        if login::run(&client, &tokens).await != std::process::ExitCode::SUCCESS {
+            return Err("Sign-in was cancelled".into());
+        }
+        #[cfg(not(feature = "interactive-login"))]
+        return Err(InteractiveSignInRequired.into());
     }
     let device = tokens.get_device_sts_token()?;
     let user = tokens.get_user_sts_token()?;

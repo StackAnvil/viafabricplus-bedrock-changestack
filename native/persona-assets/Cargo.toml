@@ -14,8 +14,8 @@ reqwest = { version = "0.13.4", features = ["json", "stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 sha2 = "0.11"
-tao = { package = "tao", version = "0.37.0" }
-wry = "0.56.1"
+tao = { package = "tao", version = "0.37.0", optional = true }
+wry = { version = "0.56.1", optional = true }
 uuid = "1.25"
 fs2 = "0.4"
 chrono = "0.4"
@@ -25,3 +25,7 @@ tokio-util = { version = "0.7", features = ["io-util"] }
 
 [patch.crates-io]
 ntfs = { git = "https://github.com/xodus-gaming/ntfs", rev = "5edc794c3ec73a2722dad24abefd05f270d3e066" }
+
+[features]
+default = ["interactive-login"]
+interactive-login = ["dep:tao", "dep:wry"]
