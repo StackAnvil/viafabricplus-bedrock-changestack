@@ -372,5 +372,11 @@
   "bedrock_owned_skin_packs.viafabricplus.sign_in": "Sign in with a Bedrock account to view your packs.",
   "bedrock_owned_skin_packs.viafabricplus.empty": "This account has no classic skin packs in the Dressing Room.",
   "bedrock_owned_skin_packs.viafabricplus.load_failed": "Could not load your skin packs. Select Refresh to try again.",
-  "bedrock_owned_skin_packs.viafabricplus.download_failed": "Could not download this pack. Refresh the list and try again."
+  "bedrock_owned_skin_packs.viafabricplus.download_failed": "Could not download this pack. Refresh the list and try again.",
+  "bedrock_character_slots.viafabricplus.get": "Get",
+  "bedrock_character_slots.viafabricplus.buy": "Buy (%s Minecoins)",
+  "bedrock_character_slots.viafabricplus.buy_confirm": "Buy %s?",
+  "bedrock_character_slots.viafabricplus.buy_explanation": "Spend %s Minecoins on this item? You can equip it after the purchase completes.",
+  "bedrock_character_slots.viafabricplus.acquiring": "Acquiring item...",
+  "bedrock_character_slots.viafabricplus.acquire_failed": "Could not confirm acquisition. Refresh the item list and check your balance before trying again."
 }

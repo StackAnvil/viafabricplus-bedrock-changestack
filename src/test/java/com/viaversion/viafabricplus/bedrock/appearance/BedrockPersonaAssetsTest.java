@@ -212,7 +212,7 @@ final class BedrockPersonaAssetsTest {
                             "",
                             pack,
                             false,
-                            true);
+                            0, false);
             assertTrue(
                     BedrockPersonaAssets.freePersonaItem(
                             item, BedrockPersonaAssets.Reference.from(entry)));

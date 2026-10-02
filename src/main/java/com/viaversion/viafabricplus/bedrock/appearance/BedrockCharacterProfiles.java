@@ -292,7 +292,7 @@ public final class BedrockCharacterProfiles {
     public static boolean canEditLimbSides(final AccountWardrobe wardrobe, final Slot slot,
                                             final List<WardrobeItem> categoryItems, final WardrobeItem item) {
         if (!("persona_arms".equals(item.type()) || "persona_legs".equals(item.type()))
-            || !(item.owned() || item.freelyAvailable() || hasPresetPiece(item))) return false;
+            || !item.canEquip()) return false;
         try {
             if (!BedrockLimbSide.supportsSides(string(recipeFor(wardrobe, item), "id"))) return false;
         } catch (IOException e) {
@@ -540,6 +540,7 @@ public final class BedrockCharacterProfiles {
     static JsonObject pieceChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                          final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
                                          final boolean remove) throws IOException {
+        if (!remove && !selectedItem.canEquip()) throw new IOException("Acquire this wardrobe item before equipping it");
         if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !categoryItems.contains(selectedItem)) {
             throw new IOException("Invalid character piece selection");
         }
@@ -607,6 +608,7 @@ public final class BedrockCharacterProfiles {
     static JsonObject limbChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                        final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
                                        final BedrockLimbSide side, final boolean remove) throws IOException {
+        if (!remove && !selectedItem.canEquip()) throw new IOException("Acquire this wardrobe item before equipping it");
         final String type = selectedItem.type();
         if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !categoryItems.contains(selectedItem)
             || !("persona_arms".equals(type) || "persona_legs".equals(type))
@@ -654,6 +656,7 @@ public final class BedrockCharacterProfiles {
     static JsonObject emoteChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                          final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
                                          final int wheelSlot, final boolean remove) throws IOException {
+        if (!remove && !selectedItem.canEquip()) throw new IOException("Acquire this wardrobe item before equipping it");
         if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || wheelSlot < 0 || wheelSlot >= 4
             || !categoryItems.contains(selectedItem) || categoryItems.stream().anyMatch(item -> !"persona_emote".equals(item.type()))) {
             throw new IOException("Invalid emote selection");
@@ -697,6 +700,7 @@ public final class BedrockCharacterProfiles {
     static JsonObject capeChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
                                         final List<WardrobeItem> categoryItems, final WardrobeItem selectedItem,
                                         final boolean remove) throws IOException {
+        if (!remove && !selectedItem.canEquip()) throw new IOException("Acquire this wardrobe item before equipping it");
         if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || !categoryItems.contains(selectedItem)
             || categoryItems.stream().anyMatch(item -> !"persona_capes".equals(item.type()))) {
             throw new IOException("Invalid cape selection");
@@ -1197,11 +1201,17 @@ public final class BedrockCharacterProfiles {
             return null;
         }
         final JsonObject price = object(item, "price");
-        final boolean free = price.has("listPrice") && price.get("listPrice").isJsonPrimitive()
-            && price.get("listPrice").getAsInt() == 0;
+        final int amount;
+        try {
+            amount = price.has("listPrice") && price.get("listPrice").isJsonPrimitive()
+                && price.get("listPrice").getAsJsonPrimitive().isNumber()
+                ? price.get("listPrice").getAsBigDecimal().intValueExact() : -1;
+        } catch (ArithmeticException | NumberFormatException e) {
+            return null;
+        }
         final boolean owned = "Owned".equalsIgnoreCase(string(item, "ownership"))
             || "Purchased".equalsIgnoreCase(string(item, "ownership"));
-        if (!free && !owned) {
+        if (amount < 0 && !owned) {
             return null;
         }
         String packId = "";
@@ -1214,11 +1224,13 @@ public final class BedrockCharacterProfiles {
         if (packId.isBlank()) {
             return null;
         }
-        final JsonObject flags = object(item, "flags");
-        final boolean requiresRedeem = flags.has("requiresRedeem")
-            && flags.get("requiresRedeem").getAsBoolean();
+        final JsonElement redemption = item.get("requiresRedeem");
+        if (redemption != null && (!redemption.isJsonPrimitive() || !redemption.getAsJsonPrimitive().isBoolean())) {
+            return null;
+        }
+        final boolean requiresRedeem = redemption != null && redemption.getAsBoolean();
         return new WardrobeItem(string(item, "id"), string(item, "title"), string(item, "pieceType"),
-            string(object(item, "thumbnail"), "url"), packId, owned, free && !requiresRedeem);
+            string(object(item, "thumbnail"), "url"), packId, owned, amount, requiresRedeem);
     }
 
     private static JsonObject send(final HttpRequest request) throws IOException, InterruptedException {
@@ -1305,7 +1317,16 @@ public final class BedrockCharacterProfiles {
         }
     }
 
-    public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId, boolean owned, boolean freelyAvailable) {
+    public record WardrobeItem(String id, String name, String type, String thumbnailUrl, String packId,
+                               boolean owned, int price, boolean requiresRedeem) {
+        public boolean freelyAvailable() {
+            return this.price == 0 && !this.requiresRedeem;
+        }
+
+        public boolean canEquip() {
+            return this.owned || this.freelyAvailable() || BedrockPersonaProfile.defaultType(this.packId) != null;
+        }
+
         public boolean matches(final String pieceId) {
             return !this.packId.isBlank() && (pieceId.equalsIgnoreCase(this.packId)
                 || pieceId.regionMatches(true, 0, this.packId + "/", 0, this.packId.length() + 1));

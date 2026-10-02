@@ -128,7 +128,7 @@ final class BedrockPersonaCapeTest {
         final var catalog =
                 List.of(
                         new BedrockCharacterProfiles.WardrobeItem(
-                                product, "Cape", "persona_capes", "", pack, true, false));
+                                product, "Cape", "persona_capes", "", pack, true, -1, false));
         final var references = BedrockPersonaCape.references(slot, catalog);
         assertEquals(List.of(new BedrockPersonaAssets.Reference(pack, product, false)), references);
         final var handles = BedrockPersonaProfile.from(slot, catalog);

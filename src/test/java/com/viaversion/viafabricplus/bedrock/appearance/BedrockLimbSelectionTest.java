@@ -131,7 +131,7 @@ final class BedrockLimbSelectionTest {
                 "",
                 UUID.randomUUID().toString(),
                 !free,
-                free);
+                (free ? 0 : -1), false);
     }
 
     private static BedrockCharacterProfiles.Slot slot(final JsonObject profile) {

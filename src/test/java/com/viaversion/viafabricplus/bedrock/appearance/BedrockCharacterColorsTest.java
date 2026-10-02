@@ -268,11 +268,11 @@ final class BedrockCharacterColorsTest {
                 "",
                 mouth ? "mouth" : "beard",
                 true,
-                false);
+                -1, false);
     }
 
     private static WardrobeItem colorItem(final ColorTarget target) {
-        return new WardrobeItem("mouth", "Piece", target.pieceType(), "", "mouth", true, false);
+        return new WardrobeItem("mouth", "Piece", target.pieceType(), "", "mouth", true, -1, false);
     }
 
     private static AccountWardrobe wardrobe() {
