@@ -174,6 +174,11 @@ final class BedrockMolang {
         this.engine.scope().set(name, binding);
     }
 
+    void context(final Map<String, ?> values) {
+        this.binding("context", values);
+        this.engine.scope().set("c", this.engine.scope().get("context"));
+    }
+
     Value value(final Program program) {
         this.iterations = 0;
         try {

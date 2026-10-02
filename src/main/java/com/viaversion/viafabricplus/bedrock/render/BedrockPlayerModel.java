@@ -10,6 +10,7 @@ import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 
 import java.util.Map;
+import org.joml.Matrix4f;
 
 /** Applies native actor and emote poses to the authored bone hierarchy. */
 final class BedrockPlayerModel extends PlayerModel {
@@ -40,4 +41,9 @@ final class BedrockPlayerModel extends PlayerModel {
         this.children.clear();
         this.children.put("animated", this.animated.model().root());
     }
+    /** Uses global bind/current transforms only while the native hierarchy is the rendered tree. */
+    Map<String, Matrix4f> animatedDeformations() {
+        return this.children.get("animated") == this.animated.model().root() ? this.animated.deformations() : null;
+    }
+
 }

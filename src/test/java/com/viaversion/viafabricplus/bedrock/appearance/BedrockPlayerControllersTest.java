@@ -57,6 +57,28 @@ class BedrockPlayerControllersTest {
         assertFalse(controllers.select(2, Map.of("visible", false), Map.of(), Map.of()).bodyVisible());
     }
 
+    @Test
+    void evaluatesAttachableContextVisibilityAndParentSetupInPersistentScopes() throws Exception {
+        final var entity = new BedrockEntityData("test:worn", new BedrockEntityData.Scripts(List.of(),
+                List.of("v.first_person=c.is_first_person;"), new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
+                List.of(new BedrockEntityData.RenderController("test:controller", "")), Map.of("default", "entity_alphatest"), Map.of(),
+                Map.of("default", "textures/worn"), Map.of("default", "geometry.worn"));
+        final var controller = new BedrockRenderController("test:controller", Map.of("*", "Material.default"), "Geometry.default",
+                List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1", BedrockRenderController.UvAnimation.IDENTITY,
+                List.of(new BedrockRenderController.BoneVisibility("*", "!v.first_person && !q.is_invisible"),
+                        new BedrockRenderController.BoneVisibility("detail", "v.parent_value == 7")));
+        final var renderer = new BedrockPlayerControllers(entity, Map.of(controller.identifier(), controller));
+        renderer.parentSetup(List.of("v.parent_value = context.parent_value;"), Map.of("parent_value", 7));
+        final var thirdPerson = renderer.select(0, Map.of(), Map.of("is_invisible", false), Map.of(), Map.of("is_first_person", 0));
+        assertTrue(thirdPerson.surfaces().getFirst().visibility().getFirst().visible());
+        assertTrue(thirdPerson.surfaces().getFirst().visibility().getLast().visible());
+        final var firstPerson = renderer.select(1, Map.of(), Map.of("is_invisible", false), Map.of(), Map.of("is_first_person", 1));
+        assertFalse(firstPerson.surfaces().getFirst().visibility().getFirst().visible());
+        assertTrue(firstPerson.surfaces().getFirst().visibility().getLast().visible());
+        final var invisible = renderer.select(2, Map.of(), Map.of("is_invisible", true), Map.of(), Map.of("is_first_person", 0));
+        assertFalse(invisible.surfaces().getFirst().visibility().getFirst().visible());
+    }
+
     private static BedrockPlayerControllers controllers(final boolean combined) {
         final var scripts = new BedrockEntityData.Scripts(List.of("v.show_hat = 0;"), List.of(
                 "v.visible = q.mark_variant != 255;",

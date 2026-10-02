@@ -495,7 +495,7 @@ public final class BedrockPlayerSkins {
         return pose;
     }
 
-    private static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state) {
+    static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state) {
         final Map<String, Object> queries = new HashMap<>();
         queries.put("life_time", state.ageInTicks / 20F);
         queries.put("is_alive", entity.isAlive());
@@ -710,9 +710,27 @@ public final class BedrockPlayerSkins {
     public static void rendererContext(final EntityRendererProvider.Context context) {
         rendererContext = context;
         rendererEpoch++;
+        BedrockPlayerAttachables.clear();
     }
 
+    /** Returns the actual owner scope token; absent or newly replaced scopes are retried by equipment extraction. */
+    static Object parentSetup(final UUID player, final List<String> expressions,
+                              final Map<String, Object> context, final Object previousScope) throws IOException {
+        final Appearance appearance = APPEARANCES.get(player);
+        if (appearance == null) return null;
+        final var playback = actor(appearance);
+        if (playback == null && appearance.serverControllers == null) return null;
+        final var scope = new ParentScope(playback, appearance.serverControllers);
+        if (scope.equals(previousScope)) return scope;
+        if (playback != null) playback.parentSetup(expressions, context);
+        if (appearance.serverControllers != null) appearance.serverControllers.parentSetup(expressions, context);
+        return scope;
+    }
+
+    private record ParentScope(BedrockActorAnimation.Playback actor, BedrockPlayerControllers controllers) {}
+
     public static void clear() {
+        BedrockPlayerAttachables.clear();
         APPEARANCES.values().forEach(BedrockPlayerSkins::release);
         APPEARANCES.clear();
         PLAYER_BY_TEXTURE.clear();

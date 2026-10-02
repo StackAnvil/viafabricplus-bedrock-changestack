@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
@@ -19,13 +20,16 @@ import org.joml.Vector3f;
 
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 
 /** A menu model retaining the authored hierarchy, including root and waist pivots. */
 public final class BedrockAnimatedModel {
     private final Model.Simple model;
     private final Map<String, ModelPart> parts;
+    private final Map<ModelPart, String> names = new HashMap<>();
     private final Map<ModelPart, ModelPart> parents = new HashMap<>();
+    private final Map<ModelPart, Matrix4f> bindMatrices = new HashMap<>();
 
     BedrockAnimatedModel(
             final ModelPart root,
@@ -33,13 +37,14 @@ public final class BedrockAnimatedModel {
             final BedrockGeometryModel geometry) {
         this.model = new Model.Simple(root, RenderTypes::entityTranslucent);
         final Map<String, ModelPart> normalized = new HashMap<>();
-        parts.forEach((name, part) -> normalized.put(normalize(name), part));
+        parts.forEach((name, part) -> { normalized.put(normalize(name), part); this.names.put(part, name); });
         this.parts = Map.copyOf(normalized);
         for (final var definition : geometry.getParents()) {
             final ModelPart child = parts.get(definition.getName());
             final ModelPart parent = parts.get(definition.getParent());
             if (parent != null) this.parents.put(child, parent);
         }
+        this.parts.values().forEach(part -> this.global(part, this.bindMatrices));
     }
 
     public Model.Simple model() {
@@ -187,6 +192,78 @@ public final class BedrockAnimatedModel {
         target.rightPants.loadPose(target.rightLeg.storePose());
         target.leftPants.loadPose(target.leftLeg.storePose());
         target.jacket.loadPose(target.body.storePose());
+    }
+
+    /** Applies the owner's bind-to-current deformation to matching attachable bones. */
+    void bind(final Map<String, Matrix4f> deformations) {
+        final Map<ModelPart, Matrix4f> original = new HashMap<>();
+        this.parts.values().forEach(part -> this.global(part, original));
+        final Map<ModelPart, Matrix4f> desired = new HashMap<>();
+        this.parts.forEach((name, part) -> {
+            final Matrix4f deformation = deformations.get(name);
+            if (deformation != null) desired.put(part, new Matrix4f(deformation).mul(original.get(part)));
+        });
+        final Map<ModelPart, Matrix4f> resolved = new HashMap<>();
+        this.parts.values().forEach(part -> this.bind(part, desired, resolved));
+    }
+
+    private void bind(final ModelPart part, final Map<ModelPart, Matrix4f> desired,
+                      final Map<ModelPart, Matrix4f> resolved) {
+        if (resolved.containsKey(part)) return;
+        final ModelPart parent = this.parents.get(part);
+        if (parent != null) this.bind(parent, desired, resolved);
+        final Matrix4f target = desired.get(part);
+        if (target != null) {
+            final Matrix4f local = parent == null ? new Matrix4f(target)
+                    : new Matrix4f(resolved.get(parent)).invert().mul(target);
+            final Vector3f position = local.getTranslation(new Vector3f());
+            final Vector3f rotation = local.getUnnormalizedRotation(new Quaternionf()).normalize().getEulerAnglesZYX(new Vector3f());
+            final Vector3f scale = local.getScale(new Vector3f());
+            part.setPos(position.x, position.y, position.z);
+            part.setRotation(rotation.x, rotation.y, rotation.z);
+            part.xScale = scale.x;
+            part.yScale = scale.y;
+            part.zScale = scale.z;
+        }
+        this.global(part, resolved);
+    }
+
+    /** Native animated owners retain the complete authored parent hierarchy in their bind matrices. */
+    Map<String, Matrix4f> deformations() {
+        final Map<ModelPart, Matrix4f> current = new HashMap<>();
+        final Map<String, Matrix4f> result = new HashMap<>();
+        this.parts.forEach((name, part) -> result.put(name, new Matrix4f(this.global(part, current))
+                .mul(new Matrix4f(this.bindMatrices.get(part)).invert())));
+        return Map.copyOf(result);
+    }
+
+    static Map<String, Matrix4f> deformations(final PlayerModel owner) {
+        if (owner instanceof BedrockPlayerModel nativeOwner) {
+            final Map<String, Matrix4f> animated = nativeOwner.animatedDeformations();
+            if (animated != null) return animated;
+        }
+        final Map<String, ModelPart> bones = Map.of("head", owner.head, "body", owner.body,
+                "rightarm", owner.rightArm, "leftarm", owner.leftArm, "rightleg", owner.rightLeg, "leftleg", owner.leftLeg);
+        final Map<String, Matrix4f> result = new HashMap<>();
+        bones.forEach((name, bone) -> {
+            final var rest = bone.getInitialPose();
+            final Matrix4f bind = new Matrix4f().translate(rest.x(), rest.y(), rest.z())
+                    .rotateZYX(rest.zRot(), rest.yRot(), rest.xRot()).scale(rest.xScale(), rest.yScale(), rest.zScale());
+            final Matrix4f current = new Matrix4f().translate(bone.x, bone.y, bone.z)
+                    .rotateZYX(bone.zRot, bone.yRot, bone.xRot).scale(bone.xScale, bone.yScale, bone.zScale);
+            result.put(name, current.mul(bind.invert()));
+        });
+        return Map.copyOf(result);
+    }
+
+    void visibility(final List<BedrockPlayerControllers.Visibility> rules) {
+        this.parts.forEach((name, part) -> {
+            boolean visible = true;
+            for (final var rule : rules) if (rule.matches(this.names.get(part))) visible = rule.visible();
+            // Hide this bone's authored surfaces without implicitly hiding independently controlled descendants.
+            for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
+            if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
+        });
     }
 
     private Matrix4f global(final ModelPart part, final Map<ModelPart, Matrix4f> matrices) {

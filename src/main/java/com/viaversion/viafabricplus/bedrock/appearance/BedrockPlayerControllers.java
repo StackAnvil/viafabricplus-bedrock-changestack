@@ -47,6 +47,13 @@ public final class BedrockPlayerControllers {
             final Map<String, Object> queries,
             final Map<String, Float> variables)
             throws IOException {
+        return this.select(time, properties, queries, variables, Map.of());
+    }
+
+    public Selection select(final float time, final Map<String, Object> properties,
+                            final Map<String, Object> queries, final Map<String, Float> variables,
+                            final Map<String, Object> context) throws IOException {
+        this.molang.context(context);
         final Map<String, Object> frame = new HashMap<>(queries);
         frame.put("life_time", time);
         frame.put("property", (BedrockActorAnimation.Query) args -> args.isEmpty() ? 0 : properties.getOrDefault(String.valueOf(args.getFirst()), 0));
@@ -77,17 +84,24 @@ public final class BedrockPlayerControllers {
             this.molang.binding("array", arrays);
             final String geometry = this.value(controller.geometryExpression()).getAsString();
             final String material = controller.materialsMap().containsKey("*") ? this.value(controller.materialsMap().get("*")).getAsString() : "entity_alphatest";
-            final UvAnimation animation = this.uvAnimations.get(reference.identifier());
-            final Uv uv = animation == null ? Uv.IDENTITY : new Uv(
+            final var nativeUv = controller.uvAnimation();
+            final UvAnimation animation = this.uvAnimations.getOrDefault(reference.identifier(),
+                    new UvAnimation(nativeUv.offsetU(), nativeUv.offsetV(), nativeUv.scaleU(), nativeUv.scaleV()));
+            final Uv uv = new Uv(
                     (float) this.value(animation.offsetX()).getAsNumber(), (float) this.value(animation.offsetY()).getAsNumber(),
                     (float) this.value(animation.scaleX()).getAsNumber(), (float) this.value(animation.scaleY()).getAsNumber());
+            final List<Visibility> visibility = new ArrayList<>();
+            for (final var rule : controller.partVisibility()) {
+                visibility.add(new Visibility(rule.pattern(), this.value(rule.expression()).getAsBoolean()));
+            }
+            final float lightMultiplier = (float) this.value(controller.lightColorMultiplierExpression()).getAsNumber();
             for (final String expression : controller.textureExpressions()) {
                 final String texture = this.value(expression).getAsString();
                 if ((geometry.equals("geometry.humanoid.custom") || geometry.equals("geometry.humanoid.customSlim"))
                         && (texture.equals("textures/entity/steve") || texture.equals("textures/entity/alex"))) {
                     body = true;
                 } else if (!geometry.isBlank() && !texture.isBlank()) {
-                    surfaces.add(new Surface(reference.identifier(), geometry, texture, material, uv));
+                    surfaces.add(new Surface(reference.identifier(), geometry, texture, material, uv, List.copyOf(visibility), controller.ignoreLighting(), lightMultiplier));
                 }
             }
         }
@@ -112,10 +126,24 @@ public final class BedrockPlayerControllers {
         return this.molang.value(program);
     }
 
+    /** Attachable setup runs in the owner's controller variable scope. */
+    public void parentSetup(final List<String> expressions, final Map<String, Object> context) throws IOException {
+        this.molang.context(context);
+        this.run(expressions);
+    }
+
+    public record Visibility(String pattern, boolean visible) {
+        public boolean matches(final String bone) {
+            final String regex = java.util.regex.Pattern.quote(this.pattern).replace("*", "\\E.*\\Q");
+            return bone.matches(regex);
+        }
+    }
+
     public record UvAnimation(String offsetX, String offsetY, String scaleX, String scaleY) {}
     public record Uv(float offsetX, float offsetY, float scaleX, float scaleY) {
         public static final Uv IDENTITY = new Uv(0, 0, 1, 1);
     }
-    public record Surface(String controller, String geometry, String texture, String material, Uv uv) {}
+    public record Surface(String controller, String geometry, String texture, String material, Uv uv,
+                          List<Visibility> visibility, boolean ignoreLighting, float lightMultiplier) {}
     public record Selection(boolean bodyVisible, List<Surface> surfaces) {}
 }

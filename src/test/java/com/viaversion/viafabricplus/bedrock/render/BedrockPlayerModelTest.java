@@ -84,6 +84,64 @@ final class BedrockPlayerModelTest {
         }
     }
 
+    @Test
+    void transfersNativeRootWaistAndBodyPoseToAnEquippedHierarchy() throws Exception {
+        final var geometry = BedrockGeometryModel.fromJson("""
+            {"minecraft:geometry":[{"description":{"identifier":"geometry.owner","texture_width":64,"texture_height":64},
+             "bones":[{"name":"root","pivot":[0,0,0]},
+              {"name":"waist","parent":"root","pivot":[0,12,0]},
+              {"name":"body","parent":"waist","pivot":[0,24,0]},
+              {"name":"wing","parent":"body","pivot":[4,24,2]}]}]}
+            """).getFirst();
+        final var owner = BedrockGeometry.playerModel(geometry, false);
+        final State state = new State();
+        state.pose = BedrockBoneAnimation.parse(JsonParser.parseString("""
+            {"bones":{"root":{"position":[0,3,0]},"waist":{"rotation":[0,0,20]},"body":{"rotation":[30,45,0]}}}
+            """).getAsJsonObject()).playback().sample(0, Map.of());
+        owner.setupAnim(state);
+        final var attached = BedrockGeometry.animatedModel(geometry, Map.of());
+        attached.pose(Map.of());
+        attached.bind(BedrockAnimatedModel.deformations(owner));
+        final var actual = attached.locatorTransform(new BedrockModelLocators.Locator("body", 0, 0, 0, 0, 0, 0, false));
+        final var expected = new org.joml.Matrix4f().translate(owner.body.x, owner.body.y, owner.body.z)
+                .rotateZYX(owner.body.zRot, owner.body.yRot, owner.body.xRot).scale(owner.body.xScale, owner.body.yScale, owner.body.zScale);
+        assertTrue(expected.equals(actual, .0001F));
+    }
+
+    @Test
+    void removesAuthoredAncestorBindRotationsOnlyForTheActiveNativeTree() throws Exception {
+        final var geometry = BedrockGeometryModel.fromJson("""
+            {"minecraft:geometry":[{"description":{"identifier":"geometry.rest","texture_width":64,"texture_height":64},
+             "bones":[{"name":"root","pivot":[0,0,0],"rotation":[5,25,10]},
+              {"name":"waist","parent":"root","pivot":[0,12,0],"rotation":[20,0,15]},
+              {"name":"body","parent":"waist","pivot":[0,24,0],"rotation":[0,10,0]}]}]}
+            """).getFirst();
+        final var owner = BedrockGeometry.playerModel(geometry, false);
+        final State state = new State();
+        state.pose = BedrockBoneAnimation.parse(JsonParser.parseString("""
+            {"bones":{"root":{"position":[0,0,0]}}}
+            """).getAsJsonObject()).playback().sample(0, Map.of());
+        owner.setupAnim(state);
+        final var resting = BedrockAnimatedModel.deformations(owner);
+        for (final var deformation : resting.values()) assertTrue(new org.joml.Matrix4f().equals(deformation, .0001F));
+
+        final var bindModel = BedrockGeometry.animatedModel(geometry, Map.of());
+        final var bindBody = bindModel.locatorTransform(new BedrockModelLocators.Locator("body", 0, 0, 0, 0, 0, 0, false));
+        state.pose = BedrockBoneAnimation.parse(JsonParser.parseString("""
+            {"bones":{"root":{"position":[0,3,0]},"body":{"rotation":[10,20,0]}}}
+            """).getAsJsonObject()).playback().sample(0, Map.of());
+        owner.setupAnim(state);
+        final var currentBody = new org.joml.Matrix4f().translate(owner.body.x, owner.body.y, owner.body.z)
+                .rotateZYX(owner.body.zRot, owner.body.yRot, owner.body.xRot).scale(owner.body.xScale, owner.body.yScale, owner.body.zScale);
+        assertTrue(currentBody.mul(new org.joml.Matrix4f(bindBody).invert())
+                .equals(BedrockAnimatedModel.deformations(owner).get("body"), .0001F));
+
+        state.pose = Map.of();
+        owner.setupAnim(state);
+        assertNull(((BedrockPlayerModel) owner).animatedDeformations());
+        assertEquals(6, BedrockAnimatedModel.deformations(owner).size());
+    }
+
     private static final class State extends AvatarRenderState implements BedrockPlayerAnimationState {
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
 

@@ -7,6 +7,8 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
+import java.util.List;
 
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 
@@ -16,7 +18,14 @@ import org.spongepowered.asm.mixin.Unique;
 import java.util.Map;
 
 @Mixin(AvatarRenderState.class)
-public abstract class MixinAvatarAnimationState implements BedrockPlayerAnimationState {
+public abstract class MixinAvatarAnimationState implements BedrockPlayerAnimationState, BedrockPlayerAttachables.State {
+    @Unique private List<BedrockPlayerAttachables.Surface> bedrock$attachables = List.of();
+
+    @Override
+    public List<BedrockPlayerAttachables.Surface> bedrockAttachables() { return this.bedrock$attachables; }
+
+    @Override
+    public void bedrockAttachables(final List<BedrockPlayerAttachables.Surface> surfaces) { this.bedrock$attachables = surfaces; }
     @Unique private Map<String, BedrockBoneAnimation.Transform> bedrock$animationPose = Map.of();
 
     @Override

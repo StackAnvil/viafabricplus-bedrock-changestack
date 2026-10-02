@@ -5,9 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.render.BedrockEquippedAttachableLayer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.Avatar;
@@ -18,7 +23,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AvatarRenderer.class)
-public abstract class MixinAvatarAnimationRenderer {
+public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<Avatar, AvatarRenderState, PlayerModel> {
+    protected MixinAvatarAnimationRenderer(final EntityRendererProvider.Context context,
+                                          final PlayerModel model, final float shadowRadius) {
+        super(context, model, shadowRadius);
+    }
+
+    @Inject(method = "<init>", at = @At("TAIL"))
+    private void equippedLayer(final CallbackInfo ci) {
+        this.addLayer(new BedrockEquippedAttachableLayer((AvatarRenderer<?>) (Object) this));
+    }
+
     @Inject(
             method =
                     "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V",
@@ -30,5 +45,6 @@ public abstract class MixinAvatarAnimationRenderer {
             final CallbackInfo ci) {
         ((BedrockPlayerAnimationState) state)
                 .bedrockAnimationPose(BedrockPlayerSkins.pose(entity, state));
+        ((BedrockPlayerAttachables.State) state).bedrockAttachables(BedrockPlayerAttachables.extract(entity, state));
     }
 }
