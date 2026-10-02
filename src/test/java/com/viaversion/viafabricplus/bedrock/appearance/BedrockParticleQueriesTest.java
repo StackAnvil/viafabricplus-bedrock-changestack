@@ -44,7 +44,7 @@ final class BedrockParticleQueriesTest {
     void refreshesExistingParticleQueriesWithoutResettingTheirVariables() throws Exception {
         final var document = BedrockParticleEffectTest.burst();
         final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
-        components.add("minecraft:emitter_local_space", JsonParser.parseString("{\"position\":true}"));
+        components.add("minecraft:emitter_local_space", JsonParser.parseString("{\"position\":false}"));
         components.add("minecraft:particle_initialization", JsonParser.parseString("""
                 {"creation_expression":"v.local=7;", "per_update_expression":"v.local=v.local+1;"}
                 """));

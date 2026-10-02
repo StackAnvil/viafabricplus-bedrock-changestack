@@ -54,12 +54,17 @@ final class BedrockPlayerActorStateTest {
         final UUID id = UUID.randomUUID();
         final PlayerEntity old = player(connection, id);
         final PlayerEntity replacement = player(connection, id);
+        assertNull(BedrockPlayerActorState.owner(null, id));
+        assertNull(BedrockPlayerActorState.owner(connection, id));
         BedrockPlayerActorState.update(connection, old);
+        assertSame(old, BedrockPlayerActorState.owner(connection, id));
         flags(replacement, 1L << ActorFlags.CHARGING.getValue());
         BedrockPlayerActorState.update(connection, replacement);
         BedrockPlayerActorState.remove(connection, old);
+        assertSame(replacement, BedrockPlayerActorState.owner(connection, id));
         assertTrue(BedrockPlayerActorState.isCharging(connection, id));
         BedrockPlayerActorState.remove(connection, replacement);
+        assertNull(BedrockPlayerActorState.owner(connection, id));
         assertFalse(BedrockPlayerActorState.isCharging(connection, id));
     }
 

@@ -44,6 +44,13 @@ public final class BedrockPlayerActorState implements StorableObject {
                     player.javaUuid(), (_, state) -> state.owner() == player ? null : state);
     }
 
+    /** The network actor identity controls the lifetime of retained render components. */
+    public static PlayerEntity owner(final UserConnection connection, final UUID playerUuid) {
+        final BedrockPlayerActorState store = connection == null ? null : connection.get(BedrockPlayerActorState.class);
+        final State state = store == null ? null : store.players.get(playerUuid);
+        return state == null ? null : state.owner();
+    }
+
     public static boolean isCharging(final UserConnection connection, final UUID playerUuid) {
         if (connection == null) return false;
         final BedrockPlayerActorState store = connection.get(BedrockPlayerActorState.class);

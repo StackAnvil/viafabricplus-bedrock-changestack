@@ -18,15 +18,22 @@ public final class BedrockParticleAttachment {
     private final AABB bounds;
     private final Map<String, Object> queries;
     private final Vec3 offset;
+    private final boolean actor;
 
     public BedrockParticleAttachment(final Vec3 position, final float yaw, final Matrix4fc locator, final AABB bounds,
                                     final Map<String, Object> queries) {
-        this.rotating = Matrix.actor(position, yaw);
-        this.fixed = Matrix.actor(position, 0);
+        this(Matrix.actor(position, yaw), Matrix.actor(position, 0), locator, bounds, queries, true);
+    }
+
+    private BedrockParticleAttachment(final Matrix rotating, final Matrix fixed, final Matrix4fc locator,
+                                     final AABB bounds, final Map<String, Object> queries, final boolean actor) {
+        this.rotating = rotating;
+        this.fixed = fixed;
         this.locator = locator == null ? null : new Matrix(locator.get(new float[16]));
         this.bounds = bounds;
         this.queries = Map.copyOf(queries);
         this.offset = Vec3.ZERO;
+        this.actor = actor;
     }
 
     private BedrockParticleAttachment(final BedrockParticleAttachment attachment, final Vec3 offset) {
@@ -36,7 +43,21 @@ public final class BedrockParticleAttachment {
         this.bounds = attachment.bounds;
         this.queries = attachment.queries;
         this.offset = offset;
+        this.actor = attachment.actor;
     }
+
+    /** Retained registry components can outlive their actor object. */
+    public static BedrockParticleAttachment registry(final Vec3 previousPosition, final Vec3 currentPosition,
+                                                    final float previousYaw, final float currentYaw, final float partialTick,
+                                                    final Matrix4fc locator) {
+        final Matrix rotating = Matrix.registry(previousPosition, currentPosition, previousYaw, currentYaw, partialTick, true);
+        final Matrix fixed = Matrix.registry(previousPosition, currentPosition, previousYaw, currentYaw, partialTick, false);
+        return new BedrockParticleAttachment(rotating, fixed, locator, null, Map.of(), false);
+    }
+
+    boolean hasActor() { return this.actor; }
+
+    Vec3 childOffset(final Vec3 parentOrigin) { return this.actor ? parentOrigin : this.offset; }
 
     /** Replaces the native binding offset; a resolved locator ignores it. */
     BedrockParticleAttachment withOffset(final Vec3 offset) {
@@ -51,7 +72,8 @@ public final class BedrockParticleAttachment {
         // The native locator branch retains all axes regardless of the rotation flag.
         if (this.hasLocator(position)) return this.locator;
         final Matrix actor = rotation ? this.rotating : this.fixed;
-        return position ? actor.offset(this.offset) : actor.withoutTranslation();
+        if (!position) return actor.withoutTranslation();
+        return this.actor ? actor.offset(this.offset) : actor;
     }
 
     /** Column-major float products retain the target's scalar operation order. */
@@ -77,6 +99,24 @@ public final class BedrockParticleAttachment {
             translated[13] += (float) offset.y;
             translated[14] += (float) offset.z;
             return new Matrix(translated);
+        }
+
+        static Matrix registry(final Vec3 previous, final Vec3 current, final float previousYaw,
+                               final float currentYaw, final float partialTick, final boolean rotation) {
+            float angle = 0;
+            if (rotation) {
+                float delta = ((currentYaw - previousYaw) + 180F) % 360F;
+                if (delta < 0) delta += 360F;
+                float yaw = (((delta - 180F) * partialTick + previousYaw) + 180F) % 360F;
+                if (yaw < 0) yaw += 360F;
+                angle = (yaw - 180F) * 0.017453292F;
+            }
+            final float cosine = (float) Math.cos(angle), sine = (float) Math.sin(angle);
+            final float x = ((float) current.x - (float) previous.x) * partialTick + (float) previous.x;
+            final float y = ((float) current.y - (float) previous.y) * partialTick + (float) previous.y;
+            final float z = ((float) current.z - (float) previous.z) * partialTick + (float) previous.z;
+            return new Matrix(new float[] {cosine, 0, 0F - sine, 0, 0, (1F - cosine) + cosine, 0, 0,
+                    sine, 0, cosine, 0, x, y, z, 1});
         }
 
         static Matrix actor(final Vec3 position, final float yaw) {

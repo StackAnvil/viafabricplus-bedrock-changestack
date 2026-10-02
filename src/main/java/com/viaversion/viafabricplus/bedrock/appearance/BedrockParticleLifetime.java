@@ -49,7 +49,7 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
 
         boolean expired() { return this.expired; }
 
-        Frame advance(final long nanos, final boolean actor, final BedrockMolang environment,
+        Frame advance(final long nanos, final boolean actor, final boolean contextValid, final BedrockMolang environment,
                       final Runnable update, final Runnable restart, final Runnable expirationEvent) {
             // Target Bedrock retains deltas below 101 ms and caps larger deltas at 100 ms.
             final long elapsed = nanos < 101_000_000 ? nanos : 100_000_000;
@@ -61,7 +61,7 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
             environment.variable("emitter_age", age);
             environment.variable("emitter_lifetime", lifetime);
             environment.clock(age, age, (float) elapsed / 1_000_000_000F);
-            if (this.hadActor && !actor) this.expire(expirationEvent);
+            if (!contextValid || this.hadActor && !actor) this.expire(expirationEvent);
             this.hadActor |= actor;
             final boolean activated = (activation == null || environment.evaluate(activation, 1) != 0)
                     && (this.age <= this.active || this.firstUpdate);

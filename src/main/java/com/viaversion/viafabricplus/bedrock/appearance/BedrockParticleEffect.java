@@ -147,7 +147,7 @@ final class BedrockParticleEffect {
         private final BedrockParticleAttachment.Matrix baseMatrix;
         private final Vector3f currentOrigin = new Vector3f(), previousOrigin = new Vector3f(), inheritedVelocity = new Vector3f();
         private BedrockParticleAttachment.Matrix renderMatrix;
-        private boolean firstUpdate = true, hadActor, absolute, actor;
+        private boolean firstUpdate = true, hadAttachment, absolute, attached, contextValid = true;
         private float remainder, cachedRate, distance;
         private int maximum, emitted;
 
@@ -177,15 +177,15 @@ final class BedrockParticleEffect {
         void advance(final long nanos, final int available, final BedrockParticleAttachment attachment,
                      final BedrockParticleCollision.Terrain terrain) {
             this.eventBudget[0] = 1024;
-            this.actor = attachment != null;
-            final boolean actorLost = this.hadActor && attachment == null;
-            if (actorLost && this.clock.expired() && space.position()) this.particles.clear();
-            if (attachment != null && !this.hadActor) this.absolute = !space.position();
-            this.hadActor |= attachment != null;
-            final var frame = this.clock.advance(nanos, attachment != null, this.environment,
+            this.attached = attachment != null;
+            this.contextValid = attachment == null ? !this.hadAttachment : attachment.hasActor();
+            if (!this.contextValid && this.clock.expired() && space.position()) this.particles.clear();
+            if (attachment != null && !this.hadAttachment) this.absolute = !space.position();
+            this.hadAttachment |= attachment != null;
+            final var frame = this.clock.advance(nanos, attachment != null, this.contextValid, this.environment,
                     () -> this.environment.evaluate(update, 0), this::restart, () -> {
                         this.emitterEvent(emitterEvents.lifetime().expiration());
-                        if (actorLost && space.position()) this.particles.clear();
+                        if (!this.contextValid && space.position()) this.particles.clear();
                     });
             final float seconds = (float) frame.nanos() / 1_000_000_000F;
             int requested = 0;
@@ -260,9 +260,12 @@ final class BedrockParticleEffect {
             }
         }
 
-        void initialize(final BedrockMolang.Program expression) { this.environment.evaluate(expression, 0); }
+        void initialize(final BedrockMolang.Program expression) {
+            if (this.contextValid) this.environment.evaluate(expression, 0);
+        }
 
         void queryContext(final BedrockParticleAttachment attachment, final net.minecraft.world.phys.Vec3 camera) {
+            this.contextValid = attachment == null ? !this.hadAttachment : attachment.hasActor();
             final var queries = BedrockParticleQueries.sample(attachment, this.previousOrigin, camera);
             this.environment.queries(queries);
             for (final Particle particle : this.particles) particle.environment.queries(queries);
@@ -285,9 +288,9 @@ final class BedrockParticleEffect {
         }
 
         private BedrockParticleSpace.EventPoint eventPoint(final Vector3f position, final Vector3f velocity) {
-            final Vector3f origin = this.actor ? this.currentOrigin
+            final Vector3f origin = this.attached ? this.currentOrigin
                     : new Vector3f((float) this.baseOrigin.x, (float) this.baseOrigin.y, (float) this.baseOrigin.z);
-            return space.event(this.actor, position, velocity, origin, this.inheritedVelocity);
+            return space.event(this.attached, position, velocity, origin, this.inheritedVelocity);
         }
 
         private void event(final List<String> names, final Particle particle) {
@@ -317,6 +320,7 @@ final class BedrockParticleEffect {
         }
 
         List<Visual> visuals() {
+            if (!this.contextValid && space.position()) return List.of();
             final List<Visual> result = new ArrayList<>();
             for (final Particle particle : this.particles) result.add(particle.visual(this.renderMatrix));
             return List.copyOf(result);

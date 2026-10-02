@@ -118,9 +118,11 @@ final class BedrockParticleEvents {
         Request { velocity = new Vector3f(velocity); }
         public Vector3f position() { return this.transform.position(new Vector3f()); }
 
-        BedrockParticleAttachment.Matrix emitterTransform(final boolean bound) {
-            // The actor-bound factory starts at identity; its actor/locator supplies the frame.
-            return this.spawn.kind.manual() || bound ? BedrockParticleAttachment.Matrix.IDENTITY : this.transform;
+        BedrockParticleAttachment.Matrix emitterTransform(final BedrockParticleAttachment attachment, final net.minecraft.world.phys.Vec3 parentOrigin) {
+            if (this.spawn.kind.manual()) return BedrockParticleAttachment.Matrix.IDENTITY;
+            if (this.spawn.kind != Kind.EMITTER_BOUND || attachment == null) return this.transform;
+            return attachment.hasActor() ? BedrockParticleAttachment.Matrix.IDENTITY
+                    : BedrockParticleAttachment.Matrix.translation(parentOrigin);
         }
     }
     record Sound(String event, Vector3f position) implements Action {

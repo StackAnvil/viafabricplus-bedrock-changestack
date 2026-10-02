@@ -124,10 +124,10 @@ public final class BedrockParticlePlayback {
     private static void child(final Playing parent, final BedrockParticleEvents.Request request) {
         final var spawn = request.spawn();
         final boolean manual = spawn.kind().manual();
-        final boolean bound = spawn.kind() == BedrockParticleEvents.Kind.EMITTER_BOUND
-                && parent.attachment != null && parent.attachment.get() != null;
-        final var transform = request.emitterTransform(bound);
-        final Vec3 offset = parent.emitter.baseOrigin();
+        final var sampledAttachment = parent.attachment == null ? null : parent.attachment.get();
+        final boolean bound = spawn.kind() == BedrockParticleEvents.Kind.EMITTER_BOUND && sampledAttachment != null;
+        final var transform = request.emitterTransform(bound ? sampledAttachment : null, parent.emitter.baseOrigin());
+        final Vec3 offset = bound ? sampledAttachment.childOffset(parent.emitter.baseOrigin()) : Vec3.ZERO;
         final Supplier<BedrockParticleAttachment> attachment = bound ? () -> {
             final var sampled = parent.attachment.get();
             return sampled == null ? null : sampled.withOffset(offset);

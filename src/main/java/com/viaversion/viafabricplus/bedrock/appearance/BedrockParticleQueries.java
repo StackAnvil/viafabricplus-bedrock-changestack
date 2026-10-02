@@ -19,7 +19,7 @@ public final class BedrockParticleQueries {
 
     static Map<String, Object> sample(final BedrockParticleAttachment attachment, final Vector3f origin, final Vec3 camera) {
         final Map<String, Object> queries = new HashMap<>();
-        if (attachment != null) queries.putAll(attachment.queries());
+        if (attachment != null && attachment.hasActor()) queries.putAll(attachment.queries());
         final float x = origin.x - (float) camera.x, y = origin.y - (float) camera.y, z = origin.z - (float) camera.z;
         queries.put("distance_from_camera", (float) Math.sqrt((y * y + x * x) + z * z));
         // The target particle context leaves these generic animation fields at their constructor defaults.

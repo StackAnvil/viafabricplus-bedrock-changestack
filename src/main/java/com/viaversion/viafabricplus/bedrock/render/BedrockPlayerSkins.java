@@ -565,11 +565,13 @@ public final class BedrockPlayerSkins {
         for (final var sound : sounds)
             sound.play(effectPosition(appearance, geometry, entity, state.bodyRot, sound.locator()));
         final var world = entity.level();
+        final var registryOwner = BedrockPlayerActorState.owner(ViaFabricPlus.api().userConnection(), entity.getUUID());
         for (final var particle : particles) {
             if (particle.attached()) {
                 particle.play(net.minecraft.world.phys.Vec3.ZERO,
-                        () -> entity.isRemoved() || Minecraft.getInstance().level != world ? null
-                                : particleAttachment(appearance, geometry, entity, particle.locator()));
+                        () -> Minecraft.getInstance().level != world || entity.isRemoved()
+                                && (registryOwner == null || BedrockPlayerActorState.owner(ViaFabricPlus.api().userConnection(), entity.getUUID()) != registryOwner)
+                                ? null : particleAttachment(appearance, geometry, entity, particle.locator()));
             } else {
                 final var position = effectPosition(appearance, geometry, entity, state.bodyRot, particle.locator());
                 particle.play(position, null);
@@ -585,6 +587,9 @@ public final class BedrockPlayerSkins {
         final var locator = geometry == null ? null : geometry.locators().get(name);
         final var world = locator == null || appearance.soundModel == null ? null
                 : appearance.soundModel.worldLocator(locator, position, yaw);
+        if (entity.isRemoved())
+            return BedrockParticleAttachment.registry(new net.minecraft.world.phys.Vec3(entity.xo, entity.yo, entity.zo),
+                    entity.position(), entity.yBodyRotO, entity.yBodyRot, partialTick, world);
         return new BedrockParticleAttachment(position, yaw, world, entity.getBoundingBox(), appearance.particleQueries);
     }
 
