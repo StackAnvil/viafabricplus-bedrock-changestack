@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
@@ -58,7 +59,11 @@ public final class BedrockGeometry {
     }
 
     public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry) {
-        return new Model<>(root(geometry, false), RenderTypes::entityTranslucent) {
+        return entityModel(geometry, geometry.getParents().stream().map(parent -> parent.getName()).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry, final Set<String> bones) {
+        return new Model<>(root(geometry, false, bones::contains), RenderTypes::entityTranslucent) {
             @Override
             public void setupAnim(final EntityRenderState state) {
                 this.resetPose();
@@ -78,33 +83,24 @@ public final class BedrockGeometry {
     public static PlayerModel playerModel(final BedrockGeometryModel geometry, final boolean slim,
                                           final Map<String, JsonObject> meshes) {
         final Map<String, ModelPart> roots = new HashMap<>();
-        final ModelPart root = root(geometry, true, meshes, null, roots);
+        final ModelPart root = root(geometry, true, meshes, null, roots, _ -> true);
         return new BedrockPlayerModel(root, slim, roots, animatedModel(geometry, meshes));
-    }
-
-    private static ModelPart root(final BedrockGeometryModel geometry, final boolean player) {
-        return root(geometry, player, Map.of());
     }
 
     public static BedrockAnimatedModel animatedModel(final BedrockGeometryModel geometry,
                                                      final Map<String, JsonObject> meshes) {
         final Map<String, ModelPart> parts = new HashMap<>();
-        return new BedrockAnimatedModel(root(geometry, false, meshes, parts), parts, geometry);
+        return new BedrockAnimatedModel(root(geometry, false, meshes, parts, null, _ -> true), parts, geometry);
     }
 
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
-                                  final Map<String, JsonObject> meshes) {
-        return root(geometry, player, meshes, null);
-    }
-
-    private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
-                                  final Map<String, JsonObject> meshes, final Map<String, ModelPart> parts) {
-        return root(geometry, player, meshes, parts, null);
+                                  final Predicate<String> selectedBones) {
+        return root(geometry, player, Map.of(), null, null, selectedBones);
     }
 
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
                                   final Map<String, JsonObject> meshes, final Map<String, ModelPart> parts,
-                                  final Map<String, ModelPart> rootChildren) {
+                                  final Map<String, ModelPart> rootChildren, final Predicate<String> selectedBones) {
         final Map<String, Bone> bones = new HashMap<>();
         final float textureWidth = geometry.getTextureSize().getX();
         final float textureHeight = geometry.getTextureSize().getY();
@@ -114,11 +110,11 @@ public final class BedrockGeometry {
             final ModelPart part = new ModelPart(List.of(), children);
             part.setRotation(parent.getRotation().getX() * DEGREES_TO_RADIANS, parent.getRotation().getY() * DEGREES_TO_RADIANS, parent.getRotation().getZ() * DEGREES_TO_RADIANS);
             int cubeNumber = 0;
-            for (Cube cube : parent.getCubes().values()) {
+            for (Cube cube : selectedBones.test(parent.getName()) ? parent.getCubes().values() : List.<Cube>of()) {
                 children.put("cube_" + cubeNumber++, cubePart(cube, parent, textureWidth, textureHeight));
             }
             final JsonObject mesh = meshes.get(parent.getName());
-            if (mesh != null) {
+            if (mesh != null && selectedBones.test(parent.getName())) {
                 children.put("mesh", meshPart(mesh, parent, textureWidth, textureHeight));
             }
             bones.put(parent.getName(), new Bone(parent, part, children));

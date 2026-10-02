@@ -23,11 +23,8 @@ public final class BedrockLightmapExtractor {
     public static @Nullable BedrockLightmapParameters extract(final Minecraft minecraft, final float partialTick) {
         final var level = minecraft.level;
         final var player = minecraft.player;
-        final var connection = ViaFabricPlus.api().userConnection();
-        if (level == null || player == null || connection == null
-            || !connection.getProtocolInfo().serverProtocolVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)
-            || !connection.has(ChunkTracker.class) || !connection.has(GameSessionStorage.class)) return null;
-        final Dimension dimension = connection.get(ChunkTracker.class).getDimension();
+        final Dimension dimension = dimension(minecraft);
+        if (dimension == null) return null;
         // The End uses a separate animated sky producer, rather than this classic daylight calculation.
         if (dimension != Dimension.OVERWORLD && dimension != Dimension.NETHER) return null;
         final boolean nether = dimension == Dimension.NETHER;
@@ -44,6 +41,21 @@ public final class BedrockLightmapExtractor {
         return new BedrockLightmapParameters(BedrockLightmapMath.levels(nether), sky.color(),
             sky.factor(), gamma, BedrockLightmapMath.darknessPulse(level.getLevelData().getGameTime(), partialTick, darkness),
             vision, !nether && !minecraft.options.hideLightningFlash().get() && weather.viaFabricPlusBedrock$skyFlash() > 0);
+    }
+
+    public static @Nullable Dimension dimension(final Minecraft minecraft) {
+        if (minecraft.level == null || minecraft.player == null) return null;
+        final var connection = ViaFabricPlus.api().userConnection();
+        if (connection != null && connection.getProtocolInfo().serverProtocolVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+            if (!connection.has(ChunkTracker.class) || !connection.has(GameSessionStorage.class)) return null;
+            return connection.get(ChunkTracker.class).getDimension();
+        }
+        if (!BedrockRenderingMetadata.active() || minecraft.getConnection() == null) return null;
+        final String key = minecraft.level.dimension().identifier().toString();
+        for (final Dimension dimension : Dimension.values()) {
+            if (dimension.getKey().equals(key)) return dimension;
+        }
+        return null;
     }
 
     private static int longestDuration(final @Nullable MobEffectInstance first, final @Nullable MobEffectInstance second) {

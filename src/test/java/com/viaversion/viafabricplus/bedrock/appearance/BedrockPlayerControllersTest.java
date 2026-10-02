@@ -75,11 +75,11 @@ class BedrockPlayerControllersTest {
                 Map.of("default", "textures/entity/steve", "first", "textures/hat_first", "second", "textures/hat_second"),
                 Map.of("default", "geometry.humanoid.custom", "first", "geometry.hat.first", "second", "geometry.hat.second"));
         final var body = new BedrockRenderController("controller.render.body", Map.of("*", "Material.default"),
-                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of());
+                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1.0");
         final var hat = new BedrockRenderController("controller.render.hat", Map.of("*", "Material.default"),
                 "Array.models[v.hat]", List.of("Array.textures[v.hat]"), List.of(),
                 List.of(new BedrockRenderController.Array("Array.textures", List.of("Texture.first", "Texture.second"))),
-                List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.first", "Geometry.second"))));
+                List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.first", "Geometry.second"))), false, "1.0");
         return new BedrockPlayerControllers(entity, Map.of(body.identifier(), body, hat.identifier(), hat), Map.of(hat.identifier(),
                 new BedrockPlayerControllers.UvAnimation("0", "math.mod(math.floor(q.life_time * 7), v.frames) / v.frames", "1", "1 / v.frames")));
     }

@@ -27,6 +27,8 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
@@ -44,14 +46,19 @@ import net.minecraft.world.entity.Interaction;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 
 /** Renders ViaBedrock custom actors while leaving ordinary interactions invisible. */
 public final class BedrockEntityRenderer extends EntityRenderer<Interaction, EntityRenderState> {
 
-    private final Map<String, Model<EntityRenderState>> models = new HashMap<>();
-    private final Map<RenderData, List<RenderedModel>> resolvedModelSets = new HashMap<>();
+    private final Map<ModelKey, Model<EntityRenderState>> models = new HashMap<>();
+    private final Map<MaterialKey, RenderType> renderTypes = new LinkedHashMap<>(16, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<MaterialKey, RenderType> eldest) {
+            // Animated multipliers must not retain a render type for every frame.
+            return this.size() > 256;
+        }
+    };
     private final Map<String, List<BedrockEntityAnimation>> selectedAnimations = new HashMap<>();
     private Map<String, BedrockEntityAnimation> animationLibrary;
     private ResourcePackStorage currentPacks;
@@ -86,7 +93,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         if (connection == null || !connection.has(ResourcePackStorage.class)) {
             this.currentPacks = null;
             this.models.clear();
-            this.resolvedModelSets.clear();
+            this.renderTypes.clear();
             this.selectedAnimations.clear();
             this.animationLibrary = null;
             return;
@@ -99,11 +106,11 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         if (this.currentPacks != packs) {
             this.currentPacks = packs;
             this.models.clear();
-            this.resolvedModelSets.clear();
+            this.renderTypes.clear();
             this.selectedAnimations.clear();
             this.animationLibrary = null;
         }
-        state.models = this.resolvedModelSets.computeIfAbsent(renderData, data -> this.resolveModels(data, packs));
+        state.models = this.resolveModels(renderData, packs);
         state.animations = this.selectedAnimations.computeIfAbsent(renderData.identifier(), identifier -> {
             final var definition = packs.getEntities().get(identifier);
             if (definition == null || definition.entityData().getScripts().animates().isEmpty()) {
@@ -122,45 +129,34 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         final ResourcePackStorage packs
     ) {
         final List<RenderedModel> resolved = new ArrayList<>();
-        final boolean alphaTest = usesWholeModelAlphaTest(renderData.identifier(), packs);
         for (var evaluated : renderData.models()) {
             final BedrockGeometryModel geometry = packs.getModels().entityModels().get(evaluated.geometryValue());
             if (geometry == null) {
                 ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity geometry {} for {}", evaluated.geometryValue(), renderData.identifier());
                 continue;
             }
-            final Model<EntityRenderState> model = this.models.computeIfAbsent(evaluated.geometryValue(), _ -> BedrockGeometry.entityModel(geometry));
             final String path = "textures/item/entities/" + StringUtil.makeIdentifierValueSafe(evaluated.textureValue().replace("textures/", "")) + ".png";
             final Identifier texture = Identifier.fromNamespaceAndPath("viabedrock", path);
             if (Minecraft.getInstance().getResourceManager().getResource(texture).isEmpty()) {
                 ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity texture {} for {}", evaluated.textureValue(), renderData.identifier());
                 continue;
             }
-            resolved.add(new RenderedModel(model, alphaTest ? RenderTypes.entityCutout(texture) : RenderTypes.entityTranslucent(texture)));
+            final var materials = BedrockActorMaterials.partition(geometry.getParents().stream().map(parent -> parent.getName()).toList(), evaluated.materials());
+            for (var material : materials.entrySet()) {
+                final ModelKey modelKey = new ModelKey(evaluated.geometryValue(), material.getValue());
+                final Model<EntityRenderState> model = this.models.computeIfAbsent(modelKey, _ -> BedrockGeometry.entityModel(geometry, material.getValue()));
+                final boolean supported = "entity_alphatest".equals(material.getKey()) || "entity_alphatest_one_sided".equals(material.getKey());
+                final RenderType type;
+                if (supported) {
+                    final MaterialKey key = new MaterialKey(texture, material.getKey(), evaluated.ignoreLighting(), evaluated.lightColorMultiplier());
+                    type = this.renderTypes.computeIfAbsent(key, _ -> BedrockActorRenderTypes.create(texture, material.getKey(), evaluated.ignoreLighting(), evaluated.lightColorMultiplier()));
+                } else {
+                    type = RenderTypes.entityTranslucent(texture);
+                }
+                resolved.add(new RenderedModel(model, type));
+            }
         }
         return List.copyOf(resolved);
-    }
-
-    private static boolean usesWholeModelAlphaTest(final String identifier, final ResourcePackStorage packs) {
-        final var definition = packs.getEntities().get(identifier);
-        if (definition == null || definition.entityData().getControllers().isEmpty()) {
-            return false;
-        }
-        for (var selected : definition.entityData().getControllers()) {
-            final BedrockRenderController controller = packs.getRenderControllers().get(selected.identifier());
-            if (controller == null || controller.materialsMap().size() != 1) {
-                return false;
-            }
-            final String expression = controller.materialsMap().get("*");
-            if (expression == null || !expression.regionMatches(true, 0, "Material.", 0, "Material.".length())) {
-                return false;
-            }
-            final String material = definition.entityData().getMaterials().get(expression.substring("Material.".length()));
-            if (!"entity_alphatest".equals(material)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     @Override
@@ -187,6 +183,12 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         List<BedrockEntityAnimation> animations() {
             return this.animations;
         }
+    }
+
+    private record ModelKey(String geometry, Set<String> bones) {
+    }
+
+    private record MaterialKey(Identifier texture, String material, boolean ignoreLighting, float multiplier) {
     }
 
     private record RenderedModel(Model<EntityRenderState> model, RenderType renderType) {
