@@ -108,13 +108,10 @@ final class BedrockParticleEffectTest {
 
     @Test
     void rejectsComponentsThatNeedAnotherRuntime() throws Exception {
-        for (final String name : List.of("emitter_lifetime_events",
-                "emitter_rate_manual")) {
-            final var document = burst();
-            components(document).add("minecraft:" + name, new JsonObject());
-            assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
-        }
         final var document = burst();
+        components(document).add("minecraft:emitter_rate_manual", new JsonObject());
+        assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
+        components(document).remove("minecraft:emitter_rate_manual");
         components(document).add("minecraft:particle_appearance_billboard", json("{\"facing_camera_mode\":\"direction_x\"}"));
         assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
     }

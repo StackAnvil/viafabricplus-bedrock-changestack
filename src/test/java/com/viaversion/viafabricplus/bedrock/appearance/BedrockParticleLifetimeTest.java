@@ -77,7 +77,7 @@ final class BedrockParticleLifetimeTest {
             final var environment = new BedrockMolang();
             final var clock = BedrockParticleLifetime.read(components).clock(environment);
             final int[] restarts = {0};
-            final var first = clock.advance(50_000_000, true, environment, () -> {}, () -> restarts[0]++);
+            final var first = clock.advance(50_000_000, true, environment, () -> {}, () -> restarts[0]++, () -> {});
             assertEquals(0, first.lifetime());
             assertTrue(first.emitting());
             assertEquals(1, restarts[0]);
@@ -94,10 +94,10 @@ final class BedrockParticleLifetimeTest {
         final var environment = new BedrockMolang();
         final var clock = BedrockParticleLifetime.read(components).clock(environment);
         environment.variable("on", 0);
-        final var first = clock.advance(50_000_000, true, environment, () -> environment.variable("on", 1), () -> fail());
+        final var first = clock.advance(50_000_000, true, environment, () -> environment.variable("on", 1), () -> fail(), () -> {});
         assertFalse(first.emitting());
         assertFalse(clock.expired());
-        final var second = clock.advance(50_000_000, true, environment, () -> environment.variable("stop", 1), () -> fail());
+        final var second = clock.advance(50_000_000, true, environment, () -> environment.variable("stop", 1), () -> fail(), () -> {});
         assertFalse(second.emitting());
         assertTrue(clock.expired());
     }
@@ -114,10 +114,10 @@ final class BedrockParticleLifetimeTest {
         final int[] creations = {0};
         final var frame = clock.advance(100_000_000, true, environment,
                 () -> { environment.variable("duration", .1F); environment.variable("pause", .05F); },
-                () -> { creations[0]++; assertEquals(.1F, assertDoesNotThrow(() -> value(environment, "emitter_age"))); });
+                () -> { creations[0]++; assertEquals(.1F, assertDoesNotThrow(() -> value(environment, "emitter_age"))); }, () -> {});
         assertTrue(frame.emitting());
         assertEquals(1, creations[0]);
-        final var next = clock.advance(50_000_000, true, environment, () -> {}, () -> fail());
+        final var next = clock.advance(50_000_000, true, environment, () -> {}, () -> fail(), () -> {});
         assertEquals(.05F, next.age());
         assertEquals(.1F, next.lifetime());
         assertTrue(next.emitting());

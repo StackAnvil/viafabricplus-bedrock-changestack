@@ -50,35 +50,43 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
         boolean expired() { return this.expired; }
 
         Frame advance(final long nanos, final boolean actor, final BedrockMolang environment,
-                      final Runnable update, final Runnable restart) {
+                      final Runnable update, final Runnable restart, final Runnable expirationEvent) {
             // Target Bedrock retains deltas below 101 ms and caps larger deltas at 100 ms.
             final long elapsed = nanos < 101_000_000 ? nanos : 100_000_000;
+            final long previous = this.age;
+            final boolean first = this.firstUpdate;
             this.age += elapsed;
             final float age = (float) this.age / 1_000_000_000F;
             final float lifetime = (float) this.active / 1_000_000_000F;
             environment.variable("emitter_age", age);
             environment.variable("emitter_lifetime", lifetime);
             environment.clock(age, age, (float) elapsed / 1_000_000_000F);
+            if (this.hadActor && !actor) this.expire(expirationEvent);
+            this.hadActor |= actor;
             final boolean activated = (activation == null || environment.evaluate(activation, 1) != 0)
                     && (this.age <= this.active || this.firstUpdate);
             update.run();
-            if (!this.expired && this.hadActor && !actor) this.expired = true;
-            this.hadActor |= actor;
             if (!this.expired) {
                 if (this.age >= this.active + this.sleep) {
                     this.configure(environment);
-                    this.expired = !actor || kind != Kind.LOOPING && activation == null;
+                    if (!actor || kind != Kind.LOOPING && activation == null) this.expire(expirationEvent);
                     restart.run();
                     // Native resets once per update, keeps particles, and discards overshoot.
                     this.age = 0;
                 }
                 if (!this.expired && expiration != null && environment.evaluate(expiration, 0) != 0)
-                    this.expired = true;
+                    this.expire(expirationEvent);
             }
             final boolean emitting = activated && (!this.expired || this.firstUpdate);
             this.firstUpdate = false;
             // Molang context retains the age and duration sampled before a cycle restart.
-            return new Frame(elapsed, age, lifetime, emitting);
+            return new Frame(elapsed, age, lifetime, emitting, previous, this.age, first);
+        }
+
+        private void expire(final Runnable event) {
+            if (this.expired) return;
+            event.run();
+            this.expired = true;
         }
     }
 
@@ -88,5 +96,5 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
         return !Float.isFinite(nanos) || nanos >= 0x1p63F || nanos < -0x1p63F ? Long.MIN_VALUE : (long) nanos;
     }
 
-    record Frame(long nanos, float age, float lifetime, boolean emitting) {}
+    record Frame(long nanos, float age, float lifetime, boolean emitting, long previous, long current, boolean first) {}
 }

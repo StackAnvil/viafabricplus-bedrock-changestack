@@ -19,7 +19,7 @@ import java.util.random.RandomGenerator;
 /** Parsed emitter components with independent Molang state for each emitted particle. */
 final class BedrockParticleEffect {
     private static final Set<String> COMPONENTS = Set.of(
-            "minecraft:emitter_initialization", "minecraft:emitter_lifetime_once",
+            "minecraft:emitter_initialization", "minecraft:emitter_lifetime_events", "minecraft:emitter_lifetime_once",
             "minecraft:emitter_lifetime_looping", "minecraft:emitter_lifetime_expression",
             "minecraft:emitter_rate_instant", "minecraft:emitter_rate_steady", "minecraft:emitter_rate_manual",
             "minecraft:emitter_local_space",
@@ -51,6 +51,7 @@ final class BedrockParticleEffect {
     private final boolean manual;
     private final BedrockParticleEvents events;
     private final BedrockParticleLifetimeEvents particleEvents;
+    private final BedrockEmitterEvents emitterEvents;
 
     private BedrockParticleEffect(final JsonObject definition) throws IOException {
         this.events = BedrockParticleEvents.read(definition.get("events"));
@@ -73,6 +74,7 @@ final class BedrockParticleEffect {
                 + (components.has("minecraft:emitter_rate_steady") ? 1 : 0) + (this.manual ? 1 : 0) != 1)
             throw new IOException("The particle effect needs one emission rate");
         this.particleEvents = BedrockParticleLifetimeEvents.read(object(components, "particle_lifetime_events"));
+        this.emitterEvents = BedrockEmitterEvents.read(object(components, "emitter_lifetime_events"));
         final JsonObject emitterInit = object(components, "emitter_initialization");
         this.creation = program(emitterInit, "creation_expression", 0);
         this.update = program(emitterInit, "per_update_expression", 0);
@@ -146,7 +148,7 @@ final class BedrockParticleEffect {
         private final Vector3f currentOrigin = new Vector3f(), previousOrigin = new Vector3f(), inheritedVelocity = new Vector3f();
         private BedrockParticleAttachment.Matrix renderMatrix;
         private boolean firstUpdate = true, hadActor, absolute, actor;
-        private float remainder, cachedRate;
+        private float remainder, cachedRate, distance;
         private int maximum, emitted;
 
         private Emitter(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment.Matrix transform,
@@ -156,7 +158,6 @@ final class BedrockParticleEffect {
             this.random = random;
             this.baseOrigin = transform.origin();
             this.baseMatrix = transform;
-            this.currentOrigin.set((float) this.baseOrigin.x, (float) this.baseOrigin.y, (float) this.baseOrigin.z);
             this.renderMatrix = this.baseMatrix;
             this.clock = emitterLifetime.clock(environment);
             this.restart();
@@ -176,11 +177,15 @@ final class BedrockParticleEffect {
                      final BedrockParticleCollision.Terrain terrain) {
             this.eventBudget[0] = 1024;
             this.actor = attachment != null;
-            if (this.hadActor && attachment == null && space.position()) this.particles.clear();
+            final boolean actorLost = this.hadActor && attachment == null;
+            if (actorLost && this.clock.expired() && space.position()) this.particles.clear();
             if (attachment != null && !this.hadActor) this.absolute = !space.position();
             this.hadActor |= attachment != null;
             final var frame = this.clock.advance(nanos, attachment != null, this.environment,
-                    () -> this.environment.evaluate(update, 0), this::restart);
+                    () -> this.environment.evaluate(update, 0), this::restart, () -> {
+                        this.emitterEvent(emitterEvents.lifetime().expiration());
+                        if (actorLost && space.position()) this.particles.clear();
+                    });
             final float seconds = (float) frame.nanos() / 1_000_000_000F;
             int requested = 0;
             if (frame.emitting()) {
@@ -216,6 +221,13 @@ final class BedrockParticleEffect {
                     : attachment.matrix(space.position(), space.rotation());
             this.currentOrigin.set((float) this.baseOrigin.x, (float) this.baseOrigin.y, (float) this.baseOrigin.z);
             matrix.position(this.currentOrigin);
+            final float previousDistance = this.distance;
+            if (!this.firstUpdate) {
+                final float x = this.currentOrigin.x - this.previousOrigin.x;
+                final float y = this.currentOrigin.y - this.previousOrigin.y;
+                final float z = this.currentOrigin.z - this.previousOrigin.z;
+                this.distance += (float) Math.sqrt((y * y + x * x) + z * z);
+            }
             if (seconds > Math.ulp(1F)) {
                 if (this.firstUpdate) this.inheritedVelocity.zero();
                 else this.inheritedVelocity.set(this.currentOrigin).sub(this.previousOrigin).mul(1F / seconds);
@@ -226,6 +238,11 @@ final class BedrockParticleEffect {
                     ? attachment.matrix(space.position(), space.rotation()).multiply(this.baseMatrix) : this.baseMatrix;
             final var collisionOrigin = this.absolute ? net.minecraft.world.phys.Vec3.ZERO
                     : new net.minecraft.world.phys.Vec3(this.currentOrigin.x, this.currentOrigin.y, this.currentOrigin.z);
+            if (frame.first()) this.emitterEvent(emitterEvents.lifetime().creation());
+            if (frame.emitting() && !this.clock.expired()) {
+                emitterEvents.lifetime().advance(frame.previous(), frame.current(), this::emitterEvent);
+                emitterEvents.travel(previousDistance, this.distance, this.clock.expired(), this::emitterEvent);
+            }
             // Native emits against the existing population, then updates newborns in this frame.
             for (int index = 0; index < this.particles.size();) {
                 final Particle particle = this.particles.get(index);
@@ -252,6 +269,12 @@ final class BedrockParticleEffect {
             this.particles.add(particle);
             this.event(particleEvents.creation(), particle);
             return true;
+        }
+
+        private void emitterEvent(final List<String> names) {
+            this.event(names, this.environment,
+                    BedrockParticleAttachment.Matrix.translation(new net.minecraft.world.phys.Vec3(this.currentOrigin.x, this.currentOrigin.y, this.currentOrigin.z)),
+                    this.inheritedVelocity);
         }
 
         private BedrockParticleSpace.EventPoint eventPoint(final Vector3f position, final Vector3f velocity) {
