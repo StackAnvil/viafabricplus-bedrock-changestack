@@ -7,21 +7,40 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
-import com.viaversion.viafabricplus.bedrock.render.BedrockNameTags;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNameTagAnchors;
+import com.viaversion.viafabricplus.bedrock.render.BedrockNameTags;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollection;
+import net.minecraft.client.renderer.feature.TextFeatureRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.jspecify.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(SubmitNodeCollection.class)
 public abstract class MixinBedrockNameTags {
+    @WrapOperation(method = "submitNameTag", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/SubmitNodeCollection;nameTag(Lorg/joml/Matrix4f;FFLnet/minecraft/util/FormattedCharSequence;IIILnet/minecraft/client/gui/Font$DisplayMode;)Lnet/minecraft/client/renderer/feature/TextFeatureRenderer$Submit;"))
+    private TextFeatureRenderer.Submit submitNativeNamePart(final Matrix4f pose, final float x, final float y,
+                                                           final FormattedCharSequence name, final int light,
+                                                           final int color, final int background,
+                                                           final Font.DisplayMode mode,
+                                                           final Operation<TextFeatureRenderer.Submit> original) {
+        final boolean nativeContext = BedrockNameTagAnchors.enabled(
+                ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST));
+        return original.call(pose, x, y, name, light,
+                BedrockNameTags.foregroundColor(nativeContext, mode, color), background, mode);
+    }
+
     @WrapMethod(method = "submitNameTag")
     private void renderServerNameLines(final PoseStack poses, final @Nullable Vec3 attachment,
                                       final int offset, final Component name, final boolean seeThrough,

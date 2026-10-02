@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockNameTagsTest {
+    @Test
+    void preservesForegroundRgbAndRetainsOtherPassesAndConnections() {
+        for (final int color : new int[]{0x2054FF54, 0x80FFFFFF, 0x7F123456, 0xFFABCDEF}) {
+            assertEquals(color | 0xFF000000,
+                    BedrockNameTags.foregroundColor(true, Font.DisplayMode.SEE_THROUGH, color));
+            for (final Font.DisplayMode mode : Font.DisplayMode.values()) {
+                assertEquals(color, BedrockNameTags.foregroundColor(false, mode, color));
+                if (mode != Font.DisplayMode.SEE_THROUGH) {
+                    assertEquals(color, BedrockNameTags.foregroundColor(true, mode, color));
+                }
+            }
+        }
+    }
+
     @Test
     void leavesSingleLineComponentsAndOffsetsIntact() {
         final var name = Component.literal("ordinary").withStyle(ChatFormatting.GOLD);

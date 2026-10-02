@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -15,6 +16,10 @@ import net.minecraft.network.chat.Style;
 /** Keeps server name components styled while laying out explicit line breaks. */
 public final class BedrockNameTags {
     private BedrockNameTags() {
+    }
+
+    public static int foregroundColor(final boolean nativeContext, final Font.DisplayMode mode, final int color) {
+        return nativeContext && mode == Font.DisplayMode.SEE_THROUGH ? color | 0xFF000000 : color;
     }
 
     public static List<Line> layout(final Component name, final int lineHeight, final int baseline) {
