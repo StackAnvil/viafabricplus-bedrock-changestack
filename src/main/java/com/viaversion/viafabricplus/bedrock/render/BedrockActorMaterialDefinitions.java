@@ -63,6 +63,8 @@ public final class BedrockActorMaterialDefinitions {
             final Effective effective = this.resolve(identifier, new HashSet<>());
             final Set<String> shaderDefines = new HashSet<>(effective == null ? Set.of() : effective.defines);
             shaderDefines.remove("USE_UV_ANIM");
+            // The target native legacy define map does not assign either name a shader flag.
+            shaderDefines.removeAll(Set.of("USE_MASK", "Blending"));
             if (effective == null || !effective.verifiedFields
                 || !"shaders/entity.vertex".equals(effective.vertexShader)
                 || !"shaders/entity.fragment".equals(effective.fragmentShader)

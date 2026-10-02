@@ -92,13 +92,31 @@ final class BedrockActorMaterialDefinitionsTest {
         final var materials = read("""
             {"moving:entity_alphatest":{"+defines":["USE_UV_ANIM"]},
              "emissive:entity_emissive_alpha_one_sided":{"+defines":["USE_UV_ANIM"]},
-             "unsupported:moving":{"+defines":["USE_MASK"]}}
+             "unsupported:moving":{"+defines":["USE_COLOR_MASK"]}}
             """);
         assertTrue(materials.alphaTest("moving").orElseThrow().uvAnimation());
         assertTrue(materials.alphaTest("emissive").orElseThrow().uvAnimation());
         assertTrue(materials.alphaTest("emissive").orElseThrow().emissive());
         assertFalse(materials.alphaTest("entity_alphatest").orElseThrow().uvAnimation());
         assertTrue(materials.alphaTest("unsupported").isEmpty());
+    }
+
+    @Test
+    void ignoresVerifiedNoOpDefinesWithoutIgnoringShaderEffectsOrStates() {
+        final var materials = read("""
+            {"compatibility:entity_alphatest_one_sided":{"+defines":["USE_MASK","Blending","USE_UV_ANIM"]},
+             "inherited:compatibility":{"+defines":["USE_EMISSIVE"],"+states":["DisableCulling"]},
+             "stationary:inherited":{"-defines":["USE_UV_ANIM"]},
+             "color_mask:compatibility":{"+defines":["USE_COLOR_MASK"]},
+             "unknown:compatibility":{"+defines":["FUTURE_SHADER_EFFECT"]},
+             "blend_state:compatibility":{"+states":["Blending"]}}
+            """);
+        assertEquals(new BedrockActorMaterialDefinitions.AlphaTest(true, false, true), materials.alphaTest("compatibility").orElseThrow());
+        assertEquals(new BedrockActorMaterialDefinitions.AlphaTest(false, true, true), materials.alphaTest("inherited").orElseThrow());
+        assertEquals(new BedrockActorMaterialDefinitions.AlphaTest(false, true, false), materials.alphaTest("stationary").orElseThrow());
+        for (String name : List.of("color_mask", "unknown", "blend_state")) {
+            assertTrue(materials.alphaTest(name).isEmpty());
+        }
     }
 
     @Test
