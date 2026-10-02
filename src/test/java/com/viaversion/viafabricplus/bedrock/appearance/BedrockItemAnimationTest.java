@@ -24,6 +24,31 @@ final class BedrockItemAnimationTest {
     }
 
     @Test
+    void preservesElapsedTicksAcrossDifferentNativeAndJavaUseClocks() {
+        final int nativeMax = 1440000;
+        final int javaMax = 72000;
+        final var spear = new BedrockItemAnimation.Item("wooden_spear", nativeMax, false);
+        for (final int elapsed : new int[]{0, 1, 19, 1000, javaMax - 1}) {
+            final int remaining = BedrockItemAnimation.remainingTicks(nativeMax, javaMax, javaMax - elapsed, true);
+            assertEquals(elapsed, nativeMax - remaining);
+            final var queries = new BedrockItemAnimation(spear, BedrockItemAnimation.Item.EMPTY,
+                    spear, BedrockItemAnimation.Item.EMPTY, remaining).queries();
+            assertEquals(nativeMax, queries.get("main_hand_item_max_duration"));
+            assertEquals(remaining, queries.get("main_hand_item_use_duration"));
+            assertEquals((float) remaining / nativeMax,
+                    query(queries, "item_remaining_use_duration", List.of(1)));
+        }
+        assertEquals(0, BedrockItemAnimation.remainingTicks(nativeMax, javaMax, javaMax, false));
+        assertEquals(0, BedrockItemAnimation.remainingTicks(nativeMax, javaMax, 0, true));
+        assertEquals(0, BedrockItemAnimation.remainingTicks(nativeMax, javaMax, -1, true));
+        assertEquals(0, BedrockItemAnimation.remainingTicks(0, javaMax, javaMax, true));
+        assertEquals(0, BedrockItemAnimation.remainingTicks(32, javaMax, javaMax - 33, true));
+        assertEquals(16, BedrockItemAnimation.remainingTicks(32, 32, 16, true));
+        assertEquals(Integer.MAX_VALUE, BedrockItemAnimation.remainingTicks(Integer.MAX_VALUE, 0, 1, true));
+        assertEquals(0, BedrockItemAnimation.remainingTicks(32, Integer.MAX_VALUE, 1, true));
+    }
+
+    @Test
     void separatesEquippedAndRenderedHandsAndRejectsInvalidSlots() {
         final var bow = new BedrockItemAnimation.Item("bow", 72000, false);
         final var crossbow = new BedrockItemAnimation.Item("crossbow", 25, true);

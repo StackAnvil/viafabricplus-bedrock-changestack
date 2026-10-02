@@ -65,6 +65,10 @@ public final class BedrockCreativeCatalog {
             if (entryId != null) nativeData.putInt("viabedrock:creative_entry", entryId.asInt());
             final String identifier = data.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG);
             if (identifier != null) nativeData.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, identifier);
+            final var useDuration = data.get(ItemDataRewriter.BEDROCK_USE_DURATION_TAG);
+            if (useDuration instanceof com.viaversion.nbt.tag.IntTag ticks && ticks.asInt() >= 0) {
+                nativeData.putInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG, ticks.asInt());
+            }
             if (!nativeData.isEmpty()) stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nativeData));
         }
 

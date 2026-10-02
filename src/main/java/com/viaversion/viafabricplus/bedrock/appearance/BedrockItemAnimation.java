@@ -28,6 +28,14 @@ public record BedrockItemAnimation(
         }
     }
 
+    /** Keep elapsed use ticks unchanged when Java and native item durations differ. */
+    public static int remainingTicks(final int nativeMax, final int javaMax,
+                                     final int javaRemaining, final boolean using) {
+        if (!using || javaRemaining <= 0 || nativeMax <= 0) return 0;
+        final long elapsed = Math.max(0L, (long) javaMax - javaRemaining);
+        return (int) Math.max(0L, (long) nativeMax - elapsed);
+    }
+
     public enum Action {
         OTHER,
         TRIDENT,

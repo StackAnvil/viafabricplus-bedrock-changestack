@@ -469,7 +469,7 @@ public final class BedrockPlayerSkins {
                 new BedrockItemAnimation.Use(
                         item(useItem, entity),
                         item(carriedItem, entity),
-                        entity.getUseItemRemainingTicks(),
+                        remainingUseTicks(entity),
                         action(carriedItem.getUseAnimation()))
                         .variables());
         variables.put("attack_time", state.swingAnimation);
@@ -539,7 +539,7 @@ public final class BedrockPlayerSkins {
                         item(entity.getOffhandItem(), entity),
                         item(mainRight ? state.rightHandItemStack : state.leftHandItemStack, entity),
                         item(mainRight ? state.leftHandItemStack : state.rightHandItemStack, entity),
-                        entity.getUseItemRemainingTicks())
+                        remainingUseTicks(entity))
                         .queries());
         queries.put("is_using_item", entity.isUsingItem());
         queries.put(
@@ -626,12 +626,21 @@ public final class BedrockPlayerSkins {
     private static BedrockItemAnimation.Item item(final ItemStack stack, final Avatar entity) {
         if (stack == null || stack.isEmpty()) return BedrockItemAnimation.Item.EMPTY;
         final var data = stack.get(DataComponents.CUSTOM_DATA);
-        final String bedrockIdentifier = data == null ? null
-                : data.copyTag().getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG).orElse(null);
+        final var tag = data == null ? null : data.copyTag();
+        final String bedrockIdentifier = tag == null ? null
+                : tag.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG).orElse(null);
+        final int nativeDuration = tag == null ? -1
+                : tag.getInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG).orElse(-1);
         return BedrockItemAnimation.Item.fromIdentifiers(
                 bedrockIdentifier, BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
-                stack.getUseDuration(entity),
+                nativeDuration < 0 ? stack.getUseDuration(entity) : nativeDuration,
                 CrossbowItem.isCharged(stack));
+    }
+
+    private static int remainingUseTicks(final Avatar entity) {
+        final ItemStack active = entity.getUseItem();
+        return BedrockItemAnimation.remainingTicks(item(active, entity).maxUseTicks(),
+                active.getUseDuration(entity), entity.getUseItemRemainingTicks(), entity.isUsingItem());
     }
 
     public static AvatarRenderer<?> renderer(final PlayerSkin skin, final float ageInTicks) {
