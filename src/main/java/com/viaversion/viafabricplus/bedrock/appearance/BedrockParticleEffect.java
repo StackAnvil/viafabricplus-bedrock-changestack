@@ -172,6 +172,7 @@ final class BedrockParticleEffect {
 
         boolean alive() { return !this.clock.expired() || !this.particles.isEmpty(); }
         int size() { return this.particles.size(); }
+        net.minecraft.world.phys.Vec3 baseOrigin() { return this.baseOrigin; }
 
         void advance(final long nanos, final int available, final BedrockParticleAttachment attachment,
                      final BedrockParticleCollision.Terrain terrain) {

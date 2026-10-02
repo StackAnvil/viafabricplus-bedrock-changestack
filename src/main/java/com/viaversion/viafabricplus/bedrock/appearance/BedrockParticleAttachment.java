@@ -17,6 +17,7 @@ public final class BedrockParticleAttachment {
     private final Matrix rotating, fixed, locator;
     private final AABB bounds;
     private final Map<String, Object> queries;
+    private final Vec3 offset;
 
     public BedrockParticleAttachment(final Vec3 position, final float yaw, final Matrix4fc locator, final AABB bounds,
                                     final Map<String, Object> queries) {
@@ -25,6 +26,21 @@ public final class BedrockParticleAttachment {
         this.locator = locator == null ? null : new Matrix(locator.get(new float[16]));
         this.bounds = bounds;
         this.queries = Map.copyOf(queries);
+        this.offset = Vec3.ZERO;
+    }
+
+    private BedrockParticleAttachment(final BedrockParticleAttachment attachment, final Vec3 offset) {
+        this.rotating = attachment.rotating;
+        this.fixed = attachment.fixed;
+        this.locator = attachment.locator;
+        this.bounds = attachment.bounds;
+        this.queries = attachment.queries;
+        this.offset = offset;
+    }
+
+    /** Replaces the native binding offset; a resolved locator ignores it. */
+    BedrockParticleAttachment withOffset(final Vec3 offset) {
+        return new BedrockParticleAttachment(this, offset);
     }
 
     AABB bounds() { return this.bounds; }
@@ -35,7 +51,7 @@ public final class BedrockParticleAttachment {
         // The native locator branch retains all axes regardless of the rotation flag.
         if (this.hasLocator(position)) return this.locator;
         final Matrix actor = rotation ? this.rotating : this.fixed;
-        return position ? actor : actor.withoutTranslation();
+        return position ? actor.offset(this.offset) : actor.withoutTranslation();
     }
 
     /** Column-major float products retain the target's scalar operation order. */
@@ -53,6 +69,14 @@ public final class BedrockParticleAttachment {
         static Matrix translation(final Vec3 position) {
             return new Matrix(new float[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0,
                     (float) position.x, (float) position.y, (float) position.z, 1});
+        }
+
+        Matrix offset(final Vec3 offset) {
+            final float[] translated = this.values.clone();
+            translated[12] += (float) offset.x;
+            translated[13] += (float) offset.y;
+            translated[14] += (float) offset.z;
+            return new Matrix(translated);
         }
 
         static Matrix actor(final Vec3 position, final float yaw) {

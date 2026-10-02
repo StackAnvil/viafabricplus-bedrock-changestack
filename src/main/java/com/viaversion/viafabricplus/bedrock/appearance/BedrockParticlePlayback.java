@@ -127,8 +127,13 @@ public final class BedrockParticlePlayback {
         final boolean bound = spawn.kind() == BedrockParticleEvents.Kind.EMITTER_BOUND
                 && parent.attachment != null && parent.attachment.get() != null;
         final var transform = request.emitterTransform(bound);
+        final Vec3 offset = parent.emitter.baseOrigin();
+        final Supplier<BedrockParticleAttachment> attachment = bound ? () -> {
+            final var sampled = parent.attachment.get();
+            return sampled == null ? null : sampled.withOffset(offset);
+        } : null;
         schedule(new Key(parent.key.resources, spawn.effect()), new BedrockMolang(), spawn.initialization(), transform,
-                bound ? parent.attachment : null, parent.depth + 1, manual ? request : null, parent);
+                attachment, parent.depth + 1, manual ? request : null, parent);
     }
 
     private static void load(final Key key, final long generation, final CompletableFuture<Loaded> result) {

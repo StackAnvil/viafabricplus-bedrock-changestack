@@ -24,10 +24,12 @@ final class BedrockParticleSpaceTest {
         for (final var row : cases) {
             final var expected = row.getAsJsonObject();
             final var config = expected.getAsJsonObject("config");
-            final Vector3f position = vector(config.getAsJsonArray("actor_position")).add(vector(config.getAsJsonArray("offset")));
+            final Vector3f position = vector(config.getAsJsonArray("actor_position"));
+            final Vector3f offset = vector(config.getAsJsonArray("offset"));
             final var attachment = new BedrockParticleAttachment(new Vec3(position.x, position.y, position.z),
                     config.get("yaw").getAsFloat(), config.get("locator_found").getAsBoolean()
-                    ? new Matrix4f().set(values(config.getAsJsonArray("locator_matrix"))) : null, null, java.util.Map.of());
+                    ? new Matrix4f().set(values(config.getAsJsonArray("locator_matrix"))) : null, null, java.util.Map.of())
+                    .withOffset(new Vec3(offset.x, offset.y, offset.z));
             final boolean includePosition = config.get("position").getAsBoolean();
             assertEquals(expected.get("found").getAsBoolean(), attachment.hasLocator(includePosition));
             assertArrayEquals(values(expected.getAsJsonArray("matrix")),

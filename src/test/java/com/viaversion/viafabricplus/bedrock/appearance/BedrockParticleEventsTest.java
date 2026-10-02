@@ -123,6 +123,46 @@ final class BedrockParticleEventsTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
+    void usesNativeActorChildBindingOffsetsWithoutAccumulatingAncestorOffsets() throws Exception {
+        final var document = BedrockParticleEffectTest.burst();
+        components(document).add("minecraft:emitter_local_space", json("{\"position\":true,\"rotation\":true}"));
+        components(document).add("minecraft:emitter_shape_point", json("{\"offset\":[1,2,3]}"));
+        final var effect = BedrockParticleEffect.read(document);
+        final Vec3 actorPosition = new Vec3(10.25, -2.5, 7.75);
+        final var locator = new org.joml.Matrix4f().translation(10, 20, 30).scale(2, 3, -4);
+        for (final var entry : fixture("native-child-actor-context-result.json").getAsJsonArray("cases")) {
+            final var row = entry.getAsJsonObject();
+            // Registry-only fallback has no Java actor/locator adapter yet.
+            if (!row.get("valid_handle").getAsBoolean() || !row.get("kind").getAsString().equals("emitter_bound")
+                    || !row.get("binding").getAsString().equals("actor")) continue;
+            final var parent = row.getAsJsonArray("parent_base_origin");
+            final Vec3 parentOrigin = new Vec3(parent.get(0).getAsFloat(), parent.get(1).getAsFloat(), parent.get(2).getAsFloat());
+            final var metadata = row.getAsJsonArray("binding_offset");
+            assertEquals(new Vec3(metadata.get(0).getAsFloat(), metadata.get(1).getAsFloat(), metadata.get(2).getAsFloat()), parentOrigin);
+            final var spawn = new BedrockParticleEvents.Spawn("test:child", BedrockParticleEvents.Kind.EMITTER_BOUND, null);
+            final var request = new BedrockParticleEvents.Request(spawn, matrix(row.getAsJsonArray("event_matrix")), new Vector3f());
+            assertArrayEquals(matrix(row.getAsJsonArray("constructor_matrix")).values(), request.emitterTransform(true).values());
+            for (final boolean found : List.of(false, true)) {
+                final var attachment = new BedrockParticleAttachment(actorPosition, 180, found ? locator : null, null, java.util.Map.of())
+                        .withOffset(new Vec3(100, 200, 300)).withOffset(parentOrigin);
+                final var emitter = effect.emitter(new BedrockMolang(), new Random(1), request.emitterTransform(true));
+                emitter.advance(0, 10, attachment, (x, y, z) -> List.of());
+                final var expected = found ? new Vector3f(12, 26, 18)
+                        : new Vector3f((float) actorPosition.x + (float) parentOrigin.x + 1,
+                                (float) actorPosition.y + (float) parentOrigin.y + 2,
+                                (float) actorPosition.z + (float) parentOrigin.z + 3);
+                assertEquals(expected, emitter.visuals().getFirst().position());
+                assertArrayEquals(attachment.matrix(false, true).values(), attachment.withOffset(Vec3.ZERO).matrix(false, true).values());
+                final var grandchild = effect.emitter(new BedrockMolang(), new Random(2), request.emitterTransform(true));
+                grandchild.advance(0, 10, attachment.withOffset(emitter.baseOrigin()), (x, y, z) -> List.of());
+                assertEquals(found ? new Vector3f(12, 26, 18) : new Vector3f(11.25F, -0.5F, 10.75F),
+                        grandchild.visuals().getFirst().position());
+            }
+        }
+    }
+
+    @Test
     void emitsImmediatelyAndReevaluatesCapacityWithoutAutomaticBirths() throws Exception {
         final var document = manual();
         components(document).add("minecraft:emitter_rate_manual", json("{\"max_particles\":\"v.limit\"}"));
