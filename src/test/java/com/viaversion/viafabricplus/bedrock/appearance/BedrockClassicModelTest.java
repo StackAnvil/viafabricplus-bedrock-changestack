@@ -16,6 +16,61 @@ import java.nio.file.Path;
 
 final class BedrockClassicModelTest {
     @Test
+    void foldsLegacyBoneNamesBeforeInheritanceAndParentResolution() throws IOException {
+        final var model = BedrockClassicModel.read("""
+                {"geometry.base":{"bones":[{"name":"rightArm","pivot":[-5,22,0],
+                  "cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]},
+                 "geometry.child:geometry.base":{"bones":[
+                  {"name":"RIGHTARM","pivot":[-6,23,0],
+                   "cubes":[{"origin":[1,0,0],"size":[1,1,1],"uv":[0,0]}]},
+                  {"name":"rightItem","parent":"RightArm","pivot":[-6,13,0]},
+                  {"name":"accessory","parent":"RIGHTITEM"}]}}
+                """, "geometry.child");
+        final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
+        assertEquals(3, decoded.getParents().size());
+        final var arm = decoded.getParents().stream().filter(bone -> bone.getName().equals("rightarm")).findFirst().orElseThrow();
+        assertEquals(2, arm.getCubes().size());
+        assertEquals(23, arm.getPivot().getY());
+        for (final var bone : decoded.getParents()) {
+            if (!bone.getParent().isEmpty())
+                assertTrue(decoded.getParents().stream().anyMatch(parent -> parent.getName().equals(bone.getParent())));
+        }
+        assertEquals(model, BedrockClassicModel.read(model.geometry(), model.identifier()));
+    }
+
+    @Test
+    void keepsNonAsciiLegacyNamesDistinctAndRejectsFoldedAmbiguity() throws IOException {
+        final var model = BedrockClassicModel.read("""
+                {"geometry.sample":{"bones":[{"name":"İArm"},{"name":"iarm"},
+                  {"name":"item","parent":"İARM"}]}}
+                """, "geometry.sample");
+        final var bones = BedrockGeometryModel.fromJson(model.geometry()).getFirst().getParents();
+        assertEquals(3, bones.size());
+        final var item = bones.stream().filter(bone -> !bone.getParent().isEmpty()).findFirst().orElseThrow();
+        assertTrue(bones.stream().anyMatch(bone -> bone.getName().equals(item.getParent())));
+        for (final String data : new String[] {
+                "{\"geometry.sample\":{\"bones\":[{\"name\":\"arm\"},{\"name\":\"ARM\"}]}}",
+                "{\"geometry.sample\":{\"bones\":[{\"name\":\"arm\",\"parent\":\"ARM\"}]}}"}) {
+            assertThrows(IOException.class, () -> BedrockClassicModel.read(data, "geometry.sample"));
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_VEX_GEOMETRY", matches = ".+")
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_LEGACY_GEOMETRY", matches = ".+")
+    void resolvesTheLicensedLegacyVexParent() throws IOException {
+        final String data = Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_VEX_GEOMETRY")));
+        final JsonObject library = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_LEGACY_GEOMETRY")))).getAsJsonObject();
+        final var model = BedrockClassicModel.read(data, "geometry.vex", name -> library);
+        final var bones = BedrockGeometryModel.fromJson(model.geometry()).getFirst().getParents();
+        final var item = bones.stream().filter(bone -> bone.getName().equals("rightitem")).findFirst().orElseThrow();
+        final var parent = bones.stream().filter(bone -> bone.getName().equals(item.getParent())).findFirst().orElseThrow();
+        assertFalse(parent.getCubes().isEmpty());
+        assertTrue(item.getCubes().isEmpty());
+        assertEquals(model, BedrockClassicModel.read(model.geometry(), model.identifier()));
+    }
+
+    @Test
     void resolvesLibraryParentsWhileKeepingPackOverrides() throws IOException {
         final JsonObject library =
                 JsonParser.parseString(

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -135,7 +136,10 @@ final class BedrockLegacyGeometry {
         if (selected.has("bones")) {
             for (final var element : selected.getAsJsonArray("bones")) {
                 final JsonObject bone = element.getAsJsonObject();
-                final String boneName = bone.get("name").getAsString();
+                final String boneName = Ascii.toLowerCase(bone.get("name").getAsString());
+                bone.addProperty("name", boneName);
+                if (bone.has("parent") && !bone.get("parent").isJsonNull())
+                    bone.addProperty("parent", Ascii.toLowerCase(bone.get("parent").getAsString()));
                 if (boneName.isBlank() || !localNames.add(boneName))
                     throw new IOException("The skin geometry has a duplicate or empty bone name");
                 applyCubeDefaults(bone);
