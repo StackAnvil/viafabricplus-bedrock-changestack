@@ -400,12 +400,13 @@ final class BedrockParticleEffect {
             this.environment.evaluate(particleRender, 0);
             final var view = billboard.sample(this.environment, this.seconds(), (float) this.duration / 1_000_000_000F, this.velocity, this.facing);
             return new Visual(matrix.position(new Vector3f(this.position)), view.width, view.height, this.rotation,
-                    view.u0, view.v0, view.u1, view.v1, tint.sample(this.environment), billboard.mode);
+                    view.u0, view.v0, view.u1, view.v1, tint.sample(this.environment), billboard.mode,
+                    BedrockParticleFacing.direction(matrix, this.facing), matrix);
         }
     }
 
     record Visual(Vector3f position, float width, float height, float rotation,
-                  float u0, float v0, float u1, float v1, int color, String mode) {}
+                  float u0, float v0, float u1, float v1, int color, BedrockParticleFacing.Mode mode, Vector3f direction, BedrockParticleAttachment.Matrix matrix) {}
 
     record InitialSpeed(List<BedrockMolang.Program> values, boolean vector) {
         static InitialSpeed read(final JsonElement value) throws IOException {
@@ -461,12 +462,11 @@ final class BedrockParticleEffect {
                      List<BedrockMolang.Program> uvSize, List<BedrockMolang.Program> base,
                      List<BedrockMolang.Program> step, BedrockMolang.Program frames,
                      float inverseWidth, float inverseHeight, float fps, boolean stretch, boolean loop,
-                     boolean flipbook, String mode, boolean customDirection,
+                     boolean flipbook, BedrockParticleFacing.Mode mode, boolean customDirection,
                      List<BedrockMolang.Program> direction, float thresholdSquared) {
         static Billboard read(final JsonObject value) throws IOException {
-            final String mode = value.has("facing_camera_mode") ? value.get("facing_camera_mode").getAsString() : "lookat_xyz";
-            if (!Set.of("rotate_xyz", "lookat_xyz").contains(mode))
-                throw new IOException("Unsupported particle facing mode: " + mode);
+            final var mode = BedrockParticleFacing.Mode.read(value.has("facing_camera_mode")
+                    ? value.get("facing_camera_mode").getAsString() : "lookat_xyz");
             final JsonObject uv = value.has("uv") ? value.getAsJsonObject("uv") : new JsonObject();
             final JsonObject flip = uv.has("flipbook") ? uv.getAsJsonObject("flipbook") : null;
             final JsonObject direction = value.has("direction") ? value.getAsJsonObject("direction") : new JsonObject();

@@ -112,7 +112,7 @@ final class BedrockParticleEffectTest {
         components(document).add("minecraft:emitter_rate_manual", new JsonObject());
         assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
         components(document).remove("minecraft:emitter_rate_manual");
-        components(document).add("minecraft:particle_appearance_billboard", json("{\"facing_camera_mode\":\"direction_x\"}"));
+        components(document).add("minecraft:particle_appearance_billboard", json("{\"facing_camera_mode\":\"invalid\"}"));
         assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
     }
 

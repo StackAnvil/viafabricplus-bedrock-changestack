@@ -28,7 +28,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.awt.image.BufferedImage;
@@ -218,6 +218,8 @@ public final class BedrockParticlePlayback {
             if (collisionBoxes.size() < 4096) collisionBoxes.put(cell, result);
             return result;
         };
+        final var cameraMatrix = new BedrockParticleAttachment.Matrix(
+                new Matrix4f().rotation(camera.rotation()).get(new float[16]));
         int population = EMITTERS.stream().mapToInt(playing -> playing.emitter.size()).sum();
         for (final var iterator = EMITTERS.iterator(); iterator.hasNext();) {
             final Playing playing = iterator.next();
@@ -234,24 +236,19 @@ public final class BedrockParticlePlayback {
                 final Vec3 position = new Vec3(visual.position().x, visual.position().y, visual.position().z);
                 final double radius = Math.hypot(visual.width(), visual.height());
                 if (!valid(position) || !Float.isFinite(visual.u0()) || !Float.isFinite(visual.v0())
-                        || !Float.isFinite(visual.u1()) || !Float.isFinite(visual.v1()) || radius <= 0 || radius > 32768
-                        || !frustum.isVisible(new AABB(position.x-radius, position.y-radius, position.z-radius,
-                        position.x+radius, position.y+radius, position.z+radius))) continue;
+                        || !Float.isFinite(visual.u1()) || !Float.isFinite(visual.v1()) || radius <= 0 || radius > 32768) continue;
                 final Vec3 relative = position.subtract(camera.position());
-                final Quaternionf rotation = new Quaternionf(camera.rotation());
-                if (visual.mode().equals("lookat_xyz")) {
-                    final Vector3f forward = new Vector3f((float) -relative.x, (float) -relative.y, (float) -relative.z);
-                    if (forward.lengthSquared() > 0) {
-                        forward.negate().normalize();
-                        final Vector3f up = Math.abs(forward.y) > .999F ? new Vector3f(0, 0, 1) : new Vector3f(0, 1, 0);
-                        rotation.identity().lookAlong(forward, up).conjugate();
-                    }
-                }
-                rotation.rotateZ((float) Math.toRadians(visual.rotation()));
+                final var facing = BedrockParticleFacing.basis(visual.mode(),
+                        new Vector3f((float) relative.x, (float) relative.y, (float) relative.z), visual.direction(),
+                        cameraMatrix, visual.matrix()).rotate(visual.rotation());
+                if (!facing.finite()) continue;
+                final Vector3f extent = facing.extent(visual.width(), visual.height());
+                if (!frustum.isVisible(new AABB(position.x-extent.x, position.y-extent.y, position.z-extent.z,
+                        position.x+extent.x, position.y+extent.y, position.z+extent.z))) continue;
                 final int light = playing.loaded.effect.lighting
                         ? LightCoordsUtil.getLightCoords(level, BlockPos.containing(position)) : LightCoordsUtil.FULL_BRIGHT;
                 quads.add(new Quad(playing.loaded.type, (float) relative.x, (float) relative.y, (float) relative.z,
-                        rotation, visual.width(), visual.height(), visual.u0(), visual.v0(), visual.u1(), visual.v1(), visual.color(), light));
+                        facing, visual.width(), visual.height(), visual.u0(), visual.v0(), visual.u1(), visual.v1(), visual.color(), light));
             }
         }
         // Asset callbacks may complete immediately, so dispatch after the emitter iterator closes.
@@ -274,7 +271,7 @@ public final class BedrockParticlePlayback {
                         final float[] x = {1, 1, -1, -1}, y = {-1, 1, 1, -1};
                         final float[] u = {quad.u1, quad.u1, quad.u0, quad.u0}, v = {quad.v1, quad.v0, quad.v0, quad.v1};
                         for (int index = 0; index < 4; index++) {
-                            final var point = new Vector3f(x[index] * quad.width, y[index] * quad.height, 0).rotate(quad.rotation);
+                            final var point = quad.facing.point(x[index] * quad.width, y[index] * quad.height);
                             vertices.addVertex(point.x + quad.x, point.y + quad.y, point.z + quad.z)
                                     .setUv(u[index], v[index]).setColor(quad.color).setLight(quad.light);
                         }
@@ -319,6 +316,6 @@ public final class BedrockParticlePlayback {
         }
     }
     private record Child(Playing parent, BedrockParticleEvents.Action request) {}
-    private record Quad(RenderType type, float x, float y, float z, Quaternionf rotation, float width, float height,
+    private record Quad(RenderType type, float x, float y, float z, BedrockParticleFacing.Basis facing, float width, float height,
                         float u0, float v0, float u1, float v1, int color, int light) {}
 }
