@@ -8,12 +8,15 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNameTags;
+import com.viaversion.viafabricplus.bedrock.render.BedrockNameTagAnchors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollection;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 
@@ -23,7 +26,8 @@ public abstract class MixinBedrockNameTags {
     private void renderServerNameLines(final PoseStack poses, final @Nullable Vec3 attachment,
                                       final int offset, final Component name, final boolean seeThrough,
                                       final int light, final CameraRenderState camera, final Operation<Void> original) {
-        if (!name.getString().contains("\n")) {
+        if (!BedrockNameTagAnchors.enabled(ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST))
+                || !name.getString().contains("\n")) {
             original.call(poses, attachment, offset, name, seeThrough, light, camera);
             return;
         }

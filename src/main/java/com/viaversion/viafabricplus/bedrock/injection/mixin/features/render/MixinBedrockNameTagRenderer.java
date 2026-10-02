@@ -1,0 +1,54 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.render.BedrockNameTagAnchors;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Interaction;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import org.jspecify.annotations.Nullable;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(EntityRenderer.class)
+public abstract class MixinBedrockNameTagRenderer {
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void extractNativeNameTag(final Entity entity, final EntityRenderState state,
+                                     final float partialTicks, final CallbackInfo ci) {
+        final boolean directBedrock = ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST);
+        if (!BedrockNameTagAnchors.enabled(directBedrock)) return;
+        if (directBedrock) {
+            final var snapshot = BedrockNameTagAnchors.get(ViaFabricPlus.api().userConnection(), entity.getId(), entity.getUUID());
+            if (snapshot != null) state.nameTagAttachment = snapshot.attachment(state.nameTagAttachment);
+        } else {
+            state.nameTagAttachment = BedrockNameTagAnchors.proxyAttachment(true, entity instanceof Interaction,
+                    entity.getBbHeight(), state.nameTagAttachment);
+        }
+    }
+
+    @WrapOperation(method = "submitNameDisplay(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;I)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitNameTag(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/phys/Vec3;ILnet/minecraft/network/chat/Component;ZILnet/minecraft/client/renderer/state/level/CameraRenderState;)V"))
+    private void submitNativeNameTag(final SubmitNodeCollector collector, final PoseStack poses,
+                                    final @Nullable Vec3 attachment, final int offset, final Component name,
+                                    final boolean seeThrough, final int light, final CameraRenderState camera,
+                                    final Operation<Void> original) {
+        final boolean bedrock = BedrockNameTagAnchors.enabled(ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST));
+        original.call(collector, poses, attachment, offset, name, seeThrough,
+                bedrock ? BedrockNameTagAnchors.light(!seeThrough, light) : light, camera);
+    }
+}

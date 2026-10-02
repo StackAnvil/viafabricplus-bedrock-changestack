@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
+import com.viaversion.viafabricplus.bedrock.render.hud.BedrockScoreboardImages;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +20,7 @@ public abstract class MixinBedrockRenderingResources {
     private void registerNativeMetadata(final PackType type, final CallbackInfo ci) {
         if (type == PackType.CLIENT_RESOURCES) {
             ((ReloadableResourceManager) (Object) this).registerReloadListener(new BedrockRenderingMetadata());
+            ((ReloadableResourceManager) (Object) this).registerReloadListener(new BedrockScoreboardImages());
         }
     }
 }
