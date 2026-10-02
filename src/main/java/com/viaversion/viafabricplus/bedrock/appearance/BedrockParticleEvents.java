@@ -12,6 +12,7 @@ import org.joml.Vector3f;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -89,6 +90,12 @@ final class BedrockParticleEvents {
         return new Node(List.of(), List.of(), 0, spawn, sound, BedrockParticleEffect.program(object, "expression", 0), log);
     }
 
+    Set<String> effects() {
+        final Set<String> result = new LinkedHashSet<>();
+        for (final Node node : this.events.values()) node.effects(result);
+        return Set.copyOf(result);
+    }
+
     void run(final List<String> names, final BedrockMolang environment, final RandomGenerator random,
              final Vector3f position, final Vector3f velocity, final Consumer<Action> sink, final Consumer<String> log) {
         this.run(names, environment, random,
@@ -132,6 +139,12 @@ final class BedrockParticleEvents {
     private record Weighted(float weight, Node node) {}
     private record Node(List<Node> sequence, List<Weighted> randomize, float total,
                         Spawn spawn, String sound, BedrockMolang.Program expression, String log) {
+        void effects(final Set<String> result) {
+            if (this.spawn != null) result.add(this.spawn.effect);
+            for (final Node node : this.sequence) node.effects(result);
+            for (final Weighted choice : this.randomize) choice.node.effects(result);
+        }
+
         void run(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment.Matrix transform,
                  final Vector3f velocity, final Consumer<Action> sink, final Consumer<String> logger, final int[] remaining) {
             if (remaining[0]-- <= 0) return;

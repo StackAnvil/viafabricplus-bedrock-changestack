@@ -70,6 +70,8 @@ final class BedrockEmitterEventsTest {
             }), 0, 0, 0);
             final var base = vector(row, "base");
             final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(4), new Vec3(base.x, base.y, base.z));
+            final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+            emitter.dispatcher(emitterActions::add);
             for (final var update : row.getAsJsonArray("steps")) {
                 updates++;
                 final var expected = update.getAsJsonObject();
@@ -88,7 +90,7 @@ final class BedrockEmitterEventsTest {
                     else if (event.getAsString().equals("creation")) order.add(-1);
                 }
                 assertEquals(order, observed, row + "/" + updates);
-                final var actual = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
+                final var actual = BedrockParticleEventsTest.drain(emitterActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
                 assertEquals(requests.size(), actual.size());
                 for (int index = 0; index < actual.size(); index++) {
                     assertEquals(vector(requests.get(index), "position"), actual.get(index).position());

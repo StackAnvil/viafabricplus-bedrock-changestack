@@ -17,6 +17,12 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockParticleEventsTest {
+    static List<BedrockParticleEvents.Action> drain(final List<BedrockParticleEvents.Action> actions) {
+        final var result = List.copyOf(actions);
+        actions.clear();
+        return result;
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
     void matchesNativeTimelineBoundariesAndGraphDrawOrder() throws Exception {
@@ -194,23 +200,25 @@ final class BedrockParticleEventsTest {
                 """));
         components(document).add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":0.05}"));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
+        final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+        emitter.dispatcher(emitterActions::add);
         assertTrue(emitter.emit(new Vector3f(1, 2, 3), new Vector3f(4, 5, 6), 10));
-        final var birth = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
+        final var birth = BedrockParticleEventsTest.drain(emitterActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(1, birth.size());
         assertEquals(new Vector3f(1, 2, 3), birth.getFirst().position());
         assertEquals(new Vector3f(), birth.getFirst().velocity());
         emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
-        final var first = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
+        final var first = BedrockParticleEventsTest.drain(emitterActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(1, first.size());
         assertEquals(new Vector3f(4, 5, 6), first.getFirst().velocity());
         assertEquals(new Vector3f(1.2F, 2.25F, 3.3F), first.getFirst().position());
         emitter.advance(1, 10, null, (x, y, z) -> List.of());
-        final var last = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
+        final var last = BedrockParticleEventsTest.drain(emitterActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(2, last.size());
         assertEquals(BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY, last.getFirst().spawn().kind());
         assertEquals(BedrockParticleEvents.Kind.EMITTER, last.getLast().spawn().kind());
         assertEquals(0, emitter.size());
-        assertTrue(emitter.drainEvents().isEmpty());
+        assertTrue(BedrockParticleEventsTest.drain(emitterActions).isEmpty());
         final var child = new BedrockMolang();
         child.evaluate(first.getFirst().spawn().initialization(), 0);
         assertEquals(7, child.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.child\""), 0), 0));
@@ -222,10 +230,12 @@ final class BedrockParticleEventsTest {
         final Path root = Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"), "decoded-particles");
         final var lava = BedrockParticleEffect.read(JsonParser.parseString(Files.readString(root.resolve("lava_particle.json"))).getAsJsonObject())
                 .emitter(new BedrockMolang(), new Random(4), Vec3.ZERO);
+        final List<BedrockParticleEvents.Action> lavaActions = new java.util.ArrayList<>();
+        lava.dispatcher(lavaActions::add);
         final var smoke = BedrockParticleEffect.read(JsonParser.parseString(Files.readString(root.resolve("basic_smoke.json"))).getAsJsonObject())
                 .emitter(new BedrockMolang(), new Random(5), Vec3.ZERO);
         lava.advance(50_000_000, 100, null, (x, y, z) -> List.of());
-        final var requests = lava.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
+        final var requests = BedrockParticleEventsTest.drain(lavaActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(2, requests.size());
         for (final var request : requests) {
             assertEquals(BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY, request.spawn().kind());
@@ -245,11 +255,13 @@ final class BedrockParticleEventsTest {
         components(document).add("minecraft:particle_lifetime_events", json("{\"creation_event\":\"birth\"}"));
         components(document).add("minecraft:emitter_rate_manual", json("{\"max_particles\":2000}"));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
+        final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+        emitter.dispatcher(emitterActions::add);
         for (int index = 0; index < 1000; index++) assertTrue(emitter.emit(new Vector3f(), new Vector3f(), 2000));
-        assertEquals(682, emitter.drainEvents().size());
+        assertEquals(682, BedrockParticleEventsTest.drain(emitterActions).size());
         emitter.advance(0, 2000, null, (x, y, z) -> List.of());
         assertTrue(emitter.emit(new Vector3f(), new Vector3f(), 2000));
-        assertEquals(2, emitter.drainEvents().size());
+        assertEquals(2, BedrockParticleEventsTest.drain(emitterActions).size());
     }
 
     @Test
@@ -274,7 +286,7 @@ final class BedrockParticleEventsTest {
     private static JsonObject fixture(final String name) throws IOException {
         return JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"), name))).getAsJsonObject();
     }
-    private static JsonObject manual() {
+    static JsonObject manual() {
         return json("""
                 {"particle_effect":{"description":{"basic_render_parameters":{"material":"particles_alpha","texture":"textures/particle/test"}},
                   "components":{"minecraft:emitter_rate_manual":{"max_particles":100},

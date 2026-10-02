@@ -95,12 +95,14 @@ final class BedrockParticleCollisionEventsTest {
                 {"impact":{"particle_effect":{"effect":"test:impact","type":"particle_with_velocity"}}}
                 """));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(4), new Vec3(10, 0, 0));
+        final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+        emitter.dispatcher(emitterActions::add);
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> x == 11 && y == 0 && z == 0
                 ? List.of(new BedrockParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
         emitter.advance(0, 2, null, terrain);
         emitter.advance(50_000_000, 0, null, terrain);
         assertEquals(0, emitter.size());
-        final var events = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
+        final var events = BedrockParticleEventsTest.drain(emitterActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(2, events.size());
         for (final var event : events) {
             assertEquals(new Vector3f(20, 1, 0), event.velocity());
@@ -115,11 +117,13 @@ final class BedrockParticleCollisionEventsTest {
         final Path root = Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"), "decoded-particles");
         final var drip = BedrockParticleEffect.read(JsonParser.parseString(Files.readString(root.resolve("water_drip.json"))).getAsJsonObject())
                 .emitter(new BedrockMolang(), new Random(4), Vec3.ZERO);
+        final List<BedrockParticleEvents.Action> dripActions = new java.util.ArrayList<>();
+        drip.dispatcher(dripActions::add);
         assertTrue(drip.emit(new Vector3f(.5F, .2F, .5F), new Vector3f(0, -3, 0), 100));
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> x == 0 && y == -1 && z == 0
                 ? List.of(new BedrockParticleCollision.Box(0, -1, 0, 1, 0, 1)) : List.of();
         for (int step = 0; step < 40 && drip.size() != 0; step++) drip.advance(100_000_000, 100, null, terrain);
-        final var events = drip.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
+        final var events = BedrockParticleEventsTest.drain(dripActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(3, events.size());
         assertEquals(0, drip.size());
         final var splash = BedrockParticleEffect.read(JsonParser.parseString(Files.readString(root.resolve("rain_splash.json"))).getAsJsonObject())

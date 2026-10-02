@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import java.util.random.RandomGenerator;
 
 /** Parsed emitter components with independent Molang state for each emitted particle. */
@@ -120,6 +122,8 @@ final class BedrockParticleEffect {
 
     boolean manual() { return this.manual; }
 
+    Set<String> childEffects() { return this.events.effects(); }
+
     Emitter emitter(final BedrockMolang environment, final RandomGenerator random, final net.minecraft.world.phys.Vec3 origin) {
         return this.emitter(environment, random, BedrockParticleAttachment.Matrix.translation(origin));
     }
@@ -139,7 +143,7 @@ final class BedrockParticleEffect {
         private final RandomGenerator random;
         private final BedrockParticleBlocks.World world;
         private final List<Particle> particles = new ArrayList<>();
-        private final List<BedrockParticleEvents.Action> pendingEvents = new ArrayList<>();
+        private Consumer<BedrockParticleEvents.Action> dispatcher = _ -> {};
         private final List<String> eventLogs = new ArrayList<>();
         private final int[] eventBudget = {1024};
         private final BedrockParticleLifetime.Clock clock;
@@ -172,9 +176,15 @@ final class BedrockParticleEffect {
 
         boolean alive() { return !this.clock.expired() || !this.particles.isEmpty(); }
         int size() { return this.particles.size(); }
+        void dispatcher(final Consumer<BedrockParticleEvents.Action> dispatcher) { this.dispatcher = java.util.Objects.requireNonNull(dispatcher); }
         net.minecraft.world.phys.Vec3 baseOrigin() { return this.baseOrigin; }
 
         void advance(final long nanos, final int available, final BedrockParticleAttachment attachment,
+                     final BedrockParticleCollision.Terrain terrain) {
+            this.advance(nanos, () -> available, attachment, terrain);
+        }
+
+        void advance(final long nanos, final IntSupplier available, final BedrockParticleAttachment attachment,
                      final BedrockParticleCollision.Terrain terrain) {
             this.eventBudget[0] = 1024;
             this.attached = attachment != null;
@@ -209,8 +219,9 @@ final class BedrockParticleEffect {
                     }
                 }
             }
-            final int room = Math.min(Math.max(0, available), this.maximum - this.particles.size());
+            final int room = Math.min(Math.max(0, available.getAsInt()), this.maximum - this.particles.size());
             for (int index = 0; index < Math.min(requested, room); index++) {
+                if (available.getAsInt() <= 0) break;
                 final Particle particle = new Particle(this.environment.copy(), this.random, attachment, this.inheritedVelocity, new Vector3f(), new Vector3f());
                 this.particles.add(particle);
                 this.event(particleEvents.creation(), particle);
@@ -303,14 +314,8 @@ final class BedrockParticleEffect {
         private void event(final List<String> names, final BedrockMolang environment,
                            final BedrockParticleAttachment.Matrix transform, final Vector3f velocity) {
             events.run(names, environment, this.random, transform, velocity,
-                    request -> { if (this.pendingEvents.size() < 1024) this.pendingEvents.add(request); },
+                    this.dispatcher,
                     message -> { if (this.eventLogs.size() < 64) this.eventLogs.add(message); }, this.eventBudget);
-        }
-
-        List<BedrockParticleEvents.Action> drainEvents() {
-            final var result = List.copyOf(this.pendingEvents);
-            this.pendingEvents.clear();
-            return result;
         }
 
         List<String> drainLogs() {

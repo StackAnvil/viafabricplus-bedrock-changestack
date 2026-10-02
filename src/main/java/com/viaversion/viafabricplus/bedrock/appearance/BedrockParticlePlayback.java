@@ -54,6 +54,7 @@ public final class BedrockParticlePlayback {
     private static final ExecutorService DECODER = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Bedrock particle decoder").factory());
     private static final Map<Key, CompletableFuture<Loaded>> ASSETS = new HashMap<>();
+    private static final Map<Key, CompletableFuture<Void>> GRAPHS = new HashMap<>();
     private static final List<Playing> EMITTERS = new ArrayList<>();
     private static long textureSequence;
     private static double previousClock = Double.NaN;
@@ -63,62 +64,102 @@ public final class BedrockParticlePlayback {
 
     static void play(final BedrockResourceLibrary resources, final String event, final BedrockMolang environment,
                      final BedrockMolang.Program initialization, final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
-        schedule(new Key(resources, event), environment, initialization, BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null);
-    }
-
-    private static void schedule(final Key key, final BedrockMolang environment, final BedrockMolang.Program initialization,
-                                 final BedrockParticleAttachment.Matrix transform, final Supplier<BedrockParticleAttachment> attachment, final int depth,
-                                 final BedrockParticleEvents.Request manual, final Playing parent) {
         final Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || depth > 16 || EMITTERS.size() >= 512) return;
+        if (minecraft.level == null || EMITTERS.size() >= 512) return;
         if (PENDING.incrementAndGet() > 32) { PENDING.decrementAndGet(); return; }
+        final Key key = new Key(resources, event);
+        if (!GRAPHS.containsKey(key) && GRAPHS.size() >= 128) { PENDING.decrementAndGet(); return; }
         final long generation = GENERATION.get();
         final ClientLevel requestedLevel = minecraft.level;
-        CompletableFuture<Loaded> asset = ASSETS.get(key);
-        if (asset == null) {
-            if (ASSETS.size() >= 128) { PENDING.decrementAndGet(); return; }
-            asset = new CompletableFuture<>();
-            ASSETS.put(key, asset);
-            final var loading = asset;
-            DECODER.execute(() -> load(key, generation, loading));
-        }
-        asset.whenComplete((loaded, error) -> minecraft.execute(() -> {
+        final var graph = GRAPHS.computeIfAbsent(key, _ -> BedrockParticleGraph.load(event, 128,
+                name -> asset(new Key(resources, name), generation).thenApply(loaded -> loaded.effect.childEffects()),
+                minecraft::execute));
+        graph.whenComplete((_, error) -> minecraft.execute(() -> {
             try {
                 if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel) return;
-                final var sampledAttachment = attachment == null ? null : attachment.get();
-                if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return;
-                Playing playing = manual == null ? null : parent.manualChildren.get(key);
-                if (playing != null && !playing.emitter.alive()) {
-                    parent.manualChildren.remove(key);
-                    playing = null;
-                }
-                if (playing == null) {
-                    if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return;
-                    // Child effects own fresh variables; their pre-effect script runs after emitter creation.
-                    if (parent == null) environment.evaluate(initialization, 0);
-                    final var connection = ViaFabricPlus.api().userConnection();
-                    if (connection == null || !connection.has(ChunkTracker.class) || !connection.has(BlockStateRewriter.class)) return;
-                    final var tracker = connection.get(ChunkTracker.class);
-                    final var rewriter = connection.get(BlockStateRewriter.class);
-                    final BedrockParticleBlocks.World world = (x, y, z) -> {
-                        final var block = rewriter.blockState(tracker.getBlockState(new BlockPosition(x, y, z)));
-                        return block == null ? null : block.namespacedIdentifier();
-                    };
-                    final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform, world);
-                    playing = new Playing(key, loaded, emitter, attachment, depth);
-                    EMITTERS.add(playing);
-                    if (manual != null) parent.manualChildren.put(key, playing);
-                }
-                playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
-                if (parent != null) playing.emitter.initialize(initialization);
-                if (manual != null) {
-                    final int population = EMITTERS.stream().mapToInt(active -> active.emitter.size()).sum();
-                    playing.emitter.emit(manual.position(), manual.velocity(), MAX_PARTICLES - population);
-                }
-            } catch (RuntimeException invalid) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", key.event, invalid);
+                final Loaded loaded = loaded(key);
+                if (loaded != null) start(key, loaded, environment, initialization,
+                        BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null);
             } finally { PENDING.decrementAndGet(); }
         }));
+    }
+
+    private static CompletableFuture<Loaded> asset(final Key key, final long generation) {
+        if (generation != GENERATION.get())
+            return CompletableFuture.failedFuture(new IOException("Particle resource load was cancelled"));
+        final var existing = ASSETS.get(key);
+        if (existing != null) return existing;
+        if (ASSETS.size() >= 128)
+            return CompletableFuture.failedFuture(new IOException("Particle resource load was cancelled or exceeds its limit"));
+        final var result = new CompletableFuture<Loaded>();
+        ASSETS.put(key, result);
+        DECODER.execute(() -> load(key, generation, result));
+        return result;
+    }
+
+    private static Loaded loaded(final Key key) {
+        final var future = ASSETS.get(key);
+        return future == null || !future.isDone() || future.isCompletedExceptionally() || future.isCancelled()
+                ? null : future.getNow(null);
+    }
+
+    /** Runs inline from the event leaf, before its source expression. Definitions are already loaded. */
+    private static void start(final Key key, final Loaded loaded, final BedrockMolang environment,
+                              final BedrockMolang.Program initialization, final BedrockParticleAttachment.Matrix transform,
+                              final Supplier<BedrockParticleAttachment> attachment, final int depth,
+                              final BedrockParticleEvents.Request manual, final Playing parent) {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || depth > 16) return;
+        try {
+            final var sampledAttachment = attachment == null ? null : attachment.get();
+            if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return;
+            Playing playing = manual == null ? null : parent.manualChildren.get(key);
+            if (playing != null && !playing.emitter.alive()) {
+                parent.manualChildren.remove(key);
+                playing = null;
+            }
+            if (playing == null) {
+                if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return;
+                // Animation roots supply their initial variables before creation; event children own fresh variables.
+                if (parent == null) environment.evaluate(initialization, 0);
+                final var connection = ViaFabricPlus.api().userConnection();
+                if (connection == null || !connection.has(ChunkTracker.class) || !connection.has(BlockStateRewriter.class)) return;
+                final var tracker = connection.get(ChunkTracker.class);
+                final var rewriter = connection.get(BlockStateRewriter.class);
+                final BedrockParticleBlocks.World world = (x, y, z) -> {
+                    final var block = rewriter.blockState(tracker.getBlockState(new BlockPosition(x, y, z)));
+                    return block == null ? null : block.namespacedIdentifier();
+                };
+                final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform, world);
+                playing = new Playing(key, loaded, emitter, attachment, depth);
+                final Playing source = playing;
+                emitter.dispatcher(action -> dispatch(source, action));
+                EMITTERS.add(playing);
+                if (manual != null) parent.manualChildren.put(key, playing);
+            }
+            playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
+            if (parent != null) playing.emitter.initialize(initialization);
+            if (manual != null) playing.emitter.emit(manual.position(), manual.velocity(), available());
+        } catch (RuntimeException invalid) {
+            ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", key.event, invalid);
+        }
+    }
+
+    private static int available() {
+        int population = 0;
+        for (final Playing playing : EMITTERS) population += playing.emitter.size();
+        return MAX_PARTICLES - population;
+    }
+
+    private static void dispatch(final Playing parent, final BedrockParticleEvents.Action action) {
+        switch (action) {
+            case BedrockParticleEvents.Request particle -> child(parent, particle);
+            case BedrockParticleEvents.Sound sound -> {
+                final Vector3f position = sound.position();
+                final Vec3 origin = new Vec3(position.x, position.y, position.z);
+                if (valid(origin)) BedrockSoundPlayback.playLevel(parent.key.resources, sound.event(), origin);
+            }
+        }
     }
 
     private static void child(final Playing parent, final BedrockParticleEvents.Request request) {
@@ -132,7 +173,9 @@ public final class BedrockParticlePlayback {
             final var sampled = parent.attachment.get();
             return sampled == null ? null : sampled.withOffset(offset);
         } : null;
-        schedule(new Key(parent.key.resources, spawn.effect()), new BedrockMolang(), spawn.initialization(), transform,
+        final Key key = new Key(parent.key.resources, spawn.effect());
+        final Loaded loaded = loaded(key);
+        if (loaded != null) start(key, loaded, new BedrockMolang(), spawn.initialization(), transform,
                 attachment, parent.depth + 1, manual ? request : null, parent);
     }
 
@@ -191,6 +234,7 @@ public final class BedrockParticlePlayback {
                 }
             }
             ASSETS.clear();
+            GRAPHS.clear();
             EMITTERS.clear();
             previousClock = Double.NaN;
             level = null;
@@ -208,7 +252,6 @@ public final class BedrockParticlePlayback {
                 ? 0 : Math.round((clock - previousClock) * 50_000_000D);
         previousClock = clock;
         final List<Quad> quads = new ArrayList<>();
-        final List<Child> children = new ArrayList<>();
         final Map<BlockPos, List<BedrockParticleCollision.Box>> collisionBoxes = new HashMap<>();
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> {
             final BlockPos cell = new BlockPos(x, y, z);
@@ -225,19 +268,18 @@ public final class BedrockParticlePlayback {
         };
         final var cameraMatrix = new BedrockParticleAttachment.Matrix(
                 new Matrix4f().rotation(camera.rotation()).get(new float[16]));
-        int population = EMITTERS.stream().mapToInt(playing -> playing.emitter.size()).sum();
-        for (final var iterator = EMITTERS.iterator(); iterator.hasNext();) {
-            final Playing playing = iterator.next();
-            final int before = playing.emitter.size();
+        // Inline child creation may append emitters. New emitters start updating on the next frame.
+        for (final Playing playing : List.copyOf(EMITTERS)) {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();
             playing.emitter.queryContext(attachment, camera.position());
-            playing.emitter.advance(elapsed, MAX_PARTICLES - population, attachment, terrain);
-            population += playing.emitter.size() - before;
-            for (final var event : playing.emitter.drainEvents())
-                if (children.size() < 1024) children.add(new Child(playing, event));
+            playing.emitter.advance(elapsed, BedrockParticlePlayback::available, attachment, terrain);
             for (final String message : playing.emitter.drainLogs())
                 ViaFabricPlusBedrock.impl().logger().debug("Bedrock particle {}: {}", playing.key.event, message);
-            if (!playing.emitter.alive()) { iterator.remove(); continue; }
+            if (!playing.emitter.alive()) EMITTERS.remove(playing);
+        }
+        // Manual child particles are visible in this frame even though new emitters have not advanced yet.
+        for (final Playing playing : EMITTERS) {
+            final var attachment = playing.attachment == null ? null : playing.attachment.get();
             playing.emitter.queryContext(attachment, camera.position());
             for (final var visual : playing.emitter.visuals()) {
                 final Vec3 position = new Vec3(visual.position().x, visual.position().y, visual.position().z);
@@ -256,17 +298,6 @@ public final class BedrockParticlePlayback {
                         ? LightCoordsUtil.getLightCoords(level, BlockPos.containing(position)) : LightCoordsUtil.FULL_BRIGHT;
                 quads.add(new Quad(playing.loaded.type, (float) relative.x, (float) relative.y, (float) relative.z,
                         facing, visual.width(), visual.height(), visual.u0(), visual.v0(), visual.u1(), visual.v1(), visual.color(), light));
-            }
-        }
-        // Asset callbacks may complete immediately, so dispatch after the emitter iterator closes.
-        for (final Child event : children) {
-            switch (event.request) {
-                case BedrockParticleEvents.Request particle -> child(event.parent, particle);
-                case BedrockParticleEvents.Sound sound -> {
-                    final Vector3f position = sound.position();
-                    final Vec3 origin = new Vec3(position.x, position.y, position.z);
-                    if (valid(origin)) BedrockSoundPlayback.playLevel(event.parent.key.resources, sound.event(), origin);
-                }
             }
         }
         if (!quads.isEmpty()) {
@@ -322,7 +353,6 @@ public final class BedrockParticlePlayback {
             this.depth = depth;
         }
     }
-    private record Child(Playing parent, BedrockParticleEvents.Action request) {}
     private record Quad(RenderType type, float x, float y, float z, BedrockParticleFacing.Basis facing, float width, float height,
                         float u0, float v0, float u1, float v1, int color, int light) {}
 }

@@ -71,11 +71,13 @@ final class BedrockParticleBlocksTest {
         final var emitter = effect.emitter(new BedrockMolang(), new java.util.Random(4),
                 BedrockParticleAttachment.Matrix.translation(new Vec3(10, 0, 0)),
                 (x, y, z) -> x < 11 ? "minecraft:air" : "minecraft:stone");
+        final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+        emitter.dispatcher(emitterActions::add);
         emitter.advance(0, 2, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
         emitter.advance(50_000_000, 0, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
-        assertEquals(2, emitter.drainEvents().size());
+        assertEquals(2, BedrockParticleEventsTest.drain(emitterActions).size());
     }
 
     private static Vector3f vector(final JsonObject row, final String key) {
