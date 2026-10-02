@@ -63,13 +63,14 @@ public final class BedrockGeometry {
     }
 
     public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry, final Set<String> bones) {
-        return new Model<>(root(geometry, false, bones::contains), RenderTypes::entityTranslucent) {
+        final Map<String, ModelPart> parts = new HashMap<>();
+        return new Model<>(root(geometry, false, Map.of(), parts, null, bones::contains), RenderTypes::entityTranslucent) {
             @Override
             public void setupAnim(final EntityRenderState state) {
                 this.resetPose();
                 if (state instanceof BedrockEntityRenderer.State bedrockState) {
                     for (BedrockEntityAnimation animation : bedrockState.animations()) {
-                        animation.apply(this.root, bedrockState.animationFrame());
+                        animation.apply(parts::get, bedrockState.animationFrame());
                     }
                 }
             }

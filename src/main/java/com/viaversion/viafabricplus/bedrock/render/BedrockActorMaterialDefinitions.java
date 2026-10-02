@@ -61,15 +61,17 @@ public final class BedrockActorMaterialDefinitions {
         if (!this.definitions.containsKey(name)) return Optional.empty();
         return this.resolved.computeIfAbsent(name, identifier -> {
             final Effective effective = this.resolve(identifier, new HashSet<>());
+            final Set<String> shaderDefines = new HashSet<>(effective == null ? Set.of() : effective.defines);
+            shaderDefines.remove("USE_UV_ANIM");
             if (effective == null || !effective.verifiedFields
                 || !"shaders/entity.vertex".equals(effective.vertexShader)
                 || !"shaders/entity.fragment".equals(effective.fragmentShader)
-                || !(effective.defines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST"))
-                    || effective.defines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST", "USE_EMISSIVE")))
+                || !(shaderDefines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST"))
+                    || shaderDefines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST", "USE_EMISSIVE")))
                 || !Set.of("DisableCulling").containsAll(effective.states)) {
                 return Optional.empty();
             }
-            return Optional.of(new AlphaTest(!effective.states.contains("DisableCulling"), effective.defines.contains("USE_EMISSIVE")));
+            return Optional.of(new AlphaTest(!effective.states.contains("DisableCulling"), effective.defines.contains("USE_EMISSIVE"), effective.defines.contains("USE_UV_ANIM")));
         });
     }
 
@@ -125,7 +127,7 @@ public final class BedrockActorMaterialDefinitions {
         return result;
     }
 
-    public record AlphaTest(boolean cull, boolean emissive) {}
+    public record AlphaTest(boolean cull, boolean emissive, boolean uvAnimation) {}
     private record Definition(String parent, JsonObject fields) {}
     private record Effective(String vertexShader, String fragmentShader, Set<String> defines,
                              Set<String> states, boolean verifiedFields) {}

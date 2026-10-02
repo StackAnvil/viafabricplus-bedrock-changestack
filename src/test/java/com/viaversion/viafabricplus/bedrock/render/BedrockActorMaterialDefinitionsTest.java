@@ -82,9 +82,23 @@ final class BedrockActorMaterialDefinitionsTest {
              "uv:entity_alphatest":{"+defines":["USE_UV_ANIM"]},
              "malformed:entity_alphatest":{"defines":false}}
             """);
-        for (String name : List.of("shader", "blend", "depth", "uv", "malformed", "missing")) {
+        for (String name : List.of("shader", "blend", "depth", "malformed", "missing")) {
             assertTrue(materials.alphaTest(name).isEmpty());
         }
+    }
+
+    @Test
+    void recognizesUvAnimationOnlyAlongsideVerifiedShaderEffects() {
+        final var materials = read("""
+            {"moving:entity_alphatest":{"+defines":["USE_UV_ANIM"]},
+             "emissive:entity_emissive_alpha_one_sided":{"+defines":["USE_UV_ANIM"]},
+             "unsupported:moving":{"+defines":["USE_MASK"]}}
+            """);
+        assertTrue(materials.alphaTest("moving").orElseThrow().uvAnimation());
+        assertTrue(materials.alphaTest("emissive").orElseThrow().uvAnimation());
+        assertTrue(materials.alphaTest("emissive").orElseThrow().emissive());
+        assertFalse(materials.alphaTest("entity_alphatest").orElseThrow().uvAnimation());
+        assertTrue(materials.alphaTest("unsupported").isEmpty());
     }
 
     @Test

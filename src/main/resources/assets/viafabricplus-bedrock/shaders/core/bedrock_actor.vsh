@@ -43,5 +43,5 @@ void main() {
     lightMapColor = sample_lightmap(Sampler2, UV2);
 #endif
     overlayColor = texelFetch(Sampler1, UV1, 0);
-    texCoord0 = UV0;
+    texCoord0 = (TextureMat * vec4(UV0, 0.0, 1.0)).xy;
 }

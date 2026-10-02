@@ -34,8 +34,8 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.data.bedrock.BedrockEntityData;
 
-/** Looping bone channels with numeric keyframes and verified camera and timing MoLang queries. */
-record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
+/** Repeating and held bone channels with verified camera and timing MoLang queries. */
+record BedrockEntityAnimation(float length, boolean holdLastFrame, Map<String, Bone> bones) {
 
     private static final Scope BASE_SCOPE = MochaEngine.createStandard().scope();
     private static final Set<String> QUERIES = Set.of("rotation_to_camera", "body_y_rotation", "life_time", "anim_time");
@@ -85,7 +85,11 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
     }
 
     static BedrockEntityAnimation parse(final JsonObject json) {
-        if (!json.has("loop") || !json.get("loop").getAsBoolean()
+        final JsonElement loop = json.get("loop");
+        final boolean hold = loop != null && loop.isJsonPrimitive() && loop.getAsJsonPrimitive().isString()
+            && loop.getAsString().equals("hold_on_last_frame");
+        final boolean repeating = loop != null && loop.isJsonPrimitive() && loop.getAsJsonPrimitive().isBoolean() && loop.getAsBoolean();
+        if ((!hold && !repeating)
             || json.has("anim_time_update") || json.has("blend_weight") || json.has("override_previous_animation")
             || json.has("start_delay") || json.has("loop_delay")) {
             return null;
@@ -102,40 +106,33 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
             }
             final JsonObject channels = entry.getValue().getAsJsonObject();
             for (String channel : channels.keySet()) {
-                if (!channel.equals("position") && !channel.equals("rotation")) {
+                if (!channel.equals("position") && !channel.equals("rotation") && !channel.equals("scale")) {
                     return null;
                 }
             }
             final Channel position = channels.has("position") ? Channel.parse(channels.get("position")) : null;
             final Channel rotation = channels.has("rotation") ? Channel.parse(channels.get("rotation")) : null;
-            if (position != null || rotation != null) {
-                bones.put(entry.getKey(), new Bone(position, rotation));
-                lastFrame = Math.max(lastFrame, Math.max(position == null ? 0F : position.lastFrame(), rotation == null ? 0F : rotation.lastFrame()));
+            final Channel scale = channels.has("scale") ? Channel.parse(channels.get("scale")) : null;
+            if (position != null || rotation != null || scale != null) {
+                bones.put(entry.getKey(), new Bone(position, rotation, scale));
+                lastFrame = Math.max(lastFrame, Math.max(scale == null ? 0F : scale.lastFrame(),
+                    Math.max(position == null ? 0F : position.lastFrame(), rotation == null ? 0F : rotation.lastFrame())));
             }
         }
         if (bones.isEmpty()) {
             return null;
         }
-        final float length = json.has("animation_length") ? json.get("animation_length").getAsFloat() : lastFrame > 0F ? lastFrame : 1F;
-        if (!Float.isFinite(length) || length <= 0F || length < lastFrame) {
+        final float defaultLength = lastFrame > 0F || hold ? lastFrame : 1F;
+        final float length = json.has("animation_length") ? json.get("animation_length").getAsFloat() : defaultLength;
+        if (!Float.isFinite(length) || length < 0F || (!hold && length == 0F) || length < lastFrame) {
             return null;
         }
-        return new BedrockEntityAnimation(length, Map.copyOf(bones));
+        return new BedrockEntityAnimation(length, hold, Map.copyOf(bones));
     }
 
-    void apply(final ModelPart root, final Frame frame) {
-        final float time = frame.seconds % this.length;
-        final Scope scope = BASE_SCOPE.copy();
-        final MutableObjectBinding queries = new MutableObjectBinding();
-        queries.set("body_y_rotation", Value.of(frame.bodyYaw));
-        queries.set("life_time", Value.of(frame.seconds));
-        queries.set("anim_time", Value.of(time));
-        queries.set("rotation_to_camera", (team.unnamed.mocha.runtime.value.Function<Object>) (_, arguments) ->
-            Value.of(arguments.length() == 1 ? frame.rotationToCamera((int) arguments.next().eval().getAsNumber()) : 0F));
-        queries.block();
-        scope.set("query", queries);
-        scope.set("q", queries);
-        final Function<String, ModelPart> lookup = root.createPartLookup();
+    void apply(final Function<String, ModelPart> lookup, final Frame frame) {
+        final float time = this.holdLastFrame ? Math.clamp(frame.seconds, 0F, this.length) : frame.seconds % this.length;
+        final Scope scope = frame.scope(time);
         for (var entry : this.bones.entrySet()) {
             final ModelPart part = lookup.apply(entry.getKey());
             if (part == null) {
@@ -143,21 +140,27 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
             }
             final Bone bone = entry.getValue();
             if (bone.position != null) {
-                final Vec3 position = bone.position.sample(time, scope);
+                final Vec3 position = bone.position.sample(time, scope, 0F);
                 part.x += position.x;
                 part.y -= position.y;
                 part.z += position.z;
             }
             if (bone.rotation != null) {
-                final Vec3 rotation = bone.rotation.sample(time, scope);
+                final Vec3 rotation = bone.rotation.sample(time, scope, 0F);
                 part.xRot += rotation.x * DEGREES_TO_RADIANS;
                 part.yRot += rotation.y * DEGREES_TO_RADIANS;
                 part.zRot += rotation.z * DEGREES_TO_RADIANS;
             }
+            if (bone.scale != null) {
+                final Vec3 scale = bone.scale.sample(time, scope, 1F);
+                part.xScale *= scale.x;
+                part.yScale *= scale.y;
+                part.zScale *= scale.z;
+            }
         }
     }
 
-    private record Bone(Channel position, Channel rotation) {
+    private record Bone(Channel position, Channel rotation, Channel scale) {
     }
 
     private record Vec3(float x, float y, float z) {
@@ -173,6 +176,20 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
     }
 
     record Frame(float seconds, float bodyYaw, double cameraOffsetX, double cameraOffsetY, double cameraOffsetZ) {
+
+        Scope scope(final float animationTime) {
+            final Scope scope = BASE_SCOPE.copy();
+            final MutableObjectBinding queries = new MutableObjectBinding();
+            queries.set("body_y_rotation", Value.of(this.bodyYaw));
+            queries.set("life_time", Value.of(this.seconds));
+            queries.set("anim_time", Value.of(animationTime));
+            queries.set("rotation_to_camera", (team.unnamed.mocha.runtime.value.Function<Object>) (_, arguments) ->
+                Value.of(arguments.length() == 1 ? this.rotationToCamera((int) arguments.next().eval().getAsNumber()) : 0F));
+            queries.block();
+            scope.set("query", queries);
+            scope.set("q", queries);
+            return scope;
+        }
 
         float rotationToCamera(final int axis) {
             if (axis < 0 || axis > 1) {
@@ -190,9 +207,9 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
 
     }
 
-    private record Component(float constant, List<Expression> expression) {
+    record Component(float constant, List<Expression> expression) {
 
-        private static Component parse(final JsonElement value) {
+        static Component parse(final JsonElement value, final Set<String> queries) {
             if (!value.isJsonPrimitive()) {
                 return null;
             }
@@ -205,43 +222,43 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
             }
             try {
                 final List<Expression> expressions = MoLangEngine.parse(value.getAsString());
-                return expressions.size() == 1 && supported(expressions.getFirst())
+                return expressions.size() == 1 && supported(expressions.getFirst(), queries)
                     ? new Component(0F, expressions) : null;
             } catch (IOException invalid) {
                 return null;
             }
         }
 
-        private static boolean supported(final Expression expression) {
+        private static boolean supported(final Expression expression, final Set<String> queries) {
             if (expression instanceof DoubleExpression) {
                 return true;
             }
             if (expression instanceof AccessExpression access && access.object() instanceof IdentifierExpression identifier) {
                 return switch (identifier.name()) {
-                    case "query", "q" -> QUERIES.contains(access.property());
+                    case "query", "q" -> queries.contains(access.property());
                     case "math" -> ((ObjectValue) BASE_SCOPE.get("math")).get(access.property()) != null;
                     default -> false;
                 };
             }
             if (expression instanceof CallExpression call) {
-                return supported(call.function()) && call.arguments().stream().allMatch(Component::supported);
+                return supported(call.function(), queries) && call.arguments().stream().allMatch(argument -> supported(argument, queries));
             }
             if (expression instanceof UnaryExpression unary) {
-                return supported(unary.expression());
+                return supported(unary.expression(), queries);
             }
             if (expression instanceof BinaryExpression binary) {
                 return binary.op() != BinaryExpression.Op.ASSIGN && binary.op() != BinaryExpression.Op.ARROW
-                    && supported(binary.left()) && supported(binary.right());
+                    && supported(binary.left(), queries) && supported(binary.right(), queries);
             }
             if (expression instanceof TernaryConditionalExpression ternary) {
-                return supported(ternary.condition()) && supported(ternary.trueExpression()) && supported(ternary.falseExpression());
+                return supported(ternary.condition(), queries) && supported(ternary.trueExpression(), queries) && supported(ternary.falseExpression(), queries);
             }
             return false;
         }
 
-        private float evaluate(final Scope scope) {
+        float evaluate(final Scope scope, final float fallback) {
             final float result = this.expression.isEmpty() ? this.constant : (float) MoLangEngine.eval(scope, this.expression).getAsNumber();
-            return Float.isFinite(result) ? result : 0F;
+            return Float.isFinite(result) ? result : fallback;
         }
 
     }
@@ -250,21 +267,21 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
 
         private static Vector parse(final JsonElement value) {
             if (!value.isJsonArray()) {
-                final Component component = Component.parse(value);
+                final Component component = Component.parse(value, QUERIES);
                 return component == null ? null : new Vector(component, component, component);
             }
             final var array = value.getAsJsonArray();
             if (array.size() != 1 && array.size() != 3) {
                 return null;
             }
-            final Component x = Component.parse(array.get(0));
-            final Component y = Component.parse(array.get(array.size() == 1 ? 0 : 1));
-            final Component z = Component.parse(array.get(array.size() == 1 ? 0 : 2));
+            final Component x = Component.parse(array.get(0), QUERIES);
+            final Component y = Component.parse(array.get(array.size() == 1 ? 0 : 1), QUERIES);
+            final Component z = Component.parse(array.get(array.size() == 1 ? 0 : 2), QUERIES);
             return x == null || y == null || z == null ? null : new Vector(x, y, z);
         }
 
-        private Vec3 evaluate(final Scope scope) {
-            return new Vec3(this.x.evaluate(scope), this.y.evaluate(scope), this.z.evaluate(scope));
+        private Vec3 evaluate(final Scope scope, final float fallback) {
+            return new Vec3(this.x.evaluate(scope, fallback), this.y.evaluate(scope, fallback), this.z.evaluate(scope, fallback));
         }
 
     }
@@ -304,17 +321,17 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
             return this.keyframes.getLast().time;
         }
 
-        private Vec3 sample(final float time, final Scope scope) {
+        private Vec3 sample(final float time, final Scope scope, final float fallback) {
             Keyframe previous = this.keyframes.getFirst();
             for (int i = 1; i < this.keyframes.size(); i++) {
                 final Keyframe next = this.keyframes.get(i);
                 if (time < next.time) {
                     final float fraction = Math.clamp((time - previous.time) / (next.time - previous.time), 0F, 1F);
-                    return previous.value.evaluate(scope).interpolate(next.value.evaluate(scope), fraction);
+                    return previous.value.evaluate(scope, fallback).interpolate(next.value.evaluate(scope, fallback), fraction);
                 }
                 previous = next;
             }
-            return previous.value.evaluate(scope);
+            return previous.value.evaluate(scope, fallback);
         }
 
     }

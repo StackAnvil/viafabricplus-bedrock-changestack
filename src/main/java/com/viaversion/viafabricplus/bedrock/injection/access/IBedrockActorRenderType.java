@@ -5,6 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.access;
 
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorUvTransform;
+
 public interface IBedrockActorRenderType {
     void bedrock$lightColorMultiplier(float multiplier);
+
+    void bedrock$uvTransform(BedrockActorUvTransform transform);
 }
