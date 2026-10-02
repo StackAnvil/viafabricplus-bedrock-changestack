@@ -48,12 +48,16 @@ public final class BedrockNameTagAnchors implements StorableObject {
         return directBedrock || BedrockRenderingMetadata.active();
     }
 
-    public static Vec3 proxyAttachment(final boolean nativeContext, final boolean interaction,
+    public static Vec3 proxyAttachment(final boolean nativeContext, final boolean interaction, final boolean markerArmorStand,
                                        final float height, final Vec3 fallback) {
+        if (!nativeContext) return fallback;
+        // Explicit zero native armor-stand dimensions become Java's marker flag.
+        // Native collision dimensions still clamp to .005 rather than Java's zero.
+        if (markerArmorStand) return new Vec3(0, 0.005 + 0.2, 0);
         // A proxy cannot expose native snapshots. Interaction dimensions are translated
         // into Java metadata, but Java's default height of one is ambiguous when only
         // width was supplied. Keep that case and unknown entity types unchanged.
-        if (!nativeContext || !interaction || !Float.isFinite(height) || height < 0.005F || height == 1F) return fallback;
+        if (!interaction || !Float.isFinite(height) || height < 0.005F || height == 1F) return fallback;
         return new Vec3(0, height + 0.2, 0);
     }
 

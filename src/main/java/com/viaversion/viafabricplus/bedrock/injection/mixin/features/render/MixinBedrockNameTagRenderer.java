@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Interaction;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +38,7 @@ public abstract class MixinBedrockNameTagRenderer {
             if (snapshot != null) state.nameTagAttachment = snapshot.attachment(state.nameTagAttachment);
         } else {
             state.nameTagAttachment = BedrockNameTagAnchors.proxyAttachment(true, entity instanceof Interaction,
+                    entity instanceof ArmorStand armorStand && armorStand.isMarker(),
                     entity.getBbHeight(), state.nameTagAttachment);
         }
     }

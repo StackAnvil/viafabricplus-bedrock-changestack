@@ -73,12 +73,20 @@ final class BedrockNameTagAnchorsTest {
     void keepsAmbiguousProxyBoundsAndOrdinaryJavaAttachments() {
         final Vec3 fallback = new Vec3(0.1, 1.8, 0.2);
         for (float unknown : new float[]{0F, 1F, Float.NaN, Float.POSITIVE_INFINITY, -1F}) {
-            assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(true, true, unknown, fallback));
+            assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(true, true, false, unknown, fallback));
         }
-        assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(false, true, 2F, fallback));
-        assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(true, false, 2F, fallback));
-        assertEquals(2.7, BedrockNameTagAnchors.proxyAttachment(true, true, 2F, fallback).y + 0.5, 0.000001);
-        assertEquals(4.2, BedrockNameTagAnchors.proxyAttachment(true, true, 3.5F, fallback).y + 0.5, 0.000001);
+        assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(false, true, false, 2F, fallback));
+        assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(true, false, false, 2F, fallback));
+        assertEquals(2.7, BedrockNameTagAnchors.proxyAttachment(true, true, false, 2F, fallback).y + 0.5, 0.000001);
+        assertEquals(4.2, BedrockNameTagAnchors.proxyAttachment(true, true, false, 3.5F, fallback).y + 0.5, 0.000001);
+    }
+
+    @Test
+    void usesClampedNativeHeightOnlyForProxyMarkerArmorStands() {
+        final Vec3 fallback = new Vec3(0.1, 1.8, 0.2);
+        assertEquals(0.705, BedrockNameTagAnchors.proxyAttachment(true, false, true, 0F, fallback).y + 0.5, 0.000001);
+        assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(false, false, true, 0F, fallback));
+        assertSame(fallback, BedrockNameTagAnchors.proxyAttachment(true, false, false, 0F, fallback));
     }
 
     @Test
