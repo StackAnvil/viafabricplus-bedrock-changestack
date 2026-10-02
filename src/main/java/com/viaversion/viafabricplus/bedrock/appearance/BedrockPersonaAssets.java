@@ -16,7 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Downloads owned and freely available pieces using the current account's receipt keys. */
+/** Downloads owned and zero-price pieces using the current account's receipt keys. */
 final class BedrockPersonaAssets {
     private BedrockPersonaAssets() {}
 
@@ -76,7 +76,7 @@ final class BedrockPersonaAssets {
         for (final Reference piece : references) {
             if (packs.containsKey(piece.packId())) continue;
             final byte[] key = keys.get(piece.packId());
-            if (key == null && (!piece.freelyAvailable() || keys.isEmpty())) continue;
+            if (key == null && (!piece.zeroPrice() || keys.isEmpty())) continue;
             final JsonObject item = BedrockMarketplaceAssets.published(account, piece.productId());
             if (key == null && !freePersonaItem(item, piece)) continue;
             final byte[] bytes = BedrockMarketplaceAssets.download(item, "personabinary");
@@ -91,7 +91,7 @@ final class BedrockPersonaAssets {
     static boolean freePersonaItem(final JsonObject item, final Reference reference)
             throws IOException {
         try {
-            if (!reference.freelyAvailable()
+            if (!reference.zeroPrice()
                     || !reference.productId().equals(item.get("Id").getAsString())
                     || !"PersonaDurable".equals(item.get("ContentType").getAsString()))
                 return false;
@@ -112,9 +112,9 @@ final class BedrockPersonaAssets {
         }
     }
 
-    record Reference(String packId, String productId, boolean freelyAvailable) {
+    record Reference(String packId, String productId, boolean zeroPrice) {
         static Reference from(final BedrockCharacterProfiles.WardrobeItem item) {
-            return new Reference(item.packId(), item.id(), item.freelyAvailable());
+            return new Reference(item.packId(), item.id(), item.price() == 0);
         }
     }
 }

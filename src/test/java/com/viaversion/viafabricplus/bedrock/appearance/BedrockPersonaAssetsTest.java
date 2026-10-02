@@ -137,10 +137,16 @@ final class BedrockPersonaAssetsTest {
                                 wrapped.toByteArray(), UUID.randomUUID().toString(), candidates));
     }
 
-    @Test
-    void limitsSharedKeyLoadingToMatchingFreePersonaCatalogItems() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void limitsSharedKeyLoadingToMatchingZeroPricePersonaCatalogItems(final boolean requiresRedeem)
+            throws Exception {
         final String pack = UUID.randomUUID().toString(), product = UUID.randomUUID().toString();
-        final var reference = new BedrockPersonaAssets.Reference(pack, product, true);
+        final var catalog = new BedrockCharacterProfiles.WardrobeItem(
+                product, "Free piece", "persona_skin", "", pack, false, 0, requiresRedeem);
+        final var reference = BedrockPersonaAssets.Reference.from(catalog);
+        assertEquals(!requiresRedeem, catalog.canEquip());
+        assertTrue(reference.zeroPrice());
         final JsonObject item = new JsonObject(),
                 properties = new JsonObject(),
                 identity = new JsonObject();
