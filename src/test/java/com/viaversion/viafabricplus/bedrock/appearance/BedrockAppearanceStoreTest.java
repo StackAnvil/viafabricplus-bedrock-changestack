@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.image.BufferedImage;
@@ -177,8 +179,10 @@ final class BedrockAppearanceStoreTest {
                 this.store().importSkin("456", png).skin().getRGB(40, 52));
     }
 
-    @Test
-    void persistsAccountCharacterAndReturnsToClassicSkin() throws IOException {
+    @ParameterizedTest
+    @ValueSource(ints = {6, 8})
+    void persistsAccountCharacterAndReturnsToClassicSkin(final int digits) throws IOException {
+        final String skinColor = String.format("#%0" + digits + "x", digits == 8 ? 0xff2474a8L : 0x2474a8L);
         final BedrockAppearanceStore store = this.store();
         final var model = new BedrockPersonaModel.Converted(
             new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
@@ -190,7 +194,7 @@ final class BedrockAppearanceStoreTest {
             new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceData("piece", "Hair", "pack", true, "")),
             java.util.List.of(new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceTintData("Hair",
                 java.util.List.of("#ff112233", "#0", "#0", "#0"))));
-        final var selected = store.importPersona("123", model, "profile-hash", "slim", "#ff2474a8", profile);
+        final var selected = store.importPersona("123", model, "profile-hash", "slim", skinColor, profile);
         assertEquals(Selection.PERSONA, selected.selection());
         assertTrue(selected.effectiveSlim());
         final var restored = this.store().load("123");
@@ -198,7 +202,8 @@ final class BedrockAppearanceStoreTest {
         assertEquals(profile, restored.persona().profile());
         assertEquals(2, restored.persona().animations().getFirst().frames());
         assertEquals(64, restored.persona().animations().getFirst().image().getHeight());
-        assertEquals("#ff2474a8", restored.persona().skinColor());
+        assertEquals(skinColor, restored.persona().skinColor());
+        assertEquals(skinColor, restored.skinData("").skinColor());
         assertEquals(128, restored.skin().getWidth());
 
         store.select("123", Selection.STEVE);

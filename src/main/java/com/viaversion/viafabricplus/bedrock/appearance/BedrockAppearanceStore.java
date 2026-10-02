@@ -238,7 +238,7 @@ public final class BedrockAppearanceStore {
                                                  final String skinColor, final BedrockPersonaProfile profile) throws IOException {
         if (converted == null || profile == null || !List.of("wide", "slim").contains(armSize)
             || profileHash == null || profileHash.isBlank() || profileHash.length() > 128
-            || skinColor == null || !skinColor.matches("#[0-9a-fA-F]{8}")) {
+            || skinColor == null || !skinColor.matches("#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")) {
             throw new IOException("The Bedrock character profile is incomplete");
         }
         final BufferedImage atlas = converted.atlas();

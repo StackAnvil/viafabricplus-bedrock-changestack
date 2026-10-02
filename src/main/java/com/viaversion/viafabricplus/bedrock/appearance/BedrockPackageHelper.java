@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -73,49 +75,105 @@ final class BedrockPackageHelper {
     }
 
     static void acquire(final Path executable, final JsonObject request) throws Exception {
-        final Process process =
-                new ProcessBuilder(executable.toAbsolutePath().toString())
-                        .redirectErrorStream(true)
-                        .start();
-        final CompletableFuture<String> output = new CompletableFuture<>();
+        final boolean flatpak = Files.isRegularFile(Path.of("/.flatpak-info"));
+        final List<String> command = new ArrayList<>();
+        if (flatpak) {
+            command.addAll(List.of("flatpak-spawn", "--host", "--watch-bus"));
+            // Preserve the game's display without forwarding its library or plugin paths.
+            for (final String name : List.of("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY")) {
+                final String value = System.getenv(name);
+                if (value != null) command.add("--env=" + name + "=" + value);
+            }
+        }
+        command.add(executable.toAbsolutePath().toString());
+        final Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        exchange(process, request, flatpak);
+    }
+
+    static void exchange(final Process process, final JsonObject request, final boolean flatpak)
+            throws Exception {
+        final Thread shutdown = Thread.ofPlatform().unstarted(() -> terminate(process));
+        Runtime.getRuntime().addShutdownHook(shutdown);
+        final CompletableFuture<Boolean> receipt = new CompletableFuture<>();
         Thread.ofVirtual()
                 .start(
                         () -> {
                             try (InputStream input = process.getInputStream()) {
-                                final byte[] bytes = input.readNBytes(16384);
-                                // Drain unexpected diagnostics without placing them in a log or UI.
-                                input.transferTo(java.io.OutputStream.nullOutputStream());
-                                output.complete(new String(bytes, StandardCharsets.UTF_8));
+                                receipt.complete(readReceipt(input));
                             } catch (IOException e) {
-                                output.completeExceptionally(e);
+                                receipt.completeExceptionally(e);
                             }
                         });
         try {
+            IOException writeFailure = null;
             try (var input = process.getOutputStream()) {
                 input.write(request.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                // A linker or sandbox failure can close stdin before the request arrives.
+                // Collect its exit and receipt so a broken pipe does not hide the cause.
+                writeFailure = e;
             }
             if (!process.waitFor(20, TimeUnit.MINUTES))
                 throw new IOException("Microsoft Store sign-in or persona download timed out");
-            final String text = output.get(10, TimeUnit.SECONDS);
-            boolean success = false;
-            for (final String line : text.lines().toList()) {
-                if (!line.startsWith("{")) continue;
-                try {
-                    success =
-                            JsonParser.parseString(line).getAsJsonObject().get("ok").getAsBoolean();
-                } catch (RuntimeException ignored) {
-                    /* Ignore helper diagnostics. */
-                }
+            final Boolean success = receipt.get(10, TimeUnit.SECONDS);
+            if (success == null) {
+                throw new IOException(flatpak
+                        ? "The launcher could not start the bundled asset helper. Flatpak must"
+                                + " permit host commands, and the host must provide WebKitGTK."
+                        : "The bundled asset helper could not start. Check its system dependencies.");
             }
-            if (process.exitValue() != 0 || !success)
+            if (process.exitValue() != 0 || !success || writeFailure != null)
                 throw new IOException(
                         "Could not acquire built-in assets. Sign in with the selected account and"
-                                + " check that it owns Minecraft for Windows.");
+                                + " check that it owns Minecraft for Windows.", writeFailure);
         } finally {
-            if (process.isAlive()) {
-                process.descendants().forEach(ProcessHandle::destroy);
-                process.destroyForcibly();
+            try {
+                Runtime.getRuntime().removeShutdownHook(shutdown);
+            } catch (IllegalStateException ignored) {
+                // JVM shutdown already runs the hook.
+            }
+            terminate(process);
+        }
+    }
+
+    private static void terminate(final Process process) {
+        if (process.isAlive()) {
+            process.descendants().forEach(ProcessHandle::destroy);
+            process.destroyForcibly();
+        }
+    }
+
+    private static Boolean readReceipt(final InputStream input) throws IOException {
+        final byte[] line = new byte[16384];
+        int length = 0;
+        boolean oversized = false;
+        Boolean receipt = null;
+        int value;
+        while ((value = input.read()) != -1) {
+            if (value == '\n') {
+                if (!oversized) receipt = parseReceipt(line, length, receipt);
+                length = 0;
+                oversized = false;
+            } else if (length < line.length) {
+                line[length++] = (byte) value;
+            } else {
+                oversized = true;
             }
         }
+        return oversized ? receipt : parseReceipt(line, length, receipt);
+    }
+
+    private static Boolean parseReceipt(final byte[] line, final int length, final Boolean previous) {
+        if (length == 0 || line[0] != '{') return previous;
+        try {
+            final var result = JsonParser.parseString(new String(line, 0, length, StandardCharsets.UTF_8));
+            if (!result.isJsonObject()) return previous;
+            final var success = result.getAsJsonObject().get("ok");
+            if (success != null && success.isJsonPrimitive() && success.getAsJsonPrimitive().isBoolean())
+                return success.getAsBoolean();
+        } catch (RuntimeException ignored) {
+            /* Discard diagnostics without exposing credentials in logs or the UI. */
+        }
+        return previous;
     }
 }
