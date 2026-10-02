@@ -1374,6 +1374,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 this.failed = true;
                 ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock character slots", error);
             } else {
+                if (this.wardrobe == null && loaded.activeSlot() > 0
+                    && loaded.activeSlot() <= loaded.slots().size()) {
+                    this.selectedSlot = loaded.activeSlot() - 1;
+                }
                 this.wardrobe = loaded;
                 try {
                     final var appearance = ViaFabricPlusBedrock.impl().appearances()
