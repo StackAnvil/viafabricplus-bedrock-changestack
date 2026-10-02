@@ -305,13 +305,13 @@ public final class BedrockGeometry {
     }
 
     private static org.cube.converter.util.element.Direction sourceFace(final UVMap uv, final Direction direction) {
-        final Direction source = uv.getUvType() == UVType.BOX ? switch (direction) {
-            case DOWN -> Direction.UP;
-            case UP -> Direction.DOWN;
+        final Direction source = switch (direction) {
+            case DOWN -> uv.getUvType() == UVType.BOX ? Direction.UP : Direction.DOWN;
+            case UP -> uv.getUvType() == UVType.BOX ? Direction.DOWN : Direction.UP;
             case WEST -> Direction.EAST;
             case EAST -> Direction.WEST;
             default -> direction;
-        } : direction;
+        };
         return org.cube.converter.util.element.Direction.valueOf(source.name());
     }
 

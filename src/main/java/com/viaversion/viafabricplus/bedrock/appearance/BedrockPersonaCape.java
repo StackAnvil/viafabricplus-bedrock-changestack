@@ -198,8 +198,6 @@ record BedrockPersonaCape(
                         switch (direction) {
                             case UP -> Direction.DOWN;
                             case DOWN -> Direction.UP;
-                            case WEST -> Direction.EAST;
-                            case EAST -> Direction.WEST;
                             default -> direction;
                         };
                 final Float[] face = box.getUvMap().get(source);
