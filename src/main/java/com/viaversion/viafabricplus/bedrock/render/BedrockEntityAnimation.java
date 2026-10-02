@@ -14,13 +14,31 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import net.raphimc.viabedrock.api.util.MoLangEngine;
+import team.unnamed.mocha.MochaEngine;
+import team.unnamed.mocha.parser.ast.AccessExpression;
+import team.unnamed.mocha.parser.ast.BinaryExpression;
+import team.unnamed.mocha.parser.ast.CallExpression;
+import team.unnamed.mocha.parser.ast.DoubleExpression;
+import team.unnamed.mocha.parser.ast.Expression;
+import team.unnamed.mocha.parser.ast.IdentifierExpression;
+import team.unnamed.mocha.parser.ast.TernaryConditionalExpression;
+import team.unnamed.mocha.parser.ast.UnaryExpression;
+import team.unnamed.mocha.runtime.Scope;
+import team.unnamed.mocha.runtime.value.MutableObjectBinding;
+import team.unnamed.mocha.runtime.value.ObjectValue;
+import team.unnamed.mocha.runtime.value.Value;
+import java.io.IOException;
+import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.data.bedrock.BedrockEntityData;
 
-/** A numeric, looping Bedrock animation. MoLang and animation controllers are intentionally excluded. */
+/** Looping bone channels with numeric keyframes and verified camera and timing MoLang queries. */
 record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
 
+    private static final Scope BASE_SCOPE = MochaEngine.createStandard().scope();
+    private static final Set<String> QUERIES = Set.of("rotation_to_camera", "body_y_rotation", "life_time", "anim_time");
     private static final float DEGREES_TO_RADIANS = (float) (Math.PI / 180D);
 
     static Map<String, BedrockEntityAnimation> load(final ResourcePackStorage packs) {
@@ -90,9 +108,6 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
             }
             final Channel position = channels.has("position") ? Channel.parse(channels.get("position")) : null;
             final Channel rotation = channels.has("rotation") ? Channel.parse(channels.get("rotation")) : null;
-            if (channels.has("position") && position == null || channels.has("rotation") && rotation == null) {
-                return null;
-            }
             if (position != null || rotation != null) {
                 bones.put(entry.getKey(), new Bone(position, rotation));
                 lastFrame = Math.max(lastFrame, Math.max(position == null ? 0F : position.lastFrame(), rotation == null ? 0F : rotation.lastFrame()));
@@ -108,8 +123,18 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
         return new BedrockEntityAnimation(length, Map.copyOf(bones));
     }
 
-    void apply(final ModelPart root, final float seconds) {
-        final float time = seconds % this.length;
+    void apply(final ModelPart root, final Frame frame) {
+        final float time = frame.seconds % this.length;
+        final Scope scope = BASE_SCOPE.copy();
+        final MutableObjectBinding queries = new MutableObjectBinding();
+        queries.set("body_y_rotation", Value.of(frame.bodyYaw));
+        queries.set("life_time", Value.of(frame.seconds));
+        queries.set("anim_time", Value.of(time));
+        queries.set("rotation_to_camera", (team.unnamed.mocha.runtime.value.Function<Object>) (_, arguments) ->
+            Value.of(arguments.length() == 1 ? frame.rotationToCamera((int) arguments.next().eval().getAsNumber()) : 0F));
+        queries.block();
+        scope.set("query", queries);
+        scope.set("q", queries);
         final Function<String, ModelPart> lookup = root.createPartLookup();
         for (var entry : this.bones.entrySet()) {
             final ModelPart part = lookup.apply(entry.getKey());
@@ -118,13 +143,13 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
             }
             final Bone bone = entry.getValue();
             if (bone.position != null) {
-                final Vec3 position = bone.position.sample(time);
+                final Vec3 position = bone.position.sample(time, scope);
                 part.x += position.x;
                 part.y -= position.y;
                 part.z += position.z;
             }
             if (bone.rotation != null) {
-                final Vec3 rotation = bone.rotation.sample(time);
+                final Vec3 rotation = bone.rotation.sample(time, scope);
                 part.xRot += rotation.x * DEGREES_TO_RADIANS;
                 part.yRot += rotation.y * DEGREES_TO_RADIANS;
                 part.zRot += rotation.z * DEGREES_TO_RADIANS;
@@ -137,27 +162,6 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
 
     private record Vec3(float x, float y, float z) {
 
-        private static Vec3 parse(final JsonElement value) {
-            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
-                final float number = value.getAsFloat();
-                return Float.isFinite(number) ? new Vec3(number, number, number) : null;
-            }
-            if (!value.isJsonArray() || value.getAsJsonArray().size() != 1 && value.getAsJsonArray().size() != 3) {
-                return null;
-            }
-            final var array = value.getAsJsonArray();
-            for (JsonElement component : array) {
-                if (!component.isJsonPrimitive() || !component.getAsJsonPrimitive().isNumber() || !Float.isFinite(component.getAsFloat())) {
-                    return null;
-                }
-            }
-            if (array.size() == 1) {
-                final float number = array.get(0).getAsFloat();
-                return new Vec3(number, number, number);
-            }
-            return new Vec3(array.get(0).getAsFloat(), array.get(1).getAsFloat(), array.get(2).getAsFloat());
-        }
-
         private Vec3 interpolate(final Vec3 next, final float fraction) {
             return new Vec3(
                 this.x + (next.x - this.x) * fraction,
@@ -168,14 +172,111 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
 
     }
 
-    private record Keyframe(float time, Vec3 value) {
+    record Frame(float seconds, float bodyYaw, double cameraOffsetX, double cameraOffsetY, double cameraOffsetZ) {
+
+        float rotationToCamera(final int axis) {
+            if (axis < 0 || axis > 1) {
+                return 0F;
+            }
+            // Target 1.26.51.1 query callback 14065a850 normalizes camera minus actor.
+            final double length = Math.sqrt(this.cameraOffsetX * this.cameraOffsetX
+                + this.cameraOffsetY * this.cameraOffsetY + this.cameraOffsetZ * this.cameraOffsetZ);
+            final double x = length < 0.0001D ? 0D : this.cameraOffsetX / length;
+            final double y = length < 0.0001D ? 0D : this.cameraOffsetY / length;
+            final double z = length < 0.0001D ? 0D : this.cameraOffsetZ / length;
+            return axis == 1 ? (float) Math.toDegrees(Math.atan2(z, x)) - 90F
+                : (float) -Math.toDegrees(Math.atan2(y, Math.sqrt(x * x + z * z)));
+        }
+
+    }
+
+    private record Component(float constant, List<Expression> expression) {
+
+        private static Component parse(final JsonElement value) {
+            if (!value.isJsonPrimitive()) {
+                return null;
+            }
+            if (value.getAsJsonPrimitive().isNumber()) {
+                final float number = value.getAsFloat();
+                return Float.isFinite(number) ? new Component(number, List.of()) : null;
+            }
+            if (!value.getAsJsonPrimitive().isString()) {
+                return null;
+            }
+            try {
+                final List<Expression> expressions = MoLangEngine.parse(value.getAsString());
+                return expressions.size() == 1 && supported(expressions.getFirst())
+                    ? new Component(0F, expressions) : null;
+            } catch (IOException invalid) {
+                return null;
+            }
+        }
+
+        private static boolean supported(final Expression expression) {
+            if (expression instanceof DoubleExpression) {
+                return true;
+            }
+            if (expression instanceof AccessExpression access && access.object() instanceof IdentifierExpression identifier) {
+                return switch (identifier.name()) {
+                    case "query", "q" -> QUERIES.contains(access.property());
+                    case "math" -> ((ObjectValue) BASE_SCOPE.get("math")).get(access.property()) != null;
+                    default -> false;
+                };
+            }
+            if (expression instanceof CallExpression call) {
+                return supported(call.function()) && call.arguments().stream().allMatch(Component::supported);
+            }
+            if (expression instanceof UnaryExpression unary) {
+                return supported(unary.expression());
+            }
+            if (expression instanceof BinaryExpression binary) {
+                return binary.op() != BinaryExpression.Op.ASSIGN && binary.op() != BinaryExpression.Op.ARROW
+                    && supported(binary.left()) && supported(binary.right());
+            }
+            if (expression instanceof TernaryConditionalExpression ternary) {
+                return supported(ternary.condition()) && supported(ternary.trueExpression()) && supported(ternary.falseExpression());
+            }
+            return false;
+        }
+
+        private float evaluate(final Scope scope) {
+            final float result = this.expression.isEmpty() ? this.constant : (float) MoLangEngine.eval(scope, this.expression).getAsNumber();
+            return Float.isFinite(result) ? result : 0F;
+        }
+
+    }
+
+    private record Vector(Component x, Component y, Component z) {
+
+        private static Vector parse(final JsonElement value) {
+            if (!value.isJsonArray()) {
+                final Component component = Component.parse(value);
+                return component == null ? null : new Vector(component, component, component);
+            }
+            final var array = value.getAsJsonArray();
+            if (array.size() != 1 && array.size() != 3) {
+                return null;
+            }
+            final Component x = Component.parse(array.get(0));
+            final Component y = Component.parse(array.get(array.size() == 1 ? 0 : 1));
+            final Component z = Component.parse(array.get(array.size() == 1 ? 0 : 2));
+            return x == null || y == null || z == null ? null : new Vector(x, y, z);
+        }
+
+        private Vec3 evaluate(final Scope scope) {
+            return new Vec3(this.x.evaluate(scope), this.y.evaluate(scope), this.z.evaluate(scope));
+        }
+
+    }
+
+    private record Keyframe(float time, Vector value) {
     }
 
     private record Channel(List<Keyframe> keyframes) {
 
         private static Channel parse(final JsonElement value) {
             if (!value.isJsonObject()) {
-                final Vec3 vector = Vec3.parse(value);
+                final Vector vector = Vector.parse(value);
                 return vector == null ? null : new Channel(List.of(new Keyframe(0F, vector)));
             }
             final List<Keyframe> frames = new ArrayList<>();
@@ -186,7 +287,7 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
                 } catch (NumberFormatException ignored) {
                     return null;
                 }
-                final Vec3 vector = Vec3.parse(entry.getValue());
+                final Vector vector = Vector.parse(entry.getValue());
                 if (!Float.isFinite(time) || time < 0F || vector == null) {
                     return null;
                 }
@@ -203,17 +304,17 @@ record BedrockEntityAnimation(float length, Map<String, Bone> bones) {
             return this.keyframes.getLast().time;
         }
 
-        private Vec3 sample(final float time) {
+        private Vec3 sample(final float time, final Scope scope) {
             Keyframe previous = this.keyframes.getFirst();
             for (int i = 1; i < this.keyframes.size(); i++) {
                 final Keyframe next = this.keyframes.get(i);
                 if (time < next.time) {
                     final float fraction = Math.clamp((time - previous.time) / (next.time - previous.time), 0F, 1F);
-                    return previous.value.interpolate(next.value, fraction);
+                    return previous.value.evaluate(scope).interpolate(next.value.evaluate(scope), fraction);
                 }
                 previous = next;
             }
-            return previous.value;
+            return previous.value.evaluate(scope);
         }
 
     }

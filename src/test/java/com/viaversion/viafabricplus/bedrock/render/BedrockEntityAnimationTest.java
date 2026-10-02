@@ -40,7 +40,7 @@ final class BedrockEntityAnimationTest {
         tail.setPos(3F, 5F, 7F);
         final ModelPart root = new ModelPart(List.of(), Map.of("tail", tail));
 
-        animation.apply(root, 0.5F);
+        animation.apply(root, new BedrockEntityAnimation.Frame(0.5F, 0F, 0D, 0D, 0D));
         assertEquals(4F, tail.x);
         assertEquals(3F, tail.y);
         assertEquals(10F, tail.z);
@@ -48,7 +48,7 @@ final class BedrockEntityAnimationTest {
 
         tail.setPos(3F, 5F, 7F);
         tail.setRotation(0F, 0F, 0F);
-        animation.apply(root, 2.5F);
+        animation.apply(root, new BedrockEntityAnimation.Frame(2.5F, 0F, 0D, 0D, 0D));
         assertEquals(4F, tail.x);
         assertEquals(3F, tail.y);
         assertEquals(10F, tail.z);
@@ -75,13 +75,69 @@ final class BedrockEntityAnimationTest {
     }
 
     @Test
-    void rejectsExpressionsAndCustomTimeUpdates() {
-        assertNull(BedrockEntityAnimation.parse(json("""
+    void acceptsTimingExpressionsAndRejectsCustomTimeUpdates() {
+        assertNotNull(BedrockEntityAnimation.parse(json("""
             {"loop": true, "bones": {"tail": {"rotation": ["query.life_time * 20", 0, 0]}}}
             """)));
         assertNull(BedrockEntityAnimation.parse(json("""
             {"loop": true, "anim_time_update": "query.modified_distance_moved", "bones": {"tail": {"rotation": [0, 15, 0]}}}
             """)));
+    }
+
+    @Test
+    void evaluatesCameraFacingRotationWithoutInventingUnsupportedPositionVariables() {
+        final BedrockEntityAnimation animation = BedrockEntityAnimation.parse(json("""
+            {"loop":true,"animation_length":1,"bones":{"full_banner":{
+              "rotation":[0,"query.rotation_to_camera(1) - query.body_y_rotation",0],
+              "position":[0,"variable.growth * -6",0]}}}
+            """));
+        assertNotNull(animation);
+        final ModelPart banner = new ModelPart(List.of(), Map.of());
+        banner.setPos(3F, 5F, 7F);
+        final ModelPart root = new ModelPart(List.of(), Map.of("full_banner", banner));
+        animation.apply(root, new BedrockEntityAnimation.Frame(2F, 30F, 1D, 0D, 1D));
+        assertEquals((float) Math.toRadians(-75D), banner.yRot, 0.00001F);
+        assertEquals(3F, banner.x);
+        assertEquals(5F, banner.y);
+        assertEquals(7F, banner.z);
+
+        banner.setRotation(0F, 0F, 0F);
+        animation.apply(root, new BedrockEntityAnimation.Frame(2F, -45F, -1D, 0D, 1D));
+        assertEquals((float) Math.toRadians(90D), banner.yRot, 0.00001F);
+    }
+
+    @Test
+    void preservesNativeCameraAxisAndAngleRange() {
+        assertEquals(0F, new BedrockEntityAnimation.Frame(0, 0, 0, 0, 1).rotationToCamera(1));
+        assertEquals(-90F, new BedrockEntityAnimation.Frame(0, 0, 1, 0, 0).rotationToCamera(1));
+        assertEquals(90F, new BedrockEntityAnimation.Frame(0, 0, -1, 0, 0).rotationToCamera(1));
+        assertEquals(-180F, new BedrockEntityAnimation.Frame(0, 0, 0, 0, -1).rotationToCamera(1));
+        assertEquals(-225F, new BedrockEntityAnimation.Frame(0, 0, -1, 0, -1).rotationToCamera(1));
+        assertEquals(-45F, new BedrockEntityAnimation.Frame(0, 0, 0, 1, 1).rotationToCamera(0));
+        assertEquals(45F, new BedrockEntityAnimation.Frame(0, 0, 0, -1, 1).rotationToCamera(0));
+        assertEquals(-90F, new BedrockEntityAnimation.Frame(0, 0, 0, 0, 0).rotationToCamera(1));
+        assertEquals(0F, new BedrockEntityAnimation.Frame(0, 0, 0, 0, 0).rotationToCamera(0), 0F);
+        assertEquals(0F, new BedrockEntityAnimation.Frame(0, 0, 1, 1, 1).rotationToCamera(2));
+    }
+
+    @Test
+    void distinguishesLoopedAnimationTimeFromActorLifetimeAndRejectsUnknownQueries() {
+        final BedrockEntityAnimation animation = BedrockEntityAnimation.parse(json("""
+            {"loop":true,"animation_length":2,"bones":{
+              "tail":{"rotation":["q.life_time * 20","query.anim_time * 10",0]},
+              "head":{"rotation":[0,"query.health",0],"position":[1,2,3]}}}
+            """));
+        assertNotNull(animation);
+        final ModelPart tail = new ModelPart(List.of(), Map.of());
+        final ModelPart head = new ModelPart(List.of(), Map.of());
+        final ModelPart root = new ModelPart(List.of(), Map.of("tail", tail, "head", head));
+        animation.apply(root, new BedrockEntityAnimation.Frame(2.5F, 0F, 0D, 0D, 1D));
+        assertEquals((float) Math.toRadians(50D), tail.xRot, 0.00001F);
+        assertEquals((float) Math.toRadians(5D), tail.yRot, 0.00001F);
+        assertEquals(0F, head.yRot);
+        assertEquals(1F, head.x);
+        assertEquals(-2F, head.y);
+        assertEquals(3F, head.z);
     }
 
     private static JsonObject json(final String source) {

@@ -69,7 +69,7 @@ public final class BedrockGeometry {
                 this.resetPose();
                 if (state instanceof BedrockEntityRenderer.State bedrockState) {
                     for (BedrockEntityAnimation animation : bedrockState.animations()) {
-                        animation.apply(this.root, state.ageInTicks / 20F);
+                        animation.apply(this.root, bedrockState.animationFrame());
                     }
                 }
             }

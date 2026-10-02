@@ -169,6 +169,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         if (!(renderState instanceof State state)) {
             return;
         }
+        state.animationFrame = new BedrockEntityAnimation.Frame(state.ageInTicks / 20F, state.yaw,
+            camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z);
         for (RenderedModel rendered : state.models) {
             poseStack.pushPose();
             applyActorTransform(poseStack, state.yaw, state.scale);
@@ -191,6 +193,11 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private List<BedrockEntityAnimation> animations = List.of();
         private float yaw;
         private float scale = 1F;
+        private BedrockEntityAnimation.Frame animationFrame;
+
+        BedrockEntityAnimation.Frame animationFrame() {
+            return this.animationFrame;
+        }
 
         List<BedrockEntityAnimation> animations() {
             return this.animations;
