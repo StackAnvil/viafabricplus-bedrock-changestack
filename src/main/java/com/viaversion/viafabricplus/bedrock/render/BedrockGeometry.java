@@ -270,7 +270,7 @@ public final class BedrockGeometry {
         final UVMap uv = cube.getUvMap();
         final Set<Direction> faces = EnumSet.noneOf(Direction.class);
         for (Direction direction : Direction.values()) {
-            if (uv.getUvMap().containsKey(sourceFace(uv, direction))) {
+            if (uv.getUvMap().containsKey(sourceFace(direction))) {
                 faces.add(direction);
             }
         }
@@ -295,7 +295,7 @@ public final class BedrockGeometry {
                         vertices[i] = opposite;
                     }
                 }
-                final Float[] face = uv.getUvMap().get(sourceFace(uv, direction));
+                final Float[] face = uv.getUvMap().get(sourceFace(direction));
                 final boolean rotate = uv.getUvType() == UVType.BOX && (direction == Direction.DOWN || direction == Direction.UP);
                 cube.polygons[index++] = new ModelPart.Polygon(vertices,
                     rotate ? face[2] : face[0], rotate ? face[3] : face[1],
@@ -305,10 +305,10 @@ public final class BedrockGeometry {
         }
     }
 
-    private static org.cube.converter.util.element.Direction sourceFace(final UVMap uv, final Direction direction) {
+    private static org.cube.converter.util.element.Direction sourceFace(final Direction direction) {
         final Direction source = switch (direction) {
-            case DOWN -> uv.getUvType() == UVType.BOX ? Direction.UP : Direction.DOWN;
-            case UP -> uv.getUvType() == UVType.BOX ? Direction.DOWN : Direction.UP;
+            case DOWN -> Direction.UP;
+            case UP -> Direction.DOWN;
             case WEST -> Direction.EAST;
             case EAST -> Direction.WEST;
             default -> direction;

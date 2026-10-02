@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class BedrockCubeFacesTest {
 
     @Test
-    void equivalentLateralBoxAndExplicitUvsKeepTheSameVerticesAndTextureCoordinates() throws Exception {
+    void equivalentBoxAndExplicitFacesKeepTheSameSurfacesAndLateralTextureCoordinates() throws Exception {
         final JsonObject explicit = new JsonObject();
         final UVMap box = UVMap.fromBoxUV(new Position3V(5, 6, 7), new Float[] {2F, 3F}, false);
         box.getUvMap().forEach((direction, bounds) -> {
@@ -38,12 +38,20 @@ final class BedrockCubeFacesTest {
         });
         final var boxed = cube(model(vector(2, 3)));
         final var perFace = cube(model(explicit));
-        for (int index = 2; index < boxed.polygons.length; index++) {
+        for (int index = 0; index < boxed.polygons.length; index++) {
             final var expected = boxed.polygons[index];
             final var actual = perFace.polygons[index];
             assertEquals(expected.normal(), actual.normal());
             for (int vertex = 0; vertex < 4; vertex++) {
-                assertEquals(expected.vertices()[vertex], actual.vertices()[vertex]);
+                final var expectedVertex = expected.vertices()[vertex];
+                final var actualVertex = actual.vertices()[vertex];
+                assertEquals(expectedVertex.x(), actualVertex.x());
+                assertEquals(expectedVertex.y(), actualVertex.y());
+                assertEquals(expectedVertex.z(), actualVertex.z());
+                if (index >= 2) {
+                    assertEquals(expectedVertex.u(), actualVertex.u());
+                    assertEquals(expectedVertex.v(), actualVertex.v());
+                }
             }
         }
     }
@@ -64,6 +72,53 @@ final class BedrockCubeFacesTest {
             }
             assertEquals(2F / 64F, Arrays.stream(polygon.vertices()).map(ModelPart.Vertex::u).min(Float::compare).orElseThrow());
             assertEquals(9F / 64F, Arrays.stream(polygon.vertices()).map(ModelPart.Vertex::u).max(Float::compare).orElseThrow());
+        }
+    }
+
+    @Test
+    void explicitUpAndDownSelectNativeTopAndBottomSurfaces() throws Exception {
+        for (String direction : List.of("up", "down")) {
+            final JsonObject uv = new JsonObject();
+            final JsonObject face = new JsonObject();
+            face.add("uv", vector(2, 3));
+            face.add("uv_size", vector(-5, -7));
+            uv.add(direction, face);
+            final var polygon = cube(model(uv)).polygons[0];
+            final float expectedY = direction.equals("up") ? -9F : -3F;
+            assertEquals(direction.equals("up") ? -1F : 1F, polygon.normal().y());
+            for (var vertex : polygon.vertices()) {
+                assertEquals(expectedY, vertex.y());
+            }
+        }
+    }
+
+    @Test
+    void zeroThicknessHorizontalFacesRetainNativeWindingAfterParentRotationAndScale() throws Exception {
+        for (String direction : List.of("up", "down")) {
+            final var geometry = BedrockGeometryModel.fromJson("""
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.plane","texture_width":64,"texture_height":64},
+                "bones":[{"name":"root","pivot":[4,17,5],"rotation":[-15,0,0]},
+                {"name":"border","parent":"root","pivot":[0,0,0],"cubes":[{"origin":[-8,3,-7],"size":[16,0,24],
+                "uv":{"%s":{"uv":[21,11],"uv_size":[-5,-6]}}}]}]}]}
+                """.formatted(direction)).getFirst();
+            final var model = BedrockGeometry.entityModel(geometry);
+            final ModelPart root = model.root().getChild("root");
+            root.xScale = root.yScale = root.zScale = 2F;
+            final PoseStack poses = new PoseStack();
+            BedrockEntityRenderer.applyActorTransform(poses, -90F, 1.7F);
+            final float sign = direction.equals("up") ? 1F : -1F;
+            final Vector3f expected = new Vector3f((float) -Math.sin(Math.toRadians(15)) * sign,
+                    (float) Math.cos(Math.toRadians(15)) * sign, 0);
+            model.root().visit(poses, (pose, path, index, cube) -> {
+                for (var polygon : cube.polygons) {
+                    final Vector3f a = vertex(polygon, 0, pose);
+                    final Vector3f b = vertex(polygon, 1, pose);
+                    final Vector3f c = vertex(polygon, 2, pose);
+                    final Vector3f winding = b.sub(a).cross(c.sub(a)).normalize();
+                    assertTrue(winding.dot(expected) > 0.999F);
+                    assertTrue(pose.normal().transform(new Vector3f(polygon.normal())).normalize().dot(expected) > 0.999F);
+                }
+            });
         }
     }
 
