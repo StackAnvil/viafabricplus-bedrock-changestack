@@ -46,11 +46,12 @@ final class BedrockParticleEffect {
     private final Billboard billboard;
     private final Tint tint;
     private final BedrockParticleSpace space;
+    private final BedrockParticleCurves curves;
 
     private BedrockParticleEffect(final JsonObject definition) throws IOException {
-        if (definition.has("curves") && !definition.getAsJsonObject("curves").isEmpty()
-                || definition.has("events") && !definition.getAsJsonObject("events").isEmpty())
-            throw new IOException("This particle effect needs curves or event playback");
+        if (definition.has("events") && !definition.getAsJsonObject("events").isEmpty())
+            throw new IOException("This particle effect needs event playback");
+        this.curves = BedrockParticleCurves.read(definition.get("curves"));
         final JsonObject description = definition.getAsJsonObject("description");
         final JsonObject render = description.getAsJsonObject("basic_render_parameters");
         this.texture = render.get("texture").getAsString();
@@ -286,6 +287,7 @@ final class BedrockParticleEffect {
 
         private Visual visual(final BedrockParticleAttachment.Matrix matrix) {
             this.context();
+            curves.apply(this.environment);
             this.environment.evaluate(particleRender, 0);
             final var view = billboard.sample(this.environment, this.seconds(), (float) this.duration / 1_000_000_000F, this.velocity, this.facing);
             return new Visual(matrix.position(new Vector3f(this.position)), view.width, view.height, this.rotation,
