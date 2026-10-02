@@ -59,14 +59,17 @@ public final class BedrockParticlePlayback {
 
     static void play(final BedrockResourceLibrary resources, final String event, final BedrockMolang environment,
                      final BedrockMolang.Program initialization, final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
+        schedule(new Key(resources, event), environment, initialization, origin, attachment, 0, null, null);
+    }
+
+    private static void schedule(final Key key, final BedrockMolang environment, final BedrockMolang.Program initialization,
+                                 final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment, final int depth,
+                                 final BedrockParticleEvents.Request manual, final Playing parent) {
         final Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || EMITTERS.size() >= 512 || PENDING.incrementAndGet() > 32) {
-            if (minecraft.level != null && EMITTERS.size() < 512) PENDING.decrementAndGet();
-            return;
-        }
+        if (minecraft.level == null || depth > 16 || EMITTERS.size() >= 512) return;
+        if (PENDING.incrementAndGet() > 32) { PENDING.decrementAndGet(); return; }
         final long generation = GENERATION.get();
         final ClientLevel requestedLevel = minecraft.level;
-        final Key key = new Key(resources, event);
         CompletableFuture<Loaded> asset = ASSETS.get(key);
         if (asset == null) {
             if (ASSETS.size() >= 128) { PENDING.decrementAndGet(); return; }
@@ -77,15 +80,43 @@ public final class BedrockParticlePlayback {
         }
         asset.whenComplete((loaded, error) -> minecraft.execute(() -> {
             try {
-                if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel || EMITTERS.size() >= 512) return;
+                if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel) return;
                 if (!valid(origin) || attachment != null && attachment.get() == null) return;
-                environment.evaluate(initialization, 0);
-                final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), origin);
-                EMITTERS.add(new Playing(loaded, emitter, attachment));
+                Playing playing = manual == null ? null : parent.manualChildren.get(key);
+                if (playing != null && !playing.emitter.alive()) {
+                    parent.manualChildren.remove(key);
+                    playing = null;
+                }
+                if (playing == null) {
+                    if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return;
+                    // Child effects own fresh variables; their pre-effect script runs after emitter creation.
+                    if (parent == null) environment.evaluate(initialization, 0);
+                    final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), origin);
+                    playing = new Playing(key, loaded, emitter, attachment, depth);
+                    EMITTERS.add(playing);
+                    if (manual != null) parent.manualChildren.put(key, playing);
+                }
+                if (parent != null) playing.emitter.initialize(initialization);
+                if (manual != null) {
+                    final int population = EMITTERS.stream().mapToInt(active -> active.emitter.size()).sum();
+                    playing.emitter.emit(manual.position(), manual.velocity(), MAX_PARTICLES - population);
+                }
             } catch (RuntimeException invalid) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", event, invalid);
+                ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", key.event, invalid);
             } finally { PENDING.decrementAndGet(); }
         }));
+    }
+
+    private static void child(final Playing parent, final BedrockParticleEvents.Request request) {
+        final var spawn = request.spawn();
+        final boolean manual = spawn.kind() == BedrockParticleEvents.Kind.PARTICLE
+                || spawn.kind() == BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY;
+        final boolean bound = spawn.kind() == BedrockParticleEvents.Kind.EMITTER_BOUND
+                && parent.attachment != null && parent.attachment.get() != null;
+        final Vec3 origin = manual || bound ? Vec3.ZERO
+                : new Vec3(request.position().x, request.position().y, request.position().z);
+        schedule(new Key(parent.key.resources, spawn.effect()), new BedrockMolang(), spawn.initialization(), origin,
+                bound ? parent.attachment : null, parent.depth + 1, manual ? request : null, parent);
     }
 
     private static void load(final Key key, final long generation, final CompletableFuture<Loaded> result) {
@@ -160,6 +191,7 @@ public final class BedrockParticlePlayback {
                 ? 0 : Math.round((clock - previousClock) * 50_000_000D);
         previousClock = clock;
         final List<Quad> quads = new ArrayList<>();
+        final List<Child> children = new ArrayList<>();
         final Map<BlockPos, List<BedrockParticleCollision.Box>> collisionBoxes = new HashMap<>();
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> {
             final BlockPos cell = new BlockPos(x, y, z);
@@ -181,6 +213,10 @@ public final class BedrockParticlePlayback {
             playing.emitter.advance(elapsed, MAX_PARTICLES - population,
                     playing.attachment == null ? null : playing.attachment.get(), terrain);
             population += playing.emitter.size() - before;
+            for (final var event : playing.emitter.drainEvents())
+                if (children.size() < 1024) children.add(new Child(playing, event));
+            for (final String message : playing.emitter.drainLogs())
+                ViaFabricPlusBedrock.impl().logger().debug("Bedrock particle {}: {}", playing.key.event, message);
             if (!playing.emitter.alive()) { iterator.remove(); continue; }
             for (final var visual : playing.emitter.visuals()) {
                 final Vec3 position = new Vec3(visual.position().x, visual.position().y, visual.position().z);
@@ -206,6 +242,8 @@ public final class BedrockParticlePlayback {
                         rotation, visual.width(), visual.height(), visual.u0(), visual.v0(), visual.u1(), visual.v1(), visual.color(), light));
             }
         }
+        // Asset callbacks may complete immediately, so dispatch after the emitter iterator closes.
+        for (final Child event : children) child(event.parent, event.request);
         if (!quads.isEmpty()) {
             final List<Quad> snapshot = List.copyOf(quads);
             final ParticleGroupRenderState frame = (collector, _) -> {
@@ -242,7 +280,24 @@ public final class BedrockParticlePlayback {
 
     private record Key(BedrockResourceLibrary resources, String event) {}
     private record Loaded(BedrockParticleEffect effect, Identifier texture, RenderType type, long bytes) {}
-    private record Playing(Loaded loaded, BedrockParticleEffect.Emitter emitter, Supplier<BedrockParticleAttachment> attachment) {}
+    private static final class Playing {
+        final Key key;
+        final Loaded loaded;
+        final BedrockParticleEffect.Emitter emitter;
+        final Supplier<BedrockParticleAttachment> attachment;
+        final int depth;
+        final Map<Key, Playing> manualChildren = new HashMap<>();
+
+        Playing(final Key key, final Loaded loaded, final BedrockParticleEffect.Emitter emitter,
+                final Supplier<BedrockParticleAttachment> attachment, final int depth) {
+            this.key = key;
+            this.loaded = loaded;
+            this.emitter = emitter;
+            this.attachment = attachment;
+            this.depth = depth;
+        }
+    }
+    private record Child(Playing parent, BedrockParticleEvents.Request request) {}
     private record Quad(RenderType type, float x, float y, float z, Quaternionf rotation, float width, float height,
                         float u0, float v0, float u1, float v1, int color, int light) {}
 }

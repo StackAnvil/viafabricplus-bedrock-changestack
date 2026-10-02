@@ -108,7 +108,7 @@ final class BedrockParticleEffectTest {
 
     @Test
     void rejectsComponentsThatNeedAnotherRuntime() throws Exception {
-        for (final String name : List.of("particle_lifetime_events",
+        for (final String name : List.of("emitter_lifetime_events",
                 "emitter_rate_manual")) {
             final var document = burst();
             components(document).add("minecraft:" + name, new JsonObject());
