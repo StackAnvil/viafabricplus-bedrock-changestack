@@ -26,6 +26,7 @@ import net.minecraft.world.item.component.CustomModelData;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -59,10 +60,12 @@ public final class BedrockCreativeCatalog {
         final com.viaversion.nbt.tag.CompoundTag data = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA);
         final com.viaversion.nbt.tag.IntTag entryId = data != null
             ? (com.viaversion.nbt.tag.IntTag) data.get("viabedrock:creative_entry") : null;
-        if (entryId != null) {
+        if (data != null) {
             final CompoundTag nativeData = new CompoundTag();
-            nativeData.putInt("viabedrock:creative_entry", entryId.asInt());
-            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nativeData));
+            if (entryId != null) nativeData.putInt("viabedrock:creative_entry", entryId.asInt());
+            final String identifier = data.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG);
+            if (identifier != null) nativeData.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, identifier);
+            if (!nativeData.isEmpty()) stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nativeData));
         }
 
         final var itemModel = javaItem.dataContainer().get(StructuredDataKey.ITEM_MODEL);

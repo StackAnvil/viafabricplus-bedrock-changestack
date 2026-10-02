@@ -43,6 +43,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.HumanoidArm;
@@ -52,6 +53,7 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -623,8 +625,11 @@ public final class BedrockPlayerSkins {
 
     private static BedrockItemAnimation.Item item(final ItemStack stack, final Avatar entity) {
         if (stack == null || stack.isEmpty()) return BedrockItemAnimation.Item.EMPTY;
-        return new BedrockItemAnimation.Item(
-                BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
+        final var data = stack.get(DataComponents.CUSTOM_DATA);
+        final String bedrockIdentifier = data == null ? null
+                : data.copyTag().getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG).orElse(null);
+        return BedrockItemAnimation.Item.fromIdentifiers(
+                bedrockIdentifier, BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
                 stack.getUseDuration(entity),
                 CrossbowItem.isCharged(stack));
     }

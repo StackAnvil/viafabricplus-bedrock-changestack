@@ -33,12 +33,28 @@ final class BedrockItemAnimationTest {
         assertEquals("", query(queries, "get_equipped_item_name", List.of(0, 1)));
         assertEquals("bow", query(queries, "get_equipped_item_name", List.of("off_hand", 1)));
         assertEquals("crossbow", query(queries, "get_equipped_item_name", List.of(1.9F)));
+        assertEquals("bow", query(queries, "get_equipped_item_name", List.of("main_hand", 1, 2)));
         assertEquals("", query(queries, "get_equipped_item_name", List.of(2)));
         assertEquals("", query(queries, "get_equipped_item_name", List.of(Float.NaN)));
         assertEquals(true, query(queries, "item_is_charged", List.of("off_hand")));
         assertEquals(false, query(queries, "item_is_charged", List.of(2)));
         assertEquals(0F, query(queries, "item_remaining_use_duration", List.of(0, 1)));
         assertEquals(0.48F, query(queries, "item_remaining_use_duration", List.of("off_hand", 1)));
+    }
+
+    @Test
+    void mappedAndCustomItemsExposeTheirOriginalNamesToAnimationQueries() {
+        final var main = BedrockItemAnimation.Item.fromIdentifiers("minecraft:banner", "white_banner", 0, false);
+        final var off = BedrockItemAnimation.Item.fromIdentifiers("probe:custom_weapon", "paper", 0, true);
+        final var rendered = BedrockItemAnimation.Item.fromIdentifiers(null, "bow", 72000, false);
+        final var items = new BedrockItemAnimation(main, off, rendered, BedrockItemAnimation.Item.EMPTY, 12);
+        final var queries = items.queries();
+        assertEquals("banner", query(queries, "get_equipped_item_name", List.of()));
+        assertEquals("custom_weapon", query(queries, "get_equipped_item_name", List.of("off_hand")));
+        assertEquals(rendered.name(), query(queries, "get_equipped_item_name", List.of(0, 1)));
+        assertEquals(main.maxUseTicks(), queries.get("main_hand_item_max_duration"));
+        assertEquals(true, query(queries, "item_is_charged", List.of(1)));
+        assertEquals(rendered, BedrockItemAnimation.Item.fromIdentifiers("", rendered.name(), rendered.maxUseTicks(), rendered.charged()));
     }
 
     @Test
@@ -284,6 +300,23 @@ final class BedrockItemAnimationTest {
                     row.get("use").getAsFloat(),
                     ((Number) query(items.queries(), "main_hand_item_use_duration", List.of()))
                             .floatValue());
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_ITEM_NAMES", matches = ".+")
+    void matchesNativeItemNameSourcesAndArgumentHandling() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_ITEM_NAMES")))).getAsJsonArray();
+        for (final var raw : fixture) {
+            final var row = raw.getAsJsonObject();
+            final String sourceName = "item" + (row.get("component").getAsBoolean() ? 29 : 13);
+            final var item = row.get("empty").getAsBoolean() ? BedrockItemAnimation.Item.EMPTY
+                    : BedrockItemAnimation.Item.fromIdentifiers("probe:" + sourceName, "paper", 0, false);
+            final var items = new BedrockItemAnimation(item, item, item, item, 0);
+            final var hashes = row.getAsJsonArray("hashes");
+            final String expected = hashes.isEmpty() || hashes.get(0).getAsLong() == 0 ? ""
+                    : "item" + hashes.get(0).getAsLong();
+            assertEquals(expected, query(items.queries(), "get_equipped_item_name", arguments(row.get("args"))), row.toString());
         }
     }
 

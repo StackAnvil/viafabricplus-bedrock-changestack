@@ -19,6 +19,13 @@ public record BedrockItemAnimation(
         int remainingTicks) {
     public record Item(String name, int maxUseTicks, boolean charged) {
         public static final Item EMPTY = new Item("", 0, false);
+
+        public static Item fromIdentifiers(final String bedrockIdentifier, final String javaName,
+                                           final int maxUseTicks, final boolean charged) {
+            final String name = bedrockIdentifier == null || bedrockIdentifier.isEmpty()
+                    ? javaName : bedrockIdentifier.substring(bedrockIdentifier.indexOf(':') + 1);
+            return new Item(name, maxUseTicks, charged);
+        }
     }
 
     public enum Action {
@@ -80,7 +87,6 @@ public record BedrockItemAnimation(
                 "get_equipped_item_name",
                         (BedrockActorAnimation.Query)
                                 arguments -> {
-                                    if (arguments.size() > 2) return "";
                                     final boolean rendered =
                                             arguments.size() == 2
                                                     && arguments.get(1) instanceof Number number
