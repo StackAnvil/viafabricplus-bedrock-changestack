@@ -58,6 +58,8 @@ public final class BedrockParticleAttachment {
                     sine, 0, cosine, 0, (float) position.x, (float) position.y, (float) position.z, 1});
         }
 
+        Vec3 origin() { return new Vec3(this.values[12], this.values[13], this.values[14]); }
+
         Matrix withoutTranslation() {
             final float[] copy = this.values.clone();
             copy[12] = copy[13] = copy[14] = 0;

@@ -8,6 +8,10 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.particle.MixinBedrockParticleRenderType;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -59,11 +63,11 @@ public final class BedrockParticlePlayback {
 
     static void play(final BedrockResourceLibrary resources, final String event, final BedrockMolang environment,
                      final BedrockMolang.Program initialization, final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
-        schedule(new Key(resources, event), environment, initialization, origin, attachment, 0, null, null);
+        schedule(new Key(resources, event), environment, initialization, BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null);
     }
 
     private static void schedule(final Key key, final BedrockMolang environment, final BedrockMolang.Program initialization,
-                                 final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment, final int depth,
+                                 final BedrockParticleAttachment.Matrix transform, final Supplier<BedrockParticleAttachment> attachment, final int depth,
                                  final BedrockParticleEvents.Request manual, final Playing parent) {
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || depth > 16 || EMITTERS.size() >= 512) return;
@@ -81,7 +85,7 @@ public final class BedrockParticlePlayback {
         asset.whenComplete((loaded, error) -> minecraft.execute(() -> {
             try {
                 if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel) return;
-                if (!valid(origin) || attachment != null && attachment.get() == null) return;
+                if (!valid(transform.origin()) || attachment != null && attachment.get() == null) return;
                 Playing playing = manual == null ? null : parent.manualChildren.get(key);
                 if (playing != null && !playing.emitter.alive()) {
                     parent.manualChildren.remove(key);
@@ -91,7 +95,15 @@ public final class BedrockParticlePlayback {
                     if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return;
                     // Child effects own fresh variables; their pre-effect script runs after emitter creation.
                     if (parent == null) environment.evaluate(initialization, 0);
-                    final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), origin);
+                    final var connection = ViaFabricPlus.api().userConnection();
+                    if (connection == null || !connection.has(ChunkTracker.class) || !connection.has(BlockStateRewriter.class)) return;
+                    final var tracker = connection.get(ChunkTracker.class);
+                    final var rewriter = connection.get(BlockStateRewriter.class);
+                    final BedrockParticleBlocks.World world = (x, y, z) -> {
+                        final var block = rewriter.blockState(tracker.getBlockState(new BlockPosition(x, y, z)));
+                        return block == null ? null : block.namespacedIdentifier();
+                    };
+                    final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform, world);
                     playing = new Playing(key, loaded, emitter, attachment, depth);
                     EMITTERS.add(playing);
                     if (manual != null) parent.manualChildren.put(key, playing);
@@ -113,9 +125,9 @@ public final class BedrockParticlePlayback {
                 || spawn.kind() == BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY;
         final boolean bound = spawn.kind() == BedrockParticleEvents.Kind.EMITTER_BOUND
                 && parent.attachment != null && parent.attachment.get() != null;
-        final Vec3 origin = manual || bound ? Vec3.ZERO
-                : new Vec3(request.position().x, request.position().y, request.position().z);
-        schedule(new Key(parent.key.resources, spawn.effect()), new BedrockMolang(), spawn.initialization(), origin,
+        final var transform = manual ? BedrockParticleAttachment.Matrix.IDENTITY
+                : bound ? request.transform().withoutTranslation() : request.transform();
+        schedule(new Key(parent.key.resources, spawn.effect()), new BedrockMolang(), spawn.initialization(), transform,
                 bound ? parent.attachment : null, parent.depth + 1, manual ? request : null, parent);
     }
 

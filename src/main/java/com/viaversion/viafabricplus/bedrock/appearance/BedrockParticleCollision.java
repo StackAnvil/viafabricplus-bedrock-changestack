@@ -15,7 +15,13 @@ import java.util.List;
 
 /** Swept sphere bounds and axis response used by Bedrock 1.26.51 particles. */
 record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float restitution,
-                                float radius, boolean expireOnContact) {
+                                float radius, boolean expireOnContact, List<Trigger> events) {
+    BedrockParticleCollision { events = List.copyOf(events); }
+
+    record Trigger(String name, float minimumSpeed) {}
+    record Contact(List<String> names, BedrockParticleAttachment.Matrix transform, Vector3f velocity) {
+        Contact { names = List.copyOf(names); velocity = new Vector3f(velocity); }
+    }
     @FunctionalInterface
     interface Terrain {
         List<Box> boxes(int x, int y, int z);
@@ -27,8 +33,18 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
     }
 
     static BedrockParticleCollision read(final JsonObject value) throws IOException {
-        if (value.has("events") && (!value.get("events").isJsonArray() || !value.getAsJsonArray("events").isEmpty()))
-            throw new IOException("This particle effect needs collision event playback");
+        final List<Trigger> events = new ArrayList<>();
+        if (value.has("events")) {
+            final var declared = value.get("events");
+            if (declared.isJsonArray()) {
+                if (declared.getAsJsonArray().size() > 256) throw new IOException("Particle collision events exceed their limit");
+                for (final var event : declared.getAsJsonArray()) {
+                    if (!event.isJsonObject()) throw new IOException("Invalid particle collision event");
+                    events.add(trigger(event.getAsJsonObject()));
+                }
+            } else if (declared.isJsonObject()) events.add(trigger(declared.getAsJsonObject()));
+            else throw new IOException("Invalid particle collision events");
+        }
         final var enabled = value.get("enabled");
         final BedrockMolang.Program program = enabled != null && enabled.isJsonPrimitive() && enabled.getAsJsonPrimitive().isBoolean()
                 ? new BedrockMolang.Program(enabled.getAsBoolean() ? 1 : 0, null) : BedrockMolang.Program.parse(enabled, 1);
@@ -37,12 +53,22 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
             throw new IOException("Invalid particle contact expiration");
         return new BedrockParticleCollision(program, number(value, "collision_drag", 0),
                 number(value, "coefficient_of_restitution", 0), Math.clamp(number(value, "collision_radius", 0), 0, .5F),
-                expire != null && expire.getAsBoolean());
+                expire != null && expire.getAsBoolean(), events);
+    }
+
+    private static Trigger trigger(final JsonObject value) throws IOException {
+        final var event = value.get("event");
+        if (event == null || !event.isJsonPrimitive() || !event.getAsJsonPrimitive().isString()
+                || event.getAsString().isEmpty() || event.getAsString().length() > 256)
+            throw new IOException("Invalid particle collision event name");
+        return new Trigger(event.getAsString(), Math.max(2, number(value, "min_speed", 2)));
     }
 
     /** Positions are relative to the supplied world origin. Returns whether any pass made contact. */
     boolean collide(final Vector3f previous, final Vector3f position, final Vector3f velocity,
-                    final long nanos, final BedrockMolang environment, final Vec3 origin, final Terrain terrain) {
+                    final long nanos, final BedrockMolang environment, final Vec3 origin, final Terrain terrain,
+                    final long lifetime, final java.util.function.Function<Vector3f, Vector3f> eventVelocity,
+                    final java.util.function.Consumer<Contact> sink) {
         if (environment.evaluate(this.enabled, 1) == 0) return false;
         final Vector3f translation = new Vector3f((float) origin.x, (float) origin.y, (float) origin.z);
         final Vector3f start = new Vector3f(previous).add(translation);
@@ -55,11 +81,14 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
         }
         final List<Box> boxes = collect(start, position, terrain);
         final float drag = ((float) nanos / 1_000_000_000F) * this.drag;
+        final Vector3f incoming = new Vector3f(velocity);
+        int lastAxis = -1;
         boolean contacted = false;
         for (int pass = 0; pass < 3; pass++) {
             final int axis = sweep(start, position, velocity, boxes);
             if (axis < 0) break;
             contacted = true;
+            lastAxis = axis;
             // Native drag removes speed in the contact plane once per collision pass.
             final Vector3f tangent = new Vector3f(velocity).setComponent(axis, 0);
             final float squared = tangent.x * tangent.x + tangent.y * tangent.y + tangent.z * tangent.z;
@@ -76,8 +105,44 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
             }
             velocity.add(changeX, changeY, changeZ);
         }
+        // Dispatch once after all passes, against incoming velocity and the last contact axis.
+        if (contacted && lifetime > 0 && !this.events.isEmpty()) {
+            final float speed = Math.abs(incoming.get(lastAxis));
+            final List<String> names = new ArrayList<>();
+            for (final Trigger event : this.events) if (event.minimumSpeed <= speed) names.add(event.name);
+            if (!names.isEmpty()) {
+                final Vector3f source = eventVelocity.apply(incoming);
+                sink.accept(new Contact(names, frame(lastAxis, position, source), source));
+            }
+        }
         position.sub(translation);
         return contacted;
+    }
+
+    static BedrockParticleAttachment.Matrix frame(final int axis, final Vector3f position, final Vector3f source) {
+        final float squared = (source.y * source.y + source.x * source.x) + source.z * source.z;
+        if (squared <= 0x1.0p-46F)
+            return BedrockParticleAttachment.Matrix.translation(new Vec3(position.x, position.y, position.z));
+        final float length = (float) Math.sqrt(squared);
+        final Vector3f velocity = length >= .0001F
+                ? new Vector3f(source.x / length, source.y / length, source.z / length) : new Vector3f();
+        final Vector3f normal = new Vector3f().setComponent(axis, 1);
+        final float dot = (normal.z * velocity.z + normal.y * velocity.y) + velocity.x * normal.x;
+        if (dot < -.99F) {
+            final float x = Math.abs(normal.y) >= .99F ? 1 : 0;
+            final float y = Math.abs(normal.y) >= .99F ? 0 : 1;
+            normal.set(velocity.y * 0 - y * velocity.z,
+                    x * velocity.z - velocity.x * 0, y * velocity.x - x * velocity.y);
+        }
+        final float rightX = velocity.z * normal.y - velocity.y * normal.z;
+        final float rightY = velocity.x * normal.z - velocity.z * normal.x;
+        final float rightZ = velocity.y * normal.x - velocity.x * normal.y;
+        return new BedrockParticleAttachment.Matrix(new float[] {
+                rightX, rightY, rightZ, 0, normal.x, normal.y, normal.z, 0,
+                normal.z * rightY - normal.y * rightZ,
+                normal.x * rightZ - normal.z * rightX,
+                normal.y * rightX - normal.x * rightY, 0,
+                position.x, position.y, position.z, 1});
     }
 
     private List<Box> collect(final Vector3f start, final Vector3f end, final Terrain terrain) {

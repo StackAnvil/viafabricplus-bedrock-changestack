@@ -16,6 +16,17 @@ record BedrockParticleSpace(boolean position, boolean rotation, boolean velocity
                 BedrockParticleEffect.bool(value, "rotation"), BedrockParticleEffect.bool(value, "velocity"));
     }
 
+    record EventPoint(Vector3f position, Vector3f velocity) {}
+
+    EventPoint event(final boolean actor, final Vector3f particlePosition, final Vector3f particleVelocity,
+                     final Vector3f emitterPosition, final Vector3f emitterVelocity) {
+        if (!actor) return new EventPoint(new Vector3f(particlePosition).add(emitterPosition),
+                new Vector3f(particleVelocity).add(emitterVelocity));
+        if (!this.position && !this.rotation)
+            return new EventPoint(new Vector3f(particlePosition), new Vector3f(particleVelocity));
+        return new EventPoint(new Vector3f(emitterPosition), new Vector3f(emitterVelocity));
+    }
+
     void birth(final BedrockParticleAttachment.Matrix matrix, final boolean found,
                final Vector3f position, final Vector3f velocity, final Vector3f facing,
                final Runnable initialize, final Vector3f inherited) {

@@ -46,7 +46,7 @@ final class BedrockParticleCollisionTest {
                                         box.get(2).getAsFloat(), box.get(3).getAsFloat(), box.get(4).getAsFloat(), box.get(5).getAsFloat()));
                         }
                         return result;
-                    });
+                    }, config.has("lifetime") ? config.get("lifetime").getAsLong() : 1_000_000_000, Vector3f::new, _ -> {});
             for (int axis = 0; axis < 3; axis++) {
                 assertEquals(vector(expected, "position").get(axis), position.get(axis), "position case " + index + " axis " + axis);
                 assertEquals(vector(expected, "velocity").get(axis), velocity.get(axis), "velocity case " + index + " axis " + axis);
@@ -98,7 +98,7 @@ final class BedrockParticleCollisionTest {
     }
 
     @Test
-    void boundsRadiusAndRejectsUnsupportedContactEvents() throws Exception {
+    void boundsRadiusAndValidatesContactEvents() throws Exception {
         final var value = new JsonObject();
         assertEquals(0, BedrockParticleCollision.read(value).radius());
         for (final float radius : new float[]{-1, 0, .2F, .5F, 1}) {
@@ -106,6 +106,8 @@ final class BedrockParticleCollisionTest {
             assertEquals(Math.clamp(radius, 0, .5F), BedrockParticleCollision.read(value).radius());
         }
         value.add("events", JsonParser.parseString("[{\"event\":\"impact\"}]"));
+        assertEquals(2, BedrockParticleCollision.read(value).events().getFirst().minimumSpeed());
+        value.add("events", JsonParser.parseString("[{\"min_speed\":2}]"));
         assertThrows(java.io.IOException.class, () -> BedrockParticleCollision.read(value));
         value.remove("events");
         value.addProperty("expire_on_contact", 1);

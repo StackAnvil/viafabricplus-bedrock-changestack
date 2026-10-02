@@ -83,27 +83,30 @@ final class BedrockParticleEvents {
 
     void run(final List<String> names, final BedrockMolang environment, final RandomGenerator random,
              final Vector3f position, final Vector3f velocity, final Consumer<Request> sink, final Consumer<String> log) {
-        this.run(names, environment, random, position, velocity, sink, log, new int[] {MAX_NODES});
+        this.run(names, environment, random,
+                BedrockParticleAttachment.Matrix.translation(new net.minecraft.world.phys.Vec3(position.x, position.y, position.z)),
+                velocity, sink, log, new int[] {MAX_NODES});
     }
 
     void run(final List<String> names, final BedrockMolang environment, final RandomGenerator random,
-             final Vector3f position, final Vector3f velocity, final Consumer<Request> sink,
+             final BedrockParticleAttachment.Matrix transform, final Vector3f velocity, final Consumer<Request> sink,
              final Consumer<String> log, final int[] remaining) {
         for (final String name : names) {
             final Node node = this.events.get(name);
-            if (node != null) node.run(environment, random, position, velocity, sink, log, remaining);
+            if (node != null) node.run(environment, random, transform, velocity, sink, log, remaining);
         }
     }
 
     enum Kind { PARTICLE, PARTICLE_WITH_VELOCITY, EMITTER, EMITTER_BOUND }
     record Spawn(String effect, Kind kind, BedrockMolang.Program initialization) {}
-    record Request(Spawn spawn, Vector3f position, Vector3f velocity) {
-        Request { position = new Vector3f(position); velocity = new Vector3f(velocity); }
+    record Request(Spawn spawn, BedrockParticleAttachment.Matrix transform, Vector3f velocity) {
+        Request { velocity = new Vector3f(velocity); }
+        Vector3f position() { return this.transform.position(new Vector3f()); }
     }
     private record Weighted(float weight, Node node) {}
     private record Node(List<Node> sequence, List<Weighted> randomize, float total,
                         Spawn spawn, BedrockMolang.Program expression, String log) {
-        void run(final BedrockMolang environment, final RandomGenerator random, final Vector3f position,
+        void run(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment.Matrix transform,
                  final Vector3f velocity, final Consumer<Request> sink, final Consumer<String> logger, final int[] remaining) {
             if (remaining[0]-- <= 0) return;
             Node selected = null;
@@ -116,9 +119,9 @@ final class BedrockParticleEvents {
                 }
             }
             // The outer draw happens before sequence execution, then its selected branch runs.
-            for (final Node child : this.sequence) child.run(environment, random, position, velocity, sink, logger, remaining);
-            if (selected != null) selected.run(environment, random, position, velocity, sink, logger, remaining);
-            if (this.spawn != null) sink.accept(new Request(this.spawn, position,
+            for (final Node child : this.sequence) child.run(environment, random, transform, velocity, sink, logger, remaining);
+            if (selected != null) selected.run(environment, random, transform, velocity, sink, logger, remaining);
+            if (this.spawn != null) sink.accept(new Request(this.spawn, transform,
                     this.spawn.kind == Kind.PARTICLE_WITH_VELOCITY ? velocity : new Vector3f()));
             environment.evaluate(this.expression, 0);
             if (this.log != null && !this.log.isEmpty()) logger.accept(this.log);
