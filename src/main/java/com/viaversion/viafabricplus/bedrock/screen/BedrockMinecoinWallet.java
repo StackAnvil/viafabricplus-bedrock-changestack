@@ -93,8 +93,7 @@ final class BedrockMinecoinWallet {
                 Component.translatable("bedrock_marketplace.viafabricplus.wallet_loading"), Component.literal("..."));
         BedrockMarketplaceTransactions.minecoins(selected).whenComplete((amount, error) ->
                 Minecraft.getInstance().execute(() -> {
-                    if (request != this.request || ViaFabricPlusBedrock.impl().account().get() != selected
-                            || Minecraft.getInstance().gui.screen() != this.screen) return;
+                    if (request != this.request || ViaFabricPlusBedrock.impl().account().get() != selected) return;
                     this.pending = false;
                     final Component label;
                     final Component shortLabel;

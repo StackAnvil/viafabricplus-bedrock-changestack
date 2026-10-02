@@ -307,9 +307,9 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         }
     }
 
-    void importSkinPackSkin(final BufferedImage image, final BedrockClassicSkinPack.Skin skin) {
+    void importSkinPackSkin(final BedrockClassicSkinPack pack, final BedrockClassicSkinPack.Skin skin) {
         try {
-            this.applyAppearance(this.store.importSkinImage(this.accountId, image, skin.slim(), skin.model(), skin.options()));
+            this.applyAppearance(this.store.importPackSkin(this.accountId, pack, skin));
         } catch (IOException e) {
             this.failed(e);
         }

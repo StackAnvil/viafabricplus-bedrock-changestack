@@ -81,7 +81,7 @@ public final class BedrockOwnedSkinPacks {
                             }
                         })
                 .thenCompose(
-                        pack -> BedrockClassicAssets.load(selected.name(), pack.files(), account));
+                        pack -> BedrockClassicAssets.loadAccount(selected.name(), pack.files(), account));
     }
 
     static List<Item> parse(final JsonObject response) throws IOException {

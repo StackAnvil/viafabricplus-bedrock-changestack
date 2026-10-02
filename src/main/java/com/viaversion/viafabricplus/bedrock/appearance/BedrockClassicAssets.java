@@ -24,9 +24,9 @@ public final class BedrockClassicAssets {
         return load(account, source -> BedrockClassicSkinPack.read(path, source));
     }
 
-    public static CompletableFuture<BedrockClassicSkinPack> load(
+    static CompletableFuture<BedrockClassicSkinPack> loadAccount(
             final String name, final Map<String, byte[]> files, final BedrockAuthManager account) {
-        return load(account, source -> BedrockClassicSkinPack.read(name, files, source));
+        return load(account, source -> BedrockClassicSkinPack.readAccountPack(name, files, source));
     }
 
     private static CompletableFuture<BedrockClassicSkinPack> load(

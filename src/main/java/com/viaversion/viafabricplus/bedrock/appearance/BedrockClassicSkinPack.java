@@ -57,6 +57,16 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
 
     public static BedrockClassicSkinPack read(final String fallbackName, final Map<String, byte[]> files,
                                               final BedrockClassicModel.ModelSource source) throws IOException {
+        return read(fallbackName, files, source, false);
+    }
+
+    static BedrockClassicSkinPack readAccountPack(final String fallbackName, final Map<String, byte[]> files,
+                                                  final BedrockClassicModel.ModelSource source) throws IOException {
+        return read(fallbackName, files, source, true);
+    }
+
+    private static BedrockClassicSkinPack read(final String fallbackName, final Map<String, byte[]> files,
+                                               final BedrockClassicModel.ModelSource source, final boolean trusted) throws IOException {
         validateFiles(files);
         try {
             final String root = packRoot(files);
@@ -92,7 +102,9 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
                 }
                 final String skinKey = string(definition, "localization_name");
                 final String name = names.getOrDefault("skin." + key + "." + skinKey, skinKey);
-                skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim"), model, BedrockClassicOptions.read(definition, model)));
+                final String cape = trusted ? capePath(string(definition, "cape"), root, files) : null;
+                skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim"), model,
+                    BedrockClassicOptions.read(definition, model), cape));
                 if (skins.size() > 256) {
                     throw new IOException("The skin pack contains too many skins");
                 }
@@ -112,6 +124,18 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
         }
         return skin.model() == null ? BedrockAppearanceStore.readSkin(bytes(this.files, skin.texture(), MAX_SKIN_BYTES))
             : BedrockAppearanceStore.readTexture(bytes(this.files, skin.texture(), MAX_SKIN_BYTES));
+    }
+
+    public BufferedImage cape(final Skin skin) throws IOException {
+        if (!this.skins.contains(skin)) throw new IOException("The skin is not in this pack");
+        return skin.cape() == null ? null : BedrockAppearanceStore.readCape(bytes(this.files, skin.cape(), MAX_SKIN_BYTES));
+    }
+
+    private static String capePath(final String declared, final String root, final Map<String, byte[]> files) {
+        if (declared.getBytes(StandardCharsets.UTF_8).length >= 1024) return null;
+        // The native loader takes the final component for either separator.
+        final String name = declared.substring(Math.max(declared.lastIndexOf('/'), declared.lastIndexOf('\\')) + 1);
+        return safePath(name) && name.endsWith(".png") && files.containsKey(root + name) ? root + name : null;
     }
 
     private static boolean definesGeometry(final JsonObject models, final String identifier) {
@@ -238,7 +262,7 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
         return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "";
     }
 
-    public record Skin(String name, String texture, boolean slim, BedrockClassicModel model, BedrockClassicOptions options) {
+    public record Skin(String name, String texture, boolean slim, BedrockClassicModel model, BedrockClassicOptions options, String cape) {
     }
 
 }
