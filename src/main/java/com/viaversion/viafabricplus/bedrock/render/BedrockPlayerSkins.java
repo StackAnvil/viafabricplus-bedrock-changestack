@@ -444,7 +444,7 @@ public final class BedrockPlayerSkins {
         final boolean eventsEnabled = !Minecraft.getInstance().isPaused();
         final Map<String, Object> queries = actorQueries(entity, state);
         if (appearance != null) appearance.particleQueries = queries;
-        final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position(), eventsEnabled, sound -> {
+        final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position(), queries, eventsEnabled, sound -> {
             if (actor != null) {
                 final var cue = actor.soundCue(sound);
                 if (cue != null) sounds.add(cue);

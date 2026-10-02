@@ -193,6 +193,30 @@ final class BedrockEmotesTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_CATALOG_EMOTE_ASSETS", matches = ".+")
+    void samplesHoverWithActorLifetimeIndependentOfEmoteElapsedTime() throws Exception {
+        final String packId = "a203a0d3-be55-2832-1a53-6012e4dc3ec2";
+        final Path directory = Path.of(System.getenv("STACKANVIL_CATALOG_EMOTE_ASSETS"), packId);
+        final Map<String, byte[]> files = new HashMap<>();
+        try (var paths = Files.list(directory)) {
+            for (final Path path : paths.filter(Files::isRegularFile).toList())
+                files.put(path.getFileName().toString(), Files.readAllBytes(path));
+        }
+        final var emote = BedrockEmotes.read(new BedrockMarketplaceAssets.Pack(packId, files));
+        assertEquals(7, emote.animation().length());
+        for (final float lifetime : new float[] {1, 1.075F, 3, 60.5F}) {
+            final var playback = emote.animation().playback();
+            for (float elapsed = 1; elapsed < 5; elapsed += 1F / 60) {
+                final var root = playback.sample(elapsed, Map.of("life_time", lifetime)).get("root");
+                assertEquals(12 - Math.cos(Math.toRadians(lifetime * 180)) * 2,
+                        root.position().y(), 0.0001);
+                assertEquals(392.5 + Math.cos(Math.toRadians(lifetime * 90 - 45)) * 4,
+                        root.rotation().y(), 0.0001);
+            }
+        }
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_EMOTE_ASSETS", matches = ".+")
     void samplesEveryFrameOfTheTwoOwnedNativeAnimations() throws Exception {
         final Path directory = Path.of(System.getenv("STACKANVIL_EMOTE_ASSETS"));
@@ -205,7 +229,7 @@ final class BedrockEmotesTest {
                         .entrySet()) {
             final Map<String, byte[]> files = new HashMap<>();
             try (var paths = Files.list(directory.resolve(entry.getKey()))) {
-                for (final Path path : paths.toList())
+                for (final Path path : paths.filter(Files::isRegularFile).toList())
                     files.put(path.getFileName().toString(), Files.readAllBytes(path));
             }
             final var emote =
