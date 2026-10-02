@@ -105,6 +105,7 @@
   "bedrock_character_slots.viafabricplus.no_pieces": "No available pieces in this category.",
   "bedrock_character_slots.viafabricplus.equipped": "Equipped in this saved character",
   "bedrock_character_slots.viafabricplus.piece_available": "Available to equip",
+  "bedrock_character_slots.viafabricplus.piece_locked": "Not owned",
   "bedrock_character_slots.viafabricplus.saved_piece": "Available from a saved or starting character.",
   "bedrock_character_slots.viafabricplus.use_piece": "Use saved piece",
   "bedrock_character_slots.viafabricplus.remove_piece": "Remove piece",
