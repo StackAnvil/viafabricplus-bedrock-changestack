@@ -194,15 +194,9 @@ record BedrockPersonaCape(
                             mirror);
             final JsonObject faces = new JsonObject();
             for (final var direction : Direction.values()) {
-                final var source =
-                        switch (direction) {
-                            case UP -> Direction.DOWN;
-                            case DOWN -> Direction.UP;
-                            default -> direction;
-                        };
-                final Float[] face = box.getUvMap().get(source);
+                final Float[] face = box.getUvMap().get(direction);
                 // Native box UVs reverse both axes on the top and only V on the bottom.
-                final boolean flipU = direction == Direction.DOWN;
+                final boolean flipU = direction == Direction.UP;
                 final boolean flipV = direction == Direction.UP || direction == Direction.DOWN;
                 final float u = flipU ? face[2] : face[0], v = flipV ? face[3] : face[1];
                 final JsonObject mapped = new JsonObject();
