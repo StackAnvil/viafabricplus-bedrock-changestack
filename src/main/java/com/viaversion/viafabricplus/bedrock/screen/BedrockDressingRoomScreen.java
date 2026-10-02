@@ -98,9 +98,19 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         super(TITLE, true);
     }
 
+    private BedrockMinecoinWallet wallet;
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.wallet.tick();
+    }
+
     @Override
     protected void init() {
         super.init();
+        this.wallet = new BedrockMinecoinWallet(this);
+        this.wallet.buttons().forEach(this::addRenderableWidget);
         final int left = this.width / 2 - 150;
         final int top = this.contentTop();
         final int buttonWidth = 96;

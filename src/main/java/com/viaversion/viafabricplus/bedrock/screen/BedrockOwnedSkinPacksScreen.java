@@ -45,9 +45,19 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
         this.dressingRoom = dressingRoom;
     }
 
+    private BedrockMinecoinWallet wallet;
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.wallet.tick();
+    }
+
     @Override
     protected void init() {
         super.init();
+        this.wallet = new BedrockMinecoinWallet(this);
+        this.wallet.buttons().forEach(this::addRenderableWidget);
         this.packs = this.addRenderableWidget(new PackList());
         this.open =
                 Button.builder(
@@ -122,6 +132,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
                         purchaseStatus = result.failed() == 0 ? null
                             : Component.translatable("bedrock_marketplace.viafabricplus.sync_partial", result.failed());
                     }
+                    this.wallet.refresh();
                     this.loadCatalog(request, purchaseStatus);
                 }));
     }

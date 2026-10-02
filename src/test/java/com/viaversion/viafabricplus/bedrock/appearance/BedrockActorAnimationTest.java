@@ -19,6 +19,48 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void retainsEffectBindingsWithoutAnimationOrScriptSections() throws IOException {
+        for (final boolean animations : List.of(false, true)) {
+            for (final boolean scripts : List.of(false, true)) {
+                final var entity = json("""
+                        {"sound_effects":{"clang":"emote.clang"},
+                         "particle_effects":{"spark":"test:spark"}}
+                        """);
+                if (animations) entity.add("animations", new JsonObject());
+                if (scripts) entity.add("scripts", new JsonObject());
+                final var playback = BedrockActorAnimation.read(entity, Map.of(),
+                        new JsonObject(), new JsonObject(), "1.10.0").playback();
+                assertTrue(playback.sample(1, new BedrockActorAnimation.Frame(Map.of(), Map.of())).isEmpty());
+                final var sound = new BedrockAnimationSound(0, "clang", "hand");
+                final var resolvedSound = playback.soundCue(sound);
+                assertEquals(entity.getAsJsonObject("sound_effects").get(sound.effect()).getAsString(),
+                        resolvedSound.event());
+                assertEquals(sound.locator(), resolvedSound.locator());
+                final var particle = new BedrockAnimationParticle(0, "spark", "head", false,
+                        BedrockMolang.Program.parse(null, 0));
+                final var resolvedParticle = playback.particleCue(
+                        new BedrockAnimationParticle.Cue(particle, new BedrockMolang()));
+                assertEquals(entity.getAsJsonObject("particle_effects").get(particle.effect()).getAsString(),
+                        resolvedParticle.event());
+                assertEquals(particle.locator(), resolvedParticle.locator());
+                assertEquals(particle.attached(), resolvedParticle.attached());
+                assertNull(playback.soundCue(new BedrockAnimationSound(0, "unknown", "")));
+            }
+        }
+    }
+
+    @Test
+    void resolvesAnimationOverridesWithoutAnEntityAliasSection() throws IOException {
+        final var graph = BedrockActorAnimation.read(
+                json("{\"scripts\":{\"animate\":[\"root\"]}}"),
+                Map.of("root", "animation.root"),
+                json("{\"animation.root\":{\"bones\":{\"head\":{\"position\":[2,0,0]}}}}"),
+                new JsonObject(), "1.10.0");
+        final var pose = graph.playback().sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+        assertEquals(2, pose.get("head").position().x());
+    }
+
+    @Test
     void evaluatesLongScriptFragmentsWithinTheAggregateBudget() throws IOException {
         final var molang = new BedrockMolang();
         final var script = BedrockMolang.Program.script(List.of(

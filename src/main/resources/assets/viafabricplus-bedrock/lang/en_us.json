@@ -383,5 +383,12 @@
   "bedrock_character_slots.viafabricplus.acquire_failed": "Could not confirm acquisition. Refresh the item list and check your balance before trying again.",
   "bedrock_marketplace.viafabricplus.synchronizing": "Synchronizing purchases...",
   "bedrock_marketplace.viafabricplus.sync_failed": "Could not synchronize purchases",
-  "bedrock_marketplace.viafabricplus.sync_partial": "Could not synchronize %s purchases"
+  "bedrock_marketplace.viafabricplus.sync_partial": "Could not synchronize %s purchases",
+  "bedrock_marketplace.viafabricplus.buy_minecoins": "Buy Minecoins",
+  "bedrock_marketplace.viafabricplus.wallet_balance": "%s Minecoins",
+  "bedrock_marketplace.viafabricplus.wallet_loading": "Minecoins: ...",
+  "bedrock_marketplace.viafabricplus.wallet_failed": "Minecoins: unavailable",
+  "bedrock_marketplace.viafabricplus.wallet_sign_in": "Minecoins: sign in",
+  "bedrock_marketplace.viafabricplus.wallet_refresh": "Refresh balance",
+  "bedrock_marketplace.viafabricplus.wallet_sign_in_short": "Sign in"
 }

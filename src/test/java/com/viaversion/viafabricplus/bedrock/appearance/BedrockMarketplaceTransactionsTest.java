@@ -1,5 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.WardrobeItem;
@@ -17,6 +18,51 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockMarketplaceTransactionsTest {
     private static final UUID OFFER = UUID.randomUUID();
     private static final UUID PACK = UUID.randomUUID();
+
+    @Test
+    void readsOnlyMinecoinsAndPreservesZeroAndLargeBalances() throws Exception {
+        for (final long amount : List.of(0L, 320L, 4294967296L, Long.MAX_VALUE)) {
+            final var response = balances(amount);
+            final var other = new JsonObject();
+            other.addProperty("type", "PlayStationToken");
+            other.addProperty("amount", 900);
+            response.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances").add(other);
+            assertEquals(amount, BedrockMarketplaceTransactions.parseMinecoins(response));
+        }
+    }
+
+    @Test
+    void rejectsMissingDuplicateAndInvalidMinecoinAmounts() {
+        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(new JsonObject()));
+        final var missing = balances(10);
+        missing.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances").get(0)
+                .getAsJsonObject().addProperty("type", "PlayStationToken");
+        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(missing));
+        final var duplicate = balances(10);
+        final var values = duplicate.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances");
+        values.add(values.get(0).deepCopy());
+        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(duplicate));
+        for (final Number amount : List.of(-1, 0.5, new java.math.BigInteger("9223372036854775808"))) {
+            assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(balances(amount)));
+        }
+        final var text = balances(10);
+        text.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances").get(0)
+                .getAsJsonObject().addProperty("amount", "10");
+        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(text));
+    }
+
+    private static JsonObject balances(final Number amount) {
+        final var currency = new JsonObject();
+        currency.addProperty("type", "Minecoin");
+        currency.addProperty("amount", amount);
+        final var values = new JsonArray();
+        values.add(currency);
+        final var result = new JsonObject();
+        result.add("virtualCurrencyBalances", values);
+        final var response = new JsonObject();
+        response.add("result", result);
+        return response;
+    }
 
     @Test
     void constructsFreeClaimsAndPaidPurchasesWithTheConfirmedPrice() throws Exception {

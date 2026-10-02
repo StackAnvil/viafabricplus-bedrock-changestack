@@ -106,15 +106,17 @@ public final class BedrockActorAnimation {
         }
         this.particleAliases = Map.copyOf(particleAliases);
         final Map<String, String> aliases = new LinkedHashMap<>();
-        entity.getAsJsonObject("animations")
-                .entrySet()
-                .forEach(entry -> aliases.put(entry.getKey(), entry.getValue().getAsString()));
+        final JsonObject declaredAnimations = entity.getAsJsonObject("animations");
+        if (declaredAnimations != null) {
+            declaredAnimations.entrySet()
+                    .forEach(entry -> aliases.put(entry.getKey(), entry.getValue().getAsString()));
+        }
         aliases.putAll(overrides);
         this.aliases = Map.copyOf(aliases);
         final JsonObject scripts = entity.getAsJsonObject("scripts");
-        this.initialize = programs(scripts.get("initialize"));
-        this.preAnimation = programs(scripts.get("pre_animation"));
-        this.roots = references(scripts.get("animate"));
+        this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
+        this.preAnimation = programs(scripts == null ? null : scripts.get("pre_animation"));
+        this.roots = references(scripts == null ? null : scripts.get("animate"));
         this.animations = new LinkedHashMap<>();
         this.controllers = new LinkedHashMap<>();
         for (final Reference root : this.roots)

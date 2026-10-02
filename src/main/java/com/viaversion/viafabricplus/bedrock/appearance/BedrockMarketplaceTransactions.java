@@ -26,6 +26,9 @@ import java.util.concurrent.TimeUnit;
 
 /** Acquires persona offers and synchronizes Microsoft Store purchases through native transactions. */
 public final class BedrockMarketplaceTransactions {
+    private static final URI BALANCES = URI.create(
+            "https://entitlements.mktpl.minecraft-services.net/api/v1.0/currencies/virtual/balances");
+
     private static final URI VIRTUAL = URI.create(
             "https://entitlements.mktpl.minecraft-services.net/api/v1.0/transaction/virtual");
 
@@ -33,6 +36,42 @@ public final class BedrockMarketplaceTransactions {
             "https://entitlements.mktpl.minecraft-services.net/api/v1.0/transaction/redeem/xbox");
 
     private BedrockMarketplaceTransactions() {}
+
+    public static CompletableFuture<Long> minecoins(final BedrockAuthManager account) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                final byte[] response = BedrockMarketplaceAssets.request(HttpRequest.newBuilder(BALANCES)
+                        .header("Authorization", account.getMinecraftSession().getUpToDate().getAuthorizationHeader())
+                        .header("Accept", "application/json")
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.noBody()), 2 * 1024 * 1024);
+                return parseMinecoins(JsonParser.parseString(new String(response, StandardCharsets.UTF_8)).getAsJsonObject());
+            } catch (Exception e) {
+                throw new CompletionException(e);
+            }
+        });
+    }
+
+    static long parseMinecoins(final JsonObject response) throws IOException {
+        try {
+            final JsonArray balances = response.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances");
+            Long minecoins = null;
+            for (final var value : balances) {
+                final JsonObject currency = value.getAsJsonObject();
+                if (!"Minecoin".equals(currency.get("type").getAsString())) continue;
+                final var amount = currency.get("amount");
+                if (minecoins != null || amount == null || !amount.isJsonPrimitive()
+                        || !amount.getAsJsonPrimitive().isNumber())
+                    throw new IOException("The Marketplace returned an invalid Minecoin balance");
+                minecoins = amount.getAsBigDecimal().longValueExact();
+                if (minecoins < 0) throw new IOException("The Marketplace returned a negative Minecoin balance");
+            }
+            if (minecoins == null) throw new IOException("The Marketplace returned no Minecoin balance");
+            return minecoins;
+        } catch (RuntimeException e) {
+            throw new IOException("The Marketplace returned an invalid Minecoin balance", e);
+        }
+    }
 
     public static CompletableFuture<RedemptionResult> redeemXbox(final BedrockAuthManager account) {
         return CompletableFuture.supplyAsync(() -> {

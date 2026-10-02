@@ -119,9 +119,19 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.view = View.WARDROBE;
     }
 
+    private BedrockMinecoinWallet wallet;
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.wallet.tick();
+    }
+
     @Override
     protected void init() {
         super.init();
+        this.wallet = new BedrockMinecoinWallet(this);
+        this.wallet.buttons().forEach(this::addRenderableWidget);
         final int left = this.width / 2 - 150;
         final int top = this.contentTop();
         this.slotsTab = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.slots"),
@@ -1096,6 +1106,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             this.minecraft.execute(() -> {
                 this.saving = false;
                 this.acquiring = false;
+                this.wallet.refresh();
                 if (ViaFabricPlusBedrock.impl().account().get() != account) return;
                 if (error != null) {
                     this.acquisitionFailed = true;
@@ -1360,6 +1371,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 this.purchaseStatus = result.failed() == 0 ? null
                     : Component.translatable("bedrock_marketplace.viafabricplus.sync_partial", result.failed());
             }
+            this.wallet.refresh();
             this.loadWardrobe(account);
         }));
     }

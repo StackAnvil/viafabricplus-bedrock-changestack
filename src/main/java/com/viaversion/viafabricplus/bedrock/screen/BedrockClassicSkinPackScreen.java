@@ -37,9 +37,19 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
         this.pack = pack;
     }
 
+    private BedrockMinecoinWallet wallet;
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.wallet.tick();
+    }
+
     @Override
     protected void init() {
         super.init();
+        this.wallet = new BedrockMinecoinWallet(this);
+        this.wallet.buttons().forEach(this::addRenderableWidget);
         final int left = this.width / 2 - 150;
         final int top = Math.max(CONTENT_TOP, (this.height - 250) / 2);
         this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.previous_skin"),
