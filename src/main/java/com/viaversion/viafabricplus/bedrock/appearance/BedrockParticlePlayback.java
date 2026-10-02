@@ -121,12 +121,10 @@ public final class BedrockParticlePlayback {
 
     private static void child(final Playing parent, final BedrockParticleEvents.Request request) {
         final var spawn = request.spawn();
-        final boolean manual = spawn.kind() == BedrockParticleEvents.Kind.PARTICLE
-                || spawn.kind() == BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY;
+        final boolean manual = spawn.kind().manual();
         final boolean bound = spawn.kind() == BedrockParticleEvents.Kind.EMITTER_BOUND
                 && parent.attachment != null && parent.attachment.get() != null;
-        final var transform = manual ? BedrockParticleAttachment.Matrix.IDENTITY
-                : bound ? request.transform().withoutTranslation() : request.transform();
+        final var transform = request.emitterTransform(bound);
         schedule(new Key(parent.key.resources, spawn.effect()), new BedrockMolang(), spawn.initialization(), transform,
                 bound ? parent.attachment : null, parent.depth + 1, manual ? request : null, parent);
     }

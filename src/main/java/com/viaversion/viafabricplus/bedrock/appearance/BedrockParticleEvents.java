@@ -105,7 +105,11 @@ final class BedrockParticleEvents {
         }
     }
 
-    enum Kind { PARTICLE, PARTICLE_WITH_VELOCITY, EMITTER, EMITTER_BOUND }
+    enum Kind {
+        PARTICLE, PARTICLE_WITH_VELOCITY, EMITTER, EMITTER_BOUND;
+
+        boolean manual() { return this == PARTICLE || this == PARTICLE_WITH_VELOCITY; }
+    }
     record Spawn(String effect, Kind kind, BedrockMolang.Program initialization) {}
     sealed interface Action permits Request, Sound {
         Vector3f position();
@@ -113,6 +117,11 @@ final class BedrockParticleEvents {
     record Request(Spawn spawn, BedrockParticleAttachment.Matrix transform, Vector3f velocity) implements Action {
         Request { velocity = new Vector3f(velocity); }
         public Vector3f position() { return this.transform.position(new Vector3f()); }
+
+        BedrockParticleAttachment.Matrix emitterTransform(final boolean bound) {
+            // The actor-bound factory starts at identity; its actor/locator supplies the frame.
+            return this.spawn.kind.manual() || bound ? BedrockParticleAttachment.Matrix.IDENTITY : this.transform;
+        }
     }
     record Sound(String event, Vector3f position) implements Action {
         Sound { position = new Vector3f(position); }

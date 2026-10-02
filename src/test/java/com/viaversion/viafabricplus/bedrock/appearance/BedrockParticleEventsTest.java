@@ -75,6 +75,54 @@ final class BedrockParticleEventsTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
+    void matchesNativeChildFactoryTransforms() throws Exception {
+        final var document = BedrockParticleEffectTest.burst();
+        components(document).add("minecraft:emitter_shape_point", json("{\"offset\":[1,2,3]}"));
+        final var effect = BedrockParticleEffect.read(document);
+        for (final var entry : fixture("native-child-emitter-result.json").getAsJsonArray("cases")) {
+            final var row = entry.getAsJsonObject();
+            final var kind = BedrockParticleEvents.Kind.valueOf(row.get("kind").getAsString().toUpperCase(java.util.Locale.ROOT));
+            final var request = new BedrockParticleEvents.Request(new BedrockParticleEvents.Spawn("test:child", kind, null),
+                    matrix(row.getAsJsonArray("event_matrix")), new Vector3f());
+            final var actual = request.emitterTransform(kind == BedrockParticleEvents.Kind.EMITTER_BOUND);
+            final var expected = matrix(row.getAsJsonArray("constructor_matrix"));
+            assertArrayEquals(expected.values(), actual.values());
+            final var emitter = effect.emitter(new BedrockMolang(), new Random(1), actual);
+            emitter.advance(0, 10, null, (x, y, z) -> List.of());
+            assertEquals(expected.position(new Vector3f(1, 2, 3)), emitter.visuals().getFirst().position());
+        }
+    }
+
+    @Test
+    void usesTheActorLocatorForBoundChildrenAndTheContactFrameForFallbacks() throws Exception {
+        final var document = BedrockParticleEffectTest.burst();
+        components(document).add("minecraft:emitter_local_space", json("{\"position\":true,\"rotation\":true}"));
+        components(document).add("minecraft:emitter_shape_point", json("{\"offset\":[1,2,3]}"));
+        final var contact = new BedrockParticleAttachment.Matrix(new float[] {0,1,0,0,1,0,0,0,0,0,-1,0,4,5,6,1});
+        final var spawn = new BedrockParticleEvents.Spawn("test:child", BedrockParticleEvents.Kind.EMITTER_BOUND, null);
+        final var request = new BedrockParticleEvents.Request(spawn, contact, new Vector3f());
+        final var locator = new org.joml.Matrix4f().translation(10, 20, 30).scale(2, 3, -4);
+        final var effect = BedrockParticleEffect.read(document);
+        final var bound = effect.emitter(new BedrockMolang(), new Random(1), request.emitterTransform(true));
+        bound.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, locator, null), (x, y, z) -> List.of());
+        assertEquals(new Vector3f(12, 26, 18), bound.visuals().getFirst().position());
+        assertArrayEquals(locator.get(new float[16]), bound.visuals().getFirst().matrix().values(), 0F);
+        final var fallback = effect.emitter(new BedrockMolang(), new Random(1), request.emitterTransform(false));
+        fallback.advance(0, 10, null, (x, y, z) -> List.of());
+        assertEquals(new Vector3f(6, 6, 3), fallback.visuals().getFirst().position());
+        assertArrayEquals(contact.values(), fallback.visuals().getFirst().matrix().values());
+        for (final var kind : List.of(BedrockParticleEvents.Kind.PARTICLE, BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY)) {
+            final var manual = new BedrockParticleEvents.Request(new BedrockParticleEvents.Spawn("test:child", kind, null),
+                    contact, new Vector3f(7, 8, 9));
+            assertArrayEquals(BedrockParticleAttachment.Matrix.IDENTITY.values(), manual.emitterTransform(false).values());
+            final var emitter = BedrockParticleEffect.read(manual()).emitter(new BedrockMolang(), new Random(1), manual.emitterTransform(false));
+            assertTrue(emitter.emit(manual.position(), manual.velocity(), 10));
+            assertEquals(new Vector3f(4, 5, 6), emitter.visuals().getFirst().position());
+        }
+    }
+
+    @Test
     void emitsImmediatelyAndReevaluatesCapacityWithoutAutomaticBirths() throws Exception {
         final var document = manual();
         components(document).add("minecraft:emitter_rate_manual", json("{\"max_particles\":\"v.limit\"}"));
@@ -174,6 +222,12 @@ final class BedrockParticleEventsTest {
         }
         final var events = new JsonObject(); events.add("run", node);
         assertThrows(IOException.class, () -> BedrockParticleEvents.read(events));
+    }
+
+    private static BedrockParticleAttachment.Matrix matrix(final com.google.gson.JsonArray array) {
+        final float[] values = new float[16];
+        for (int index = 0; index < values.length; index++) values[index] = array.get(index).getAsFloat();
+        return new BedrockParticleAttachment.Matrix(values);
     }
 
     private static JsonObject fixture(final String name) throws IOException {
