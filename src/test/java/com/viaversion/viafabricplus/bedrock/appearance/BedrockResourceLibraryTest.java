@@ -26,7 +26,7 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
-    void resolvesServerParticlesAndTheirTexturesAcrossPackOverrides() throws Exception {
+    void resolvesServerParticlesTexturesAndLevelSoundsAcrossPackOverrides() throws Exception {
         final java.util.List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> packs = new java.util.ArrayList<>();
         for (int index = 0; index < 2; index++) {
             final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
@@ -40,6 +40,22 @@ final class BedrockResourceLibraryTest {
             content.putString("particles/" + index + ".json", definition.toString());
             content.put("textures/particles/shared" + (index == 0 ? ".png" : ".tga"), new byte[] {(byte) index});
             content.put("textures/unrelated.png", new byte[] {42});
+            final JsonObject configured = new JsonObject();
+            configured.addProperty("sound", "test:level");
+            configured.addProperty("volume", index == 0 ? 1 : .25F);
+            configured.addProperty("pitch", index + 1);
+            final JsonObject events = new JsonObject(), individual = new JsonObject(), root = new JsonObject();
+            events.add("block.click", configured);
+            individual.add("events", events); root.add("individual_event_sounds", individual);
+            content.putString("sounds.json", root.toString());
+            if (index == 0) {
+                content.putString("sounds/sound_definitions.json", "{\"test:level\":{\"sounds\":[\"sounds/test\"]}}");
+                final var bank = java.nio.ByteBuffer.allocate(72).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                bank.putInt(0x35425346).putInt(1).putInt(1).putInt(8).putInt(0).putInt(4).putInt(2);
+                bank.position(60);
+                bank.putLong((2L << 34) | 18).putShort((short) 200).putShort((short) -400);
+                content.put("sounds/test.fsb", bank.array());
+            }
             packs.add(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content));
         }
         final var library = BedrockResourceLibrary.serverEffects(new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(packs.reversed()));
@@ -49,6 +65,11 @@ final class BedrockResourceLibraryTest {
         assertEquals(2, emitter.size());
         assertArrayEquals(new byte[] {1}, library.particleTexture("textures/particles/shared"));
         assertNull(library.particleTexture("textures/unrelated"));
+        final var sound = library.levelSoundEvent("block.click", new java.util.Random(1));
+        assertNotNull(sound);
+        assertEquals(.25F, sound.selection().volume());
+        assertEquals(2, sound.selection().pitch());
+        assertArrayEquals(new byte[] {(byte) 200, 0, 112, (byte) 254}, sound.audio().pcm());
     }
 
     @Test

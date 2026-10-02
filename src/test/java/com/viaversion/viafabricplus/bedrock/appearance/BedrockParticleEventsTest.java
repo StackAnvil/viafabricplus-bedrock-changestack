@@ -106,17 +106,17 @@ final class BedrockParticleEventsTest {
         components(document).add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":0.05}"));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
         assertTrue(emitter.emit(new Vector3f(1, 2, 3), new Vector3f(4, 5, 6), 10));
-        final var birth = emitter.drainEvents();
+        final var birth = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(1, birth.size());
         assertEquals(new Vector3f(1, 2, 3), birth.getFirst().position());
         assertEquals(new Vector3f(), birth.getFirst().velocity());
         emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
-        final var first = emitter.drainEvents();
+        final var first = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(1, first.size());
         assertEquals(new Vector3f(4, 5, 6), first.getFirst().velocity());
         assertEquals(new Vector3f(1.2F, 2.25F, 3.3F), first.getFirst().position());
         emitter.advance(1, 10, null, (x, y, z) -> List.of());
-        final var last = emitter.drainEvents();
+        final var last = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(2, last.size());
         assertEquals(BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY, last.getFirst().spawn().kind());
         assertEquals(BedrockParticleEvents.Kind.EMITTER, last.getLast().spawn().kind());
@@ -136,7 +136,7 @@ final class BedrockParticleEventsTest {
         final var smoke = BedrockParticleEffect.read(JsonParser.parseString(Files.readString(root.resolve("basic_smoke.json"))).getAsJsonObject())
                 .emitter(new BedrockMolang(), new Random(5), Vec3.ZERO);
         lava.advance(50_000_000, 100, null, (x, y, z) -> List.of());
-        final var requests = lava.drainEvents();
+        final var requests = lava.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(2, requests.size());
         for (final var request : requests) {
             assertEquals(BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY, request.spawn().kind());
@@ -164,8 +164,8 @@ final class BedrockParticleEventsTest {
     }
 
     @Test
-    void rejectsUnsupportedActionsAndBoundsRecursiveInput() throws Exception {
-        assertThrows(IOException.class, () -> BedrockParticleEvents.read(json("{\"run\":{\"sound_effect\":{\"event_name\":\"click\"}}}")));
+    void rejectsMalformedActionsAndBoundsRecursiveInput() throws Exception {
+        assertThrows(IOException.class, () -> BedrockParticleEvents.read(json("{\"run\":{\"sound_effect\":{\"event_name\":[]}}}")));
         assertThrows(IOException.class, () -> BedrockParticleEvents.read(json("{\"run\":{\"randomize\":[{\"weight\":-1}]}}")));
         JsonObject node = new JsonObject();
         for (int index = 0; index < 18; index++) {

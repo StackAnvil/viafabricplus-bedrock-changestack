@@ -244,7 +244,7 @@ fn library_asset(relative: &str) -> bool {
             .strip_suffix(".brarchive")
             .is_some_and(|directory| directory != "__brarchive" && library_directory(directory));
     }
-    relative == "manifest.json"
+    matches!(relative, "manifest.json" | "sounds.json")
         || relative.ends_with(".json")
             && LIBRARY_DIRECTORIES
                 .iter()
@@ -396,6 +396,7 @@ mod tests {
             "__brarchive/animation_controllers.brarchive",
             "__brarchive/entity.brarchive",
             "sounds/sound_definitions.json",
+            "sounds.json",
             "sounds/emote/clap.fsb",
             "sounds/emote/clap.ogg",
             "particles/basic_bubble.json",

@@ -64,8 +64,16 @@ final class BedrockParticleEvents {
         }
         // Both native parsers omit the leaf actions when sequence or randomize is present.
         if (object.has("sequence") || object.has("randomize"))
-            return new Node(List.copyOf(sequence), List.copyOf(randomize), total, null, null, null);
-        if (object.has("sound_effect")) throw new IOException("Particle events need level sound playback");
+            return new Node(List.copyOf(sequence), List.copyOf(randomize), total, null, null, null, null);
+        String sound = null;
+        if (object.has("sound_effect")) {
+            final JsonElement valueName = object.getAsJsonObject("sound_effect").get("event_name");
+            if (valueName == null || !valueName.isJsonPrimitive() || !valueName.getAsJsonPrimitive().isString()
+                    || valueName.getAsString().length() > 256)
+                throw new IOException("Invalid particle level sound event");
+            // The native unknown event suppresses sound while retaining expressions and logs.
+            sound = BedrockLevelSounds.name(valueName.getAsString());
+        }
         final JsonObject particle = object.has("particle_effect") ? object.getAsJsonObject("particle_effect") : null;
         Spawn spawn = null;
         if (particle != null) {
@@ -78,18 +86,18 @@ final class BedrockParticleEvents {
         }
         final String log = object.has("log") ? object.get("log").getAsString() : "";
         if (log.length() > 4096) throw new IOException("Particle event log exceeds its limit");
-        return new Node(List.of(), List.of(), 0, spawn, BedrockParticleEffect.program(object, "expression", 0), log);
+        return new Node(List.of(), List.of(), 0, spawn, sound, BedrockParticleEffect.program(object, "expression", 0), log);
     }
 
     void run(final List<String> names, final BedrockMolang environment, final RandomGenerator random,
-             final Vector3f position, final Vector3f velocity, final Consumer<Request> sink, final Consumer<String> log) {
+             final Vector3f position, final Vector3f velocity, final Consumer<Action> sink, final Consumer<String> log) {
         this.run(names, environment, random,
                 BedrockParticleAttachment.Matrix.translation(new net.minecraft.world.phys.Vec3(position.x, position.y, position.z)),
                 velocity, sink, log, new int[] {MAX_NODES});
     }
 
     void run(final List<String> names, final BedrockMolang environment, final RandomGenerator random,
-             final BedrockParticleAttachment.Matrix transform, final Vector3f velocity, final Consumer<Request> sink,
+             final BedrockParticleAttachment.Matrix transform, final Vector3f velocity, final Consumer<Action> sink,
              final Consumer<String> log, final int[] remaining) {
         for (final String name : names) {
             final Node node = this.events.get(name);
@@ -99,15 +107,22 @@ final class BedrockParticleEvents {
 
     enum Kind { PARTICLE, PARTICLE_WITH_VELOCITY, EMITTER, EMITTER_BOUND }
     record Spawn(String effect, Kind kind, BedrockMolang.Program initialization) {}
-    record Request(Spawn spawn, BedrockParticleAttachment.Matrix transform, Vector3f velocity) {
+    sealed interface Action permits Request, Sound {
+        Vector3f position();
+    }
+    record Request(Spawn spawn, BedrockParticleAttachment.Matrix transform, Vector3f velocity) implements Action {
         Request { velocity = new Vector3f(velocity); }
-        Vector3f position() { return this.transform.position(new Vector3f()); }
+        public Vector3f position() { return this.transform.position(new Vector3f()); }
+    }
+    record Sound(String event, Vector3f position) implements Action {
+        Sound { position = new Vector3f(position); }
+        public Vector3f position() { return new Vector3f(this.position); }
     }
     private record Weighted(float weight, Node node) {}
     private record Node(List<Node> sequence, List<Weighted> randomize, float total,
-                        Spawn spawn, BedrockMolang.Program expression, String log) {
+                        Spawn spawn, String sound, BedrockMolang.Program expression, String log) {
         void run(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment.Matrix transform,
-                 final Vector3f velocity, final Consumer<Request> sink, final Consumer<String> logger, final int[] remaining) {
+                 final Vector3f velocity, final Consumer<Action> sink, final Consumer<String> logger, final int[] remaining) {
             if (remaining[0]-- <= 0) return;
             Node selected = null;
             if (!this.randomize.isEmpty()) {
@@ -123,6 +138,7 @@ final class BedrockParticleEvents {
             if (selected != null) selected.run(environment, random, transform, velocity, sink, logger, remaining);
             if (this.spawn != null) sink.accept(new Request(this.spawn, transform,
                     this.spawn.kind == Kind.PARTICLE_WITH_VELOCITY ? velocity : new Vector3f()));
+            if (this.sound != null) sink.accept(new Sound(this.sound, transform.position(new Vector3f())));
             environment.evaluate(this.expression, 0);
             if (this.log != null && !this.log.isEmpty()) logger.accept(this.log);
         }

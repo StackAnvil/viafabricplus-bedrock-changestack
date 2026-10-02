@@ -191,7 +191,7 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {2, 3, 4, 5})
+    @ValueSource(ints = {2, 3, 4, 5, 6})
     void refreshesOlderCachesBeforeResolvingNativeResources(final int format) throws Exception {
         final Path cache = directory.resolve("cache/version.zip");
         final AtomicInteger downloads = new AtomicInteger();
@@ -240,7 +240,7 @@ final class BedrockBuiltinAssetsTest {
                         staging -> fail("A complete cache must not download again"));
         final byte[] saved = Files.readAllBytes(cache);
         for (final String path : java.util.List.of(
-                "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
+                "sounds.json", "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
                 "particles/basic_bubble.json", "textures/particle/particles.png", "textures/items/bread.png")) {
             final String key = "library/vanilla/" + path;
             assertArrayEquals(first.files().get(key), second.files().get(key));
@@ -472,7 +472,7 @@ final class BedrockBuiltinAssetsTest {
                         "entity/player.entity.json",
                         "animations/player.animation.json",
                         "animation_controllers/player.animation_controllers.json",
-                        "sounds/sound_definitions.json")) {
+                        "sounds/sound_definitions.json", "sounds.json")) {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());
             Files.writeString(path, "{}");

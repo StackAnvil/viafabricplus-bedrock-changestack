@@ -255,7 +255,16 @@ public final class BedrockParticlePlayback {
             }
         }
         // Asset callbacks may complete immediately, so dispatch after the emitter iterator closes.
-        for (final Child event : children) child(event.parent, event.request);
+        for (final Child event : children) {
+            switch (event.request) {
+                case BedrockParticleEvents.Request particle -> child(event.parent, particle);
+                case BedrockParticleEvents.Sound sound -> {
+                    final Vector3f position = sound.position();
+                    final Vec3 origin = new Vec3(position.x, position.y, position.z);
+                    if (valid(origin)) BedrockSoundPlayback.playLevel(event.parent.key.resources, sound.event(), origin);
+                }
+            }
+        }
         if (!quads.isEmpty()) {
             final List<Quad> snapshot = List.copyOf(quads);
             final ParticleGroupRenderState frame = (collector, _) -> {
@@ -309,7 +318,7 @@ public final class BedrockParticlePlayback {
             this.depth = depth;
         }
     }
-    private record Child(Playing parent, BedrockParticleEvents.Request request) {}
+    private record Child(Playing parent, BedrockParticleEvents.Action request) {}
     private record Quad(RenderType type, float x, float y, float z, Quaternionf rotation, float width, float height,
                         float u0, float v0, float u1, float v1, int color, int light) {}
 }

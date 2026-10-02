@@ -31,6 +31,7 @@ final class BedrockResourceLibrary {
         for (final var pack : stackPacks) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             final List<String> paths = new ArrayList<>();
+            if (pack.content().contains("sounds.json")) paths.add("sounds.json");
             for (final String extension : List.of(".json", ".fsb", ".ogg"))
                 paths.addAll(pack.content().getFilesDeep("sounds/", extension));
             paths.addAll(pack.content().getFilesDeep("particles/", ".json"));
@@ -80,6 +81,7 @@ final class BedrockResourceLibrary {
     private final List<Pack> packs;
     private final Map<String, List<JsonObject>> models;
     private final Map<String, BedrockSoundEvent> sounds;
+    private final Map<String, BedrockLevelSounds.Configured> levelSounds;
 
     private BedrockResourceLibrary(final List<Pack> packs) throws IOException {
         this.packs = List.copyOf(packs);
@@ -118,6 +120,13 @@ final class BedrockResourceLibrary {
         models.replaceAll((name, documents) -> List.copyOf(documents));
         this.models = Map.copyOf(models);
         this.sounds = this.readSounds();
+        final Map<String, BedrockLevelSounds.Configured> levelSounds = new LinkedHashMap<>();
+        for (final Pack pack : this.packs) {
+            final byte[] bytes = pack.files.get("sounds.json");
+            if (bytes != null) levelSounds.putAll(BedrockLevelSounds.read(json(bytes)));
+            if (levelSounds.size() > 4096) throw new IOException("Too many configured level sounds");
+        }
+        this.levelSounds = Map.copyOf(levelSounds);
     }
 
     static BedrockResourceLibrary read(final Map<String, byte[]> files) throws IOException {
@@ -280,6 +289,18 @@ final class BedrockResourceLibrary {
         if (selection == null) return null;
         return new BedrockBuiltinAssets.Contents.ResolvedSound(
                 event, selection, BedrockSoundFile.read(this.sound(selection.sample().name())));
+    }
+
+    BedrockBuiltinAssets.Contents.ResolvedSound levelSoundEvent(
+            final String name, final java.util.random.RandomGenerator random) throws IOException {
+        final String canonical = BedrockLevelSounds.name(name);
+        if (canonical == null) return null;
+        final BedrockLevelSounds.Configured configured = this.levelSounds.get(canonical);
+        if (configured == null || configured.sound().isEmpty()) return null;
+        final float pitch = configured.pitch().sample(random);
+        final float volume = BedrockLevelSounds.volume(configured.volume().sample(random));
+        if (volume <= 0) return null;
+        return this.soundEvent(configured.sound(), random::nextInt, volume, pitch, false);
     }
 
     JsonObject model(final String identifier) throws IOException {

@@ -24,6 +24,7 @@ import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
 
 import javax.sound.sampled.AudioFormat;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Map;
@@ -50,6 +51,15 @@ public final class BedrockSoundPlayback {
     private BedrockSoundPlayback() {}
 
     static void play(final BedrockResourceLibrary resources, final String event, final Vec3 position) {
+        // The native attached-sound backend snapshots position once and uses 2/1.
+        play(event, position, () -> resources.soundEvent(event, bound -> ThreadLocalRandom.current().nextInt(bound), 2, 1, false));
+    }
+
+    static void playLevel(final BedrockResourceLibrary resources, final String event, final Vec3 position) {
+        play(event, position, () -> resources.levelSoundEvent(event, ThreadLocalRandom.current()));
+    }
+
+    private static void play(final String event, final Vec3 position, final Resolver resolver) {
         final Minecraft minecraft = Minecraft.getInstance();
         final SoundEngine engine = ((MixinBedrockSoundManager) minecraft.getSoundManager()).viaFabricPlusBedrock$engine();
         final var access = (IBedrockSoundEngine) engine;
@@ -60,9 +70,8 @@ public final class BedrockSoundPlayback {
         final long generation = state.generation.get();
         DECODER.execute(() -> {
             try {
-                // The native attached-sound backend snapshots position once and uses 2/1.
                 if (state.generation.get() != generation) return;
-                final var sound = resources.soundEvent(event, bound -> ThreadLocalRandom.current().nextInt(bound), 2, 1, false);
+                final var sound = resolver.resolve();
                 if (sound == null) return;
                 final int size = sound.audio().pcm().length;
                 // Reserve before queuing onto the client: decoded requests count toward the cap too.
@@ -102,6 +111,11 @@ public final class BedrockSoundPlayback {
                 state.pending.decrementAndGet();
             }
         });
+    }
+
+    @FunctionalInterface
+    private interface Resolver {
+        BedrockBuiltinAssets.Contents.ResolvedSound resolve() throws IOException;
     }
 
     private static void start(

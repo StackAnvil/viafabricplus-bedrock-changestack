@@ -139,7 +139,7 @@ final class BedrockParticleEffect {
         private final RandomGenerator random;
         private final BedrockParticleBlocks.World world;
         private final List<Particle> particles = new ArrayList<>();
-        private final List<BedrockParticleEvents.Request> pendingEvents = new ArrayList<>();
+        private final List<BedrockParticleEvents.Action> pendingEvents = new ArrayList<>();
         private final List<String> eventLogs = new ArrayList<>();
         private final int[] eventBudget = {1024};
         private final BedrockParticleLifetime.Clock clock;
@@ -297,7 +297,7 @@ final class BedrockParticleEffect {
                     message -> { if (this.eventLogs.size() < 64) this.eventLogs.add(message); }, this.eventBudget);
         }
 
-        List<BedrockParticleEvents.Request> drainEvents() {
+        List<BedrockParticleEvents.Action> drainEvents() {
             final var result = List.copyOf(this.pendingEvents);
             this.pendingEvents.clear();
             return result;

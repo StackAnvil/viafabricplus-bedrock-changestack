@@ -100,7 +100,7 @@ final class BedrockParticleCollisionEventsTest {
         emitter.advance(0, 2, null, terrain);
         emitter.advance(50_000_000, 0, null, terrain);
         assertEquals(0, emitter.size());
-        final var events = emitter.drainEvents();
+        final var events = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(2, events.size());
         for (final var event : events) {
             assertEquals(new Vector3f(20, 1, 0), event.velocity());
@@ -119,7 +119,7 @@ final class BedrockParticleCollisionEventsTest {
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> x == 0 && y == -1 && z == 0
                 ? List.of(new BedrockParticleCollision.Box(0, -1, 0, 1, 0, 1)) : List.of();
         for (int step = 0; step < 40 && drip.size() != 0; step++) drip.advance(100_000_000, 100, null, terrain);
-        final var events = drip.drainEvents();
+        final var events = drip.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(3, events.size());
         assertEquals(0, drip.size());
         final var splash = BedrockParticleEffect.read(JsonParser.parseString(Files.readString(root.resolve("rain_splash.json"))).getAsJsonObject())

@@ -88,7 +88,7 @@ final class BedrockEmitterEventsTest {
                     else if (event.getAsString().equals("creation")) order.add(-1);
                 }
                 assertEquals(order, observed, row + "/" + updates);
-                final var actual = emitter.drainEvents();
+                final var actual = emitter.drainEvents().stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
                 assertEquals(requests.size(), actual.size());
                 for (int index = 0; index < actual.size(); index++) {
                     assertEquals(vector(requests.get(index), "position"), actual.get(index).position());
