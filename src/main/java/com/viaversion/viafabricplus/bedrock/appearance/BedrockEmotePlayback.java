@@ -29,12 +29,13 @@ import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/** Minecraft-thread emote state. Account entitlements authorize each animation download. */
+/** Minecraft-thread emote state. Downloads use native catalog and receipt data. */
 public final class BedrockEmotePlayback {
     public static final KeyMapping KEY =
             new KeyMapping(
@@ -43,7 +44,7 @@ public final class BedrockEmotePlayback {
                     KeyMapping.Category.MULTIPLAYER);
     private static final Map<UUID, Playing> PLAYING = new HashMap<>();
     private static final Map<UUID, BedrockCharacterProfiles.WardrobeItem> ITEMS = new HashMap<>();
-    private static final Map<UUID, CompletableFuture<BedrockEmotes.Emote>> ASSETS = new HashMap<>();
+    private static final Map<UUID, CompletableFuture<BedrockEmotes.Emote>> ASSETS = new LinkedHashMap<>();
     private static final Map<UUID, List<UUID>> AVAILABLE = new HashMap<>();
     private static final Map<UUID, Long> REQUESTS = new HashMap<>();
     private static final Map<UUID, BedrockEmoteMessages.Repeat> ANNOUNCEMENTS = new HashMap<>();
@@ -152,9 +153,7 @@ public final class BedrockEmotePlayback {
                                                     }
                                                     ITEMS.clear();
                                                     for (final var item : result.items()) {
-                                                        if (!item.owned()
-                                                                && !BedrockEmotes.isBuiltin(
-                                                                        item.packId())) continue;
+                                                        if (!"persona_emote".equals(item.type())) continue;
                                                         try {
                                                             ITEMS.put(
                                                                     UUID.fromString(item.packId()),
@@ -209,10 +208,26 @@ public final class BedrockEmotePlayback {
             return future;
         }
         final var item = ITEMS.get(id);
-        if (item == null || account == null)
+        if (account == null)
             return CompletableFuture.failedFuture(
                     new IllegalStateException("This emote has no available account asset"));
-        final var future = BedrockEmotes.load(account, item);
+        if (ASSETS.values().stream().filter(future -> !future.isDone()).count() >= 8)
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Too many Bedrock emote downloads are pending"));
+        if (ASSETS.size() >= 128) {
+            final var entries = ASSETS.entrySet().iterator();
+            while (entries.hasNext()) {
+                final var entry = entries.next();
+                if (entry.getValue().isDone() && java.util.stream.IntStream.range(0, 4)
+                        .noneMatch(index -> entry.getKey().equals(wheelId(index)))) {
+                    entries.remove();
+                    break;
+                }
+            }
+            if (ASSETS.size() >= 128) return CompletableFuture.failedFuture(
+                    new IllegalStateException("Too many Bedrock emote downloads are pending"));
+        }
+        final var future = item == null ? BedrockEmotes.loadRemote(account, id) : BedrockEmotes.load(account, item);
         ASSETS.put(id, future);
         return future;
     }

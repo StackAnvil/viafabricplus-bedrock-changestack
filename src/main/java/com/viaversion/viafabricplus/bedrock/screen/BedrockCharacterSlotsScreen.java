@@ -883,7 +883,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 && !sizeSlot.arm().equals(index == 0 ? "slim" : "wide");
         }
         this.previewEmote.visible = this.view == View.WARDROBE && this.category == Category.EMOTES;
-        this.previewEmote.active = this.items != null && !this.items.isEmpty() && (this.items.get(this.selectedItem).owned() || BedrockEmotes.isBuiltin(this.items.get(this.selectedItem).packId()));
+        this.previewEmote.active = this.items != null && !this.items.isEmpty()
+            && "persona_emote".equals(this.items.get(this.selectedItem).type());
         this.previousItem.visible = this.view == View.WARDROBE;
         this.nextItem.visible = this.view == View.WARDROBE;
         this.useSlot.visible = this.view == View.SLOTS;

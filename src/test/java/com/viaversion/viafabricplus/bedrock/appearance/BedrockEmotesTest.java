@@ -2,6 +2,9 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -14,6 +17,88 @@ import java.util.Map;
 import java.util.UUID;
 
 final class BedrockEmotesTest {
+    @Test
+    void resolvesRemotePackIdentityAndRejectsAmbiguousOrMismatchedSearches() throws Exception {
+        final UUID pack = UUID.randomUUID();
+        final String product = UUID.randomUUID().toString();
+        final var item = new JsonObject();
+        item.addProperty("Id", product);
+        item.addProperty("ContentType", "PersonaDurable");
+        final var properties = new JsonObject();
+        properties.addProperty("pieceType", "persona_emote");
+        final var identity = new JsonObject();
+        identity.addProperty("type", "persona_piece");
+        identity.addProperty("uuid", pack.toString());
+        final var identities = new JsonArray();
+        identities.add(identity);
+        properties.add("packIdentity", identities);
+        item.add("DisplayProperties", properties);
+        final var items = new JsonArray();
+        final var data = new JsonObject();
+        data.add("Items", items);
+        final var response = new JsonObject();
+        response.add("data", data);
+        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        items.add(item);
+        assertEquals(
+                UUID.fromString(product),
+                UUID.fromString(BedrockEmotes.catalogProduct(response, pack)));
+        assertThrows(
+                IOException.class, () -> BedrockEmotes.catalogProduct(response, UUID.randomUUID()));
+        items.add(item.deepCopy());
+        assertEquals(
+                UUID.fromString(product),
+                UUID.fromString(BedrockEmotes.catalogProduct(response, pack)));
+        items.get(1).getAsJsonObject().addProperty("Id", UUID.randomUUID().toString());
+        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        items.remove(1);
+        properties.addProperty("pieceType", "persona_skin");
+        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        properties.addProperty("pieceType", "persona_emote");
+        items.add(item.deepCopy());
+        items.add(item.deepCopy());
+        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        response.remove("data");
+        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+    }
+
+    @Test
+    void validatesPreviewIdentityAndTypeWithoutRequiringPurchase() throws Exception {
+        final String product = UUID.randomUUID().toString(), pack = UUID.randomUUID().toString();
+        final var item = new JsonObject();
+        item.addProperty("Id", product);
+        item.addProperty("ContentType", "PersonaDurable");
+        final var properties = new JsonObject();
+        properties.addProperty("pieceType", "persona_emote");
+        final var identity = new JsonObject();
+        identity.addProperty("type", "persona_piece");
+        identity.addProperty("uuid", pack);
+        final var identities = new JsonArray();
+        identities.add(identity);
+        properties.add("packIdentity", identities);
+        item.add("DisplayProperties", properties);
+        for (final int price : new int[] {0, 660}) {
+            properties.addProperty("price", price);
+            BedrockEmotes.validateCatalog(item, product, pack);
+        }
+        assertThrows(
+                IOException.class,
+                () -> BedrockEmotes.validateCatalog(item, UUID.randomUUID().toString(), pack));
+        assertThrows(
+                IOException.class,
+                () -> BedrockEmotes.validateCatalog(item, product, UUID.randomUUID().toString()));
+        properties.addProperty("pieceType", "persona_skin");
+        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+        properties.addProperty("pieceType", "persona_emote");
+        identity.addProperty("type", "skin_pack");
+        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+        identity.addProperty("type", "persona_piece");
+        item.addProperty("ContentType", "MarketplaceDurableCatalog_V1.2");
+        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+        item.remove("DisplayProperties");
+        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+    }
+
     @Test
     void resolvesTheReferencedAnimationAndPreservesTheWireIdentity() throws Exception {
         final UUID id = UUID.randomUUID();

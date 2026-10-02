@@ -20,7 +20,7 @@ import org.jspecify.annotations.NonNull;
 
 import java.io.IOException;
 
-/** Plays an owned emote on the account's active character without changing its recipe. */
+/** Plays a catalog emote on the account's active character without changing its recipe. */
 public final class BedrockEmotePreviewScreen extends VFPScreen {
     private final BedrockCharacterProfiles.WardrobeItem item;
     private BedrockPlayerSkins.Preview preview;
@@ -109,7 +109,7 @@ public final class BedrockEmotePreviewScreen extends VFPScreen {
         this.failed = true;
         ViaFabricPlusBedrock.impl()
                 .logger()
-                .warn("Could not prepare the owned emote preview", error);
+                .warn("Could not prepare the Bedrock emote preview", error);
     }
 
     private void play() {

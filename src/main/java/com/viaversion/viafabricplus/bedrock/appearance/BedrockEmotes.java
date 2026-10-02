@@ -5,17 +5,17 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/** Loads animation data only after the current account receipt authorizes its pack. */
+/** Loads native emote previews using the selected account's catalog and receipt. */
 public final class BedrockEmotes {
     private BedrockEmotes() {}
 
@@ -24,23 +24,89 @@ public final class BedrockEmotes {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
+                        if (!"persona_emote".equals(item.type()))
+                            throw new IOException("Choose a Bedrock emote");
                         if (isBuiltin(item.packId()))
                             return read(BedrockBuiltinAssets.load(account).piece(item.packId()));
-                        if (!item.owned() || !"persona_emote".equals(item.type()))
-                            throw new IOException("Choose an owned emote");
-                        final var packs =
-                                BedrockPersonaAssets.load(
-                                        account,
-                                        List.of(BedrockPersonaAssets.Reference.from(item)));
-                        final var pack = packs.get(item.packId());
-                        if (pack == null)
-                            throw new IOException("This emote has no asset entitlement");
-                        return read(pack);
+                        return loadPublished(account, item.id(), item.packId());
                     } catch (Exception e) {
-                        throw new IllegalStateException(
-                                "Could not load the owned Bedrock emote", e);
+                        throw new IllegalStateException("Could not load the Bedrock emote", e);
                     }
                 });
+    }
+
+    static CompletableFuture<Emote> loadRemote(final BedrockAuthManager account, final UUID id) {
+        if (isBuiltin(id.toString())) return loadBuiltin(account, id);
+        return CompletableFuture.supplyAsync(
+                () -> {
+                    try {
+                        final String product =
+                                catalogProduct(
+                                        BedrockMarketplaceAssets.searchPack(account, id), id);
+                        return loadPublished(account, product, id.toString());
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(
+                                "Could not load the remote Bedrock emote", failure);
+                    }
+                });
+    }
+
+    private static Emote loadPublished(
+            final BedrockAuthManager account, final String product, final String pack)
+            throws Exception {
+        final var published = BedrockMarketplaceAssets.published(account, product);
+        validateCatalog(published, product, pack);
+        // Native previews include locked and paid emotes. They use the account's existing receipt
+        // keys without acquiring an entitlement or saving a recipe.
+        return read(
+                BedrockMarketplaceAssets.decode(
+                        BedrockMarketplaceAssets.download(published, "personabinary"),
+                        pack,
+                        BedrockMarketplaceAssets.accountKeys(account).values()));
+    }
+
+    static String catalogProduct(final JsonObject response, final UUID pack) throws IOException {
+        try {
+            final var items = response.getAsJsonObject("data").getAsJsonArray("Items");
+            if (items.size() > 2)
+                throw new IOException("The emote search exceeded its result limit");
+            String product = null;
+            for (final var entry : items) {
+                final var item = entry.getAsJsonObject();
+                final String candidate = item.get("Id").getAsString();
+                validateCatalog(item, candidate, pack.toString());
+                if (product != null && !product.equals(candidate))
+                    throw new IOException("The emote search returned ambiguous products");
+                product = candidate;
+            }
+            if (product == null)
+                throw new IOException("This emote is not available in the catalog");
+            return product;
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid Bedrock emote search response", invalid);
+        }
+    }
+
+    static void validateCatalog(final JsonObject item, final String product, final String pack)
+            throws IOException {
+        try {
+            if (!UUID.fromString(product).toString().equals(item.get("Id").getAsString())
+                    || !"PersonaDurable".equals(item.get("ContentType").getAsString()))
+                throw new IOException("The catalog returned a different emote product");
+            final var properties = item.getAsJsonObject("DisplayProperties");
+            if (!"persona_emote".equals(properties.get("pieceType").getAsString()))
+                throw new IOException("The catalog product is not an emote");
+            for (final var entry : properties.getAsJsonArray("packIdentity")) {
+                final var identity = entry.getAsJsonObject();
+                if ("persona_piece".equals(identity.get("type").getAsString())
+                        && UUID.fromString(pack)
+                                .toString()
+                                .equals(identity.get("uuid").getAsString())) return;
+            }
+            throw new IOException("The catalog returned a different emote pack");
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid Bedrock emote catalog metadata", invalid);
+        }
     }
 
     public static boolean isBuiltin(final String id) {

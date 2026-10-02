@@ -92,6 +92,25 @@ final class BedrockMarketplaceAssets {
         return response.getAsJsonObject("data").getAsJsonObject("Item");
     }
 
+    static JsonObject searchPack(final BedrockAuthManager account, final UUID pack)
+            throws Exception {
+        final JsonObject body = new JsonObject();
+        body.addProperty("Top", 2);
+        body.addProperty(
+                "Filter", "tags/any(t:t eq '" + pack + "') and contentType eq 'PersonaDurable'");
+        // The target catalog search is visible through the master player token. The title-player
+        // token used by GetPublishedItem returns an empty search, even for an existing product.
+        return json(
+                request(
+                        HttpRequest.newBuilder(CATALOG.resolve("Search"))
+                                .header(
+                                        "X-EntityToken",
+                                        account.getPlayFabMasterToken().getUpToDate().getToken())
+                                .header("Content-Type", "application/json")
+                                .POST(HttpRequest.BodyPublishers.ofString(body.toString())),
+                        MAX_JSON_BYTES));
+    }
+
     static byte[] download(final JsonObject item, final String type) throws Exception {
         URI download = null;
         for (final var element : item.getAsJsonArray("Contents")) {
