@@ -268,14 +268,13 @@ public final class BedrockParticlePlayback {
         };
         final var cameraMatrix = new BedrockParticleAttachment.Matrix(
                 new Matrix4f().rotation(camera.rotation()).get(new float[16]));
-        // Inline child creation may append emitters. New emitters start updating on the next frame.
-        for (final Playing playing : List.copyOf(EMITTERS)) {
+        // Prune before capturing the batch. Children appended during updates wait for the next batch.
+        for (final Playing playing : BedrockParticleFrames.batch(EMITTERS, playing -> playing.emitter.alive())) {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();
             playing.emitter.queryContext(attachment, camera.position());
             playing.emitter.advance(elapsed, BedrockParticlePlayback::available, attachment, terrain);
             for (final String message : playing.emitter.drainLogs())
                 ViaFabricPlusBedrock.impl().logger().debug("Bedrock particle {}: {}", playing.key.event, message);
-            if (!playing.emitter.alive()) EMITTERS.remove(playing);
         }
         // Manual child particles are visible in this frame even though new emitters have not advanced yet.
         for (final Playing playing : EMITTERS) {
