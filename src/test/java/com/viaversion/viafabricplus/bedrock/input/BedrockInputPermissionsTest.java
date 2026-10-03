@@ -15,6 +15,24 @@ class BedrockInputPermissionsTest {
     }
 
     @Test
+    void rawStreamKeepsHeldControlsWhileFilteredPredictionStops() {
+        final var held = new Input(true, false, false, true, true, true, false);
+        BedrockInputPermissions.accept(new PlayerInputPermissions(MOVEMENT.mask()));
+        final var raw = BedrockInputPermissions.sample(held);
+        assertEquals(1 | 8 | 16 | 32, raw.flags());
+        assertEquals(net.raphimc.viabedrock.api.model.PlayerInput.NONE,
+            BedrockInputPermissions.sample(BedrockInputPermissions.filter(held, false)));
+        final var tracker = new RawInputTracker();
+        assertTrue(tracker.changed(raw));
+        assertFalse(tracker.changed(raw));
+        BedrockInputPermissions.accept(PlayerInputPermissions.NONE);
+        assertFalse(tracker.changed(raw));
+        tracker.clear();
+        assertTrue(tracker.changed(raw));
+        assertTrue(tracker.changed(net.raphimc.viabedrock.api.model.PlayerInput.NONE));
+    }
+
+    @Test
     void opposingInputsResolveAfterDirectionalPermissionFiltering() {
         final var all = new Input(true, true, true, true, true, true, true);
         assertEquals(0F, BedrockInputPermissions.movement(all).length());

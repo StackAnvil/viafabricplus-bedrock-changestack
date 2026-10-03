@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinKeyboardInput extends ClientInput {
     @Inject(method = "tick", at = @At("TAIL"))
     private void applyPermissions(final CallbackInfo ci) {
+        BedrockInputPermissions.capture(this.keyPresses);
         final var player = Minecraft.getInstance().player;
         this.keyPresses = BedrockInputPermissions.filter(this.keyPresses, player != null && player.isPassenger());
         this.moveVector = BedrockInputPermissions.movement(this.keyPresses);
