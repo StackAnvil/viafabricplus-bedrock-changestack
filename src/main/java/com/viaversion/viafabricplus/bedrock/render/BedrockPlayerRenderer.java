@@ -18,27 +18,34 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 
 final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
-    private final Map<Boolean, RenderType> nativeMaterials = new HashMap<>();
+    private final Map<MaterialKey, RenderType> nativeMaterials = new HashMap<>();
+    private final List<BedrockPersonaLayer> personaLayers = new ArrayList<>();
 
     BedrockPlayerRenderer(final EntityRendererProvider.Context context, final PlayerModel model, final boolean slim,
                           final List<Surface> surfaces) {
         super(context, slim);
         this.model = model;
         for (final Surface surface : surfaces) {
-            this.addLayer(new BedrockPersonaLayer(this, surface.model(), surface.texture()));
+            final var layer = new BedrockPersonaLayer(this, surface.model(), surface.texture());
+            this.personaLayers.add(layer);
+            this.addLayer(layer);
         }
         this.addLayer(new BedrockPlayerCostumeLayer(this));
     }
@@ -47,15 +54,43 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
     protected RenderType getRenderType(final AvatarRenderState state, final boolean visible, final boolean translucent, final boolean glowing) {
         if (!BedrockPlayerSkins.serverBodyVisible(state)) return null;
         if (usesNativeMaterial(state, visible, translucent)) {
-            final boolean netherLighting = BedrockActorRenderTypes.usesNetherLighting();
-            return this.nativeMaterials.computeIfAbsent(netherLighting, _ -> BedrockActorRenderTypes.create(
-                this.getTextureLocation(state), false, false, false, 1F, BedrockActorUvTransform.IDENTITY, netherLighting));
+            return this.nativeMaterial(this.getTextureLocation(state));
         }
         return super.getRenderType(state, visible, translucent, glowing);
     }
 
     static boolean usesNativeMaterial(final AvatarRenderState state, final boolean visible, final boolean translucent) {
         return visible && !translucent && !state.isSpectator;
+    }
+
+    @Override
+    public void renderRightHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
+                                final Identifier skinTexture, final boolean hasSleeve) {
+        this.submitHand(poseStack, collector, packedLight, skinTexture, true, hasSleeve);
+    }
+
+    @Override
+    public void renderLeftHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
+                               final Identifier skinTexture, final boolean hasSleeve) {
+        this.submitHand(poseStack, collector, packedLight, skinTexture, false, hasSleeve);
+    }
+
+    private void submitHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
+                            final Identifier skinTexture, final boolean right, final boolean hasSleeve) {
+        final var arm = BedrockPersonaLayer.prepareHand(this.model, right, hasSleeve);
+        collector.submitModelPart(arm, poseStack, this.nativeMaterial(skinTexture), packedLight, OverlayTexture.NO_OVERLAY, null);
+        for (final BedrockPersonaLayer layer : this.personaLayers) {
+            layer.submitHand(poseStack, collector, packedLight, right, hasSleeve);
+        }
+    }
+
+    private RenderType nativeMaterial(final Identifier texture) {
+        final var key = new MaterialKey(texture, BedrockActorRenderTypes.usesNetherLighting());
+        return this.nativeMaterials.computeIfAbsent(key, material -> BedrockActorRenderTypes.create(
+            material.texture(), false, false, false, 1F, BedrockActorUvTransform.IDENTITY, material.netherLighting()));
+    }
+
+    private record MaterialKey(Identifier texture, boolean netherLighting) {
     }
 
     record Surface(PlayerModel model, Identifier texture) {
