@@ -50,6 +50,7 @@
     "features.creative.MixinCreativeModeInventoryScreen",
     "features.creative.MixinCreativeModeTab_ItemDisplayBuilder",
     "features.creative.MixinCreativeModeTabs",
+    "features.inventory.MixinCartographyTableMenu",
     "features.misc.MixinClientSuggestionProvider",
     "features.misc.MixinInventoryScreen",
     "features.misc.MixinMinecraft",
