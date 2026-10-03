@@ -85,6 +85,6 @@ class BedrockCustomBlockResourcesTest {
 
     private static ResourceManager resources(final List<Resource> stack) {
         return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
-                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? stack : null);
+                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? ((net.minecraft.resources.Identifier) arguments[0]).getPath().equals("custom_blocks.json") ? stack : List.of() : null);
     }
 }
