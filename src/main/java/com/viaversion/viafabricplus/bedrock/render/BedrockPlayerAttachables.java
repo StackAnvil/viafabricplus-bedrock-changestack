@@ -56,7 +56,7 @@ public final class BedrockPlayerAttachables {
     private BedrockPlayerAttachables() {
     }
 
-    public static List<Surface> extract(final Avatar entity, final AvatarRenderState state) {
+    public static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final var connection = ViaFabricPlus.api().userConnection();
         final ResourcePackStorage packs = connection == null ? null : connection.get(ResourcePackStorage.class);
         if (packs == null || !packs.isLoadedOnJavaClient() || packs.getAttachables() == null) {
@@ -72,7 +72,7 @@ public final class BedrockPlayerAttachables {
         }
         final BedrockEquipmentCache<Equipped> equipment = EQUIPPED.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
         final List<Surface> result = new ArrayList<>();
-        final Map<String, Object> queries = new HashMap<>(BedrockPlayerSkins.actorQueries(entity, state));
+        final Map<String, Object> queries = new HashMap<>(BedrockPlayerSkins.actorQueries(entity, state, partialTick));
         queries.put("is_invisible", state.isInvisible);
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockPlayerActorState.state(connection, entity.getUUID());

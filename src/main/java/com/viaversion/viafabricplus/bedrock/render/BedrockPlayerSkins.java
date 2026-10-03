@@ -440,14 +440,16 @@ public final class BedrockPlayerSkins {
 
     /** Samples the native actor graph once for the body and all of its attached surfaces. */
     public static Map<String, BedrockBoneAnimation.Transform> pose(
-            final Avatar entity, final AvatarRenderState state) {
+            final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Appearance appearance = APPEARANCES.get(entity.getUUID());
         final var actor = actor(appearance);
         final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
         final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
         final boolean eventsEnabled = !Minecraft.getInstance().isPaused();
-        final Map<String, Object> queries = actorQueries(entity, state);
-        if (appearance != null) appearance.particleQueries = queries;
+        final Map<String, Object> queries = new HashMap<>(actorQueries(entity, state, partialTick));
+        final Geometry geometry = geometry(appearance, true);
+        if (geometry != null) queries.putAll(geometry.queries());
+        if (appearance != null) appearance.particleQueries = Map.copyOf(queries);
         final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position(), queries, eventsEnabled, sound -> {
             if (actor != null) {
                 final var cue = actor.soundCue(sound);
@@ -499,9 +501,10 @@ public final class BedrockPlayerSkins {
         return pose;
     }
 
-    static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state) {
+    static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
         queries.put("life_time", state.ageInTicks / 20F);
+        queries.put("frame_alpha", partialTick);
         queries.put("is_alive", entity.isAlive());
         final var connection = ViaFabricPlus.api().userConnection();
         final var owner = BedrockPlayerActorState.owner(connection, entity.getUUID());
@@ -705,7 +708,7 @@ public final class BedrockPlayerSkins {
             appearance.previewPose =
                     actor.sample(
                             (System.nanoTime() - appearance.started) / 1_000_000_000F,
-                            new BedrockActorAnimation.Frame(Map.of("is_alive", true), variables));
+                            new BedrockActorAnimation.Frame(previewQueries(geometry), variables));
         }
         if (appearance.playback != null) {
             final PreviewPlayback playback = appearance.playback;
@@ -717,6 +720,13 @@ public final class BedrockPlayerSkins {
         }
         appearance.previewModel.pose(appearance.previewPose);
         return appearance.previewModel.model();
+    }
+
+    private static Map<String, Object> previewQueries(final Geometry geometry) {
+        final Map<String, Object> queries = new HashMap<>(geometry.queries());
+        queries.put("is_alive", true);
+        queries.put("frame_alpha", Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
+        return Map.copyOf(queries);
     }
 
     /** Supplies the additional animated surfaces in the same pose as a menu's primary skin. */
@@ -1014,7 +1024,12 @@ public final class BedrockPlayerSkins {
     }
 
     record Geometry(BedrockGeometryModel model, Map<String, JsonObject> meshes, List<Surface> surfaces,
-                    Map<String, BedrockModelLocators.Locator> locators) {
+                    Map<String, BedrockModelLocators.Locator> locators, Map<String, Object> queries) {
+        Geometry(final BedrockGeometryModel model, final Map<String, JsonObject> meshes, final List<Surface> surfaces,
+                 final Map<String, BedrockModelLocators.Locator> locators) {
+            this(model, meshes, surfaces, locators, BedrockGeometryQueries.of(model));
+        }
+
         Surface face() {
             return this.surfaces.stream().filter(surface -> surface.animation().type() == 1).findFirst().orElse(null);
         }
