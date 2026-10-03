@@ -33,6 +33,7 @@ public final class BedrockAnimatedModel {
     private final Map<ModelPart, ModelPart> parents = new HashMap<>();
     private final Set<ModelPart> entityRelative = new HashSet<>();
     private final Map<ModelPart, Matrix4f> bindMatrices = new HashMap<>();
+    private final Map<ModelPart, Matrix4f> boundMatrices = new HashMap<>();
 
     BedrockAnimatedModel(
             final ModelPart root,
@@ -79,6 +80,7 @@ public final class BedrockAnimatedModel {
     public void pose(final Map<String, BedrockBoneAnimation.Transform> transforms) {
         this.model.root().getAllParts().forEach(ModelPart::resetPose);
         this.entityRelative.clear();
+        this.boundMatrices.clear();
         transforms.forEach(
                 (name, transform) -> {
                     final ModelPart part = this.parts.get(normalize(name));
@@ -97,7 +99,7 @@ public final class BedrockAnimatedModel {
     }
 
     boolean usesNativeMatrices() {
-        return !this.entityRelative.isEmpty();
+        return !this.entityRelative.isEmpty() || !this.boundMatrices.isEmpty();
     }
 
     Map<ModelPart, Matrix4f> drawingMatrices() {
@@ -153,36 +155,13 @@ public final class BedrockAnimatedModel {
 
     /** Applies the owner's bind-to-current deformation to matching attachable bones. */
     void bind(final Map<String, Matrix4f> deformations) {
+        this.boundMatrices.clear();
         final Map<ModelPart, Matrix4f> original = new HashMap<>();
         this.parts.values().forEach(part -> this.global(part, original));
-        final Map<ModelPart, Matrix4f> desired = new HashMap<>();
         this.parts.forEach((name, part) -> {
             final Matrix4f deformation = deformations.get(name);
-            if (deformation != null) desired.put(part, new Matrix4f(deformation).mul(original.get(part)));
+            if (deformation != null) this.boundMatrices.put(part, new Matrix4f(deformation).mul(original.get(part)));
         });
-        final Map<ModelPart, Matrix4f> resolved = new HashMap<>();
-        this.parts.values().forEach(part -> this.bind(part, desired, resolved));
-    }
-
-    private void bind(final ModelPart part, final Map<ModelPart, Matrix4f> desired,
-                      final Map<ModelPart, Matrix4f> resolved) {
-        if (resolved.containsKey(part)) return;
-        final ModelPart parent = this.parents.get(part);
-        if (parent != null) this.bind(parent, desired, resolved);
-        final Matrix4f target = desired.get(part);
-        if (target != null) {
-            final Matrix4f local = parent == null ? new Matrix4f(target)
-                    : new Matrix4f(resolved.get(parent)).invert().mul(target);
-            final Vector3f position = local.getTranslation(new Vector3f());
-            final Vector3f rotation = local.getUnnormalizedRotation(new Quaternionf()).normalize().getEulerAnglesZYX(new Vector3f());
-            final Vector3f scale = local.getScale(new Vector3f());
-            part.setPos(position.x, position.y, position.z);
-            part.setRotation(rotation.x, rotation.y, rotation.z);
-            part.xScale = scale.x;
-            part.yScale = scale.y;
-            part.zScale = scale.z;
-        }
-        this.global(part, resolved);
     }
 
     /** Native animated owners retain the complete authored parent hierarchy in their bind matrices. */
@@ -226,6 +205,12 @@ public final class BedrockAnimatedModel {
     private Matrix4f global(final ModelPart part, final Map<ModelPart, Matrix4f> matrices) {
         final Matrix4f cached = matrices.get(part);
         if (cached != null) return cached;
+        final Matrix4f bound = this.boundMatrices.get(part);
+        if (bound != null) {
+            final Matrix4f transform = new Matrix4f(bound);
+            matrices.put(part, transform);
+            return transform;
+        }
         final ModelPart parent = this.parents.get(part);
         final Matrix4f transform =
                 parent == null ? new Matrix4f() : new Matrix4f(this.global(parent, matrices));
