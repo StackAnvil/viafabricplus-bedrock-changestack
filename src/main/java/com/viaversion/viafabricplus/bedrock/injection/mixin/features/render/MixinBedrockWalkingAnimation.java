@@ -28,5 +28,8 @@ public abstract class MixinBedrockWalkingAnimation implements BedrockWalkingAnim
         final AbstractClientPlayer player = (AbstractClientPlayer) (Object) this;
         this.bedrockWalkingAnimation.tick((float) player.getX() - (float) player.xo,
                 (float) player.getZ() - (float) player.zo);
+        final var velocity = player.getDeltaMovement();
+        this.bedrockWalkingAnimation.tickView((float) velocity.x, (float) velocity.y, (float) velocity.z,
+                player.onGround(), player.isSwimming(), player.isAlive(), player.isPassenger());
     }
 }

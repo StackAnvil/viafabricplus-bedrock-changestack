@@ -19,6 +19,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
@@ -554,6 +555,18 @@ public final class BedrockPlayerSkins {
     public static float firstPersonRotation(final boolean pitch, final float fallback) {
         final var frame = firstPersonFrame;
         return frame == null ? fallback : pitch ? frame.camera.pitch() : frame.camera.yaw();
+    }
+
+    /** Applies native bobbing only when the submitted player uses our native actor graph. */
+    public static boolean firstPersonBobbing(final AvatarRenderState state, final PoseStack poses, final float partialTick) {
+        final var player = Minecraft.getInstance().player;
+        if (!(player instanceof BedrockWalkingAnimation.Provider walking)
+                || state == null || state.skin == null || state.skin.body() == null) return false;
+        final Appearance appearance = APPEARANCES.get(player.getUUID());
+        if (actor(appearance) == null || !state.skin.body().id().equals(appearance.bodyId)) return false;
+        final var animation = walking.bedrockWalkingAnimation();
+        poses.mulPose(animation.viewBobbing.matrix(animation.sample(partialTick), partialTick));
+        return true;
     }
 
     static HandVisibility firstPersonHand(final Identifier texture, final boolean right, final boolean hasSleeve) {

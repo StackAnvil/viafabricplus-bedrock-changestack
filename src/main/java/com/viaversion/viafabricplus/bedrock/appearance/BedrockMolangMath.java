@@ -14,11 +14,13 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+import static com.viaversion.viafabricplus.bedrock.appearance.BedrockTrigonometry.cosine;
+import static com.viaversion.viafabricplus.bedrock.appearance.BedrockTrigonometry.sine;
+
 /** Math functions added after Mocha's standard library, using Bedrock 1.26.51 float arithmetic. */
 final class BedrockMolangMath {
     private static final float PI = (float) Math.PI;
     private static final float TAU = 2F * PI;
-    private static final float[] SINE = sineTable();
     private static final Map<String, ObjectProperty> FUNCTIONS = functions();
 
     private BedrockMolangMath() {}
@@ -217,19 +219,4 @@ final class BedrockMolangMath {
         return sine((phase - .075F) * TAU / .3F);
     }
 
-    private static float sine(final float radians) {
-        return SINE[(int) (radians * 10430.378F) & 65535];
-    }
-
-    private static float cosine(final float radians) {
-        return SINE[(int) (radians * 10430.378F + 16384F) & 65535];
-    }
-
-    private static float[] sineTable() {
-        final float[] values = new float[65536];
-        final float step = TAU / values.length;
-        for (int index = 0; index < values.length; index++)
-            values[index] = (float) Math.sin(index * step);
-        return values;
-    }
 }
