@@ -229,6 +229,7 @@ public final class BedrockCharacterProfiles {
     private static final URI AVATAR = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/profile/image/avatar");
     private static final URI MODEL = URI.create("https://persona-secondary.franchise.minecraft-services.net/api/v1.0/profile/image/ModelBinary");
     private static final Pattern CAPE_ID = Pattern.compile("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
+    private static final Pattern CLASSIC_ID = Pattern.compile("([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\\.([0-9]+)");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     private BedrockCharacterProfiles() {
@@ -496,6 +497,57 @@ public final class BedrockCharacterProfiles {
         return request;
     }
 
+    public static CompletableFuture<AccountWardrobe> selectClassic(final BedrockAuthManager account,
+                                                                  final BedrockOwnedSkinPacks.Item owned,
+                                                                  final BedrockClassicSkinPack pack,
+                                                                  final BedrockClassicSkinPack.Skin skin) {
+        if (!pack.skins().contains(skin) || !owned.packId().equals(skin.packId()) || skin.skinId().isBlank()) {
+            return CompletableFuture.failedFuture(new IOException("Invalid account skin selection"));
+        }
+        return load(account).thenCompose(before -> {
+            final int slot = before.activeSlot();
+            if (slot < 1 || slot > before.slots().size()) {
+                return CompletableFuture.failedFuture(new IOException("Select a character slot first"));
+            }
+            return updateProfile(account, slot, before.slots().get(slot - 1).profileHash(), current -> {
+                if (current.activeSlot() != slot) throw new IOException("The active character changed. Select the skin again");
+                if (!current.slots().get(slot - 1).profile().getAsJsonObject("personaCollection")
+                    .equals(before.slots().get(slot - 1).profile().getAsJsonObject("personaCollection"))) {
+                    throw new IOException("This character changed on your account. Select the skin again");
+                }
+                return classicSelectionRequest(current, slot, skin);
+            });
+        });
+    }
+
+    static JsonObject classicSelectionRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                              final BedrockClassicSkinPack.Skin skin) throws IOException {
+        if (slotNumber < 1 || slotNumber > wardrobe.slots().size() || skin.skinId().isBlank() || skin.index() < 0) {
+            throw new IOException("Invalid account skin selection");
+        }
+        final JsonObject edited = wardrobe.slots().get(slotNumber - 1).profile().deepCopy();
+        final JsonObject collection = object(edited, "personaCollection");
+        final JsonArray entries = array(collection, "universalApp");
+        if (entries.isEmpty() || !entries.get(0).isJsonObject() || !entries.get(0).getAsJsonObject().has("skin")) {
+            throw new IOException("Create a character before selecting an account skin");
+        }
+        final JsonObject header = entries.get(0).getAsJsonObject();
+        header.addProperty("skin", true);
+        header.addProperty("cs_arm", skin.slim() ? "slim" : "wide");
+        edited.addProperty("version", "0.1.0");
+        final JsonArray retained = new JsonArray();
+        for (final var entry : entries) {
+            if (!entry.isJsonObject() || !CLASSIC_ID.matcher(string(entry.getAsJsonObject(), "id")).matches()) {
+                retained.add(entry.deepCopy());
+            }
+        }
+        final JsonObject selected = new JsonObject();
+        selected.addProperty("id", skin.recipeId());
+        retained.add(selected);
+        collection.add("universalApp", retained);
+        return editRequest(slotNumber, settingsForSlot(wardrobe, slotNumber), edited);
+    }
+
     static JsonObject copyActiveRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
         requireEmptySlot(wardrobe, slotNumber);
         if (wardrobe.activeSlot() < 1 || wardrobe.activeSlot() > wardrobe.slots().size()
@@ -622,7 +674,7 @@ public final class BedrockCharacterProfiles {
                 entries.set(existing, source.deepCopy());
             }
         }
-        return editRequest(wardrobe, slotNumber, edited);
+        return personaEditRequest(wardrobe, slotNumber, edited);
     }
 
     static JsonObject limbChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
@@ -666,7 +718,7 @@ public final class BedrockCharacterProfiles {
             kept.asList().add(wheel < 0 ? kept.size() : wheel, source);
         }
         object(edited, "personaCollection").add("universalApp", kept);
-        return editRequest(wardrobe, slotNumber, edited);
+        return personaEditRequest(wardrobe, slotNumber, edited);
     }
 
     static JsonObject limbResetRequest(final AccountWardrobe wardrobe, final int slotNumber,
@@ -680,7 +732,7 @@ public final class BedrockCharacterProfiles {
         final JsonObject collection = object(edited, "personaCollection");
         collection.add("universalApp", withoutLimbSide(array(collection, "universalApp"),
             id -> items.stream().anyMatch(item -> item.matches(id)), side));
-        return editRequest(wardrobe, slotNumber, edited);
+        return personaEditRequest(wardrobe, slotNumber, edited);
     }
 
     private static JsonArray withoutLimbSide(final JsonArray entries, final Predicate<String> matches,
@@ -715,14 +767,18 @@ public final class BedrockCharacterProfiles {
             throw new IOException("Create a character before editing its emotes");
         }
         final JsonObject edited = target.profile().deepCopy();
-        final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
+        JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
         int start = emoteStart(entries, categoryItems);
         if (start < 0) {
-            start = entries.size();
-            for (int index = 0; index < 4; index++) {
-                entries.add(emptyEmote());
+            start = emoteEnd(entries);
+            final JsonArray reordered = new JsonArray();
+            for (int index = 0; index <= entries.size(); index++) {
+                if (index == start) for (int wheel = 0; wheel < 4; wheel++) reordered.add(emptyEmote());
+                if (index < entries.size()) reordered.add(entries.get(index).deepCopy());
             }
-        } else if (entries.size() - start != 4) {
+            object(edited, "personaCollection").add("universalApp", reordered);
+            entries = reordered;
+        } else if (emoteEnd(entries) - start != 4) {
             throw new IOException("This character has an incomplete emote wheel");
         }
         final String equippedId = string(entries.get(start + wheelSlot).getAsJsonObject(), "id");
@@ -837,7 +893,7 @@ public final class BedrockCharacterProfiles {
             throw new IOException("This character has no base entry");
         }
         entries.get(0).getAsJsonObject().addProperty("arm", armSize);
-        return editRequest(wardrobe, slotNumber, edited);
+        return personaEditRequest(wardrobe, slotNumber, edited);
     }
 
     static JsonObject heightChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
@@ -892,7 +948,7 @@ public final class BedrockCharacterProfiles {
             }
         }
         collection.add("universalApp", reordered);
-        return editRequest(wardrobe, slotNumber, edited);
+        return personaEditRequest(wardrobe, slotNumber, edited);
     }
 
     public static List<String> emoteIds(final Slot slot, final List<WardrobeItem> categoryItems) {
@@ -900,7 +956,7 @@ public final class BedrockCharacterProfiles {
         final int start = emoteStart(entries, categoryItems);
         final List<String> ids = new ArrayList<>(4);
         for (int index = 0; index < 4; index++) {
-            ids.add(start < 0 || start + index >= entries.size() ? ""
+            ids.add(start < 0 || start + index >= emoteEnd(entries) ? ""
                 : string(entries.get(start + index).getAsJsonObject(), "id"));
         }
         return List.copyOf(ids);
@@ -948,7 +1004,8 @@ public final class BedrockCharacterProfiles {
     }
 
     private static int emoteStart(final JsonArray entries, final List<WardrobeItem> categoryItems) {
-        int start = entries.size();
+        final int end = emoteEnd(entries);
+        int start = end;
         while (start > 0 && entries.get(start - 1).isJsonObject()) {
             final String id = string(entries.get(start - 1).getAsJsonObject(), "id");
             if (!id.endsWith("/e") && !id.endsWith("/de")
@@ -957,7 +1014,22 @@ public final class BedrockCharacterProfiles {
             }
             start--;
         }
-        return start == entries.size() ? -1 : start;
+        return start == end ? -1 : start;
+    }
+
+    private static int emoteEnd(final JsonArray entries) {
+        int end = entries.size();
+        while (end > 0 && entries.get(end - 1).isJsonObject()
+            && CLASSIC_ID.matcher(string(entries.get(end - 1).getAsJsonObject(), "id")).matches()) end--;
+        return end;
+    }
+
+    private static JsonObject personaEditRequest(final AccountWardrobe wardrobe, final int slotNumber,
+                                                 final JsonObject edited) throws IOException {
+        final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
+        if (entries.isEmpty() || !entries.get(0).isJsonObject()) throw new IOException("This character has no base entry");
+        entries.get(0).getAsJsonObject().addProperty("skin", false);
+        return editRequest(wardrobe, slotNumber, edited);
     }
 
     private static JsonObject emptyEmote() {
@@ -1011,7 +1083,7 @@ public final class BedrockCharacterProfiles {
             }
             colors.set(target.channel(), new JsonPrimitive(color));
         }
-        return editRequest(wardrobe, slotNumber, edited);
+        return personaEditRequest(wardrobe, slotNumber, edited);
     }
 
     private static JsonObject editRequest(final AccountWardrobe wardrobe, final int slotNumber,
@@ -1106,6 +1178,21 @@ public final class BedrockCharacterProfiles {
                 if (!active.occupied() || active.profileHash().isBlank()) {
                     throw new IOException("The active character has no saved appearance");
                 }
+                if (active.classic()) {
+                    final var owned = BedrockOwnedSkinPacks.list(account).join();
+                    final var candidates = active.pieceIds().stream().map(CLASSIC_ID::matcher)
+                        .filter(java.util.regex.Matcher::matches).toList();
+                    if (candidates.size() != 1) throw new IOException("This classic selection has no downloadable skin-pack reference");
+                    final var reference = candidates.getFirst();
+                    final var selected = owned.stream().filter(item -> item.packId().equalsIgnoreCase(reference.group(1)))
+                        .findFirst().orElseThrow(() -> new IOException("The active classic skin pack is not available on this account"));
+                    final var pack = BedrockOwnedSkinPacks.load(account, selected).join();
+                    final int index = Integer.parseInt(reference.group(2));
+                    final var skin = pack.skins().stream().filter(value -> value.index() == index).findFirst()
+                        .orElseThrow(() -> new IOException("The saved classic skin is not supported by this pack"));
+                    validateActive(account, active);
+                    return new PreparedClassicCharacter(active, pack, skin);
+                }
                 final List<WardrobeItem> catalog = new ArrayList<>();
                 if (active.pieceIds().stream().anyMatch(id -> !id.endsWith("/d") && !id.endsWith("/de")
                     && !id.endsWith("/dl") && !id.endsWith("/dr")
@@ -1143,16 +1230,21 @@ public final class BedrockCharacterProfiles {
                     converted = BedrockPersonaModel.convert(response.body());
                 }
                 final var assembled = BedrockPersonaAssembler.assemble(converted, active, packs);
-                final AccountWardrobe after = loadNow(account);
-                if (after.activeSlot() != active.number()
-                    || !after.slots().get(active.number() - 1).profileHash().equals(active.profileHash())) {
-                    throw new IOException("The active character changed while its model was loading");
-                }
-                return new PreparedCharacter(active, assembled, profile);
+                validateActive(account, active);
+                return new PreparedPersonaCharacter(active, assembled, profile);
             } catch (Exception e) {
                 throw new IllegalStateException("Could not load the active Bedrock character model", e);
             }
         });
+    }
+
+    private static void validateActive(final BedrockAuthManager account, final Slot active) throws Exception {
+        final AccountWardrobe after = loadNow(account);
+        if (after.activeSlot() != active.number()
+            || !after.slots().get(active.number() - 1).profile().getAsJsonObject("personaCollection")
+                .equals(active.profile().getAsJsonObject("personaCollection"))) {
+            throw new IOException("The active character changed while its model was loading");
+        }
     }
 
     private static ParsedProfiles parseProfiles(final JsonObject profiles) throws IOException {
@@ -1317,6 +1409,19 @@ public final class BedrockCharacterProfiles {
         public boolean occupied() {
             return !this.pieceIds.isEmpty();
         }
+
+        public boolean classic() {
+            final JsonArray entries = array(object(this.profile, "personaCollection"), "universalApp");
+            if (entries.isEmpty() || !entries.get(0).isJsonObject()) return false;
+            final JsonElement skin = entries.get(0).getAsJsonObject().get("skin");
+            return skin != null && skin.isJsonPrimitive() && skin.getAsJsonPrimitive().isBoolean() && skin.getAsBoolean();
+        }
+
+        public boolean classicSlim() {
+            final JsonArray entries = array(object(this.profile, "personaCollection"), "universalApp");
+            return !entries.isEmpty() && entries.get(0).isJsonObject()
+                && "slim".equals(string(entries.get(0).getAsJsonObject(), "cs_arm"));
+        }
     }
 
     public enum Category {
@@ -1382,12 +1487,40 @@ public final class BedrockCharacterProfiles {
         }
     }
 
-    public record PreparedCharacter(Slot slot, BedrockPersonaModel.Converted model, BedrockPersonaProfile profile) {
+    public sealed interface PreparedCharacter permits PreparedPersonaCharacter, PreparedClassicCharacter {
+        Slot slot();
+        net.raphimc.viabedrock.protocol.model.SkinData skinData() throws IOException;
+        BedrockAppearanceStore.Appearance importInto(BedrockAppearanceStore store, String accountId) throws IOException;
+    }
+
+    public record PreparedPersonaCharacter(Slot slot, BedrockPersonaModel.Converted model,
+                                           BedrockPersonaProfile profile) implements PreparedCharacter {
+        @Override
+        public BedrockAppearanceStore.Appearance importInto(final BedrockAppearanceStore store, final String accountId) throws IOException {
+            return store.importPersona(accountId, this.model, this.slot.profileHash(), this.slot.arm(), this.slot.skinColor(), this.profile);
+        }
+
+        @Override
         public net.raphimc.viabedrock.protocol.model.SkinData skinData() {
             final var persona = new BedrockAppearanceStore.Persona(this.model.geometry(), this.model.resourcePatch(),
                 this.slot.profileHash(), this.slot.arm(), this.slot.skinColor(), this.profile, this.model.animations());
             return new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.PERSONA,
                 "slim".equals(this.slot.arm()), this.model.atlas(), null, "persona_" + this.slot.profileHash(), "", null, BedrockClassicOptions.EMPTY, persona).skinData("");
+        }
+    }
+
+    public record PreparedClassicCharacter(Slot slot, BedrockClassicSkinPack pack,
+                                           BedrockClassicSkinPack.Skin skin) implements PreparedCharacter {
+        @Override
+        public BedrockAppearanceStore.Appearance importInto(final BedrockAppearanceStore store, final String accountId) throws IOException {
+            return store.importPackSkin(accountId, this.pack, this.skin, this.slot.classicSlim());
+        }
+
+        @Override
+        public net.raphimc.viabedrock.protocol.model.SkinData skinData() throws IOException {
+            return new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.CUSTOM,
+                this.slot.classicSlim(), this.pack.image(this.skin), this.pack.cape(this.skin), this.skin.skinId(),
+                this.skin.cape() == null ? "" : this.skin.recipeId(), this.skin.model(), this.skin.options(), null).skinData("");
         }
     }
 

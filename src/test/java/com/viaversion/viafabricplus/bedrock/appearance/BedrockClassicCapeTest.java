@@ -44,7 +44,7 @@ final class BedrockClassicCapeTest {
         final var first = pack(0xFF336699);
         final var second = pack(0xFF996633);
         final var store = store();
-        final var imported = store.importPackSkin("123", first, first.skins().getFirst());
+        final var imported = store.importPackSkin("123", first, first.skins().getFirst(), first.skins().getFirst().slim());
         assertEquals(0xFF336699, imported.cape().getRGB(0, 0));
         assertEquals(imported.capeId(), store().load("123").capeId());
         assertNull(store.load("456").cape());
@@ -62,7 +62,7 @@ final class BedrockClassicCapeTest {
             assertEquals(32, decoded.capeData().getHeight());
             assertEquals(0xFF336699, decoded.capeData().getRGB(0, 0));
         } finally { buffer.release(); }
-        final var replaced = store.importPackSkin("123", second, second.skins().getFirst());
+        final var replaced = store.importPackSkin("123", second, second.skins().getFirst(), second.skins().getFirst().slim());
         assertEquals(0xFF996633, replaced.cape().getRGB(0, 0));
         assertNotEquals(imported.capeId(), replaced.capeId());
         store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), false);
@@ -73,17 +73,17 @@ final class BedrockClassicCapeTest {
     void keepsManualImportsSeparateAndRejectsBadCapesBeforeReplacingTheAppearance() throws IOException {
         final var pack = pack(0xFF336699);
         final var store = store();
-        final var before = store.importPackSkin("123", pack, pack.skins().getFirst());
+        final var before = store.importPackSkin("123", pack, pack.skins().getFirst(), pack.skins().getFirst().slim());
         for (final byte[] data : List.of(png(32, 32, 0), new byte[]{0, 1, 2})) {
             final var broken = BedrockClassicSkinPack.readAccountPack("account", files("", "cape.png", data), _ -> null);
-            assertThrows(IOException.class, () -> store.importPackSkin("123", broken, broken.skins().getFirst()));
+            assertThrows(IOException.class, () -> store.importPackSkin("123", broken, broken.skins().getFirst(), broken.skins().getFirst().slim()));
             assertEquals(before.skinId(), store.load("123").skinId());
             assertEquals(before.capeId(), store.load("123").capeId());
         }
         final Path manual = this.directory.resolve("manual.png");
         java.nio.file.Files.write(manual, png(64, 32, 0xFF22CC44));
         final var override = store.importCape("123", manual);
-        store.importPackSkin("123", pack, pack.skins().getFirst());
+        store.importPackSkin("123", pack, pack.skins().getFirst(), pack.skins().getFirst().slim());
         assertEquals(override.capeId(), store.load("123").capeId());
         assertEquals(0xFF22CC44, store.load("123").cape().getRGB(0, 0));
         store.removeCape("123");

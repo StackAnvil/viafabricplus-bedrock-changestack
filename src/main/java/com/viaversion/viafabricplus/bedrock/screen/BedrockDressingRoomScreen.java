@@ -296,7 +296,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
                         final Throwable cause = error.getCause() == null ? error : error.getCause();
                         this.failed(cause instanceof IOException io ? io : new IOException("Could not load the skin pack", cause));
                     } else {
-                        new BedrockClassicSkinPackScreen(this, loaded).open(this);
+                        new BedrockClassicSkinPackScreen(this, loaded, null).open(this);
                     }
                 }));
             } else {
@@ -309,7 +309,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     void importSkinPackSkin(final BedrockClassicSkinPack pack, final BedrockClassicSkinPack.Skin skin) {
         try {
-            this.applyAppearance(this.store.importPackSkin(this.accountId, pack, skin));
+            this.applyAppearance(this.store.importPackSkin(this.accountId, pack, skin, skin.slim()));
         } catch (IOException e) {
             this.failed(e);
         }

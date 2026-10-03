@@ -208,7 +208,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
                                             } else {
                                                 this.status = Component.empty();
                                                 new BedrockClassicSkinPackScreen(
-                                                                this.dressingRoom, pack)
+                                                                this.dressingRoom, pack, selected)
                                                         .open(this);
                                             }
                                             this.updateControls();

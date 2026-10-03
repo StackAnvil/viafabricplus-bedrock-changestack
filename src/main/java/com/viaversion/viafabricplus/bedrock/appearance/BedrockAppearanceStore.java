@@ -104,6 +104,9 @@ public final class BedrockAppearanceStore {
                 if (model.has("geometry")) classicModel = BedrockClassicModel.read(model.get("geometry").getAsString(), model.get("identifier").getAsString());
                 classicOptions = BedrockClassicOptions.read(model.has("options") ? model.getAsJsonObject("options") : new JsonObject(), classicModel);
                 if (model.has("capeId")) classicCapeId = model.get("capeId").getAsString();
+                if (model.has("skinId") && model.has("slim") && model.get("slim").getAsBoolean() == slim) {
+                    skinId = model.get("skinId").getAsString();
+                }
             } catch (RuntimeException e) { throw new IOException("The saved skin geometry is invalid", e); }
         }
         BufferedImage skin = switch (selection) {
@@ -194,16 +197,18 @@ public final class BedrockAppearanceStore {
 
     public synchronized Appearance importSkinImage(final String accountId, final BufferedImage image,
                                                    final boolean slim, final BedrockClassicModel model, final BedrockClassicOptions options) throws IOException {
-        return this.importSkinImage(accountId, image, slim, model, options, null);
+        return this.importSkinImage(accountId, image, slim, model, options, null, "", "");
     }
 
     public synchronized Appearance importPackSkin(final String accountId, final BedrockClassicSkinPack pack,
-                                                  final BedrockClassicSkinPack.Skin selected) throws IOException {
-        return this.importSkinImage(accountId, pack.image(selected), selected.slim(), selected.model(), selected.options(), pack.cape(selected));
+                                                  final BedrockClassicSkinPack.Skin selected, final boolean slim) throws IOException {
+        return this.importSkinImage(accountId, pack.image(selected), slim, selected.model(), selected.options(),
+            pack.cape(selected), selected.skinId(), selected.recipeId());
     }
 
     private Appearance importSkinImage(final String accountId, final BufferedImage image, final boolean slim,
-                                       final BedrockClassicModel model, final BedrockClassicOptions options, final BufferedImage cape) throws IOException {
+                                       final BedrockClassicModel model, final BedrockClassicOptions options,
+                                       final BufferedImage cape, final String skinId, final String recipeId) throws IOException {
         validateDimensions(image.getWidth(), image.getHeight(), model == null ? TextureKind.SKIN : TextureKind.MODEL);
         if (cape != null) validateDimensions(cape.getWidth(), cape.getHeight(), TextureKind.CAPE);
         final BedrockClassicModel validatedModel = model == null ? null : BedrockClassicModel.read(model.geometry(), model.identifier());
@@ -216,7 +221,7 @@ public final class BedrockAppearanceStore {
         final String classicCapeId = cape == null ? "" : UUID.randomUUID().toString();
         if (cape == null) Files.deleteIfExists(directory.resolve(CLASSIC_CAPE));
         else writePng(cape, directory.resolve(CLASSIC_CAPE));
-        if (validatedModel == null && validatedOptions.equals(BedrockClassicOptions.EMPTY) && cape == null) Files.deleteIfExists(directory.resolve(CLASSIC_APPEARANCE));
+        if (validatedModel == null && validatedOptions.equals(BedrockClassicOptions.EMPTY) && cape == null && skinId.isBlank()) Files.deleteIfExists(directory.resolve(CLASSIC_APPEARANCE));
         else {
             final JsonObject json = new JsonObject();
             if (validatedModel != null) {
@@ -224,6 +229,11 @@ public final class BedrockAppearanceStore {
                 json.addProperty("identifier", validatedModel.identifier());
             }
             json.add("options", validatedOptions.write());
+            if (!skinId.isBlank()) {
+                json.addProperty("skinId", skinId);
+                json.addProperty("slim", slim);
+                json.addProperty("recipeId", recipeId);
+            }
             if (cape != null) json.addProperty("capeId", classicCapeId);
             final Path temporary = Files.createTempFile(directory, "classic-", ".json");
             try { Files.writeString(temporary, json.toString()); moveIntoPlace(temporary, directory.resolve(CLASSIC_APPEARANCE)); }
@@ -233,6 +243,23 @@ public final class BedrockAppearanceStore {
             UUID.randomUUID().toString(), current.capeId(), validatedModel, validatedOptions, null);
         this.saveMetadata(accountId, updated);
         return this.load(accountId);
+    }
+
+    public synchronized boolean usesAccountCharacter(final String accountId, final BedrockCharacterProfiles.Slot slot) throws IOException {
+        final Appearance current = this.load(accountId);
+        if (!slot.classic()) {
+            return current.selection() == Selection.PERSONA && current.persona().profileHash().equals(slot.profileHash());
+        }
+        if (current.selection() != Selection.CUSTOM || current.effectiveSlim() != slot.classicSlim()) return false;
+        final Path path = this.directory(accountId).resolve(CLASSIC_APPEARANCE);
+        if (!Files.isRegularFile(path)) return false;
+        try {
+            final JsonObject metadata = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+            return metadata.has("recipeId") && slot.pieceIds().contains(metadata.get("recipeId").getAsString())
+                && metadata.has("skinId") && current.skinId().equals(metadata.get("skinId").getAsString());
+        } catch (RuntimeException e) {
+            throw new IOException("The saved classic identity is invalid", e);
+        }
     }
 
     public synchronized Appearance importCape(final String accountId, final Path source) throws IOException {

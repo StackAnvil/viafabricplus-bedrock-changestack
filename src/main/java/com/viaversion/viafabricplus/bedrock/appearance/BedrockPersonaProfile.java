@@ -43,7 +43,7 @@ public record BedrockPersonaProfile(List<PersonaPieceData> pieces, List<PersonaP
             }
             final String recipeId = entry.get("id").getAsString();
             if (recipeId.endsWith("/e") || recipeId.endsWith("/de") || recipeId.matches("[0-9a-fA-F-]{36}\\.[0-9]+")) {
-                continue; // Emotes and classic capes have separate packet fields.
+                continue; // Emotes and classic skin references are not persona pieces.
             }
             final boolean builtin = recipeId.endsWith("/d") || recipeId.endsWith("/dl") || recipeId.endsWith("/dr");
             final String id = recipeId.split("/", 2)[0];

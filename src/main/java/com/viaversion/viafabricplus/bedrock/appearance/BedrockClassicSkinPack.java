@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -75,6 +76,9 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
                 throw new IOException("The archive is not a Bedrock skin pack");
             }
             final JsonObject definitions = json(files, root + "skins.json");
+            final String packId = manifest.has("header") && manifest.get("header").isJsonObject()
+                ? string(manifest.getAsJsonObject("header"), "uuid") : "";
+            final String canonicalPackId = packId.isBlank() ? "" : UUID.fromString(packId).toString();
             final JsonObject models = !files.containsKey(root + "geometry.json") ? null : json(files, root + "geometry.json");
             final String key = string(definitions, "localization_name");
             final Map<String, String> names = translations(files, root);
@@ -82,7 +86,8 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
             final List<Skin> skins = new ArrayList<>();
             final JsonArray entries = definitions.has("skins") && definitions.get("skins").isJsonArray()
                 ? definitions.getAsJsonArray("skins") : new JsonArray();
-            for (final JsonElement element : entries) {
+            for (int index = 0; index < entries.size(); index++) {
+                final JsonElement element = entries.get(index);
                 if (!element.isJsonObject()) {
                     continue;
                 }
@@ -104,7 +109,7 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
                 final String name = names.getOrDefault("skin." + key + "." + skinKey, skinKey);
                 final String cape = trusted ? capePath(string(definition, "cape"), root, files) : null;
                 skins.add(new Skin(name.isBlank() ? texture : name, root + texture, geometry.endsWith("customSlim"), model,
-                    BedrockClassicOptions.read(definition, model), cape));
+                    BedrockClassicOptions.read(definition, model), cape, canonicalPackId, skinKey, index));
                 if (skins.size() > 256) {
                     throw new IOException("The skin pack contains too many skins");
                 }
@@ -262,7 +267,15 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
         return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "";
     }
 
-    public record Skin(String name, String texture, boolean slim, BedrockClassicModel model, BedrockClassicOptions options, String cape) {
+    public record Skin(String name, String texture, boolean slim, BedrockClassicModel model, BedrockClassicOptions options,
+                       String cape, String packId, String localizationName, int index) {
+        public String skinId() {
+            return this.packId.isBlank() || this.localizationName.isBlank() ? "" : this.packId + "_" + this.localizationName;
+        }
+
+        public String recipeId() {
+            return this.packId.isBlank() ? "" : this.packId + "." + this.index;
+        }
     }
 
 }

@@ -7,6 +7,10 @@
 package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks;
+import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack.Skin;
@@ -20,21 +24,31 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.jspecify.annotations.NonNull;
 
-/** Lets the player inspect and select one skin from a local Classic Skin pack. */
+/** Previews local packs and saves owned pack selections to the active account character. */
 public final class BedrockClassicSkinPackScreen extends VFPScreen {
 
     private final BedrockDressingRoomScreen dressingRoom;
     private final BedrockClassicSkinPack pack;
+    private final BedrockOwnedSkinPacks.Item owned;
+    private final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
+    private final String accountId = BedrockAppearanceStore.accountId(this.account);
+    private Button previous;
+    private Button next;
+    private Button use;
+    private boolean saving;
+    private int request;
     private int selected;
     private PlayerSkin previewSkin;
     private BufferedImage selectedImage;
     private Component error;
     private BedrockPlayerSkins.Preview preview;
 
-    public BedrockClassicSkinPackScreen(final BedrockDressingRoomScreen dressingRoom, final BedrockClassicSkinPack pack) {
+    public BedrockClassicSkinPackScreen(final BedrockDressingRoomScreen dressingRoom, final BedrockClassicSkinPack pack,
+                                       final BedrockOwnedSkinPacks.Item owned) {
         super(Component.literal(pack.name()), true);
         this.dressingRoom = dressingRoom;
         this.pack = pack;
+        this.owned = owned;
     }
 
     private BedrockMinecoinWallet wallet;
@@ -52,18 +66,20 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
         this.wallet.buttons().forEach(this::addRenderableWidget);
         final int left = this.width / 2 - 150;
         final int top = Math.max(CONTENT_TOP, (this.height - 250) / 2);
-        this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.previous_skin"),
+        this.previous = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.previous_skin"),
             _ -> this.changeSkin(-1)).bounds(left, top, 146, 20).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.next_skin"),
+        this.next = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.next_skin"),
             _ -> this.changeSkin(1)).bounds(left + 154, top, 146, 20).build());
-        this.addFooter(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.use_pack_skin"),
-            _ -> this.importSkin()).build());
+        this.use = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.use_pack_skin"),
+            _ -> this.importSkin()).build();
+        this.addFooter(this.use);
         final PlayerSkinWidget preview = new PlayerSkinWidget(145, Math.min(200, Math.max(60, this.height - top - 90)),
             this.minecraft.getEntityModels(), () -> this.previewSkin);
         preview.setX(left);
         preview.setY(top + 30);
         this.addRenderableWidget(preview);
         this.showSkin();
+        this.updateControls();
     }
 
     @Override
@@ -91,13 +107,16 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
 
     @Override
     public void removed() {
+        this.request++;
         this.releasePreview();
         super.removed();
     }
 
     private void changeSkin(final int offset) {
+        if (this.saving) return;
         this.selected = Math.floorMod(this.selected + offset, this.pack.skins().size());
         this.showSkin();
+        this.updateControls();
     }
 
     private void showSkin() {
@@ -118,12 +137,48 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
     }
 
     private void importSkin() {
-        if (this.selectedImage == null) {
+        if (this.selectedImage == null || this.saving || !this.currentAccount()) {
             return;
         }
         final Skin skin = this.pack.skins().get(this.selected);
+        if (this.owned != null) {
+            if (this.account == null) return;
+            this.saving = true;
+            this.error = null;
+            this.updateControls();
+            final int request = ++this.request;
+            BedrockCharacterProfiles.selectClassic(this.account, this.owned, this.pack, skin)
+                .whenComplete((_, error) -> this.minecraft.execute(() -> {
+                    if (request != this.request || this.minecraft.gui.screen() != this || !this.currentAccount()) return;
+                    this.saving = false;
+                    if (error != null) {
+                        this.error = Component.translatable("bedrock_character_slots.viafabricplus.select_failed");
+                        ViaFabricPlusBedrock.impl().logger().warn("Could not save the classic account skin", error);
+                        this.updateControls();
+                    } else {
+                        this.useSkin(skin);
+                    }
+                }));
+        } else {
+            this.useSkin(skin);
+        }
+    }
+
+    private void useSkin(final Skin skin) {
         this.minecraft.gui.setScreen(this.dressingRoom);
         this.dressingRoom.importSkinPackSkin(this.pack, skin);
+    }
+
+    private boolean currentAccount() {
+        return this.accountId.equals(BedrockAppearanceStore.accountId(ViaFabricPlusBedrock.impl().account().get()));
+    }
+
+    private void updateControls() {
+        this.previous.active = !this.saving;
+        this.next.active = !this.saving;
+        this.use.active = !this.saving && this.selectedImage != null && this.currentAccount();
+        this.use.setMessage(Component.translatable(this.saving ? "bedrock_character_slots.viafabricplus.saving_piece"
+            : "bedrock_dressing_room.viafabricplus.use_pack_skin"));
     }
 
     private void releasePreview() {
