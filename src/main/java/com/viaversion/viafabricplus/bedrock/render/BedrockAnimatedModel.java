@@ -19,9 +19,11 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** A menu model retaining the authored hierarchy, including root and waist pivots. */
 public final class BedrockAnimatedModel {
@@ -29,6 +31,7 @@ public final class BedrockAnimatedModel {
     private final Map<String, ModelPart> parts;
     private final Map<ModelPart, String> names = new HashMap<>();
     private final Map<ModelPart, ModelPart> parents = new HashMap<>();
+    private final Set<ModelPart> entityRelative = new HashSet<>();
     private final Map<ModelPart, Matrix4f> bindMatrices = new HashMap<>();
 
     BedrockAnimatedModel(
@@ -44,6 +47,7 @@ public final class BedrockAnimatedModel {
             final ModelPart parent = parts.get(definition.getParent());
             if (parent != null) this.parents.put(child, parent);
         }
+        BedrockModelTransforms.register(this, root, this.parts.values());
         this.parts.values().forEach(part -> this.global(part, this.bindMatrices));
     }
 
@@ -74,35 +78,12 @@ public final class BedrockAnimatedModel {
 
     public void pose(final Map<String, BedrockBoneAnimation.Transform> transforms) {
         this.model.root().getAllParts().forEach(ModelPart::resetPose);
-        final Map<ModelPart, Quaternionf> rotations = new HashMap<>();
-        final Map<ModelPart, Quaternionf> entityRotations = new HashMap<>();
-        transforms.forEach(
-                (name, transform) -> {
-                    final ModelPart part = this.parts.get(normalize(name));
-                    if (part == null || !transform.entityRelativeRotation()) return;
-                    final Vector3f rest =
-                            this.rotation(part, rotations).getEulerAnglesZYX(new Vector3f());
-                    entityRotations.put(
-                            part,
-                            new Quaternionf()
-                                    .rotationZYX(
-                                            rest.z
-                                                    + (float)
-                                                            Math.toRadians(
-                                                                    transform.rotation().z()),
-                                            rest.y
-                                                    + (float)
-                                                            Math.toRadians(
-                                                                    transform.rotation().y()),
-                                            rest.x
-                                                    + (float)
-                                                            Math.toRadians(
-                                                                    transform.rotation().x())));
-                });
+        this.entityRelative.clear();
         transforms.forEach(
                 (name, transform) -> {
                     final ModelPart part = this.parts.get(normalize(name));
                     if (part == null) return;
+                    if (transform.entityRelativeRotation()) this.entityRelative.add(part);
                     part.x += transform.position().x();
                     part.y -= transform.position().y();
                     part.z += transform.position().z();
@@ -113,42 +94,18 @@ public final class BedrockAnimatedModel {
                     part.yScale *= transform.scale().y();
                     part.zScale *= transform.scale().z();
                 });
-        rotations.clear();
-        for (final ModelPart part : entityRotations.keySet())
-            this.resolveRotation(part, entityRotations, rotations);
     }
 
-    private Quaternionf rotation(
-            final ModelPart part, final Map<ModelPart, Quaternionf> rotations) {
-        final Quaternionf cached = rotations.get(part);
-        if (cached != null) return cached;
-        final ModelPart parent = this.parents.get(part);
-        final Quaternionf value =
-                parent == null
-                        ? new Quaternionf()
-                        : new Quaternionf(this.rotation(parent, rotations));
-        value.mul(new Quaternionf().rotationZYX(part.zRot, part.yRot, part.xRot));
-        rotations.put(part, value);
-        return value;
+    boolean usesNativeMatrices() {
+        return !this.entityRelative.isEmpty();
     }
 
-    private void resolveRotation(
-            final ModelPart part,
-            final Map<ModelPart, Quaternionf> absolute,
-            final Map<ModelPart, Quaternionf> rotations) {
-        if (rotations.containsKey(part)) return;
-        final ModelPart parent = this.parents.get(part);
-        if (parent != null) this.resolveRotation(parent, absolute, rotations);
-        final Quaternionf desired = absolute.get(part);
-        if (desired != null) {
-            final Quaternionf local =
-                    parent == null
-                            ? new Quaternionf(desired)
-                            : new Quaternionf(rotations.get(parent)).conjugate().mul(desired);
-            final Vector3f euler = local.getEulerAnglesZYX(new Vector3f());
-            part.setRotation(euler.x, euler.y, euler.z);
-        }
-        this.rotation(part, rotations);
+    Map<ModelPart, Matrix4f> drawingMatrices() {
+        final Map<ModelPart, Matrix4f> matrices = new HashMap<>();
+        this.parts.values().forEach(part -> this.global(part, matrices));
+        matrices.values().forEach(matrix -> matrix.m30(matrix.m30() / 16F)
+                .m31(matrix.m31() / 16F).m32(matrix.m32() / 16F));
+        return matrices;
     }
 
     /** Flatten global bone transforms only for armor and held-item attachment models. */
@@ -272,10 +229,7 @@ public final class BedrockAnimatedModel {
         final ModelPart parent = this.parents.get(part);
         final Matrix4f transform =
                 parent == null ? new Matrix4f() : new Matrix4f(this.global(parent, matrices));
-        transform
-                .translate(part.x, part.y, part.z)
-                .rotateZYX(part.zRot, part.yRot, part.xRot)
-                .scale(part.xScale, part.yScale, part.zScale);
+        BedrockBoneTransform.compose(transform, part, this.entityRelative.contains(part));
         matrices.put(part, transform);
         return transform;
     }
