@@ -509,7 +509,7 @@ public final class BedrockPlayerSkins {
         return variables;
     }
 
-    /** Keeps native visibility local to Java's hand submission, including nested submissions and failures. */
+    /** Keeps native first-person state local to hand submission, including nested submissions and failures. */
     public static void submitFirstPerson(final float partialTick, final AvatarRenderState state,
                                          final FirstPersonHandsAndItemsRenderState items,
                                          final Runnable submission) {
@@ -544,7 +544,16 @@ public final class BedrockPlayerSkins {
                 items.oldMainHandHeight, items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
         appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
                 frame, false, null, null);
-        return new FirstPersonFrame(appearance.bodyId, appearance.firstPersonActor.visibility());
+        final var camera = Minecraft.getInstance().options.bobView().get()
+                ? appearance.firstPersonCamera.sample(player.xRotO, player.getXRot(), player.yRotO, player.getYRot(),
+                    partialTick, System.nanoTime() / 1_000_000_000D)
+                : BedrockFirstPersonCamera.Rotation.ZERO;
+        return new FirstPersonFrame(appearance.bodyId, appearance.firstPersonActor.visibility(), camera);
+    }
+
+    public static float firstPersonRotation(final boolean pitch, final float fallback) {
+        final var frame = firstPersonFrame;
+        return frame == null ? fallback : pitch ? frame.camera.pitch() : frame.camera.yaw();
     }
 
     static HandVisibility firstPersonHand(final Identifier texture, final boolean right, final boolean hasSleeve) {
@@ -555,7 +564,8 @@ public final class BedrockPlayerSkins {
     }
 
     record HandVisibility(boolean arm, boolean sleeve) {}
-    private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility) {}
+    private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility,
+                                    BedrockFirstPersonCamera.Rotation camera) {}
 
     static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
@@ -1109,6 +1119,7 @@ public final class BedrockPlayerSkins {
         private CompletableFuture<BedrockActorAnimation> actor;
         private BedrockActorAnimation.Playback actorPlayback;
         private BedrockActorAnimation.Playback firstPersonSource, firstPersonActor;
+        private final BedrockFirstPersonCamera firstPersonCamera = new BedrockFirstPersonCamera();
         private final boolean slim;
         private final Identifier bodyId;
         private final Identifier capeId;
