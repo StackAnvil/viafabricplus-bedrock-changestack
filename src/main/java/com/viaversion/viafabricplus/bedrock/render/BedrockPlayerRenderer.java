@@ -77,10 +77,13 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
     private void submitHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
                             final Identifier skinTexture, final boolean right, final boolean hasSleeve) {
-        final var arm = BedrockPersonaLayer.prepareHand(this.model, right, hasSleeve);
+        final var visibility = BedrockPlayerSkins.firstPersonHand(skinTexture, right, hasSleeve);
+        if (!visibility.arm() && !visibility.sleeve()) return;
+        final var arm = BedrockPersonaLayer.prepareHand(this.model, right, visibility.sleeve());
+        arm.skipDraw = !visibility.arm();
         collector.submitModelPart(arm, poseStack, this.nativeMaterial(skinTexture), packedLight, OverlayTexture.NO_OVERLAY, null);
         for (final BedrockPersonaLayer layer : this.personaLayers) {
-            layer.submitHand(poseStack, collector, packedLight, right, hasSleeve);
+            layer.submitHand(poseStack, collector, packedLight, right, visibility.sleeve());
         }
     }
 

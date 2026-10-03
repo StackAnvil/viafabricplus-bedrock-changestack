@@ -240,10 +240,11 @@ async fn acquire(request: Request) -> Result<usize> {
     Ok(selected.len())
 }
 
-const LIBRARY_DIRECTORIES: [&str; 6] = [
+const LIBRARY_DIRECTORIES: [&str; 7] = [
     "models",
     "animations",
     "animation_controllers",
+    "render_controllers",
     "entity",
     "sounds",
     "particles",
@@ -473,6 +474,9 @@ mod tests {
             for relative in [
                 "manifest.json",
                 "models/mobs.json",
+                "render_controllers/player.render_controllers.json",
+                "__brarchive/render_controllers.brarchive",
+                "__brarchive/render_controllers/player.brarchive",
                 "__brarchive/particles.brarchive",
             ] {
                 assert_eq!(

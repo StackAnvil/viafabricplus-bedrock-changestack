@@ -87,6 +87,7 @@ public final class BedrockActorAnimation {
     private final Map<String, Controller> controllers;
     private final List<BedrockMolang.Program> initialize, preAnimation;
     private final List<Reference> roots;
+    private final BedrockActorVisibility visibility;
 
     private BedrockActorAnimation(
             final JsonObject entity, final Map<String, String> overrides,
@@ -94,6 +95,11 @@ public final class BedrockActorAnimation {
             final Map<String, ControllerResource> controllerDefinitions,
             final BedrockResourceLibrary resources) throws IOException {
         this.resources = resources;
+        final Map<String, JsonObject> renderControllers = new LinkedHashMap<>();
+        if (resources != null)
+            resources.definitions("render_controllers", "render_controllers")
+                    .forEach((name, definition) -> renderControllers.put(name, definition.value()));
+        this.visibility = BedrockActorVisibility.read(entity, renderControllers);
         final Map<String, String> soundAliases = new LinkedHashMap<>();
         final JsonObject sounds = entity.getAsJsonObject("sound_effects");
         if (sounds != null) {
@@ -265,6 +271,27 @@ public final class BedrockActorAnimation {
         }
     }
 
+    public record PartVisibility(java.util.regex.Pattern pattern, boolean visible) {}
+
+    public record Visibility(boolean specified, List<List<PartVisibility>> controllers) {
+        public static final Visibility UNSPECIFIED = new Visibility(false, List.of());
+
+        public Visibility {
+            controllers = controllers.stream().map(List::copyOf).toList();
+        }
+
+        public boolean visible(final String bone) {
+            if (!this.specified) return true;
+            for (final List<PartVisibility> controller : this.controllers) {
+                boolean visible = true;
+                for (final PartVisibility part : controller)
+                    if (part.pattern.matcher(bone).matches()) visible = part.visible;
+                if (visible) return true;
+            }
+            return false;
+        }
+    }
+
     public final class Playback {
         private BedrockMolang molang = new BedrockMolang();
         private List<Active> active;
@@ -349,6 +376,16 @@ public final class BedrockActorAnimation {
             final BedrockAnimationParticle declaration = cue.declaration;
             final String event = particleAliases.get(declaration.effect());
             return event == null || event.isEmpty() ? null : new ParticleCue(event, declaration, cue.environment);
+        }
+
+        /** Creates another perspective without sharing animation clocks or variables. */
+        public Playback fork() {
+            return new Playback();
+        }
+
+        /** Uses the variables left by the sampled graph, without rerunning actor scripts. */
+        public Visibility visibility() {
+            return BedrockActorAnimation.this.visibility.sample(this.molang);
         }
 
         public SoundCue soundCue(final BedrockAnimationSound sound) {

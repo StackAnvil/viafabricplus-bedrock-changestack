@@ -85,6 +85,7 @@ public final class BedrockPlayerSkins {
     private static final BedrockSkinQueue PENDING = new BedrockSkinQueue();
     private static volatile EntityRendererProvider.Context rendererContext;
     private static volatile long rendererEpoch;
+    private static FirstPersonFrame firstPersonFrame;
     private static ResourcePackStorage cachedServerPacks;
     private static ServerResources cachedServerResources;
 
@@ -186,14 +187,14 @@ public final class BedrockPlayerSkins {
                         capeId,
                         List.copyOf(surfaces),
                         options(skin));
-        if (!skin.persona() && !appearance.options.animations().isEmpty()) {
+        if (skin.persona() || !appearance.options.animations().isEmpty()) {
             appearance.actor =
                     BedrockClassicAssets.animations(
                             appearance.options, ViaFabricPlusBedrock.impl().account().get());
             appearance.actor.whenComplete(
                     (_, error) -> {
                         if (error != null)
-                            LOGGER.warn("Could not load classic skin animations", error);
+                            LOGGER.warn("Could not load native player animations", error);
                     });
         }
         APPEARANCES.put(playerUuid, appearance);
@@ -466,6 +467,17 @@ public final class BedrockPlayerSkins {
             return emote;
         }
         if (actor == null) return Map.of();
+        final Map<String, Float> variables = actorVariables(entity, state, false);
+        final var pose = actor.sample(
+                (System.nanoTime() - appearance.started) / 1_000_000_000F,
+                new BedrockActorAnimation.Frame(queries, variables),
+                eventsEnabled, sounds::add, particles::add);
+        playEffects(appearance, entity, state, pose, sounds, particles);
+        return pose;
+    }
+
+    private static Map<String, Float> actorVariables(final Avatar entity, final AvatarRenderState state,
+                                                     final boolean firstPerson) {
         final Map<String, Float> variables = new HashMap<>();
         final ItemStack useItem = entity.getUseItem();
         final ItemStack carriedItem = entity.getMainHandItem();
@@ -490,16 +502,54 @@ public final class BedrockPlayerSkins {
         variables.put("leftarmswim_amount", state.swimAmount);
         variables.put("rightarmswim_amount", state.swimAmount);
         variables.put("bob_animation", 1F);
-        variables.put("is_first_person", 0F);
+        variables.put("is_first_person", firstPerson ? 1F : 0F);
         variables.put("is_paperdoll", 0F);
         variables.put("map_face_icon", 0F);
-        final var pose = actor.sample(
-                (System.nanoTime() - appearance.started) / 1_000_000_000F,
-                new BedrockActorAnimation.Frame(queries, variables),
-                eventsEnabled, sounds::add, particles::add);
-        playEffects(appearance, entity, state, pose, sounds, particles);
-        return pose;
+        return variables;
     }
+
+    /** Keeps native visibility local to Java's hand submission, including nested submissions and failures. */
+    public static void submitFirstPerson(final float partialTick, final AvatarRenderState state,
+                                         final Runnable submission) {
+        final FirstPersonFrame previous = firstPersonFrame;
+        try {
+            firstPersonFrame = firstPersonFrame(state, partialTick);
+            submission.run();
+        } finally {
+            firstPersonFrame = previous;
+        }
+    }
+
+    private static FirstPersonFrame firstPersonFrame(final AvatarRenderState state, final float partialTick) {
+        final var player = Minecraft.getInstance().player;
+        if (player == null || state == null || state.skin == null || state.skin.body() == null) return null;
+        final Appearance appearance = APPEARANCES.get(player.getUUID());
+        final var source = actor(appearance);
+        if (source == null || !state.skin.body().id().equals(appearance.bodyId)) return null;
+        if (appearance.firstPersonSource != source) {
+            appearance.firstPersonSource = source;
+            appearance.firstPersonActor = source.fork();
+        }
+        final Map<String, Object> queries = new HashMap<>(actorQueries(player, state, partialTick));
+        queries.put("is_first_person", true);
+        queries.put("is_spectator", state.isSpectator);
+        final Geometry geometry = geometry(appearance, true);
+        if (geometry != null) queries.putAll(geometry.queries());
+        appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
+                new BedrockActorAnimation.Frame(queries, actorVariables(player, state, true),
+                        Map.of("is_first_person", 1)), false, null, null);
+        return new FirstPersonFrame(appearance.bodyId, appearance.firstPersonActor.visibility());
+    }
+
+    static HandVisibility firstPersonHand(final Identifier texture, final boolean right, final boolean hasSleeve) {
+        final var frame = firstPersonFrame;
+        if (frame == null || !frame.texture.equals(texture)) return new HandVisibility(true, hasSleeve);
+        return new HandVisibility(frame.visibility.visible(right ? "rightArm" : "leftArm"),
+                hasSleeve && frame.visibility.visible(right ? "rightSleeve" : "leftSleeve"));
+    }
+
+    record HandVisibility(boolean arm, boolean sleeve) {}
+    private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility) {}
 
     static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
@@ -1052,6 +1102,7 @@ public final class BedrockPlayerSkins {
         private Geometry standardGeometry;
         private CompletableFuture<BedrockActorAnimation> actor;
         private BedrockActorAnimation.Playback actorPlayback;
+        private BedrockActorAnimation.Playback firstPersonSource, firstPersonActor;
         private final boolean slim;
         private final Identifier bodyId;
         private final Identifier capeId;

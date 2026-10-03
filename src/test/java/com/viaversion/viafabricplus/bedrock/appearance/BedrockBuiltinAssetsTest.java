@@ -191,7 +191,7 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {2, 3, 4, 5, 6})
+    @ValueSource(ints = {2, 3, 4, 5, 6, 7})
     void refreshesOlderCachesBeforeResolvingNativeResources(final int format) throws Exception {
         final Path cache = directory.resolve("cache/version.zip");
         final AtomicInteger downloads = new AtomicInteger();
@@ -472,6 +472,7 @@ final class BedrockBuiltinAssetsTest {
                         "entity/player.entity.json",
                         "animations/player.animation.json",
                         "animation_controllers/player.animation_controllers.json",
+                        "render_controllers/player.render_controllers.json",
                         "sounds/sound_definitions.json", "sounds.json")) {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());

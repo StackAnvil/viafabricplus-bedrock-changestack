@@ -36,7 +36,7 @@ final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
     private static final int MAX_LOGICAL_FILES = 32768;
-    private static final int CACHE_FORMAT = 7;
+    private static final int CACHE_FORMAT = 8;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final Map<String, Contents> LOADED = new LinkedHashMap<>();
 
@@ -331,6 +331,7 @@ final class BedrockBuiltinAssets {
         for (final String path : List.of(
                 "models/mobs.json", "entity/player.entity.json", "animations/player.animation.json",
                 "animation_controllers/player.animation_controllers.json",
+                "render_controllers/player.render_controllers.json",
                 "sounds/sound_definitions.json", "sounds.json")) {
             final byte[] bytes = files.get("library/vanilla/" + path);
             if (bytes == null || bytes.length == 0)

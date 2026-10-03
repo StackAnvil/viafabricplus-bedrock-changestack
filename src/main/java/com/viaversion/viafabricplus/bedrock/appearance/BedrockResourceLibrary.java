@@ -35,6 +35,7 @@ final class BedrockResourceLibrary {
             for (final String extension : List.of(".json", ".fsb", ".ogg"))
                 paths.addAll(pack.content().getFilesDeep("sounds/", extension));
             paths.addAll(pack.content().getFilesDeep("particles/", ".json"));
+            paths.addAll(pack.content().getFilesDeep("render_controllers/", ".json"));
             for (final String path : paths) {
                 BedrockBuiltinAssets.validPath(path);
                 final byte[] bytes = pack.content().get(path);
