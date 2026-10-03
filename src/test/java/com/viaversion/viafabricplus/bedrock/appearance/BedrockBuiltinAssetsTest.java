@@ -377,7 +377,7 @@ final class BedrockBuiltinAssetsTest {
                                 Files.readString(
                                         Path.of(System.getenv("STACKANVIL_PACKAGE_REQUEST"))))
                         .getAsJsonObject();
-        final var helper = BedrockPackageHelper.install(directory.resolve("helpers"));
+        final var helper = BedrockPackageHelper.install(directory.resolve("helpers"), false);
         final Path cache = directory.resolve("cache/1.26.51.1.zip");
         final AtomicInteger downloads = new AtomicInteger();
         final BedrockBuiltinAssets.Acquisition acquire =

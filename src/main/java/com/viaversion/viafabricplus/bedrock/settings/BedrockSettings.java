@@ -37,6 +37,7 @@ public final class BedrockSettings {
 
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
+    private final BooleanSetting allowStoreSignIn;
 
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
@@ -46,6 +47,7 @@ public final class BedrockSettings {
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
+        this.allowStoreSignIn = group.registerBoolean("allow_store_sign_in", false);
     }
 
     private static Component accountName() {
@@ -71,6 +73,10 @@ public final class BedrockSettings {
 
     public BooleanSetting muteEmoteChat() {
         return this.muteEmoteChat;
+    }
+
+    public BooleanSetting allowStoreSignIn() {
+        return this.allowStoreSignIn;
     }
 
 }

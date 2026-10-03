@@ -77,6 +77,26 @@ async fn acquire(request: Request) -> Result<usize> {
     if request.xuid.is_empty() || !request.xuid.bytes().all(|b| b.is_ascii_digit()) {
         return Err("Invalid account".into());
     }
+    let backend = Arc::new(store::FileBackend::new(
+        request.state.clone(),
+        request.xuid.clone(),
+    )?);
+    use fs2::FileExt;
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(request.state.join(".lock"))?;
+    lock.lock_exclusive()?;
+    backend.prune_expired()?;
+    let tokens = TokenManager::new(backend, Arc::new(MemoryBackend::default()));
+    // Browsing can request built-in assets in the background. Without interactive login,
+    // report missing Store credentials before downloading metadata or enrolling a device.
+    #[cfg(not(feature = "interactive-login"))]
+    if tokens.get_user_sts_token().is_err() {
+        return Err(InteractiveSignInRequired.into());
+    }
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(15))
@@ -141,20 +161,6 @@ async fn acquire(request: Request) -> Result<usize> {
     if selected.is_empty() {
         return Err("Package has no persona assets".into());
     }
-    let backend = Arc::new(store::FileBackend::new(
-        request.state.clone(),
-        request.xuid.clone(),
-    )?);
-    use fs2::FileExt;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(request.state.join(".lock"))?;
-    lock.lock_exclusive()?;
-    backend.prune_expired()?;
-    let tokens = TokenManager::new(backend, Arc::new(MemoryBackend::default()));
     xodus::tokens::device::ensure_device_credentials(&client, &tokens).await;
     if tokens.get_user_sts_token().is_err() {
         #[cfg(feature = "interactive-login")]
@@ -274,7 +280,9 @@ fn library_asset(relative: &str) -> bool {
         || relative.starts_with("sounds/")
             && (relative.ends_with(".fsb") || relative.ends_with(".ogg"))
         || relative.starts_with("textures/")
-            && (relative.ends_with(".png") || relative.ends_with(".jpg") || relative.ends_with(".tga"))
+            && (relative.ends_with(".png")
+                || relative.ends_with(".jpg")
+                || relative.ends_with(".tga"))
 }
 
 fn library_pack(name: &str) -> bool {
@@ -531,11 +539,29 @@ mod tests {
         ] {
             assert!(library_directory(relative), "{relative}");
         }
-        for relative in [
-            "soundscapes",
-            "ui",
-        ] {
+        for relative in ["soundscapes", "ui"] {
             assert!(!library_directory(relative), "{relative}");
         }
+    }
+}
+
+#[cfg(all(test, not(feature = "interactive-login")))]
+mod headless_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn missing_store_credentials_stop_before_package_or_device_requests() {
+        let root = std::env::temp_dir().join(format!("persona-headless-{}", uuid::Uuid::new_v4()));
+        let request = Request {
+            url: "http://invalid.example/package".to_owned(),
+            header_sha256: String::new(),
+            package_version: String::new(),
+            xuid: "1".to_owned(),
+            state: root.join("store"),
+            output: root.join("assets"),
+        };
+        let result = acquire(request).await;
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(result.unwrap_err().is::<InteractiveSignInRequired>());
     }
 }

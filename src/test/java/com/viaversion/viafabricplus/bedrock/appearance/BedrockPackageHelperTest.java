@@ -36,6 +36,15 @@ final class BedrockPackageHelperTest {
     }
 
     @Test
+    void reportsHeadlessSignInRequirementAfterDrainingTheHelper() throws Exception {
+        final JsonObject request = request();
+        final Process process = child(5, request);
+        assertThrows(BedrockPackageHelper.StoreSignInRequiredException.class,
+                () -> BedrockPackageHelper.exchange(process, request, false));
+        assertFalse(process.isAlive());
+    }
+
+    @Test
     void stopsTheHelperWhenTheClientJvmExits() throws Exception {
         final Path pidFile = directory.resolve("helper-pid");
         final String classpath = Stream.of(BedrockPackageHelper.class, JsonObject.class, Child.class)
@@ -98,6 +107,12 @@ final class BedrockPackageHelperTest {
     public static final class Child {
         public static void main(final String[] args) throws Exception {
             final int mode = Integer.parseInt(args[0]);
+            if (mode == 5) {
+                System.in.readAllBytes();
+                System.out.println("x".repeat(32768));
+                System.out.println("{\"ok\":false,\"error\":\"interactive_sign_in_required\"}");
+                System.exit(1);
+            }
             if (mode == 4) {
                 System.in.readAllBytes();
                 final Path ready = Path.of(args[2]);

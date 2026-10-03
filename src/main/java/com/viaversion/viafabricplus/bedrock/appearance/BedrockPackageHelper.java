@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 final class BedrockPackageHelper {
     private BedrockPackageHelper() {}
 
-    static Path install(final Path root) throws IOException {
+    static Path install(final Path root, final boolean allowSignIn) throws IOException {
         final String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
         final String platform =
                 os.contains("win")
@@ -41,7 +41,8 @@ final class BedrockPackageHelper {
                     case "aarch64", "arm64" -> "aarch64";
                     default -> "unsupported";
                 };
-        final String name = "persona-assets" + (platform.equals("windows") ? ".exe" : "");
+        final String name = "persona-assets" + (allowSignIn ? "" : "-headless")
+                + (platform.equals("windows") ? ".exe" : "");
         final String resource =
                 "/assets/viafabricplus-bedrock/native/" + platform + "-" + arch + "/" + name;
         final byte[] bytes = BedrockBuiltinAssets.resource(resource);
@@ -94,7 +95,7 @@ final class BedrockPackageHelper {
             throws Exception {
         final Thread shutdown = Thread.ofPlatform().unstarted(() -> terminate(process));
         Runtime.getRuntime().addShutdownHook(shutdown);
-        final CompletableFuture<Boolean> receipt = new CompletableFuture<>();
+        final CompletableFuture<Receipt> receipt = new CompletableFuture<>();
         Thread.ofVirtual()
                 .start(
                         () -> {
@@ -115,14 +116,16 @@ final class BedrockPackageHelper {
             }
             if (!process.waitFor(20, TimeUnit.MINUTES))
                 throw new IOException("Microsoft Store sign-in or persona download timed out");
-            final Boolean success = receipt.get(10, TimeUnit.SECONDS);
-            if (success == null) {
+            final Receipt result = receipt.get(10, TimeUnit.SECONDS);
+            if (result == null) {
                 throw new IOException(flatpak
                         ? "The launcher could not start the bundled asset helper. Flatpak must"
-                                + " permit host commands, and the host must provide WebKitGTK."
+                                + " permit host commands, and the host must provide the helper's dependencies."
                         : "The bundled asset helper could not start. Check its system dependencies.");
             }
-            if (process.exitValue() != 0 || !success || writeFailure != null)
+            if (result.signInRequired())
+                throw new StoreSignInRequiredException();
+            if (process.exitValue() != 0 || !result.success() || writeFailure != null)
                 throw new IOException(
                         "Could not acquire built-in assets. Sign in with the selected account and"
                                 + " check that it owns Minecraft for Windows.", writeFailure);
@@ -143,11 +146,11 @@ final class BedrockPackageHelper {
         }
     }
 
-    private static Boolean readReceipt(final InputStream input) throws IOException {
+    private static Receipt readReceipt(final InputStream input) throws IOException {
         final byte[] line = new byte[16384];
         int length = 0;
         boolean oversized = false;
-        Boolean receipt = null;
+        Receipt receipt = null;
         int value;
         while ((value = input.read()) != -1) {
             if (value == '\n') {
@@ -163,17 +166,30 @@ final class BedrockPackageHelper {
         return oversized ? receipt : parseReceipt(line, length, receipt);
     }
 
-    private static Boolean parseReceipt(final byte[] line, final int length, final Boolean previous) {
+    private static Receipt parseReceipt(final byte[] line, final int length, final Receipt previous) {
         if (length == 0 || line[0] != '{') return previous;
         try {
             final var result = JsonParser.parseString(new String(line, 0, length, StandardCharsets.UTF_8));
             if (!result.isJsonObject()) return previous;
             final var success = result.getAsJsonObject().get("ok");
-            if (success != null && success.isJsonPrimitive() && success.getAsJsonPrimitive().isBoolean())
-                return success.getAsBoolean();
+            if (success != null && success.isJsonPrimitive() && success.getAsJsonPrimitive().isBoolean()) {
+                final var error = result.getAsJsonObject().get("error");
+                return new Receipt(success.getAsBoolean(), !success.getAsBoolean() && error != null
+                        && error.isJsonPrimitive() && error.getAsJsonPrimitive().isString()
+                        && "interactive_sign_in_required".equals(error.getAsString()));
+            }
         } catch (RuntimeException ignored) {
             /* Discard diagnostics without exposing credentials in logs or the UI. */
         }
         return previous;
+    }
+
+    private record Receipt(boolean success, boolean signInRequired) {}
+
+    static final class StoreSignInRequiredException extends IOException {
+        private StoreSignInRequiredException() {
+            super("Built-in assets require Microsoft Store sign-in. Enable"
+                    + " 'Allow Microsoft Store sign-in windows' in Bedrock settings to sign in.");
+        }
     }
 }

@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -222,7 +223,8 @@ final class BedrockBuiltinAssets {
     private static void acquire(
             final Path root, final Path output, final String accountId, final JsonObject build)
             throws Exception {
-        final Path helper = BedrockPackageHelper.install(root.resolve("helpers"));
+        final Path helper = BedrockPackageHelper.install(root.resolve("helpers"),
+                ViaFabricPlusBedrock.impl().settings().allowStoreSignIn().isActive());
         final JsonObject request = new JsonObject();
         request.addProperty("url", build.get("url").getAsString());
         request.addProperty("headerSha256", build.get("headerSha256").getAsString());
