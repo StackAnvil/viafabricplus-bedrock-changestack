@@ -84,6 +84,7 @@
     "features.render.MixinBedrockWalkingAnimation",
     "features.render.MixinBedrockFirstPersonVisibility",
     "features.render.MixinBedrockFirstPersonBobbing",
+    "features.render.MixinBedrockFirstPersonProjection",
     "features.render.MixinBedrockModelPartTransforms",
     "features.render.MixinPlayerSkinWidget",
     "features.render.MixinGuiSkinRenderer",

@@ -54,6 +54,7 @@ import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.level.material.FogType;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
@@ -527,10 +528,9 @@ public final class BedrockPlayerSkins {
                                                      final FirstPersonHandsAndItemsRenderState items,
                                                      final float partialTick) {
         final var player = Minecraft.getInstance().player;
-        if (player == null || state == null || state.skin == null || state.skin.body() == null) return null;
-        final Appearance appearance = APPEARANCES.get(player.getUUID());
+        final Appearance appearance = firstPersonAppearance(state);
+        if (appearance == null) return null;
         final var source = actor(appearance);
-        if (source == null || !state.skin.body().id().equals(appearance.bodyId)) return null;
         if (appearance.firstPersonSource != source) {
             appearance.firstPersonSource = source;
             appearance.firstPersonActor = source.fork();
@@ -561,12 +561,30 @@ public final class BedrockPlayerSkins {
     public static boolean firstPersonBobbing(final AvatarRenderState state, final PoseStack poses, final float partialTick) {
         final var player = Minecraft.getInstance().player;
         if (!(player instanceof BedrockWalkingAnimation.Provider walking)
-                || state == null || state.skin == null || state.skin.body() == null) return false;
-        final Appearance appearance = APPEARANCES.get(player.getUUID());
-        if (actor(appearance) == null || !state.skin.body().id().equals(appearance.bodyId)) return false;
+                || firstPersonAppearance(state) == null) return false;
         final var animation = walking.bedrockWalkingAnimation();
         poses.mulPose(animation.viewBobbing.matrix(animation.sample(partialTick), partialTick));
         return true;
+    }
+
+    /** Uses the native hand camera only for the matching, loaded actor appearance. */
+    public static FirstPersonProjection firstPersonProjection(final AvatarRenderState state, final FogType fog,
+                                                              final float partialTick) {
+        if (firstPersonAppearance(state) == null) return null;
+        final var client = Minecraft.getInstance();
+        final var player = client.player;
+        final float fov = BedrockFirstPersonProjection.fieldOfView(client.options.fovEffectScale().get() > 0,
+                fog == FogType.WATER, player.getHealth() > 0, player.deathTime, partialTick);
+        return new FirstPersonProjection(BedrockFirstPersonProjection.NEAR_PLANE, fov);
+    }
+
+    public record FirstPersonProjection(float nearPlane, float fieldOfView) {}
+
+    private static Appearance firstPersonAppearance(final AvatarRenderState state) {
+        final var player = Minecraft.getInstance().player;
+        if (player == null || state == null || state.skin == null || state.skin.body() == null) return null;
+        final Appearance appearance = APPEARANCES.get(player.getUUID());
+        return actor(appearance) != null && state.skin.body().id().equals(appearance.bodyId) ? appearance : null;
     }
 
     static HandVisibility firstPersonHand(final Identifier texture, final boolean right, final boolean hasSleeve) {
