@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import javax.imageio.ImageIO;
@@ -159,6 +160,17 @@ public final class BedrockAppearanceStore {
 
     public boolean hasCustomSkin(final String accountId) {
         return Files.isRegularFile(this.directory(accountId).resolve(CUSTOM_SKIN));
+    }
+
+    public synchronized boolean hasSavedAppearance(final String accountId) {
+        return Files.isRegularFile(this.directory(accountId).resolve(METADATA));
+    }
+
+    public synchronized Optional<Appearance> initializeAccountCharacter(final String accountId,
+            final BedrockCharacterProfiles.PreparedCharacter character) throws IOException {
+        // A local choice made while the account download was pending takes precedence.
+        if (this.hasSavedAppearance(accountId)) return Optional.empty();
+        return Optional.of(character.importInto(this, accountId));
     }
 
     public synchronized Appearance select(final String accountId, final Selection selection) throws IOException {

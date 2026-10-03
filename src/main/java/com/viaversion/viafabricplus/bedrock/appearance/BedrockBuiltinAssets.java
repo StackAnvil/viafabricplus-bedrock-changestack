@@ -63,7 +63,7 @@ final class BedrockBuiltinAssets {
                         cache,
                         version,
                         identity,
-                        staging -> acquire(root, staging, accountId, build));
+                        staging -> acquire(root, staging, account, accountId, build));
         LOADED.put(key, contents);
         return contents;
     }
@@ -221,7 +221,7 @@ final class BedrockBuiltinAssets {
     }
 
     private static void acquire(
-            final Path root, final Path output, final String accountId, final JsonObject build)
+            final Path root, final Path output, final BedrockAuthManager account, final String accountId, final JsonObject build)
             throws Exception {
         final JsonObject request = new JsonObject();
         request.addProperty("url", build.get("url").getAsString());
@@ -232,8 +232,22 @@ final class BedrockBuiltinAssets {
         request.addProperty("output", output.toAbsolutePath().toString());
         BedrockStoreSignIn.INSTANCE.acquire(accountId,
                 ViaFabricPlusBedrock.impl().settings().storeSignIn().value(),
-                () -> BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers"), false), request),
-                () -> BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers"), true), request));
+                () -> {
+                    final Path helper = BedrockPackageHelper.install(root.resolve("helpers"), false);
+                    try {
+                        BedrockPackageHelper.acquire(helper, request, false);
+                    } catch (BedrockPackageHelper.StoreSignInRequiredException missing) {
+                        try {
+                            request.add("storeAuth", BedrockStoreTokens.acquire(account));
+                        } catch (InterruptedException interrupted) {
+                            throw interrupted;
+                        } catch (Exception unavailable) {
+                            throw missing;
+                        }
+                        BedrockPackageHelper.acquire(helper, request, false);
+                    }
+                },
+                () -> BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers"), true), request, true));
     }
 
     private static void writeCache(

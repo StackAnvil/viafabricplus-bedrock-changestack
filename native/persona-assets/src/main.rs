@@ -25,6 +25,7 @@ use xodus::tokens::{TokenManager, backend::MemoryBackend};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Request {
+    store_auth: Option<license::StoreAuth>,
     url: String,
     header_sha256: String,
     package_version: String,
@@ -48,7 +49,7 @@ impl std::error::Error for InteractiveSignInRequired {}
 
 #[tokio::main]
 async fn main() {
-    // Neither tokens nor license keys are part of the process protocol.
+    // Tokens enter only through private stdin. Receipts never include tokens or license keys.
     std::panic::set_hook(Box::new(|_| eprintln!("The package service failed")));
     match run().await {
         Ok(count) => println!("{}", serde_json::json!({"ok": true, "files": count})),
@@ -66,8 +67,8 @@ async fn main() {
 
 async fn run() -> Result<usize> {
     let mut text = String::new();
-    io::stdin().take(16385).read_to_string(&mut text)?;
-    if text.len() > 16384 {
+    io::stdin().take(32769).read_to_string(&mut text)?;
+    if text.len() > 32768 {
         return Err("Request is too large".into());
     }
     let request: Request = serde_json::from_str(&text)?;
@@ -95,7 +96,7 @@ async fn acquire(request: Request) -> Result<usize> {
     // Browsing can request built-in assets in the background. Without interactive login,
     // report missing Store credentials before downloading metadata or enrolling a device.
     #[cfg(not(feature = "interactive-login"))]
-    if tokens.get_user_sts_token().is_err() {
+    if tokens.get_user_sts_token().is_err() && request.store_auth.is_none() {
         return Err(InteractiveSignInRequired.into());
     }
     let client = reqwest::Client::builder()
@@ -118,8 +119,11 @@ async fn acquire(request: Request) -> Result<usize> {
     if parsed.package_version.to_string() != request.package_version {
         return Err("Package version mismatch".into());
     }
+    if let Some(auth) = &request.store_auth {
+        auth.verify_account(&client, &request.xuid).await?;
+    }
     device::ensure_credentials(&client, &tokens).await?;
-    if tokens.get_user_sts_token().is_err() {
+    if tokens.get_user_sts_token().is_err() && request.store_auth.is_none() {
         #[cfg(feature = "interactive-login")]
         if login::run(&client, &tokens).await != std::process::ExitCode::SUCCESS {
             return Err("Sign-in was cancelled".into());
@@ -171,32 +175,44 @@ async fn acquire(request: Request) -> Result<usize> {
     if selected.is_empty() {
         return Err("Package has no persona assets".into());
     }
-    let device = tokens.get_device_sts_token()?;
-    let user = tokens.get_user_sts_token()?;
-    let (
-        xodus::models::secrets::Token::Legacy(device),
-        xodus::models::secrets::Token::Legacy(user),
-    ) = (device, user)
-    else {
-        return Err("Invalid Store credentials".into());
+    let (device_key, license) = if let Some(auth) = request.store_auth {
+        license::get_license_with_token(
+            &client,
+            &tokens,
+            auth.access_token,
+            auth.ticket_reference,
+            package.content_id().to_string(),
+            "neutral".into(),
+        )
+        .await?
+    } else {
+        let device = tokens.get_device_sts_token()?;
+        let user = tokens.get_user_sts_token()?;
+        let (
+            xodus::models::secrets::Token::Legacy(device),
+            xodus::models::secrets::Token::Legacy(user),
+        ) = (device, user)
+        else {
+            return Err("Invalid Store credentials".into());
+        };
+        let xbox = xodus::api::xbox::run(&client, device, user, "http://xboxlive.com").await;
+        let claims = serde_json::to_value(&xbox)?;
+        if claims
+            .pointer("/DisplayClaims/xui/0/xid")
+            .and_then(|id| id.as_str())
+            != Some(request.xuid.as_str())
+        {
+            tokens.remove_persistent()?;
+            return Err("Sign in with the selected Bedrock account".into());
+        }
+        license::get_license(
+            &client,
+            &tokens,
+            package.content_id().to_string(),
+            "neutral".into(),
+        )
+        .await?
     };
-    let xbox = xodus::api::xbox::run(&client, device, user, "http://xboxlive.com").await;
-    let claims = serde_json::to_value(&xbox)?;
-    if claims
-        .pointer("/DisplayClaims/xui/0/xid")
-        .and_then(|id| id.as_str())
-        != Some(request.xuid.as_str())
-    {
-        tokens.remove_persistent()?;
-        return Err("Sign in with the selected Bedrock account".into());
-    }
-    let (device_key, license) = license::get_license(
-        &client,
-        &tokens,
-        package.content_id().to_string(),
-        "neutral".into(),
-    )
-    .await?;
     if license.content_keys.len() != 1 {
         return Err("Ambiguous package license".into());
     }
@@ -554,6 +570,7 @@ mod headless_tests {
     async fn missing_store_credentials_stop_before_package_or_device_requests() {
         let root = std::env::temp_dir().join(format!("persona-headless-{}", uuid::Uuid::new_v4()));
         let request = Request {
+            store_auth: None,
             url: "http://invalid.example/package".to_owned(),
             header_sha256: String::new(),
             package_version: String::new(),

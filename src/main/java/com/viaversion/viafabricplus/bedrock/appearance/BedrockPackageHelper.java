@@ -75,8 +75,9 @@ final class BedrockPackageHelper {
         return executable;
     }
 
-    static void acquire(final Path executable, final JsonObject request) throws Exception {
-        final boolean flatpak = Files.isRegularFile(Path.of("/.flatpak-info"));
+    static void acquire(final Path executable, final JsonObject request, final boolean interactive) throws Exception {
+        // The headless helper needs only the sandbox's C runtime. The webview needs host GTK libraries.
+        final boolean flatpak = interactive && Files.isRegularFile(Path.of("/.flatpak-info"));
         final List<String> command = new ArrayList<>();
         if (flatpak) {
             command.addAll(List.of("flatpak-spawn", "--host", "--watch-bus"));

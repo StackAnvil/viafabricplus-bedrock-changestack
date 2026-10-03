@@ -21,16 +21,6 @@ pub async fn get_license(
         return Err("Unspported user token".to_string());
     };
 
-    let ms_device_token = xodus::api::live::exchange_device_token(
-        client,
-        dev_token.clone(),
-        "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
-        "www.microsoft.com".to_owned(),
-        Some(soap::PolicyReference::mbi_ssl()),
-    )
-    .await
-    .unwrap();
-
     let user_token = xodus::api::live::exchange_user_token(
         client,
         legacy,
@@ -46,11 +36,6 @@ pub async fn get_license(
     )
     .await
     .expect("Failed to get ms user token");
-
-    let ms_device_token: Token = ms_device_token.into();
-    let Token::Compact(ms_device_token) = ms_device_token else {
-        return Err("Unsupported token".to_string());
-    };
 
     let user_token: Token = match user_token {
         ExchangeUserTokenOutcome::Fault(_) => {
@@ -71,11 +56,70 @@ pub async fn get_license(
         return Err("Unsupported token".to_string());
     };
 
+    get_license_with_token(client, tokens, user_token, user.puid, content_id, market).await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StoreAuth {
+    pub access_token: String,
+    pub ticket_reference: String,
+    pub xbox_ticket: String,
+}
+
+impl StoreAuth {
+    pub async fn verify_account(&self, client: &reqwest::Client, xuid: &str) -> Result<(), String> {
+        let user = xodus::api::xbox::authenticate_xbox_user(client, self.xbox_ticket.clone())
+            .await
+            .map_err(|_| "Could not verify the selected account")?;
+        let xbox = xodus::api::xbox::request_xsts_token(client, user.token, "http://xboxlive.com")
+            .await
+            .map_err(|_| "Could not verify the selected account")?;
+        let claims = serde_json::to_value(xbox).map_err(|_| "Invalid Xbox identity")?;
+        if claims
+            .pointer("/DisplayClaims/xui/0/xid")
+            .and_then(|id| id.as_str())
+            != Some(xuid)
+        {
+            return Err("Sign in with the selected Bedrock account".into());
+        }
+        Ok(())
+    }
+}
+
+pub async fn get_license_with_token(
+    client: &reqwest::Client,
+    tokens: &TokenManager,
+    user_token: String,
+    ticket_reference: String,
+    content_id: String,
+    market: String,
+) -> std::result::Result<(DeviceKey, SPLicense), String> {
+    let dev_token = tokens
+        .get_device_sts_token()
+        .map_err(|_| "Missing device credentials")?;
+    let Token::Legacy(dev_token) = dev_token else {
+        return Err("Invalid device credentials".into());
+    };
+    let ms_device_token = xodus::api::live::exchange_device_token(
+        client,
+        dev_token,
+        "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
+        "www.microsoft.com".to_owned(),
+        Some(soap::PolicyReference::mbi_ssl()),
+    )
+    .await
+    .map_err(|_| "Could not obtain the device licensing token")?;
+
+    let Token::Compact(ms_device_token) = Token::from(ms_device_token) else {
+        return Err("Unsupported device token".into());
+    };
+
     let (_content, game_license) = xodus::licensing::content::get_license_content(
         client,
         ms_device_token,
         user_token,
-        user.puid,
+        ticket_reference,
         content_id,
         market,
     )

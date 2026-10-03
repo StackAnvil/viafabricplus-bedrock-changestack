@@ -384,7 +384,7 @@ final class BedrockBuiltinAssetsTest {
                 staging -> {
                     downloads.incrementAndGet();
                     request.addProperty("output", staging.toAbsolutePath().toString());
-                    BedrockPackageHelper.acquire(helper, request);
+                    BedrockPackageHelper.acquire(helper, request, false);
                 };
         final var first =
                 BedrockBuiltinAssets.cached(

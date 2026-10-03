@@ -25,6 +25,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Ap
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.awt.image.BufferedImage;
@@ -93,6 +94,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private BedrockPlayerSkins.Preview preview;
     private boolean filePickerOpen;
     private boolean packImportPending;
+    private boolean accountCharacterRequested;
 
     public BedrockDressingRoomScreen() {
         super(TITLE, true);
@@ -152,10 +154,33 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             this.previewWidget.setY(top + 30);
             this.previewWidget.visible = true;
             this.addRenderableWidget(this.previewWidget);
+            this.loadAccountCharacter();
         } catch (IOException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not load the selected Bedrock appearance", e);
             this.status = Component.translatable("bedrock_dressing_room.viafabricplus.load_failed");
         }
+    }
+
+    private void loadAccountCharacter() {
+        final var account = ViaFabricPlusBedrock.impl().account().get();
+        if (this.accountCharacterRequested || account == null || this.store.hasSavedAppearance(this.accountId)) return;
+        this.accountCharacterRequested = true;
+        this.status = Component.translatable("bedrock_dressing_room.viafabricplus.loading_account");
+        BedrockCharacterProfiles.loadActiveModel(account).whenComplete((character, error) -> this.minecraft.execute(() -> {
+            if (ViaFabricPlusBedrock.impl().account().get() != account || this.store.hasSavedAppearance(this.accountId)) return;
+            try {
+                if (error != null) throw new IOException("Could not load the selected account character", error);
+                final var initialized = this.store.initializeAccountCharacter(this.accountId, character);
+                if (initialized.isPresent() && this.minecraft.gui.screen() == this) {
+                    this.applyAppearance(initialized.get());
+                }
+            } catch (IOException e) {
+                ViaFabricPlusBedrock.impl().logger().warn("Could not initialize the Dressing Room account character", e);
+                if (this.minecraft.gui.screen() == this) {
+                    this.status = Component.translatable("bedrock_dressing_room.viafabricplus.account_failed");
+                }
+            }
+        }));
     }
 
     @Override
