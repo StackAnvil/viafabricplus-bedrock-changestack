@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 
 /**
  * The target player's item queries use remaining ticks and distinguish equipped and rendered hands.
@@ -17,14 +18,14 @@ public record BedrockItemAnimation(
         Item renderedMainHand,
         Item renderedOffHand,
         int remainingTicks) {
-    public record Item(String name, int maxUseTicks, boolean charged) {
-        public static final Item EMPTY = new Item("", 0, false);
+    public record Item(String name, int maxUseTicks, boolean charged, ItemAnimationData animation) {
+        public static final Item EMPTY = new Item("", 0, false, ItemAnimationData.EMPTY);
 
         public static Item fromIdentifiers(final String bedrockIdentifier, final String javaName,
-                                           final int maxUseTicks, final boolean charged) {
+                                           final int maxUseTicks, final boolean charged, final ItemAnimationData animation) {
             final String name = bedrockIdentifier == null || bedrockIdentifier.isEmpty()
                     ? javaName : bedrockIdentifier.substring(bedrockIdentifier.indexOf(':') + 1);
-            return new Item(name, maxUseTicks, charged);
+            return new Item(name, animation.useDurationTicks() == null ? maxUseTicks : animation.useDurationTicks(), charged, animation);
         }
     }
 
@@ -80,7 +81,14 @@ public record BedrockItemAnimation(
     }
 
     public Map<String, Object> queries() {
+        final var kinetic = this.mainHand.animation().kineticWeapon();
+        final Integer swingTicks = this.mainHand.animation().swingDurationTicks();
         return Map.of(
+                "kinetic_weapon_delay", kinetic == null ? 0 : kinetic.delay(),
+                "kinetic_weapon_damage_duration", kinetic == null ? 0 : kinetic.damageDuration(),
+                "kinetic_weapon_knockback_duration", kinetic == null ? 0 : kinetic.knockbackDuration(),
+                "kinetic_weapon_dismount_duration", kinetic == null ? 0 : kinetic.dismountDuration(),
+                "base_swing_duration", (swingTicks == null ? 6 : swingTicks) * 0.05F,
                 "main_hand_item_use_duration",
                         this.mainHand.name().isEmpty() ? 0 : this.remainingTicks,
                 "main_hand_item_max_duration",
@@ -102,6 +110,19 @@ public record BedrockItemAnimation(
                                     final Item item = this.hand(arguments, rendered);
                                     return item == null ? "" : item.name();
                                 });
+    }
+
+    public static Map<String, Object> equipmentQueries(final Map<String, Item> equipment) {
+        final Map<String, Item> snapshot = Map.copyOf(equipment);
+        return Map.of("equipped_item_any_tag", (BedrockActorAnimation.Query) arguments -> {
+            if (arguments.size() < 2 || !(arguments.getFirst() instanceof String slot)) return false;
+            final Item item = snapshot.get(slot);
+            if (item == null) return false;
+            for (final Object tag : arguments.subList(1, arguments.size())) {
+                if (tag instanceof String name && item.animation().tags().contains(name)) return true;
+            }
+            return false;
+        });
     }
 
     private Item hand(final List<Object> arguments, final boolean rendered) {

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import org.junit.jupiter.api.Test;
+import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
@@ -379,7 +380,7 @@ final class BedrockActorAnimationTest {
                                 new JsonObject(),
                                 "1.10.0")
                         .playback();
-        final var item = new BedrockItemAnimation.Item("fixture", 32, false);
+        final var item = new BedrockItemAnimation.Item("fixture", 32, false, ItemAnimationData.EMPTY);
         float time = 0;
         for (final var action : BedrockItemAnimation.Action.values()) {
             final var variables = new BedrockItemAnimation.Use(item, item, 32, action).variables();
@@ -442,8 +443,8 @@ final class BedrockActorAnimationTest {
         final var files =
                 BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var options = new BedrockClassicOptions(Map.of("bob", ""), Map.of());
-        final var food = new BedrockItemAnimation.Item("apple", 32, false);
-        final var trident = new BedrockItemAnimation.Item("trident", 72000, false);
+        final var food = new BedrockItemAnimation.Item("apple", 32, false, ItemAnimationData.EMPTY);
+        final var trident = new BedrockItemAnimation.Item("trident", 72000, false, ItemAnimationData.EMPTY);
         for (final var item : List.of(food, trident)) {
             final var actor =
                     BedrockActorAnimation.read(BedrockResourceLibrary.read(files), options)
@@ -530,8 +531,8 @@ final class BedrockActorAnimationTest {
                         .playback();
         final Map<String, Float> variables =
                 Map.of("gliding_speed_value", 1F, "is_holding_right", 1F);
-        final var crossbow = new BedrockItemAnimation.Item("crossbow", 25, false);
-        final var charged = new BedrockItemAnimation.Item("crossbow", 25, true);
+        final var crossbow = new BedrockItemAnimation.Item("crossbow", 25, false, ItemAnimationData.EMPTY);
+        final var charged = new BedrockItemAnimation.Item("crossbow", 25, true, ItemAnimationData.EMPTY);
         final Map<String, Object> queries = new java.util.HashMap<>();
         queries.put("is_alive", true);
         queries.putAll(

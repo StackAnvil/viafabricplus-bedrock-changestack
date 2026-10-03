@@ -54,6 +54,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
+import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -541,6 +543,14 @@ public final class BedrockPlayerSkins {
                         item(mainRight ? state.leftHandItemStack : state.rightHandItemStack, entity),
                         remainingUseTicks(entity))
                         .queries());
+        queries.putAll(BedrockItemAnimation.equipmentQueries(Map.of(
+                "slot.weapon.mainhand", item(entity.getMainHandItem(), entity),
+                "slot.weapon.offhand", item(entity.getOffhandItem(), entity),
+                "slot.armor.head", item(entity.getItemBySlot(EquipmentSlot.HEAD), entity),
+                "slot.armor.chest", item(entity.getItemBySlot(EquipmentSlot.CHEST), entity),
+                "slot.armor.legs", item(entity.getItemBySlot(EquipmentSlot.LEGS), entity),
+                "slot.armor.feet", item(entity.getItemBySlot(EquipmentSlot.FEET), entity),
+                "slot.armor.body", item(entity.getItemBySlot(EquipmentSlot.BODY), entity))));
         queries.put("is_using_item", entity.isUsingItem());
         queries.put(
                 "position_delta",
@@ -629,12 +639,21 @@ public final class BedrockPlayerSkins {
         final var tag = data == null ? null : data.copyTag();
         final String bedrockIdentifier = tag == null ? null
                 : tag.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG).orElse(null);
-        final int nativeDuration = tag == null ? -1
-                : tag.getInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG).orElse(-1);
+        final Integer useDuration = tag == null ? null
+                : tag.getInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG).filter(value -> value >= 0).orElse(null);
+        final var animationTag = tag == null ? new net.minecraft.nbt.CompoundTag()
+                : tag.getCompoundOrEmpty(ItemDataRewriter.BEDROCK_ANIMATION_TAG);
+        final var nativeTags = animationTag.getListOrEmpty("tags").stream()
+                .flatMap(value -> value.asString().stream()).toList();
+        final Integer swingTicks = animationTag.getInt("swing_duration_ticks").orElse(null);
+        final var kinetic = animationTag.getCompound("kinetic_weapon").map(value ->
+                new ItemAnimationData.KineticWeapon(value.getIntOr("delay", 0),
+                        value.getIntOr("damage_duration", 0), value.getIntOr("knockback_duration", 0),
+                        value.getIntOr("dismount_duration", 0))).orElse(null);
         return BedrockItemAnimation.Item.fromIdentifiers(
                 bedrockIdentifier, BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
-                nativeDuration < 0 ? stack.getUseDuration(entity) : nativeDuration,
-                CrossbowItem.isCharged(stack));
+                stack.getUseDuration(entity), CrossbowItem.isCharged(stack),
+                new ItemAnimationData(useDuration, nativeTags, swingTicks, kinetic));
     }
 
     private static int remainingUseTicks(final Avatar entity) {

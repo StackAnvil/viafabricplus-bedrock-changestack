@@ -15,7 +15,14 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtAccounter;
+import com.viaversion.nbt.io.NBTIO;
+import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.DataOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
@@ -26,7 +33,6 @@ import net.minecraft.world.item.component.CustomModelData;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
-import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -58,18 +64,16 @@ public final class BedrockCreativeCatalog {
         final ItemStack stack = new ItemStack(nativeItem != null ? nativeItem : Items.PAPER);
 
         final com.viaversion.nbt.tag.CompoundTag data = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA);
-        final com.viaversion.nbt.tag.IntTag entryId = data != null
-            ? (com.viaversion.nbt.tag.IntTag) data.get("viabedrock:creative_entry") : null;
         if (data != null) {
-            final CompoundTag nativeData = new CompoundTag();
-            if (entryId != null) nativeData.putInt("viabedrock:creative_entry", entryId.asInt());
-            final String identifier = data.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG);
-            if (identifier != null) nativeData.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, identifier);
-            final var useDuration = data.get(ItemDataRewriter.BEDROCK_USE_DURATION_TAG);
-            if (useDuration instanceof com.viaversion.nbt.tag.IntTag ticks && ticks.asInt() >= 0) {
-                nativeData.putInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG, ticks.asInt());
+            try {
+                final var bytes = new ByteArrayOutputStream();
+                NBTIO.writeTag(new DataOutputStream(bytes), data, true);
+                final var nativeData = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())),
+                        NbtAccounter.create(2 * 1024 * 1024));
+                stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nativeData));
+            } catch (final IOException exception) {
+                throw new IllegalArgumentException("Cannot decode creative item data", exception);
             }
-            if (!nativeData.isEmpty()) stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nativeData));
         }
 
         final var itemModel = javaItem.dataContainer().get(StructuredDataKey.ITEM_MODEL);
