@@ -36,6 +36,8 @@
     "features.block.MixinChestBlock",
     "features.block.MixinConduitBlock",
     "features.block.MixinCustomBlockState",
+    "features.block.MixinCustomBlockResources",
+    "features.block.MixinCustomBlockConnection",
     "features.block.MixinCustomBlockLighting",
     "features.block.MixinDoorBlock",
     "features.block.MixinDragonEggBlock",

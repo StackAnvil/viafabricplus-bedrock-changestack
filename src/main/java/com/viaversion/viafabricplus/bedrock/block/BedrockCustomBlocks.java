@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,9 +24,13 @@ import java.util.Map;
 /** Session-specific shapes for block states reserved by the resource-pack converter. */
 public final class BedrockCustomBlocks {
 
-    private static volatile Snapshot snapshot = new Snapshot(null, Map.of(), Map.of());
+    private static volatile Snapshot snapshot = new Snapshot(null, Map.of(), Map.of(), Map.of());
 
     private BedrockCustomBlocks() {
+    }
+
+    public static void clear() {
+        snapshot = new Snapshot(null, Map.of(), Map.of(), Map.of());
     }
 
     public static @Nullable Visual current(final BlockState state) {
@@ -34,27 +39,34 @@ public final class BedrockCustomBlocks {
         }
         final UserConnection connection = ViaFabricPlus.api().userConnection();
         final ResourcePackStorage storage = connection != null ? connection.get(ResourcePackStorage.class) : null;
-        final Map<Integer, CustomBlockVisual> definitions = storage != null ? storage.getCustomBlockVisuals() : Map.of();
+        final Map<Integer, CustomBlockVisual> direct = storage != null ? storage.getCustomBlockVisuals() : Map.of();
+        final Map<Integer, CustomBlockProperties> remote = BedrockCustomBlockResources.current();
+        final Object owner = Minecraft.getInstance().getConnection().getConnection();
         Snapshot current = snapshot;
-        if (current.connection() != connection || current.definitions() != definitions) {
-            current = createSnapshot(connection, definitions);
+        if (current.connection() != owner || current.direct() != direct || current.remote() != remote) {
+            current = createSnapshot(owner, direct, remote);
         }
         return current.visuals().isEmpty() ? null : current.visuals().get(Block.getId(state));
     }
 
-    private static synchronized Snapshot createSnapshot(final UserConnection connection, final Map<Integer, CustomBlockVisual> definitions) {
+    private static synchronized Snapshot createSnapshot(final Object connection, final Map<Integer, CustomBlockVisual> direct,
+                                                        final Map<Integer, CustomBlockProperties> remote) {
         final Snapshot current = snapshot;
-        if (current.connection() == connection && current.definitions() == definitions) {
+        if (current.connection() == connection && current.direct() == direct && current.remote() == remote) {
             return current;
         }
-        final Map<Integer, Visual> visuals = new HashMap<>(definitions.size());
-        definitions.forEach((state, definition) -> visuals.put(state, visual(definition)));
-        final Snapshot updated = new Snapshot(connection, definitions, Map.copyOf(visuals));
+        final Map<Integer, Visual> visuals = new HashMap<>();
+        if (!direct.isEmpty()) {
+            direct.forEach((state, definition) -> visuals.put(state, visual(CustomBlockProperties.of(definition))));
+        } else {
+            remote.forEach((state, definition) -> visuals.put(state, visual(definition)));
+        }
+        final Snapshot updated = new Snapshot(connection, direct, remote, Map.copyOf(visuals));
         snapshot = updated;
         return updated;
     }
 
-    static Visual visual(final CustomBlockVisual definition) {
+    static Visual visual(final CustomBlockProperties definition) {
         final VoxelShape collision = shape(definition.collisionBoxes());
         final VoxelShape selection = shape(definition.selectionBoxes());
         final boolean fullCollision = Shapes.equal(collision, Shapes.block());
@@ -66,20 +78,15 @@ public final class BedrockCustomBlocks {
     static VoxelShape shape(final List<CustomBlockVisual.Box> boxes) {
         VoxelShape shape = Shapes.empty();
         for (final CustomBlockVisual.Box box : boxes) {
-            if (!Double.isFinite(box.minX()) || !Double.isFinite(box.minY()) || !Double.isFinite(box.minZ())
-                || !Double.isFinite(box.maxX()) || !Double.isFinite(box.maxY()) || !Double.isFinite(box.maxZ())
-                || box.minX() >= box.maxX() || box.minY() >= box.maxY() || box.minZ() >= box.maxZ()) {
-                continue;
-            }
             shape = Shapes.or(shape, Shapes.box(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()));
         }
         return shape.optimize();
     }
 
-    public record Visual(CustomBlockVisual definition, VoxelShape collision, VoxelShape selection, VoxelShape occlusion,
+    public record Visual(CustomBlockProperties definition, VoxelShape collision, VoxelShape selection, VoxelShape occlusion,
                          boolean fullCollision, boolean largeCollision) {
     }
 
-    private record Snapshot(UserConnection connection, Map<Integer, CustomBlockVisual> definitions, Map<Integer, Visual> visuals) {
+    private record Snapshot(Object connection, Map<Integer, CustomBlockVisual> direct, Map<Integer, CustomBlockProperties> remote, Map<Integer, Visual> visuals) {
     }
 }

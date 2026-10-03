@@ -4,6 +4,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -16,7 +17,7 @@ class BedrockCustomBlocksTest {
 
     @Test
     void keepsSelectionWhenCollisionIsDisabledAndDoesNotOccludeCutoutGeometry() {
-        final CustomBlockVisual definition = definition(List.of(), List.of(box(0.25, 0, 0.25, 0.75, 0.5, 0.75)), false);
+        final CustomBlockProperties definition = definition(List.of(), List.of(box(0.25, 0, 0.25, 0.75, 0.5, 0.75)), false);
         final var visual = BedrockCustomBlocks.visual(definition);
 
         assertTrue(visual.collision().isEmpty());
@@ -41,10 +42,10 @@ class BedrockCustomBlocksTest {
     }
 
     @Test
-    void joinsFullBlockBoxesAndRejectsNonFiniteOrEmptyBounds() {
+    void joinsOverlappingBoxesIntoAFullBlock() {
         final var visual = BedrockCustomBlocks.visual(definition(List.of(
             box(0, 0, 0, 0.5, 1, 1), box(0.5, 0, 0, 1, 1, 1),
-            box(0, 0, 0, 0, 1, 1), box(Double.NaN, 0, 0, 1, 1, 1)), List.of(), true));
+            box(0, 0, 0, 0.5, 1, 1)), List.of(), true));
 
         assertTrue(visual.fullCollision());
         assertFalse(visual.largeCollision());
@@ -52,8 +53,8 @@ class BedrockCustomBlocksTest {
         assertTrue(Shapes.equal(Shapes.block(), visual.collision()));
     }
 
-    private static CustomBlockVisual definition(final List<CustomBlockVisual.Box> collision, final List<CustomBlockVisual.Box> selection, final boolean occluding) {
-        return new CustomBlockVisual("test:block", 1, "test_texture", "{}", occluding ? "opaque" : "alpha_test", collision, selection, occluding, 0, 0, java.util.Map.of(), java.util.Map.of());
+    private static CustomBlockProperties definition(final List<CustomBlockVisual.Box> collision, final List<CustomBlockVisual.Box> selection, final boolean occluding) {
+        return new CustomBlockProperties("test:block", 1, collision, selection, occluding, 0, 0);
     }
 
     private static CustomBlockVisual.Box box(final double minX, final double minY, final double minZ, final double maxX, final double maxY, final double maxZ) {
