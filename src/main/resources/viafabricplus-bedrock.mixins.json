@@ -115,7 +115,9 @@
     "features.sound.MixinBedrockSoundManager",
     "features.sound.MixinBedrockSoundEngine",
     "features.particle.MixinBedrockParticleEngine",
-    "features.particle.MixinBedrockParticleRenderType"
+    "features.particle.MixinBedrockParticleRenderType",
+    "features.render.MixinBedrockHudVisibility",
+    "features.render.MixinMinecraftHudVisibility"
   ],
   "injectors": {
     "defaultRequire": 1

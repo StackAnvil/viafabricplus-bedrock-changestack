@@ -28,6 +28,8 @@ import com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
+import com.viaversion.viafabricplus.bedrock.hud.HudVisibilityPayload;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -69,6 +71,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(CartographyPayload.TYPE, CartographyPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CartographyPayload.TYPE,
             (payload, context) -> BedrockCartographyContext.accept(payload.state()));
+        PayloadTypeRegistry.clientboundPlay().register(HudVisibilityPayload.TYPE, HudVisibilityPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(HudVisibilityPayload.TYPE,
+            (payload, context) -> BedrockHudVisibility.accept(payload.state()));
         this.settings = new BedrockSettings();
         this.account = new BedrockAccount(ViaFabricPlus.api().path().resolve("bedrock.json"));
         this.appearances = new BedrockAppearanceStore(ViaFabricPlus.api().path().resolve("bedrock-appearances"));
