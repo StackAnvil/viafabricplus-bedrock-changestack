@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.settings;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
+import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
 import com.viaversion.viafabricplus.api.settings.base.SettingGroup;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockDressingRoomScreen;
@@ -37,7 +38,7 @@ public final class BedrockSettings {
 
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
-    private final BooleanSetting allowStoreSignIn;
+    private final EnumSetting<StoreSignInMode> storeSignIn;
 
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
@@ -47,7 +48,7 @@ public final class BedrockSettings {
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
-        this.allowStoreSignIn = group.registerBoolean("allow_store_sign_in", false);
+        this.storeSignIn = group.registerEnum("store_sign_in", StoreSignInMode.ASK);
     }
 
     private static Component accountName() {
@@ -75,8 +76,8 @@ public final class BedrockSettings {
         return this.muteEmoteChat;
     }
 
-    public BooleanSetting allowStoreSignIn() {
-        return this.allowStoreSignIn;
+    public EnumSetting<StoreSignInMode> storeSignIn() {
+        return this.storeSignIn;
     }
 
 }

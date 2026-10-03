@@ -8,6 +8,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,16 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ViaFabricPlusBuiltinResourcePackProviderTest {
+    @Test
+    void missingStoreCredentialsAndFailedOptionalDownloadsDoNotRejectPackLoading() throws Exception {
+        final BedrockAuthManager account = BedrockAuthManager.create(MinecraftAuth.createHttpClient(), "1.26.51")
+                .login(new MsaToken(Long.MAX_VALUE, "synthetic", "synthetic"));
+        for (final IOException failure : List.of(new BedrockPackageHelper.StoreSignInRequiredException(), new IOException())) {
+            final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> account, selected -> { throw failure; });
+            assertTrue(provider.load(null).isEmpty());
+        }
+    }
+
     @Test
     void leavesBaselineUnchangedWithoutAnAccount() throws Exception {
         final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> null, account -> {

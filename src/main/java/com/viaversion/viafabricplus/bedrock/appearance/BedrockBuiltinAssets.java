@@ -223,8 +223,6 @@ final class BedrockBuiltinAssets {
     private static void acquire(
             final Path root, final Path output, final String accountId, final JsonObject build)
             throws Exception {
-        final Path helper = BedrockPackageHelper.install(root.resolve("helpers"),
-                ViaFabricPlusBedrock.impl().settings().allowStoreSignIn().isActive());
         final JsonObject request = new JsonObject();
         request.addProperty("url", build.get("url").getAsString());
         request.addProperty("headerSha256", build.get("headerSha256").getAsString());
@@ -232,7 +230,10 @@ final class BedrockBuiltinAssets {
         request.addProperty("xuid", accountId);
         request.addProperty("state", root.resolve("store").toAbsolutePath().toString());
         request.addProperty("output", output.toAbsolutePath().toString());
-        BedrockPackageHelper.acquire(helper, request);
+        BedrockStoreSignIn.INSTANCE.acquire(accountId,
+                ViaFabricPlusBedrock.impl().settings().storeSignIn().value(),
+                () -> BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers"), false), request),
+                () -> BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers"), true), request));
     }
 
     private static void writeCache(

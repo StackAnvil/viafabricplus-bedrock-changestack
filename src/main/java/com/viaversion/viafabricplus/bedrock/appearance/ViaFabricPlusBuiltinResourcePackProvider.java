@@ -11,6 +11,7 @@ import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -33,7 +34,13 @@ public final class ViaFabricPlusBuiltinResourcePackProvider extends BuiltinResou
     public List<ResourcePack> load(final UserConnection user) throws Exception {
         final BedrockAuthManager selected = this.account.get();
         if (selected == null) return List.of();
-        return this.library.load(selected).imagePacks();
+        try {
+            return this.library.load(selected).imagePacks();
+        } catch (IOException unavailable) {
+            // Licensed images supplement the normal mappings and server resources.
+            // An unavailable optional download must not reject the server's pack stack.
+            return List.of();
+        }
     }
 
     @FunctionalInterface

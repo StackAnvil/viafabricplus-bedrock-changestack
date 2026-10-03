@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod device;
 mod index;
 mod license;
 #[cfg(feature = "interactive-login")]
@@ -117,6 +118,15 @@ async fn acquire(request: Request) -> Result<usize> {
     if parsed.package_version.to_string() != request.package_version {
         return Err("Package version mismatch".into());
     }
+    device::ensure_credentials(&client, &tokens).await?;
+    if tokens.get_user_sts_token().is_err() {
+        #[cfg(feature = "interactive-login")]
+        if login::run(&client, &tokens).await != std::process::ExitCode::SUCCESS {
+            return Err("Sign-in was cancelled".into());
+        }
+        #[cfg(not(feature = "interactive-login"))]
+        return Err(InteractiveSignInRequired.into());
+    }
     remote.authenticate(&parsed).await?;
     remote.seek(std::io::SeekFrom::Start(0)).await?;
     let package = XvdFile::parse(&mut remote).await?;
@@ -160,15 +170,6 @@ async fn acquire(request: Request) -> Result<usize> {
     }
     if selected.is_empty() {
         return Err("Package has no persona assets".into());
-    }
-    xodus::tokens::device::ensure_device_credentials(&client, &tokens).await;
-    if tokens.get_user_sts_token().is_err() {
-        #[cfg(feature = "interactive-login")]
-        if login::run(&client, &tokens).await != std::process::ExitCode::SUCCESS {
-            return Err("Sign-in was cancelled".into());
-        }
-        #[cfg(not(feature = "interactive-login"))]
-        return Err(InteractiveSignInRequired.into());
     }
     let device = tokens.get_device_sts_token()?;
     let user = tokens.get_user_sts_token()?;

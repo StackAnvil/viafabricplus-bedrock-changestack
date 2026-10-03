@@ -187,9 +187,8 @@ final class BedrockPackageHelper {
     private record Receipt(boolean success, boolean signInRequired) {}
 
     static final class StoreSignInRequiredException extends IOException {
-        private StoreSignInRequiredException() {
-            super("Built-in assets require Microsoft Store sign-in. Enable"
-                    + " 'Allow Microsoft Store sign-in windows' in Bedrock settings to sign in.");
+        StoreSignInRequiredException() {
+            super("Microsoft Store sign-in is required to download these built-in assets.");
         }
     }
 }

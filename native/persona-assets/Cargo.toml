@@ -6,6 +6,7 @@ rust-version = "1.98"
 license = "GPL-3.0-or-later"
 
 [dependencies]
+base64 = "0.22"
 xodus = { git = "https://github.com/xodus-gaming/xodus", rev = "a3afa0569332e32ce2677c0edc643ef85477ee3e" }
 msixvc = { git = "https://github.com/xodus-gaming/xodus", rev = "a3afa0569332e32ce2677c0edc643ef85477ee3e" }
 msixvc-common = { git = "https://github.com/xodus-gaming/xodus", rev = "a3afa0569332e32ce2677c0edc643ef85477ee3e" }
