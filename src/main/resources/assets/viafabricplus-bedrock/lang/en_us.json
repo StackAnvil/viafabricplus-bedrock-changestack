@@ -390,5 +390,15 @@
   "bedrock_marketplace.viafabricplus.wallet_failed": "Minecoins: unavailable",
   "bedrock_marketplace.viafabricplus.wallet_sign_in": "Minecoins: sign in",
   "bedrock_marketplace.viafabricplus.wallet_refresh": "Refresh balance",
-  "bedrock_marketplace.viafabricplus.wallet_sign_in_short": "Sign in"
+  "bedrock_marketplace.viafabricplus.wallet_sign_in_short": "Sign in",
+  "cartography.viafabricplus.map_name": "Map Name",
+  "cartography.viafabricplus.create": "Basic Map",
+  "cartography.viafabricplus.create_locator": "Map that Shows Players",
+  "cartography.viafabricplus.rename": "Rename Map",
+  "cartography.viafabricplus.clone": "Copy Map",
+  "cartography.viafabricplus.extend": "Zoom Out & Clear",
+  "cartography.viafabricplus.lock": "Lock Map",
+  "cartography.viafabricplus.locator": "Map that Shows Players",
+  "cartography.viafabricplus.loading_images": "Loading images…",
+  "cartography.viafabricplus.missing_images": "Built-in images unavailable"
 }

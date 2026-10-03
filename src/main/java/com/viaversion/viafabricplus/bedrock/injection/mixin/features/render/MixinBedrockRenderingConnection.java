@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinBedrockRenderingConnection {
     @Inject(method = "onDisconnect", at = @At("HEAD"))
     private void clearNativeMetadata(final DisconnectionDetails details, final CallbackInfo ci) {
+        com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext.clear();
         BedrockRenderingMetadata.clear();
         BedrockScoreboardImages.clear();
     }
