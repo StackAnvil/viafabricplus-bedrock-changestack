@@ -26,6 +26,8 @@ import com.viaversion.viafabricplus.api.entrypoint.ViaFabricPlusEntrypoint;
 import com.viaversion.viafabricplus.bedrock.account.BedrockAccount;
 import com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyPayload;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
@@ -59,6 +61,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
     @Override
     public void onPreSettingsLoading() {
+        PayloadTypeRegistry.clientboundPlay().register(InputPermissionsPayload.TYPE, InputPermissionsPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(InputPermissionsPayload.TYPE,
+            (payload, context) -> BedrockInputPermissions.accept(payload.permissions()));
         PayloadTypeRegistry.clientboundPlay().register(CartographyPayload.TYPE, CartographyPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CartographyPayload.TYPE,
             (payload, context) -> BedrockCartographyContext.accept(payload.state()));
