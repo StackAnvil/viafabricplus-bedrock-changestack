@@ -531,6 +531,8 @@ public final class BedrockPlayerSkins {
         queries.put("target_x_rotation", state.xRot);
         queries.put("target_y_rotation", state.yRot);
         queries.put("body_y_rotation", state.bodyRot);
+        queries.put("walk_distance", entity instanceof BedrockWalkingAnimation.Provider walking
+                ? walking.bedrockWalkingAnimation().sample(partialTick) : 0F);
         queries.put("modified_distance_moved", state.walkAnimationPos);
         queries.put("modified_move_speed", state.walkAnimationSpeed);
         queries.put(

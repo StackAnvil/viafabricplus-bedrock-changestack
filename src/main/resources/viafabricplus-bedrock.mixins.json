@@ -81,6 +81,7 @@
     "features.render.MixinOptionsEmote",
     "features.render.MixinAvatarAnimationState",
     "features.render.MixinAvatarAnimationRenderer",
+    "features.render.MixinBedrockWalkingAnimation",
     "features.render.MixinPlayerSkinWidget",
     "features.render.MixinGuiSkinRenderer",
     "features.movement.MixinEntity",
