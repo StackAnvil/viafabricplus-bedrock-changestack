@@ -18,8 +18,12 @@ final class BedrockFirstPersonInput {
                                             final float oldMainHeight, final float mainHeight,
                                             final float oldOffHeight, final float offHeight,
                                             final float partialTick) {
+        final var queries = new HashMap<>(actor.queries());
         final var variables = new HashMap<>(actor.variables());
         final var context = new HashMap<>(actor.context());
+        // Native clears actor, head, and body rotations while rendering hands. Camera pitch remains a variable.
+        queries.put("target_x_rotation", 0F);
+        queries.put("target_y_rotation", 0F);
         variables.put("player_arm_height", oldMainHeight + (mainHeight - oldMainHeight) * partialTick);
         context.put("player_offhand_arm_height", oldOffHeight + (offHeight - oldOffHeight) * partialTick);
         final var query = actor.queries().get("get_default_bone_pivot");
@@ -27,6 +31,6 @@ final class BedrockFirstPersonInput {
             variables.put("short_arm_offset_right", 22F - ((Number) pivot.evaluate(List.of("rightarm", 1))).floatValue());
             variables.put("short_arm_offset_left", 22F - ((Number) pivot.evaluate(List.of("leftarm", 1))).floatValue());
         }
-        return new BedrockActorAnimation.Frame(actor.queries(), variables, context);
+        return new BedrockActorAnimation.Frame(queries, variables, context);
     }
 }

@@ -13,6 +13,7 @@ import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
@@ -21,8 +22,11 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 final class BedrockFirstPersonInputTest {
     @Test
     void preservesActorScopeAndUsesAuthoredPivotsForIndependentHands() throws Exception {
-        final var actor = new BedrockActorAnimation.Frame(pivots(19.25F, 24F),
-                Map.of("attack_time", .25F), Map.of("is_first_person", 1));
+        final var queries = new HashMap<>(pivots(19.25F, 24F));
+        queries.put("target_x_rotation", 37F);
+        queries.put("target_y_rotation", -80F);
+        final var actor = new BedrockActorAnimation.Frame(queries,
+                Map.of("attack_time", .25F, "player_x_rotation", 37F), Map.of("is_first_person", 1));
         final var hands = BedrockFirstPersonInput.bind(actor, .1F, .9F, .8F, .2F, .5F);
         assertEquals(.25F, hands.variables().get("attack_time"));
         assertEquals(.5F, hands.variables().get("player_arm_height"), .00001F);
@@ -30,7 +34,12 @@ final class BedrockFirstPersonInputTest {
         assertEquals(1, hands.context().get("is_first_person"));
         assertEquals(2.75F, hands.variables().get("short_arm_offset_right"));
         assertEquals(-2F, hands.variables().get("short_arm_offset_left"));
-        assertEquals(actor.queries(), hands.queries());
+        assertEquals(37F, hands.variables().get("player_x_rotation"));
+        assertEquals(0F, hands.queries().get("target_x_rotation"));
+        assertEquals(0F, hands.queries().get("target_y_rotation"));
+        assertEquals(37F, actor.queries().get("target_x_rotation"));
+        assertEquals(-80F, actor.queries().get("target_y_rotation"));
+        assertEquals(actor.queries().get("get_default_bone_pivot"), hands.queries().get("get_default_bone_pivot"));
         assertFalse(actor.variables().containsKey("player_arm_height"));
         assertFalse(actor.context().containsKey("player_offhand_arm_height"));
         assertFalse(hands.variables().containsKey("player_offhand_arm_height"));
