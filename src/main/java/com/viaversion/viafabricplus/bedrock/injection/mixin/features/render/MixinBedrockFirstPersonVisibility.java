@@ -21,7 +21,7 @@ public abstract class MixinBedrockFirstPersonVisibility {
     private void nativeVisibility(final float partialTick, final PoseStack poses, final SubmitNodeCollector collector,
                                   final PlayerRenderState player, final FirstPersonHandsAndItemsRenderState items,
                                   final Operation<Void> original) {
-        BedrockPlayerSkins.submitFirstPerson(partialTick, player.avatarRenderState,
+        BedrockPlayerSkins.submitFirstPerson(partialTick, player.avatarRenderState, items,
                 () -> original.call(partialTick, poses, collector, player, items));
     }
 }

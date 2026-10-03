@@ -40,6 +40,7 @@ import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -510,17 +511,20 @@ public final class BedrockPlayerSkins {
 
     /** Keeps native visibility local to Java's hand submission, including nested submissions and failures. */
     public static void submitFirstPerson(final float partialTick, final AvatarRenderState state,
+                                         final FirstPersonHandsAndItemsRenderState items,
                                          final Runnable submission) {
         final FirstPersonFrame previous = firstPersonFrame;
         try {
-            firstPersonFrame = firstPersonFrame(state, partialTick);
+            firstPersonFrame = firstPersonFrame(state, items, partialTick);
             submission.run();
         } finally {
             firstPersonFrame = previous;
         }
     }
 
-    private static FirstPersonFrame firstPersonFrame(final AvatarRenderState state, final float partialTick) {
+    private static FirstPersonFrame firstPersonFrame(final AvatarRenderState state,
+                                                     final FirstPersonHandsAndItemsRenderState items,
+                                                     final float partialTick) {
         final var player = Minecraft.getInstance().player;
         if (player == null || state == null || state.skin == null || state.skin.body() == null) return null;
         final Appearance appearance = APPEARANCES.get(player.getUUID());
@@ -535,9 +539,11 @@ public final class BedrockPlayerSkins {
         queries.put("is_spectator", state.isSpectator);
         final Geometry geometry = geometry(appearance, true);
         if (geometry != null) queries.putAll(geometry.queries());
+        final var frame = BedrockFirstPersonInput.bind(
+                new BedrockActorAnimation.Frame(queries, actorVariables(player, state, true), Map.of("is_first_person", 1)),
+                items.oldMainHandHeight, items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
         appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
-                new BedrockActorAnimation.Frame(queries, actorVariables(player, state, true),
-                        Map.of("is_first_person", 1)), false, null, null);
+                frame, false, null, null);
         return new FirstPersonFrame(appearance.bodyId, appearance.firstPersonActor.visibility());
     }
 

@@ -1,0 +1,32 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render;
+
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import java.util.HashMap;
+import java.util.List;
+
+/** Supplies the native hand renderer's inputs to its independent actor graph. */
+final class BedrockFirstPersonInput {
+    private BedrockFirstPersonInput() {
+    }
+
+    static BedrockActorAnimation.Frame bind(final BedrockActorAnimation.Frame actor,
+                                            final float oldMainHeight, final float mainHeight,
+                                            final float oldOffHeight, final float offHeight,
+                                            final float partialTick) {
+        final var variables = new HashMap<>(actor.variables());
+        final var context = new HashMap<>(actor.context());
+        variables.put("player_arm_height", oldMainHeight + (mainHeight - oldMainHeight) * partialTick);
+        context.put("player_offhand_arm_height", oldOffHeight + (offHeight - oldOffHeight) * partialTick);
+        final var query = actor.queries().get("get_default_bone_pivot");
+        if (query instanceof BedrockActorAnimation.Query pivot) {
+            variables.put("short_arm_offset_right", 22F - ((Number) pivot.evaluate(List.of("rightarm", 1))).floatValue());
+            variables.put("short_arm_offset_left", 22F - ((Number) pivot.evaluate(List.of("leftarm", 1))).floatValue());
+        }
+        return new BedrockActorAnimation.Frame(actor.queries(), variables, context);
+    }
+}
