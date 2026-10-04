@@ -22,6 +22,8 @@
 package com.viaversion.viafabricplus.bedrock;
 
 import com.viaversion.viafabricplus.bedrock.appearance.SoundPlaybackPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.NativeParticlePlaybackPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockServerParticles;
 import com.viaversion.viafabricplus.bedrock.appearance.NativeBlockIdentifiersPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -76,6 +78,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(SoundPlaybackPayload.TYPE, SoundPlaybackPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(SoundPlaybackPayload.TYPE,
                 (payload, context) -> BedrockSoundPlayback.accept(payload.message()));
+        PayloadTypeRegistry.clientboundPlay().register(NativeParticlePlaybackPayload.TYPE, NativeParticlePlaybackPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(NativeParticlePlaybackPayload.TYPE,
+                (payload, context) -> BedrockServerParticles.accept(payload.message()));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(InputPermissionsPayload.TYPE, InputPermissionsPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(InputPermissionsPayload.TYPE,

@@ -59,26 +59,31 @@ public final class BedrockParticlePlayback {
 
     private BedrockParticlePlayback() {}
 
-    static void play(final BedrockResourceLibrary resources, final String event, final BedrockMolang environment,
-                     final BedrockMolang.Program initialization, final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
+    static CompletableFuture<Boolean> play(final BedrockResourceLibrary resources, final String event,
+                                           final BedrockMolang environment, final BedrockMolang.Program initialization,
+                                           final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
         final Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || EMITTERS.size() >= 512) return;
-        if (PENDING.incrementAndGet() > 32) { PENDING.decrementAndGet(); return; }
+        if (minecraft.level == null || EMITTERS.size() >= 512) return CompletableFuture.completedFuture(false);
+        if (PENDING.incrementAndGet() > 32) { PENDING.decrementAndGet(); return CompletableFuture.completedFuture(false); }
         final Key key = new Key(resources, event);
-        if (!GRAPHS.containsKey(key) && GRAPHS.size() >= 128) { PENDING.decrementAndGet(); return; }
+        if (!GRAPHS.containsKey(key) && GRAPHS.size() >= 128) { PENDING.decrementAndGet(); return CompletableFuture.completedFuture(false); }
         final long generation = GENERATION.get();
         final ClientLevel requestedLevel = minecraft.level;
         final var graph = GRAPHS.computeIfAbsent(key, _ -> BedrockParticleGraph.load(event, 128,
                 name -> asset(new Key(resources, name), generation).thenApply(loaded -> loaded.effect.childEffects()),
                 minecraft::execute));
+        final var started = new CompletableFuture<Boolean>();
         graph.whenComplete((_, error) -> minecraft.execute(() -> {
             try {
-                if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel) return;
                 final Loaded loaded = loaded(key);
-                if (loaded != null) start(key, loaded, environment, initialization,
-                        BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null);
+                started.complete(error == null && generation == GENERATION.get() && minecraft.level == requestedLevel
+                        && loaded != null && start(key, loaded, environment, initialization,
+                        BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null));
+            } catch (RuntimeException invalid) {
+                started.completeExceptionally(invalid);
             } finally { PENDING.decrementAndGet(); }
         }));
+        return started;
     }
 
     private static CompletableFuture<Loaded> asset(final Key key, final long generation) {
@@ -101,22 +106,23 @@ public final class BedrockParticlePlayback {
     }
 
     /** Runs inline from the event leaf, before its source expression. Definitions are already loaded. */
-    private static void start(final Key key, final Loaded loaded, final BedrockMolang environment,
+    private static boolean start(final Key key, final Loaded loaded, final BedrockMolang environment,
                               final BedrockMolang.Program initialization, final BedrockParticleAttachment.Matrix transform,
                               final Supplier<BedrockParticleAttachment> attachment, final int depth,
                               final BedrockParticleEvents.Request manual, final Playing parent) {
         final Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || depth > 16) return;
+        if (minecraft.level == null || depth > 16) return false;
+        Playing created = null;
         try {
             final var sampledAttachment = attachment == null ? null : attachment.get();
-            if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return;
+            if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return false;
             Playing playing = manual == null ? null : parent.manualChildren.get(key);
             if (playing != null && !playing.emitter.alive()) {
                 parent.manualChildren.remove(key);
                 playing = null;
             }
             if (playing == null) {
-                if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return;
+                if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return false;
                 // Animation roots supply their initial variables before creation; event children own fresh variables.
                 if (parent == null) environment.evaluate(initialization, 0);
                 final BedrockParticleBlocks.World world = BedrockNativeBlocks.world();
@@ -125,14 +131,22 @@ public final class BedrockParticlePlayback {
                 final Playing source = playing;
                 emitter.dispatcher(action -> dispatch(source, action));
                 EMITTERS.add(playing);
+                created = playing;
                 COUNTS.created(loaded.effect.identifier);
                 if (manual != null) parent.manualChildren.put(key, playing);
             }
             playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
             if (parent != null) playing.emitter.initialize(initialization);
             if (manual != null) playing.emitter.emit(manual.position(), manual.velocity(), available());
+            return true;
         } catch (RuntimeException invalid) {
+            if (created != null) {
+                EMITTERS.remove(created);
+                COUNTS.removed(loaded.effect.identifier);
+                if (manual != null) parent.manualChildren.remove(key);
+            }
             ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", key.event, invalid);
+            return false;
         }
     }
 

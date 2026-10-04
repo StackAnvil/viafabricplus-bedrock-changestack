@@ -10,6 +10,7 @@ import com.google.gson.JsonElement;
 
 import net.raphimc.viabedrock.api.util.MoLangEngine;
 
+import net.raphimc.viabedrock.api.model.MolangVariables;
 import team.unnamed.mocha.MochaEngine;
 import team.unnamed.mocha.parser.ast.AccessExpression;
 import team.unnamed.mocha.parser.ast.ArrayAccessExpression;
@@ -42,7 +43,7 @@ import java.util.regex.Pattern;
 final class BedrockMolang {
     private final MochaEngine<?> engine = MochaEngine.createStandard();
     private Map<String, ?> queries = Map.of();
-    private final MutableObjectBinding variables = new MutableObjectBinding();
+    private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
     private int iterations;
 
@@ -162,6 +163,10 @@ final class BedrockMolang {
 
     void variables(final Map<String, Float> values) {
         values.forEach((name, value) -> this.variables.set(name, NumberValue.of(value)));
+    }
+
+    void variables(final MolangVariables values) {
+        this.variables.apply(values);
     }
 
     void variable(final String name, final float value) {
