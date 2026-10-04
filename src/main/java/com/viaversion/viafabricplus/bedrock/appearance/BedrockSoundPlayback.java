@@ -19,6 +19,8 @@ import net.minecraft.client.sounds.ChannelAccess;
 import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.sounds.SoundSource;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
+import net.raphimc.viabedrock.api.model.SoundListenerRange;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.SoundUpdate;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.openal.AL;
@@ -58,7 +60,18 @@ public final class BedrockSoundPlayback {
     }
 
     static void playLevel(final BedrockResourceLibrary resources, final String event, final Vec3 position) {
-        play(event, position, () -> resources.levelSoundEvent(event, ThreadLocalRandom.current()));
+        final var sound = resources.levelSound(event, ThreadLocalRandom.current());
+        if (sound == null) return;
+        final Minecraft minecraft = Minecraft.getInstance();
+        final SoundEngine engine = ((MixinBedrockSoundManager) minecraft.getSoundManager()).viaFabricPlusBedrock$engine();
+        final var listener = engine.getListenerTransform();
+        final Vec3 listenerPosition = listener.position();
+        final var source = new Position3f((float) position.x, (float) position.y, (float) position.z);
+        if (!SoundListenerRange.passes(source,
+                new Position3f((float) listenerPosition.x, (float) listenerPosition.y, (float) listenerPosition.z), sound.volume())) return;
+        BedrockSoundCaptions.accept(resources, sound, source, listener);
+        play(sound.name(), position, () -> resources.soundEvent(sound.name(),
+                bound -> ThreadLocalRandom.current().nextInt(bound), sound.volume(), sound.pitch(), false));
     }
 
     private static void play(final String event, final Vec3 position, final Resolver resolver) {

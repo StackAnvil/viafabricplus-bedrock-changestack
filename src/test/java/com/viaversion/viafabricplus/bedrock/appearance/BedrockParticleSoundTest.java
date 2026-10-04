@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.nio.charset.StandardCharsets;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -84,6 +86,29 @@ final class BedrockParticleSoundTest {
     }
 
     @Test
+    void selectsCaptionMetadataBeforeOpeningAnUnavailableSample() throws Exception {
+        final var library = BedrockResourceLibrary.soundLibrary(null, List.of(Map.of(
+                "sounds.json", """
+                        {"individual_event_sounds":{"events":{"block.click":{"sound":"test:click","volume":0.5,"pitch":1.2}}}}
+                        """.getBytes(StandardCharsets.UTF_8),
+                "sounds/sound_definitions.json", """
+                        {"format_version":"1.14.0","sound_definitions":{"test:click":{
+                          "category":"block","subtitle":"subtitles.test.click","sounds":["sounds/missing"]}}}
+                        """.getBytes(StandardCharsets.UTF_8),
+                "texts/en_US.lang", "subtitles.test.click=Click\n".getBytes(StandardCharsets.UTF_8))));
+        final var random = new Random(1);
+        final var request = library.levelSound("BLOCK.CLICK", random);
+        assertNotNull(request);
+        assertEquals(.5F, request.volume());
+        assertEquals(1.2F, request.pitch());
+        final var definition = library.soundDefinition(request.name());
+        assertNotNull(definition);
+        assertFalse(library.translate(definition.subtitle(), "de_de").isEmpty());
+        assertThrows(IOException.class, () -> library.soundEvent(request.name(), random::nextInt, request.volume(), request.pitch(), false));
+        assertNull(library.levelSound("unknown.test.event", random));
+    }
+
+    @Test
     void retainsInheritedRangesAndOrdersMixedActions() throws Exception {
         final var configurations = BedrockLevelSounds.read(json("""
                 {"individual_event_sounds":{"volume":"[0.2, 0.6]","pitch":1.2,"events":{
@@ -128,14 +153,16 @@ final class BedrockParticleSoundTest {
         };
         final List<String> events = List.of("drip.lava.pointed_dripstone", "drip.water.pointed_dripstone", "block.beehive.drip");
         for (final String event : events) {
-            final var resolved = library.levelSoundEvent(event, random);
+            final var request = library.levelSound(event, random);
+            assertNotNull(request, event);
+            final var resolved = library.soundEvent(request.name(), random::nextInt, request.volume(), request.pitch(), false);
             assertNotNull(resolved, event);
             assertTrue(resolved.audio().pcm().length > 0);
             assertSame(library.soundDefinitions().get(event), resolved.event());
             assertEquals(event.equals("block.beehive.drip") ? .3F : .65F, resolved.selection().volume(), 1e-6F);
             assertEquals(event.equals("block.beehive.drip") ? .8F : 1, resolved.selection().pitch(), 1e-6F);
         }
-        assertNull(library.levelSoundEvent("unknown.test.event", random));
+        assertNull(library.levelSound("unknown.test.event", random));
     }
 
     private static BedrockMolang.Program variable() {

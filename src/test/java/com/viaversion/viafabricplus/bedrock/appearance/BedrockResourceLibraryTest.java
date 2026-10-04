@@ -66,7 +66,10 @@ final class BedrockResourceLibraryTest {
         assertEquals(2, emitter.size());
         assertArrayEquals(new byte[] {1}, library.particleTexture("textures/particles/shared"));
         assertNull(library.particleTexture("textures/unrelated"));
-        final var sound = library.levelSoundEvent("block.click", new java.util.Random(1));
+        final var random = new java.util.Random(1);
+        final var request = library.levelSound("block.click", random);
+        assertNotNull(request);
+        final var sound = library.soundEvent(request.name(), random::nextInt, request.volume(), request.pitch(), false);
         assertNotNull(sound);
         assertEquals(.25F, sound.selection().volume());
         assertEquals(2, sound.selection().pitch());

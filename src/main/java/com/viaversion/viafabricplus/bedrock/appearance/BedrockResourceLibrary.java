@@ -34,6 +34,7 @@ final class BedrockResourceLibrary {
             if (pack.content().contains("sounds.json")) paths.add("sounds.json");
             for (final String extension : List.of(".json", ".fsb", ".ogg", ".wav"))
                 paths.addAll(pack.content().getFilesDeep("sounds/", extension));
+            paths.addAll(pack.content().getFilesDeep("texts/", ".lang"));
             paths.addAll(pack.content().getFilesDeep("particles/", ".json"));
             paths.addAll(pack.content().getFilesDeep("render_controllers/", ".json"));
             for (final String path : paths) {
@@ -304,8 +305,8 @@ final class BedrockResourceLibrary {
                 event, selection, BedrockSoundFile.read(this.sound(selection.sample().name())));
     }
 
-    BedrockBuiltinAssets.Contents.ResolvedSound levelSoundEvent(
-            final String name, final java.util.random.RandomGenerator random) throws IOException {
+    LevelSound levelSound(
+            final String name, final java.util.random.RandomGenerator random) {
         final String canonical = BedrockLevelSounds.name(name);
         if (canonical == null) return null;
         final BedrockLevelSounds.Configured configured = this.levelSounds.get(canonical);
@@ -313,8 +314,10 @@ final class BedrockResourceLibrary {
         final float pitch = configured.pitch().sample(random);
         final float volume = BedrockLevelSounds.volume(configured.volume().sample(random));
         if (volume <= 0) return null;
-        return this.soundEvent(configured.sound(), random::nextInt, volume, pitch, false);
+        return new LevelSound(configured.sound(), volume, pitch);
     }
+
+    record LevelSound(String name, float volume, float pitch) {}
 
     JsonObject model(final String identifier) throws IOException {
         final List<JsonObject> definitions = this.models.get(identifier);

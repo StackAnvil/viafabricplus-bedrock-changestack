@@ -32,31 +32,52 @@ public final class BedrockSoundCaptions {
     private BedrockSoundCaptions() {}
 
     static void accept(final SoundPlaybackMessage.Play play, final ListenerTransform listener) {
+        final var source = play.sound().positionEighths();
+        submit(play.sound().name(), play.sound().volume(),
+                new Position3f(source.x() / 8F, source.y() / 8F, source.z() / 8F), listener,
+                locale -> BedrockServerSounds.caption(play, locale));
+    }
+
+    static void accept(final BedrockResourceLibrary resources, final BedrockResourceLibrary.LevelSound sound,
+                       final Position3f source, final ListenerTransform listener) {
+        submit(sound.name(), sound.volume(), source, listener, locale -> {
+            final var definition = resources.soundDefinition(sound.name());
+            if (definition == null || definition.subtitle().isEmpty()) return null;
+            final String key = definition.subtitle();
+            return new BedrockServerSounds.Caption(key, resources.translate(key, locale));
+        });
+    }
+
+    private static void submit(final String event, final float volume, final Position3f source,
+                               final ListenerTransform listener, final CaptionLookup lookup) {
         final var minecraft = Minecraft.getInstance();
         final var settings = ViaFabricPlusBedrock.impl().settings();
-        final float volume = play.sound().volume();
-        if (!settings.captions().isActive() || !(volume > 0) || play.sound().name().isEmpty()) return;
+        if (!settings.captions().isActive() || !(volume > 0) || event.isEmpty()) return;
         final boolean hideAmbient = settings.hideAmbientCaptions().isActive();
         final int duration = settings.captionDuration().value().millis();
         final String locale = minecraft.options.languageCode;
         final Position3f player = minecraft.player == null ? Position3f.ZERO : position(minecraft.player.position());
-        final var source = play.sound().positionEighths();
-        final var direction = SoundCaptions.direction(new Position3f(source.x() / 8F, source.y() / 8F, source.z() / 8F),
-                player, position(listener.forward()), position(listener.up()), false);
+        // Individual particle sound events use the native unmarked local-emitter path.
+        final var direction = SoundCaptions.direction(source, player, position(listener.forward()), position(listener.up()), false);
         final long generation = GENERATION.get();
         LOOKUP.execute(() -> {
             try {
-                final var caption = BedrockServerSounds.caption(play, locale);
-                if (caption == null || !SoundCaptions.admits(play.sound().name(), caption.key(), volume, true, hideAmbient)) return;
+                final var caption = lookup.caption(locale);
+                if (caption == null || !SoundCaptions.admits(event, caption.key(), volume, true, hideAmbient)) return;
                 minecraft.execute(() -> {
                     if (GENERATION.get() == generation && minecraft.level != null) {
                         STATE.refresh(caption.text(), direction, false, duration);
                     }
                 });
             } catch (Exception error) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock sound caption {}", play.sound().name(), error);
+                ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock sound caption {}", event, error);
             }
         });
+    }
+
+    @FunctionalInterface
+    private interface CaptionLookup {
+        BedrockServerSounds.Caption caption(String locale) throws java.io.IOException;
     }
 
     private static Position3f position(final Vec3 position) {
