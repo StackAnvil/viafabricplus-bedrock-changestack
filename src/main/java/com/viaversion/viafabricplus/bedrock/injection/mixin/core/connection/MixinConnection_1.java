@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.connection;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viaversion.platform.ViaDecodeHandler;
 import org.cloudburstmc.netty.channel.nethernet.config.NetherChannelOption;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetClientChannel;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelConfig;
 import io.netty.channel.ChannelOption;
@@ -77,8 +78,10 @@ public abstract class MixinConnection_1 {
 
         // ViaBedrock, added around the Via handlers ViaFabricPlus put into the pipeline before
         final ChannelPipeline pipeline = channel.pipeline();
-        // RakNet heartbeats maintain the session while application packets pause at a pack prompt.
-        if (channel instanceof RakClientChannel && pipeline.get(HandlerNames.TIMEOUT) instanceof ReadTimeoutHandler) {
+        // Native transport liveness continues while game packets pause at resource or Store prompts.
+        // NetherNet reports the reliable data channel closing; RakNet retains its session timeout.
+        if ((channel instanceof RakClientChannel || channel instanceof NetherNetClientChannel)
+                && pipeline.get(HandlerNames.TIMEOUT) instanceof ReadTimeoutHandler) {
             pipeline.remove(HandlerNames.TIMEOUT);
         }
         pipeline.addBefore(HandlerNames.SPLITTER, DisconnectHandler.NAME, new DisconnectHandler());
