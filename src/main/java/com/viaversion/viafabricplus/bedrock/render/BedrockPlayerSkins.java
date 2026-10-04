@@ -573,13 +573,51 @@ public final class BedrockPlayerSkins {
                 new BedrockActorAnimation.Frame(queries, actorVariables(player, state, true), Map.of("is_first_person", 1)),
                 items.oldMainHandHeight, items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
         appearance.firstPersonActor.commands(BedrockActorState.animations(player.getUUID()));
-        appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
+        final var pose = appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
                 frame, false, null, null);
         final var camera = Minecraft.getInstance().options.bobView().get()
                 ? appearance.firstPersonCamera.sample(player.xRotO, player.getXRot(), player.yRotO, player.getYRot(),
                     partialTick, System.nanoTime() / 1_000_000_000D)
                 : BedrockFirstPersonCamera.Rotation.ZERO;
-        return new FirstPersonFrame(appearance.bodyId, appearance.firstPersonActor.visibility(), camera);
+        final var visibility = appearance.firstPersonActor.visibility();
+        if (geometry != null && appearance.firstPersonModels == null) {
+            final List<FirstPersonSurface> surfaces = new ArrayList<>();
+            surfaces.add(new FirstPersonSurface(BedrockGeometry.animatedModel(geometry.model(), geometry.meshes()), appearance.bodyId));
+            for (final var surface : appearance.surfaces)
+                surfaces.add(new FirstPersonSurface(BedrockGeometry.animatedModel(surface.geometry().model(), surface.geometry().meshes()), surface.texture()));
+            appearance.firstPersonModels = List.copyOf(surfaces);
+        }
+        final boolean nativeDrawing = !appearance.serverGraphActive && !state.isInvisible && visibility.specified() && appearance.firstPersonModels != null;
+        if (nativeDrawing) for (final var surface : appearance.firstPersonModels) {
+            surface.model.pose(pose);
+            surface.model.visibility(visibility);
+        }
+        return new FirstPersonFrame(appearance.bodyId, visibility, camera,
+                nativeDrawing ? appearance.firstPersonModels : List.of(),
+                BedrockFirstPersonActor.root(player.getBbHeight() * .5F, player.getScale() / 16F,
+                        new org.joml.Vector3f(1), false));
+    }
+
+    /** Submits the actor once before Java's per-hand item transforms. */
+    public static void submitFirstPersonActor(final PoseStack poses, final net.minecraft.client.renderer.SubmitNodeCollector collector,
+                                              final int packedLight) {
+        final var frame = firstPersonFrame;
+        if (frame == null || frame.surfaces.isEmpty()) return;
+        poses.pushPose();
+        try {
+            poses.mulPose(frame.root);
+            for (int index = 0; index < frame.surfaces.size(); index++) {
+                final var surface = frame.surfaces.get(index);
+                collector.order(index == 0 ? 0 : 1).submitModelPart(surface.model.model().root(), poses, surface.material(),
+                        packedLight, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, null);
+            }
+        } finally {
+            poses.popPose();
+        }
+    }
+
+    public static boolean firstPersonActorSubmitted() {
+        return firstPersonFrame != null && !firstPersonFrame.surfaces.isEmpty();
     }
 
     public static float firstPersonRotation(final boolean pitch, final float fallback) {
@@ -625,8 +663,25 @@ public final class BedrockPlayerSkins {
     }
 
     record HandVisibility(boolean arm, boolean sleeve) {}
+    private static final class FirstPersonSurface {
+        private final BedrockAnimatedModel model;
+        private final Identifier texture;
+        private final Map<Boolean, net.minecraft.client.renderer.rendertype.RenderType> materials = new HashMap<>();
+
+        private FirstPersonSurface(final BedrockAnimatedModel model, final Identifier texture) {
+            this.model = model;
+            this.texture = texture;
+        }
+
+        private net.minecraft.client.renderer.rendertype.RenderType material() {
+            return this.materials.computeIfAbsent(BedrockActorRenderTypes.usesNetherLighting(), nether ->
+                    BedrockActorRenderTypes.create(this.texture, false, false, false, 1F, BedrockActorUvTransform.IDENTITY, nether));
+        }
+    }
+
     private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility,
-                                    BedrockFirstPersonCamera.Rotation camera) {}
+                                    BedrockFirstPersonCamera.Rotation camera, List<FirstPersonSurface> surfaces,
+                                    org.joml.Matrix4f root) {}
 
     static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
@@ -1181,6 +1236,7 @@ public final class BedrockPlayerSkins {
         private CompletableFuture<BedrockActorAnimation> actor;
         private BedrockActorAnimation.Playback actorPlayback;
         private BedrockActorAnimation.Playback firstPersonSource, firstPersonActor;
+        private List<FirstPersonSurface> firstPersonModels;
         private final BedrockFirstPersonCamera firstPersonCamera = new BedrockFirstPersonCamera();
         private final boolean slim;
         private final Identifier bodyId;

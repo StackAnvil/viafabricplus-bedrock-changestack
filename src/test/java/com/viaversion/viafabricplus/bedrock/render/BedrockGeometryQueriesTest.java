@@ -28,8 +28,8 @@ final class BedrockGeometryQueriesTest {
         final var geometry = BedrockGeometryModel.fromJson("""
                 {"minecraft:geometry":[{"description":{"identifier":"geometry.query","texture_width":64,"texture_height":64},
                  "bones":[{"name":"body","pivot":[0,24,0],"rotation":[0,30,0]},
-                  {"name":"rightarm","parent":"body","pivot":[-5,22,0]},
-                  {"name":"rightitem","parent":"rightarm","pivot":[-6,15,1]}]}]}
+                  {"name":"rightArm","parent":"body","pivot":[-5,22,0]},
+                  {"name":"rightItem","parent":"rightArm","pivot":[-6,15,1]}]}]}
                 """).getFirst();
         final var queries = BedrockGeometryQueries.of(geometry);
         final var animation = BedrockBoneAnimation.parse(JsonParser.parseString("""
@@ -52,6 +52,9 @@ final class BedrockGeometryQueriesTest {
         assertEquals(0, pivot(queries, List.of("rightarm", "Y")));
         assertEquals(0, pivot(queries, List.of(0, 1)));
         assertEquals(0, pivot(queries, List.of("rightarm")));
+        assertEquals(0, pivot(queries, List.of("rightArm", 1)));
+        final var inputs = BedrockFirstPersonInput.bind(new BedrockActorAnimation.Frame(queries, Map.of()), 1, 1, 1, 1, .5F);
+        assertEquals(0, inputs.variables().get("short_arm_offset_right"));
     }
 
     @Test

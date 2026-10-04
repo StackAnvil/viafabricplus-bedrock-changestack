@@ -5,14 +5,46 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.List;
+import java.util.regex.Pattern;
 
 final class BedrockAnimatedModelTest {
+    @Test
+    void hidesParentSurfacesWithoutDroppingAnimatedChildTransforms() {
+        final var geometry = BedrockGeometryModel.fromJson("""
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.hand","texture_width":64,"texture_height":64},
+                  "bones":[{"name":"body","pivot":[0,24,0],"cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[0,0]}]},
+                    {"name":"rightArm","parent":"body","pivot":[5,22,0],
+                     "cubes":[{"origin":[4,10,-2],"size":[4,12,4],"uv":[0,0]}]}]}]}
+                """).getFirst();
+        final var model = BedrockGeometry.animatedModel(geometry, Map.of());
+        final var body = model.model().root().getChild("body");
+        final var arm = body.getChild("rightArm");
+        model.pose(Map.of("body", new BedrockBoneAnimation.Transform(new BedrockBoneAnimation.Vector(0, 2, 0),
+                new BedrockBoneAnimation.Vector(0, 0, 90), new BedrockBoneAnimation.Vector(1, 1, 1), false)));
+        model.visibility(new BedrockActorAnimation.Visibility(true, List.of(List.of(
+                new BedrockActorAnimation.PartVisibility(Pattern.compile(".*"), false),
+                new BedrockActorAnimation.PartVisibility(Pattern.compile("rightArm"), true)))));
+        assertTrue(body.visible);
+        assertFalse(body.getChild("cube_0").visible);
+        assertTrue(arm.getChild("cube_0").visible);
+        final var poses = new PoseStack();
+        body.translateAndRotate(poses);
+        arm.translateAndRotate(poses);
+        final var origin = poses.last().pose().transformPosition(new Vector3f());
+        assertEquals(-2F / 16F, origin.x, .00001F);
+        assertEquals(3F / 16F, origin.y, .00001F);
+        model.visibility(BedrockActorAnimation.Visibility.UNSPECIFIED);
+        assertTrue(body.getChild("cube_0").visible);
+    }
+
     @Test
     void keepsTheWaistHierarchyAndResetsPoseBetweenPlaybacks() throws Exception {
         final var geometry =

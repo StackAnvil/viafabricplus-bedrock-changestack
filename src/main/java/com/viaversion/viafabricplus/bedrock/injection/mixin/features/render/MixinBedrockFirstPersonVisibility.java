@@ -17,6 +17,8 @@ import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderS
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class MixinBedrockFirstPersonVisibility {
@@ -38,5 +40,19 @@ public abstract class MixinBedrockFirstPersonVisibility {
             target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V", ordinal = 1))
     private void nativeYaw(final PoseStack poses, final Axis axis, final float angle, final Operation<Void> original) {
         original.call(poses, axis, BedrockPlayerSkins.firstPersonRotation(false, angle));
+    }
+
+    @Inject(method = "submitHandsWithItems", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V", ordinal = 1,
+            shift = At.Shift.AFTER))
+    private void nativeActor(final float partialTick, final PoseStack poses, final SubmitNodeCollector collector,
+                             final PlayerRenderState player, final FirstPersonHandsAndItemsRenderState items,
+                             final CallbackInfo callback) {
+        BedrockPlayerSkins.submitFirstPersonActor(poses, collector, player.avatarRenderState.lightCoords);
+    }
+
+    @Inject(method = "renderPlayerHand", at = @At("HEAD"), cancellable = true)
+    private void nativeHand(final CallbackInfo callback) {
+        if (BedrockPlayerSkins.firstPersonActorSubmitted()) callback.cancel();
     }
 }

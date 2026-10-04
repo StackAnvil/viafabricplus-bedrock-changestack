@@ -110,6 +110,15 @@ public final class BedrockAnimatedModel {
                 });
     }
 
+    void visibility(final com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility) {
+        this.names.forEach((part, name) -> {
+            final boolean visible = visibility.visible(name);
+            // A hidden surface does not hide separately controlled child bones.
+            for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
+            if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
+        });
+    }
+
     boolean usesNativeMatrices() {
         return !this.entityRelative.isEmpty() || !this.boundMatrices.isEmpty();
     }

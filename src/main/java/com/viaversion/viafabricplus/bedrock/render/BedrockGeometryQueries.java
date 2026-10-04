@@ -20,10 +20,17 @@ final class BedrockGeometryQueries {
         final Map<String, Pivot> pivots = new HashMap<>();
         for (final var bone : geometry.getParents()) {
             final var pivot = bone.getPivot();
-            pivots.put(bone.getName(), new Pivot(pivot.getX(), pivot.getY(), pivot.getZ()));
+            pivots.put(nativeName(bone.getName()), new Pivot(pivot.getX(), pivot.getY(), pivot.getZ()));
         }
         final Map<String, Pivot> snapshot = Map.copyOf(pivots);
         return Map.of("get_default_bone_pivot", (BedrockActorAnimation.Query) arguments -> pivot(snapshot, arguments));
+    }
+
+    private static String nativeName(final String name) {
+        final char[] characters = name.toCharArray();
+        for (int i = 0; i < characters.length; i++)
+            if (characters[i] >= 'A' && characters[i] <= 'Z') characters[i] += 'a' - 'A';
+        return new String(characters);
     }
 
     private static float pivot(final Map<String, Pivot> pivots, final List<Object> arguments) {
