@@ -19,12 +19,29 @@ final class BedrockFirstPersonActorTest {
     @Test
     void placesConvertedPixelsInCameraSpaceWithoutJavaHandTransforms() {
         final var matrix = BedrockFirstPersonActor.root(.9F, 1F / 16F, new Vector3f(1), false, new Matrix4f());
-        final var pivot = matrix.transformPosition(new Vector3f(5F / 16F, 2F / 16F, 0));
+        final var pivot = matrix.transformPosition(new Vector3f(5F / 16F, 26F / 16F, 0));
         assertEquals(5F / 16F, pivot.x);
-        assertEquals(1.5078125F - .9F - 2F / 16F, pivot.y);
+        assertEquals(1.5078125F - .9F - 2F / 16F, pivot.y, .000001F);
         assertEquals(0, pivot.z);
         final var near = matrix.transformPosition(new Vector3f(0, 0, 12F / 16F));
         assertEquals(-12F / 16F, near.z);
+    }
+
+    @Test
+    void matchesVisibleGeometryAgainstTheLiveNativeHandMatrix() {
+        // Captured after the native root pass in 1.26.51.1: camera-space native pixels.
+        final var nativeRoot = new Matrix4f().scaling(-.05859375F, -.05859375F, .05859375F)
+                .setTranslation(0, -.20643579959869385F, 0);
+        final var convertedRoot = BedrockFirstPersonActor.root(1.6200100183486938F, 1F / 16F,
+                new Vector3f(.9375F), false, new Matrix4f());
+        for (final float x : new float[]{4, 8}) for (final float y : new float[]{8, 12})
+            for (final float z : new float[]{16, 20}) {
+                final var nativePoint = nativeRoot.transformPosition(new Vector3f(-x, -y, z));
+                final var convertedPoint = convertedRoot.transformPosition(new Vector3f(x, 24F - y, z).div(16F));
+                assertEquals(nativePoint.x, convertedPoint.x, .000001F);
+                assertEquals(nativePoint.y, convertedPoint.y, .000001F);
+                assertEquals(-nativePoint.z, convertedPoint.z, .000001F);
+            }
     }
 
     @Test
@@ -35,7 +52,10 @@ final class BedrockFirstPersonActorTest {
         assertEquals(-.9F - 3F / 128F, point.y);
         assertEquals(0, point.z);
         final var skipped = BedrockFirstPersonActor.root(.9F, .125F, new Vector3f(2, -3, 4), true, new Matrix4f());
-        assertEquals(new Vector3f(4, 5.1F, -24), skipped.transformPosition(new Vector3f(1, 1, 3)));
+        final var expanded = skipped.transformPosition(new Vector3f(1, 2.5F, 3));
+        assertEquals(4, expanded.x);
+        assertEquals(5.1F, expanded.y, .000001F);
+        assertEquals(-24, expanded.z);
     }
 
     @Test
@@ -44,7 +64,7 @@ final class BedrockFirstPersonActorTest {
         assertEquals(new Matrix4f(), normal);
         final var dying = BedrockFirstPersonActor.global(21, 0, "Dinnerbone", 1.8F);
         final var root = BedrockFirstPersonActor.root(.9F, 1F / 16F, new Vector3f(1), false, dying);
-        final var point = root.transformPosition(new Vector3f());
+        final var point = root.transformPosition(new Vector3f(0, 24F / 16F, 0));
         assertEquals(.3921875F, point.x, .000001F);
         assertEquals(-.9F, point.y, .000001F);
         assertEquals(0, point.z, .000001F);
@@ -83,7 +103,7 @@ final class BedrockFirstPersonActorTest {
             final var position = row.getAsJsonArray("position");
             final var actual = new Matrix4f().set(input).translate(position.get(0).getAsFloat(), position.get(1).getAsFloat(), position.get(2).getAsFloat())
                     .mul(BedrockFirstPersonActor.root(row.get("height").getAsFloat(), row.get("model_scale").getAsFloat(), scale, row.get("skip_offset").getAsBoolean(), new Matrix4f()))
-                    .scale(1F / 16F).get(new float[16]);
+                    .scale(1F / 16F).translate(0, 24F, 0).get(new float[16]);
             for (int i = 0; i < 16; i++) assertEquals(row.getAsJsonArray("result").get(i).getAsFloat(), actual[i], .00001F);
         }
     }

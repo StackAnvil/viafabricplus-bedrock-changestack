@@ -603,7 +603,7 @@ public final class BedrockPlayerSkins {
         }
         return new FirstPersonFrame(appearance.bodyId, visibility, camera,
                 nativeDrawing ? draws : List.of(),
-                nativeDrawing ? BedrockFirstPersonActor.root(player.getBbHeight() * .5F, player.getScale() / 16F,
+                nativeDrawing ? BedrockFirstPersonActor.root(player.getEyeHeight(), player.getScale() / 16F,
                         new org.joml.Vector3f(scale.x(), scale.y(), scale.z()), false,
                         BedrockFirstPersonActor.global(player.deathTime, partialTick,
                                 nativeState == null ? "" : nativeState.name(), player.getBbHeight())) : null);
