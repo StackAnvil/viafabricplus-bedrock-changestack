@@ -64,15 +64,17 @@ public final class BedrockGeometry {
 
     public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry, final Set<String> bones) {
         final Map<String, ModelPart> parts = new HashMap<>();
-        return new Model<>(root(geometry, false, Map.of(), parts, null, bones::contains), RenderTypes::entityTranslucent) {
+        final ModelPart root = root(geometry, false, Map.of(), parts, null, bones::contains);
+        final BedrockAnimatedModel animated = new BedrockAnimatedModel(root, parts, geometry, false);
+        return new Model<>(root, RenderTypes::entityTranslucent) {
             @Override
             public void setupAnim(final EntityRenderState state) {
-                this.resetPose();
-                if (state instanceof BedrockEntityRenderer.State bedrockState) {
-                    for (BedrockEntityAnimation animation : bedrockState.animations()) {
-                        animation.apply(parts::get, bedrockState.animationFrame());
-                    }
-                }
+                animated.pose(state instanceof BedrockEntityRenderer.State bedrockState ? bedrockState.pose() : Map.of());
+                parts.forEach((name, part) -> {
+                    final boolean visible = !(state instanceof BedrockEntityRenderer.State bedrockState) || bedrockState.visibility().visible(name);
+                    for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
+                    if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
+                });
             }
         };
     }
@@ -92,6 +94,11 @@ public final class BedrockGeometry {
                                                      final Map<String, JsonObject> meshes) {
         final Map<String, ModelPart> parts = new HashMap<>();
         return new BedrockAnimatedModel(root(geometry, false, meshes, parts, null, _ -> true), parts, geometry);
+    }
+
+    static BedrockAnimatedModel actorModel(final BedrockGeometryModel geometry) {
+        final Map<String, ModelPart> parts = new HashMap<>();
+        return new BedrockAnimatedModel(root(geometry, false, Map.of(), parts, null, _ -> true), parts, geometry, false);
     }
 
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,

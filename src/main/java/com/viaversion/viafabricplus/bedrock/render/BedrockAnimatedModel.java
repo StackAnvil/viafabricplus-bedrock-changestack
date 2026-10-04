@@ -28,6 +28,7 @@ import java.util.Set;
 /** A menu model retaining the authored hierarchy, including root and waist pivots. */
 public final class BedrockAnimatedModel {
     private final Model.Simple model;
+    private final boolean humanoidNames;
     private final Map<String, ModelPart> parts;
     private final Map<ModelPart, String> names = new HashMap<>();
     private final Map<ModelPart, ModelPart> parents = new HashMap<>();
@@ -39,9 +40,15 @@ public final class BedrockAnimatedModel {
             final ModelPart root,
             final Map<String, ModelPart> parts,
             final BedrockGeometryModel geometry) {
+        this(root, parts, geometry, true);
+    }
+
+    BedrockAnimatedModel(final ModelPart root, final Map<String, ModelPart> parts,
+                         final BedrockGeometryModel geometry, final boolean humanoidNames) {
+        this.humanoidNames = humanoidNames;
         this.model = new Model.Simple(root, RenderTypes::entityTranslucent);
         final Map<String, ModelPart> normalized = new HashMap<>();
-        parts.forEach((name, part) -> { normalized.put(normalize(name), part); this.names.put(part, name); });
+        parts.forEach((name, part) -> { normalized.put(this.boneName(name), part); this.names.put(part, name); });
         this.parts = Map.copyOf(normalized);
         for (final var definition : geometry.getParents()) {
             final ModelPart child = parts.get(definition.getName());
@@ -62,18 +69,23 @@ public final class BedrockAnimatedModel {
     }
 
     Matrix4f locatorTransform(final BedrockModelLocators.Locator locator) {
-        final ModelPart bone = this.parts.get(normalize(locator.bone()));
+        final ModelPart bone = this.parts.get(this.boneName(locator.bone()));
         if (bone == null) return null;
         return BedrockModelLocators.transform(this.global(bone, new HashMap<>()), locator);
     }
 
     Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position, final float yaw) {
+        return this.worldLocator(locator, position, yaw, 1F);
+    }
+
+    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position,
+                          final float yaw, final float scale) {
         final Matrix4f local = this.locatorTransform(locator);
         if (local == null) return null;
         // Bone translations are pixels; particle directions retain the bone's rotation and scale.
         local.m30(local.m30() / 16F).m31(local.m31() / 16F).m32(local.m32() / 16F);
         return new Matrix4f().translation((float) position.x, (float) position.y, (float) position.z)
-                .rotateY((float) Math.toRadians(180 - yaw)).translate(0, 1.5F, 0)
+                .rotateY((float) Math.toRadians(180 - yaw)).scale(scale).translate(0, 1.5F, 0)
                 .scale(-1, -1, 1).mul(local).scale(-1, -1, 1);
     }
 
@@ -83,7 +95,7 @@ public final class BedrockAnimatedModel {
         this.boundMatrices.clear();
         transforms.forEach(
                 (name, transform) -> {
-                    final ModelPart part = this.parts.get(normalize(name));
+                    final ModelPart part = this.parts.get(this.boneName(name));
                     if (part == null) return;
                     if (transform.entityRelativeRotation()) this.entityRelative.add(part);
                     part.x += transform.position().x();
@@ -217,6 +229,10 @@ public final class BedrockAnimatedModel {
         BedrockBoneTransform.compose(transform, part, this.entityRelative.contains(part));
         matrices.put(part, transform);
         return transform;
+    }
+
+    private String boneName(final String name) {
+        return this.humanoidNames ? normalize(name) : name;
     }
 
     private static String normalize(final String name) {

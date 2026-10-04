@@ -1,0 +1,156 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorFrame;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+final class BedrockServerEntityAnimationTest {
+    @Test
+    void preservesLegacyControllerOrderAndEvaluatesScriptVariablesAndWeightedEntries() throws Exception {
+        final var content = content();
+        content.putString("entity/actor.json", """
+            {"format_version":"1.8.0","minecraft:client_entity":{"description":{
+              "identifier":"fixture:actor","animation_controllers":[{"legacy":"controller.fixture"}],
+              "animations":{"pose":"animation.pose","weight":"animation.weight","__legacy_controller_0":"animation.weight"},
+              "scripts":{"initialize":["v.bias=4;"],"pre_animation":["v.weight=q.property('fixture:weight');"],
+                "animate":[{"weight":"v.weight"}]}}}}
+            """);
+        content.putString("animations/actor.json", """
+            {"format_version":"1.8.0","animations":{
+              "animation.pose":{"loop":true,"bones":{"root":{"position":["v.bias",0,0]}}},
+              "animation.weight":{"loop":true,"bones":{"root":{"rotation":[0,90,0]}}}}}
+            """);
+        content.putString("animation_controllers/actor.json", """
+            {"format_version":"1.10.0","animation_controllers":{"controller.fixture":{
+              "states":{"default":{"animations":["pose"]}}}}}
+            """);
+        final var graph = BedrockActorAnimation.serverEntity(stack(content), "fixture:actor");
+        final var first = graph.playback();
+        final var second = graph.playback();
+        final var a = first.sample(0, input(0, .25F));
+        final var b = second.sample(0, input(0, .75F));
+        assertEquals(4F, a.get("root").position().x());
+        assertEquals(22.5F, a.get("root").rotation().y());
+        assertEquals(67.5F, b.get("root").rotation().y());
+        assertEquals(.25F, first.expression("v.weight", -1));
+        assertEquals(.75F, second.expression("v.weight", -1));
+    }
+
+    @Test
+    void transitionsPerActorAndRetainsVariablesForRenderControllerUvAndVisibility() throws Exception {
+        final var content = content();
+        content.putString("entity/actor.json", """
+            {"minecraft:client_entity":{"description":{"identifier":"fixture:actor",
+              "animations":{"driver":"controller.animation.fixture","up":"animation.up","down":"animation.down"},
+              "scripts":{"animate":["driver"]},"render_controllers":["controller.render.fixture"]}}}
+            """);
+        content.putString("animations/actor.json", """
+            {"format_version":"1.8.0","animations":{
+              "animation.up":{"loop":true,"bones":{"root":{"rotation":[0,20,0]}}},
+              "animation.down":{"loop":true,"bones":{"root":{"rotation":[0,80,0]}}}}}
+            """);
+        content.putString("animation_controllers/actor.json", """
+            {"format_version":"1.10.0","animation_controllers":{"controller.animation.fixture":{"states":{
+              "default":{"animations":["up"],"transitions":[{"other":"q.property('fixture:weight') > 0.5"}]},
+              "other":{"on_entry":["v.offset=0.75;"],"animations":["down"]}}}}}
+            """);
+        content.putString("render_controllers/actor.json", """
+            {"render_controllers":{"controller.render.fixture":{"part_visibility":[{"root":"v.offset == 0"}]}}}
+            """);
+        final var graph = BedrockActorAnimation.serverEntity(stack(content), "fixture:actor");
+        final var a = graph.playback();
+        final var b = graph.playback();
+        a.sample(0, input(0, 0));
+        b.sample(0, input(0, 0));
+        assertEquals(80F, a.sample(1, input(1, 1)).get("root").rotation().y());
+        assertEquals(20F, b.sample(1, input(1, 0)).get("root").rotation().y());
+        assertEquals(.75F, a.expression("v.offset", -1));
+        assertFalse(a.visibility().visible("root"));
+        assertTrue(b.visibility().visible("root"));
+        assertEquals(0F, b.expression("v.offset", -1));
+    }
+
+    @Test
+    void retainsFiniteHeldAndLoopedClocksAndCameraFacingChannels() throws Exception {
+        final var content = content();
+        content.putString("entity/actor.json", """
+            {"minecraft:client_entity":{"description":{"identifier":"fixture:actor",
+              "animations":{"held":"animation.held","repeat":"animation.repeat"},
+              "scripts":{"animate":["held","repeat"]}}}}
+            """);
+        content.putString("animations/actor.json", """
+            {"format_version":"1.8.0","animations":{
+              "animation.held":{"loop":"hold_on_last_frame","animation_length":2,
+                "bones":{"root":{"position":[0,"q.anim_time",0],"scale":{"0":[1,2,3],"2":[3,4,5]}}}},
+              "animation.repeat":{"loop":true,"animation_length":2,
+                "bones":{"tail":{"rotation":["q.life_time*20","q.anim_time*10","q.rotation_to_camera(1)-q.body_y_rotation"]}}}}}
+            """);
+        final var playback = BedrockActorAnimation.serverEntity(stack(content), "fixture:actor").playback();
+        playback.sample(0, new BedrockActorFrame(0,30,1,0,1).input(null));
+        final var pose = playback.sample(2.5F,new BedrockActorFrame(2.5F,30,1,0,1).input(null));
+        assertEquals(2F, pose.get("root").position().y());
+        assertEquals(3F, pose.get("root").scale().x());
+        assertEquals(50F, pose.get("tail").rotation().x());
+        assertEquals(5F, pose.get("tail").rotation().y());
+        assertEquals(-75F, pose.get("tail").rotation().z());
+        assertSame(pose, playback.sample(2.5F,new BedrockActorFrame(2.5F,30,1,0,1).input(null)));
+    }
+
+    @Test
+    void preservesNativeCameraAxisAndUnwrappedAngles() {
+        final double[][] cases = {{0,0,1,0}, {1,0,0,-90}, {-1,0,0,90}, {0,0,-1,-180}, {-1,0,-1,-225}, {0,0,0,-90}};
+        for (final var row : cases) assertEquals((float) row[3], new BedrockActorFrame(0,0,row[0],row[1],row[2]).rotationToCamera(1));
+        assertEquals(-45F,new BedrockActorFrame(0,0,0,1,1).rotationToCamera(0));
+        assertEquals(45F,new BedrockActorFrame(0,0,0,-1,1).rotationToCamera(0));
+        assertEquals(0F,new BedrockActorFrame(0,0,1,1,1).rotationToCamera(2));
+    }
+
+    @Test
+    void usesPackOverridesAndRetainsStaticScaleAndPositionWithoutALength() throws Exception {
+        final var lower = content();
+        lower.putString("entity/actor.json", """
+            {"minecraft:client_entity":{"description":{"identifier":"fixture:actor","animations":{"idle":"animation.idle"},"scripts":{"animate":["idle"]}}}}
+            """);
+        lower.putString("animations/actor.json", """
+            {"format_version":"1.8.0","animations":{"animation.idle":{"loop":true,"bones":{"root":{"scale":1}}}}}
+            """);
+        final var higher = content();
+        higher.putString("animations/replacement.json", """
+            {"format_version":"1.8.0","animations":{"animation.idle":{"loop":"hold_on_last_frame","bones":{"root":{"position":[0,32.5,-16.25],"scale":2}}}}}
+            """);
+        final var stack = new ResourcePackStorage(List.of(new ResourcePack(higher),new ResourcePack(lower)));
+        final var graph = BedrockActorAnimation.serverEntity(stack,"fixture:actor");
+        final var pose = graph.playback().sample(0,input(0,0)).get("root");
+        assertEquals(32.5F,pose.position().y());
+        assertEquals(-16.25F,pose.position().z());
+        assertEquals(2F,pose.scale().x());
+        assertNull(BedrockActorAnimation.serverEntity(stack,"fixture:missing"));
+    }
+
+    private static BedrockActorAnimation.Frame input(final float time, final float weight) {
+        final var actor = new NativeActorMessage.Snapshot(UUID.randomUUID(),UUID.randomUUID(),false,1,"fixture:actor",1,
+                Set.of(),0,0,null,Map.of("fixture:weight",weight));
+        return new BedrockActorFrame(time,0,0,0,1).input(actor);
+    }
+
+    private static InMemoryContent content() {
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"fixture\",\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+        return content;
+    }
+
+    private static ResourcePackStorage stack(final InMemoryContent content) { return new ResourcePackStorage(List.of(new ResourcePack(content))); }
+}

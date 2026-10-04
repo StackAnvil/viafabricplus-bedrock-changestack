@@ -19,6 +19,16 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
+import java.io.IOException;
+import java.lang.ref.WeakReference;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import com.mojang.math.Axis;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore.RenderData;
@@ -59,9 +69,10 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             return this.size() > 256;
         }
     };
-    private final Map<String, List<BedrockEntityAnimation>> selectedAnimations = new HashMap<>();
-    private Map<String, BedrockEntityAnimation> animationLibrary;
-    private Map<String, BedrockAnimationController> animationControllers;
+    private final Map<String, Optional<BedrockActorAnimation>> animationGraphs = new HashMap<>();
+    private final Map<Interaction, ActorPlayback> actors = new WeakHashMap<>();
+    private final Map<String, EffectModel> effectModels = new HashMap<>();
+    private Object currentLevel;
     private ResourcePackStorage currentPacks;
     private BedrockActorMaterialDefinitions materialDefinitions;
 
@@ -91,7 +102,10 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         }
         state.models = List.of();
         state.scale = 1F;
-        state.animations = List.of();
+        state.actor = null;
+        state.playback = null;
+        state.pose = Map.of();
+        state.visibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
         final ResourcePackStorage packs = BedrockActorResources.get();
         if (packs == null) {
             this.currentPacks = null;
@@ -99,39 +113,49 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             this.models.clear();
             this.renderTypes.clear();
             this.uvAnimations.clear();
-            this.selectedAnimations.clear();
-            this.animationLibrary = null;
-            this.animationControllers = null;
+            this.animationGraphs.clear();
+            this.actors.clear();
+            this.effectModels.clear();
             return;
         }
         final RenderData renderData = CustomEntityRenderStore.get(entity.getUUID());
         if (renderData == null) {
+            this.actors.remove(entity);
             return;
         }
-        if (this.currentPacks != packs) {
+        if (this.currentPacks != packs || this.currentLevel != entity.level()) {
+            this.currentLevel = entity.level();
             this.currentPacks = packs;
             this.materialDefinitions = BedrockActorMaterialDefinitions.load(packs);
             this.models.clear();
             this.renderTypes.clear();
             this.uvAnimations.clear();
-            this.selectedAnimations.clear();
-            this.animationLibrary = null;
-            this.animationControllers = null;
+            this.animationGraphs.clear();
+            this.actors.clear();
+            this.effectModels.clear();
         }
         state.models = this.resolveModels(renderData, packs);
         state.scale = renderData.scale();
-        state.animations = this.selectedAnimations.computeIfAbsent(renderData.identifier(), identifier -> {
-            final var definition = packs.getEntities().get(identifier);
-            if (definition == null || (definition.entityData().getScripts().animates().isEmpty()
-                && definition.entityData().getAnimationControllers().isEmpty())) {
-                return List.of();
+        final BedrockActorAnimation graph = this.animationGraphs.computeIfAbsent(renderData.identifier(), identifier -> {
+            try {
+                return Optional.ofNullable(BedrockActorAnimation.serverEntity(packs, identifier));
+            } catch (IOException invalid) {
+                ViaFabricPlusBedrock.impl().logger().warn("Could not load native actor graph {}", identifier, invalid);
+                return Optional.empty();
             }
-            if (this.animationLibrary == null) {
-                this.animationLibrary = BedrockEntityAnimation.load(packs);
-                this.animationControllers = BedrockAnimationController.load(packs);
+        }).orElse(null);
+        if (graph != null) {
+            final NativeActorMessage.Snapshot snapshot = BedrockActorState.state(entity.getUUID());
+            final UUID lifetime = snapshot == null ? null : snapshot.lifetime();
+            ActorPlayback playback = this.actors.get(entity);
+            if (playback == null || playback.graph != graph || !java.util.Objects.equals(playback.lifetime, lifetime)) {
+                playback = new ActorPlayback(graph, graph.playback(), lifetime);
+                this.actors.put(entity, playback);
             }
-            return BedrockAnimationController.select(this.animationLibrary, this.animationControllers, definition.entityData());
-        });
+            state.actor = entity;
+            state.playback = playback;
+            state.nativeState = snapshot;
+        }
         state.yaw = entity.getYRot();
     }
 
@@ -170,7 +194,27 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                     uv = null;
                     type = RenderTypes.entityTranslucent(texture);
                 }
-                resolved.add(new RenderedModel(model, type, key, uv));
+                resolved.add(new RenderedModel(model, type, key, uv, evaluated.geometryValue()));
+                this.effectModels.computeIfAbsent(evaluated.geometryValue(), name -> {
+                    Map<String, BedrockModelLocators.Locator> locators = Map.of();
+                    for (final var pack : packs.getPackStackBottomToTop()) {
+                        for (final String file : pack.content().getFilesDeep("models/", ".json")) {
+                            try {
+                                final var document = pack.content().getJson(file);
+                                boolean defines = document.has(name);
+                                if (document.has("minecraft:geometry")) {
+                                    for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
+                                        if (name.equals(entry.getAsJsonObject().getAsJsonObject("description").get("identifier").getAsString())) defines = true;
+                                    }
+                                }
+                                if (defines) locators = BedrockModelLocators.read(document, name);
+                            } catch (RuntimeException invalid) {
+                                ViaFabricPlusBedrock.impl().logger().warn("Could not load actor locators from {}", file, invalid);
+                            }
+                        }
+                    }
+                    return new EffectModel(BedrockGeometry.actorModel(geometry), locators);
+                });
             }
         }
         return List.copyOf(resolved);
@@ -186,16 +230,48 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         if (!(renderState instanceof State state)) {
             return;
         }
-        state.animationFrame = new BedrockEntityAnimation.Frame(state.ageInTicks / 20F, state.yaw,
-            camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z);
+        if (state.playback != null) {
+            final var input = new BedrockActorFrame(state.ageInTicks / 20F, state.yaw,
+                    camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z).input(state.nativeState);
+            final Map<String, Object> queries = new HashMap<>(input.queries());
+            queries.put("is_alive", state.actor.isAlive());
+            queries.put("is_on_ground", state.actor.onGround());
+            queries.put("is_in_water", state.actor.isInWater());
+            final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
+            final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
+            final ActorPlayback actor = state.playback;
+            actor.models = state.models.stream().map(RenderedModel::geometry).distinct().toList();
+            actor.queries = Map.copyOf(queries);
+            actor.scale = state.scale;
+            state.pose = actor.playback.sample(state.ageInTicks / 20F, new BedrockActorAnimation.Frame(queries, Map.of()),
+                    !Minecraft.getInstance().isPaused(), sounds::add, particles::add);
+            actor.pose = state.pose;
+            state.visibility = actor.playback.visibility();
+            final Vec3 origin = new Vec3(state.x, state.y, state.z);
+            for (final var sound : sounds) sound.play(this.effectPosition(actor, sound.locator(), origin, state.yaw));
+            final var owner = new WeakReference<>(state.actor);
+            final ResourcePackStorage resourceGeneration = this.currentPacks;
+            for (final var particle : particles) {
+                final String locator = particle.locator();
+                particle.play(this.effectPosition(actor, locator, origin, state.yaw), () -> {
+                    final Interaction entity = owner.get();
+                    if (entity == null || entity.isRemoved() || this.currentPacks != resourceGeneration
+                            || CustomEntityRenderStore.get(entity.getUUID()) == null
+                            || this.actors.get(entity) != actor
+                            || !java.util.Objects.equals(actor.lifetime, BedrockActorState.lifetime(entity.getUUID()))) return null;
+                    final var matrix = this.effectLocator(actor, locator, entity.position(), entity.getYRot());
+                    return new BedrockParticleAttachment(entity.position(), entity.getYRot(), matrix, entity.getBoundingBox(), actor.queries);
+                });
+            }
+        }
         for (RenderedModel rendered : state.models) {
             poseStack.pushPose();
             applyActorTransform(poseStack, state.yaw, state.scale);
             final RenderType type;
-            if (rendered.uv != null) {
+            if (rendered.uv != null && state.playback != null) {
                 final MaterialKey key = rendered.material;
                 type = this.renderType(new MaterialKey(key.texture(), key.cull(), key.ignoreLighting(), key.emissive(),
-                    key.multiplier(), key.netherLighting(), rendered.uv.evaluate(state.animationFrame)));
+                    key.multiplier(), key.netherLighting(), rendered.uv.evaluate(state.playback.playback)));
             } else {
                 type = rendered.renderType;
             }
@@ -203,6 +279,24 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             poseStack.popPose();
         }
         super.submit(renderState, poseStack, nodes, camera);
+    }
+
+    private org.joml.Matrix4f effectLocator(final ActorPlayback actor, final String locator, final Vec3 position, final float yaw) {
+        if (locator == null || locator.isBlank()) return null;
+        for (final String name : actor.models) {
+            final EffectModel model = this.effectModels.get(name);
+            final var declaration = model == null ? null : model.locators.get(locator);
+            if (declaration != null) {
+                model.model.pose(actor.pose);
+                return model.model.worldLocator(declaration, position, yaw, actor.scale);
+            }
+        }
+        return null;
+    }
+
+    private Vec3 effectPosition(final ActorPlayback actor, final String locator, final Vec3 origin, final float yaw) {
+        final var matrix = this.effectLocator(actor, locator, origin, yaw);
+        return matrix == null ? origin : new Vec3(matrix.m30(), matrix.m31(), matrix.m32());
     }
 
     static void applyActorTransform(final PoseStack poseStack, final float yaw, final float scale) {
@@ -215,19 +309,33 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
 
     public static final class State extends EntityRenderState {
         private List<RenderedModel> models = List.of();
-        private List<BedrockEntityAnimation> animations = List.of();
+        private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
+        private BedrockActorAnimation.Visibility visibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
+        private Interaction actor;
+        private ActorPlayback playback;
+        private NativeActorMessage.Snapshot nativeState;
         private float yaw;
         private float scale = 1F;
-        private BedrockEntityAnimation.Frame animationFrame;
+        Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }
+        BedrockActorAnimation.Visibility visibility() { return this.visibility; }
+    }
 
-        BedrockEntityAnimation.Frame animationFrame() {
-            return this.animationFrame;
-        }
-
-        List<BedrockEntityAnimation> animations() {
-            return this.animations;
+    private static final class ActorPlayback {
+        private final BedrockActorAnimation graph;
+        private final BedrockActorAnimation.Playback playback;
+        private final UUID lifetime;
+        private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
+        private Map<String, Object> queries = Map.of();
+        private List<String> models = List.of();
+        private float scale = 1;
+        private ActorPlayback(final BedrockActorAnimation graph, final BedrockActorAnimation.Playback playback, final UUID lifetime) {
+            this.graph = graph;
+            this.playback = playback;
+            this.lifetime = lifetime;
         }
     }
+
+    private record EffectModel(BedrockAnimatedModel model, Map<String, BedrockModelLocators.Locator> locators) {}
 
     private record ModelKey(String geometry, Set<String> bones) {
     }
@@ -235,7 +343,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private record MaterialKey(Identifier texture, boolean cull, boolean ignoreLighting, boolean emissive, float multiplier, boolean netherLighting, BedrockActorUvTransform uv) {
     }
 
-    private record RenderedModel(Model<EntityRenderState> model, RenderType renderType, MaterialKey material, BedrockActorUvAnimation uv) {
+    private record RenderedModel(Model<EntityRenderState> model, RenderType renderType, MaterialKey material, BedrockActorUvAnimation uv, String geometry) {
     }
 
 }

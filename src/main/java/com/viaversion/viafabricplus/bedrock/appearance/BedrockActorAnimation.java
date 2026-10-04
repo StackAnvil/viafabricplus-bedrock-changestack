@@ -22,26 +22,31 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
 public final class BedrockActorAnimation {
-
     public static BedrockActorAnimation serverPlayer(final ResourcePackStorage packs) throws IOException {
-        return serverActor(packs, "entity/", "minecraft:client_entity", "minecraft:player");
+        return serverEntity(packs, "minecraft:player");
     }
 
     public static BedrockActorAnimation serverAttachable(final ResourcePackStorage packs, final String identifier) throws IOException {
         return serverActor(packs, "attachables/", "minecraft:attachable", identifier);
     }
 
-    private static BedrockActorAnimation serverActor(final ResourcePackStorage packs, final String folder,
-                                                    final String field, final String identifier) throws IOException {
+    public static BedrockActorAnimation serverEntity(final ResourcePackStorage packs,
+                                                     final String identifier) throws IOException {
+        return serverActor(packs, "entity/", "minecraft:client_entity", identifier);
+    }
+
+    private static BedrockActorAnimation serverActor(final ResourcePackStorage packs,
+                                                    final String folder, final String field, final String identifier) throws IOException {
         final Map<String, JsonObject> animations = new LinkedHashMap<>();
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
-        JsonObject player = null;
+        JsonObject entity = null;
         try {
             for (final var pack : packs.getPackStackBottomToTop()) {
                 for (final String path : pack.content().getFilesDeep(folder, ".json")) {
-                    final JsonObject description = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject()
-                            .getAsJsonObject(field).getAsJsonObject("description");
-                    if (identifier.equals(description.get("identifier").getAsString())) player = description;
+                    final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
+                    if (!document.has(field)) continue;
+                    final JsonObject description = document.getAsJsonObject(field).getAsJsonObject("description");
+                    if (identifier.equals(description.get("identifier").getAsString())) entity = description;
                 }
                 for (final String resourceFolder : List.of("animations/", "animation_controllers/")) {
                     for (final String path : pack.content().getFilesDeep(resourceFolder, ".json")) {
@@ -58,11 +63,12 @@ public final class BedrockActorAnimation {
                     }
                 }
             }
-            return player == null ? null : new BedrockActorAnimation(player, Map.of(), animations, controllers, BedrockResourceLibrary.serverEffects(packs));
+            return entity == null ? null : new BedrockActorAnimation(entity, Map.of(), animations, controllers, BedrockResourceLibrary.serverEffects(packs));
         } catch (RuntimeException e) {
             throw new IOException("Invalid server actor animation graph", e);
         }
     }
+
     @FunctionalInterface
     public interface Query {
         Object evaluate(List<Object> arguments);
@@ -130,17 +136,27 @@ public final class BedrockActorAnimation {
             declaredAnimations.entrySet()
                     .forEach(entry -> aliases.put(entry.getKey(), entry.getValue().getAsString()));
         }
+        final List<Reference> legacy = new ArrayList<>();
+        if (entity.has("animation_controllers")) {
+            for (final JsonElement declaration : entity.getAsJsonArray("animation_controllers")) {
+                for (final var entry : declaration.getAsJsonObject().entrySet()) {
+                    legacy.add(new Reference(entry.getValue().getAsString(), BedrockMolang.Program.parse(null, 1), true));
+                }
+            }
+        }
         aliases.putAll(overrides);
         this.aliases = Map.copyOf(aliases);
         final JsonObject scripts = entity.getAsJsonObject("scripts");
         this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
         this.preAnimation = programs(scripts == null ? null : scripts.get("pre_animation"));
-        this.roots = references(scripts == null ? null : scripts.get("animate"));
+        legacy.addAll(references(scripts == null ? null : scripts.get("animate")));
+        if (legacy.size() > 256) throw new IOException("Too many actor animation roots");
+        this.roots = List.copyOf(legacy);
         this.animations = new LinkedHashMap<>();
         this.controllers = new LinkedHashMap<>();
         for (final Reference root : this.roots)
             this.resolve(
-                    root.name, animationDefinitions, controllerDefinitions, new HashSet<>(), 0);
+                    root.name, animationDefinitions, controllerDefinitions, new HashSet<>(), 0, root.direct);
     }
 
     static BedrockActorAnimation read(
@@ -203,14 +219,14 @@ public final class BedrockActorAnimation {
             final Map<String, JsonObject> animations,
             final Map<String, ControllerResource> controllers,
             final Set<String> chain,
-            final int depth)
+            final int depth, final boolean direct)
             throws IOException {
-        final String name = this.aliases.get(alias);
+        final String name = direct ? alias : this.aliases.get(alias);
         // Matching vanilla controllers retain references to aliases removed by newer entities.
         if (name == null || name.isEmpty()) return;
         if (depth > 32 || !chain.add(name))
             throw new IOException("Cyclic actor animation controller");
-        if (name.startsWith("controller.animation.")) {
+        if (name.startsWith("controller.animation.") || controllers.containsKey(name)) {
             if (!this.controllers.containsKey(name)) {
                 final ControllerResource resource = controllers.get(name);
                 if (resource != null) {
@@ -218,7 +234,7 @@ public final class BedrockActorAnimation {
                             Controller.read(resource.definition, resource.deferredEntry);
                     for (final State state : controller.states.values())
                         for (final Reference reference : state.animations)
-                            this.resolve(reference.name, animations, controllers, chain, depth + 1);
+                            this.resolve(reference.name, animations, controllers, chain, depth + 1, reference.direct);
                     this.controllers.put(name, controller);
                 }
             }
@@ -303,6 +319,26 @@ public final class BedrockActorAnimation {
         private boolean eventsEnabled;
         private Consumer<SoundCue> soundOutput;
         private Consumer<ParticleCue> particleOutput;
+        private final Map<String, BedrockMolang.Program> expressions = new LinkedHashMap<>(16, 0.75F, true) {
+            @Override
+            protected boolean removeEldestEntry(final Map.Entry<String, BedrockMolang.Program> eldest) {
+                return this.size() > 256;
+            }
+        };
+
+        /** Evaluates a render expression in the variables left by the sampled actor graph. */
+        public float expression(final String source, final float fallback) {
+            try {
+                BedrockMolang.Program program = this.expressions.get(source);
+                if (program == null) {
+                    program = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive(source), fallback);
+                    this.expressions.put(source, program);
+                }
+                return this.molang.evaluate(program, fallback);
+            } catch (IOException invalid) {
+                return fallback;
+            }
+        }
 
         public Map<String, BedrockBoneAnimation.Transform> sample(
                 final float time, final Frame input) {
@@ -396,13 +432,13 @@ public final class BedrockActorAnimation {
         private List<Active> create(final List<Reference> references) {
             final List<Active> values = new ArrayList<>();
             for (final Reference reference : references) {
-                final String name = aliases.get(reference.name);
+                final String name = reference.direct ? reference.name : aliases.get(reference.name);
                 if (name == null || name.isEmpty()) continue;
                 if (++this.allocated > 4096) break;
                 values.add(
                         new Active(
                                 reference,
-                                name.startsWith("controller.animation."),
+                                name.startsWith("controller.animation.") || controllers.containsKey(name),
                                 animations.get(name),
                                 controllers.get(name)));
             }
@@ -588,7 +624,11 @@ public final class BedrockActorAnimation {
         }
     }
 
-    private record Reference(String name, BedrockMolang.Program weight) {}
+    private record Reference(String name, BedrockMolang.Program weight, boolean direct) {
+        private Reference(final String name, final BedrockMolang.Program weight) {
+            this(name, weight, false);
+        }
+    }
 
     private record Transition(String target, BedrockMolang.Program condition) {}
 
