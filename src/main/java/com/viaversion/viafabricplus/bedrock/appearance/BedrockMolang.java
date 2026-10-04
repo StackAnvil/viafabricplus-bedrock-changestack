@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
 import net.raphimc.viabedrock.api.util.MoLangEngine;
+import net.raphimc.viabedrock.api.util.MoLangMath;
 
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import org.redlance.mocha.runtime.MolangInterpreter;
@@ -52,7 +53,7 @@ final class BedrockMolang {
                 .scope()
                 .set(
                         "math",
-                        BedrockMolangMath.extend((ObjectValue) this.engine.scope().get("math")));
+                        MoLangMath.extend((ObjectValue) this.engine.scope().get("math")));
         final ObjectValue query =
                 name ->
                         ObjectProperty.property(
@@ -220,7 +221,7 @@ final class BedrockMolang {
             return 0;
         }
         // Native Molang converts bad arithmetic results to zero.
-        return Float.isFinite(value) && Math.abs(value) <= 32768 ? value : 0;
+        return Float.isFinite(value) ? value : 0;
     }
 
     private static final class EvaluationLimit extends RuntimeException {}
@@ -264,7 +265,7 @@ final class BedrockMolang {
             if (!json.isJsonPrimitive()) throw new IOException("Invalid animation expression");
             if (json.getAsJsonPrimitive().isNumber()) {
                 final float value = json.getAsFloat();
-                if (!Float.isFinite(value) || Math.abs(value) > 32768)
+                if (!Float.isFinite(value))
                     throw new IOException("Invalid animation value");
                 return new Program(value, null);
             }

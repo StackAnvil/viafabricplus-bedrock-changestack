@@ -32,6 +32,39 @@ final class BedrockMolangTest {
     }
 
     @Test
+    void preservesDirectedRotationsAndLargeFiniteValues() throws IOException {
+        final var context = new BedrockMolang();
+        assertEquals(67.5F, evaluate(context, "math.lerprotate(90,0,0.25)"));
+        assertEquals(360F, evaluate(context, "math.lerprotate(350,10,0.5)"));
+        assertEquals(-90F, evaluate(context, "math.lerprotate(0,180,0.5)"));
+        assertEquals(-180F, evaluate(context, "math.min_angle(180)"));
+        context.queries(Map.of("angle", 1E30F), 0, 0, 0);
+        assertEquals(-60F, evaluate(context, "math.min_angle(q.angle)"));
+        assertEquals(1E30F, evaluate(context, "q.angle"));
+        assertEquals(40000F, evaluate(context, "40000"));
+        assertEquals(Float.MAX_VALUE, context.evaluate(BedrockMolang.Program.parse(new JsonPrimitive(Float.MAX_VALUE), 0), 0));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_MOLANG_ANGLES", matches = ".+")
+    void sharesCoreAngleSemanticsForNativeFloatCases() throws IOException {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_MOLANG_ANGLES")))).getAsJsonObject();
+        final var context = new BedrockMolang();
+        final var angle = BedrockMolang.Program.parse(new JsonPrimitive("math.min_angle(q.a)"), 0);
+        final var rotation = BedrockMolang.Program.parse(new JsonPrimitive("math.lerprotate(q.a,q.b,q.t)"), 0);
+        for (var element : fixture.getAsJsonArray("cases")) {
+            final var row = element.getAsJsonObject();
+            final var args = row.getAsJsonArray("arguments");
+            final boolean rotated = args.size() == 3;
+            context.queries(Map.of("a", args.get(0).getAsFloat(), "b", rotated ? args.get(1).getAsFloat() : 0F,
+                    "t", rotated ? args.get(2).getAsFloat() : 0F), 0, 0, 0);
+            final float expected = Float.intBitsToFloat((int) row.get("resultBits").getAsLong());
+            assertEquals(Float.isFinite(expected) ? (expected == 0F ? 0F : expected) : 0F,
+                    context.evaluate(rotated ? rotation : angle, 0), row.toString());
+        }
+    }
+
+    @Test
     void keepsNativeEndpointsOvershootExtrapolationAndInvalidArithmetic() throws IOException {
         final var context = new BedrockMolang();
         assertEquals(1F / 1024, evaluate(context, "math.ease_in_expo(0,1,0)"));
@@ -117,7 +150,7 @@ final class BedrockMolangTest {
             // differences.
             final float tolerance = 8 * Math.ulp(expected) + .00001F;
             assertEquals(
-                    Math.abs(expected) > 32768 ? 0 : expected,
+                    expected,
                     context.evaluate(program, 0),
                     tolerance,
                     () -> name + "(" + start + "," + end + "," + progress + ")");

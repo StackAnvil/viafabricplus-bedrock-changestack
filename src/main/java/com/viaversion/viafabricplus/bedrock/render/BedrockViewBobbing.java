@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockTrigonometry;
+import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
 import org.joml.Matrix4f;
 
 /** Bedrock 1.26.51 PlayerBob and Mob tilt, sampled independently of Java's bob. */
