@@ -20,6 +20,10 @@ val viaBedrockDependency = if (stackAnvilMavenRepo.isPresent) {
     libs.viabedrock.get().toString()
 }
 
+tasks.withType<Jar>().configureEach {
+    manifest.attributes["Implementation-Vendor"] = "StackAnvil"
+}
+
 dependencies {
     implementation(viaFabricPlusDependency)
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
@@ -51,10 +55,6 @@ dependencies {
     jarInJar("com.fasterxml.jackson.core:jackson-annotations:2.22")
     jarInJar("com.fasterxml.jackson.core:jackson-core:2.22.3")
     jarInJar("com.fasterxml.jackson.core:jackson-databind:2.22.3")
-}
-
-tasks.withType<Jar>().configureEach {
-    manifest.attributes["Implementation-Vendor"] = "StackAnvil"
 }
 
 tasks.test {
