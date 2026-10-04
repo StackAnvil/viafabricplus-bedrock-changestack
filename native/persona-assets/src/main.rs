@@ -282,7 +282,9 @@ fn library_asset(relative: &str) -> bool {
                 .iter()
                 .any(|directory| relative.starts_with(&format!("{directory}/")))
         || relative.starts_with("sounds/")
-            && (relative.ends_with(".fsb") || relative.ends_with(".ogg"))
+            && (relative.ends_with(".fsb")
+                || relative.ends_with(".ogg")
+                || relative.ends_with(".wav"))
         || relative.starts_with("textures/")
             && (relative.ends_with(".png")
                 || relative.ends_with(".jpg")
@@ -433,6 +435,7 @@ mod tests {
             "sounds.json",
             "sounds/emote/clap.fsb",
             "sounds/emote/clap.ogg",
+            "sounds/emote/clap.wav",
             "particles/basic_bubble.json",
             "__brarchive/sounds.brarchive",
             "__brarchive/particles.brarchive",
@@ -457,6 +460,8 @@ mod tests {
             "sounds/clap.exe",
             "models/clap.fsb",
             "particles/clap.ogg",
+            "particles/clap.wav",
+            "sounds/clap.wav.exe",
             "textures/particle/particles.json",
             "textures/flame_atlas.png.exe",
             "models/../outside.json",

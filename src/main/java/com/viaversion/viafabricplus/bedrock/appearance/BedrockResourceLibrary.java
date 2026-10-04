@@ -32,7 +32,7 @@ final class BedrockResourceLibrary {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             final List<String> paths = new ArrayList<>();
             if (pack.content().contains("sounds.json")) paths.add("sounds.json");
-            for (final String extension : List.of(".json", ".fsb", ".ogg"))
+            for (final String extension : List.of(".json", ".fsb", ".ogg", ".wav"))
                 paths.addAll(pack.content().getFilesDeep("sounds/", extension));
             paths.addAll(pack.content().getFilesDeep("particles/", ".json"));
             paths.addAll(pack.content().getFilesDeep("render_controllers/", ".json"));

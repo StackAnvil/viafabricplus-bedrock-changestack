@@ -50,11 +50,12 @@ final class BedrockResourceLibraryTest {
             content.putString("sounds.json", root.toString());
             if (index == 0) {
                 content.putString("sounds/sound_definitions.json", "{\"test:level\":{\"sounds\":[\"sounds/test\"]}}");
-                final var bank = java.nio.ByteBuffer.allocate(72).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-                bank.putInt(0x35425346).putInt(1).putInt(1).putInt(8).putInt(0).putInt(4).putInt(2);
-                bank.position(60);
-                bank.putLong((2L << 34) | 18).putShort((short) 200).putShort((short) -400);
-                content.put("sounds/test.fsb", bank.array());
+                final var wave = java.nio.ByteBuffer.allocate(48).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                wave.putInt(0x46464952).putInt(40).putInt(0x45564157);
+                wave.putInt(0x20746d66).putInt(16).putShort((short) 1).putShort((short) 1);
+                wave.putInt(48000).putInt(96000).putShort((short) 2).putShort((short) 16);
+                wave.putInt(0x61746164).putInt(4).putShort((short) 200).putShort((short) -400);
+                content.put("sounds/test.wav", wave.array());
             }
             packs.add(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content));
         }

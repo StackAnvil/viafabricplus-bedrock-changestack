@@ -37,7 +37,7 @@ final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
     private static final int MAX_LOGICAL_FILES = 32768;
-    private static final int CACHE_FORMAT = 8;
+    private static final int CACHE_FORMAT = 9;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final Map<String, Contents> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -367,7 +367,7 @@ final class BedrockBuiltinAssets {
             if (bytes == null || bytes.length == 0)
                 throw new IOException("The cache is missing a required player resource: " + path);
         }
-        if (!hasResource(files, "sounds/", ".fsb", ".ogg")
+        if (!hasResource(files, "sounds/", ".fsb", ".ogg", ".wav")
                 || !hasResource(files, "particles/", ".json")
                 || !hasResource(files, "textures/particle/", ".png", ".tga"))
             throw new IOException("The cache is missing the animation effect library");
