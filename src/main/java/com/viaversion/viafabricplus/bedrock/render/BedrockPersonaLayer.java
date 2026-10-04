@@ -34,6 +34,7 @@ final class BedrockPersonaLayer extends RenderLayer<AvatarRenderState, PlayerMod
     @Override
     public void submit(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
                        final AvatarRenderState state, final float yRot, final float xRot) {
+        if (!BedrockPlayerSkins.serverBodyVisible(state)) return;
         this.surfaceModel.setupAnim(state);
         final RenderType renderType;
         if (BedrockPlayerRenderer.usesNativeMaterial(state, !state.isInvisible, false)) {
