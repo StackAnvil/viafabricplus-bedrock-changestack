@@ -5,7 +5,6 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
@@ -14,7 +13,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
-import net.raphimc.viabedrock.api.resourcepack.NativeSoundLibrary;
 
 import java.io.IOException;
 import java.util.List;
@@ -22,55 +20,12 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /** Resolves transported server samples, already licensed assets, or the mapped Java fallback. */
 final class BedrockServerSounds {
-    private static final java.util.concurrent.atomic.AtomicLong GENERATION = new java.util.concurrent.atomic.AtomicLong();
-    private static volatile Snapshot snapshot;
-
     private BedrockServerSounds() {}
-
-    static void clear() { GENERATION.incrementAndGet(); snapshot = null; }
-
-    private static synchronized BedrockResourceLibrary library() throws IOException {
-        final long generation = GENERATION.get();
-        final var cached = snapshot;
-        final var builtin = BedrockBuiltinAssets.loaded(ViaFabricPlusBedrock.impl().account().get());
-        if (cached != null && cached.generation == generation && cached.builtin == builtin) return cached.library;
-        final List<java.util.Map<String, byte[]>> packs;
-        if (cached != null && cached.generation == generation) packs = cached.packs;
-        else {
-            final var resource = Minecraft.getInstance().getResourceManager()
-                    .getResource(Identifier.fromNamespaceAndPath("viabedrock", "sound_library.zip"));
-            if (resource.isPresent()) {
-                try (var input = resource.get().open()) {
-                    final var sounds = NativeSoundLibrary.decode(input);
-                    final var translations = Minecraft.getInstance().getResourceManager()
-                            .getResource(Identifier.fromNamespaceAndPath("viabedrock", "sound_translations.zip"));
-                    if (translations.isPresent()) {
-                        final List<java.util.Map<String, byte[]>> text;
-                        try (var stream = translations.get().open()) { text = NativeSoundLibrary.decodeTranslations(stream); }
-                        if (text.size() != sounds.size()) throw new IOException("Mismatched native sound translation packs");
-                        final var combined = new java.util.ArrayList<java.util.Map<String, byte[]>>();
-                        for (int index = 0; index < sounds.size(); index++) {
-                            final var files = new java.util.LinkedHashMap<>(sounds.get(index));
-                            files.putAll(text.get(index));
-                            combined.add(java.util.Map.copyOf(files));
-                        }
-                        packs = List.copyOf(combined);
-                    } else packs = sounds;
-                }
-            } else packs = List.of();
-        }
-        final var library = BedrockResourceLibrary.soundLibrary(builtin == null ? null : builtin.library(), packs);
-        if (GENERATION.get() == generation) snapshot = new Snapshot(generation, builtin, packs, library);
-        return library;
-    }
-
-    private record Snapshot(long generation, BedrockBuiltinAssets.Contents builtin,
-                            List<java.util.Map<String, byte[]>> packs, BedrockResourceLibrary library) {}
 
     record Caption(String key, String text) {}
 
     static Caption caption(final SoundPlaybackMessage.Play play, final String locale) throws IOException {
-        final var resources = library();
+        final var resources = BedrockServerResources.library();
         final var nativeSound = resources.soundDefinition(play.sound().name());
         if (nativeSound != null) {
             final String key = nativeSound.subtitle();
@@ -85,7 +40,7 @@ final class BedrockServerSounds {
 
     static BedrockBuiltinAssets.Contents.ResolvedSound resolve(final SoundPlaybackMessage.Play play) throws IOException {
         try {
-            final var nativeSound = library().soundEvent(play.sound().name(), bound -> ThreadLocalRandom.current().nextInt(bound),
+            final var nativeSound = BedrockServerResources.library().soundEvent(play.sound().name(), bound -> ThreadLocalRandom.current().nextInt(bound),
                     play.sound().volume(), play.sound().pitch(), false);
             if (nativeSound != null) return nativeSound;
         } catch (IOException unavailable) {

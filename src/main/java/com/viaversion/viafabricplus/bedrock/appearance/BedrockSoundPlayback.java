@@ -185,7 +185,7 @@ public final class BedrockSoundPlayback {
     public static void stopServer() {
         BedrockSoundCaptions.clear();
         STATES.values().forEach(state -> state.requests.forEach(request -> cancel(state, request)));
-        BedrockServerSounds.clear();
+        BedrockServerResources.clear();
     }
 
     private static boolean current(final State state, final long generation, final long animationGeneration, final ServerRequest request) {
@@ -346,7 +346,7 @@ public final class BedrockSoundPlayback {
         if (state == null) return;
         state.generation.incrementAndGet();
         state.requests.forEach(request -> cancel(state, request));
-        BedrockServerSounds.clear();
+        BedrockServerResources.clear();
         state.voices.values().forEach(voice -> { if (voice.buffer != null) voice.buffer.discardAlBuffer(); });
         state.voices.clear();
     }
@@ -359,7 +359,7 @@ public final class BedrockSoundPlayback {
         state.requests.forEach(request -> request.cancelled = true);
         state.requests.clear();
         state.handles.clear();
-        BedrockServerSounds.clear();
+        BedrockServerResources.clear();
         state.voices.clear();
     }
 

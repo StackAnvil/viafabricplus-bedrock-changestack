@@ -65,7 +65,7 @@ final class BedrockResourceLibraryTest {
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
         assertArrayEquals(new byte[] {1}, library.particleTexture("textures/particles/shared"));
-        assertNull(library.particleTexture("textures/unrelated"));
+        assertArrayEquals(new byte[] {42}, library.particleTexture("textures/unrelated"));
         final var random = new java.util.Random(1);
         final var request = library.levelSound("block.click", random);
         assertNotNull(request);
@@ -101,7 +101,12 @@ final class BedrockResourceLibraryTest {
         assertThrows(IOException.class, () -> library.particleTexture("../particle"));
         description.getAsJsonObject("basic_render_parameters").addProperty("texture", "../particle");
         content.putString("particles/untextured.json", untextured.toString());
-        assertThrows(IOException.class, () -> BedrockResourceLibrary.serverEffects(stack));
+        final var updated = BedrockResourceLibrary.serverEffects(stack);
+        final String escapingTexture = updated.particle("test:untextured")
+                .getAsJsonObject("particle_effect").getAsJsonObject("description")
+                .getAsJsonObject("basic_render_parameters").get("texture").getAsString();
+        assertThrows(IOException.class, () -> updated.particleTexture(escapingTexture));
+        assertNotNull(updated.particle("test:burst"));
     }
 
     @Test

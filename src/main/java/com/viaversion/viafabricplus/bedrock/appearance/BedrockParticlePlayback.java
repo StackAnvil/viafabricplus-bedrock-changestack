@@ -224,6 +224,7 @@ public final class BedrockParticlePlayback {
 
     /** Releases textures and invalidates resource work before account or world state changes. */
     public static void stop() {
+        BedrockServerResources.clear();
         GENERATION.incrementAndGet();
         final Minecraft minecraft = Minecraft.getInstance();
         final Runnable clear = () -> {

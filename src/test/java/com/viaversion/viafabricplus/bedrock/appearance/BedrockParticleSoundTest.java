@@ -87,7 +87,7 @@ final class BedrockParticleSoundTest {
 
     @Test
     void selectsCaptionMetadataBeforeOpeningAnUnavailableSample() throws Exception {
-        final var library = BedrockResourceLibrary.soundLibrary(null, List.of(Map.of(
+        final var library = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(
                 "sounds.json", """
                         {"individual_event_sounds":{"events":{"block.click":{"sound":"test:click","volume":0.5,"pitch":1.2}}}}
                         """.getBytes(StandardCharsets.UTF_8),
