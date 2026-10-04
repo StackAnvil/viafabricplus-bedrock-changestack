@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock;
 
+import com.viaversion.viafabricplus.bedrock.appearance.SoundPlaybackPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockSoundPlayback;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.api.entrypoint.ViaFabricPlusEntrypoint;
 import com.viaversion.viafabricplus.bedrock.account.BedrockAccount;
@@ -31,8 +35,6 @@ import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
 import com.viaversion.viafabricplus.bedrock.hud.HudVisibilityPayload;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusSkinProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusBuiltinResourcePackProvider;
@@ -64,6 +66,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
     @Override
     public void onPreSettingsLoading() {
+        PayloadTypeRegistry.clientboundPlay().register(SoundPlaybackPayload.TYPE, SoundPlaybackPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(SoundPlaybackPayload.TYPE,
+                (payload, context) -> BedrockSoundPlayback.accept(payload.message()));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(InputPermissionsPayload.TYPE, InputPermissionsPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(InputPermissionsPayload.TYPE,

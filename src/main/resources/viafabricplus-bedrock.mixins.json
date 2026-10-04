@@ -112,6 +112,8 @@
     "features.movement.MixinPlayer",
     "features.sound.MixinBedrockChannelAccess",
     "features.sound.MixinBedrockChannel",
+    "features.sound.MixinBedrockPcmChannel",
+    "features.sound.MixinMinecraftServerSounds",
     "features.sound.MixinBedrockSoundManager",
     "features.sound.MixinBedrockSoundEngine",
     "features.particle.MixinBedrockParticleEngine",

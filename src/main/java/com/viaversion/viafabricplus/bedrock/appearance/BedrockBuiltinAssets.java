@@ -39,7 +39,7 @@ final class BedrockBuiltinAssets {
     private static final int MAX_LOGICAL_FILES = 32768;
     private static final int CACHE_FORMAT = 8;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
-    private static final Map<String, Contents> LOADED = new LinkedHashMap<>();
+    private static final Map<String, Contents> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
 
     private BedrockBuiltinAssets() {}
 
@@ -66,6 +66,13 @@ final class BedrockBuiltinAssets {
                         staging -> acquire(root, staging, account, accountId, build));
         LOADED.put(key, contents);
         return contents;
+    }
+
+    static Contents loaded(final BedrockAuthManager account) throws IOException {
+        if (account == null) return null;
+        final JsonObject build = json(resource("/assets/viafabricplus-bedrock/persona-package.json"));
+        return LOADED.get(BedrockAppearanceStore.accountId(account) + "/" + build.get("version").getAsString()
+                + "/" + build.get("headerSha256").getAsString());
     }
 
     @FunctionalInterface

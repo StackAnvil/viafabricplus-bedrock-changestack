@@ -155,6 +155,13 @@ final class BedrockResourceLibrary {
         }
     }
 
+    static BedrockResourceLibrary soundLibrary(final BedrockResourceLibrary builtin, final List<Map<String, byte[]>> serverPacks) throws IOException {
+        final List<Pack> packs = new ArrayList<>();
+        if (builtin != null) packs.addAll(builtin.packs);
+        for (int index = 0; index < serverPacks.size(); index++) packs.add(new Pack(Integer.toString(index), serverPacks.get(index)));
+        return new BedrockResourceLibrary(packs);
+    }
+
     static boolean packName(final String name) {
         if (name.equals("vanilla") || name.equals("vanilla_base")) return true;
         final var match = VERSION_PACK.matcher(name);
