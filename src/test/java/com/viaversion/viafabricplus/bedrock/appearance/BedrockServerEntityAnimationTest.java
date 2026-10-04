@@ -141,7 +141,7 @@ final class BedrockServerEntityAnimationTest {
     }
 
     private static BedrockActorAnimation.Frame input(final float time, final float weight) {
-        final var actor = new NativeActorMessage.Snapshot(UUID.randomUUID(),UUID.randomUUID(),false,1,"fixture:actor",1,
+        final var actor = new NativeActorMessage.Snapshot(UUID.randomUUID(),UUID.randomUUID(),false,1,"fixture:actor","",1,
                 Set.of(),0,0,null,Map.of("fixture:weight",weight));
         return new BedrockActorFrame(time,0,0,0,1).input(actor);
     }

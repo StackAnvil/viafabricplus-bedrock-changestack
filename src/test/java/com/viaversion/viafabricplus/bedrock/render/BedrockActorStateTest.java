@@ -56,7 +56,7 @@ final class BedrockActorStateTest {
         final UUID player = UUID.randomUUID();
         final var source = snapshot(UUID.randomUUID(), UUID.randomUUID(), true, null);
         try {
-            final var local = new NativeActorMessage.Snapshot(source.uuid(), source.lifetime(), true, source.runtimeId(), source.identifier(),
+            final var local = new NativeActorMessage.Snapshot(source.uuid(), source.lifetime(), true, source.runtimeId(), source.identifier(), source.name(),
                     source.scale(), source.flags(), source.variant(), source.markVariant(), source.spellColor(), source.properties());
             BedrockActorState.apply(local, player);
             assertSame(local, BedrockActorState.state(player));
@@ -128,7 +128,7 @@ final class BedrockActorStateTest {
     }
 
     private static NativeActorMessage.Snapshot snapshot(final UUID player, final UUID lifetime, final boolean charging, final Integer color) {
-        return new NativeActorMessage.Snapshot(player, lifetime, false, 17, "minecraft:player", 1F,
+        return new NativeActorMessage.Snapshot(player, lifetime, false, 17, "minecraft:player", "Dinnerbone", 1F,
                 charging ? Set.of(ActorFlags.CHARGING) : Set.of(), 0, 0, color, Map.of());
     }
 }
