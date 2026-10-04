@@ -20,15 +20,36 @@ final class BedrockSoundFileTest {
         final byte[] base = {1}, replacement = {2}, preferred = {3};
         final var library = BedrockResourceLibrary.read(Map.of(
                 "library/vanilla/sounds/sample.fsb", base,
-                "library/vanilla_base/sounds/sample.ogg", replacement,
+                "library/vanilla_base/sounds/sample.wav", replacement,
                 "library/vanilla_base/sounds/dual.fsb", preferred,
-                "library/vanilla_base/sounds/dual.ogg", replacement));
+                "library/vanilla_base/sounds/dual.ogg", replacement,
+                "library/vanilla_base/sounds/dual.wav", replacement,
+                "library/vanilla_base/sounds/pair.ogg", preferred,
+                "library/vanilla_base/sounds/pair.wav", replacement));
         assertSame(replacement, library.sound("sounds/sample"));
         assertSame(preferred, library.sound("sounds/dual"));
+        assertSame(preferred, library.sound("sounds/pair"));
+        assertSame(replacement, library.sound("sounds/sample.wav"));
         assertSame(base, library.sound("sounds/sample.fsb"));
         assertNull(library.sound("sounds/missing"));
         for (final String path : new String[] {"sounds/../sample", "models/sample", "/sounds/sample"})
             assertThrows(IOException.class, () -> library.sound(path));
+    }
+
+    @Test
+    void dispatchesWaveSamplesThroughTheCoreDecoder() throws Exception {
+        final ByteBuffer wave = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
+        wave.putInt(0x46464952).putInt(40).putInt(0x45564157).putInt(0x20746D66).putInt(16)
+                .putShort((short) 1).putShort((short) 1).putInt(48000).putInt(96000)
+                .putShort((short) 2).putShort((short) 16).putInt(0x61746164).putInt(4)
+                .putShort((short) -12345).putShort((short) 12345);
+        final var audio = BedrockSoundFile.read(wave.array());
+        assertEquals(48000, audio.sampleRate());
+        assertEquals(1, audio.channels());
+        assertEquals(2, audio.samples());
+        assertArrayEquals(new byte[] {-57, -49, 57, 48}, audio.pcm());
+        assertEquals(0, audio.loopStart());
+        assertEquals(0, audio.loopEnd());
     }
 
     @Test

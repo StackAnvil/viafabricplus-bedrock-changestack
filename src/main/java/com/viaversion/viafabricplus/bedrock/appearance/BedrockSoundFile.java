@@ -6,13 +6,14 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.minecraft.client.sounds.JOrbisAudioStream;
+import net.raphimc.viabedrock.api.resourcepack.WaveSound;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** Decodes licensed samples without an audio device or an external converter. */
+/** Decodes Bedrock samples without an audio device or an external converter. */
 final class BedrockSoundFile {
     private BedrockSoundFile() {}
 
@@ -23,6 +24,10 @@ final class BedrockSoundFile {
         return switch (data.getInt(0)) {
             case 0x35425346 -> BedrockSoundBank.read(bytes);
             case 0x5367674F -> vorbis(bytes, data);
+            case 0x46464952 -> {
+                final var wave = WaveSound.read(bytes);
+                yield new BedrockSoundBank.Audio(wave.pcm(), wave.sampleRate(), wave.channels(), wave.frames(), 0, 0);
+            }
             default -> throw new IOException("Unsupported Bedrock sound file format");
         };
     }

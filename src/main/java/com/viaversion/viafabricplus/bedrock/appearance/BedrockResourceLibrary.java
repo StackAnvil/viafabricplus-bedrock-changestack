@@ -275,12 +275,11 @@ final class BedrockResourceLibrary {
     byte[] sound(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
         if (!path.startsWith("sounds/")) throw new IOException("Invalid built-in sound path");
-        if (path.endsWith(".fsb") || path.endsWith(".ogg")) return this.file(path);
-        // A higher pack can replace an FSB bank with an Ogg file. Resolve the pack
-        // before its extension, retaining the native FSB-before-Ogg search order.
+        if (path.endsWith(".fsb") || path.endsWith(".ogg") || path.endsWith(".wav")) return this.file(path);
+        // Search the highest pack first, then the native FSB, OGG, WAV format order.
         for (int index = this.packs.size() - 1; index >= 0; index--) {
             final Map<String, byte[]> files = this.packs.get(index).files;
-            for (final String extension : List.of(".fsb", ".ogg")) {
+            for (final String extension : List.of(".fsb", ".ogg", ".wav")) {
                 final byte[] bytes = files.get(path + extension);
                 if (bytes != null) return bytes;
             }
