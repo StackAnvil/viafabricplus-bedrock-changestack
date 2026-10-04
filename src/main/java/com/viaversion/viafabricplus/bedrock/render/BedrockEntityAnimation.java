@@ -15,19 +15,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import net.raphimc.viabedrock.api.util.MoLangEngine;
-import team.unnamed.mocha.MochaEngine;
-import team.unnamed.mocha.parser.ast.AccessExpression;
-import team.unnamed.mocha.parser.ast.BinaryExpression;
-import team.unnamed.mocha.parser.ast.CallExpression;
-import team.unnamed.mocha.parser.ast.DoubleExpression;
-import team.unnamed.mocha.parser.ast.Expression;
-import team.unnamed.mocha.parser.ast.IdentifierExpression;
-import team.unnamed.mocha.parser.ast.TernaryConditionalExpression;
-import team.unnamed.mocha.parser.ast.UnaryExpression;
-import team.unnamed.mocha.runtime.Scope;
-import team.unnamed.mocha.runtime.value.MutableObjectBinding;
-import team.unnamed.mocha.runtime.value.ObjectValue;
-import team.unnamed.mocha.runtime.value.Value;
+import org.redlance.mocha.runtime.MolangInterpreter;
+import org.redlance.mocha.parser.ast.AccessExpression;
+import org.redlance.mocha.parser.ast.BinaryExpression;
+import org.redlance.mocha.parser.ast.CallExpression;
+import org.redlance.mocha.parser.ast.FloatExpression;
+import org.redlance.mocha.parser.ast.Expression;
+import org.redlance.mocha.parser.ast.IdentifierExpression;
+import org.redlance.mocha.parser.ast.TernaryConditionalExpression;
+import org.redlance.mocha.parser.ast.UnaryExpression;
+import org.redlance.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.ObjectValue;
+import org.redlance.mocha.runtime.value.Value;
 import java.io.IOException;
 import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
@@ -36,7 +36,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 /** Repeating and held bone channels with verified camera and timing MoLang queries. */
 record BedrockEntityAnimation(float length, boolean holdLastFrame, Map<String, Bone> bones) {
 
-    private static final Scope BASE_SCOPE = MochaEngine.createStandard().scope();
+    private static final Scope BASE_SCOPE = MolangInterpreter.standard().scope();
     private static final Set<String> QUERIES = Set.of("rotation_to_camera", "body_y_rotation", "life_time", "anim_time");
     private static final float DEGREES_TO_RADIANS = (float) (Math.PI / 180D);
 
@@ -164,7 +164,7 @@ record BedrockEntityAnimation(float length, boolean holdLastFrame, Map<String, B
             queries.set("body_y_rotation", Value.of(this.bodyYaw));
             queries.set("life_time", Value.of(this.seconds));
             queries.set("anim_time", Value.of(animationTime));
-            queries.set("rotation_to_camera", (team.unnamed.mocha.runtime.value.Function<Object>) (_, arguments) ->
+            queries.set("rotation_to_camera", (org.redlance.mocha.runtime.value.Function<Object>) (_, arguments) ->
                 Value.of(arguments.length() == 1 ? this.rotationToCamera((int) arguments.next().eval().getAsNumber()) : 0F));
             queries.block();
             scope.set("query", queries);
@@ -211,8 +211,8 @@ record BedrockEntityAnimation(float length, boolean holdLastFrame, Map<String, B
         }
 
         private static boolean supported(final Expression expression, final Set<String> queries) {
-            if (expression instanceof DoubleExpression) {
-                return true;
+            if (expression instanceof FloatExpression number) {
+                return Float.isFinite(number.value());
             }
             if (expression instanceof AccessExpression access && access.object() instanceof IdentifierExpression identifier) {
                 return switch (identifier.name()) {

@@ -9,6 +9,9 @@ dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
         mavenCentral()
+        maven("https://repo.redlance.org/public") {
+            content { includeGroup("org.redlance.mochafloats") }
+        }
         maven("https://maven.florianreuth.de/releases")
     }
 }

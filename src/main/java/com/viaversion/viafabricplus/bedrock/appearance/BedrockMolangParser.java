@@ -5,21 +5,21 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import team.unnamed.mocha.lexer.MolangLexer;
-import team.unnamed.mocha.lexer.TokenKind;
-import team.unnamed.mocha.parser.ParseException;
-import team.unnamed.mocha.parser.ast.AccessExpression;
-import team.unnamed.mocha.parser.ast.ArrayAccessExpression;
-import team.unnamed.mocha.parser.ast.BinaryExpression;
-import team.unnamed.mocha.parser.ast.CallExpression;
-import team.unnamed.mocha.parser.ast.DoubleExpression;
-import team.unnamed.mocha.parser.ast.ExecutionScopeExpression;
-import team.unnamed.mocha.parser.ast.Expression;
-import team.unnamed.mocha.parser.ast.IdentifierExpression;
-import team.unnamed.mocha.parser.ast.StatementExpression;
-import team.unnamed.mocha.parser.ast.StringExpression;
-import team.unnamed.mocha.parser.ast.TernaryConditionalExpression;
-import team.unnamed.mocha.parser.ast.UnaryExpression;
+import org.redlance.mocha.lexer.MolangLexer;
+import org.redlance.mocha.lexer.TokenKind;
+import org.redlance.mocha.parser.ParseException;
+import org.redlance.mocha.parser.ast.AccessExpression;
+import org.redlance.mocha.parser.ast.ArrayAccessExpression;
+import org.redlance.mocha.parser.ast.BinaryExpression;
+import org.redlance.mocha.parser.ast.CallExpression;
+import org.redlance.mocha.parser.ast.FloatExpression;
+import org.redlance.mocha.parser.ast.ExecutionScopeExpression;
+import org.redlance.mocha.parser.ast.Expression;
+import org.redlance.mocha.parser.ast.IdentifierExpression;
+import org.redlance.mocha.parser.ast.StatementExpression;
+import org.redlance.mocha.parser.ast.StringExpression;
+import org.redlance.mocha.parser.ast.TernaryConditionalExpression;
+import org.redlance.mocha.parser.ast.UnaryExpression;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -140,10 +140,10 @@ final class BedrockMolangParser {
         final var token = this.lexer.current();
         this.lexer.next();
         return switch (token.kind()) {
-            case FLOAT -> new DoubleExpression(Double.parseDouble(token.value()));
+            case FLOAT -> FloatExpression.of(Float.parseFloat(token.value()));
             case STRING -> new StringExpression(token.value());
-            case TRUE -> DoubleExpression.ONE;
-            case FALSE -> DoubleExpression.ZERO;
+            case TRUE -> FloatExpression.ONE;
+            case FALSE -> FloatExpression.ZERO;
             case IDENTIFIER -> new IdentifierExpression(token.value());
             case LPAREN -> {
                 final Expression value = this.expression(0);

@@ -21,6 +21,17 @@ final class BedrockMolangTest {
     }
 
     @Test
+    void preservesFloatRoundingInConditionsAssignmentsAndQueryInputs() throws IOException {
+        final var context = new BedrockMolang();
+        assertEquals(0F, evaluate(context, "16777216 + 1 - 16777216"));
+        assertEquals(1F, evaluate(context, "(0.1 + 0.2) == 0.3"));
+        assertEquals(1F, evaluate(context, "16777217 == 16777216"));
+        assertEquals(0F, evaluate(context, "v.a=16777216; v.a=v.a+1; return v.a-16777216;"));
+        context.queries(Map.of("number", 16777217), 0, 0, 0);
+        assertEquals(0F, evaluate(context, "q.number-16777216"));
+    }
+
+    @Test
     void keepsNativeEndpointsOvershootExtrapolationAndInvalidArithmetic() throws IOException {
         final var context = new BedrockMolang();
         assertEquals(1F / 1024, evaluate(context, "math.ease_in_expo(0,1,0)"));

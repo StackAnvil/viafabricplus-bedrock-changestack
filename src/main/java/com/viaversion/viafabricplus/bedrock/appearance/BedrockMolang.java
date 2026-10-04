@@ -11,25 +11,25 @@ import com.google.gson.JsonElement;
 import net.raphimc.viabedrock.api.util.MoLangEngine;
 
 import net.raphimc.viabedrock.api.model.MolangVariables;
-import team.unnamed.mocha.MochaEngine;
-import team.unnamed.mocha.parser.ast.AccessExpression;
-import team.unnamed.mocha.parser.ast.ArrayAccessExpression;
-import team.unnamed.mocha.parser.ast.BinaryExpression;
-import team.unnamed.mocha.parser.ast.CallExpression;
-import team.unnamed.mocha.parser.ast.DoubleExpression;
-import team.unnamed.mocha.parser.ast.ExecutionScopeExpression;
-import team.unnamed.mocha.parser.ast.Expression;
-import team.unnamed.mocha.parser.ast.IdentifierExpression;
-import team.unnamed.mocha.parser.ast.StatementExpression;
-import team.unnamed.mocha.parser.ast.StringExpression;
-import team.unnamed.mocha.parser.ast.TernaryConditionalExpression;
-import team.unnamed.mocha.parser.ast.UnaryExpression;
-import team.unnamed.mocha.runtime.value.Function;
-import team.unnamed.mocha.runtime.value.MutableObjectBinding;
-import team.unnamed.mocha.runtime.value.NumberValue;
-import team.unnamed.mocha.runtime.value.ObjectProperty;
-import team.unnamed.mocha.runtime.value.ObjectValue;
-import team.unnamed.mocha.runtime.value.Value;
+import org.redlance.mocha.runtime.MolangInterpreter;
+import org.redlance.mocha.parser.ast.AccessExpression;
+import org.redlance.mocha.parser.ast.ArrayAccessExpression;
+import org.redlance.mocha.parser.ast.BinaryExpression;
+import org.redlance.mocha.parser.ast.CallExpression;
+import org.redlance.mocha.parser.ast.FloatExpression;
+import org.redlance.mocha.parser.ast.ExecutionScopeExpression;
+import org.redlance.mocha.parser.ast.Expression;
+import org.redlance.mocha.parser.ast.IdentifierExpression;
+import org.redlance.mocha.parser.ast.StatementExpression;
+import org.redlance.mocha.parser.ast.StringExpression;
+import org.redlance.mocha.parser.ast.TernaryConditionalExpression;
+import org.redlance.mocha.parser.ast.UnaryExpression;
+import org.redlance.mocha.runtime.value.Function;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.NumberValue;
+import org.redlance.mocha.runtime.value.ObjectProperty;
+import org.redlance.mocha.runtime.value.ObjectValue;
+import org.redlance.mocha.runtime.value.Value;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 
 /** Actor-local variables and frame queries for parsed Molang expressions. */
 final class BedrockMolang {
-    private final MochaEngine<?> engine = MochaEngine.createStandard();
+    private final MolangInterpreter<?> engine = MolangInterpreter.standard();
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
@@ -213,14 +213,14 @@ final class BedrockMolang {
         if (program.expressions() == null) return program.constant();
         this.engine.scope().set("this", NumberValue.of(current));
         this.iterations = 0;
-        final double value;
+        final float value;
         try {
             value = this.engine.eval(program.expressions());
         } catch (EvaluationLimit e) {
             return 0;
         }
         // Native Molang converts bad arithmetic results to zero.
-        return Double.isFinite(value) && Math.abs(value) <= 32768 ? (float) value : 0;
+        return Float.isFinite(value) && Math.abs(value) <= 32768 ? value : 0;
     }
 
     private static final class EvaluationLimit extends RuntimeException {}
@@ -338,7 +338,7 @@ final class BedrockMolang {
             if (++this.nodes > this.maxNodes || depth > 32)
                 throw new IOException("The animation expression is too complex");
             return switch (expression) {
-                case DoubleExpression _,
+                case FloatExpression _,
                         StringExpression _,
                         IdentifierExpression _,
                         StatementExpression _ ->
@@ -410,8 +410,8 @@ final class BedrockMolang {
                                                                 "clamp"),
                                                         List.of(
                                                                 arguments.getFirst(),
-                                                                DoubleExpression.ZERO,
-                                                                new DoubleExpression(1024))))));
+                                                                FloatExpression.ZERO,
+                                                                FloatExpression.of(1024))))));
                         function = new IdentifierExpression("loop");
                         arguments.set(1, boundedBody(arguments.get(1)));
                     }

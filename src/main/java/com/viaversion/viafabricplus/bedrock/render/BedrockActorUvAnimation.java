@@ -9,7 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.util.List;
 import java.util.Set;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
-import team.unnamed.mocha.runtime.Scope;
+import org.redlance.mocha.runtime.Scope;
 
 /** Compiled controller expressions evaluated against the actual submitted actor camera. */
 record BedrockActorUvAnimation(BedrockEntityAnimation.Component offsetU, BedrockEntityAnimation.Component offsetV,

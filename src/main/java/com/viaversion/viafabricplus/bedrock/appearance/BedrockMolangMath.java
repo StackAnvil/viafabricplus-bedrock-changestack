@@ -5,10 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import team.unnamed.mocha.runtime.value.Function;
-import team.unnamed.mocha.runtime.value.NumberValue;
-import team.unnamed.mocha.runtime.value.ObjectProperty;
-import team.unnamed.mocha.runtime.value.ObjectValue;
+import org.redlance.mocha.runtime.value.Function;
+import org.redlance.mocha.runtime.value.NumberValue;
+import org.redlance.mocha.runtime.value.ObjectProperty;
+import org.redlance.mocha.runtime.value.ObjectValue;
 
 import java.util.HashMap;
 import java.util.Locale;

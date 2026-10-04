@@ -29,7 +29,9 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    jarInJar("team.unnamed:mocha:3.0.1")
+    jarInJar("org.redlance.mochafloats:runtime:6.0.2") {
+        exclude(group = "io.netty")
+    }
 
     jarInJar(viaBedrockDependency) {
         exclude(group = "com.mojang", module = "brigadier")

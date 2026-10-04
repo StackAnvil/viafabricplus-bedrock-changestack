@@ -5,9 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import team.unnamed.mocha.runtime.value.ObjectProperty;
-import team.unnamed.mocha.runtime.value.ObjectValue;
-import team.unnamed.mocha.runtime.value.Value;
+import org.redlance.mocha.runtime.value.ObjectProperty;
+import org.redlance.mocha.runtime.value.ObjectValue;
+import org.redlance.mocha.runtime.value.Value;
 
 import java.util.Locale;
 import java.util.Map;
