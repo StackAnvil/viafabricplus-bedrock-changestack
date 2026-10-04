@@ -8,10 +8,6 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.ViaFabricPlus;
-import com.viaversion.viaversion.api.minecraft.BlockPosition;
-import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
-import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.particle.MixinBedrockParticleRenderType;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -123,14 +119,7 @@ public final class BedrockParticlePlayback {
                 if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return;
                 // Animation roots supply their initial variables before creation; event children own fresh variables.
                 if (parent == null) environment.evaluate(initialization, 0);
-                final var connection = ViaFabricPlus.api().userConnection();
-                if (connection == null || !connection.has(ChunkTracker.class) || !connection.has(BlockStateRewriter.class)) return;
-                final var tracker = connection.get(ChunkTracker.class);
-                final var rewriter = connection.get(BlockStateRewriter.class);
-                final BedrockParticleBlocks.World world = (x, y, z) -> {
-                    final var block = rewriter.blockState(tracker.getBlockState(new BlockPosition(x, y, z)));
-                    return block == null ? null : block.namespacedIdentifier();
-                };
+                final BedrockParticleBlocks.World world = BedrockNativeBlocks.world();
                 final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform, world, COUNTS.queries(loaded.effect.identifier));
                 playing = new Playing(key, loaded, emitter, attachment, depth);
                 final Playing source = playing;

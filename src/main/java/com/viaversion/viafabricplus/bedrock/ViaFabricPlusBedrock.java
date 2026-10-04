@@ -22,6 +22,9 @@
 package com.viaversion.viafabricplus.bedrock;
 
 import com.viaversion.viafabricplus.bedrock.appearance.SoundPlaybackPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.NativeBlockIdentifiersPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSoundPlayback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -66,6 +69,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
     @Override
     public void onPreSettingsLoading() {
+        PayloadTypeRegistry.clientboundPlay().register(NativeBlockIdentifiersPayload.TYPE, NativeBlockIdentifiersPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(NativeBlockIdentifiersPayload.TYPE,
+                (payload, context) -> BedrockNativeBlocks.accept(payload.message()));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockNativeBlocks.clear());
         PayloadTypeRegistry.clientboundPlay().register(SoundPlaybackPayload.TYPE, SoundPlaybackPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(SoundPlaybackPayload.TYPE,
                 (payload, context) -> BedrockSoundPlayback.accept(payload.message()));

@@ -3,6 +3,10 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.raphimc.viabedrock.api.model.NativeBlockView;
+import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
+import net.raphimc.viabedrock.api.model.NativeBlockSection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -78,6 +82,25 @@ final class BedrockParticleBlocksTest {
         emitter.advance(50_000_000, 0, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertEquals(2, BedrockParticleEventsTest.drain(emitterActions).size());
+    }
+
+    @Test
+    void usesTransportedNativeNamesForExpirationAfterBlockUpdates() {
+        final var view = new NativeBlockView();
+        view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384));
+        view.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(
+                new NativeBlockIdentifiers.Name(17, "test:target"),
+                new NativeBlockIdentifiers.Name(41, "test:other"))));
+        view.accept(new NativeBlockIdentifiers.Section(0, -2, -4, -3,
+                NativeBlockSection.create(index -> 17)));
+        final var filter = new BedrockParticleBlocks(List.of(new BedrockParticleBlocks.Filter(Set.of("test:target"), true)));
+        final Vec3 origin = new Vec3(-31.75, -63.75, -47.75);
+        final Vector3f offset = new Vector3f(.5F, .5F, .5F);
+        assertTrue(filter.expires(offset, origin, view::block));
+        view.accept(new NativeBlockIdentifiers.Update(0,
+                new BlockPosition(-32, -64, -48), 41));
+        assertFalse(filter.expires(offset, origin, view::block));
+        assertTrue(filter.expires(new Vector3f(1.5F, .5F, .5F), origin, view::block));
     }
 
     private static Vector3f vector(final JsonObject row, final String key) {
