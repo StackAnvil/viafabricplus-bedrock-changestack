@@ -579,6 +579,7 @@ public final class BedrockPlayerSkins {
                 ? appearance.firstPersonCamera.sample(player.xRotO, player.getXRot(), player.yRotO, player.getYRot(),
                     partialTick, System.nanoTime() / 1_000_000_000D)
                 : BedrockFirstPersonCamera.Rotation.ZERO;
+        final var scale = appearance.firstPersonActor.scale();
         final var visibility = appearance.firstPersonActor.visibility();
         if (geometry != null && appearance.firstPersonModels == null) {
             final List<FirstPersonSurface> surfaces = new ArrayList<>();
@@ -594,8 +595,8 @@ public final class BedrockPlayerSkins {
         }
         return new FirstPersonFrame(appearance.bodyId, visibility, camera,
                 nativeDrawing ? appearance.firstPersonModels : List.of(),
-                BedrockFirstPersonActor.root(player.getBbHeight() * .5F, player.getScale() / 16F,
-                        new org.joml.Vector3f(1), false));
+                nativeDrawing ? BedrockFirstPersonActor.root(player.getBbHeight() * .5F, player.getScale() / 16F,
+                        new org.joml.Vector3f(scale.x(), scale.y(), scale.z()), false) : null);
     }
 
     /** Submits the actor once before Java's per-hand item transforms. */

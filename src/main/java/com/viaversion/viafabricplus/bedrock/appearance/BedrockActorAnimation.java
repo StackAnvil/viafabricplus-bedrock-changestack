@@ -98,6 +98,7 @@ public final class BedrockActorAnimation {
     private final List<BedrockMolang.Program> initialize, preAnimation;
     private final List<Reference> roots;
     private final BedrockActorVisibility visibility;
+    private final BedrockActorScale scale;
 
     private BedrockActorAnimation(
             final JsonObject entity, final Map<String, String> overrides,
@@ -153,6 +154,7 @@ public final class BedrockActorAnimation {
         aliases.putAll(overrides);
         this.aliases = Map.copyOf(aliases);
         final JsonObject scripts = entity.getAsJsonObject("scripts");
+        this.scale = BedrockActorScale.read(scripts);
         this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
         this.preAnimation = programs(scripts == null ? null : scripts.get("pre_animation"));
         legacy.addAll(references(scripts == null ? null : scripts.get("animate")));
@@ -551,6 +553,11 @@ public final class BedrockActorAnimation {
         /** Uses the variables left by the sampled graph, without rerunning actor scripts. */
         public Visibility visibility() {
             return BedrockActorAnimation.this.visibility.sample(this.molang);
+        }
+
+        /** Evaluates draw-time scale after the sampled graph, without rerunning animation scripts. */
+        public BedrockBoneAnimation.Vector scale() {
+            return BedrockActorAnimation.this.scale.sample(this.molang);
         }
 
         public SoundCue soundCue(final BedrockAnimationSound sound) {
