@@ -34,7 +34,6 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
-import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -290,8 +289,7 @@ public final class BedrockPlayerSkins {
     }
 
     private static ResourcePackStorage serverPacks() {
-        final UserConnection connection = ViaFabricPlus.api().userConnection();
-        return connection == null ? null : connection.get(ResourcePackStorage.class);
+        return BedrockActorResources.get();
     }
 
     private static ServerResources serverResources(final ResourcePackStorage packs) {
@@ -876,6 +874,7 @@ public final class BedrockPlayerSkins {
     private record PreviewPlayback(BedrockBoneAnimation animation, BedrockBoneAnimation.Playback sample, long started) {}
 
     public static void rendererContext(final EntityRendererProvider.Context context) {
+        BedrockActorResources.clear();
         rendererContext = context;
         rendererEpoch++;
         BedrockPlayerAttachables.clear();
@@ -898,6 +897,7 @@ public final class BedrockPlayerSkins {
     private record ParentScope(BedrockActorAnimation.Playback actor, BedrockPlayerControllers controllers) {}
 
     public static void clear() {
+        BedrockActorResources.clear();
         BedrockPlayerAttachables.clear();
         APPEARANCES.values().forEach(BedrockPlayerSkins::release);
         APPEARANCES.clear();

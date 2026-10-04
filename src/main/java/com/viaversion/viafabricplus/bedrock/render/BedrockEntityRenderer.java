@@ -20,10 +20,8 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore.RenderData;
-import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -94,8 +92,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         state.models = List.of();
         state.scale = 1F;
         state.animations = List.of();
-        final UserConnection connection = ViaFabricPlus.api().userConnection();
-        if (connection == null || !connection.has(ResourcePackStorage.class)) {
+        final ResourcePackStorage packs = BedrockActorResources.get();
+        if (packs == null) {
             this.currentPacks = null;
             this.materialDefinitions = null;
             this.models.clear();
@@ -110,7 +108,6 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         if (renderData == null) {
             return;
         }
-        final ResourcePackStorage packs = connection.get(ResourcePackStorage.class);
         if (this.currentPacks != packs) {
             this.currentPacks = packs;
             this.materialDefinitions = BedrockActorMaterialDefinitions.load(packs);
