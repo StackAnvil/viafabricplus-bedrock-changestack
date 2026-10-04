@@ -70,6 +70,10 @@ public final class BedrockSoundPlayback {
         final SoundEngine engine = ((MixinBedrockSoundManager) minecraft.getSoundManager()).viaFabricPlusBedrock$engine();
         final var access = (IBedrockSoundEngine) engine;
         if (!access.viaFabricPlusBedrock$isLoaded()) return;
+        if (request != null) {
+            final Vec3 listener = engine.getListenerTransform().position();
+            if (!request.play.sound().passesListenerRange((float) listener.x, (float) listener.y, (float) listener.z)) return;
+        }
         final State state = STATES.computeIfAbsent(engine, _ -> new State());
         if (state.abandoned) return;
         if (request != null) {
