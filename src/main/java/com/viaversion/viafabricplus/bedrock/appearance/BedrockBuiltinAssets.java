@@ -233,9 +233,9 @@ final class BedrockBuiltinAssets {
         BedrockStoreSignIn.INSTANCE.acquire(accountId,
                 ViaFabricPlusBedrock.impl().settings().storeSignIn().value(),
                 () -> {
-                    final Path helper = BedrockPackageHelper.install(root.resolve("helpers"), false);
+                    final Path helper = BedrockPackageHelper.install(root.resolve("helpers"));
                     try {
-                        BedrockPackageHelper.acquire(helper, request, false);
+                        BedrockPackageHelper.acquire(helper, request);
                     } catch (BedrockPackageHelper.StoreSignInRequiredException missing) {
                         try {
                             request.add("storeAuth", BedrockStoreTokens.acquire(account));
@@ -244,10 +244,16 @@ final class BedrockBuiltinAssets {
                         } catch (Exception unavailable) {
                             throw missing;
                         }
-                        BedrockPackageHelper.acquire(helper, request, false);
+                        BedrockPackageHelper.acquire(helper, request);
                     }
                 },
-                () -> BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers"), true), request, true));
+                () -> {
+                    final var msa = BedrockStoreBrowser.signIn(account);
+                    request.add("storeAuth", BedrockStoreTokens.acquire(account.getMsaApplicationConfig(), msa));
+                    BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers")), request);
+                    // The helper verified this ticket against the selected XUID before extraction.
+                    account.getMsaToken().set(msa);
+                });
     }
 
     private static void writeCache(

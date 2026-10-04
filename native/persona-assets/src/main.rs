@@ -2,12 +2,8 @@
 mod device;
 mod index;
 mod license;
-#[cfg(feature = "interactive-login")]
-mod login;
 mod remote;
 mod store;
-#[cfg(feature = "interactive-login")]
-mod webview;
 
 use msixvc::{models::xvd::XvdHeader, xvd::XvdFile};
 use msixvc_common::parse::BinaryTryParse;
@@ -95,7 +91,6 @@ async fn acquire(request: Request) -> Result<usize> {
     let tokens = TokenManager::new(backend, Arc::new(MemoryBackend::default()));
     // Browsing can request built-in assets in the background. Without interactive login,
     // report missing Store credentials before downloading metadata or enrolling a device.
-    #[cfg(not(feature = "interactive-login"))]
     if tokens.get_user_sts_token().is_err() && request.store_auth.is_none() {
         return Err(InteractiveSignInRequired.into());
     }
@@ -123,14 +118,6 @@ async fn acquire(request: Request) -> Result<usize> {
         auth.verify_account(&client, &request.xuid).await?;
     }
     device::ensure_credentials(&client, &tokens).await?;
-    if tokens.get_user_sts_token().is_err() && request.store_auth.is_none() {
-        #[cfg(feature = "interactive-login")]
-        if login::run(&client, &tokens).await != std::process::ExitCode::SUCCESS {
-            return Err("Sign-in was cancelled".into());
-        }
-        #[cfg(not(feature = "interactive-login"))]
-        return Err(InteractiveSignInRequired.into());
-    }
     remote.authenticate(&parsed).await?;
     remote.seek(std::io::SeekFrom::Start(0)).await?;
     let package = XvdFile::parse(&mut remote).await?;
@@ -562,8 +549,8 @@ mod tests {
     }
 }
 
-#[cfg(all(test, not(feature = "interactive-login")))]
-mod headless_tests {
+#[cfg(test)]
+mod authentication_tests {
     use super::*;
 
     #[tokio::test]

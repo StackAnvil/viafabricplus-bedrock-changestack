@@ -40,7 +40,12 @@ final class BedrockStoreSignIn {
             };
             if (!allowed) throw missing;
         }
-        interactive.run();
+        try {
+            interactive.run();
+        } catch (BedrockStoreBrowser.SignInCancelledException cancelled) {
+            if (mode == StoreSignInMode.ASK) this.decisions.put(account, CompletableFuture.completedFuture(false));
+            throw cancelled;
+        }
     }
 
     private static CompletableFuture<Boolean> prompt() {

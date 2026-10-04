@@ -55,6 +55,23 @@ class BedrockStoreSignInTest {
     }
 
     @Test
+    void cancellingAnAcceptedBrowserLoginPreventsRepeatedAssetPrompts() throws Exception {
+        final var prompts = new AtomicInteger();
+        final var gate = new BedrockStoreSignIn(() -> {
+            prompts.incrementAndGet();
+            return CompletableFuture.completedFuture(true);
+        });
+        assertThrows(BedrockStoreBrowser.SignInCancelledException.class,
+            () -> gate.acquire("account", StoreSignInMode.ASK, BedrockStoreSignInTest::missing,
+                () -> { throw new BedrockStoreBrowser.SignInCancelledException(); }));
+        assertDeclined(gate);
+        assertEquals(1, prompts.get());
+        final var retries = new AtomicInteger();
+        gate.acquire("account", StoreSignInMode.ALLOW, BedrockStoreSignInTest::missing, retries::incrementAndGet);
+        assertEquals(1, retries.get());
+    }
+
+    @Test
     void unrelatedDownloadFailuresDoNotStartLogin() {
         final var gate = new BedrockStoreSignIn(() -> { throw new AssertionError(); });
         final var failure = new IOException();

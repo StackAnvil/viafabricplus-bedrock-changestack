@@ -104,7 +104,6 @@ val hostArch = System.getProperty("os.arch").lowercase().let {
     when (it) { "amd64", "x86_64" -> "x86_64"; "arm64", "aarch64" -> "aarch64"; else -> error("Unsupported package helper architecture: $it") }
 }
 val helperName = "persona-assets" + if (hostOs == "windows") ".exe" else ""
-val headlessHelperName = "persona-assets-headless" + if (hostOs == "windows") ".exe" else ""
 val helperResources = layout.buildDirectory.dir("persona-helper-resources")
 val buildPersonaHelper = tasks.register<Exec>("buildPersonaHelper") {
     onlyIf { !prebuiltPersonaHelpers.isPresent }
@@ -114,21 +113,12 @@ val buildPersonaHelper = tasks.register<Exec>("buildPersonaHelper") {
     inputs.dir(nativeRoot.dir("src"))
     outputs.file(nativeRoot.file("target/release/$helperName"))
 }
-val buildHeadlessPersonaHelper = tasks.register<Exec>("buildHeadlessPersonaHelper") {
-    onlyIf { !prebuiltPersonaHelpers.isPresent }
-    workingDir(nativeRoot)
-    commandLine("cargo", "+1.98.1", "build", "--release", "--locked", "--no-default-features", "--target-dir", "target/headless")
-    inputs.files(nativeRoot.file("Cargo.toml"), nativeRoot.file("Cargo.lock"))
-    inputs.dir(nativeRoot.dir("src"))
-    outputs.file(nativeRoot.file("target/headless/release/$helperName"))
-}
 val embedPersonaHelper = tasks.register("embedPersonaHelper") {
     if (prebuiltPersonaHelpers.isPresent) {
         inputs.dir(prebuiltPersonaHelpers)
     } else {
-        dependsOn(buildPersonaHelper, buildHeadlessPersonaHelper)
+        dependsOn(buildPersonaHelper)
         inputs.file(nativeRoot.file("target/release/$helperName"))
-        inputs.file(nativeRoot.file("target/headless/release/$helperName"))
     }
     inputs.files(nativeRoot.file("LICENSE"), nativeRoot.file("NOTICE"))
     outputs.dir(helperResources)
@@ -140,14 +130,10 @@ val embedPersonaHelper = tasks.register("embedPersonaHelper") {
         } else {
             val directory = root.resolve("assets/viafabricplus-bedrock/native/$hostOs-$hostArch")
             directory.mkdirs()
-            for ((name, source) in listOf(
-                helperName to nativeRoot.file("target/release/$helperName").asFile,
-                headlessHelperName to nativeRoot.file("target/headless/release/$helperName").asFile,
-            )) {
-                source.copyTo(directory.resolve(name), overwrite = true)
-                val digest = MessageDigest.getInstance("SHA-256").digest(source.readBytes())
-                directory.resolve("$name.sha256").writeText(HexFormat.of().formatHex(digest) + "\n")
-            }
+            val source = nativeRoot.file("target/release/$helperName").asFile
+            source.copyTo(directory.resolve(helperName), overwrite = true)
+            val digest = MessageDigest.getInstance("SHA-256").digest(source.readBytes())
+            directory.resolve("$helperName.sha256").writeText(HexFormat.of().formatHex(digest) + "\n")
         }
         val notices = root.resolve("assets/viafabricplus-bedrock/native")
         nativeRoot.file("LICENSE").asFile.copyTo(notices.resolve("LICENSE"), overwrite = true)

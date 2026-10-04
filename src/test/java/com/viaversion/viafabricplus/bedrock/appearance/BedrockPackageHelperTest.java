@@ -21,7 +21,7 @@ final class BedrockPackageHelperTest {
     void drainsDiagnosticsWhileDeliveringTheRequestAndFindsTheFinalReceipt() throws Exception {
         final JsonObject request = request();
         final Process process = child(0, request);
-        BedrockPackageHelper.exchange(process, request, false);
+        BedrockPackageHelper.exchange(process, request);
         assertEquals(0, process.exitValue());
         assertFalse(process.isAlive());
     }
@@ -31,7 +31,7 @@ final class BedrockPackageHelperTest {
     void rejectsEarlyExitEvenWhenTheChildClaimsSuccess(final int mode) throws Exception {
         final JsonObject request = request();
         final Process process = child(mode, request);
-        assertThrows(IOException.class, () -> BedrockPackageHelper.exchange(process, request, mode == 1));
+        assertThrows(IOException.class, () -> BedrockPackageHelper.exchange(process, request));
         assertFalse(process.isAlive());
     }
 
@@ -40,7 +40,7 @@ final class BedrockPackageHelperTest {
         final JsonObject request = request();
         final Process process = child(5, request);
         assertThrows(BedrockPackageHelper.StoreSignInRequiredException.class,
-                () -> BedrockPackageHelper.exchange(process, request, false));
+                () -> BedrockPackageHelper.exchange(process, request));
         assertFalse(process.isAlive());
     }
 
@@ -100,7 +100,7 @@ final class BedrockPackageHelperTest {
             final Process helper = new ProcessBuilder(javaExecutable().toString(), "-cp",
                     System.getProperty("java.class.path"), Child.class.getName(), "4", "0", args[0])
                     .redirectErrorStream(true).start();
-            BedrockPackageHelper.exchange(helper, new JsonObject(), false);
+            BedrockPackageHelper.exchange(helper, new JsonObject());
         }
     }
 

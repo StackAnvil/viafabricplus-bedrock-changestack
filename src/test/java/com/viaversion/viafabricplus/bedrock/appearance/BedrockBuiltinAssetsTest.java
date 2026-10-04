@@ -377,14 +377,14 @@ final class BedrockBuiltinAssetsTest {
                                 Files.readString(
                                         Path.of(System.getenv("STACKANVIL_PACKAGE_REQUEST"))))
                         .getAsJsonObject();
-        final var helper = BedrockPackageHelper.install(directory.resolve("helpers"), false);
+        final var helper = BedrockPackageHelper.install(directory.resolve("helpers"));
         final Path cache = directory.resolve("cache/1.26.51.1.zip");
         final AtomicInteger downloads = new AtomicInteger();
         final BedrockBuiltinAssets.Acquisition acquire =
                 staging -> {
                     downloads.incrementAndGet();
                     request.addProperty("output", staging.toAbsolutePath().toString());
-                    BedrockPackageHelper.acquire(helper, request, false);
+                    BedrockPackageHelper.acquire(helper, request);
                 };
         final var first =
                 BedrockBuiltinAssets.cached(

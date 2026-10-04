@@ -16,6 +16,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+import net.raphimc.minecraftauth.msa.model.MsaApplicationConfig;
+import net.raphimc.minecraftauth.msa.model.MsaToken;
 
 /** Requests the licensing audience with the selected account's existing MSA refresh token. */
 final class BedrockStoreTokens {
@@ -24,8 +26,10 @@ final class BedrockStoreTokens {
     private BedrockStoreTokens() {}
 
     static JsonObject acquire(final BedrockAuthManager account) throws Exception {
-        final var application = account.getMsaApplicationConfig();
-        final var msa = account.getMsaToken().getUpToDate();
+        return acquire(account.getMsaApplicationConfig(), account.getMsaToken().getUpToDate());
+    }
+
+    static JsonObject acquire(final MsaApplicationConfig application, final MsaToken msa) throws Exception {
         final String body = "client_id=" + encode(application.getClientId())
             + "&scope=" + encode("service::www.microsoft.com::MBI_SSL")
             + "&grant_type=refresh_token&refresh_token=" + encode(msa.getRefreshToken())

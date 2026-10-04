@@ -3,7 +3,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 Store authentication, licensing, and MSIXVC parsing use Xodus:
 https://github.com/xodus-gaming/xodus/commit/a3afa0569332e32ce2677c0edc643ef85477ee3e
-The login, webview, and license modules are adapted from its CLI.
+The device and license modules are adapted from its CLI.
 Xodus copyright remains with its contributors. The GPL license is included.
 
 The pinned dependency includes its original MIT license notice for

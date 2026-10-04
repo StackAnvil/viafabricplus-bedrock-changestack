@@ -14,8 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -27,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 final class BedrockPackageHelper {
     private BedrockPackageHelper() {}
 
-    static Path install(final Path root, final boolean allowSignIn) throws IOException {
+    static Path install(final Path root) throws IOException {
         final String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
         final String platform =
                 os.contains("win")
@@ -41,7 +39,7 @@ final class BedrockPackageHelper {
                     case "aarch64", "arm64" -> "aarch64";
                     default -> "unsupported";
                 };
-        final String name = "persona-assets" + (allowSignIn ? "" : "-headless")
+        final String name = "persona-assets"
                 + (platform.equals("windows") ? ".exe" : "");
         final String resource =
                 "/assets/viafabricplus-bedrock/native/" + platform + "-" + arch + "/" + name;
@@ -75,25 +73,12 @@ final class BedrockPackageHelper {
         return executable;
     }
 
-    static void acquire(final Path executable, final JsonObject request, final boolean interactive) throws Exception {
-        // The headless helper needs only the sandbox's C runtime. The webview needs host GTK libraries.
-        final boolean flatpak = interactive && Files.isRegularFile(Path.of("/.flatpak-info"));
-        final List<String> command = new ArrayList<>();
-        if (flatpak) {
-            command.addAll(List.of("flatpak-spawn", "--host", "--watch-bus"));
-            // Preserve the game's display without forwarding its library or plugin paths.
-            for (final String name : List.of("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY")) {
-                final String value = System.getenv(name);
-                if (value != null) command.add("--env=" + name + "=" + value);
-            }
-        }
-        command.add(executable.toAbsolutePath().toString());
-        final Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        exchange(process, request, flatpak);
+    static void acquire(final Path executable, final JsonObject request) throws Exception {
+        final Process process = new ProcessBuilder(executable.toAbsolutePath().toString()).redirectErrorStream(true).start();
+        exchange(process, request);
     }
 
-    static void exchange(final Process process, final JsonObject request, final boolean flatpak)
-            throws Exception {
+    static void exchange(final Process process, final JsonObject request) throws Exception {
         final Thread shutdown = Thread.ofPlatform().unstarted(() -> terminate(process));
         Runtime.getRuntime().addShutdownHook(shutdown);
         final CompletableFuture<Receipt> receipt = new CompletableFuture<>();
@@ -116,13 +101,10 @@ final class BedrockPackageHelper {
                 writeFailure = e;
             }
             if (!process.waitFor(20, TimeUnit.MINUTES))
-                throw new IOException("Microsoft Store sign-in or persona download timed out");
+                throw new IOException("The built-in asset download timed out");
             final Receipt result = receipt.get(10, TimeUnit.SECONDS);
             if (result == null) {
-                throw new IOException(flatpak
-                        ? "The launcher could not start the bundled asset helper. Flatpak must"
-                                + " permit host commands, and the host must provide the helper's dependencies."
-                        : "The bundled asset helper could not start. Check its system dependencies.");
+                throw new IOException("The bundled asset helper could not start. Check its system dependencies.");
             }
             if (result.signInRequired())
                 throw new StoreSignInRequiredException();
