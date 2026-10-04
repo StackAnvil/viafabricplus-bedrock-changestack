@@ -67,40 +67,50 @@ public final class BedrockPlayerControllers {
         this.molang.variables(variables);
         this.run(this.entity.getScripts().pre_animation());
 
+        return this.select(this.molang, false);
+    }
+
+    /** Selects draws in a sampled actor scope without rerunning its scripts. */
+    Selection select(final BedrockMolang molang, final boolean includeBody) throws IOException {
+        molang.binding("geometry", this.entity.getGeometries());
+        molang.binding("texture", this.entity.getTextures());
+        molang.binding("material", this.entity.getMaterials());
         final List<Surface> surfaces = new ArrayList<>();
         boolean body = false;
         for (final var reference : this.entity.getControllers()) {
-            if (!reference.condition().isBlank() && !this.value(reference.condition()).getAsBoolean()) continue;
+            if (!reference.condition().isBlank() && !this.value(molang, reference.condition()).getAsBoolean()) continue;
             final BedrockRenderController controller = this.controllers.get(reference.identifier());
             if (controller == null) continue;
             final Map<String, Object> arrays = new HashMap<>();
             for (final var group : List.of(controller.geometries(), controller.textures(), controller.materials())) {
                 for (final var array : group) {
                     final String[] values = new String[array.values().size()];
-                    for (int index = 0; index < values.length; index++) values[index] = this.value(array.values().get(index)).getAsString();
+                    for (int index = 0; index < values.length; index++) values[index] = this.value(molang, array.values().get(index)).getAsString();
                     arrays.put(array.name().replaceFirst("(?i)^array\\.", ""), values);
                 }
             }
-            this.molang.binding("array", arrays);
-            final String geometry = this.value(controller.geometryExpression()).getAsString();
-            final String material = controller.materialsMap().containsKey("*") ? this.value(controller.materialsMap().get("*")).getAsString() : "entity_alphatest";
+            molang.binding("array", arrays);
+            final String geometry = this.value(molang, controller.geometryExpression()).getAsString();
+            final String material = controller.materialsMap().containsKey("*") ? this.value(molang, controller.materialsMap().get("*")).getAsString() : "entity_alphatest";
             final var nativeUv = controller.uvAnimation();
             final UvAnimation animation = this.uvAnimations.getOrDefault(reference.identifier(),
                     new UvAnimation(nativeUv.offsetU(), nativeUv.offsetV(), nativeUv.scaleU(), nativeUv.scaleV()));
             final Uv uv = new Uv(
-                    (float) this.value(animation.offsetX()).getAsNumber(), (float) this.value(animation.offsetY()).getAsNumber(),
-                    (float) this.value(animation.scaleX()).getAsNumber(), (float) this.value(animation.scaleY()).getAsNumber());
+                    (float) this.value(molang, animation.offsetX()).getAsNumber(), (float) this.value(molang, animation.offsetY()).getAsNumber(),
+                    (float) this.value(molang, animation.scaleX()).getAsNumber(), (float) this.value(molang, animation.scaleY()).getAsNumber());
             final List<Visibility> visibility = new ArrayList<>();
             for (final var rule : controller.partVisibility()) {
-                visibility.add(new Visibility(rule.pattern(), this.value(rule.expression()).getAsBoolean()));
+                visibility.add(new Visibility(rule.pattern(), this.value(molang, rule.expression()).getAsBoolean()));
             }
-            final float lightMultiplier = (float) this.value(controller.lightColorMultiplierExpression()).getAsNumber();
+            final float lightMultiplier = (float) this.value(molang, controller.lightColorMultiplierExpression()).getAsNumber();
             for (final String expression : controller.textureExpressions()) {
-                final String texture = this.value(expression).getAsString();
+                final String texture = this.value(molang, expression).getAsString();
                 if ((geometry.equals("geometry.humanoid.custom") || geometry.equals("geometry.humanoid.customSlim"))
                         && (texture.equals("textures/entity/steve") || texture.equals("textures/entity/alex"))) {
                     body = true;
-                } else if (!geometry.isBlank() && !texture.isBlank()) {
+                    if (!includeBody) continue;
+                }
+                if (!geometry.isBlank() && !texture.isBlank()) {
                     surfaces.add(new Surface(reference.identifier(), geometry, texture, material, uv, List.copyOf(visibility), controller.ignoreLighting(), lightMultiplier));
                 }
             }
@@ -117,13 +127,13 @@ public final class BedrockPlayerControllers {
         this.molang.value(program);
     }
 
-    private org.redlance.mocha.runtime.value.Value value(final String expression) throws IOException {
+    private org.redlance.mocha.runtime.value.Value value(final BedrockMolang molang, final String expression) throws IOException {
         BedrockMolang.Program program = this.programs.get(expression);
         if (program == null) {
             program = BedrockMolang.Program.parse(new JsonPrimitive(expression), 0);
             this.programs.put(expression, program);
         }
-        return this.molang.value(program);
+        return molang.value(program);
     }
 
     /** Attachable setup runs in the owner's controller variable scope. */
@@ -144,6 +154,11 @@ public final class BedrockPlayerControllers {
         public static final Uv IDENTITY = new Uv(0, 0, 1, 1);
     }
     public record Surface(String controller, String geometry, String texture, String material, Uv uv,
-                          List<Visibility> visibility, boolean ignoreLighting, float lightMultiplier) {}
+                          List<Visibility> visibility, boolean ignoreLighting, float lightMultiplier) {
+        public boolean nativeBody() {
+            return (this.geometry.equals("geometry.humanoid.custom") || this.geometry.equals("geometry.humanoid.customSlim"))
+                    && (this.texture.equals("textures/entity/steve") || this.texture.equals("textures/entity/alex"));
+        }
+    }
     public record Selection(boolean bodyVisible, List<Surface> surfaces) {}
 }

@@ -555,6 +555,11 @@ public final class BedrockActorAnimation {
             return BedrockActorAnimation.this.visibility.sample(this.molang);
         }
 
+        /** Resolves complete render-controller draws in this perspective's sampled variable scope. */
+        public BedrockPlayerControllers.Selection renderControllers(final BedrockPlayerControllers controllers) throws IOException {
+            return controllers.select(this.molang, true);
+        }
+
         /** Evaluates draw-time scale after the sampled graph, without rerunning animation scripts. */
         public BedrockBoneAnimation.Vector scale() {
             return BedrockActorAnimation.this.scale.sample(this.molang);

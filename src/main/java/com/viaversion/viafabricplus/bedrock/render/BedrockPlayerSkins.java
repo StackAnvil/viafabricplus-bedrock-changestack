@@ -265,6 +265,7 @@ public final class BedrockPlayerSkins {
         if (appearance != null && (appearance.serverPacks != packs || appearance.serverGraphActive != graphActive)) {
             appearance.releaseServerTextures();
             appearance.serverPacks = packs;
+            appearance.serverMaterials = serverPlayer ? BedrockActorMaterialDefinitions.load(packs) : null;
             appearance.serverGraphActive = graphActive;
             appearance.serverControllers = null;
             appearance.serverSelection = null;
@@ -413,7 +414,11 @@ public final class BedrockPlayerSkins {
     }
 
     private static Identifier costumeTexture(final Appearance appearance, final BedrockPlayerControllers.Surface surface) {
-        final String key = surface.texture() + ':' + surface.uv();
+        return costumeTexture(appearance, surface, true);
+    }
+
+    private static Identifier costumeTexture(final Appearance appearance, final BedrockPlayerControllers.Surface surface, final boolean crop) {
+        final String key = surface.texture() + ':' + (crop ? surface.uv() : "native");
         final Identifier cached = appearance.costumeTextures.get(key);
         if (cached != null) return cached;
         for (final var pack : appearance.serverPacks.getPackStackTopToBottom()) {
@@ -421,7 +426,7 @@ public final class BedrockPlayerSkins {
             if (resource == null) continue;
             final BufferedImage image = resource.getImage();
             if (!supportedImage(image)) return null;
-            final var uv = surface.uv();
+            final var uv = crop ? surface.uv() : BedrockPlayerControllers.Uv.IDENTITY;
             final int x = Math.round(uv.offsetX() * image.getWidth()), y = Math.round(uv.offsetY() * image.getHeight());
             final int width = Math.round(uv.scaleX() * image.getWidth()), height = Math.round(uv.scaleY() * image.getHeight());
             if (x < 0 || y < 0 || width < 1 || height < 1 || x + width > image.getWidth() || y + height > image.getHeight()) return null;
@@ -581,7 +586,8 @@ public final class BedrockPlayerSkins {
                 : BedrockFirstPersonCamera.Rotation.ZERO;
         final var scale = appearance.firstPersonActor.scale();
         final var nativeState = BedrockActorState.state(player.getUUID());
-        final var visibility = appearance.firstPersonActor.visibility();
+        final HandSelection selection = appearance.serverControllers == null ? null : firstPersonCostumes(appearance, pose);
+        final var visibility = selection == null ? appearance.firstPersonActor.visibility() : selection.visibility();
         if (geometry != null && appearance.firstPersonModels == null) {
             final List<FirstPersonSurface> surfaces = new ArrayList<>();
             surfaces.add(new FirstPersonSurface(BedrockGeometry.animatedModel(geometry.model(), geometry.meshes()), appearance.bodyId));
@@ -589,18 +595,80 @@ public final class BedrockPlayerSkins {
                 surfaces.add(new FirstPersonSurface(BedrockGeometry.animatedModel(surface.geometry().model(), surface.geometry().meshes()), surface.texture()));
             appearance.firstPersonModels = List.copyOf(surfaces);
         }
-        final boolean nativeDrawing = !appearance.serverGraphActive && !state.isInvisible && visibility.specified() && appearance.firstPersonModels != null;
-        if (nativeDrawing) for (final var surface : appearance.firstPersonModels) {
+        final List<FirstPersonSurface> draws = selection == null ? appearance.firstPersonModels : selection.surfaces();
+        final boolean nativeDrawing = !state.isInvisible && visibility.specified() && draws != null;
+        if (nativeDrawing && selection == null) for (final var surface : draws) {
             surface.model.pose(pose);
             surface.model.visibility(visibility);
         }
         return new FirstPersonFrame(appearance.bodyId, visibility, camera,
-                nativeDrawing ? appearance.firstPersonModels : List.of(),
+                nativeDrawing ? draws : List.of(),
                 nativeDrawing ? BedrockFirstPersonActor.root(player.getBbHeight() * .5F, player.getScale() / 16F,
                         new org.joml.Vector3f(scale.x(), scale.y(), scale.z()), false,
                         BedrockFirstPersonActor.global(player.deathTime, partialTick,
                                 nativeState == null ? "" : nativeState.name(), player.getBbHeight())) : null);
     }
+
+    private static HandSelection firstPersonCostumes(final Appearance appearance,
+                                                     final Map<String, BedrockBoneAnimation.Transform> pose) {
+        final List<FirstPersonSurface> draws = new ArrayList<>();
+        final List<List<BedrockActorAnimation.PartVisibility>> controllers = new ArrayList<>();
+        try {
+            final var selection = appearance.firstPersonActor.renderControllers(appearance.serverControllers);
+            for (final var surface : selection.surfaces()) {
+                final var rules = surface.visibility().stream().map(rule -> new BedrockActorAnimation.PartVisibility(
+                        java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(rule.pattern()).replace("*", "\\E.*\\Q")), rule.visible())).toList();
+                final var visibility = new BedrockActorAnimation.Visibility(true, List.of(rules));
+                controllers.add(rules);
+                final var geometry = appearance.serverPacks.getModels().entityModels().get(surface.geometry());
+                final boolean skinModel = surface.geometry().equals("geometry.humanoid.custom") || surface.geometry().equals("geometry.humanoid.customSlim");
+                final Geometry original = geometry == null && skinModel ? geometry(appearance, true) : null;
+                if (geometry == null && original == null) {
+                    unresolvedCostume(appearance, "geometry", surface.geometry());
+                    continue;
+                }
+                final Identifier texture = surface.nativeBody() ? appearance.bodyId : costumeTexture(appearance, surface, false);
+                if (texture == null) {
+                    unresolvedCostume(appearance, "texture", surface.texture());
+                    continue;
+                }
+                final var material = appearance.serverMaterials.alphaTest(surface.material()).orElse(null);
+                if (material == null) {
+                    unresolvedCostume(appearance, "material", surface.material());
+                    continue;
+                }
+                final var uv = surface.uv();
+                final var nativeMaterial = new FirstPersonMaterial(material.cull(), surface.ignoreLighting(), material.emissive(), surface.lightMultiplier(),
+                        material.uvAnimation() ? new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()) : BedrockActorUvTransform.IDENTITY);
+                final var key = new FirstPersonCostumeKey(surface.controller(), surface.geometry(), texture);
+                final var draw = appearance.firstPersonCostumes.computeIfAbsent(key, _ -> new FirstPersonSurface(
+                        geometry == null ? BedrockGeometry.animatedModel(original.model(), original.meshes()) : BedrockGeometry.animatedModel(geometry, Map.of()), texture));
+                prepareFirstPerson(draw, pose, visibility, nativeMaterial);
+                draws.add(draw);
+                if (surface.nativeBody()) for (final var layer : appearance.surfaces) {
+                    final var layerKey = new FirstPersonCostumeKey(surface.controller(), surface.geometry(), layer.texture());
+                    final var layerDraw = appearance.firstPersonCostumes.computeIfAbsent(layerKey, _ ->
+                            new FirstPersonSurface(BedrockGeometry.animatedModel(layer.geometry().model(), layer.geometry().meshes()), layer.texture()));
+                    prepareFirstPerson(layerDraw, pose, visibility, nativeMaterial);
+                    draws.add(layerDraw);
+                }
+            }
+        } catch (IOException | RuntimeException invalid) {
+            if (!appearance.controllerError) LOGGER.warn("Could not evaluate first-person player render controllers", invalid);
+            appearance.controllerError = true;
+        }
+        return new HandSelection(List.copyOf(draws), new BedrockActorAnimation.Visibility(true, List.copyOf(controllers)));
+    }
+
+    private static void prepareFirstPerson(final FirstPersonSurface surface, final Map<String, BedrockBoneAnimation.Transform> pose,
+                                           final BedrockActorAnimation.Visibility visibility, final FirstPersonMaterial material) {
+        surface.model.pose(pose);
+        surface.model.visibility(visibility);
+        surface.material(material);
+    }
+
+    private record FirstPersonCostumeKey(String controller, String geometry, Identifier texture) {}
+    private record HandSelection(List<FirstPersonSurface> surfaces, BedrockActorAnimation.Visibility visibility) {}
 
     /** Submits the actor once before Java's per-hand item transforms. */
     public static void submitFirstPersonActor(final PoseStack poses, final net.minecraft.client.renderer.SubmitNodeCollector collector,
@@ -671,16 +739,28 @@ public final class BedrockPlayerSkins {
         private final BedrockAnimatedModel model;
         private final Identifier texture;
         private final Map<Boolean, net.minecraft.client.renderer.rendertype.RenderType> materials = new HashMap<>();
+        private FirstPersonMaterial material = FirstPersonMaterial.DEFAULT;
 
         private FirstPersonSurface(final BedrockAnimatedModel model, final Identifier texture) {
             this.model = model;
             this.texture = texture;
         }
 
+        private void material(final FirstPersonMaterial material) {
+            if (!this.material.equals(material)) this.materials.clear();
+            this.material = material;
+        }
+
         private net.minecraft.client.renderer.rendertype.RenderType material() {
             return this.materials.computeIfAbsent(BedrockActorRenderTypes.usesNetherLighting(), nether ->
-                    BedrockActorRenderTypes.create(this.texture, false, false, false, 1F, BedrockActorUvTransform.IDENTITY, nether));
+                    BedrockActorRenderTypes.create(this.texture, this.material.cull(), this.material.ignoreLighting(),
+                            this.material.emissive(), this.material.multiplier(), this.material.uv(), nether));
         }
+    }
+
+    private record FirstPersonMaterial(boolean cull, boolean ignoreLighting, boolean emissive,
+                                       float multiplier, BedrockActorUvTransform uv) {
+        private static final FirstPersonMaterial DEFAULT = new FirstPersonMaterial(false, false, false, 1F, BedrockActorUvTransform.IDENTITY);
     }
 
     private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility,
@@ -1254,6 +1334,8 @@ public final class BedrockPlayerSkins {
         private List<PreviewSurface> previewSurfaces;
         private long rendererEpoch;
         private ResourcePackStorage serverPacks;
+        private BedrockActorMaterialDefinitions serverMaterials;
+        private final Map<FirstPersonCostumeKey, FirstPersonSurface> firstPersonCostumes = new HashMap<>();
         private boolean serverGraphActive;
         private BedrockPlayerControllers serverControllers;
         private BedrockActorAnimation.Playback serverActor;
@@ -1269,6 +1351,7 @@ public final class BedrockPlayerSkins {
             costumeTextures.values().forEach(Minecraft.getInstance().getTextureManager()::release);
             costumeTextures.clear();
             costumeModels.clear();
+            firstPersonCostumes.clear();
             unresolvedCostumes.clear();
             controllerError = false;
         }
