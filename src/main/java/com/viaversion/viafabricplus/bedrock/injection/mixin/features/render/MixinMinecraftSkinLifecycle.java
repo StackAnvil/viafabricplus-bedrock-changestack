@@ -21,6 +21,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,6 +42,7 @@ public abstract class MixinMinecraftSkinLifecycle {
         if (level == null) {
             BedrockPlayerSkins.clear();
             CustomEntityRenderStore.clear();
+            BedrockActorState.clear();
         }
     }
 

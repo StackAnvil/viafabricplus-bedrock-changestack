@@ -63,6 +63,7 @@ import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.model.SkinData;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import org.apache.logging.log4j.LogManager;
@@ -345,7 +346,7 @@ public final class BedrockPlayerSkins {
         final Appearance appearance = appearance(state.skin);
         if (appearance == null || appearance.serverControllers == null) return null;
         final UUID player = PLAYER_BY_TEXTURE.get(appearance.bodyId);
-        final var actor = BedrockPlayerActorState.state(ViaFabricPlus.api().userConnection(), player);
+        final var actor = BedrockActorState.state(player);
         if (appearance.serverSelection != null && appearance.selectionAge == state.ageInTicks && appearance.selectionActor == actor) return appearance.serverSelection;
         try {
             final Map<String, Object> queries = new HashMap<>();
@@ -627,10 +628,9 @@ public final class BedrockPlayerSkins {
         queries.put("life_time", state.ageInTicks / 20F);
         queries.put("frame_alpha", partialTick);
         queries.put("is_alive", entity.isAlive());
-        final var connection = ViaFabricPlus.api().userConnection();
-        final var owner = BedrockPlayerActorState.owner(connection, entity.getUUID());
-        queries.put("spellcolor", (BedrockActorAnimation.Query) _ -> BedrockPlayerActorState.spellColor(connection, owner));
-        final var nativeState = BedrockPlayerActorState.state(connection, entity.getUUID());
+        final var owner = BedrockActorState.lifetime(entity.getUUID());
+        queries.put("spellcolor", (BedrockActorAnimation.Query) _ -> BedrockActorState.spellColor(entity.getUUID(), owner));
+        final var nativeState = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = nativeState == null ? Map.of() : nativeState.properties();
         queries.put("mark_variant", nativeState == null ? 0 : nativeState.markVariant());
         queries.put("variant", nativeState == null ? 0 : nativeState.variant());
@@ -646,8 +646,7 @@ public final class BedrockPlayerSkins {
         queries.put("is_gliding", state.isFallFlying);
         queries.put(
                 "is_charging",
-                BedrockPlayerActorState.isCharging(
-                        ViaFabricPlus.api().userConnection(), entity.getUUID()));
+                BedrockActorState.isCharging(entity.getUUID()));
         queries.put("blocking", entity.isBlocking());
         queries.put("target_x_rotation", state.xRot);
         queries.put("target_y_rotation", state.yRot);
@@ -706,12 +705,12 @@ public final class BedrockPlayerSkins {
         for (final var sound : sounds)
             sound.play(effectPosition(appearance, geometry, entity, state.bodyRot, sound.locator()));
         final var world = entity.level();
-        final var registryOwner = BedrockPlayerActorState.owner(ViaFabricPlus.api().userConnection(), entity.getUUID());
+        final var registryOwner = BedrockActorState.lifetime(entity.getUUID());
         for (final var particle : particles) {
             if (particle.attached()) {
                 particle.play(net.minecraft.world.phys.Vec3.ZERO,
                         () -> Minecraft.getInstance().level != world || entity.isRemoved()
-                                && (registryOwner == null || BedrockPlayerActorState.owner(ViaFabricPlus.api().userConnection(), entity.getUUID()) != registryOwner)
+                                && (registryOwner == null || !registryOwner.equals(BedrockActorState.lifetime(entity.getUUID())))
                                 ? null : particleAttachment(appearance, geometry, entity, particle.locator()));
             } else {
                 final var position = effectPosition(appearance, geometry, entity, state.bodyRot, particle.locator());
@@ -1194,7 +1193,7 @@ public final class BedrockPlayerSkins {
         private BedrockActorAnimation.Playback serverActor;
         private BedrockPlayerControllers.Selection serverSelection;
         private float selectionAge = Float.NaN;
-        private BedrockPlayerActorState.State selectionActor;
+        private NativeActorMessage.Snapshot selectionActor;
         private boolean controllerError;
         private final Map<String, net.minecraft.client.model.player.PlayerModel> costumeModels = new HashMap<>();
         private final Map<String, Identifier> costumeTextures = new HashMap<>();

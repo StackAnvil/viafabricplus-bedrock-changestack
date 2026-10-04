@@ -83,7 +83,6 @@
     "features.render.MixinBedrockLightmapPipelines",
     "features.render.MixinBedrockRidingMetadata",
     "features.render.MixinBedrockRidingPosition",
-    "features.render.MixinBedrockPlayerActorState",
     "features.render.MixinEntityRenderDispatcher",
     "features.render.MixinMinecraftSkinLifecycle",
     "features.render.MixinLivingEntitySkinLayers",

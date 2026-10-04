@@ -6,7 +6,6 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableSelection;
@@ -61,7 +60,6 @@ public final class BedrockPlayerAttachables {
     }
 
     public static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick) {
-        final var connection = ViaFabricPlus.api().userConnection();
         final ResourcePackStorage packs = BedrockActorResources.get();
         if (packs == null || !packs.isLoadedOnJavaClient() || packs.getAttachables() == null) {
             if (currentPacks != null) clear();
@@ -80,7 +78,7 @@ public final class BedrockPlayerAttachables {
         queries.put("is_invisible", state.isInvisible);
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
-        final var actor = BedrockPlayerActorState.state(connection, entity.getUUID());
+        final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
         for (final EquipmentSlot slot : SLOTS) {
             final ItemStack stack = entity.getItemBySlot(slot);
