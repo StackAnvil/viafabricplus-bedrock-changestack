@@ -11,6 +11,7 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
 public final class BedrockActorAnimation {
@@ -85,6 +87,8 @@ public final class BedrockActorAnimation {
         }
     }
 
+    private final Map<String, JsonObject> animationDefinitions;
+    private final Map<String, ControllerResource> controllerDefinitions;
     private final Map<String, String> aliases;
     private final Map<String, String> soundAliases;
     private final Map<String, String> particleAliases;
@@ -101,6 +105,8 @@ public final class BedrockActorAnimation {
             final Map<String, ControllerResource> controllerDefinitions,
             final BedrockResourceLibrary resources) throws IOException {
         this.resources = resources;
+        this.animationDefinitions = Map.copyOf(animationDefinitions);
+        this.controllerDefinitions = Map.copyOf(controllerDefinitions);
         final Map<String, JsonObject> renderControllers = new LinkedHashMap<>();
         if (resources != null)
             resources.definitions("render_controllers", "render_controllers")
@@ -311,6 +317,10 @@ public final class BedrockActorAnimation {
     public final class Playback {
         private BedrockMolang molang = new BedrockMolang();
         private List<Active> active;
+        private NativeAnimationControllers commandSource;
+        private long commandRevision;
+        private final Map<String, Active> commandSlots = new LinkedHashMap<>();
+        private final Map<String, Long> selections = new HashMap<>();
         private StatePlayback queryState;
         private float previousTime = Float.NaN;
         private float delta;
@@ -325,6 +335,119 @@ public final class BedrockActorAnimation {
                 return this.size() > 256;
             }
         };
+
+        /** Supplies retained commands for this actor lifetime, independently for each perspective. */
+        public void commands(final NativeAnimationControllers source) {
+            if (this.commandSource == source) return;
+            if (this.commandSource != null) {
+                this.molang = new BedrockMolang();
+                this.active = null;
+                this.previousTime = Float.NaN;
+                this.allocated = 0;
+                this.commandSlots.clear();
+                this.selections.clear();
+            }
+            this.commandSource = source;
+            this.commandRevision = 0;
+        }
+
+        private Reference commandReference(final String alias) throws IOException {
+            resolve(alias, animationDefinitions, controllerDefinitions, new HashSet<>(), 0, false);
+            final String mapped = aliases.get(alias);
+            if (mapped != null && (animations.containsKey(mapped) || controllers.containsKey(mapped)))
+                return new Reference(alias, BedrockMolang.Program.parse(null, 1));
+            resolve(alias, animationDefinitions, controllerDefinitions, new HashSet<>(), 0, true);
+            return animations.containsKey(alias) || controllers.containsKey(alias)
+                    ? new Reference(alias, BedrockMolang.Program.parse(null, 1), true) : null;
+        }
+
+        private Active commandSlot(final String name, final String initial) throws IOException {
+            final Active existing = this.commandSlots.get(name);
+            if (existing != null) return existing;
+            for (final Active root : this.active) {
+                if (root.reference.name.equals(name)) {
+                    if (!root.controllerReference || root.controller == null) return null;
+                    this.commandSlots.put(name, root);
+                    return root;
+                }
+            }
+            Controller controller = new Controller(initial, Map.of(), Set.of(), true);
+            if (aliases.containsKey(name)) {
+                final Reference reference = this.commandReference(name);
+                if (reference != null) {
+                    final Controller declared = controllers.get(aliases.get(name));
+                    if (declared == null) return null;
+                    controller = declared;
+                }
+            }
+            final Active slot = new Active(new Reference(name, BedrockMolang.Program.parse(null, 1)),
+                    true, null, controller);
+            this.commandSlots.put(name, slot);
+            return slot;
+        }
+
+        private void updateCommands() {
+            if (this.commandSource == null) return;
+            final var snapshot = this.commandSource.snapshot();
+            if (snapshot.revision() == this.commandRevision) return;
+            this.commandRevision = snapshot.revision();
+            final List<CommandController> resolved = new ArrayList<>();
+            for (final var controller : snapshot.controllers().entrySet()) {
+                final List<CommandState> states = new ArrayList<>();
+                for (final var entry : controller.getValue().entrySet()) {
+                    if (entry.getValue().firstCommand() == 0) continue;
+                    try {
+                        final Reference animation = this.commandReference(entry.getKey());
+                        // Native contexts ignore a command whose animation resource cannot resolve.
+                        if (animation != null) states.add(new CommandState(entry.getKey(), entry.getValue(), animation));
+                    } catch (IOException invalid) {
+                        this.invalidCommand(entry.getKey(), invalid);
+                    }
+                }
+                states.sort(Comparator.comparingLong(state -> state.definition.firstCommand()));
+                if (!states.isEmpty()) resolved.add(new CommandController(controller.getKey(), states));
+            }
+            // An unavailable animation must not reserve a controller's position in the native update order.
+            resolved.sort(Comparator.comparingLong(controller -> controller.states.getFirst().definition.firstCommand()));
+            for (final CommandController controller : resolved) {
+                Active slot = null;
+                String selected = null;
+                long selection = this.selections.getOrDefault(controller.name, 0L);
+                for (final CommandState entry : controller.states) {
+                    final var definition = entry.definition;
+                    try {
+                        if (slot == null) slot = this.commandSlot(controller.name, entry.name);
+                        if (slot == null) break;
+                        final StatePlayback state = slot.state(entry.name);
+                        state.bind(entry.animation);
+                        for (final String next : definition.nextStates()) {
+                            final StatePlayback target = slot.state(next);
+                            final Reference child = this.commandReference(next);
+                            if (child != null) target.bind(child);
+                        }
+                        state.command(definition);
+                        if (definition.selection() > selection) {
+                            selected = entry.name;
+                            selection = definition.selection();
+                        }
+                    } catch (IOException invalid) {
+                        this.invalidCommand(entry.name, invalid);
+                    }
+                }
+                if (slot != null && selected != null) {
+                    slot.pending = slot.state(selected);
+                    this.selections.put(controller.name, selection);
+                }
+            }
+        }
+
+        private void invalidCommand(final String animation, final IOException invalid) {
+            java.util.logging.Logger.getLogger(BedrockActorAnimation.class.getName()).log(
+                    java.util.logging.Level.WARNING, "Invalid server actor animation " + animation, invalid);
+        }
+
+        private record CommandState(String name, NativeAnimationControllers.State definition, Reference animation) {}
+        private record CommandController(String name, List<CommandState> states) {}
 
         /** Evaluates a render expression in the variables left by the sampled actor graph. */
         public float expression(final String source, final float fallback) {
@@ -363,6 +486,9 @@ public final class BedrockActorAnimation {
                 this.molang = new BedrockMolang();
                 this.active = null;
                 this.allocated = 0;
+                this.commandSlots.clear();
+                this.selections.clear();
+                this.commandRevision = 0;
             }
             this.delta = this.active == null ? 0 : Math.max(0, time - this.previousTime);
             this.previousTime = time;
@@ -383,9 +509,12 @@ public final class BedrockActorAnimation {
                 this.run(initialize);
             }
             this.molang.variables(input.variables);
+            this.updateCommands();
             this.run(preAnimation);
             final Map<String, BedrockBoneAnimation.Transform> result = new LinkedHashMap<>();
             for (final Active value : this.active) value.apply(time, 1, queries, result);
+            for (final Active value : this.commandSlots.values())
+                if (!this.active.contains(value)) value.apply(time, 1, queries, result);
             this.pose = Map.copyOf(result);
             return this.pose;
         }
@@ -456,7 +585,7 @@ public final class BedrockActorAnimation {
             private final Controller controller;
             private final Map<String, StatePlayback> states = new HashMap<>();
             private BedrockBoneAnimation.Playback playback;
-            private StatePlayback current, outgoing;
+            private StatePlayback current, outgoing, pending;
             private float elapsed, blendTime;
 
             private Active(
@@ -486,7 +615,7 @@ public final class BedrockActorAnimation {
 
             private StatePlayback state(final String name) {
                 return this.states.computeIfAbsent(
-                        name, key -> new StatePlayback(this.controller.states.get(key)));
+                        name, key -> new StatePlayback(this.controller.states.getOrDefault(key, EMPTY_STATE)));
             }
 
             private void apply(
@@ -512,7 +641,24 @@ public final class BedrockActorAnimation {
                 try {
                     final boolean first = this.current == null;
                     if (first) this.current = this.state(this.controller.initial);
-                    if (first && this.controller.deferredEntry) {
+                    if (this.pending != null) {
+                        final StatePlayback previous = this.current;
+                        if (!first) {
+                            queryState = previous;
+                            previous.time += delta;
+                        }
+                        this.current = this.pending;
+                        this.pending = null;
+                        this.current.reset();
+                        this.outgoing = first || previous.definition.blend.isEmpty() ? null : previous;
+                        this.blendTime = 0;
+                        if (!first && previous != this.current && eventsEnabled)
+                            run(previous.definition.exit);
+                        if (first || previous != this.current) {
+                            if (eventsEnabled) run(this.current.definition.entry);
+                            entered = this.current;
+                        }
+                    } else if (first && this.controller.deferredEntry) {
                         this.current.reset();
                         if (eventsEnabled) run(this.current.definition.entry);
                         entered = this.current;
@@ -586,14 +732,45 @@ public final class BedrockActorAnimation {
         }
 
         private final class StatePlayback {
-            private final State definition;
+            private State definition;
             private final List<Active> children;
+            private long commandRevision;
             private float time;
             private boolean completed;
 
             private StatePlayback(final State definition) {
                 this.definition = definition;
-                this.children = create(definition.animations);
+                this.children = new ArrayList<>(create(definition.animations));
+            }
+
+            private void bind(final Reference reference) {
+                if (this.children.stream().noneMatch(child -> child.reference.name.equals(reference.name)))
+                    this.children.addAll(create(List.of(reference)));
+            }
+
+            private void command(final NativeAnimationControllers.State command) throws IOException {
+                if (this.commandRevision == command.selection()) return;
+                final List<Transition> transitions = new ArrayList<>(this.definition.transitions);
+                for (final var transition : command.transitions()) {
+                    if (transitions.stream().noneMatch(existing -> existing.target.equals(transition.target())
+                            && existing.source.equals(transition.expression()))) {
+                        BedrockMolang.Program condition;
+                        try {
+                            condition = BedrockMolang.Program.parse(
+                                    new com.google.gson.JsonPrimitive(transition.expression()), 0);
+                        } catch (IOException invalid) {
+                            java.util.logging.Logger.getLogger(BedrockActorAnimation.class.getName()).log(
+                                    java.util.logging.Level.WARNING, "Invalid server actor stop expression", invalid);
+                            condition = BedrockMolang.Program.parse(null, 0);
+                        }
+                        transitions.add(new Transition(transition.target(), condition, transition.expression()));
+                    }
+                }
+                this.definition = new State(this.definition.animations, List.copyOf(transitions),
+                        this.definition.entry, this.definition.exit, this.definition.sounds, this.definition.particles,
+                        this.definition.variables, command.blendOutTime() == 0 ? List.of()
+                                : List.of(new Point(0, 1), new Point(command.blendOutTime(), 0)), true);
+                this.commandRevision = command.selection();
             }
 
             private boolean allFinished() {
@@ -630,7 +807,7 @@ public final class BedrockActorAnimation {
         }
     }
 
-    private record Transition(String target, BedrockMolang.Program condition) {}
+    private record Transition(String target, BedrockMolang.Program condition, String source) {}
 
     private record Point(float input, float output) {}
 
@@ -665,6 +842,9 @@ public final class BedrockActorAnimation {
             List<Point> blend,
             boolean shortestPath) {}
 
+    private static final State EMPTY_STATE = new State(List.of(), List.of(), List.of(), List.of(),
+            List.of(), List.of(), Map.of(), List.of(), false);
+
     private record ControllerResource(JsonObject definition, boolean deferredEntry) {}
 
     private record Controller(
@@ -693,7 +873,7 @@ public final class BedrockActorAnimation {
                         transitions.add(
                                 new Transition(
                                         target.getKey(),
-                                        BedrockMolang.Program.parse(target.getValue(), 0)));
+                                        BedrockMolang.Program.parse(target.getValue(), 0), target.getValue().getAsString()));
                     }
                 final Map<String, Variable> variables = new LinkedHashMap<>();
                 if (state.has("variables"))

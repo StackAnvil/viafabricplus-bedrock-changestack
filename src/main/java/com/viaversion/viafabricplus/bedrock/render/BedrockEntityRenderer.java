@@ -243,6 +243,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             actor.models = state.models.stream().map(RenderedModel::geometry).distinct().toList();
             actor.queries = Map.copyOf(queries);
             actor.scale = state.scale;
+            actor.playback.commands(BedrockActorState.animations(state.actor.getUUID()));
             state.pose = actor.playback.sample(state.ageInTicks / 20F, new BedrockActorAnimation.Frame(queries, Map.of()),
                     !Minecraft.getInstance().isPaused(), sounds::add, particles::add);
             actor.pose = state.pose;

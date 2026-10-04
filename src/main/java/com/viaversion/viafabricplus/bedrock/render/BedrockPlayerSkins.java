@@ -110,8 +110,8 @@ public final class BedrockPlayerSkins {
             try {
                 final SkinData skin = SKIN_ASSEMBLER.accept(fragment);
                 if (skin != null) {
-                    final var player = Minecraft.getInstance().player;
-                    final UUID id = fragment.localPlayer() && player != null ? player.getUUID() : fragment.player();
+                    final UUID id = fragment.localPlayer()
+                            ? Minecraft.getInstance().getConnection().getLocalGameProfile().id() : fragment.player();
                     accept(connection, id, skin);
                 }
             } catch (RuntimeException e) {
@@ -258,11 +258,14 @@ public final class BedrockPlayerSkins {
     public static AvatarRenderer<?> renderer(final UUID playerUuid) {
         final Appearance appearance = APPEARANCES.get(playerUuid);
         final ResourcePackStorage packs = serverPacks();
-        final ServerResources resources = serverResources(packs);
-        final boolean serverPlayer = resources != null;
-        if (appearance != null && appearance.serverPacks != packs) {
+        final boolean commands = BedrockActorState.animations(playerUuid) != null;
+        final ServerResources resources = serverResources(packs, commands);
+        final boolean serverPlayer = resources != null && resources.override();
+        final boolean graphActive = resources != null && (serverPlayer || commands);
+        if (appearance != null && (appearance.serverPacks != packs || appearance.serverGraphActive != graphActive)) {
             appearance.releaseServerTextures();
             appearance.serverPacks = packs;
+            appearance.serverGraphActive = graphActive;
             appearance.serverControllers = null;
             appearance.serverSelection = null;
             appearance.serverActor = null;
@@ -270,8 +273,8 @@ public final class BedrockPlayerSkins {
             if (serverPlayer) {
                 final var definition = packs.getEntities().get("minecraft:player");
                 appearance.serverControllers = new BedrockPlayerControllers(definition.entityData(), packs.getRenderControllers().renderControllers(), resources.uvAnimations());
-                if (resources.graph() != null) appearance.serverActor = resources.graph().playback();
             }
+            if (graphActive && resources.graph() != null) appearance.serverActor = resources.graph().playback();
         }
         final Geometry geometry = geometry(appearance, serverPlayer || BedrockEmotePlayback.playing(playerUuid) || actor(appearance) != null);
         if (appearance == null || geometry == null || rendererContext == null) {
@@ -293,8 +296,8 @@ public final class BedrockPlayerSkins {
         return BedrockActorResources.get();
     }
 
-    private static ServerResources serverResources(final ResourcePackStorage packs) {
-        if (cachedServerPacks == packs) return cachedServerResources;
+    private static ServerResources serverResources(final ResourcePackStorage packs, final boolean commands) {
+        if (cachedServerPacks == packs && (cachedServerResources != null || !commands)) return cachedServerResources;
         cachedServerPacks = packs;
         cachedServerResources = null;
         if (packs == null || packs.getEntities() == null || packs.getEntities().get("minecraft:player") == null) return null;
@@ -306,18 +309,18 @@ public final class BedrockPlayerSkins {
                 if (entity != null && "minecraft:player".equals(entity.getAsJsonObject("description").get("identifier").getAsString())) override = true;
             }
         }
-        if (!override) return null;
+        if (!override && !commands) return null;
         BedrockActorAnimation graph = null;
         try {
             graph = BedrockActorAnimation.serverPlayer(packs);
         } catch (IOException e) {
             LOGGER.warn("Could not load the server's player animation graph", e);
         }
-        cachedServerResources = new ServerResources(uvAnimations(packs), graph);
+        cachedServerResources = new ServerResources(override ? uvAnimations(packs) : Map.of(), graph, override);
         return cachedServerResources;
     }
 
-    private record ServerResources(Map<String, BedrockPlayerControllers.UvAnimation> uvAnimations, BedrockActorAnimation graph) {}
+    private record ServerResources(Map<String, BedrockPlayerControllers.UvAnimation> uvAnimations, BedrockActorAnimation graph, boolean override) {}
 
     private static Map<String, BedrockPlayerControllers.UvAnimation> uvAnimations(final ResourcePackStorage packs) {
         final Map<String, BedrockPlayerControllers.UvAnimation> result = new HashMap<>();
@@ -495,6 +498,7 @@ public final class BedrockPlayerSkins {
             return emote;
         }
         if (actor == null) return Map.of();
+        actor.commands(BedrockActorState.animations(entity.getUUID()));
         final Map<String, Float> variables = actorVariables(entity, state, false);
         final var pose = actor.sample(
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
@@ -568,6 +572,7 @@ public final class BedrockPlayerSkins {
         final var frame = BedrockFirstPersonInput.bind(
                 new BedrockActorAnimation.Frame(queries, actorVariables(player, state, true), Map.of("is_first_person", 1)),
                 items.oldMainHandHeight, items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
+        appearance.firstPersonActor.commands(BedrockActorState.animations(player.getUUID()));
         appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
                 frame, false, null, null);
         final var camera = Minecraft.getInstance().options.bobView().get()
@@ -1189,6 +1194,7 @@ public final class BedrockPlayerSkins {
         private List<PreviewSurface> previewSurfaces;
         private long rendererEpoch;
         private ResourcePackStorage serverPacks;
+        private boolean serverGraphActive;
         private BedrockPlayerControllers serverControllers;
         private BedrockActorAnimation.Playback serverActor;
         private BedrockPlayerControllers.Selection serverSelection;

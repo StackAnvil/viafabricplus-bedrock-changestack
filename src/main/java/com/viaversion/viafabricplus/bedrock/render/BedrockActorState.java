@@ -10,6 +10,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorStates;
+import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
+import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 import java.util.UUID;
@@ -22,12 +24,20 @@ public final class BedrockActorState {
     private BedrockActorState() {}
 
     public static void accept(final Connection connection, final NativeActorMessage message) {
+        accept(connection, localPlayer -> apply(message, localPlayer));
+    }
+
+    public static void accept(final Connection connection, final NativeAnimationMessage message) {
+        accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
+    }
+
+    private static void accept(final Connection connection, final java.util.function.Consumer<UUID> update) {
         final long receivedGeneration = generation;
         Minecraft.getInstance().execute(() -> {
             final var listener = Minecraft.getInstance().getConnection();
             if (generation == receivedGeneration && connection.isConnected()
                     && listener != null && listener.getConnection() == connection) {
-                apply(message, listener.getLocalGameProfile().id());
+                update.accept(listener.getLocalGameProfile().id());
             }
         });
     }
@@ -47,6 +57,10 @@ public final class BedrockActorState {
     public static UUID lifetime(final UUID uuid) {
         final var state = state(uuid);
         return state == null ? null : state.lifetime();
+    }
+
+    public static NativeAnimationControllers animations(final UUID uuid) {
+        return ACTORS.animations(uuid);
     }
 
     public static boolean isCharging(final UUID uuid) {
