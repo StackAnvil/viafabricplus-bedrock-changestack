@@ -82,6 +82,7 @@ final class BedrockResourceLibrary {
     private final List<Pack> packs;
     private final Map<String, List<JsonObject>> models;
     private final Map<String, BedrockSoundEvent> sounds;
+    private final net.raphimc.viabedrock.api.resourcepack.SoundTranslations translations;
     private final Map<String, BedrockLevelSounds.Configured> levelSounds;
 
     private BedrockResourceLibrary(final List<Pack> packs) throws IOException {
@@ -121,6 +122,7 @@ final class BedrockResourceLibrary {
         models.replaceAll((name, documents) -> List.copyOf(documents));
         this.models = Map.copyOf(models);
         this.sounds = this.readSounds();
+        this.translations = new net.raphimc.viabedrock.api.resourcepack.SoundTranslations(packs.stream().map(Pack::files).toList());
         final Map<String, BedrockLevelSounds.Configured> levelSounds = new LinkedHashMap<>();
         for (final Pack pack : this.packs) {
             final byte[] bytes = pack.files.get("sounds.json");
@@ -286,6 +288,10 @@ final class BedrockResourceLibrary {
         }
         return null;
     }
+
+    BedrockSoundEvent soundDefinition(final String event) { return this.sounds.get(event); }
+
+    String translate(final String key, final String locale) { return this.translations.translate(key, locale); }
 
     BedrockBuiltinAssets.Contents.ResolvedSound soundEvent(
             final String name, final java.util.function.IntUnaryOperator random,

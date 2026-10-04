@@ -29,7 +29,7 @@ final class BedrockServerSounds {
 
     static void clear() { GENERATION.incrementAndGet(); snapshot = null; }
 
-    private static BedrockResourceLibrary library() throws IOException {
+    private static synchronized BedrockResourceLibrary library() throws IOException {
         final long generation = GENERATION.get();
         final var cached = snapshot;
         final var builtin = BedrockBuiltinAssets.loaded(ViaFabricPlusBedrock.impl().account().get());
@@ -40,7 +40,23 @@ final class BedrockServerSounds {
             final var resource = Minecraft.getInstance().getResourceManager()
                     .getResource(Identifier.fromNamespaceAndPath("viabedrock", "sound_library.zip"));
             if (resource.isPresent()) {
-                try (var input = resource.get().open()) { packs = NativeSoundLibrary.decode(input); }
+                try (var input = resource.get().open()) {
+                    final var sounds = NativeSoundLibrary.decode(input);
+                    final var translations = Minecraft.getInstance().getResourceManager()
+                            .getResource(Identifier.fromNamespaceAndPath("viabedrock", "sound_translations.zip"));
+                    if (translations.isPresent()) {
+                        final List<java.util.Map<String, byte[]>> text;
+                        try (var stream = translations.get().open()) { text = NativeSoundLibrary.decodeTranslations(stream); }
+                        if (text.size() != sounds.size()) throw new IOException("Mismatched native sound translation packs");
+                        final var combined = new java.util.ArrayList<java.util.Map<String, byte[]>>();
+                        for (int index = 0; index < sounds.size(); index++) {
+                            final var files = new java.util.LinkedHashMap<>(sounds.get(index));
+                            files.putAll(text.get(index));
+                            combined.add(java.util.Map.copyOf(files));
+                        }
+                        packs = List.copyOf(combined);
+                    } else packs = sounds;
+                }
             } else packs = List.of();
         }
         final var library = BedrockResourceLibrary.soundLibrary(builtin == null ? null : builtin.library(), packs);
@@ -50,6 +66,22 @@ final class BedrockServerSounds {
 
     private record Snapshot(long generation, BedrockBuiltinAssets.Contents builtin,
                             List<java.util.Map<String, byte[]>> packs, BedrockResourceLibrary library) {}
+
+    record Caption(String key, String text) {}
+
+    static Caption caption(final SoundPlaybackMessage.Play play, final String locale) throws IOException {
+        final var resources = library();
+        final var nativeSound = resources.soundDefinition(play.sound().name());
+        if (nativeSound != null) {
+            final String key = nativeSound.subtitle();
+            return key.isEmpty() ? null : new Caption(key, resources.translate(key, locale));
+        }
+        if (play.fallback().isEmpty()) return null;
+        final var mapped = Minecraft.getInstance().getSoundManager().getSoundEvent(Identifier.parse(play.fallback()));
+        if (mapped == null || mapped.getSubtitle() == null) return null;
+        final String text = mapped.getSubtitle().getString();
+        return new Caption(text, text);
+    }
 
     static BedrockBuiltinAssets.Contents.ResolvedSound resolve(final SoundPlaybackMessage.Play play) throws IOException {
         try {

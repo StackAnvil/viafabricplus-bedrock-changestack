@@ -39,6 +39,11 @@ public final class BedrockSettings {
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
     private final EnumSetting<StoreSignInMode> storeSignIn;
+    private final BooleanSetting captions;
+    private final BooleanSetting hideOwnCaptions;
+    private final BooleanSetting hideAmbientCaptions;
+    private final EnumSetting<CaptionDuration> captionDuration;
+    private final EnumSetting<CaptionPosition> captionPosition;
 
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
@@ -49,6 +54,11 @@ public final class BedrockSettings {
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
         this.storeSignIn = group.registerEnum("store_sign_in", StoreSignInMode.ASK);
+        this.captions = group.registerBoolean("captions", false);
+        this.hideOwnCaptions = group.registerBoolean("hide_own_captions", false);
+        this.hideAmbientCaptions = group.registerBoolean("hide_ambient_captions", false);
+        this.captionDuration = group.registerEnum("caption_duration", CaptionDuration.ONE_AND_A_HALF_SECONDS);
+        this.captionPosition = group.registerEnum("caption_position", CaptionPosition.TOP_RIGHT);
     }
 
     private static Component accountName() {
@@ -67,6 +77,12 @@ public final class BedrockSettings {
             return address;
         }
     }
+
+    public BooleanSetting captions() { return this.captions; }
+    public BooleanSetting hideOwnCaptions() { return this.hideOwnCaptions; }
+    public BooleanSetting hideAmbientCaptions() { return this.hideAmbientCaptions; }
+    public EnumSetting<CaptionDuration> captionDuration() { return this.captionDuration; }
+    public EnumSetting<CaptionPosition> captionPosition() { return this.captionPosition; }
 
     public BooleanSetting replaceDefaultPort() {
         return this.replaceDefaultPort;

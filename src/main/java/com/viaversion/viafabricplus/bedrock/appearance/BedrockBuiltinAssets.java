@@ -37,7 +37,7 @@ final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
     private static final int MAX_LOGICAL_FILES = 32768;
-    private static final int CACHE_FORMAT = 9;
+    private static final int CACHE_FORMAT = 10;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final Map<String, Contents> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -362,7 +362,7 @@ final class BedrockBuiltinAssets {
                 "models/mobs.json", "entity/player.entity.json", "animations/player.animation.json",
                 "animation_controllers/player.animation_controllers.json",
                 "render_controllers/player.render_controllers.json",
-                "sounds/sound_definitions.json", "sounds.json")) {
+                "sounds/sound_definitions.json", "sounds.json", "texts/en_US.lang")) {
             final byte[] bytes = files.get("library/vanilla/" + path);
             if (bytes == null || bytes.length == 0)
                 throw new IOException("The cache is missing a required player resource: " + path);

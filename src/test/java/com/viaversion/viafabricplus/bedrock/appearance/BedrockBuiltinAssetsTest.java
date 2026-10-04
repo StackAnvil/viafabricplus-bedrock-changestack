@@ -240,7 +240,7 @@ final class BedrockBuiltinAssetsTest {
                         staging -> fail("A complete cache must not download again"));
         final byte[] saved = Files.readAllBytes(cache);
         for (final String path : java.util.List.of(
-                "sounds.json", "sounds/sound_definitions.json", "sounds/emote/clap.fsb",
+                "sounds.json", "sounds/sound_definitions.json", "sounds/emote/clap.fsb", "texts/en_US.lang",
                 "particles/basic_bubble.json", "textures/particle/particles.png", "textures/items/bread.png")) {
             final String key = "library/vanilla/" + path;
             assertArrayEquals(first.files().get(key), second.files().get(key));
@@ -473,7 +473,7 @@ final class BedrockBuiltinAssetsTest {
                         "animations/player.animation.json",
                         "animation_controllers/player.animation_controllers.json",
                         "render_controllers/player.render_controllers.json",
-                        "sounds/sound_definitions.json", "sounds.json")) {
+                        "sounds/sound_definitions.json", "sounds.json", "texts/en_US.lang")) {
             final Path path = root.resolve("library/vanilla/" + file);
             Files.createDirectories(path.getParent());
             Files.writeString(path, "{}");

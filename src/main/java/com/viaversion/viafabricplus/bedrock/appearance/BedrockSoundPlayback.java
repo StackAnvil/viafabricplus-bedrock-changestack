@@ -73,6 +73,7 @@ public final class BedrockSoundPlayback {
         if (request != null) {
             final Vec3 listener = engine.getListenerTransform().position();
             if (!request.play.sound().passesListenerRange((float) listener.x, (float) listener.y, (float) listener.z)) return;
+            BedrockSoundCaptions.accept(request.play, engine.getListenerTransform());
         }
         final State state = STATES.computeIfAbsent(engine, _ -> new State());
         if (state.abandoned) return;
@@ -169,6 +170,7 @@ public final class BedrockSoundPlayback {
     }
 
     public static void stopServer() {
+        BedrockSoundCaptions.clear();
         STATES.values().forEach(state -> state.requests.forEach(request -> cancel(state, request)));
         BedrockServerSounds.clear();
     }

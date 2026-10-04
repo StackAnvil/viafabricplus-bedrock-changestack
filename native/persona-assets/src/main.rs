@@ -250,7 +250,7 @@ async fn acquire(request: Request) -> Result<usize> {
     Ok(selected.len())
 }
 
-const LIBRARY_DIRECTORIES: [&str; 7] = [
+const LIBRARY_DIRECTORIES: [&str; 8] = [
     "models",
     "animations",
     "animation_controllers",
@@ -258,6 +258,7 @@ const LIBRARY_DIRECTORIES: [&str; 7] = [
     "entity",
     "sounds",
     "particles",
+    "texts",
 ];
 
 fn library_directory(relative: &str) -> bool {
@@ -281,6 +282,7 @@ fn library_asset(relative: &str) -> bool {
             && LIBRARY_DIRECTORIES
                 .iter()
                 .any(|directory| relative.starts_with(&format!("{directory}/")))
+        || relative.starts_with("texts/") && relative.ends_with(".lang")
         || relative.starts_with("sounds/")
             && (relative.ends_with(".fsb")
                 || relative.ends_with(".ogg")
@@ -436,6 +438,9 @@ mod tests {
             "sounds/emote/clap.fsb",
             "sounds/emote/clap.ogg",
             "sounds/emote/clap.wav",
+            "texts/en_US.lang",
+            "texts/de_DE.lang",
+            "__brarchive/texts.brarchive",
             "particles/basic_bubble.json",
             "__brarchive/sounds.brarchive",
             "__brarchive/particles.brarchive",
@@ -462,6 +467,8 @@ mod tests {
             "particles/clap.ogg",
             "particles/clap.wav",
             "sounds/clap.wav.exe",
+            "texts/en_US.lang.exe",
+            "models/en_US.lang",
             "textures/particle/particles.json",
             "textures/flame_atlas.png.exe",
             "models/../outside.json",

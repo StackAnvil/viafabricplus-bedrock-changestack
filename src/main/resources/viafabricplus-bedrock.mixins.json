@@ -115,6 +115,7 @@
     "features.sound.MixinBedrockPcmChannel",
     "features.sound.MixinMinecraftServerSounds",
     "features.sound.MixinBedrockSoundManager",
+    "features.sound.MixinBedrockSoundCaptions",
     "features.sound.MixinBedrockSoundEngine",
     "features.particle.MixinBedrockParticleEngine",
     "features.particle.MixinBedrockParticleRenderType",
