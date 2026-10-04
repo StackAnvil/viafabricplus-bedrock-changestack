@@ -22,6 +22,9 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import net.minecraft.network.Connection;
+import net.raphimc.viabedrock.api.model.NativeSkinAssembler;
+import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleQueries;
@@ -85,7 +88,8 @@ public final class BedrockPlayerSkins {
     private static final int MAX_PERSONA_MODELS = 64;
     private static final Map<UUID, Appearance> APPEARANCES = new HashMap<>();
     private static final Map<Identifier, UUID> PLAYER_BY_TEXTURE = new HashMap<>();
-    private static final BedrockSkinQueue PENDING = new BedrockSkinQueue();
+    private static final NativeSkinAssembler SKIN_ASSEMBLER = new NativeSkinAssembler();
+    private static Connection skinConnection;
     private static volatile EntityRendererProvider.Context rendererContext;
     private static volatile long rendererEpoch;
     private static FirstPersonFrame firstPersonFrame;
@@ -95,19 +99,41 @@ public final class BedrockPlayerSkins {
     private BedrockPlayerSkins() {
     }
 
-    public static void accept(final UserConnection connection, final UUID playerUuid, final SkinData skin) {
+    /** Accepts the same complete skin transport from direct connections and ViaProxy. */
+    public static void accept(final Connection connection, final NativeSkinFragment fragment) {
+        Minecraft.getInstance().execute(() -> {
+            if (!isCurrent(connection)) return;
+            if (skinConnection != connection) {
+                SKIN_ASSEMBLER.clear();
+                skinConnection = connection;
+            }
+            try {
+                final SkinData skin = SKIN_ASSEMBLER.accept(fragment);
+                if (skin != null) {
+                    final var player = Minecraft.getInstance().player;
+                    final UUID id = fragment.localPlayer() && player != null ? player.getUUID() : fragment.player();
+                    accept(connection, id, skin);
+                }
+            } catch (RuntimeException e) {
+                SKIN_ASSEMBLER.clear();
+                ViaFabricPlusBedrock.impl().logger().warn("Could not receive native player skin", e);
+            }
+        });
+    }
+
+    /** Installs a received or locally selected skin only in the connection that supplied it. */
+    public static void accept(final Connection connection, final UUID playerUuid, final SkinData skin) {
         if (skin == null || skin.skinData() == null || !supportedImage(skin.skinData())) {
             return;
         }
         Minecraft.getInstance().execute(() -> {
-            PENDING.add(connection, playerUuid, skin);
-            tick();
+            if (isCurrent(connection)) install(playerUuid, skin);
         });
     }
 
-    /** Runs on the Minecraft thread after the configuration listener becomes the play listener. */
-    public static void tick() {
-        PENDING.drain(ViaFabricPlus.api().userConnection(), BedrockPlayerSkins::install);
+    private static boolean isCurrent(final Connection connection) {
+        final var listener = Minecraft.getInstance().getConnection();
+        return connection.isConnected() && listener != null && listener.getConnection() == connection;
     }
 
     /** Creates a private menu appearance. Call and close it on the Minecraft thread. */
@@ -876,7 +902,8 @@ public final class BedrockPlayerSkins {
         APPEARANCES.values().forEach(BedrockPlayerSkins::release);
         APPEARANCES.clear();
         PLAYER_BY_TEXTURE.clear();
-        PENDING.discardDisconnected();
+        SKIN_ASSEMBLER.clear();
+        skinConnection = null;
         cachedServerPacks = null;
         cachedServerResources = null;
     }

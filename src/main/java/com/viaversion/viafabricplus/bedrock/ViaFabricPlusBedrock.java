@@ -21,12 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock;
 
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import com.viaversion.viafabricplus.bedrock.appearance.SoundPlaybackPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.NativeParticlePlaybackPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockServerParticles;
 import com.viaversion.viafabricplus.bedrock.appearance.NativeBlockIdentifiersPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSoundPlayback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -71,6 +73,11 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
     @Override
     public void onPreSettingsLoading() {
+        PayloadTypeRegistry.clientboundPlay().register(NativeSkinPayload.TYPE, NativeSkinPayload.CODEC);
+        // Capture the listener identity at INIT. Fabric Context.player() returns the current client player.
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeSkinPayload.TYPE,
+                (payload, context) -> BedrockPlayerSkins.accept(listener.getConnection(), payload.fragment())));
         PayloadTypeRegistry.clientboundPlay().register(NativeBlockIdentifiersPayload.TYPE, NativeBlockIdentifiersPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(NativeBlockIdentifiersPayload.TYPE,
                 (payload, context) -> BedrockNativeBlocks.accept(payload.message()));

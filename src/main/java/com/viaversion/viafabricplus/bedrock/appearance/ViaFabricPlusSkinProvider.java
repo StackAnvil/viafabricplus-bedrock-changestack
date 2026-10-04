@@ -24,7 +24,6 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.friends.BedrockFriendsService;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
-import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -87,7 +86,7 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
     @Override
     public void setSkin(final UserConnection user, final UUID playerUuid, final SkinData skin) {
         BedrockSkinChange.acknowledge(user, playerUuid, skin);
-        BedrockPlayerSkins.accept(user, playerUuid, skin);
+        super.setSkin(user, playerUuid, skin);
     }
 
 }

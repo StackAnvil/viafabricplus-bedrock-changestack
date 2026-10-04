@@ -10,6 +10,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Ap
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.minecraft.client.Minecraft;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -74,7 +75,10 @@ public final class BedrockSkinChange {
             confirmation.complete(false);
             throw e;
         }
-        BedrockPlayerSkins.accept(connection, entities.getClientPlayer().javaUuid(), skin);
+        final var listener = Minecraft.getInstance().getConnection();
+        if (listener != null && ViaFabricPlus.api().userConnection() == connection) {
+            BedrockPlayerSkins.accept(listener.getConnection(), entities.getClientPlayer().javaUuid(), skin);
+        }
         return confirmation;
     }
 
