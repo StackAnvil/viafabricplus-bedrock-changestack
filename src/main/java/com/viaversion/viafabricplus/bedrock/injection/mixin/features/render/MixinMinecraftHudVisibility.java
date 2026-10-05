@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFade;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFov;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,6 +22,7 @@ public abstract class MixinMinecraftHudVisibility {
     private void clearHud(final Screen screen, final boolean transferring, final boolean skipSaving, final CallbackInfo ci) {
         BedrockHudVisibility.clear();
         BedrockCameraFade.clear();
+        BedrockCameraFov.clear();
     }
 
 }

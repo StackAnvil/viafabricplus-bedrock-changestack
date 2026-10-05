@@ -47,6 +47,8 @@ import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
 import com.viaversion.viafabricplus.bedrock.hud.HudVisibilityPayload;
 import com.viaversion.viafabricplus.bedrock.camera.CameraFadePayload;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFade;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFov;
+import com.viaversion.viafabricplus.bedrock.camera.CameraFovPayload;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
@@ -123,6 +125,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayNetworking.registerGlobalReceiver(CameraFadePayload.TYPE,
             (payload, context) -> BedrockCameraFade.accept(payload.state()));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraFade.clear());
+        PayloadTypeRegistry.clientboundPlay().register(CameraFovPayload.TYPE, CameraFovPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(CameraFovPayload.TYPE,
+            (payload, context) -> BedrockCameraFov.accept(payload.state()));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraFov.clear());
         this.settings = new BedrockSettings();
         this.account = new BedrockAccount(ViaFabricPlus.api().path().resolve("bedrock.json"));
         this.appearances = new BedrockAppearanceStore(ViaFabricPlus.api().path().resolve("bedrock-appearances"));
