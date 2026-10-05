@@ -35,6 +35,10 @@ public abstract class MixinMinecraftSkinLifecycle {
     @Inject(method = "tick", at = @At("TAIL"))
     private void tickBedrockEmotes(final CallbackInfo ci) {
         BedrockEmotePlayback.tick();
+        final Minecraft client = (Minecraft) (Object) this;
+        if (client.level != null && !client.isPaused()) {
+            BedrockActorState.tick();
+        }
     }
 
     @Inject(method = "setLevel", at = @At("HEAD"))
