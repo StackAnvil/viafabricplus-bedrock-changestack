@@ -120,7 +120,8 @@
     "features.particle.MixinBedrockParticlePipelines",
     "features.particle.MixinBedrockParticleRenderType",
     "features.render.MixinBedrockHudVisibility",
-    "features.render.MixinMinecraftHudVisibility"
+    "features.render.MixinMinecraftHudVisibility",
+    "features.render.MixinBedrockCameraFade"
   ],
   "injectors": {
     "defaultRequire": 1
