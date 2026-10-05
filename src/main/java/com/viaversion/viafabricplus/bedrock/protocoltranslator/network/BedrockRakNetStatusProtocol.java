@@ -29,8 +29,6 @@ import com.viaversion.viaversion.protocol.AbstractSimpleProtocol;
 import com.viaversion.viaversion.protocols.base.ClientboundStatusPackets;
 import com.viaversion.viaversion.protocols.base.ServerboundStatusPackets;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class BedrockRakNetStatusProtocol extends AbstractSimpleProtocol {
@@ -51,13 +49,7 @@ public class BedrockRakNetStatusProtocol extends AbstractSimpleProtocol {
     protected void registerPackets() {
         this.registerClientbound(State.STATUS, ID_UNCONNECTED_PONG, ClientboundStatusPackets.STATUS_RESPONSE.getId(), wrapper -> {
             final long ping = (System.nanoTime() - wrapper.user().get(PingInfoStorage.class).pingStartTime) / 1_000_000L;
-            wrapper.read(Types.LONG); // time (system uptime)
-            wrapper.read(Types.LONG); // guid
-            final byte[] offlineMessageDataId = wrapper.read(OFFLINE_MESSAGE_DATA_ID_TYPE); // offline message data id
-            if (!Arrays.equals(offlineMessageDataId, OFFLINE_MESSAGE_DATA_ID)) {
-                throw new IllegalStateException("Invalid offline message data id");
-            }
-            final byte[] data = wrapper.read(Types.REMAINING_BYTES); // ping response data TODO: More testing needed
+            final String[] splitData = BedrockRakNetPong.read(wrapper);
 
             final JsonObject statusResponse = new JsonObject();
             statusResponse.addProperty("description", "");
@@ -76,7 +68,6 @@ public class BedrockRakNetStatusProtocol extends AbstractSimpleProtocol {
             players.add("sample", samples);
             statusResponse.add("players", players);
 
-            final String[] splitData = new String(data, StandardCharsets.UTF_8).split(";");
             switch (splitData.length) {
                 default:
                 case 12: // IPv6 Port
