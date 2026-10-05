@@ -287,7 +287,7 @@ final class BedrockResourceLibraryTest {
                                 """
                                 {"animations":{"pose":"animation.pose"},"scripts":{
                                   "initialize":["v.total=1;","v.tail=2;"],
-                                  "pre_animation":["t.amount=4;","q.enabled ? {","v.total=v.total+t.amount;","};","return 0;","v.tail=999;"],
+                                  "pre_animation":["t.amount=4;","q.enabled ? {","v.total=v.total+t.amount;","};","1 ? { return 0; };","v.tail=999;"],
                                   "animate":["pose"]}}
                                 """)
                         .getAsJsonObject();

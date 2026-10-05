@@ -10,6 +10,7 @@ import com.google.gson.JsonElement;
 
 import net.raphimc.viabedrock.api.util.MoLangEngine;
 import net.raphimc.viabedrock.api.util.MoLangMath;
+import net.raphimc.viabedrock.api.util.MoLangParser;
 
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import org.redlance.mocha.runtime.MolangInterpreter;
@@ -38,7 +39,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /** Actor-local variables and frame queries for parsed Molang expressions. */
 final class BedrockMolang {
@@ -216,7 +216,7 @@ final class BedrockMolang {
         this.iterations = 0;
         final float value;
         try {
-            value = this.engine.eval(program.expressions());
+            value = MoLangEngine.eval(this.engine.scope(), program.expressions()).getAsNumber();
         } catch (EvaluationLimit e) {
             return 0;
         }
@@ -227,9 +227,6 @@ final class BedrockMolang {
     private static final class EvaluationLimit extends RuntimeException {}
 
     record Program(float constant, List<Expression> expressions) {
-        private static final Pattern FLOAT_SUFFIX =
-                Pattern.compile("(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?[fF](?![\\w.])");
-
         static Program parse(final JsonElement json, final float fallback) throws IOException {
             return parse(json, fallback, 4096, 512);
         }
@@ -273,7 +270,7 @@ final class BedrockMolang {
                 throw new IOException("Invalid animation expression");
             try {
                 final List<Expression> expressions =
-                        BedrockMolangParser.parse(numericSuffixes(json.getAsString()));
+                        MoLangParser.parse(json.getAsString());
                 final Limits limits = new Limits(maxNodes);
                 final List<Expression> bounded = new ArrayList<>();
                 for (final Expression expression : expressions)
@@ -284,36 +281,6 @@ final class BedrockMolang {
             }
         }
 
-        // Vanilla player controllers retain C-style float suffixes. Preserve quoted values.
-        private static String numericSuffixes(final String expression) {
-            final StringBuilder result = new StringBuilder();
-            char quote = 0;
-            for (int index = 0; index < expression.length(); index++) {
-                final char current = expression.charAt(index);
-                if (quote != 0) {
-                    result.append(current);
-                    if (current == '\\' && index + 1 < expression.length())
-                        result.append(expression.charAt(++index));
-                    else if (current == quote) quote = 0;
-                    continue;
-                }
-                if (current == '\'' || current == '"') quote = current;
-                if ((Character.isDigit(current) || current == '.')
-                        && (index == 0
-                                || !Character.isJavaIdentifierPart(expression.charAt(index - 1))
-                                        && expression.charAt(index - 1) != '.')) {
-                    final var match =
-                            FLOAT_SUFFIX.matcher(expression).region(index, expression.length());
-                    if (match.lookingAt()) {
-                        result.append(expression, index, match.end() - 1);
-                        index = match.end() - 1;
-                        continue;
-                    }
-                }
-                result.append(current);
-            }
-            return result.toString();
-        }
     }
 
     private static final class Limits {

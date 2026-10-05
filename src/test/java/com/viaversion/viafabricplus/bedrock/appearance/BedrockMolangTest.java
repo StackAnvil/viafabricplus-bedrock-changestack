@@ -138,17 +138,18 @@ final class BedrockMolangTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "STACKANVIL_MOLANG_STATEMENT_REFERENCE", matches = ".+")
-    void matchesNativeStatementAdmissionAndQuotedTokens() throws IOException {
-        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_MOLANG_STATEMENT_REFERENCE")))).getAsJsonObject();
-        for (final var element : fixture.getAsJsonArray("cases")) {
-            final var row = element.getAsJsonObject();
-            final var expression = row.getAsJsonObject("input").getAsJsonObject("direction").getAsJsonArray("custom_direction").get(1);
-            final boolean rejected = row.getAsJsonArray("rejected").get(0).getAsInt() != 0;
-            if (rejected) assertThrows(ParseException.class, () -> BedrockMolang.Program.parse(expression, 0), expression.toString());
-            else assertDoesNotThrow(() -> BedrockMolang.Program.parse(expression, 0), expression.toString());
-        }
-        assertFalse(fixture.getAsJsonArray("cases").isEmpty());
+    void sharesCoreStatementResultsForNumericAndStringConsumers() throws IOException {
+        final var context = new BedrockMolang();
+        assertEquals(0F, evaluate(context, "v.a=7;v.a+1;"));
+        assertEquals(7F, evaluate(context, "v.a"));
+        assertEquals(0F, evaluate(context, "1?2:3;"));
+        assertEquals(2F, evaluate(context, "1?2:3"));
+        assertEquals(0F, evaluate(context, "return 2"));
+        assertEquals(2F, evaluate(context, "{return 2;};"));
+        assertEquals("selected", context.value(BedrockMolang.Program.parse(new JsonPrimitive("return 'selected';"), 0)).getAsString());
+        assertThrows(ParseException.class, () -> evaluate(context, "return 2;3;"));
+        assertThrows(ParseException.class, () -> evaluate(context, "1?return 2:3;"));
+        assertEquals(2F, evaluate(context, "1?v.a=2:v.a=3;return v.a;"));
     }
 
     @Test
