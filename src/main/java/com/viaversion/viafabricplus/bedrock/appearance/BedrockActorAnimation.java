@@ -41,14 +41,17 @@ public final class BedrockActorAnimation {
                                                     final String folder, final String field, final String identifier) throws IOException {
         final Map<String, JsonObject> animations = new LinkedHashMap<>();
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
-        JsonObject entity = null;
+        final var effective = field.equals("minecraft:client_entity") ? packs.getEntities().getDescription(identifier) : null;
+        JsonObject entity = effective == null ? null : JsonParser.parseString(effective.toString()).getAsJsonObject();
         try {
             for (final var pack : packs.getPackStackBottomToTop()) {
-                for (final String path : pack.content().getFilesDeep(folder, ".json")) {
-                    final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
-                    if (!document.has(field)) continue;
-                    final JsonObject description = document.getAsJsonObject(field).getAsJsonObject("description");
-                    if (identifier.equals(description.get("identifier").getAsString())) entity = description;
+                if (!field.equals("minecraft:client_entity")) {
+                    for (final String path : pack.content().getFilesDeep(folder, ".json")) {
+                        final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
+                        if (!document.has(field)) continue;
+                        final JsonObject description = document.getAsJsonObject(field).getAsJsonObject("description");
+                        if (identifier.equals(description.get("identifier").getAsString())) entity = description;
+                    }
                 }
                 for (final String resourceFolder : List.of("animations/", "animation_controllers/")) {
                     for (final String path : pack.content().getFilesDeep(resourceFolder, ".json")) {

@@ -17,8 +17,8 @@ final class BedrockFirstPersonActor {
         final var matrix = new Matrix4f().translation(0, -heightOffset, 0)
                 .scale(-1, 1, -1).mul(global).scale(-scriptScale.x, -scriptScale.y, scriptScale.z);
         if (!skipOffset) matrix.translate(0, modelScale * -24F - 1F / 128F, 0);
-        // Converted ModelPart roots place Y=0 at pixel 24; native geometry starts at pixel 0.
-        return matrix.scale(modelScale * 16F).translate(0, -24F / 16F, 0);
+        // Native and converted bones already contain the 24-pixel bind origin.
+        return matrix.scale(modelScale * 16F);
     }
 
     static Matrix4f global(final int deathTicks, final float frameAlpha, final String name, final float height) {
