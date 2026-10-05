@@ -18,6 +18,72 @@ import java.util.Random;
 
 final class BedrockParticleEffectTest {
     @Test
+    void simulatesInvisibleCarriersWithoutTexturesAndDispatchesTheirChildren() throws Exception {
+        final var document = burst();
+        final var definition = document.getAsJsonObject("particle_effect");
+        final var render = definition.getAsJsonObject("description").getAsJsonObject("basic_render_parameters");
+        render.addProperty("texture", "unused");
+        render.addProperty("material", "particles_opaque");
+        final var components = components(document);
+        components.add("minecraft:emitter_rate_instant", json("{\"num_particles\":1}"));
+        components.add("minecraft:particle_appearance_billboard", json("{\"size\":[0,0]}"));
+        components.add("minecraft:particle_initialization", json("{\"per_render_expression\":\"v.renders=v.renders+1;\"}"));
+        components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":1,\"expiration_expression\":\"v.renders>=3\"}"));
+        components.add("minecraft:particle_lifetime_events", json("{\"timeline\":{\"0.13\":\"child\"}}"));
+        components.add("minecraft:particle_expire_if_in_blocks", JsonParser.parseString("[\"minecraft:air\"]"));
+        definition.add("events", json("{\"child\":{\"particle_effect\":{\"effect\":\"test:child\",\"type\":\"emitter\"}}}"));
+        final var effect = BedrockParticleEffect.read(document);
+        assertFalse(effect.renderable());
+        assertTrue(BedrockParticleTexture.read(effect, BedrockResourceLibrary.read(Map.of())).isEmpty());
+        assertEquals(1, effect.childEffects().size());
+        final var actions = new java.util.ArrayList<BedrockParticleEvents.Action>();
+        final var transform = BedrockParticleAttachment.Matrix.translation(new Vec3(2, 3, 4));
+        final var emitter = effect.emitter(new BedrockMolang(), new Random(1), transform, (x, y, z) -> "minecraft:stone");
+        emitter.dispatcher(actions::add);
+        emitter.advance(0, 10, null, (x, y, z) -> List.of());
+        assertEquals(1, emitter.size());
+        assertEquals(0, emitter.visuals().getFirst().width());
+        emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
+        assertTrue(actions.isEmpty());
+        assertEquals(0, emitter.visuals().getFirst().height());
+        emitter.advance(40_000_000, 10, null, (x, y, z) -> List.of());
+        assertEquals(1, actions.size());
+        final var child = assertInstanceOf(BedrockParticleEvents.Request.class, actions.getFirst());
+        assertEquals(new Vector3f(2, 3, 4), child.position());
+        emitter.visuals();
+        emitter.advance(0, 10, null, (x, y, z) -> List.of());
+        assertEquals(0, emitter.size());
+
+        final var expired = effect.emitter(new BedrockMolang(), new Random(1), transform, (x, y, z) -> "minecraft:air");
+        expired.dispatcher(_ -> fail());
+        expired.advance(0, 10, null, (x, y, z) -> List.of());
+        expired.advance(140_000_000, 10, null, (x, y, z) -> List.of());
+        assertEquals(0, expired.size());
+    }
+
+    @Test
+    void onlyOmitsTextureLoadingForAStaticallyZeroArea() throws Exception {
+        final var document = burst();
+        final var resources = BedrockResourceLibrary.read(Map.of());
+        for (final String size : List.of("[0,1]", "[1,-1]", "[0,\"v.size=v.size+1\"]")) {
+            components(document).add("minecraft:particle_appearance_billboard", json("{\"size\":" + size + "}"));
+            final var effect = BedrockParticleEffect.read(document);
+            assertFalse(effect.renderable());
+            assertTrue(BedrockParticleTexture.read(effect, resources).isEmpty());
+        }
+        for (final String size : List.of("[1,1]", "[\"0\",\"0\"]", "[\"v.size\",1]")) {
+            components(document).add("minecraft:particle_appearance_billboard", json("{\"size\":" + size + "}"));
+            final var effect = BedrockParticleEffect.read(document);
+            assertTrue(effect.renderable());
+            assertThrows(IOException.class, () -> BedrockParticleTexture.read(effect, resources));
+        }
+        components(document).add("minecraft:particle_appearance_billboard", json("{\"size\":[0,0]}"));
+        document.getAsJsonObject("particle_effect").getAsJsonObject("description")
+                .getAsJsonObject("basic_render_parameters").addProperty("texture", "../unused");
+        assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
+    }
+
+    @Test
     void decodesTheSameParticlePixelsFromPngAndTga() throws Exception {
         final var image = new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         final byte[] tga = new byte[18 + 3 * 2 * 4];

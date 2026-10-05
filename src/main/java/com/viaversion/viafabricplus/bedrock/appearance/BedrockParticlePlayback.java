@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -190,7 +191,16 @@ public final class BedrockParticlePlayback {
             final var document = key.resources.particle(key.event);
             if (document == null) throw new IOException("Missing particle effect: " + key.event);
             final var effect = BedrockParticleEffect.read(document);
-            final var image = BedrockParticleTexture.read(key.resources.particleTexture(effect.texture));
+            final var decoded = BedrockParticleTexture.read(effect, key.resources);
+            if (decoded.isEmpty()) {
+                Minecraft.getInstance().execute(() -> {
+                    if (generation != GENERATION.get())
+                        result.completeExceptionally(new IOException("Particle resource load was cancelled"));
+                    else result.complete(new Loaded(effect, Optional.empty()));
+                });
+                return;
+            }
+            final var image = decoded.orElseThrow();
             bytes = (long) image.getWidth() * image.getHeight() * 8;
             if (IMAGE_BYTES.addAndGet(bytes) > MAX_IMAGE_BYTES) {
                 IMAGE_BYTES.addAndGet(-bytes);
@@ -208,10 +218,11 @@ public final class BedrockParticlePlayback {
                 try {
                     register(texture, image);
                     final var layer = effect.material.equals("particles_blend") ? SingleQuadParticle.Layer.TRANSLUCENT : SingleQuadParticle.Layer.OPAQUE;
-                    final var setup = RenderSetup.builder(layer.pipeline()).withTexture("Sampler0", texture).useLightmap();
+                    final var pipeline = layer.translucent() ? layer.pipeline() : BedrockParticleRenderTypes.pipeline(effect.material);
+                    final var setup = RenderSetup.builder(pipeline).withTexture("Sampler0", texture).useLightmap();
                     if (layer.translucent()) setup.sortOnUpload().setOitPipelines(layer.oitPipelineSet());
                     final var type = MixinBedrockParticleRenderType.viaFabricPlusBedrock$create("bedrock_particle", setup.createRenderSetup());
-                    result.complete(new Loaded(effect, texture, type, reserved));
+                    result.complete(new Loaded(effect, Optional.of(new Rendering(texture, type, reserved))));
                 } catch (RuntimeException invalid) {
                     Minecraft.getInstance().getTextureManager().release(texture);
                     IMAGE_BYTES.addAndGet(-reserved);
@@ -234,10 +245,10 @@ public final class BedrockParticlePlayback {
             for (final var future : ASSETS.values()) {
                 if (future.isCompletedExceptionally() || future.isCancelled()) continue;
                 final var loaded = future.getNow(null);
-                if (loaded != null) {
-                    minecraft.getTextureManager().release(loaded.texture);
-                    IMAGE_BYTES.addAndGet(-loaded.bytes);
-                }
+                if (loaded != null) loaded.rendering.ifPresent(rendering -> {
+                    minecraft.getTextureManager().release(rendering.texture);
+                    IMAGE_BYTES.addAndGet(-rendering.bytes);
+                });
             }
             ASSETS.clear();
             GRAPHS.clear();
@@ -288,7 +299,11 @@ public final class BedrockParticlePlayback {
         for (final Playing playing : EMITTERS) {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();
             playing.emitter.queryContext(attachment, camera.position());
-            for (final var visual : playing.emitter.visuals()) {
+            // Invisible carriers still evaluate per-render scripts, UVs, and tint expressions.
+            final var visuals = playing.emitter.visuals();
+            if (playing.loaded.rendering.isEmpty()) continue;
+            final var rendering = playing.loaded.rendering.orElseThrow();
+            for (final var visual : visuals) {
                 final Vec3 position = new Vec3(visual.position().x, visual.position().y, visual.position().z);
                 final double radius = Math.hypot(visual.width(), visual.height());
                 if (!valid(position) || !Float.isFinite(visual.u0()) || !Float.isFinite(visual.v0())
@@ -303,7 +318,7 @@ public final class BedrockParticlePlayback {
                         position.x+extent.x, position.y+extent.y, position.z+extent.z))) continue;
                 final int light = playing.loaded.effect.lighting
                         ? LightCoordsUtil.getLightCoords(level, BlockPos.containing(position)) : LightCoordsUtil.FULL_BRIGHT;
-                quads.add(new Quad(playing.loaded.type, (float) relative.x, (float) relative.y, (float) relative.z,
+                quads.add(new Quad(rendering.type, (float) relative.x, (float) relative.y, (float) relative.z,
                         facing, visual.width(), visual.height(), visual.u0(), visual.v0(), visual.u1(), visual.v1(), visual.color(), light));
             }
         }
@@ -342,7 +357,8 @@ public final class BedrockParticlePlayback {
     }
 
     private record Key(BedrockResourceLibrary resources, String event) {}
-    private record Loaded(BedrockParticleEffect effect, Identifier texture, RenderType type, long bytes) {}
+    private record Rendering(Identifier texture, RenderType type, long bytes) {}
+    private record Loaded(BedrockParticleEffect effect, Optional<Rendering> rendering) {}
     private static final class Playing {
         final Key key;
         final Loaded loaded;

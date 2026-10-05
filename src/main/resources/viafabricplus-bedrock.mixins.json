@@ -117,6 +117,7 @@
     "features.sound.MixinBedrockSoundCaptions",
     "features.sound.MixinBedrockSoundEngine",
     "features.particle.MixinBedrockParticleEngine",
+    "features.particle.MixinBedrockParticlePipelines",
     "features.particle.MixinBedrockParticleRenderType",
     "features.render.MixinBedrockHudVisibility",
     "features.render.MixinMinecraftHudVisibility"

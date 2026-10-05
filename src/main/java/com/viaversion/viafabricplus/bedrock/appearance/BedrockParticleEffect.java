@@ -65,10 +65,7 @@ final class BedrockParticleEffect {
         final JsonObject render = description.getAsJsonObject("basic_render_parameters");
         this.texture = render.get("texture").getAsString();
         BedrockBuiltinAssets.validPath(this.texture);
-        if (!this.texture.startsWith("textures/")) throw new IOException("Invalid particle texture");
         this.material = render.get("material").getAsString();
-        if (!Set.of("particles_alpha", "particles_blend").contains(this.material))
-            throw new IOException("Unsupported particle material: " + this.material);
         final JsonObject components = definition.getAsJsonObject("components");
         if (components == null || components.size() > 64) throw new IOException("Invalid particle components");
         for (final String component : components.keySet())
@@ -114,6 +111,13 @@ final class BedrockParticleEffect {
         this.parametricDirection = parameter == null ? null : vector(parameter.get("direction"), 3, 0);
         this.parametricRotation = parameter == null ? null : program(parameter, "rotation", 0);
         this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
+        if (this.renderable()) {
+            if (!this.texture.startsWith("textures/")) throw new IOException("Invalid particle texture");
+            if (!Set.of("particles_alpha", "particles_blend", "particles_opaque").contains(this.material))
+                throw new IOException("Unsupported particle material: " + this.material);
+        } else if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material)) {
+            throw new IOException("Unsupported particle material: " + this.material);
+        }
         this.tint = Tint.read(object(components, "particle_appearance_tinting").get("color"));
         this.lighting = components.has("minecraft:particle_appearance_lighting");
     }
@@ -124,6 +128,8 @@ final class BedrockParticleEffect {
     }
 
     boolean manual() { return this.manual; }
+
+    boolean renderable() { return this.billboard.hasArea(); }
 
     Set<String> childEffects() { return this.events.effects(); }
 
@@ -495,6 +501,12 @@ final class BedrockParticleEffect {
                      float inverseWidth, float inverseHeight, float fps, boolean stretch, boolean loop,
                      boolean flipbook, BedrockParticleFacing.Mode mode, boolean customDirection,
                      List<BedrockMolang.Program> direction, float thresholdSquared) {
+        boolean hasArea() {
+            // A constant nonpositive dimension stays zero after native size clamping.
+            // Expressions still run in sample(), including on invisible carrier particles.
+            return this.size.stream().noneMatch(program -> program.expressions() == null && program.constant() <= 0);
+        }
+
         static Billboard read(final JsonObject value) throws IOException {
             final var mode = BedrockParticleFacing.Mode.read(value.has("facing_camera_mode")
                     ? value.get("facing_camera_mode").getAsString() : "lookat_xyz");

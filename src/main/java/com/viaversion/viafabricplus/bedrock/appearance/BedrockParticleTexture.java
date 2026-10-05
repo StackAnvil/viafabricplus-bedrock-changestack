@@ -8,10 +8,15 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Optional;
 
 /** Bounded particle atlas decoding for PNG and true-color TGA resources. */
 final class BedrockParticleTexture {
     private BedrockParticleTexture() {}
+
+    static Optional<BufferedImage> read(final BedrockParticleEffect effect, final BedrockResourceLibrary resources) throws IOException {
+        return effect.renderable() ? Optional.of(read(resources.particleTexture(effect.texture))) : Optional.empty();
+    }
 
     static BufferedImage read(final byte[] bytes) throws IOException {
         try {
