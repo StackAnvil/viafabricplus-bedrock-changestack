@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.joml.Vector3f;
+import org.redlance.mocha.parser.ParseException;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -588,7 +589,17 @@ final class BedrockParticleEffect {
                     programs.add(new BedrockMolang.Program(0, null));
                 } else if (axis.getAsJsonPrimitive().isBoolean()) {
                     programs.add(new BedrockMolang.Program(axis.getAsBoolean() ? 1 : 0, null));
-                } else programs.add(BedrockMolang.Program.parse(axis, 0));
+                } else if (axis.getAsJsonPrimitive().isNumber()) {
+                    // Native numeric array fields retain their float value, including overflow.
+                    programs.add(new BedrockMolang.Program(axis.getAsFloat(), null));
+                } else {
+                    try {
+                        programs.add(BedrockMolang.Program.parse(axis, 0));
+                    } catch (ParseException invalid) {
+                        diagnostics.add("Could not parse custom particle direction component " + programs.size() + ". Used zero.");
+                        programs.add(new BedrockMolang.Program(0, null));
+                    }
+                }
             }
             return new Direction(true, List.copyOf(programs), DEFAULT_THRESHOLD_SQUARED, true, List.copyOf(diagnostics));
         }

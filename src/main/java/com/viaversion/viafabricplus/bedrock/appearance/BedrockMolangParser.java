@@ -69,7 +69,7 @@ final class BedrockMolangParser {
     }
 
     private Expression expression(final int minimum) throws IOException {
-        if (++this.depth > 64) throw this.error("The animation expression is too deeply nested");
+        if (++this.depth > 64) throw new IOException("The animation expression is too deeply nested");
         try {
             Expression left = this.prefix();
             while (true) {
