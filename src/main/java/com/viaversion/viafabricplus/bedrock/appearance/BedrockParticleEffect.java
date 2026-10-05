@@ -526,25 +526,27 @@ final class BedrockParticleEffect {
 
         View sample(final BedrockMolang environment, final float age, final float lifetime,
                     final Vector3f velocity, final Vector3f previousDirection) {
-            final float width = Math.max(0, environment.evaluate(this.size.get(0), 1));
-            final float height = Math.max(0, environment.evaluate(this.size.get(1), 1));
-            float u = environment.evaluate((this.flipbook ? this.base : this.uv).get(0), 0);
-            float v = environment.evaluate((this.flipbook ? this.base : this.uv).get(1), 0);
-            if (this.flipbook) {
-                final float frames = environment.evaluate(this.frames, 1);
-                final float rate = this.stretch ? 1F / (lifetime / frames) : this.fps;
-                final float clock = rate * age;
-                float frame = (float) Math.copySign(Math.floor(Math.abs(clock) + .5D), clock);
-                frame = this.loop ? frame % frames : frame >= frames ? frames - 1 : frame;
-                u += environment.evaluate(this.step.get(0), 0) * frame;
-                v += environment.evaluate(this.step.get(1), 0) * frame;
-            }
-            final float u1 = this.flipbook ? (environment.evaluate(this.uvSize.get(0), 1) + u) * this.inverseWidth
-                    : environment.evaluate(this.uvSize.get(0), 1) * this.inverseWidth + u * this.inverseWidth;
-            final float v1 = this.flipbook ? (environment.evaluate(this.uvSize.get(1), 1) + v) * this.inverseHeight
-                    : environment.evaluate(this.uvSize.get(1), 1) * this.inverseHeight + v * this.inverseHeight;
-            this.direction.sample(environment, velocity, previousDirection);
-            return new View(width, height, u * this.inverseWidth, v * this.inverseHeight, u1, v1);
+            return environment.evaluateGroup(() -> {
+                final float width = Math.max(0, environment.evaluate(this.size.get(0), 1));
+                final float height = Math.max(0, environment.evaluate(this.size.get(1), 1));
+                float u = environment.evaluate((this.flipbook ? this.base : this.uv).get(0), 0);
+                float v = environment.evaluate((this.flipbook ? this.base : this.uv).get(1), 0);
+                if (this.flipbook) {
+                    final float frames = environment.evaluate(this.frames, 1);
+                    final float rate = this.stretch ? 1F / (lifetime / frames) : this.fps;
+                    final float clock = rate * age;
+                    float frame = (float) Math.copySign(Math.floor(Math.abs(clock) + .5D), clock);
+                    frame = this.loop ? frame % frames : frame >= frames ? frames - 1 : frame;
+                    u += environment.evaluate(this.step.get(0), 0) * frame;
+                    v += environment.evaluate(this.step.get(1), 0) * frame;
+                }
+                final float u1 = this.flipbook ? (environment.evaluate(this.uvSize.get(0), 1) + u) * this.inverseWidth
+                        : environment.evaluate(this.uvSize.get(0), 1) * this.inverseWidth + u * this.inverseWidth;
+                final float v1 = this.flipbook ? (environment.evaluate(this.uvSize.get(1), 1) + v) * this.inverseHeight
+                        : environment.evaluate(this.uvSize.get(1), 1) * this.inverseHeight + v * this.inverseHeight;
+                this.direction.sample(environment, velocity, previousDirection);
+                return new View(width, height, u * this.inverseWidth, v * this.inverseHeight, u1, v1);
+            });
         }
     }
 

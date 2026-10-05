@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** Actor-local variables and frame queries for parsed Molang expressions. */
 final class BedrockMolang {
@@ -45,6 +46,7 @@ final class BedrockMolang {
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
+    private MoLangEngine.Evaluation evaluation;
 
     BedrockMolang() {
         this.engine
@@ -153,10 +155,21 @@ final class BedrockMolang {
         this.engine.scope().set("c", this.engine.scope().get("context"));
     }
 
+    <T> T evaluateGroup(final Supplier<T> expressions) {
+        if (this.evaluation != null) return expressions.get();
+        this.evaluation = MoLangEngine.createEvaluation(this.engine.scope());
+        try {
+            return expressions.get();
+        } finally {
+            this.evaluation = null;
+        }
+    }
+
     Value value(final Program program) {
         return program.expressions() == null
                 ? NumberValue.of(program.constant())
-                : MoLangEngine.eval(this.engine.scope(), program.expressions());
+                : this.evaluation == null ? MoLangEngine.eval(this.engine.scope(), program.expressions())
+                : this.evaluation.eval(program.expressions());
     }
 
     Map<String, Value> saveVariables(final Set<String> names) {
@@ -176,7 +189,9 @@ final class BedrockMolang {
         if (program == null) return current;
         if (program.expressions() == null) return program.constant();
         this.engine.scope().set("this", NumberValue.of(current));
-        final float value = MoLangEngine.eval(this.engine.scope(), program.expressions()).getAsNumber();
+        final float value = (this.evaluation == null
+                ? MoLangEngine.eval(this.engine.scope(), program.expressions())
+                : this.evaluation.eval(program.expressions(), current)).getAsNumber();
         // Native Molang converts bad arithmetic results to zero.
         return Float.isFinite(value) ? value : 0;
     }

@@ -18,6 +18,35 @@ import java.util.Random;
 
 final class BedrockParticleEffectTest {
     @Test
+    void sharesBillboardTemporariesInNativeOrderWithoutLeakingAcrossSamples() throws Exception {
+        final var declaration = new JsonObject();
+        declaration.add("size", JsonParser.parseString("[\"t.a=(t.a??0)+2;return t.a;\",\"t.a=t.a+1;return t.a;\"]"));
+        final var uv = new JsonObject();
+        uv.addProperty("texture_width", 8);
+        uv.addProperty("texture_height", 16);
+        for (final String field : List.of("uv", "uv_size"))
+            uv.add(field, JsonParser.parseString("[\"t.a=t.a+1;return t.a;\",\"t.a=t.a+1;return t.a;\"]"));
+        declaration.add("uv", uv);
+        final var direction = new JsonObject();
+        direction.addProperty("mode", "custom");
+        direction.add("custom_direction", JsonParser.parseString("[\"t.a=t.a+1;return t.a;\",\"t.a=t.a+1;return t.a;\",\"t.a\"]"));
+        declaration.add("direction", direction);
+        final var billboard = BedrockParticleEffect.Billboard.read(declaration);
+        final var environment = new BedrockMolang();
+        final var facing = new Vector3f(0, 1, 0);
+        for (int sample = 0; sample < 2; sample++) {
+            final var view = billboard.sample(environment, 0, 1, new Vector3f(), facing);
+            assertEquals(2, view.width());
+            assertEquals(3, view.height());
+            assertEquals(.5F, view.u0());
+            assertEquals(.3125F, view.v0());
+            assertEquals(1.25F, view.u1());
+            assertEquals(.75F, view.v1());
+            assertEquals(new Vector3f(8, 9, 9), facing);
+        }
+    }
+
+    @Test
     void simulatesInvisibleCarriersWithoutTexturesAndDispatchesTheirChildren() throws Exception {
         final var document = burst();
         final var definition = document.getAsJsonObject("particle_effect");

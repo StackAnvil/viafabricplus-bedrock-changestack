@@ -22,6 +22,29 @@ final class BedrockMolangTest {
     }
 
     @Test
+    void sharesGroupedTemporaryValuesAndRestoresIsolationAfterFailure() throws Exception {
+        final var environment = new BedrockMolang();
+        final var assign = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a=2;return t.a;"), 0);
+        final var increment = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a=t.a+1;return t.a;"), 0);
+        final var read = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a??0"), 0);
+        final var current = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("this+t.a"), 0);
+        assertEquals(7, environment.evaluateGroup(() -> {
+            assertEquals(2, environment.evaluate(assign, 0));
+            assertEquals(3, environment.evaluateGroup(() -> environment.evaluate(increment, 0)));
+            assertEquals(3, environment.value(read).getAsNumber());
+            assertEquals(0, environment.copy().evaluate(read, 0));
+            return environment.evaluate(current, 4);
+        }));
+        assertEquals(0, environment.evaluate(read, 0));
+        assertThrows(IllegalStateException.class, () -> environment.evaluateGroup(() -> {
+            environment.evaluate(assign, 0);
+            throw new IllegalStateException();
+        }));
+        assertEquals(0, environment.evaluate(read, 0));
+        assertEquals(0, environment.evaluateGroup(() -> environment.evaluate(read, 0)));
+    }
+
+    @Test
     void preservesFloatRoundingInConditionsAssignmentsAndQueryInputs() throws IOException {
         final var context = new BedrockMolang();
         assertEquals(0F, evaluate(context, "16777216 + 1 - 16777216"));
