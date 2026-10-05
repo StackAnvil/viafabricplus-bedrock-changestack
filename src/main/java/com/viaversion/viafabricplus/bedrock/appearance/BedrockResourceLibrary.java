@@ -23,12 +23,8 @@ import java.util.regex.Pattern;
 final class BedrockResourceLibrary {
     static BedrockResourceLibrary serverEffects(final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack)
             throws IOException {
-        final var packs = stack.getPackStackBottomToTop().stream()
-                .map(net.raphimc.viabedrock.api.resourcepack.ResourcePack::content).toList();
-        return withServerPacks(null, BedrockServerResources.mergeLibraries(List.of(
-                net.raphimc.viabedrock.api.resourcepack.NativeSoundLibrary.resources(packs),
-                net.raphimc.viabedrock.api.resourcepack.NativeSoundLibrary.translationResources(packs),
-                net.raphimc.viabedrock.api.resourcepack.NativeParticleLibrary.resources(packs))));
+        return withServerPacks(null, net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.effects(
+                net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.resources(stack.getPackStackBottomToTop(), stack::isServerPack)));
     }
 
     private static final Pattern VERSION_PACK =
