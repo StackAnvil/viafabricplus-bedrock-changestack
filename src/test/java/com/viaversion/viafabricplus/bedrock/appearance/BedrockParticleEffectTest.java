@@ -65,7 +65,7 @@ final class BedrockParticleEffectTest {
     void onlyOmitsTextureLoadingForAStaticallyZeroArea() throws Exception {
         final var document = burst();
         final var resources = BedrockResourceLibrary.read(Map.of());
-        for (final String size : List.of("[0,1]", "[1,-1]", "[0,\"v.size=v.size+1\"]")) {
+        for (final String size : List.of("[0,1]", "[1,-1]", "[0,\"v.size=v.size+1;\"]")) {
             components(document).add("minecraft:particle_appearance_billboard", json("{\"size\":" + size + "}"));
             final var effect = BedrockParticleEffect.read(document);
             assertFalse(effect.renderable());
@@ -192,7 +192,7 @@ final class BedrockParticleEffectTest {
 
     @Test
     void recoversRejectedCustomExpressionsWithoutDiscardingTheirNeighborsOrEmitter() throws Exception {
-        for (final String expression : List.of("(", "1+")) {
+        for (final String expression : List.of("(", "1+", "1;2", ";")) {
             final var direction = json("{\"mode\":\"custom\",\"custom_direction\":[2,0,4]}");
             direction.getAsJsonArray("custom_direction").set(1, new com.google.gson.JsonPrimitive(expression));
             final var document = burst();

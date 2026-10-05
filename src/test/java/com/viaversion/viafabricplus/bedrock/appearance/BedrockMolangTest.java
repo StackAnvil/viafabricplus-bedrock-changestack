@@ -7,6 +7,7 @@ import com.google.gson.JsonPrimitive;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.redlance.mocha.parser.ParseException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,6 +27,9 @@ final class BedrockMolangTest {
         assertEquals(0F, evaluate(context, "16777216 + 1 - 16777216"));
         assertEquals(1F, evaluate(context, "(0.1 + 0.2) == 0.3"));
         assertEquals(1F, evaluate(context, "16777217 == 16777216"));
+        assertEquals(.75F, evaluate(context, ".5+.25F"));
+        assertEquals(-.5F, evaluate(context, "-.5"));
+        assertEquals(1F, evaluate(context, "1."));
         assertEquals(0F, evaluate(context, "v.a=16777216; v.a=v.a+1; return v.a-16777216;"));
         context.queries(Map.of("number", 16777217), 0, 0, 0);
         assertEquals(0F, evaluate(context, "q.number-16777216"));
@@ -105,7 +109,7 @@ final class BedrockMolangTest {
         context.queries(Map.of("max", 1000F, "remaining", 988.5F), 0, 0, 0);
         assertEquals(10.5F, evaluate(context, "v.a=q.max>0 ?q.max-(q.remaining+1):0; return v.a;"));
         assertEquals(0, evaluate(context, "v.a=false?5:0; return v.a;"));
-        assertEquals(3, evaluate(context, "(v.a=false)?2:3"));
+        assertEquals(3, evaluate(context, "return (v.a=false)?2:3;"));
         assertEquals(0, evaluate(context, "v.a"));
         assertEquals(2, evaluate(context, "v.a=true?2:false?3:4; return v.a;"));
         assertEquals(3, evaluate(context, "v.a=false?2:true?3:4; return v.a;"));
@@ -117,6 +121,34 @@ final class BedrockMolangTest {
                 () ->
                         BedrockMolang.Program.parse(
                                 new JsonPrimitive("(".repeat(100) + "1" + ")".repeat(100)), 0));
+    }
+
+    @Test
+    void rejectsUnfinishedStatementsBeforeTheyCanChangeVariables() throws IOException {
+        final var context = new BedrockMolang();
+        context.variable("a", 7);
+        for (final String expression : java.util.List.of(";", " ;2", "1;2", "v.a=2", "(v.a=2)?1:0"))
+            assertThrows(ParseException.class, () -> evaluate(context, expression));
+        assertEquals(7, evaluate(context, "v.a"));
+        assertEquals(1, evaluate(context, "1==1"));
+        assertEquals(1, evaluate(context, "1!=2"));
+        assertEquals(1, evaluate(context, "1<=2"));
+        assertEquals("a=b;c", context.value(BedrockMolang.Program.parse(new JsonPrimitive("'a=b;c'"), 0)).getAsString());
+        assertEquals(2, evaluate(context, "v.a=2;return v.a; \n\t"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_MOLANG_STATEMENT_REFERENCE", matches = ".+")
+    void matchesNativeStatementAdmissionAndQuotedTokens() throws IOException {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_MOLANG_STATEMENT_REFERENCE")))).getAsJsonObject();
+        for (final var element : fixture.getAsJsonArray("cases")) {
+            final var row = element.getAsJsonObject();
+            final var expression = row.getAsJsonObject("input").getAsJsonObject("direction").getAsJsonArray("custom_direction").get(1);
+            final boolean rejected = row.getAsJsonArray("rejected").get(0).getAsInt() != 0;
+            if (rejected) assertThrows(ParseException.class, () -> BedrockMolang.Program.parse(expression, 0), expression.toString());
+            else assertDoesNotThrow(() -> BedrockMolang.Program.parse(expression, 0), expression.toString());
+        }
+        assertFalse(fixture.getAsJsonArray("cases").isEmpty());
     }
 
     @Test

@@ -15,7 +15,7 @@ final class BedrockAnimationParticleTest {
     @Test
     void capturesStandaloneTrackVariablesAndOrdersEffects() throws Exception {
         final var definition = json("""
-                {"animation_length":1,"bones":{"head":{"position":["v.seed=7",0,0]}},
+                {"animation_length":1,"bones":{"head":{"position":["v.seed=7;return v.seed;",0,0]}},
                  "particle_effects":{"0":[{"effect":"a","pre_effect_script":"v.seed=v.seed+1;"},{"effect":"b"}]},
                  "sound_effects":{"0":{"effect":"c"}},"timeline":{"0":"v.seed=99;"}}
                 """);

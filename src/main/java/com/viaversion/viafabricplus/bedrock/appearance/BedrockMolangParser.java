@@ -30,6 +30,8 @@ final class BedrockMolangParser {
     private static final int ASSIGNMENT = 1, CONDITIONAL = 2, COALESCE = 3, UNARY = 1100;
     private final MolangLexer lexer;
     private int depth;
+    private boolean complex;
+    private TokenKind previous;
 
     private BedrockMolangParser(final MolangLexer lexer) {
         this.lexer = lexer;
@@ -38,8 +40,20 @@ final class BedrockMolangParser {
     static List<Expression> parse(final String source) throws IOException {
         try (final MolangLexer lexer = MolangLexer.lexer(source)) {
             lexer.next();
-            return new BedrockMolangParser(lexer).statements(TokenKind.EOF);
+            final BedrockMolangParser parser = new BedrockMolangParser(lexer);
+            if (parser.kind() == TokenKind.SEMICOLON)
+                throw parser.error("An expression cannot begin with a semicolon");
+            final List<Expression> expressions = parser.statements(TokenKind.EOF);
+            if (parser.complex && parser.previous != TokenKind.SEMICOLON)
+                throw parser.error("An expression with assignments or statements must end with a semicolon");
+            return expressions;
         }
+    }
+
+    private void next() throws IOException {
+        this.previous = this.kind();
+        this.complex |= this.previous == TokenKind.EQ || this.previous == TokenKind.SEMICOLON;
+        this.lexer.next();
     }
 
     private TokenKind kind() {
@@ -48,7 +62,7 @@ final class BedrockMolangParser {
 
     private void expect(final TokenKind kind) throws IOException {
         if (this.kind() != kind) throw this.error("Expected " + kind);
-        this.lexer.next();
+        this.next();
     }
 
     private ParseException error(final String message) {
@@ -59,7 +73,7 @@ final class BedrockMolangParser {
         final List<Expression> expressions = new ArrayList<>();
         while (this.kind() != end) {
             if (this.kind() == TokenKind.SEMICOLON) {
-                this.lexer.next();
+                this.next();
                 continue;
             }
             expressions.add(this.expression(0));
@@ -74,33 +88,33 @@ final class BedrockMolangParser {
             Expression left = this.prefix();
             while (true) {
                 if (this.kind() == TokenKind.DOT) {
-                    this.lexer.next();
+                    this.next();
                     final String property = this.lexer.current().value();
                     this.expect(TokenKind.IDENTIFIER);
                     left = new AccessExpression(left, property);
                 } else if (this.kind() == TokenKind.LPAREN) {
-                    this.lexer.next();
+                    this.next();
                     final List<Expression> arguments = new ArrayList<>();
                     if (this.kind() != TokenKind.RPAREN) {
                         do {
                             arguments.add(this.expression(0));
                             if (this.kind() != TokenKind.COMMA) break;
-                            this.lexer.next();
+                            this.next();
                         } while (true);
                     }
                     this.expect(TokenKind.RPAREN);
                     left = new CallExpression(left, List.copyOf(arguments));
                 } else if (this.kind() == TokenKind.LBRACKET) {
-                    this.lexer.next();
+                    this.next();
                     final Expression index = this.expression(0);
                     this.expect(TokenKind.RBRACKET);
                     left = new ArrayAccessExpression(left, index);
                 } else if (this.kind() == TokenKind.QUES) {
                     if (minimum >= CONDITIONAL) return left;
-                    this.lexer.next();
+                    this.next();
                     final Expression selected = this.expression(0);
                     if (this.kind() == TokenKind.COLON) {
-                        this.lexer.next();
+                        this.next();
                         left =
                                 new TernaryConditionalExpression(
                                         left, selected, this.expression(CONDITIONAL - 1));
@@ -120,7 +134,7 @@ final class BedrockMolangParser {
                                 default -> operation.precedence();
                             };
                     if (minimum >= precedence) return left;
-                    this.lexer.next();
+                    this.next();
                     left =
                             new BinaryExpression(
                                     operation,
@@ -138,9 +152,17 @@ final class BedrockMolangParser {
 
     private Expression prefix() throws IOException {
         final var token = this.lexer.current();
-        this.lexer.next();
+        this.next();
         return switch (token.kind()) {
             case FLOAT -> FloatExpression.of(Float.parseFloat(token.value()));
+            case DOT -> {
+                if (this.kind() != TokenKind.FLOAT
+                        || !this.lexer.current().value().chars().allMatch(value -> value >= '0' && value <= '9'))
+                    throw this.error("Expected decimal digits after the decimal point");
+                final Expression value = FloatExpression.of(Float.parseFloat("." + this.lexer.current().value()));
+                this.next();
+                yield value;
+            }
             case STRING -> new StringExpression(token.value());
             case TRUE -> FloatExpression.ONE;
             case FALSE -> FloatExpression.ZERO;
