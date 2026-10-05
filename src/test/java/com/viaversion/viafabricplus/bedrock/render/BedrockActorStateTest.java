@@ -27,6 +27,46 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorStateTest {
     @Test
+    void usesNativeBlockingFlagsAcrossActorReplacementAndRemoval() {
+        final UUID player = UUID.randomUUID(), lifetime = UUID.randomUUID(), replacement = UUID.randomUUID();
+        try {
+            assertTrue(BedrockActorState.isBlocking(player, true));
+            assertFalse(BedrockActorState.isBlocking(player, false));
+            BedrockActorState.apply(snapshot(player, lifetime, Set.of(ActorFlags.BLOCKING, ActorFlags.TRANSITION_BLOCKING), null), null);
+            assertTrue(BedrockActorState.isBlocking(player, false));
+            BedrockActorState.apply(snapshot(player, replacement, Set.of(ActorFlags.BLOCKED_USING_SHIELD), null), null);
+            BedrockActorState.apply(new NativeActorMessage.Remove(player, lifetime, false), null);
+            assertFalse(BedrockActorState.isBlocking(player, true));
+            BedrockActorState.apply(new NativeActorMessage.Remove(player, replacement, false), null);
+            assertTrue(BedrockActorState.isBlocking(player, true));
+            BedrockActorState.clear();
+            assertFalse(BedrockActorState.isBlocking(player, false));
+        } finally {
+            BedrockActorState.clear();
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_BLOCKING_REFERENCE", matches = ".+")
+    void matchesNativeBlockingQueryInstructions() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_BLOCKING_REFERENCE"), "native-blocking-query.json"))).getAsJsonObject();
+        final UUID player = UUID.randomUUID(), lifetime = UUID.randomUUID();
+        try {
+            for (final var entry : fixture.getAsJsonArray("cases")) {
+                final var row = entry.getAsJsonObject();
+                final var flags = java.util.EnumSet.noneOf(ActorFlags.class);
+                for (final var flag : row.getAsJsonArray("flags")) flags.add(ActorFlags.getByValue(flag.getAsInt()));
+                BedrockActorState.clear();
+                if (row.get("actor").getAsBoolean()) BedrockActorState.apply(snapshot(player, lifetime, flags, null), null);
+                assertEquals(row.get("blocking").getAsBoolean(), BedrockActorState.isBlocking(player, false));
+            }
+            assertEquals(64, fixture.getAsJsonArray("cases").size());
+        } finally {
+            BedrockActorState.clear();
+        }
+    }
+
+    @Test
     void updatesFlagsAndColorWithoutRetainingAProtocolPlayerObject() {
         final UUID player = UUID.randomUUID(), lifetime = UUID.randomUUID();
         try {
@@ -128,7 +168,11 @@ final class BedrockActorStateTest {
     }
 
     private static NativeActorMessage.Snapshot snapshot(final UUID player, final UUID lifetime, final boolean charging, final Integer color) {
+        return snapshot(player, lifetime, charging ? Set.of(ActorFlags.CHARGING) : Set.of(), color);
+    }
+
+    private static NativeActorMessage.Snapshot snapshot(final UUID player, final UUID lifetime, final Set<ActorFlags> flags, final Integer color) {
         return new NativeActorMessage.Snapshot(player, lifetime, false, 17, "minecraft:player", "Dinnerbone", 1F,
-                charging ? Set.of(ActorFlags.CHARGING) : Set.of(), 0, 0, color, Map.of());
+                flags, 0, 0, color, Map.of());
     }
 }

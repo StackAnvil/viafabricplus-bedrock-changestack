@@ -68,6 +68,11 @@ public final class BedrockActorState {
         return state != null && state.flags().contains(ActorFlags.CHARGING);
     }
 
+    public static boolean isBlocking(final UUID uuid, final boolean javaBlocking) {
+        final var state = state(uuid);
+        return state == null ? javaBlocking : state.flags().contains(ActorFlags.BLOCKING);
+    }
+
     public static BedrockMolangColor spellColor(final UUID uuid, final UUID lifetime) {
         final var state = state(uuid);
         return state != null && state.lifetime().equals(lifetime) && state.spellColor() != null

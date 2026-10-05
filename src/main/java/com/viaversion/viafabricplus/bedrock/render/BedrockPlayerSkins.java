@@ -803,7 +803,7 @@ public final class BedrockPlayerSkins {
         queries.put(
                 "is_charging",
                 BedrockActorState.isCharging(entity.getUUID()));
-        queries.put("blocking", entity.isBlocking());
+        queries.put("blocking", BedrockActorState.isBlocking(entity.getUUID(), entity.isBlocking()));
         queries.put("target_x_rotation", state.xRot);
         queries.put("target_y_rotation", state.yRot);
         queries.put("body_y_rotation", state.bodyRot);
