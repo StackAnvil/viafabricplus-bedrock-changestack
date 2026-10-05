@@ -47,6 +47,8 @@ final class BedrockParticleLifetimeTest {
                 components.add("minecraft:emitter_rate_steady", JsonParser.parseString("{\"spawn_rate\":20,\"max_particles\":50}"));
             } else components.getAsJsonObject("minecraft:emitter_rate_instant").addProperty("num_particles", 3);
             final var environment = new BedrockMolang();
+            // The native probe supplies the creation callback and its zero initial counter.
+            environment.variable("creations", 0);
             final int[] births = {0};
             environment.queries(java.util.Map.of("birth", (BedrockActorAnimation.Query) _ -> ++births[0]), 0, 0, 0);
             components.add("minecraft:particle_initialization", JsonParser.parseString("{\"creation_expression\":\"q.birth();\"}"));

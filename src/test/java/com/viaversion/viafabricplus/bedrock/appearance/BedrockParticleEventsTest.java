@@ -56,6 +56,8 @@ final class BedrockParticleEventsTest {
                 @Override public float nextFloat() { return draws.get(this.index++).getAsFloat(); }
             };
             final var environment = new BedrockMolang();
+            // The native probe supplies expression callbacks with an initially zero trace.
+            environment.variable("trace", 0);
             graph.run(List.of("run"), environment, random, new Vector3f(), new Vector3f(), _ -> fail(), _ -> fail());
             int expected = 0;
             for (final var event : row.getAsJsonArray("trace"))

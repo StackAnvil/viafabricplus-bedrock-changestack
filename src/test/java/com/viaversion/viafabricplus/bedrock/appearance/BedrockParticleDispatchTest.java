@@ -48,7 +48,7 @@ final class BedrockParticleDispatchTest {
             final var definition = parentDocument.getAsJsonObject("particle_effect");
             definition.add("events", JsonParser.parseString("""
                     {"run":{"particle_effect":{"effect":"test:child","type":"emitter",
-                      "pre_effect_expression":"v.initialized=v.source+7;"},"expression":"q.trace();"}}
+                      "pre_effect_expression":"v.initialized=(v.source??0)+7;"},"expression":"q.trace();"}}
                     """));
             definition.getAsJsonObject("events").getAsJsonObject("run").getAsJsonObject("particle_effect")
                     .addProperty("type", row.get("kind").getAsString());

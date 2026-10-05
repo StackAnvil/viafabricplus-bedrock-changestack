@@ -128,7 +128,7 @@ final class BedrockParticleEffect {
 
     boolean renderable() { return this.billboard.hasArea(); }
 
-    List<String> diagnostics() { return this.billboard.direction.diagnostics; }
+    List<String> diagnostics() { return this.billboard.diagnostics; }
 
     Set<String> childEffects() { return this.events.effects(); }
 
@@ -495,10 +495,8 @@ final class BedrockParticleEffect {
     record Spin(float angle, float speed) {}
 
     record Billboard(List<BedrockMolang.Program> size, List<BedrockMolang.Program> uv,
-                     List<BedrockMolang.Program> uvSize, List<BedrockMolang.Program> base,
-                     List<BedrockMolang.Program> step, BedrockMolang.Program frames,
-                     float inverseWidth, float inverseHeight, float fps, boolean stretch, boolean loop,
-                     boolean flipbook, BedrockParticleFacing.Mode mode, Direction direction) {
+                     List<BedrockMolang.Program> uvSize, float inverseWidth, float inverseHeight,
+                     Flipbook flipbook, BedrockParticleFacing.Mode mode, Direction direction, List<String> diagnostics) {
         boolean hasArea() {
             // A constant nonpositive dimension stays zero after native size clamping.
             // Expressions still run in sample(), including on invisible carrier particles.
@@ -508,20 +506,29 @@ final class BedrockParticleEffect {
         static Billboard read(final JsonObject value) throws IOException {
             final var mode = BedrockParticleFacing.Mode.read(value.has("facing_camera_mode")
                     ? value.get("facing_camera_mode").getAsString() : "lookat_xyz");
-            // The native reader can return before UV parsing while retaining the component.
             final Direction direction = Direction.read(value.get("direction"));
+            final List<String> diagnostics = new ArrayList<>(direction.diagnostics);
             final JsonObject uv = direction.readUv && value.has("uv") ? value.getAsJsonObject("uv") : new JsonObject();
-            final JsonObject flip = uv.has("flipbook") ? uv.getAsJsonObject("flipbook") : null;
-            final float width = number(uv, "texture_width", 1), height = number(uv, "texture_height", 1);
-            if (width <= 0 || height <= 0) throw new IOException("Invalid particle UV dimensions");
-            return new Billboard(vector(value.get("size"), 2, 1), vector(uv.get("uv"), 2, 0),
-                    vector((flip == null ? uv : flip).get(flip == null ? "uv_size" : "size_UV"), 2, 1),
-                    vector(flip == null ? null : flip.get("base_UV"), 2, 0),
-                    vector(flip == null ? null : flip.get("step_UV"), 2, 0),
-                    program(flip == null ? new JsonObject() : flip, "max_frame", 1),
-                    1F / width, 1F / height, flip == null ? 1 : number(flip, "frames_per_second", 1),
-                    flip != null && bool(flip, "stretch_to_lifetime"), flip != null && bool(flip, "loop"),
-                    flip != null, mode, direction);
+            final float inverseWidth = inverseDimension(uv.get("texture_width"), diagnostics);
+            final float inverseHeight = inverseDimension(uv.get("texture_height"), diagnostics);
+            // Presence selects the flipbook branch even when its section has the wrong type.
+            // That branch never reads the ordinary UV expressions.
+            final boolean declaresFlipbook = uv.has("flipbook");
+            final Flipbook flipbook = declaresFlipbook ? Flipbook.read(uv.get("flipbook"), diagnostics) : null;
+            return new Billboard(vector(value.get("size"), 2, 1),
+                    vector(declaresFlipbook ? null : uv.get("uv"), 2, 0),
+                    vector(declaresFlipbook ? null : uv.get("uv_size"), 2, 1),
+                    inverseWidth, inverseHeight, flipbook, mode, direction, List.copyOf(diagnostics));
+        }
+
+        private static float inverseDimension(final JsonElement value, final List<String> diagnostics) {
+            if (value == null || value.isJsonNull()) return 1;
+            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) return 1;
+            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+                    && value.getAsString().matches("-?[0-9]+"))
+                return 1F / Math.max(1, value.getAsBigInteger().intValue());
+            diagnostics.add("Particle texture dimension must be an integer. Used one.");
+            return 1;
         }
 
         View sample(final BedrockMolang environment, final float age, final float lifetime,
@@ -529,24 +536,107 @@ final class BedrockParticleEffect {
             return environment.evaluateGroup(() -> {
                 final float width = Math.max(0, environment.evaluate(this.size.get(0), 1));
                 final float height = Math.max(0, environment.evaluate(this.size.get(1), 1));
-                float u = environment.evaluate((this.flipbook ? this.base : this.uv).get(0), 0);
-                float v = environment.evaluate((this.flipbook ? this.base : this.uv).get(1), 0);
-                if (this.flipbook) {
-                    final float frames = environment.evaluate(this.frames, 1);
-                    final float rate = this.stretch ? 1F / (lifetime / frames) : this.fps;
-                    final float clock = rate * age;
-                    float frame = (float) Math.copySign(Math.floor(Math.abs(clock) + .5D), clock);
-                    frame = this.loop ? frame % frames : frame >= frames ? frames - 1 : frame;
-                    u += environment.evaluate(this.step.get(0), 0) * frame;
-                    v += environment.evaluate(this.step.get(1), 0) * frame;
+                final float u, v, u1, v1;
+                if (this.flipbook != null) {
+                    final float frame = this.flipbook.frame(environment, age, lifetime);
+                    // The native updater evaluates max_frame, base V, then base U.
+                    v = environment.evaluate(this.flipbook.base.get(1), 0) + this.flipbook.stepV * frame;
+                    u = frame * this.flipbook.stepU + environment.evaluate(this.flipbook.base.get(0), 0);
+                    u1 = (this.flipbook.sizeU + u) * this.inverseWidth;
+                    v1 = (this.flipbook.sizeV + v) * this.inverseHeight;
+                } else {
+                    u = environment.evaluate(this.uv.get(0), 0);
+                    v = environment.evaluate(this.uv.get(1), 0);
+                    u1 = environment.evaluate(this.uvSize.get(0), 1) * this.inverseWidth + u * this.inverseWidth;
+                    v1 = environment.evaluate(this.uvSize.get(1), 1) * this.inverseHeight + v * this.inverseHeight;
                 }
-                final float u1 = this.flipbook ? (environment.evaluate(this.uvSize.get(0), 1) + u) * this.inverseWidth
-                        : environment.evaluate(this.uvSize.get(0), 1) * this.inverseWidth + u * this.inverseWidth;
-                final float v1 = this.flipbook ? (environment.evaluate(this.uvSize.get(1), 1) + v) * this.inverseHeight
-                        : environment.evaluate(this.uvSize.get(1), 1) * this.inverseHeight + v * this.inverseHeight;
                 this.direction.sample(environment, velocity, previousDirection);
                 return new View(width, height, u * this.inverseWidth, v * this.inverseHeight, u1, v1);
             });
+        }
+    }
+
+    record Flipbook(List<BedrockMolang.Program> base, float sizeU, float sizeV, float stepU, float stepV,
+                    BedrockMolang.Program frames, float fps, boolean stretch, boolean loop) {
+        static Flipbook read(final JsonElement value, final List<String> diagnostics) throws IOException {
+            if (!value.isJsonNull() && !value.isJsonObject()) return null;
+            final JsonObject object = value.isJsonNull() ? new JsonObject() : value.getAsJsonObject();
+            final List<BedrockMolang.Program> base;
+            final JsonElement declaredBase = object.get("base_UV");
+            if (declaredBase == null || declaredBase.isJsonNull()) {
+                diagnostics.add("Particle flipbook base UV is missing. Used zero.");
+                base = vector(null, 2, 0);
+            } else if (!declaredBase.isJsonArray() || declaredBase.getAsJsonArray().size() != 2) {
+                diagnostics.add("Particle flipbook base UV must have two components. Used zero.");
+                base = vector(null, 2, 0);
+            } else {
+                final List<BedrockMolang.Program> programs = new ArrayList<>(2);
+                for (final JsonElement axis : declaredBase.getAsJsonArray())
+                    programs.add(expression(axis, 0, false, diagnostics));
+                base = List.copyOf(programs);
+            }
+            final float[] size = constantVector(object.get("size_UV"), 1, diagnostics);
+            final float[] step = constantVector(object.get("step_UV"), 0, diagnostics);
+            return new Flipbook(base, size[0], size[1], step[0], step[1],
+                    expression(object.get("max_frame"), 1, true, diagnostics),
+                    constant(object.get("frames_per_second"), 0, diagnostics),
+                    flag(object.get("stretch_to_lifetime"), diagnostics), flag(object.get("loop"), diagnostics));
+        }
+
+        private static BedrockMolang.Program expression(final JsonElement value, final float fallback,
+                                                        final boolean required, final List<String> diagnostics) throws IOException {
+            if (value == null || value.isJsonNull()) {
+                diagnostics.add(required ? "Particle flipbook frame count is missing. Used one."
+                        : "Particle flipbook base component must be a number or Molang expression. Used zero.");
+                return new BedrockMolang.Program(fallback, null);
+            }
+            if (value.isJsonPrimitive()) {
+                if (value.getAsJsonPrimitive().isNumber()) return new BedrockMolang.Program(value.getAsFloat(), null);
+                if (value.getAsJsonPrimitive().isBoolean()) return new BedrockMolang.Program(value.getAsBoolean() ? 1 : 0, null);
+                try {
+                    return BedrockMolang.Program.parse(value, fallback);
+                } catch (ParseException invalid) {
+                    diagnostics.add("Could not parse particle flipbook expression. Retained its default.");
+                    return new BedrockMolang.Program(fallback, null);
+                }
+            }
+            diagnostics.add("Particle flipbook field must be a number or Molang expression. Retained its default.");
+            return new BedrockMolang.Program(fallback, null);
+        }
+
+        private static float[] constantVector(final JsonElement value, final float fallback, final List<String> diagnostics) {
+            if (value == null || value.isJsonNull()) return new float[]{fallback, fallback};
+            if (!value.isJsonArray() || value.getAsJsonArray().size() != 2) {
+                diagnostics.add("Particle flipbook size and step must have two numeric components. Retained their defaults.");
+                return new float[]{fallback, fallback};
+            }
+            return new float[]{constant(value.getAsJsonArray().get(0), fallback, diagnostics),
+                    constant(value.getAsJsonArray().get(1), fallback, diagnostics)};
+        }
+
+        private static float constant(final JsonElement value, final float fallback, final List<String> diagnostics) {
+            if (value == null || value.isJsonNull()) return fallback;
+            if (value.isJsonPrimitive()) {
+                if (value.getAsJsonPrimitive().isNumber()) return value.getAsFloat();
+                if (value.getAsJsonPrimitive().isBoolean()) return value.getAsBoolean() ? 1 : 0;
+            }
+            diagnostics.add("Particle flipbook numeric field has an invalid type. Retained its default.");
+            return fallback;
+        }
+
+        private static boolean flag(final JsonElement value, final List<String> diagnostics) {
+            if (value == null || value.isJsonNull()) return false;
+            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) return value.getAsBoolean();
+            diagnostics.add("Particle flipbook flag must be a Boolean. Used false.");
+            return false;
+        }
+
+        float frame(final BedrockMolang environment, final float age, final float lifetime) {
+            final float frames = environment.evaluate(this.frames, 1);
+            final float rate = this.stretch ? 1F / (lifetime / frames) : this.fps;
+            final float clock = rate * age;
+            final float frame = (float) Math.copySign(Math.floor(Math.abs(clock) + .5D), clock);
+            return this.loop ? frame % frames : frame >= frames ? frames - 1 : frame;
         }
     }
 

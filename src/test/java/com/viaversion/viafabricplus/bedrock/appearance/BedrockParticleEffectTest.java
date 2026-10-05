@@ -18,6 +18,114 @@ import java.util.Random;
 
 final class BedrockParticleEffectTest {
     @Test
+    void evaluatesFlipbookFramesBeforeBaseVThenBaseU() throws Exception {
+        final var declaration = json("""
+                {"size":["t.a=1;return 1;","t.a=t.a+1;return 1;"],
+                 "uv":{"texture_width":8,"texture_height":16,"flipbook":{
+                   "base_UV":["t.a=t.a+1;return t.a;","t.a=t.a+1;return t.a;"],
+                   "max_frame":"t.a=t.a+1;return 8;","size_UV":[4,5],"step_UV":[1,2]}},
+                 "direction":{"mode":"custom","custom_direction":["t.a",0,1]}}
+                """);
+        final var billboard = BedrockParticleEffect.Billboard.read(declaration);
+        final var environment = new BedrockMolang();
+        for (int sample = 0; sample < 2; sample++) {
+            final var facing = new Vector3f();
+            final var view = billboard.sample(environment, 2, 1, new Vector3f(), facing);
+            assertEquals(new BedrockParticleEffect.View(1, 1, .625F, .25F, 1.125F, .5625F), view);
+            assertEquals(new Vector3f(5, 0, 1), facing);
+        }
+    }
+
+    @Test
+    void recoversTypedFlipbookFieldsWithoutEvaluatingTheirStrings() throws Exception {
+        final var declaration = json("""
+                {"uv":{"texture_width":8,"texture_height":16,"flipbook":{
+                   "base_UV":[2,3],"max_frame":8,"frames_per_second":4,
+                   "size_UV":[2,"t.a=7;return 2;"],"step_UV":[1,"t.a=7;return 2;"],"loop":1}},
+                 "direction":{"mode":"custom","custom_direction":["t.a??9",0,1]}}
+                """);
+        final var billboard = BedrockParticleEffect.Billboard.read(declaration);
+        final var facing = new Vector3f();
+        final var view = billboard.sample(new BedrockMolang(), .25F, 1, new Vector3f(), facing);
+        assertEquals(new BedrockParticleEffect.View(1, 1, .375F, .1875F, .625F, .25F), view);
+        assertEquals(new Vector3f(9, 0, 1), facing);
+        assertEquals(3, billboard.diagnostics().size());
+        assertFalse(billboard.flipbook().loop());
+    }
+
+    @Test
+    void ignoresOrdinaryUvWhenAnInvalidFlipbookSectionIsPresent() throws Exception {
+        final var declaration = json("""
+                {"uv":{"texture_width":8,"texture_height":16,"flipbook":[],
+                   "uv":["t.a=7;return 2;",3],"uv_size":[4,5]},
+                 "direction":{"mode":"custom","custom_direction":["t.a??9",0,1]}}
+                """);
+        final var billboard = BedrockParticleEffect.Billboard.read(declaration);
+        final var facing = new Vector3f();
+        assertNull(billboard.flipbook());
+        assertEquals(new BedrockParticleEffect.View(1, 1, 0, 0, .125F, .0625F),
+                billboard.sample(new BedrockMolang(), 2, 1, new Vector3f(), facing));
+        assertEquals(new Vector3f(9, 0, 1), facing);
+    }
+
+    @Test
+    void preservesExpressionBoundsWhileRecoveringFlipbookSyntax() throws Exception {
+        final var declaration = json("""
+                {"uv":{"flipbook":{"base_UV":["(",0],"max_frame":"("}}}
+                """);
+        final var billboard = BedrockParticleEffect.Billboard.read(declaration);
+        assertEquals(new BedrockParticleEffect.View(1, 1, 0, 0, 1, 1),
+                billboard.sample(new BedrockMolang(), 1, 1, new Vector3f(), new Vector3f()));
+        final var flipbook = declaration.getAsJsonObject("uv").getAsJsonObject("flipbook");
+        flipbook.addProperty("max_frame", "0".repeat(4097));
+        assertThrows(IOException.class, () -> BedrockParticleEffect.Billboard.read(declaration));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_FLIPBOOK_REFERENCE", matches = ".+")
+    void matchesNativeFlipbookReaderAndSharedComponentUpdates() throws Exception {
+        final var reference = json(Files.readString(Path.of(System.getenv("STACKANVIL_PARTICLE_FLIPBOOK_REFERENCE"))));
+        for (final var value : reference.getAsJsonArray("cases")) {
+            final var row = value.getAsJsonObject();
+            final var declared = BedrockParticleEffect.Billboard.read(row.getAsJsonObject("input"));
+            assertEquals(row.get("flipbook").getAsBoolean(), declared.flipbook() != null, row.toString());
+            int diagnostics = row.getAsJsonArray("logs").size();
+            // Compiler admission failures do not always emit a native SDK log.
+            for (final var rejected : row.getAsJsonArray("rejected")) diagnostics += rejected.getAsInt();
+            assertEquals(diagnostics, declared.diagnostics().size(), row.toString());
+            assertEquals(row.getAsJsonArray("inverseTextureSize").get(0).getAsFloat(), declared.inverseWidth());
+            assertEquals(row.getAsJsonArray("inverseTextureSize").get(1).getAsFloat(), declared.inverseHeight());
+            if (declared.flipbook() != null) {
+                final var flipbook = declared.flipbook();
+                assertEquals(row.getAsJsonArray("sizeUV").get(0).getAsFloat(), flipbook.sizeU());
+                assertEquals(row.getAsJsonArray("sizeUV").get(1).getAsFloat(), flipbook.sizeV());
+                assertEquals(row.getAsJsonArray("stepUV").get(0).getAsFloat(), flipbook.stepU());
+                assertEquals(row.getAsJsonArray("stepUV").get(1).getAsFloat(), flipbook.stepV());
+                assertEquals(row.get("fps").getAsFloat(), flipbook.fps());
+                assertEquals(row.get("stretch").getAsBoolean(), flipbook.stretch());
+                assertEquals(row.get("loop").getAsBoolean(), flipbook.loop());
+            }
+            for (final var point : row.getAsJsonArray("samples")) {
+                final var sample = point.getAsJsonObject();
+                final var environment = new BedrockMolang();
+                environment.variable("particle_age", sample.get("age").getAsFloat());
+                environment.variable("particle_lifetime", sample.get("lifetime").getAsFloat());
+                final var facing = new Vector3f(0, 1, 0);
+                final var actual = declared.sample(environment, sample.get("age").getAsFloat(),
+                        sample.get("lifetime").getAsFloat(), vector(sample, "velocity"), facing);
+                assertEquals(sample.getAsJsonArray("size").get(0).getAsFloat(), actual.width());
+                assertEquals(sample.getAsJsonArray("size").get(1).getAsFloat(), actual.height());
+                final var uv = sample.getAsJsonArray("uv");
+                assertEquals(uv.get(0).getAsFloat(), actual.u0(), row.toString());
+                assertEquals(uv.get(1).getAsFloat(), actual.v0(), row.toString());
+                assertEquals(uv.get(2).getAsFloat(), actual.u1(), row.toString());
+                assertEquals(uv.get(3).getAsFloat(), actual.v1(), row.toString());
+                compare(vector(sample, "direction"), facing);
+            }
+        }
+    }
+
+    @Test
     void sharesBillboardTemporariesInNativeOrderWithoutLeakingAcrossSamples() throws Exception {
         final var declaration = new JsonObject();
         declaration.add("size", JsonParser.parseString("[\"t.a=(t.a??0)+2;return t.a;\",\"t.a=t.a+1;return t.a;\"]"));
@@ -458,10 +566,9 @@ final class BedrockParticleEffectTest {
             value.add("uv", uv);
             final var declared = BedrockParticleEffect.Billboard.read(value);
             final var parsed = new BedrockParticleEffect.Billboard(declared.size(), declared.uv(), declared.uvSize(),
-                    declared.base(), declared.step(), declared.frames(), declared.inverseWidth(), declared.inverseHeight(),
-                    declared.fps(), declared.stretch(), declared.loop(), declared.flipbook(), declared.mode(),
+                    declared.inverseWidth(), declared.inverseHeight(), declared.flipbook(), declared.mode(),
                     new BedrockParticleEffect.Direction(declared.direction().custom(), declared.direction().vector(),
-                            config.has("threshold") ? config.get("threshold").getAsFloat() : .01F, true, List.of()));
+                            config.has("threshold") ? config.get("threshold").getAsFloat() : .01F, true, List.of()), declared.diagnostics());
             final var velocity = config.has("velocity") ? vector(config,"velocity") : new Vector3f(2,-1,3);
             final var previous = config.has("previous_direction") ? vector(config,"previous_direction") : new Vector3f(0,1,0);
             final var view = parsed.sample(new BedrockMolang(), config.get("age").getAsFloat(), config.get("lifetime").getAsFloat(), velocity, previous);
