@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -335,7 +336,16 @@ final class BedrockResourceLibrary {
                         throw new IOException("Ambiguous client entity identifier in " + pack.name);
                     local = entity;
                 }
-                if (local != null) resolved = local;
+                if (local != null) {
+                    // Cross the Gson boundary once per layer and share core's description inheritance.
+                    final var lower = resolved == null ? null : com.viaversion.viaversion.libs.gson.JsonParser
+                            .parseString(resolved.getAsJsonObject("description").toString()).getAsJsonObject();
+                    final var higher = com.viaversion.viaversion.libs.gson.JsonParser
+                            .parseString(local.getAsJsonObject("description").toString()).getAsJsonObject();
+                    final var description = EntityDefinitions.mergeDescriptions(lower, higher);
+                    resolved = local.deepCopy();
+                    resolved.add("description", JsonParser.parseString(description.toString()));
+                }
             }
             if (resolved == null)
                 throw new IOException("The client entity resource is missing: " + identifier);
