@@ -721,11 +721,22 @@ public final class BedrockPlayerSkins {
 
     public record FirstPersonProjection(float nearPlane, float fieldOfView) {}
 
+    /** Native hand height has no Java attack-cooldown multiplier when the matching actor graph is loaded. */
+    public static float firstPersonSwapScale(final net.minecraft.client.player.LocalPlayer player, final float javaScale) {
+        final var skin = player.getSkin();
+        if (skin == null || skin.body() == null) return javaScale;
+        return firstPersonAppearance(player.getUUID(), skin.body().id()) == null ? javaScale : 1F;
+    }
+
     private static Appearance firstPersonAppearance(final AvatarRenderState state) {
         final var player = Minecraft.getInstance().player;
         if (player == null || state == null || state.skin == null || state.skin.body() == null) return null;
-        final Appearance appearance = APPEARANCES.get(player.getUUID());
-        return actor(appearance) != null && state.skin.body().id().equals(appearance.bodyId) ? appearance : null;
+        return firstPersonAppearance(player.getUUID(), state.skin.body().id());
+    }
+
+    private static Appearance firstPersonAppearance(final UUID uuid, final Identifier texture) {
+        final Appearance appearance = APPEARANCES.get(uuid);
+        return actor(appearance) != null && texture.equals(appearance.bodyId) ? appearance : null;
     }
 
     static HandVisibility firstPersonHand(final Identifier texture, final boolean right, final boolean hasSleeve) {
