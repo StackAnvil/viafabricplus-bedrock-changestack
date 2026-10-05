@@ -94,7 +94,7 @@ final class BedrockParticleFacingTest {
         components.add("minecraft:emitter_local_space", JsonParser.parseString("{\"position\":true,\"rotation\":true}"));
         components.add("minecraft:particle_appearance_billboard", JsonParser.parseString("""
                 {"size":[2,0.5],"facing_camera_mode":"emitter_transform_xz",
-                 "direction":{"mode":"custom_direction","custom_direction":[1,2,3]}}
+                 "direction":{"mode":"custom","custom_direction":[1,2,3]}}
                 """));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         final var locator = new Matrix4f().translation(10, 20, 30).scale(2, 3, -4);

@@ -514,7 +514,7 @@ final class BedrockParticleEffect {
             final JsonObject flip = uv.has("flipbook") ? uv.getAsJsonObject("flipbook") : null;
             final JsonObject direction = value.has("direction") ? value.getAsJsonObject("direction") : new JsonObject();
             final String directionMode = direction.has("mode") ? direction.get("mode").getAsString() : "derive_from_velocity";
-            if (!Set.of("derive_from_velocity", "custom_direction").contains(directionMode))
+            if (!Set.of("derive_from_velocity", "custom").contains(directionMode))
                 throw new IOException("Invalid particle direction mode");
             final float threshold = number(direction, "min_speed_threshold", .01F);
             final float width = number(uv, "texture_width", 1), height = number(uv, "texture_height", 1);
@@ -526,7 +526,7 @@ final class BedrockParticleEffect {
                     program(flip == null ? new JsonObject() : flip, "max_frame", 1),
                     1F / width, 1F / height, flip == null ? 1 : number(flip, "frames_per_second", 1),
                     flip != null && bool(flip, "stretch_to_lifetime"), flip != null && bool(flip, "loop"),
-                    flip != null, mode, directionMode.equals("custom_direction"),
+                    flip != null, mode, directionMode.equals("custom"),
                     vector(direction.get("custom_direction"), 3, 0), threshold * threshold);
         }
 

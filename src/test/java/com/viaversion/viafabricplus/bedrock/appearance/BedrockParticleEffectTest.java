@@ -84,6 +84,35 @@ final class BedrockParticleEffectTest {
     }
 
     @Test
+    void reevaluatesCustomDirectionInOrderBeforeRenderNormalization() throws Exception {
+        final var component = json("""
+                {"facing_camera_mode":"direction_x","direction":{"mode":"custom","custom_direction":[
+                "v.samples=v.samples+1;return v.samples*2;","v.samples/4",-3]}}
+                """);
+        final var billboard = BedrockParticleEffect.Billboard.read(component);
+        final var environment = new BedrockMolang();
+        final var direction = new Vector3f(0, 1, 0);
+        for (int sample = 1; sample <= 3; sample++) {
+            billboard.sample(environment, sample * .1F, 1, new Vector3f(0, 20, 0), direction);
+            assertEquals(new Vector3f(sample * 2, sample * .25F, -3), direction);
+        }
+
+        final var document = burst();
+        component.getAsJsonObject("direction").add("custom_direction", JsonParser.parseString("[0,0,\"v.particle_age<0.2?-2:4\"]"));
+        components(document).add("minecraft:particle_appearance_billboard", component);
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
+        emitter.advance(0, 10, null, (x, y, z) -> List.of());
+        final var initial = emitter.visuals();
+        assertEquals(2, initial.size());
+        for (final var visual : initial) assertEquals(new Vector3f(0, 0, -1), visual.direction());
+        for (int update = 0; update < 3; update++)
+            emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
+        final var updated = emitter.visuals();
+        assertEquals(2, updated.size());
+        for (final var visual : updated) assertEquals(new Vector3f(0, 0, 1), visual.direction());
+    }
+
+    @Test
     void decodesTheSameParticlePixelsFromPngAndTga() throws Exception {
         final var image = new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         final byte[] tga = new byte[18 + 3 * 2 * 4];
@@ -223,7 +252,7 @@ final class BedrockParticleEffectTest {
             // The native fixture's threshold is the reader's already squared runtime field.
             direction.addProperty("min_speed_threshold", Math.sqrt(config.has("threshold") ? config.get("threshold").getAsFloat() : .01F));
             if (config.has("mode") && config.get("mode").getAsInt() == 1) {
-                direction.addProperty("mode", "custom_direction");
+                direction.addProperty("mode", "custom");
                 direction.add("custom_direction", JsonParser.parseString("[-0.5,0.25,2]"));
             }
             value.add("direction", direction);
