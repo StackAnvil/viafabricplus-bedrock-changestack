@@ -6,6 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.raphimc.viabedrock.api.model.CameraAudioListener;
 import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPoseTimeline;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
@@ -24,6 +26,7 @@ public final class BedrockCameraPosition {
     private static long appliedSequence = -1;
     private static long previousFrame;
     private static boolean preparingTarget;
+    private static float partialTick;
 
     private BedrockCameraPosition() { }
 
@@ -40,9 +43,21 @@ public final class BedrockCameraPosition {
         acceptedSequence = appliedSequence = -1;
         previousFrame = 0;
         preparingTarget = false;
+        partialTick = 0;
     }
 
-    public static void beginFrame() { preparingTarget = true; }
+    public static void beginFrame(final float tick) {
+        partialTick = tick;
+        preparingTarget = true;
+    }
+
+    public static CameraAudioListener playerListener() {
+        final var player = Minecraft.getInstance().player;
+        if (state.mode() == Mode.LOCAL || !state.playerAudio() || player == null) return null;
+        final var position = player.getEyePosition(partialTick);
+        return CameraAudioListener.player(new CameraPose.Vector((float) position.x, (float) position.y, (float) position.z),
+                player.getXRot(), player.getYRot());
+    }
 
     public static CameraType perspective(final CameraType local) {
         final Mode mode;

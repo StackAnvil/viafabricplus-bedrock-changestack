@@ -119,6 +119,7 @@
     "features.sound.MixinBedrockSoundManager",
     "features.sound.MixinBedrockSoundCaptions",
     "features.sound.MixinBedrockSoundEngine",
+    "features.sound.MixinBedrockCameraListener",
     "features.particle.MixinBedrockParticleEngine",
     "features.particle.MixinBedrockParticlePipelines",
     "features.particle.MixinBedrockParticleRenderType",

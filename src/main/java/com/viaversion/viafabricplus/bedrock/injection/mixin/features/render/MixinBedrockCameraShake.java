@@ -35,7 +35,7 @@ public abstract class MixinBedrockCameraShake {
 
     @Inject(method = "alignWithEntity", at = @At("HEAD"))
     private void prepareServerPose(final float partialTick, final CallbackInfo ci) {
-        BedrockCameraPosition.beginFrame();
+        BedrockCameraPosition.beginFrame(partialTick);
     }
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
