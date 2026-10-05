@@ -190,6 +190,8 @@ public final class BedrockParticlePlayback {
             final var document = key.resources.particle(key.event);
             if (document == null) throw new IOException("Missing particle effect: " + key.event);
             final var effect = BedrockParticleEffect.read(document);
+            for (final String diagnostic : effect.diagnostics())
+                ViaFabricPlusBedrock.impl().logger().warn("Bedrock particle {}: {}", key.event, diagnostic);
             final var decoded = BedrockParticleTexture.read(effect, key.resources);
             if (decoded.isEmpty()) {
                 Minecraft.getInstance().execute(() -> {

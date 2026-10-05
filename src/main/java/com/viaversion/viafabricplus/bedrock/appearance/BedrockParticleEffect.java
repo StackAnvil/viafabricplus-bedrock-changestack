@@ -127,6 +127,8 @@ final class BedrockParticleEffect {
 
     boolean renderable() { return this.billboard.hasArea(); }
 
+    List<String> diagnostics() { return this.billboard.direction.diagnostics; }
+
     Set<String> childEffects() { return this.events.effects(); }
 
     Emitter emitter(final BedrockMolang environment, final RandomGenerator random, final net.minecraft.world.phys.Vec3 origin) {
@@ -495,8 +497,7 @@ final class BedrockParticleEffect {
                      List<BedrockMolang.Program> uvSize, List<BedrockMolang.Program> base,
                      List<BedrockMolang.Program> step, BedrockMolang.Program frames,
                      float inverseWidth, float inverseHeight, float fps, boolean stretch, boolean loop,
-                     boolean flipbook, BedrockParticleFacing.Mode mode, boolean customDirection,
-                     List<BedrockMolang.Program> direction, float thresholdSquared) {
+                     boolean flipbook, BedrockParticleFacing.Mode mode, Direction direction) {
         boolean hasArea() {
             // A constant nonpositive dimension stays zero after native size clamping.
             // Expressions still run in sample(), including on invisible carrier particles.
@@ -506,13 +507,10 @@ final class BedrockParticleEffect {
         static Billboard read(final JsonObject value) throws IOException {
             final var mode = BedrockParticleFacing.Mode.read(value.has("facing_camera_mode")
                     ? value.get("facing_camera_mode").getAsString() : "lookat_xyz");
-            final JsonObject uv = value.has("uv") ? value.getAsJsonObject("uv") : new JsonObject();
+            // The native reader can return before UV parsing while retaining the component.
+            final Direction direction = Direction.read(value.get("direction"));
+            final JsonObject uv = direction.readUv && value.has("uv") ? value.getAsJsonObject("uv") : new JsonObject();
             final JsonObject flip = uv.has("flipbook") ? uv.getAsJsonObject("flipbook") : null;
-            final JsonObject direction = value.has("direction") ? value.getAsJsonObject("direction") : new JsonObject();
-            final String directionMode = direction.has("mode") ? direction.get("mode").getAsString() : "derive_from_velocity";
-            if (!Set.of("derive_from_velocity", "custom").contains(directionMode))
-                throw new IOException("Invalid particle direction mode");
-            final float threshold = number(direction, "min_speed_threshold", .01F);
             final float width = number(uv, "texture_width", 1), height = number(uv, "texture_height", 1);
             if (width <= 0 || height <= 0) throw new IOException("Invalid particle UV dimensions");
             return new Billboard(vector(value.get("size"), 2, 1), vector(uv.get("uv"), 2, 0),
@@ -522,8 +520,7 @@ final class BedrockParticleEffect {
                     program(flip == null ? new JsonObject() : flip, "max_frame", 1),
                     1F / width, 1F / height, flip == null ? 1 : number(flip, "frames_per_second", 1),
                     flip != null && bool(flip, "stretch_to_lifetime"), flip != null && bool(flip, "loop"),
-                    flip != null, mode, directionMode.equals("custom"),
-                    vector(direction.get("custom_direction"), 3, 0), threshold * threshold);
+                    flip != null, mode, direction);
         }
 
         View sample(final BedrockMolang environment, final float age, final float lifetime,
@@ -545,10 +542,61 @@ final class BedrockParticleEffect {
                     : environment.evaluate(this.uvSize.get(0), 1) * this.inverseWidth + u * this.inverseWidth;
             final float v1 = this.flipbook ? (environment.evaluate(this.uvSize.get(1), 1) + v) * this.inverseHeight
                     : environment.evaluate(this.uvSize.get(1), 1) * this.inverseHeight + v * this.inverseHeight;
-            if (this.customDirection) previousDirection.set(evaluated(this.direction, environment));
-            else if (velocity.lengthSquared() > this.thresholdSquared)
-                previousDirection.set(velocity).mul(1F / (float) Math.sqrt(velocity.lengthSquared()));
+            this.direction.sample(environment, velocity, previousDirection);
             return new View(width, height, u * this.inverseWidth, v * this.inverseHeight, u1, v1);
+        }
+    }
+
+    record Direction(boolean custom, List<BedrockMolang.Program> vector, float thresholdSquared,
+                     boolean readUv, List<String> diagnostics) {
+        private static final float DEFAULT_THRESHOLD_SQUARED = .01F;
+
+        static Direction read(final JsonElement value) throws IOException {
+            final List<BedrockMolang.Program> zero = BedrockParticleEffect.vector(null, 3, 0);
+            if (value == null) return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, true, List.of());
+            // Native JSON treats null as an empty object here, rather than an absent section.
+            if (!value.isJsonNull() && !value.isJsonObject())
+                return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, false,
+                        List.of("Invalid particle direction section. Retained defaults and skipped UV settings."));
+            final JsonObject object = value.isJsonNull() ? new JsonObject() : value.getAsJsonObject();
+            final JsonElement declaredMode = object.get("mode");
+            final String mode = declaredMode != null && declaredMode.isJsonPrimitive() && declaredMode.getAsJsonPrimitive().isString()
+                    ? declaredMode.getAsString() : "derive_from_velocity";
+            if (mode.equals("derive_from_velocity")) {
+                final JsonElement speed = object.get("min_speed_threshold");
+                if (speed == null || speed.isJsonNull()) return new Direction(false, zero, 0, true, List.of());
+                if (!speed.isJsonPrimitive() || speed.getAsJsonPrimitive().isString())
+                    return new Direction(false, zero, 0, true, List.of("Particle speed threshold must be a number. Used zero."));
+                final float threshold = speed.getAsJsonPrimitive().isBoolean() ? (speed.getAsBoolean() ? 1 : 0) : speed.getAsFloat();
+                return new Direction(false, zero, threshold * threshold, true, List.of());
+            }
+            if (!mode.equals("custom"))
+                return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, true,
+                        List.of("Unknown particle direction mode. Retained the default direction."));
+            if (!object.has("custom_direction"))
+                return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, false,
+                        List.of("Custom particle direction is missing. Retained defaults and skipped UV settings."));
+            final JsonElement vector = object.get("custom_direction");
+            if (!vector.isJsonArray() || vector.getAsJsonArray().size() != 3)
+                return new Direction(true, zero, DEFAULT_THRESHOLD_SQUARED, true,
+                        List.of("Custom particle direction must have three components. Used the zero vector."));
+            final List<BedrockMolang.Program> programs = new ArrayList<>(3);
+            final List<String> diagnostics = new ArrayList<>();
+            for (final JsonElement axis : vector.getAsJsonArray()) {
+                if (!axis.isJsonPrimitive()) {
+                    diagnostics.add("Custom particle direction component " + programs.size() + " must be a number or Molang expression. Used zero.");
+                    programs.add(new BedrockMolang.Program(0, null));
+                } else if (axis.getAsJsonPrimitive().isBoolean()) {
+                    programs.add(new BedrockMolang.Program(axis.getAsBoolean() ? 1 : 0, null));
+                } else programs.add(BedrockMolang.Program.parse(axis, 0));
+            }
+            return new Direction(true, List.copyOf(programs), DEFAULT_THRESHOLD_SQUARED, true, List.copyOf(diagnostics));
+        }
+
+        void sample(final BedrockMolang environment, final Vector3f velocity, final Vector3f previous) {
+            if (this.custom) previous.set(evaluated(this.vector, environment));
+            else if (velocity.lengthSquared() > this.thresholdSquared)
+                previous.set(velocity).mul(1F / (float) Math.sqrt(velocity.lengthSquared()));
         }
     }
 

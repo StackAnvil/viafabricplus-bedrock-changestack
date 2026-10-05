@@ -84,6 +84,113 @@ final class BedrockParticleEffectTest {
     }
 
     @Test
+    void distinguishesAbsentAndExplicitDirectionThresholdsAtFloatBoundaries() throws Exception {
+        final var absent = BedrockParticleEffect.Billboard.read(new JsonObject());
+        final var empty = BedrockParticleEffect.Billboard.read(json("{\"direction\":{}}"));
+        final var explicitNull = BedrockParticleEffect.Billboard.read(json("{\"direction\":null}"));
+        final var declared = BedrockParticleEffect.Billboard.read(json("{\"direction\":{\"min_speed_threshold\":0.1}}"));
+        final var previous = new Vector3f(0, 1, 0);
+        absent.sample(new BedrockMolang(), 0, 1, new Vector3f(.05F, 0, 0), previous);
+        assertEquals(new Vector3f(0, 1, 0), previous);
+        for (final var billboard : List.of(empty, explicitNull)) {
+            previous.set(0, 1, 0);
+            billboard.sample(new BedrockMolang(), 0, 1, new Vector3f(.05F, 0, 0), previous);
+            assertEquals(new Vector3f(1, 0, 0), previous);
+        }
+        previous.set(0, 1, 0);
+        declared.sample(new BedrockMolang(), 0, 1, new Vector3f(.1F, 0, 0), previous);
+        assertEquals(new Vector3f(0, 1, 0), previous);
+        declared.sample(new BedrockMolang(), 0, 1, new Vector3f(Math.nextUp(.1F), 0, 0), previous);
+        assertEquals(new Vector3f(1, 0, 0), previous);
+        previous.set(0, 1, 0);
+        absent.sample(new BedrockMolang(), 0, 1, new Vector3f(.1F, 0, 0), previous);
+        assertEquals(new Vector3f(1, 0, 0), previous);
+    }
+
+    @Test
+    void keepsDirectionDefaultsAndUvReadOrderAfterInvalidDeclarations() throws Exception {
+        final var document = burst();
+        for (final var declaration : List.of(
+                json("{\"direction\":false}"), json("{\"direction\":{\"mode\":\"custom\"}}"),
+                json("{\"direction\":{\"mode\":\"unknown\",\"min_speed_threshold\":2}}"),
+                json("{\"direction\":{\"mode\":\"custom\",\"custom_direction\":[2,3]}}"))) {
+            declaration.add("size", JsonParser.parseString("[1,1]"));
+            declaration.add("uv", json("{\"texture_width\":8,\"texture_height\":16,\"uv\":[2,3],\"uv_size\":[4,5]}"));
+            components(document).add("minecraft:particle_appearance_billboard", declaration);
+            final var effect = BedrockParticleEffect.read(document);
+            assertFalse(effect.diagnostics().isEmpty());
+            final var billboard = BedrockParticleEffect.Billboard.read(declaration);
+            final var previous = new Vector3f(0, 1, 0);
+            final var view = billboard.sample(new BedrockMolang(), 0, 1, new Vector3f(.05F, 0, 0), previous);
+            if (billboard.direction().readUv()) {
+                assertEquals(.25F, view.u0());
+                assertEquals(.1875F, view.v0());
+                assertEquals(.75F, view.u1());
+                assertEquals(.5F, view.v1());
+            } else {
+                assertEquals(0, view.u0());
+                assertEquals(0, view.v0());
+                assertEquals(1, view.u1());
+                assertEquals(1, view.v1());
+            }
+            assertEquals(billboard.direction().custom() ? new Vector3f() : new Vector3f(0, 1, 0), previous);
+            final var emitter = effect.emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
+            emitter.advance(0, 10, null, (x, y, z) -> List.of());
+            assertEquals(2, emitter.visuals().size());
+        }
+    }
+
+    @Test
+    void readsOnlyActiveDirectionFieldsAndRetainsValidCustomAxes() throws Exception {
+        final var derived = BedrockParticleEffect.Direction.read(json("{\"mode\":false,\"min_speed_threshold\":-2,\"custom_direction\":{}}"));
+        assertFalse(derived.custom());
+        assertEquals(4, derived.thresholdSquared());
+        assertTrue(derived.diagnostics().isEmpty());
+        for (final var speed : List.of(JsonParser.parseString("\"2\""), new JsonObject())) {
+            final var value = new JsonObject();
+            value.add("min_speed_threshold", speed);
+            final var direction = BedrockParticleEffect.Direction.read(value);
+            assertEquals(0, direction.thresholdSquared());
+            assertFalse(direction.diagnostics().isEmpty());
+        }
+        final var custom = BedrockParticleEffect.Direction.read(json("{\"mode\":\"custom\",\"custom_direction\":[2,{},true]}"));
+        final var previous = new Vector3f(0, 1, 0);
+        custom.sample(new BedrockMolang(), new Vector3f(8, 9, 10), previous);
+        assertEquals(new Vector3f(2, 0, 1), previous);
+        assertEquals(1, custom.diagnostics().size());
+        final var booleanSpeed = BedrockParticleEffect.Direction.read(json("{\"min_speed_threshold\":true}"));
+        assertEquals(1, booleanSpeed.thresholdSquared());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="STACKANVIL_PARTICLE_DIRECTION_REFERENCE", matches=".+")
+    void matchesNativeDirectionReaderAndItsBillboardSamples() throws Exception {
+        final var fixture = json(Files.readString(Path.of(System.getenv("STACKANVIL_PARTICLE_DIRECTION_REFERENCE"))));
+        for (final var element : fixture.getAsJsonArray("cases")) {
+            final var expected = element.getAsJsonObject();
+            final var billboard = BedrockParticleEffect.Billboard.read(expected.getAsJsonObject("input"));
+            assertEquals(expected.get("mode").getAsInt() == 1, billboard.direction().custom());
+            assertEquals(expected.get("thresholdSquared").getAsFloat(), billboard.direction().thresholdSquared());
+            assertEquals(expected.getAsJsonArray("logs").isEmpty(), billboard.direction().diagnostics().isEmpty());
+            for (final var sample : expected.getAsJsonArray("samples")) {
+                final var nativeView = sample.getAsJsonObject();
+                final var previous = new Vector3f(0, 1, 0);
+                final var view = billboard.sample(new BedrockMolang(), .5F, 1, vector(nativeView, "velocity"), previous);
+                compare(vector(nativeView, "direction"), previous);
+                final var size = nativeView.getAsJsonArray("size");
+                final var uv = nativeView.getAsJsonArray("uv");
+                assertEquals(size.get(0).getAsFloat(), view.width());
+                assertEquals(size.get(1).getAsFloat(), view.height());
+                assertEquals(uv.get(0).getAsFloat(), view.u0());
+                assertEquals(uv.get(1).getAsFloat(), view.v0());
+                assertEquals(uv.get(2).getAsFloat(), view.u1());
+                assertEquals(uv.get(3).getAsFloat(), view.v1());
+            }
+        }
+        assertEquals(38, fixture.getAsJsonArray("cases").size());
+    }
+
+    @Test
     void reevaluatesCustomDirectionInOrderBeforeRenderNormalization() throws Exception {
         final var component = json("""
                 {"facing_camera_mode":"direction_x","direction":{"mode":"custom","custom_direction":[
@@ -270,8 +377,8 @@ final class BedrockParticleEffectTest {
             final var parsed = new BedrockParticleEffect.Billboard(declared.size(), declared.uv(), declared.uvSize(),
                     declared.base(), declared.step(), declared.frames(), declared.inverseWidth(), declared.inverseHeight(),
                     declared.fps(), declared.stretch(), declared.loop(), declared.flipbook(), declared.mode(),
-                    declared.customDirection(), declared.direction(),
-                    config.has("threshold") ? config.get("threshold").getAsFloat() : .01F);
+                    new BedrockParticleEffect.Direction(declared.direction().custom(), declared.direction().vector(),
+                            config.has("threshold") ? config.get("threshold").getAsFloat() : .01F, true, List.of()));
             final var velocity = config.has("velocity") ? vector(config,"velocity") : new Vector3f(2,-1,3);
             final var previous = config.has("previous_direction") ? vector(config,"previous_direction") : new Vector3f(0,1,0);
             final var view = parsed.sample(new BedrockMolang(), config.get("age").getAsFloat(), config.get("lifetime").getAsFloat(), velocity, previous);
