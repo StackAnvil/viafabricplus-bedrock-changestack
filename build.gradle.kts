@@ -29,7 +29,7 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    jarInJar("org.redlance.mochafloats:runtime:6.0.2") {
+    jarInJar("org.redlance.mochafloats:runtime:6.1.0") {
         exclude(group = "io.netty")
     }
 
