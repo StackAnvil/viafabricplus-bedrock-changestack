@@ -111,13 +111,9 @@ final class BedrockParticleEffect {
         this.parametricDirection = parameter == null ? null : vector(parameter.get("direction"), 3, 0);
         this.parametricRotation = parameter == null ? null : program(parameter, "rotation", 0);
         this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
-        if (this.renderable()) {
-            if (!this.texture.startsWith("textures/")) throw new IOException("Invalid particle texture");
-            if (!Set.of("particles_alpha", "particles_blend", "particles_opaque").contains(this.material))
-                throw new IOException("Unsupported particle material: " + this.material);
-        } else if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material)) {
+        if (this.renderable() && !this.texture.startsWith("textures/")) throw new IOException("Invalid particle texture");
+        if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material))
             throw new IOException("Unsupported particle material: " + this.material);
-        }
         this.tint = Tint.read(object(components, "particle_appearance_tinting").get("color"));
         this.lighting = components.has("minecraft:particle_appearance_lighting");
     }

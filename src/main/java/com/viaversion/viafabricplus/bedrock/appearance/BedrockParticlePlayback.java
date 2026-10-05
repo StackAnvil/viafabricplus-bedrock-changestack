@@ -12,7 +12,6 @@ import com.viaversion.viafabricplus.bedrock.injection.mixin.features.particle.Mi
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -217,10 +216,9 @@ public final class BedrockParticlePlayback {
                 final Identifier texture = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "particles/" + textureSequence++);
                 try {
                     register(texture, image);
-                    final var layer = effect.material.equals("particles_blend") ? SingleQuadParticle.Layer.TRANSLUCENT : SingleQuadParticle.Layer.OPAQUE;
-                    final var pipeline = layer.translucent() ? layer.pipeline() : BedrockParticleRenderTypes.pipeline(effect.material);
-                    final var setup = RenderSetup.builder(pipeline).withTexture("Sampler0", texture).useLightmap();
-                    if (layer.translucent()) setup.sortOnUpload().setOitPipelines(layer.oitPipelineSet());
+                    final var setup = RenderSetup.builder(BedrockParticleRenderTypes.pipeline(effect.material))
+                            .withTexture("Sampler0", texture).useLightmap();
+                    BedrockParticleRenderTypes.oit(effect.material).ifPresent(oit -> setup.sortOnUpload().setOitPipelines(oit));
                     final var type = MixinBedrockParticleRenderType.viaFabricPlusBedrock$create("bedrock_particle", setup.createRenderSetup());
                     result.complete(new Loaded(effect, Optional.of(new Rendering(texture, type, reserved))));
                 } catch (RuntimeException invalid) {
