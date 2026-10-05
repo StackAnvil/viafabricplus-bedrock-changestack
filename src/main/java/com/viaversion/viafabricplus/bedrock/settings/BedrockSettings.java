@@ -38,6 +38,7 @@ public final class BedrockSettings {
 
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
+    private final BooleanSetting allowCameraShake;
     private final EnumSetting<StoreSignInMode> storeSignIn;
     private final BooleanSetting captions;
     private final BooleanSetting hideOwnCaptions;
@@ -53,6 +54,7 @@ public final class BedrockSettings {
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
+        this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
         this.storeSignIn = group.registerEnum("store_sign_in", StoreSignInMode.ASK);
         this.captions = group.registerBoolean("captions", false);
         this.hideOwnCaptions = group.registerBoolean("hide_own_captions", false);
@@ -77,6 +79,8 @@ public final class BedrockSettings {
             return address;
         }
     }
+
+    public BooleanSetting allowCameraShake() { return this.allowCameraShake; }
 
     public BooleanSetting captions() { return this.captions; }
     public BooleanSetting hideOwnCaptions() { return this.hideOwnCaptions; }
