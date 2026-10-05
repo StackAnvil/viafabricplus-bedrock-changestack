@@ -576,7 +576,8 @@ public final class BedrockPlayerSkins {
         if (geometry != null) queries.putAll(geometry.queries());
         final var frame = BedrockFirstPersonInput.bind(
                 new BedrockActorAnimation.Frame(queries, actorVariables(player, state, true), Map.of("is_first_person", 1)),
-                items.oldMainHandHeight, items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
+                itemAnimation(player, items.mainHandItem, items.offHandItem), items.oldMainHandHeight,
+                items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
         appearance.firstPersonActor.commands(BedrockActorState.animations(player.getUUID()));
         final var pose = appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
                 frame, false, null, null);
@@ -805,12 +806,9 @@ public final class BedrockPlayerSkins {
         queries.put("cape_flap_amount", Math.clamp(state.capeFlap / 32F, 0, 1));
         final boolean mainRight = entity.getMainArm() == HumanoidArm.RIGHT;
         queries.putAll(
-                new BedrockItemAnimation(
-                        item(entity.getMainHandItem(), entity),
-                        item(entity.getOffhandItem(), entity),
-                        item(mainRight ? state.rightHandItemStack : state.leftHandItemStack, entity),
-                        item(mainRight ? state.leftHandItemStack : state.rightHandItemStack, entity),
-                        remainingUseTicks(entity))
+                itemAnimation(entity,
+                        mainRight ? state.rightHandItemStack : state.leftHandItemStack,
+                        mainRight ? state.leftHandItemStack : state.rightHandItemStack)
                         .queries());
         queries.putAll(BedrockItemAnimation.equipmentQueries(Map.of(
                 "slot.weapon.mainhand", item(entity.getMainHandItem(), entity),
@@ -923,6 +921,12 @@ public final class BedrockPlayerSkins {
                 bedrockIdentifier, BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
                 stack.getUseDuration(entity), CrossbowItem.isCharged(stack),
                 new ItemAnimationData(useDuration, nativeTags, swingTicks, kinetic));
+    }
+
+    private static BedrockItemAnimation itemAnimation(final Avatar entity, final ItemStack renderedMainHand,
+                                                     final ItemStack renderedOffHand) {
+        return new BedrockItemAnimation(item(entity.getMainHandItem(), entity), item(entity.getOffhandItem(), entity),
+                item(renderedMainHand, entity), item(renderedOffHand, entity), remainingUseTicks(entity));
     }
 
     private static int remainingUseTicks(final Avatar entity) {

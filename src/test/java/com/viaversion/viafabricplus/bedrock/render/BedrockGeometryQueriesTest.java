@@ -12,6 +12,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,7 +54,11 @@ final class BedrockGeometryQueriesTest {
         assertEquals(0, pivot(queries, List.of(0, 1)));
         assertEquals(0, pivot(queries, List.of("rightarm")));
         assertEquals(0, pivot(queries, List.of("rightArm", 1)));
-        final var inputs = BedrockFirstPersonInput.bind(new BedrockActorAnimation.Frame(queries, Map.of()), 1, 1, 1, 1, .5F);
+        final var inputs = BedrockFirstPersonInput.bind(new BedrockActorAnimation.Frame(queries, Map.of()), new BedrockItemAnimation(
+                BedrockItemAnimation.Item.EMPTY,
+                BedrockItemAnimation.Item.EMPTY,
+                BedrockItemAnimation.Item.EMPTY,
+                BedrockItemAnimation.Item.EMPTY, 0), 1, 1, 1, 1, .5F);
         assertEquals(0, inputs.variables().get("short_arm_offset_right"));
     }
 

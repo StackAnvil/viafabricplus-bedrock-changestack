@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
 import java.util.HashMap;
 import java.util.List;
 
@@ -14,11 +15,13 @@ final class BedrockFirstPersonInput {
     private BedrockFirstPersonInput() {
     }
 
-    static BedrockActorAnimation.Frame bind(final BedrockActorAnimation.Frame actor,
+    static BedrockActorAnimation.Frame bind(final BedrockActorAnimation.Frame actor, final BedrockItemAnimation items,
                                             final float oldMainHeight, final float mainHeight,
                                             final float oldOffHeight, final float offHeight,
                                             final float partialTick) {
         final var queries = new HashMap<>(actor.queries());
+        // Hand rendering retains the previous stack while the equipped slot changes.
+        queries.putAll(items.queries());
         final var variables = new HashMap<>(actor.variables());
         final var context = new HashMap<>(actor.context());
         // Native clears actor, head, and body rotations while rendering hands. Camera pitch remains a variable.
