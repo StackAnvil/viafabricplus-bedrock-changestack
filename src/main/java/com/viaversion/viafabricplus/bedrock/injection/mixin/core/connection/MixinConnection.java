@@ -47,7 +47,7 @@ import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
 import org.cloudburstmc.netty.channel.nethernet.config.NetherChannelOption;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetClientSignaling;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetDiscoverySignaling;
-import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetHTTPClientSignaling;
+import net.raphimc.viabedrock.netty.nethernet.BedrockHttpSignaling;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetXboxRpcSignaling;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetXboxSignaling;
 import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
@@ -161,7 +161,7 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
             final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
             final NetherNetClientSignaling signaling;
             if (remote instanceof NetherNetHttpAddress) {
-                signaling = new NetherNetHTTPClientSignaling();
+                signaling = new BedrockHttpSignaling();
             } else if (remote instanceof NetherNetLanAddress || remote instanceof BedrockLanAddress) {
                 signaling = new NetherNetDiscoverySignaling();
             } else {
