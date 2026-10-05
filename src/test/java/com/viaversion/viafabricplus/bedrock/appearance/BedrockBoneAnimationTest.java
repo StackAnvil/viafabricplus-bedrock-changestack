@@ -241,12 +241,12 @@ final class BedrockBoneAnimationTest {
     }
 
     @Test
-    void capsNativeLoopsAndBoundsNestedExecution() throws Exception {
+    void preservesNativeLoopCountsAndBoundsNestedExecution() throws Exception {
         final var definition =
                 animation(
                         """
                         {"bones":{"head":{"position":[
-                          "v.n=0;loop(1000000,{v.n=v.n+1;});return v.n;",
+                          "v.n=0;loop(1025,{v.n=v.n+1;});return v.n;",
                           "loop(1024,{loop(1024,{v.n=v.n+1;});});return v.n;",
                           "1/0"
                         ]}}}
@@ -255,7 +255,7 @@ final class BedrockBoneAnimationTest {
                 java.time.Duration.ofSeconds(2),
                 () -> {
                     assertEquals(
-                            new BedrockBoneAnimation.Vector(1024, 0, 0),
+                            new BedrockBoneAnimation.Vector(1025, 0, 0),
                             definition.playback().sample(0, Map.of()).get("head").position());
                 });
     }

@@ -153,6 +153,18 @@ final class BedrockMolangTest {
     }
 
     @Test
+    void sharesCoreJumpsAndFloatLoopsForAllConsumers() throws IOException {
+        final var context = new BedrockMolang();
+        assertEquals(2F, evaluate(context, "1?{1?{return 2;};return 3;};return 4;"));
+        assertEquals("selected", context.value(BedrockMolang.Program.parse(new JsonPrimitive("loop(3,{1?{return 'selected';};});return 'later';"), 0)).getAsString());
+        assertEquals(1F, evaluate(context, "v.n=0;loop(.5,{v.n=v.n+1;});return v.n;"));
+        assertEquals(2F, evaluate(context, "v.n=0;loop(1.5,{v.n=v.n+1;});return v.n;"));
+        assertEquals(1025F, evaluate(context, "v.n=0;loop(1025,{v.n=v.n+1;});return v.n;"));
+        assertEquals(0F, evaluate(context, "v.n=0;loop(1000000,{v.n=v.n+1;});return v.n;"));
+        assertEquals(16384F, evaluate(context, "v.n"));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_MOLANG_EASING", matches = ".+")
     void matchesNativeCurvesWithFloatInputsAcrossBranchesAndExtrapolation() throws IOException {
         final var fixture =

@@ -22,7 +22,6 @@ import org.redlance.mocha.parser.ast.FloatExpression;
 import org.redlance.mocha.parser.ast.ExecutionScopeExpression;
 import org.redlance.mocha.parser.ast.Expression;
 import org.redlance.mocha.parser.ast.IdentifierExpression;
-import org.redlance.mocha.parser.ast.StatementExpression;
 import org.redlance.mocha.parser.ast.StringExpression;
 import org.redlance.mocha.parser.ast.TernaryConditionalExpression;
 import org.redlance.mocha.parser.ast.UnaryExpression;
@@ -46,7 +45,6 @@ final class BedrockMolang {
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
-    private int iterations;
 
     BedrockMolang() {
         this.engine
@@ -93,37 +91,7 @@ final class BedrockMolang {
         this.engine.scope().set("q", query);
         this.engine.scope().set("variable", this.variables);
         this.engine.scope().set("v", this.variables);
-        this.engine
-                .scope()
-                .set(
-                        "stackanvil_equal",
-                        (Function<Object>)
-                                (_, arguments) -> {
-                                    final Value first = arguments.next().eval(),
-                                            second = arguments.next().eval();
-                                    final boolean equal =
-                                            first != null
-                                                    && second != null
-                                                    && (first.isString() || second.isString()
-                                                            ? first.isString()
-                                                                    && second.isString()
-                                                                    && first.getAsString()
-                                                                            .equals(
-                                                                                    second
-                                                                                            .getAsString())
-                                                            : first.getAsNumber()
-                                                                    == second.getAsNumber());
-                                    return Value.of(equal);
-                                });
-        this.engine
-                .scope()
-                .set(
-                        "stackanvil_iteration",
-                        (Function<Object>)
-                                (_, _) -> {
-                                    if (++this.iterations > 16384) throw new EvaluationLimit();
-                                    return NumberValue.zero();
-                                });
+
     }
 
     BedrockMolang copy() {
@@ -186,14 +154,9 @@ final class BedrockMolang {
     }
 
     Value value(final Program program) {
-        this.iterations = 0;
-        try {
-            return program.expressions() == null
-                    ? NumberValue.of(program.constant())
-                    : MoLangEngine.eval(this.engine.scope(), program.expressions());
-        } catch (EvaluationLimit e) {
-            return NumberValue.zero();
-        }
+        return program.expressions() == null
+                ? NumberValue.of(program.constant())
+                : MoLangEngine.eval(this.engine.scope(), program.expressions());
     }
 
     Map<String, Value> saveVariables(final Set<String> names) {
@@ -213,18 +176,10 @@ final class BedrockMolang {
         if (program == null) return current;
         if (program.expressions() == null) return program.constant();
         this.engine.scope().set("this", NumberValue.of(current));
-        this.iterations = 0;
-        final float value;
-        try {
-            value = MoLangEngine.eval(this.engine.scope(), program.expressions()).getAsNumber();
-        } catch (EvaluationLimit e) {
-            return 0;
-        }
+        final float value = MoLangEngine.eval(this.engine.scope(), program.expressions()).getAsNumber();
         // Native Molang converts bad arithmetic results to zero.
         return Float.isFinite(value) ? value : 0;
     }
-
-    private static final class EvaluationLimit extends RuntimeException {}
 
     record Program(float constant, List<Expression> expressions) {
         static Program parse(final JsonElement json, final float fallback) throws IOException {
@@ -291,25 +246,13 @@ final class BedrockMolang {
             this.maxNodes = maxNodes;
         }
 
-        private static Expression boundedBody(final Expression expression) throws IOException {
-            if (!(expression instanceof ExecutionScopeExpression scope))
-                throw new IOException("Invalid Molang loop body");
-            final List<Expression> body = new ArrayList<>();
-            body.add(
-                    new CallExpression(
-                            new IdentifierExpression("stackanvil_iteration"), List.of()));
-            body.addAll(scope.expressions());
-            return new ExecutionScopeExpression(body);
-        }
-
         Expression normalize(final Expression expression, final int depth) throws IOException {
             if (++this.nodes > this.maxNodes || depth > 32)
                 throw new IOException("The animation expression is too complex");
             return switch (expression) {
                 case FloatExpression _,
                         StringExpression _,
-                        IdentifierExpression _,
-                        StatementExpression _ ->
+                        IdentifierExpression _ ->
                         expression;
                 case AccessExpression value -> {
                     final AccessExpression access =
@@ -324,17 +267,6 @@ final class BedrockMolang {
                 case BinaryExpression value -> {
                     final Expression left = this.normalize(value.left(), depth + 1),
                             right = this.normalize(value.right(), depth + 1);
-                    if (value.op() == BinaryExpression.Op.EQ
-                            || value.op() == BinaryExpression.Op.NEQ) {
-                        final Expression equality =
-                                new CallExpression(
-                                        new IdentifierExpression("stackanvil_equal"),
-                                        List.of(left, right));
-                        yield value.op() == BinaryExpression.Op.EQ
-                                ? equality
-                                : new UnaryExpression(
-                                        UnaryExpression.Op.LOGICAL_NEGATION, equality);
-                    }
                     yield new BinaryExpression(value.op(), left, right);
                 }
                 case UnaryExpression value ->
@@ -355,41 +287,12 @@ final class BedrockMolang {
                     final List<Expression> arguments = new ArrayList<>();
                     for (final Expression argument : value.arguments())
                         arguments.add(this.normalize(argument, depth + 1));
-                    Expression function =
+                    final Expression function =
                             value.function() instanceof AccessExpression access && query(access)
                                     ? new AccessExpression(
                                             this.normalize(access.object(), depth + 1),
                                             access.property())
                                     : this.normalize(value.function(), depth + 1);
-                    if (function instanceof IdentifierExpression id
-                            && id.name().equalsIgnoreCase("loop")) {
-                        if (arguments.size() != 2)
-                            throw new IOException("Invalid Molang loop arguments");
-                        // Bedrock caps each loop at 1024 iterations. Mocha leaves this to its host.
-                        arguments.set(
-                                0,
-                                new CallExpression(
-                                        new AccessExpression(
-                                                new IdentifierExpression("math"), "floor"),
-                                        List.of(
-                                                new CallExpression(
-                                                        new AccessExpression(
-                                                                new IdentifierExpression("math"),
-                                                                "clamp"),
-                                                        List.of(
-                                                                arguments.getFirst(),
-                                                                FloatExpression.ZERO,
-                                                                FloatExpression.of(1024))))));
-                        function = new IdentifierExpression("loop");
-                        arguments.set(1, boundedBody(arguments.get(1)));
-                    }
-                    if (function instanceof IdentifierExpression id
-                            && id.name().equalsIgnoreCase("for_each")) {
-                        if (arguments.size() != 3)
-                            throw new IOException("Invalid Molang for_each arguments");
-                        function = new IdentifierExpression("for_each");
-                        arguments.set(2, boundedBody(arguments.get(2)));
-                    }
                     yield new CallExpression(function, arguments);
                 }
                 default -> throw new IOException("Unsupported Molang expression node");

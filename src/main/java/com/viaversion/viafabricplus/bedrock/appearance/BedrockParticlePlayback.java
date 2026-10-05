@@ -37,7 +37,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -46,7 +45,7 @@ public final class BedrockParticlePlayback {
     private static final int MAX_PARTICLES = 16384;
     private static final long MAX_IMAGE_BYTES = 64L * 1024 * 1024;
     private static final AtomicLong GENERATION = new AtomicLong(), IMAGE_BYTES = new AtomicLong();
-    private static final AtomicInteger PENDING = new AtomicInteger();
+    private static final BedrockParticlePending PENDING = new BedrockParticlePending(32);
     private static final ExecutorService DECODER = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Bedrock particle decoder").factory());
     private static final Map<Key, CompletableFuture<Loaded>> ASSETS = new HashMap<>();
@@ -64,25 +63,21 @@ public final class BedrockParticlePlayback {
                                            final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || EMITTERS.size() >= 512) return CompletableFuture.completedFuture(false);
-        if (PENDING.incrementAndGet() > 32) { PENDING.decrementAndGet(); return CompletableFuture.completedFuture(false); }
+        if (!PENDING.acquire()) return CompletableFuture.completedFuture(false);
         final Key key = new Key(resources, event);
-        if (!GRAPHS.containsKey(key) && GRAPHS.size() >= 128) { PENDING.decrementAndGet(); return CompletableFuture.completedFuture(false); }
+        if (!GRAPHS.containsKey(key) && GRAPHS.size() >= 128) { PENDING.release(); return CompletableFuture.completedFuture(false); }
         final long generation = GENERATION.get();
         final ClientLevel requestedLevel = minecraft.level;
         final var graph = GRAPHS.computeIfAbsent(key, _ -> BedrockParticleGraph.load(event, 128,
                 name -> asset(new Key(resources, name), generation).thenApply(loaded -> loaded.effect.childEffects()),
                 minecraft::execute));
         final var started = new CompletableFuture<Boolean>();
-        graph.whenComplete((_, error) -> minecraft.execute(() -> {
-            try {
-                final Loaded loaded = loaded(key);
-                started.complete(error == null && generation == GENERATION.get() && minecraft.level == requestedLevel
-                        && loaded != null && start(key, loaded, environment, initialization,
-                        BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null));
-            } catch (RuntimeException invalid) {
-                started.completeExceptionally(invalid);
-            } finally { PENDING.decrementAndGet(); }
-        }));
+        graph.whenComplete((_, error) -> minecraft.execute(() -> PENDING.complete(started, () -> {
+            final Loaded loaded = loaded(key);
+            return error == null && generation == GENERATION.get() && minecraft.level == requestedLevel
+                    && loaded != null && start(key, loaded, environment, initialization,
+                    BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null);
+        })));
         return started;
     }
 
