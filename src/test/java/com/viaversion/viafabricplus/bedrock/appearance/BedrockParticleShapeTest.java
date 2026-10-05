@@ -59,7 +59,9 @@ final class BedrockParticleShapeTest {
         for (final String kind : List.of("point", "custom")) {
             final var components = new JsonObject();
             components.add("minecraft:emitter_shape_" + kind, value);
-            final var sample = BedrockParticleShape.read(components).sample(new BedrockMolang(), new Random(1), null);
+            final var environment = new BedrockMolang();
+            environment.variable("step", 0);
+            final var sample = BedrockParticleShape.read(components).sample(environment, new Random(1), null);
             assertEquals(new Vector3f(1, 3, 5), sample.position());
             final float length = (float) Math.sqrt(56);
             assertEquals(new Vector3f(2 / length, 4 / length, 6 / length), sample.direction());
@@ -81,7 +83,9 @@ final class BedrockParticleShapeTest {
         final var speed = BedrockParticleEffect.InitialSpeed.read(JsonParser.parseString("\"v.step=v.step+1;return v.step;\""));
         final var direction = new Vector3f(1, 1, 1);
         final float length = (float) Math.sqrt(3);
-        assertEquals(new Vector3f(1F / length, (1F / length) * 2, (1F / length) * 3), speed.sample(new BedrockMolang(), direction));
+        final var environment = new BedrockMolang();
+        environment.variable("step", 0);
+        assertEquals(new Vector3f(1F / length, (1F / length) * 2, (1F / length) * 3), speed.sample(environment, direction));
     }
 
     @Test

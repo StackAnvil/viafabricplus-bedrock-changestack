@@ -23,6 +23,7 @@ import org.redlance.mocha.parser.ast.ExecutionScopeExpression;
 import org.redlance.mocha.parser.ast.Expression;
 import org.redlance.mocha.parser.ast.IdentifierExpression;
 import org.redlance.mocha.parser.ast.StringExpression;
+import org.redlance.mocha.parser.ast.StatementExpression;
 import org.redlance.mocha.parser.ast.TernaryConditionalExpression;
 import org.redlance.mocha.parser.ast.UnaryExpression;
 import org.redlance.mocha.runtime.value.Function;
@@ -245,7 +246,7 @@ final class BedrockMolang {
                 final List<Expression> bounded = new ArrayList<>();
                 for (final Expression expression : expressions)
                     bounded.add(limits.normalize(expression, 0));
-                return new Program(0, List.copyOf(bounded));
+                return new Program(0, MoLangEngine.compile(bounded));
             } catch (RuntimeException e) {
                 throw new IOException("Invalid Molang animation expression", e);
             }
@@ -267,6 +268,7 @@ final class BedrockMolang {
             return switch (expression) {
                 case FloatExpression _,
                         StringExpression _,
+                        StatementExpression _,
                         IdentifierExpression _ ->
                         expression;
                 case AccessExpression value -> {

@@ -66,6 +66,7 @@ final class BedrockParticleCurvesTest {
     @Test
     void preservesNativeNodeEvaluationOrderAndCurveDependencies() throws Exception {
         final var environment = new BedrockMolang();
+        environment.variable("order", 0);
         final var curves = BedrockParticleCurves.read(json("""
                 {"variable.z":{"type":"linear","nodes":["v.order=v.order*10+1;return 3;","v.order=v.order*10+2;return 9;"],"input":"v.a"},
                  "variable.a":{"type":"linear","nodes":[0,1],"input":0.5}}

@@ -96,8 +96,8 @@ final class BedrockParticleAgingTest {
         final var document = BedrockParticleEffectTest.burst();
         final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
         components.add("minecraft:particle_initialization", json("""
-                {"per_update_expression":"v.updates=v.updates+1; v.sample=v.particle_age;",
-                 "per_render_expression":"v.renders=v.renders+1;"}
+                {"per_update_expression":"v.updates=(v.updates??0)+1; v.sample=v.particle_age;",
+                 "per_render_expression":"v.renders=(v.renders??0)+1;"}
                 """));
         components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":0.05}"));
         components.add("minecraft:particle_appearance_billboard", json("""

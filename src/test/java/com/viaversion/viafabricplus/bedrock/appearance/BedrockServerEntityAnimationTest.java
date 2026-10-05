@@ -55,7 +55,7 @@ final class BedrockServerEntityAnimationTest {
         content.putString("entity/actor.json", """
             {"minecraft:client_entity":{"description":{"identifier":"fixture:actor",
               "animations":{"driver":"controller.animation.fixture","up":"animation.up","down":"animation.down"},
-              "scripts":{"animate":["driver"]},"render_controllers":["controller.render.fixture"]}}}
+              "scripts":{"initialize":["v.offset=0;"],"animate":["driver"]},"render_controllers":["controller.render.fixture"]}}}
             """);
         content.putString("animations/actor.json", """
             {"format_version":"1.8.0","animations":{

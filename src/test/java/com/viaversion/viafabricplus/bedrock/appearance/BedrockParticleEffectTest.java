@@ -56,7 +56,7 @@ final class BedrockParticleEffectTest {
         final var components = components(document);
         components.add("minecraft:emitter_rate_instant", json("{\"num_particles\":1}"));
         components.add("minecraft:particle_appearance_billboard", json("{\"size\":[0,0]}"));
-        components.add("minecraft:particle_initialization", json("{\"per_render_expression\":\"v.renders=v.renders+1;\"}"));
+        components.add("minecraft:particle_initialization", json("{\"per_render_expression\":\"v.renders=(v.renders??0)+1;\"}"));
         components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":1,\"expiration_expression\":\"v.renders>=3\"}"));
         components.add("minecraft:particle_lifetime_events", json("{\"timeline\":{\"0.13\":\"child\"}}"));
         components.add("minecraft:particle_expire_if_in_blocks", JsonParser.parseString("[\"minecraft:air\"]"));
@@ -225,7 +225,7 @@ final class BedrockParticleEffectTest {
 
     @Test
     void recoversRejectedCustomExpressionsWithoutDiscardingTheirNeighborsOrEmitter() throws Exception {
-        for (final String expression : List.of("(", "1+", "1;2", ";")) {
+        for (final String expression : List.of("(", "1+", "1;2", ";", "t.a=t.b=3;return t.a;")) {
             final var direction = json("{\"mode\":\"custom\",\"custom_direction\":[2,0,4]}");
             direction.getAsJsonArray("custom_direction").set(1, new com.google.gson.JsonPrimitive(expression));
             final var document = burst();
@@ -280,6 +280,7 @@ final class BedrockParticleEffectTest {
                 """);
         final var billboard = BedrockParticleEffect.Billboard.read(component);
         final var environment = new BedrockMolang();
+        environment.variable("samples", 0);
         final var direction = new Vector3f(0, 1, 0);
         for (int sample = 1; sample <= 3; sample++) {
             billboard.sample(environment, sample * .1F, 1, new Vector3f(0, 20, 0), direction);

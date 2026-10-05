@@ -136,7 +136,10 @@ final class BedrockMolangTest {
         assertEquals(0, evaluate(context, "v.a"));
         assertEquals(2, evaluate(context, "v.a=true?2:false?3:4; return v.a;"));
         assertEquals(3, evaluate(context, "v.a=false?2:true?3:4; return v.a;"));
-        assertEquals(7, evaluate(context, "v.a=v.b=7; return v.a;"));
+        assertThrows(IOException.class, () -> evaluate(context, "v.a=v.b=7; return v.a;"));
+        assertEquals(3, evaluate(context, "v.a"));
+        assertEquals(0, evaluate(context, "v.b"));
+        assertEquals(7, evaluate(context, "v.b=7;v.a=v.b;return v.a;"));
         assertEquals(7, evaluate(context, "v.b"));
         assertEquals(-2.5F, evaluate(context, "-math.ease_in_quad(0,10,0.5)"));
         assertThrows(

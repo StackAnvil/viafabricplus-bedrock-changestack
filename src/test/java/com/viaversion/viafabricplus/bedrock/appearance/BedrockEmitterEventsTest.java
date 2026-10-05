@@ -144,7 +144,7 @@ final class BedrockEmitterEventsTest {
         final var components = definition.getAsJsonObject("components");
         components.getAsJsonObject("minecraft:emitter_lifetime_once").addProperty("active_time", .05F);
         components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":10}"));
-        components.add("minecraft:emitter_initialization", json("{\"creation_expression\":\"v.created=v.created+1;\"}"));
+        components.add("minecraft:emitter_initialization", json("{\"creation_expression\":\"v.created=(v.created??0)+1;\"}"));
         components.add("minecraft:emitter_lifetime_events", json("{\"expiration_event\":\"end\"}"));
         definition.add("events", json("{\"end\":{\"expression\":\"v.ended=v.created;\"}}"));
         final var environment = new BedrockMolang();
