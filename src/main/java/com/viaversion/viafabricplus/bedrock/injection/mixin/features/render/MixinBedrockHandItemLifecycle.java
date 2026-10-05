@@ -11,6 +11,9 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import net.minecraft.client.player.FirstPersonHandsAndItems;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.api.model.NativeHandItemState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -55,7 +58,31 @@ public abstract class MixinBedrockHandItemLifecycle {
         if (ItemStack.matches(previous, current)) {
             return NativeHandItemState.Replacement.RETAIN;
         }
-        return this.shouldInstantlyReplaceVisibleItem(previous, current, player)
+        final ItemStack previousVisual = javaComparisonStack(previous);
+        final ItemStack currentVisual = javaComparisonStack(current);
+        if (ItemStack.matches(previousVisual, currentVisual)) {
+            return NativeHandItemState.Replacement.UPDATE;
+        }
+        return this.shouldInstantlyReplaceVisibleItem(previousVisual, currentVisual, player)
                 ? NativeHandItemState.Replacement.UPDATE : NativeHandItemState.Replacement.ANIMATE;
+    }
+    @Unique
+    private static ItemStack javaComparisonStack(final ItemStack stack) {
+        final var custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (custom == null) {
+            return stack;
+        }
+        final var tag = custom.copyTag();
+        if (!tag.contains(ItemDataRewriter.BEDROCK_STACK_TAG) && !tag.isEmpty()) {
+            return stack;
+        }
+        tag.remove(ItemDataRewriter.BEDROCK_STACK_TAG);
+        final ItemStack visual = stack.copy();
+        if (tag.isEmpty()) {
+            visual.remove(DataComponents.CUSTOM_DATA);
+        } else {
+            visual.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        }
+        return visual;
     }
 }
