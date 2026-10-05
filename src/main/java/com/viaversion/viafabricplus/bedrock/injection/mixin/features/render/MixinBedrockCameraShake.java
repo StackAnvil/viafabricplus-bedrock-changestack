@@ -6,6 +6,9 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraShake;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
+import net.raphimc.viabedrock.api.model.CameraPose;
+import net.raphimc.viabedrock.api.model.CameraPositionState;
 
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
@@ -21,6 +24,8 @@ public abstract class MixinBedrockCameraShake {
     @Shadow private float xRot;
     @Shadow private float yRot;
     @Shadow private Vec3 position;
+    @Shadow private boolean detached;
+    @Shadow private float fov;
 
     @Shadow
     protected abstract void setRotation(float yaw, float pitch);
@@ -28,8 +33,28 @@ public abstract class MixinBedrockCameraShake {
     @Shadow
     protected abstract void setPosition(Vec3 position);
 
+    @Inject(method = "alignWithEntity", at = @At("HEAD"))
+    private void prepareServerPose(final float partialTick, final CallbackInfo ci) {
+        BedrockCameraPosition.beginFrame();
+    }
+
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void applyServerShake(final float partialTick, final CallbackInfo ci) {
+        final CameraPose normal = CameraPose.fromDegrees(new CameraPose.Vector((float) this.position.x,
+                (float) this.position.y, (float) this.position.z), this.xRot, this.yRot,
+                this.fov, net.minecraft.client.Minecraft.getInstance().options.getCameraType() == net.minecraft.client.CameraType.FIRST_PERSON
+                        ? CameraPositionState.Mode.FIRST_PERSON.ordinal()
+                        : net.minecraft.client.Minecraft.getInstance().options.getCameraType() == net.minecraft.client.CameraType.THIRD_PERSON_FRONT
+                                ? CameraPositionState.Mode.THIRD_PERSON_FRONT.ordinal() : CameraPositionState.Mode.THIRD_PERSON.ordinal());
+        final CameraPose pose = BedrockCameraPosition.frame(normal);
+        if (pose != null) {
+            final var angles = pose.orientation().angles();
+            this.setRotation(180F - angles.y() / CameraPose.DEGREES, -angles.x() / CameraPose.DEGREES);
+            this.setPosition(new Vec3(pose.position().x(), pose.position().y(), pose.position().z()));
+            this.detached = pose.renderingMode() == CameraPositionState.Mode.FREE.ordinal()
+                    || pose.renderingMode() == CameraPositionState.Mode.THIRD_PERSON.ordinal()
+                    || pose.renderingMode() == CameraPositionState.Mode.THIRD_PERSON_FRONT.ordinal();
+        }
         final var timeline = BedrockCameraShake.advance();
         if (!BedrockCameraShake.enabled()) return;
         final var state = timeline.snapshot();

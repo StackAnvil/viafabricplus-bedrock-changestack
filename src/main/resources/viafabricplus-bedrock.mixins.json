@@ -95,6 +95,7 @@
     "features.render.MixinBedrockFirstPersonProjection",
     "features.render.MixinBedrockCameraFov",
     "features.render.MixinBedrockCameraShake",
+    "features.render.MixinBedrockCameraPerspective",
     "features.render.MixinBedrockHandItemLifecycle",
     "features.render.MixinBedrockModelPartTransforms",
     "features.render.MixinPlayerSkinWidget",
