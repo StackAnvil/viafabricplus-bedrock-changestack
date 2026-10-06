@@ -27,11 +27,16 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.DolphinBoostMovement;
 import net.raphimc.viabedrock.api.model.GlideMovement;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.jetbrains.annotations.Nullable;
@@ -50,6 +55,35 @@ public abstract class MixinLivingEntity {
 
     @Shadow
     public abstract @Nullable MobEffectInstance getEffect(final Holder<MobEffect> effect);
+
+    @Shadow
+    protected abstract float getWaterSlowDown();
+
+    @WrapOperation(method = "travelInWater", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;moveRelative(FLnet/minecraft/world/phys/Vec3;)V"))
+    private void applyDolphinBoostAcceleration(final LivingEntity entity, final float speed, final Vec3 input, final Operation<Void> original) {
+        if (entity instanceof LocalPlayer player && player.isSwimming() && BedrockInputPermissions.isBedrockConnection()
+                && BedrockMovementEffects.hasDolphinBoost(player.getId())) {
+            final Float underwaterSpeed = BedrockMovementEffects.underwaterSpeed(player.getId());
+            if (underwaterSpeed != null) {
+                final var depthStrider = player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.DEPTH_STRIDER);
+                final int level = EnchantmentHelper.getItemEnchantmentLevel(depthStrider, player.getItemBySlot(EquipmentSlot.FEET));
+                original.call(entity, DolphinBoostMovement.acceleration(underwaterSpeed, level), input);
+                return;
+            }
+        }
+        original.call(entity, speed, input);
+    }
+
+    @WrapOperation(method = "travelInWater", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;multiply(DDD)Lnet/minecraft/world/phys/Vec3;"))
+    private Vec3 applyDolphinBoostDamping(final Vec3 motion, final double x, final double y, final double z, final Operation<Vec3> original) {
+        if ((Object) this instanceof LocalPlayer player && player.isSwimming() && BedrockInputPermissions.isBedrockConnection()
+                && BedrockMovementEffects.hasDolphinBoost(player.getId()) && BedrockMovementEffects.underwaterSpeed(player.getId()) != null) {
+            final Position3f result = DolphinBoostMovement.damp(new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
+                    player.isSprinting(), this.getWaterSlowDown());
+            return new Vec3(result.x(), result.y(), result.z());
+        }
+        return original.call(motion, x, y, z);
+    }
 
     @Inject(method = "updateFallFlyingMovement", at = @At("HEAD"), cancellable = true)
     private void applyNativeGlideTravel(final Vec3 movement, final CallbackInfoReturnable<Vec3> cir) {

@@ -10,14 +10,20 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.raphimc.viabedrock.api.model.MovementEffectTimeline;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public final class BedrockMovementEffects {
     private static final MovementEffectTimeline TIMELINE = new MovementEffectTimeline();
+    private static final Map<Integer, Float> UNDERWATER_SPEEDS = new HashMap<>();
 
     private BedrockMovementEffects() {}
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(MovementEffectPayload.TYPE, MovementEffectPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(UnderwaterMovementPayload.TYPE, UnderwaterMovementPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(MovementEffectPayload.TYPE,
                 (payload, context) -> {
@@ -25,10 +31,21 @@ public final class BedrockMovementEffects {
                         TIMELINE.accept(payload.effect());
                     }
                 }));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> TIMELINE.clear());
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(UnderwaterMovementPayload.TYPE,
+                (payload, context) -> {
+                    if (context.client().getConnection() == listener) {
+                        UNDERWATER_SPEEDS.put(payload.attribute().entityId(), payload.attribute().speed());
+                    }
+                }));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            TIMELINE.clear();
+            UNDERWATER_SPEEDS.clear();
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level != null) {
                 TIMELINE.retainEntities(id -> client.level.getEntity(id) != null);
+                UNDERWATER_SPEEDS.keySet().removeIf(id -> client.level.getEntity(id) == null);
             }
         });
     }
@@ -39,5 +56,13 @@ public final class BedrockMovementEffects {
 
     public static boolean hasGlideBoost(final int entityId) {
         return TIMELINE.hasGlideBoost(entityId);
+    }
+
+    public static boolean hasDolphinBoost(final int entityId) {
+        return TIMELINE.hasDolphinBoost(entityId);
+    }
+
+    public static @Nullable Float underwaterSpeed(final int entityId) {
+        return UNDERWATER_SPEEDS.get(entityId);
     }
 }
