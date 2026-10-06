@@ -12,8 +12,10 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,21 +24,32 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(BlockBehaviour.BlockStateBase.class)
 public abstract class MixinCustomBlockState {
 
+    @Inject(method = "getOffset", at = @At("HEAD"), cancellable = true)
+    private void customOffset(final BlockPos pos, final CallbackInfoReturnable<Vec3> cir) {
+        final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
+        if (visual != null) cir.setReturnValue(visual.offset(pos));
+    }
+
+    @Inject(method = "getVisualShape", at = @At("HEAD"), cancellable = true)
+    private void customCamera(final BlockGetter level, final BlockPos pos, final CollisionContext context, final CallbackInfoReturnable<VoxelShape> cir) {
+        final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
+        if (visual != null) cir.setReturnValue(visual.camera(pos));
+    }
+
     @Inject(method = {"getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
         "getInteractionShape"}, at = @At("HEAD"), cancellable = true)
     private void customSelection(final BlockGetter level, final BlockPos pos, final CallbackInfoReturnable<VoxelShape> cir) {
         final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
         if (visual != null) {
-            cir.setReturnValue(visual.selection());
+            cir.setReturnValue(visual.selection(pos));
         }
     }
 
-    @Inject(method = {"getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
-        "getVisualShape"}, at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;", at = @At("HEAD"), cancellable = true)
     private void customSelectionWithContext(final BlockGetter level, final BlockPos pos, final CollisionContext context, final CallbackInfoReturnable<VoxelShape> cir) {
         final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
         if (visual != null) {
-            cir.setReturnValue(visual.selection());
+            cir.setReturnValue(visual.selection(pos));
         }
     }
 
@@ -45,7 +58,7 @@ public abstract class MixinCustomBlockState {
     private void customCollision(final BlockGetter level, final BlockPos pos, final CallbackInfoReturnable<VoxelShape> cir) {
         final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
         if (visual != null) {
-            cir.setReturnValue(visual.collision());
+            cir.setReturnValue(visual.collision(pos));
         }
     }
 
@@ -54,7 +67,7 @@ public abstract class MixinCustomBlockState {
     private void customCollisionWithContext(final BlockGetter level, final BlockPos pos, final CollisionContext context, final CallbackInfoReturnable<VoxelShape> cir) {
         final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
         if (visual != null) {
-            cir.setReturnValue(visual.collision());
+            cir.setReturnValue(visual.collision(pos));
         }
     }
 
@@ -86,7 +99,7 @@ public abstract class MixinCustomBlockState {
     private void customFullCollision(final BlockGetter level, final BlockPos pos, final CallbackInfoReturnable<Boolean> cir) {
         final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
         if (visual != null) {
-            cir.setReturnValue(visual.fullCollision());
+            cir.setReturnValue(Shapes.equal(visual.collision(pos), Shapes.block()));
         }
     }
 
@@ -111,7 +124,7 @@ public abstract class MixinCustomBlockState {
     private void customSuffocation(final BlockGetter level, final BlockPos pos, final CallbackInfoReturnable<Boolean> cir) {
         final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
         if (visual != null) {
-            cir.setReturnValue(visual.definition().occluding() && visual.fullCollision());
+            cir.setReturnValue(visual.definition().occluding() && Shapes.equal(visual.collision(pos), Shapes.block()));
         }
     }
 

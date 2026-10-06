@@ -1,5 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.block;
 
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
@@ -72,7 +73,7 @@ class BedrockCustomBlockResourcesTest {
 
     private static CustomBlockVisual definition(final double height, final int dampening) {
         return new CustomBlockVisual("test:block", 42, "texture", "{}", "opaque",
-                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, height, 1)), List.of(), false, 0, dampening, Map.of(), Map.of());
+                List.of(new CustomBlockVisual.Box(0, 0, 0, 1, height, 1)), List.of(), false, 0, dampening, Map.of(), Map.of(), CustomBlockOffset.NONE);
     }
 
     private static Resource resource(final PackSource source, final CustomBlockVisual visual) {
