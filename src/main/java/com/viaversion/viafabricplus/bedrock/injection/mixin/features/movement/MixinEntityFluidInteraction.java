@@ -26,8 +26,12 @@ import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityFluidInteraction;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
+import net.raphimc.viabedrock.api.model.FluidCurrent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
@@ -40,6 +44,18 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  */
 @Mixin(EntityFluidInteraction.class)
 public abstract class MixinEntityFluidInteraction {
+
+    @ModifyVariable(method = "applyCurrentTo", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private double bedrockCurrentStrength(final double strength, @Local(argsOnly = true) final TagKey<Fluid> tag) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
+            if (tag == FluidTags.WATER) {
+                return FluidCurrent.WATER_STRENGTH;
+            } else if (tag == FluidTags.LAVA) {
+                return FluidCurrent.LAVA_STRENGTH;
+            }
+        }
+        return strength;
+    }
 
     @Definition(id = "fluidTop", local = @Local(type = double.class, name = "fluidTop"))
     @Definition(id = "box", local = @Local(type = AABB.class, name = "box"))

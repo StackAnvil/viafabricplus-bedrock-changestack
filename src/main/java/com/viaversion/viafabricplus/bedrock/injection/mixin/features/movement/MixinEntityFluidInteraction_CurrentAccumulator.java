@@ -21,38 +21,47 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
-import com.llamalad7.mixinextras.expression.Definition;
-import com.llamalad7.mixinextras.expression.Expression;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityFluidInteraction;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.FluidCurrent;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityFluidInteraction.CurrentAccumulator.class)
 public abstract class MixinEntityFluidInteraction_CurrentAccumulator {
 
-    // Bedrock normalizes the accumulated current for players as well
-    @Definition(id = "entity", local = @Local(type = Entity.class, argsOnly = true))
-    @Definition(id = "Player", type = Player.class)
-    @Expression("entity instanceof Player")
-    @ModifyExpressionValue(method = "applyTo", at = @At("MIXINEXTRAS:EXPRESSION"))
-    private boolean normalizeInsteadScale(final boolean original) {
-        return !BedrockInputPermissions.isBedrockConnection() && original;
+    @Unique
+    private final FluidCurrent bedrockCurrent = new FluidCurrent();
+
+    @Inject(method = "reset", at = @At("RETURN"))
+    private void resetBedrockCurrent(final CallbackInfo ci) {
+        this.bedrockCurrent.reset();
     }
 
-    // Dropping the threshold skips the boost small currents would get
-    @ModifyConstant(method = "applyTo", constant = @Constant(doubleValue = 0.0045000000000000005, ordinal = 0))
-    private double dontScaleSmallValues(final double constant) {
+    @Inject(method = "accumulate", at = @At("HEAD"), cancellable = true)
+    private void accumulateBedrockCurrent(final Vec3 current, final CallbackInfo ci) {
         if (BedrockInputPermissions.isBedrockConnection()) {
-            return -1;
-        } else {
-            return constant;
+            this.bedrockCurrent.accumulate((float) current.x, (float) current.y, (float) current.z);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "applyTo", at = @At("HEAD"), cancellable = true)
+    private void applyBedrockCurrent(final Entity entity, final double strength, final CallbackInfo ci) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
+            final Vec3 motion = entity.getDeltaMovement();
+            final Position3f enteringMotion = new Position3f((float) motion.x, (float) motion.y, (float) motion.z);
+            final Position3f result = this.bedrockCurrent.apply(enteringMotion, (float) strength);
+            if (result != enteringMotion) {
+                entity.setDeltaMovement(result.x(), result.y(), result.z());
+            }
+            ci.cancel();
         }
     }
 
