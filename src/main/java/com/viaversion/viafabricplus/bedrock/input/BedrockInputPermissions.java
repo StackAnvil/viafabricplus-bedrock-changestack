@@ -24,6 +24,10 @@ public final class BedrockInputPermissions {
         return permissions;
     }
 
+    public static boolean active() {
+        return active;
+    }
+
     public static void accept(final PlayerInputPermissions value) {
         permissions = value;
         active = true;

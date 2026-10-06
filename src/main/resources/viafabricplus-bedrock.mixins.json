@@ -101,6 +101,7 @@
     "features.render.MixinPlayerSkinWidget",
     "features.render.MixinGuiSkinRenderer",
     "features.input.MixinKeyboardInput",
+    "features.input.MixinLocalPlayerInput",
     "features.input.MixinClientInput",
     "features.input.MixinMouseHandler",
     "features.input.MixinInputPermissionConnection",
