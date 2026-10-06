@@ -37,6 +37,8 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.UseEffects;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -79,6 +81,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Unique
     private float viaFabricPlusBedrock$sneakingScale = 0.3F;
 
+    @Unique
+    private float viaFabricPlusBedrock$itemUseScale = 1F;
+
     @Override
     public PlayerPosture viaFabricPlusBedrock$posture() {
         return this.viaFabricPlusBedrock$posture;
@@ -100,6 +105,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
         this.viaFabricPlusBedrock$inputInWater = this.isInWater();
         this.viaFabricPlusBedrock$groundJump = false;
+        this.viaFabricPlusBedrock$itemUseScale = 1F;
         if (BedrockInputPermissions.isBedrockConnection()) {
             final var swiftSneak = this.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SWIFT_SNEAK);
             this.viaFabricPlusBedrock$sneakingScale = this.viaFabricPlusBedrock$sneakingInput.advance(this.viaFabricPlusBedrock$posture,
@@ -130,9 +136,21 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         return this.viaFabricPlusBedrock$sneakingScale;
     }
 
+    @ModifyReturnValue(method = "itemUseSpeedMultiplier", at = @At("RETURN"))
+    private float applyItemUseAfterNativePosture(final float javaScale) {
+        return BedrockInputPermissions.isBedrockConnection() ? 1F : javaScale;
+    }
+
     @WrapOperation(method = "modifyInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;modifyInputSpeedForSquareMovement(Lnet/minecraft/world/phys/Vec2;)Lnet/minecraft/world/phys/Vec2;"))
     private Vec2 retainNativeNormalizedInput(final Vec2 input, final Operation<Vec2> original) {
-        return BedrockInputPermissions.isBedrockConnection() ? input : original.call(input);
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            return original.call(input);
+        }
+        // Core translates the squared native modifier into USE_EFFECTS.
+        // Native applies it after posture input and clears it after the frame.
+        this.viaFabricPlusBedrock$itemUseScale = this.isUsingItem() && !this.isPassenger()
+                ? this.getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).speedMultiplier() : 1F;
+        return input.scale(this.viaFabricPlusBedrock$itemUseScale);
     }
 
     @ModifyExpressionValue(method = "shouldStopSwimSprinting", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
@@ -186,7 +204,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                 this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
-                this.viaFabricPlusBedrock$inputInWater)));
+                this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale)));
     }
 
     @Shadow
