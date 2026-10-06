@@ -23,6 +23,8 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
 import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
@@ -35,9 +37,15 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.Vec2;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
+import net.raphimc.viabedrock.api.model.SneakingInputState;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -65,6 +73,12 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Unique
     private PlayerPosture viaFabricPlusBedrock$posture = PlayerPosture.STANDING;
 
+    @Unique
+    private final SneakingInputState viaFabricPlusBedrock$sneakingInput = new SneakingInputState();
+
+    @Unique
+    private float viaFabricPlusBedrock$sneakingScale = 0.3F;
+
     @Override
     public PlayerPosture viaFabricPlusBedrock$posture() {
         return this.viaFabricPlusBedrock$posture;
@@ -86,6 +100,11 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
         this.viaFabricPlusBedrock$inputInWater = this.isInWater();
         this.viaFabricPlusBedrock$groundJump = false;
+        if (BedrockInputPermissions.isBedrockConnection()) {
+            final var swiftSneak = this.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SWIFT_SNEAK);
+            this.viaFabricPlusBedrock$sneakingScale = this.viaFabricPlusBedrock$sneakingInput.advance(this.viaFabricPlusBedrock$posture,
+                    EnchantmentHelper.getItemEnchantmentLevel(swiftSneak, this.getItemBySlot(EquipmentSlot.LEGS)));
+        }
     }
 
     @Override
@@ -101,6 +120,19 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                 ? this.viaFabricPlusBedrock$posture.slowsMovementInput(this.input.keyPresses.shift(), this.getAbilities().flying,
                         this.viaFabricPlusBedrock$inputInWater)
                 : movingSlowly;
+    }
+
+    @ModifyExpressionValue(method = "modifyInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getAttributeValue(Lnet/minecraft/core/Holder;)D"))
+    private double useNativeSneakingScale(final double javaScale) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            return javaScale;
+        }
+        return this.viaFabricPlusBedrock$sneakingScale;
+    }
+
+    @WrapOperation(method = "modifyInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;modifyInputSpeedForSquareMovement(Lnet/minecraft/world/phys/Vec2;)Lnet/minecraft/world/phys/Vec2;"))
+    private Vec2 retainNativeNormalizedInput(final Vec2 input, final Operation<Vec2> original) {
+        return BedrockInputPermissions.isBedrockConnection() ? input : original.call(input);
     }
 
     @ModifyExpressionValue(method = "shouldStopSwimSprinting", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
