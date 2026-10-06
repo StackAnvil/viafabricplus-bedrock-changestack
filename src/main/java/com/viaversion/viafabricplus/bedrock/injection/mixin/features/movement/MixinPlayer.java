@@ -22,18 +22,23 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -45,6 +50,18 @@ public abstract class MixinPlayer extends Avatar {
 
     protected MixinPlayer(final EntityType<? extends LivingEntity> type, final Level level) {
         super(type, level);
+    }
+
+    @ModifyReturnValue(method = "getDesiredPose", at = @At("RETURN"))
+    private Pose retainNativeCrawlingPose(final Pose desiredPose) {
+        if (!((Object) this instanceof LocalPlayer) || !BedrockInputPermissions.isBedrockConnection()
+                || (desiredPose != Pose.STANDING && desiredPose != Pose.CROUCHING)) {
+            return desiredPose;
+        }
+        final var state = BedrockActorState.state(this.getUUID());
+        // The local player recalculates its pose each tick, unlike remote players.
+        // Keep core's short crawling body without activating swimming physics.
+        return state != null && state.flags().contains(ActorFlags.CRAWLING) ? Pose.SWIMMING : desiredPose;
     }
 
     @Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"))
