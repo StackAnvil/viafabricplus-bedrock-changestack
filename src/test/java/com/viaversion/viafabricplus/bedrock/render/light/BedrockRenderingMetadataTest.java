@@ -55,8 +55,21 @@ class BedrockRenderingMetadataTest {
         listener.apply(listener.prepare(accepted, null), accepted, null);
         assertTrue(BedrockRenderingMetadata.active());
         final ResourceManager removed = resources();
-        listener.apply(listener.prepare(removed, null), removed, null);
+        final var pending = listener.prepare(removed, null);
+        assertTrue(BedrockRenderingMetadata.active());
+        listener.apply(pending, removed, null);
         assertFalse(BedrockRenderingMetadata.active());
+    }
+
+    @Test
+    void acceptedReloadKeepsTheExistingSessionActiveDuringPreparation() {
+        final var listener = new BedrockRenderingMetadata();
+        final ResourceManager accepted = resources(PackSource.SERVER);
+        listener.apply(listener.prepare(accepted, null), accepted, null);
+        final var pending = listener.prepare(accepted, null);
+        assertTrue(BedrockRenderingMetadata.active());
+        listener.apply(pending, accepted, null);
+        assertTrue(BedrockRenderingMetadata.active());
     }
 
     @Test

@@ -37,8 +37,7 @@ public final class BedrockRenderingMetadata extends SimplePreparableReloadListen
 
     @Override
     protected Prepared prepare(final ResourceManager resources, final ProfilerFiller profiler) {
-        final State pending = new State(false);
-        STATE.set(pending);
+        final State pending = STATE.updateAndGet(previous -> new State(previous.active));
         for (final var resource : resources.getResourceStack(LOCATION)) {
             if (resource.source().location().source() != PackSource.SERVER) continue;
             try (final var input = resource.open()) {
