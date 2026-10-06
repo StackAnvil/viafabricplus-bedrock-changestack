@@ -1,6 +1,7 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import java.util.HashSet;
 import java.util.stream.Stream;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -17,6 +18,7 @@ class BedrockCloudPipelinesTest {
     void preservesRenderStateAndLeavesUnsupportedContextUnchanged(final RenderPipeline original) {
         final RenderPipeline nativePipeline = BedrockCloudPipelines.select(original, true);
         assertNotSame(original, nativePipeline);
+        assertSame(original == RenderPipelines.CLOUDS ? original : nativePipeline, BedrockShaderPipelines.equivalent(nativePipeline));
         assertSame(original, BedrockCloudPipelines.select(original, false));
         assertEquals(original.getShaderDefines(), nativePipeline.getShaderDefines());
         // The public builder stores layouts as a set; shader bindings are resolved by uniform name.

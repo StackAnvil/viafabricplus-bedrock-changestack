@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.render.light;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,10 +43,12 @@ public final class BedrockCloudPipelines {
             Optional.ofNullable(original.getDepthStencilState()), Optional.of(original.getPolygonMode()),
             Optional.of(original.isCull()), original.getVertexFormatBindings().toArray(VertexFormat[]::new),
             Optional.of(original.getPrimitiveTopology()), original.pushConstantSize());
-        return RenderPipeline.builder(snippet)
+        final var pipeline = RenderPipeline.builder(snippet)
             .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/clouds/" + original.getLocation().getPath()))
             .withVertexShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_clouds"))
             .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_clouds"))
             .build();
+        // Iris uses the forward cloud pass while shader packs are active.
+        return original == RenderPipelines.CLOUDS ? BedrockShaderPipelines.register(pipeline, original) : pipeline;
     }
 }

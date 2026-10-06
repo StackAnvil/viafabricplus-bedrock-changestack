@@ -49,7 +49,10 @@ public final class BedrockActorRenderTypes {
         if (emissive) {
             builder.withShaderDefine("USE_EMISSIVE");
         }
-        return builder.build();
+        // Fullbright materials use Iris's eyes path; ordinary actors retain entity diffuse lighting.
+        final var shaderPipeline = ignoreLighting || emissive ? RenderPipelines.EYES
+            : cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
+        return BedrockShaderPipelines.register(builder.build(), shaderPipeline);
     }
 
     public static boolean usesNetherLighting() {

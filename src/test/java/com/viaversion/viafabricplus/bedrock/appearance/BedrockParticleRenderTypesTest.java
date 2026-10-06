@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.RenderPipelines;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -12,6 +13,17 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockParticleRenderTypesTest {
+    @Test
+    void mapsForwardMaterialsToMatchingParticleShaderFamilies() {
+        for (final String material : List.of("particles_opaque", "particles_alpha", "particles_blend", "particles_add")) {
+            final var nativePipeline = BedrockParticleRenderTypes.pipeline(material);
+            final var expected = material.equals("particles_opaque") || material.equals("particles_alpha")
+                ? RenderPipelines.OPAQUE_PARTICLE : RenderPipelines.TRANSLUCENT_PARTICLE;
+            assertSame(expected, BedrockShaderPipelines.equivalent(nativePipeline));
+            assertEquals(expected.getVertexFormatBindings(), nativePipeline.getVertexFormatBindings());
+        }
+    }
+
     @Test
     void preservesNativeColorAndAlphaBlendingWithoutDepthWritesOrCulling() {
         final var blend = BedrockParticleRenderTypes.pipeline("particles_blend");

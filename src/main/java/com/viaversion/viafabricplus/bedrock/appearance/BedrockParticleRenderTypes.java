@@ -11,6 +11,7 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.resources.Identifier;
@@ -51,15 +52,15 @@ public final class BedrockParticleRenderTypes {
                 .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.DEFAULT.format(), ColorTargetState.WRITE_COLOR))
                 .withCull(true);
         if (alphaTest) builder.withShaderDefine("ALPHA_TEST");
-        return builder.build();
+        return BedrockShaderPipelines.register(builder.build(), RenderPipelines.OPAQUE_PARTICLE);
     }
 
     private static Translucent translucent(final boolean additive) {
         final String name = additive ? "add" : "blend";
         final var blend = additive ? new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE)
                 : new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA);
-        final var forward = transparent(RenderPipelines.TRANSLUCENT_PARTICLE, name, additive)
-                .withColorTargetState(new ColorTargetState(blend)).build();
+        final var forward = BedrockShaderPipelines.register(transparent(RenderPipelines.TRANSLUCENT_PARTICLE, name, additive)
+                .withColorTargetState(new ColorTargetState(blend)).build(), RenderPipelines.TRANSLUCENT_PARTICLE);
         final var original = RenderPipelines.OIT_PARTICLE;
         final var oit = new OitPipelineSet(
                 transparent(original.depthBoundsPipeline(), name + "_depth", additive).build(),
