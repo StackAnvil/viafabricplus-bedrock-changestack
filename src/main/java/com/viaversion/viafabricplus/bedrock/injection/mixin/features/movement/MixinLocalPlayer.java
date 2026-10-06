@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
@@ -41,6 +42,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.UseEffects;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
@@ -59,6 +61,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture {
+
+    @WrapWithCondition(method = "onSyncedDataUpdated", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;startUsingItem(Lnet/minecraft/world/InteractionHand;)V"))
+    private boolean retainNativeLocalUseStart(final LocalPlayer player, final InteractionHand hand) {
+        return !BedrockInputPermissions.isBedrockConnection();
+    }
+
+    @WrapWithCondition(method = "onSyncedDataUpdated", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;stopUsingItem()V"))
+    private boolean retainNativeLocalUseStop(final LocalPlayer player) {
+        // Native active use belongs to the local cycle, separately from ActorDataFlagComponent.
+        return !BedrockInputPermissions.isBedrockConnection();
+    }
 
     @Shadow
     public ClientInput input;
