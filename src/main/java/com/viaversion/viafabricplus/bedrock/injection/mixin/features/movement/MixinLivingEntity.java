@@ -32,7 +32,9 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -41,6 +43,11 @@ public abstract class MixinLivingEntity {
 
     @Shadow
     public abstract @Nullable MobEffectInstance getEffect(final Holder<MobEffect> effect);
+
+    @ModifyConstant(method = "updateSwimAmount", constant = @Constant(floatValue = 0.09F), require = 2)
+    private float useNativeSwimmingBlendStep(final float step) {
+        return BedrockInputPermissions.isBedrockConnection() ? 0.1F : step;
+    }
 
     @Redirect(method = "getFluidFallingAdjustedMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isSprinting()Z"))
     private boolean changeFluidGravityCondition(final LivingEntity instance) {

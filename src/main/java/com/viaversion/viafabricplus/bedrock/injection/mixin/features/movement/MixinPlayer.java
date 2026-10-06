@@ -28,7 +28,6 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Avatar;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -36,8 +35,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -45,9 +42,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Player.class)
 public abstract class MixinPlayer extends Avatar {
-
-    @Unique
-    private int viaFabricPlusBedrock$ticksSinceSwimming;
 
     protected MixinPlayer(final EntityType<? extends LivingEntity> type, final Level level) {
         super(type, level);
@@ -68,17 +62,11 @@ public abstract class MixinPlayer extends Avatar {
     }
 
     @Inject(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getAbilities()Lnet/minecraft/world/entity/player/Abilities;"))
-    private void preventJumpingWhenStartedSwimming(final Vec3 input, final CallbackInfo ci) {
-        if (!BedrockInputPermissions.isBedrockConnection()) {
-            return;
-        }
-
-        if (this.isSwimming()) {
-            this.viaFabricPlusBedrock$ticksSinceSwimming++;
-        } else {
-            this.viaFabricPlusBedrock$ticksSinceSwimming = 0;
-        }
-        if (this.viaFabricPlusBedrock$ticksSinceSwimming > 0 && this.viaFabricPlusBedrock$ticksSinceSwimming < 10 && this.isJumping()) {
+    private void suppressLiquidJumpDuringSwimmingTransition(final Vec3 input, final CallbackInfo ci) {
+        final float swimAmount = this.getSwimAmount(1F);
+        // Native retains the fractional transition after swimming stops, but caps only water movement.
+        if (BedrockInputPermissions.isBedrockConnection() && this.isInWater() && this.isJumping()
+                && swimAmount > 0F && swimAmount < 1F) {
             this.setDeltaMovement(this.getDeltaMovement().x(), 0, this.getDeltaMovement().z());
         }
     }
