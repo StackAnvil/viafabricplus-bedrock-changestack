@@ -78,6 +78,10 @@ public abstract class MixinPlayer extends Avatar {
             return instance.isSwimming();
         }
 
+        // Native swimming control requires WasInWater; an airborne swimming pose retains its momentum.
+        if (!instance.isInWater()) {
+            return false;
+        }
         if (instance.getAbilities().flying || instance.isJumping()) {
             return true;
         }
