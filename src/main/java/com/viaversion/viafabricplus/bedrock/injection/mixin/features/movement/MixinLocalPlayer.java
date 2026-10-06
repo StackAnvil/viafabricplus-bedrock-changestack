@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -37,6 +39,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 public abstract class MixinLocalPlayer {
+
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setSprinting(Z)V"))
+    private void updateSwimmingWithSprinting(final LocalPlayer player, final boolean sprinting, final Operation<Void> original) {
+        original.call(player, sprinting);
+        if (BedrockInputPermissions.isBedrockConnection()) {
+            // Native 1.26.51 changes swimming on the first sprint frame, before fluid travel.
+            player.updateSwimming();
+        }
+    }
 
     @Inject(method = "sendChanges", at = @At("RETURN"))
     private void sendBedrockPrediction(final CallbackInfo ci) {
