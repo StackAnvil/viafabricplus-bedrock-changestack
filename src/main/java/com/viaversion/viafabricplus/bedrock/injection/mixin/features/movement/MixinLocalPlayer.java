@@ -57,6 +57,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     private boolean viaFabricPlusBedrock$wasSwimming;
 
     @Unique
+    private boolean viaFabricPlusBedrock$inputInWater;
+
+    @Unique
     private boolean viaFabricPlusBedrock$groundJump;
 
     @Unique
@@ -81,6 +84,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Inject(method = "aiStep", at = @At("HEAD"))
     private void rememberPreviousSwimming(final CallbackInfo ci) {
         this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
+        this.viaFabricPlusBedrock$inputInWater = this.isInWater();
         this.viaFabricPlusBedrock$groundJump = false;
     }
 
@@ -94,8 +98,8 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     private boolean usePreviousNativePostureForInput(final boolean movingSlowly) {
         // MoveInput scales input before this frame's posture trigger runs.
         return BedrockInputPermissions.isBedrockConnection()
-                ? !this.getAbilities().flying && (this.input.keyPresses.shift()
-                        || this.viaFabricPlusBedrock$posture.sneaking() || this.viaFabricPlusBedrock$posture.crawling())
+                ? this.viaFabricPlusBedrock$posture.slowsMovementInput(this.input.keyPresses.shift(), this.getAbilities().flying,
+                        this.viaFabricPlusBedrock$inputInWater)
                 : movingSlowly;
     }
 
@@ -149,7 +153,8 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
-                this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump)));
+                this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
+                this.viaFabricPlusBedrock$inputInWater)));
     }
 
     @Shadow
