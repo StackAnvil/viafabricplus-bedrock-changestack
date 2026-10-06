@@ -23,22 +23,25 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.authlib.GameProfile;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.ClientInput;
-import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
-import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.protocol.model.Position3f;
-import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
@@ -82,8 +85,18 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
     private void updateSwimmingBeforeTravel(final CallbackInfo ci) {
         if (BedrockInputPermissions.isBedrockConnection()) {
             super.updateSwimming();
+            final boolean breathingInAir = this.level().getBlockState(BlockPos.containing(this.getEyePosition(0F))).isAir();
             if (!this.input.hasForwardImpulse()) {
                 this.setSwimming(false);
+            } else if (this.viaFabricPlusBedrock$wasSwimming && breathingInAir
+                    && !BedrockFluidPhysics.canRemainSwimmingAtSurface(this.getLookAngle())
+                    && this.canPlayerFitWithinBlocksAndEntitiesWhen(Pose.STANDING)) {
+                this.setSwimming(false);
+            } else if (!this.viaFabricPlusBedrock$wasSwimming && this.isSwimming()) {
+                final boolean airAboveBodyCenter = this.level().getBlockState(BedrockFluidPhysics.aboveBodyCenter(this.getBoundingBox())).isAir();
+                if (!BedrockFluidPhysics.canStartSwimming(this.getLookAngle().y, breathingInAir, airAboveBodyCenter)) {
+                    this.setSwimming(false);
+                }
             }
         }
     }

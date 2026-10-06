@@ -21,11 +21,33 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public final class BedrockFluidPhysics {
 
     private BedrockFluidPhysics() {
+    }
+
+    public static BlockPos aboveBodyCenter(final AABB box) {
+        // The native trigger calculates its center in single precision before flooring each coordinate.
+        final float x = (float) box.minX + ((float) box.maxX - (float) box.minX) * 0.5F;
+        final float y = (float) box.minY + ((float) box.maxY - (float) box.minY) * 0.5F;
+        final float z = (float) box.minZ + ((float) box.maxZ - (float) box.minZ) * 0.5F;
+        return BlockPos.containing(x, y, z).above();
+    }
+
+    public static boolean canRemainSwimmingAtSurface(final Vec3 look) {
+        final float x = (float) look.x;
+        final float z = (float) look.z;
+        final float angle = (float) Math.acos(x * x + z * z) * Mth.RAD_TO_DEG;
+        return angle <= 45F || look.y <= 0;
+    }
+
+    public static boolean canStartSwimming(final double lookY, final boolean breathingInAir, final boolean airAboveBodyCenter) {
+        return lookY < 0.15F || (!breathingInAir && !airAboveBodyCenter);
     }
 
     public static AABB interactionBox(final AABB box) {

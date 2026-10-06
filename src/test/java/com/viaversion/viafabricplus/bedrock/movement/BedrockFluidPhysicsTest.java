@@ -21,13 +21,48 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockFluidPhysicsTest {
+
+    @Test
+    void surfaceRetentionUsesTheNativeHorizontalDotProduct() {
+        for (final double lookY : new double[]{0, 0.5, 0.54, -0.70710677, -1}) {
+            assertTrue(BedrockFluidPhysics.canRemainSwimmingAtSurface(new Vec3(0, lookY, Math.sqrt(1 - lookY * lookY))));
+        }
+        for (final double lookY : new double[]{0.545, 0.57357644, 0.70710677, 1}) {
+            assertFalse(BedrockFluidPhysics.canRemainSwimmingAtSurface(new Vec3(0, lookY, Math.sqrt(1 - lookY * lookY))));
+        }
+        assertEquals(BedrockFluidPhysics.canRemainSwimmingAtSurface(new Vec3(0.5, 0.6, Math.sqrt(0.39))),
+                BedrockFluidPhysics.canRemainSwimmingAtSurface(new Vec3(Math.sqrt(0.39), 0.6, 0.5)));
+    }
+
+    @Test
+    void upwardSwimmingRequiresBothBreathingAndBodyProbesBelowAir() {
+        for (final double lookY : new double[]{0.15F, 0.5, 0.70710677}) {
+            assertTrue(BedrockFluidPhysics.canStartSwimming(lookY, false, false));
+            assertFalse(BedrockFluidPhysics.canStartSwimming(lookY, true, false));
+            assertFalse(BedrockFluidPhysics.canStartSwimming(lookY, false, true));
+            assertFalse(BedrockFluidPhysics.canStartSwimming(lookY, true, true));
+        }
+        for (final double lookY : new double[]{-1, 0, Math.nextDown(0.15F)}) {
+            assertTrue(BedrockFluidPhysics.canStartSwimming(lookY, true, true));
+        }
+    }
+
+    @Test
+    void standingBodyProbeCrossesTheWaterBoundaryAtTheNativeCenter() {
+        assertEquals(new BlockPos(-7, 105, 15), BedrockFluidPhysics.aboveBodyCenter(new AABB(-6.8, 103.17427, 15.2, -6.2, 104.97427, 15.8)));
+        assertEquals(new BlockPos(-7, 104, 15), BedrockFluidPhysics.aboveBodyCenter(new AABB(-6.8, 103.06353, 15.2, -6.2, 104.86353, 15.8)));
+        assertEquals(new BlockPos(-1, 0, -1), BedrockFluidPhysics.aboveBodyCenter(new AABB(-0.6, -1.9, -0.6, 0, -0.1, 0)));
+    }
 
     @Test
     void verticalInsetPreservesTheCenterAndNeverExpandsShortBoxes() {
