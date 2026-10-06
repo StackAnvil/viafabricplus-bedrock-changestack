@@ -22,7 +22,11 @@
 package com.viaversion.viafabricplus.bedrock.movement;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -41,6 +45,26 @@ public final class BedrockFluidPhysics {
 
     public static boolean shouldCapSwimming(final double lookY, final boolean breathingInLiquid) {
         return lookY > 0 && !breathingInLiquid;
+    }
+
+    public static boolean isHeadInWater(final BlockGetter level, final Vec3 breathingPoint) {
+        final BlockPos position = BlockPos.containing((float) breathingPoint.x, (float) breathingPoint.y, (float) breathingPoint.z);
+        final FluidState fluid = level.getFluidState(position);
+        if (!fluid.is(FluidTags.WATER)) {
+            return false;
+        }
+        final int depth = fluid.getValue(FlowingFluid.FALLING) ? 8 : 8 - fluid.getAmount();
+        return (float) breathingPoint.y < waterSurface(position.getY(), depth);
+    }
+
+    public static float waterSurface(final int blockY, final int depth) {
+        final int effectiveDepth = depth < 8 ? depth + 1 : 1;
+        // Native adds the block top after the depth division and offset, with float rounding at each step.
+        return (float) (blockY + 1) - (effectiveDepth / 9F - 1F / 9F);
+    }
+
+    public static boolean shouldSuppressLiquidJump(final float swimAmount, final boolean swimming, final boolean headInWater) {
+        return swimming && !headInWater || swimAmount > 0F && swimAmount < 1F;
     }
 
     public static boolean canRemainSwimmingAtSurface(final Vec3 look) {

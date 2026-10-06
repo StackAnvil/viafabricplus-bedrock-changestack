@@ -63,10 +63,11 @@ public abstract class MixinPlayer extends Avatar {
 
     @Inject(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getAbilities()Lnet/minecraft/world/entity/player/Abilities;"))
     private void suppressLiquidJumpDuringSwimmingTransition(final Vec3 input, final CallbackInfo ci) {
-        final float swimAmount = this.getSwimAmount(1F);
-        // Native retains the fractional transition after swimming stops, but caps only water movement.
-        if (BedrockInputPermissions.isBedrockConnection() && this.isInWater() && this.isJumping()
-                && swimAmount > 0F && swimAmount < 1F) {
+        if (!BedrockInputPermissions.isBedrockConnection() || !this.isInWater() || !this.isJumping()) {
+            return;
+        }
+        final boolean headInWater = BedrockFluidPhysics.isHeadInWater(this.level(), this.getEyePosition(0F));
+        if (BedrockFluidPhysics.shouldSuppressLiquidJump(this.getSwimAmount(1F), this.isSwimming(), headInWater)) {
             this.setDeltaMovement(this.getDeltaMovement().x(), 0, this.getDeltaMovement().z());
         }
     }

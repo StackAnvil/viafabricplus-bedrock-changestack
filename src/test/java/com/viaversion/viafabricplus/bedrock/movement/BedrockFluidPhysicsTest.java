@@ -33,6 +33,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BedrockFluidPhysicsTest {
 
     @Test
+    void liquidJumpSuppressionIncludesTheHeadBoundaryAndBothBlendTransitions() {
+        for (final float blend : new float[]{0F, 0.1F, 0.5F, 0.9F, 1F}) {
+            assertTrue(BedrockFluidPhysics.shouldSuppressLiquidJump(blend, true, false));
+            assertEquals(blend > 0F && blend < 1F, BedrockFluidPhysics.shouldSuppressLiquidJump(blend, true, true));
+            assertEquals(blend > 0F && blend < 1F, BedrockFluidPhysics.shouldSuppressLiquidJump(blend, false, false));
+            assertEquals(blend > 0F && blend < 1F, BedrockFluidPhysics.shouldSuppressLiquidJump(blend, false, true));
+        }
+    }
+
+    @Test
+    void waterSurfaceUsesTheNativeDepthOffsetForSourceFlowingAndFallingWater() {
+        for (final int blockY : new int[]{-64, -1, 0, 104, 319}) {
+            assertEquals((float) (blockY + 1), BedrockFluidPhysics.waterSurface(blockY, 0));
+            for (int depth = 8; depth < 16; depth++) {
+                assertEquals(BedrockFluidPhysics.waterSurface(blockY, 0), BedrockFluidPhysics.waterSurface(blockY, depth));
+            }
+            for (int depth = 1; depth < 8; depth++) {
+                final float surface = BedrockFluidPhysics.waterSurface(blockY, depth);
+                assertTrue(surface > blockY);
+                assertTrue(surface < BedrockFluidPhysics.waterSurface(blockY, depth - 1));
+                assertEquals(blockY + 1 - depth / 9D, surface, 0.000016);
+            }
+        }
+    }
+
+    @Test
     void everyUpwardDirectionCapsOutsideLiquidEvenWhenThePoseCannotChange() {
         for (final double lookY : new double[]{Double.MIN_VALUE, 0.5, 0.57357644, 0.70710677, 1}) {
             assertTrue(BedrockFluidPhysics.shouldCapSwimming(lookY, false));
