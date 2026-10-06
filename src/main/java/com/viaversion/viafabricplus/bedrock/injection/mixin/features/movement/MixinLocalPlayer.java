@@ -22,14 +22,35 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
 public abstract class MixinLocalPlayer {
+
+    @Inject(method = "sendChanges", at = @At("RETURN"))
+    private void sendBedrockPrediction(final CallbackInfo ci) {
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        if (!BedrockInputPermissions.isBedrockConnection() || !player.connection.hasClientLoaded()
+                || !ClientPlayNetworking.canSend(PlayerPredictionPayload.TYPE)) {
+            return;
+        }
+        final Vec3 motion = player.getDeltaMovement();
+        ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(
+                new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
+                new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
+                player.isSwimming())));
+    }
 
     @Shadow
     protected abstract boolean isSprintingPossible(final boolean allowedInShallowWater);
