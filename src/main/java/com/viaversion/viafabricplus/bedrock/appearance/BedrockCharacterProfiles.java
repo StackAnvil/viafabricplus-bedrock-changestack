@@ -1214,7 +1214,7 @@ public final class BedrockCharacterProfiles {
                 if (BedrockPersonaBody.available(active, profile, packs)) {
                     final var cape = BedrockPersonaCape.read(active, packs);
                     converted = BedrockPersonaBody.assemble(active, packs,
-                        cape == null ? null : BedrockBuiltinAssets.load(account).model("geometry.cape"));
+                        cape == null ? null : BedrockBuiltinAssets.load().model("geometry.cape"));
                 } else {
                     final String authorization = account.getMinecraftSession().getUpToDate().getAuthorizationHeader();
                     final HttpRequest request = HttpRequest.newBuilder(MODEL)

@@ -330,10 +330,10 @@ final class BedrockResourceLibraryTest {
     private static BedrockResourceLibrary licensedLibrary() throws IOException {
         final Map<String, byte[]> files =
                 new LinkedHashMap<>(
-                        BedrockBuiltinAssets.unpack(
+                        NativeAssetFixture.read(
                                 Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
         for (final var entry :
-                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_VANILLA_OVERLAYS")))
+                NativeAssetFixture.read(Path.of(System.getenv("STACKANVIL_VANILLA_OVERLAYS")))
                         .entrySet()) {
             final String[] path = entry.getKey().split("/", 3);
             if (path.length == 3

@@ -1,8 +1,5 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import net.raphimc.minecraftauth.MinecraftAuth;
-import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
-import net.raphimc.minecraftauth.msa.model.MsaToken;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -17,21 +14,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class ViaFabricPlusBuiltinResourcePackProviderTest {
     @Test
-    void missingStoreCredentialsAndFailedOptionalDownloadsDoNotRejectPackLoading() throws Exception {
-        final BedrockAuthManager account = BedrockAuthManager.create(MinecraftAuth.createHttpClient(), "1.26.51")
-                .login(new MsaToken(Long.MAX_VALUE, "synthetic", "synthetic"));
-        for (final IOException failure : List.of(new BedrockPackageHelper.StoreSignInRequiredException(), new IOException())) {
-            final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> account, selected -> { throw failure; });
-            assertTrue(provider.load(null).isEmpty());
-        }
+    void loadsBundledImagesWithoutAnAccount() throws Exception {
+        final var packs = new ViaFabricPlusBuiltinResourcePackProvider().load(null);
+        assertFalse(packs.isEmpty());
+        assertTrue(packs.stream().anyMatch(pack -> pack.content().get("textures/items/bread.png") != null));
     }
 
     @Test
-    void leavesBaselineUnchangedWithoutAnAccount() throws Exception {
-        final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> null, account -> {
-            throw new AssertionError("Missing accounts must not acquire licensed resources");
-        });
-        assertTrue(provider.load(null).isEmpty());
+    void reportsDamagedBundledResources() {
+        final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> { throw new IOException(); });
+        assertThrows(IOException.class, () -> provider.load(null));
     }
 
     @Test
@@ -65,16 +57,11 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
     }
 
     @Test
-    void loadsCapturedAccountAndResolvesHigherNativeExtensionsBelowServerOverrides() throws Exception {
-        final BedrockAuthManager account = BedrockAuthManager.create(MinecraftAuth.createHttpClient(), "1.26.51")
-                .login(new MsaToken(Long.MAX_VALUE, "synthetic", "synthetic"));
+    void resolvesHigherNativeExtensionsBelowServerOverrides() throws Exception {
         final var library = BedrockResourceLibrary.read(Map.of(
                 "library/vanilla/textures/items/shared.png", new byte[] {1},
                 "library/vanilla_1.26.51/textures/items/shared.tga", new byte[] {2}));
-        final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> account, selected -> {
-            assertSame(account, selected);
-            return library;
-        });
+        final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> library);
         final var builtin = provider.load(null);
         final var stack = new ResourcePackStorage(List.of(), builtin);
         assertArrayEquals(new byte[] {2}, selectedImage(stack, "textures/items/shared"));

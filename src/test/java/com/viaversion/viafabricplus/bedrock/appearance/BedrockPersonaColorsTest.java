@@ -71,7 +71,7 @@ final class BedrockPersonaColorsTest {
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
     void resolvesPickerChannelsFromTheLicensedStarterAssets() throws Exception {
         final var assets = BedrockBuiltinAssets.index("1.26.51.1",
-            BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
+            NativeAssetFixture.read(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
         final var eyes = assets.piece("a0f263b3-e093-4c85-aadb-3759417898ff");
         final List<ColorTarget> requested = List.of(ColorTarget.IRIS, ColorTarget.EYEBROWS, ColorTarget.SCLERA);
         assertEquals(requested, BedrockPersonaColors.available(requested, Map.of(eyes.id(), eyes)));

@@ -39,7 +39,6 @@ public final class BedrockSettings {
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
     private final BooleanSetting allowCameraShake;
-    private final EnumSetting<StoreSignInMode> storeSignIn;
     private final BooleanSetting captions;
     private final BooleanSetting hideOwnCaptions;
     private final BooleanSetting hideAmbientCaptions;
@@ -55,7 +54,6 @@ public final class BedrockSettings {
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
-        this.storeSignIn = group.registerEnum("store_sign_in", StoreSignInMode.ASK);
         this.captions = group.registerBoolean("captions", false);
         this.hideOwnCaptions = group.registerBoolean("hide_own_captions", false);
         this.hideAmbientCaptions = group.registerBoolean("hide_ambient_captions", false);
@@ -94,10 +92,6 @@ public final class BedrockSettings {
 
     public BooleanSetting muteEmoteChat() {
         return this.muteEmoteChat;
-    }
-
-    public EnumSetting<StoreSignInMode> storeSignIn() {
-        return this.storeSignIn;
     }
 
 }

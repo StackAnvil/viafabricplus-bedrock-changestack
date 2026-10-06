@@ -90,7 +90,7 @@ final class BedrockSoundBankTest {
         final var reference = JsonParser.parseString(Files.readString(manifest)).getAsJsonObject();
         final Path root = Path.of(reference.get("root").getAsString());
         final var library = BedrockBuiltinAssets.index("1.26.51.1",
-                BedrockBuiltinAssets.unpack(root.resolve("package-assets")));
+                NativeAssetFixture.read(root.resolve("package-assets")));
         for (final var entry : reference.getAsJsonObject("files").entrySet()) {
             final var expected = entry.getValue().getAsJsonObject();
             final String prefix = "package-assets/library/vanilla/";

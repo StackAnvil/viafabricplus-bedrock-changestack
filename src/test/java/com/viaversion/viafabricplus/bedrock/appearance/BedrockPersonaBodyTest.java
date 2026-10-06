@@ -497,7 +497,7 @@ final class BedrockPersonaBodyTest {
     static BedrockBuiltinAssets.Contents assets() throws Exception {
         return BedrockBuiltinAssets.index(
                 "1.26.51.1",
-                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
+                NativeAssetFixture.read(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
     }
 
     static Map<String, BedrockMarketplaceAssets.Pack> packs(

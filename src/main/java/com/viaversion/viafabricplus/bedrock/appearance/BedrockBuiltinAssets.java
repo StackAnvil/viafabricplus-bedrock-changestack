@@ -7,22 +7,11 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.viaversion.viafabricplus.ViaFabricPlus;
-import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-
-import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
-import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,158 +20,127 @@ import java.util.UUID;
 import java.util.function.IntUnaryOperator;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import java.util.zip.ZipOutputStream;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
-/** Obtains the versioned built-in persona pack through the selected account's Store license. */
+/** Loads the versioned built-in resource libraries shipped with the add-on. */
 final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
+    private static final int MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
     private static final int MAX_LOGICAL_FILES = 32768;
-    private static final int CACHE_FORMAT = 10;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
-    private static final Map<String, Contents> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final String ROOT = "/assets/viafabricplus-bedrock/builtin/";
+    private static Contents bundled;
 
     private BedrockBuiltinAssets() {}
 
-    static synchronized Contents load(final BedrockAuthManager account) throws Exception {
-        final String accountId = BedrockAppearanceStore.accountId(account);
-        if ("offline".equals(accountId))
-            throw new IOException("Sign in to a Bedrock account to download built-in assets");
-        final JsonObject build =
-                json(resource("/assets/viafabricplus-bedrock/persona-package.json"));
-        if (!ProtocolConstants.BEDROCK_VERSION_NAME.equals(
-                build.get("protocolVersion").getAsString()))
-            throw new IOException("No official persona package is pinned for this Bedrock version");
-        final String version = build.get("version").getAsString();
-        final String identity = build.get("headerSha256").getAsString();
-        final String key = accountId + "/" + version + "/" + identity;
-        if (LOADED.containsKey(key)) return LOADED.get(key);
-        final Path root = ViaFabricPlus.api().path().resolve("bedrock-assets");
-        final Path cache = root.resolve("persona").resolve(accountId).resolve(version + ".zip");
-        final Contents contents =
-                cached(
-                        cache,
-                        version,
-                        identity,
-                        staging -> acquire(root, staging, account, accountId, build));
-        LOADED.put(key, contents);
-        return contents;
+    static synchronized Contents load() throws IOException {
+        if (bundled == null) {
+            final JsonObject manifest;
+            try (InputStream input = openResource("manifest.json")) {
+                manifest = json(input.readNBytes(8 * 1024 * 1024 + 1));
+            }
+            final Map<String, byte[]> files = readFiles(manifest, ProtocolConstants.BEDROCK_VERSION_NAME,
+                    BedrockBuiltinAssets::openResource);
+            final String version = manifest.get("version").getAsString();
+            requireLibrary(files, version);
+            bundled = index(version, files);
+        }
+        return bundled;
     }
 
-    static Contents loaded(final BedrockAuthManager account) throws IOException {
-        if (account == null) return null;
-        final JsonObject build = json(resource("/assets/viafabricplus-bedrock/persona-package.json"));
-        return LOADED.get(BedrockAppearanceStore.accountId(account) + "/" + build.get("version").getAsString()
-                + "/" + build.get("headerSha256").getAsString());
+    static Map<String, byte[]> readFiles(final JsonObject manifest, final String protocolVersion,
+            final ResourceOpener resources) throws IOException {
+        try {
+            final String version = manifest.get("version").getAsString();
+            if (manifest.get("format").getAsInt() != 1
+                    || !protocolVersion.equals(manifest.get("protocolVersion").getAsString())
+                    || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+")
+                    || !version.startsWith(protocolVersion + ".")) {
+                throw new IOException("Bundled Bedrock assets do not match the target version");
+            }
+            final int expectedFiles = manifest.get("files").getAsInt();
+            final long expectedBytes = manifest.get("expandedBytes").getAsLong();
+            final var archives = manifest.getAsJsonArray("archives");
+            if (expectedFiles < 1 || expectedFiles > MAX_LOGICAL_FILES
+                    || expectedBytes < 0 || expectedBytes > MAX_TOTAL_BYTES
+                    || archives.isEmpty() || archives.size() > 16) {
+                throw new IOException("Invalid bundled Bedrock asset limits");
+            }
+            final Map<String, byte[]> files = new LinkedHashMap<>();
+            final java.util.Set<String> names = new java.util.HashSet<>();
+            long total = 0;
+            for (final var element : archives) {
+                final JsonObject archive = element.getAsJsonObject();
+                final String name = archive.get("name").getAsString();
+                if (!name.matches("builtin-[0-9]{2}\\.zip") || !names.add(name)) {
+                    throw new IOException("Invalid bundled Bedrock archive name");
+                }
+                final byte[] bytes;
+                try (InputStream input = resources.open(name)) {
+                    if (input == null) throw new IOException("Missing bundled Bedrock archive: " + name);
+                    bytes = input.readNBytes(MAX_ARCHIVE_BYTES + 1);
+                }
+                if (bytes.length > MAX_ARCHIVE_BYTES
+                        || !hash(bytes).equals(archive.get("sha256").getAsString())) {
+                    throw new IOException("Bundled Bedrock archive checksum mismatch");
+                }
+                final int previousFiles = files.size();
+                final long previousBytes = total;
+                try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+                    for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+                        validPath(entry.getName());
+                        if (entry.isDirectory() || files.size() >= expectedFiles) {
+                            throw new IOException("Invalid bundled Bedrock archive entry");
+                        }
+                        final byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);
+                        if (content.length > MAX_FILE_BYTES || (total += content.length) > expectedBytes
+                                || files.putIfAbsent(entry.getName(), content) != null) {
+                            throw new IOException("Invalid bundled Bedrock asset size or duplicate entry");
+                        }
+                    }
+                }
+                if (files.size() - previousFiles != archive.get("files").getAsInt()
+                        || total - previousBytes != archive.get("expandedBytes").getAsLong()) {
+                    throw new IOException("Incomplete bundled Bedrock archive");
+                }
+            }
+            if (files.size() != expectedFiles || total != expectedBytes) {
+                throw new IOException("Incomplete bundled Bedrock resource library");
+            }
+            return Map.copyOf(files);
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid bundled Bedrock manifest", invalid);
+        }
     }
 
     @FunctionalInterface
-    interface Acquisition {
-        void download(Path staging) throws Exception;
+    interface ResourceOpener {
+        InputStream open(String name) throws IOException;
     }
 
-    static Contents cached(
-            final Path cache,
-            final String version,
-            final String identity,
-            final Acquisition acquisition)
-            throws Exception {
-        if (Files.isRegularFile(cache, LinkOption.NOFOLLOW_LINKS)) {
-            try {
-                return readCache(cache, version, identity);
-            } catch (IOException | RuntimeException invalid) {
-                /* Replace a damaged or obsolete cache atomically. */
-            }
-        }
-        Files.createDirectories(cache.getParent());
-        final Path staging = Files.createTempDirectory(cache.getParent(), ".persona-");
-        final Path zip = staging.resolve("cache.zip");
+    private static InputStream openResource(final String name) throws IOException {
+        final InputStream input = BedrockBuiltinAssets.class.getResourceAsStream(ROOT + name);
+        if (input == null) throw new IOException("The add-on does not include " + name);
+        return input;
+    }
+
+    static String hash(final byte[] bytes) {
         try {
-            final Path raw = staging.resolve("raw");
-            Files.createDirectory(raw);
-            acquisition.download(raw);
-            final Map<String, byte[]> files = unpack(raw);
-            requireLibrary(files, version);
-            final Contents contents = index(version, files);
-            writeCache(zip, version, identity, files);
-            // Re-read the saved representation before publishing it.
-            readCache(zip, version, identity);
-            Files.move(
-                    zip,
-                    cache,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
-            return contents;
-        } finally {
-            try (var paths = Files.walk(staging)) {
-                for (final Path path : paths.sorted(Comparator.reverseOrder()).toList())
-                    Files.deleteIfExists(path);
-            }
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
         }
     }
 
-    static Map<String, byte[]> unpack(final Path raw) throws IOException {
-        return unpack(raw, MAX_TOTAL_BYTES);
-    }
-
-    static Map<String, byte[]> unpack(final Path raw, final long maximumBytes) throws IOException {
-        final Map<String, byte[]> files = new LinkedHashMap<>();
-        final Map<String, byte[]> archives = new LinkedHashMap<>();
-        long inputBytes = 0;
-        long expandedBytes = 0;
-        try (var paths = Files.walk(raw)) {
-            for (final Path path : paths.sorted().toList()) {
-                if (Files.isSymbolicLink(path))
-                    throw new IOException("Persona assets contain a symbolic link");
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue;
-                final String name = raw.relativize(path).toString().replace('\\', '/');
-                validPath(name);
-                final long size = Files.size(path);
-                if (size > MAX_FILE_BYTES || (inputBytes += size) > maximumBytes)
-                    throw new IOException("Persona assets exceed the size limit");
-                final byte[] bytes = Files.readAllBytes(path);
-                final String[] parts = name.split("/", 3);
-                final boolean libraryArchive =
-                        parts.length == 3
-                                && parts[0].equals("library")
-                                && BedrockResourceLibrary.packName(parts[1])
-                                && parts[2].startsWith("__brarchive/");
-                if ((name.startsWith("__brarchive/") || libraryArchive)
-                        && name.endsWith(".brarchive")) archives.put(name, bytes);
-                else {
-                    files.put(name, bytes);
-                    expandedBytes += size;
-                }
-                if (files.size() + archives.size() > 8192)
-                    throw new IOException("Too many persona files");
-            }
+    private static JsonObject json(final byte[] bytes) throws IOException {
+        if (bytes == null || bytes.length > 8 * 1024 * 1024)
+            throw new IOException("Missing or oversized built-in metadata");
+        try {
+            return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid built-in metadata", invalid);
         }
-        for (final var archive : archives.entrySet()) {
-            final String name = archive.getKey();
-            final int marker = name.indexOf("__brarchive/");
-            final String prefix =
-                    name.substring(0, marker)
-                            + name.substring(
-                                    marker + "__brarchive/".length(),
-                                    name.length() - ".brarchive".length())
-                            + "/";
-            for (final var entry : BedrockBrArchive.read(archive.getValue()).entrySet()) {
-                final String path = prefix + entry.getKey();
-                final byte[] existing = files.get(path);
-                if (existing != null) {
-                    // The official package repeats some loose files in its archives.
-                    if (!Arrays.equals(existing, entry.getValue()))
-                        throw new IOException("Persona assets contain conflicting file contents");
-                    continue;
-                }
-                if ((expandedBytes += entry.getValue().length) > maximumBytes
-                        || files.size() >= MAX_LOGICAL_FILES)
-                    throw new IOException("Unpacked persona assets exceed the size limit");
-                // Empty archive stubs leave the separately supplied loose file intact.
-                files.put(path, entry.getValue());
-            }
-        }
-        return Map.copyOf(files);
     }
 
     static Contents index(final String version, final Map<String, byte[]> files)
@@ -232,104 +190,6 @@ final class BedrockBuiltinAssets {
                     BedrockResourceLibrary.read(files));
         } catch (RuntimeException e) {
             throw new IOException("Invalid built-in persona metadata", e);
-        }
-    }
-
-    private static void acquire(
-            final Path root, final Path output, final BedrockAuthManager account, final String accountId, final JsonObject build)
-            throws Exception {
-        final JsonObject request = new JsonObject();
-        request.addProperty("url", build.get("url").getAsString());
-        request.addProperty("headerSha256", build.get("headerSha256").getAsString());
-        request.addProperty("packageVersion", build.get("packageVersion").getAsString());
-        request.addProperty("xuid", accountId);
-        request.addProperty("state", root.resolve("store").toAbsolutePath().toString());
-        request.addProperty("output", output.toAbsolutePath().toString());
-        BedrockStoreSignIn.INSTANCE.acquire(accountId,
-                ViaFabricPlusBedrock.impl().settings().storeSignIn().value(),
-                () -> {
-                    final Path helper = BedrockPackageHelper.install(root.resolve("helpers"));
-                    try {
-                        BedrockPackageHelper.acquire(helper, request);
-                    } catch (BedrockPackageHelper.StoreSignInRequiredException missing) {
-                        try {
-                            request.add("storeAuth", BedrockStoreTokens.acquire(account));
-                        } catch (InterruptedException interrupted) {
-                            throw interrupted;
-                        } catch (Exception unavailable) {
-                            throw missing;
-                        }
-                        BedrockPackageHelper.acquire(helper, request);
-                    }
-                },
-                () -> {
-                    final var msa = BedrockStoreBrowser.signIn(account);
-                    request.add("storeAuth", BedrockStoreTokens.acquire(account.getMsaApplicationConfig(), msa));
-                    BedrockPackageHelper.acquire(BedrockPackageHelper.install(root.resolve("helpers")), request);
-                    // The helper verified this ticket against the selected XUID before extraction.
-                    account.getMsaToken().set(msa);
-                });
-    }
-
-    private static void writeCache(
-            final Path target,
-            final String version,
-            final String identity,
-            final Map<String, byte[]> files)
-            throws Exception {
-        final JsonObject metadata = new JsonObject(), hashes = new JsonObject();
-        metadata.addProperty("format", CACHE_FORMAT);
-        metadata.addProperty("version", version);
-        metadata.addProperty("package", identity);
-        try (var zip = new ZipOutputStream(Files.newOutputStream(target))) {
-            for (final var entry :
-                    files.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-                zip.putNextEntry(new ZipEntry(entry.getKey()));
-                zip.write(entry.getValue());
-                zip.closeEntry();
-                hashes.addProperty(entry.getKey(), hash(entry.getValue()));
-            }
-            metadata.add("files", hashes);
-            zip.putNextEntry(new ZipEntry(".asset-cache.json"));
-            zip.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
-        }
-    }
-
-    private static Contents readCache(final Path cache, final String version, final String identity)
-            throws IOException {
-        final Map<String, byte[]> files = new LinkedHashMap<>();
-        long total = 0;
-        try (var zip = new ZipInputStream(Files.newInputStream(cache))) {
-            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
-                validPath(entry.getName());
-                if (entry.isDirectory() || files.size() >= MAX_LOGICAL_FILES + 1)
-                    throw new IOException("Invalid persona cache entry");
-                final byte[] bytes = zip.readNBytes(MAX_FILE_BYTES + 1);
-                if (bytes.length > MAX_FILE_BYTES
-                        || (total += bytes.length) > MAX_TOTAL_BYTES
-                        || files.putIfAbsent(entry.getName(), bytes) != null)
-                    throw new IOException("Invalid persona cache size or duplicate entry");
-            }
-        }
-        try {
-            final JsonObject metadata = json(files.remove(".asset-cache.json"));
-            if (metadata.get("format").getAsInt() != CACHE_FORMAT
-                    || !version.equals(metadata.get("version").getAsString())
-                    || !identity.equals(metadata.get("package").getAsString()))
-                throw new IOException("The persona cache belongs to a different package");
-            final JsonObject hashes = metadata.getAsJsonObject("files");
-            if (hashes.size() != files.size())
-                throw new IOException("The persona cache is incomplete");
-            for (final var entry : files.entrySet()) {
-                if (!hashes.has(entry.getKey())
-                        || !hash(entry.getValue()).equals(hashes.get(entry.getKey()).getAsString()))
-                    throw new IOException("Persona cache checksum mismatch");
-            }
-            requireLibrary(files, version);
-            return index(version, files);
-        } catch (RuntimeException e) {
-            throw new IOException("Invalid persona cache metadata", e);
         }
     }
 
@@ -403,27 +263,6 @@ final class BedrockBuiltinAssets {
                 || java.util.Arrays.stream(name.split("/", -1))
                         .anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals("..")))
             throw new IOException("Invalid persona asset path");
-    }
-
-    static String hash(final byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new AssertionError(impossible);
-        }
-    }
-
-    static byte[] resource(final String name) throws IOException {
-        try (InputStream input = BedrockBuiltinAssets.class.getResourceAsStream(name)) {
-            if (input == null) throw new IOException("The add-on does not include " + name);
-            return input.readAllBytes();
-        }
-    }
-
-    private static JsonObject json(final byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length > 8 * 1024 * 1024)
-            throw new IOException("Missing or oversized persona metadata");
-        return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
     record Contents(

@@ -109,7 +109,7 @@ final class BedrockSoundFileTest {
             assertThrows(IOException.class, () -> BedrockSoundFile.read(excessive));
         }
         final var contents = BedrockBuiltinAssets.index("1.26.51.1",
-                BedrockBuiltinAssets.unpack(root.resolve("package-assets")));
+                NativeAssetFixture.read(root.resolve("package-assets")));
         int resolved = 0;
         for (final var entry : contents.library().soundDefinitions().entrySet()) {
             int draw = 0;

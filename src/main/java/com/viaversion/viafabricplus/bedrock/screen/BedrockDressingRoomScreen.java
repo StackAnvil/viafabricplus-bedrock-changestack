@@ -313,7 +313,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
                 this.packImportPending = true;
                 this.status = Component.translatable("bedrock_dressing_room.viafabricplus.loading_pack");
                 final var account = ViaFabricPlusBedrock.impl().account().get();
-                BedrockClassicAssets.load(path, account).whenComplete((loaded, error) -> this.minecraft.schedule(() -> {
+                BedrockClassicAssets.load(path).whenComplete((loaded, error) -> this.minecraft.schedule(() -> {
                     this.packImportPending = false;
                     if (this.minecraft.gui.screen() != this
                         || !this.accountId.equals(BedrockAppearanceStore.accountId(ViaFabricPlusBedrock.impl().account().get()))) return;

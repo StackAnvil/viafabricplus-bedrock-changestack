@@ -5,7 +5,6 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.BedrockAcceptedResources;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.minecraft.client.Minecraft;
@@ -16,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Shared server graphs, textures, audio and captions use accepted packs and already licensed assets. */
+/** Shared server graphs, textures, audio and captions use accepted packs and bundled assets. */
 final class BedrockServerResources {
     private static final AtomicLong GENERATION = new AtomicLong();
     private static volatile Snapshot snapshot;
@@ -26,7 +25,7 @@ final class BedrockServerResources {
     static void clear() { GENERATION.incrementAndGet(); snapshot = null; BedrockAcceptedResources.clear(); }
 
     static BedrockResourceLibrary library() throws IOException {
-        return library(Minecraft.getInstance().getResourceManager(), BedrockBuiltinAssets.loaded(ViaFabricPlusBedrock.impl().account().get()));
+        return library(Minecraft.getInstance().getResourceManager(), BedrockBuiltinAssets.load());
     }
 
     static synchronized BedrockResourceLibrary library(final ResourceManager resources, final BedrockBuiltinAssets.Contents builtin) throws IOException {

@@ -27,7 +27,7 @@ public final class BedrockEmotes {
                         if (!"persona_emote".equals(item.type()))
                             throw new IOException("Choose a Bedrock emote");
                         if (isBuiltin(item.packId()))
-                            return read(BedrockBuiltinAssets.load(account).piece(item.packId()));
+                            return read(BedrockBuiltinAssets.load().piece(item.packId()));
                         return loadPublished(account, item.id(), item.packId());
                     } catch (Exception e) {
                         throw new IllegalStateException("Could not load the Bedrock emote", e);
@@ -36,7 +36,7 @@ public final class BedrockEmotes {
     }
 
     static CompletableFuture<Emote> loadRemote(final BedrockAuthManager account, final UUID id) {
-        if (isBuiltin(id.toString())) return loadBuiltin(account, id);
+        if (isBuiltin(id.toString())) return loadBuiltin(id);
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
@@ -113,11 +113,11 @@ public final class BedrockEmotes {
         return "persona_emote".equals(BedrockPersonaProfile.defaultType(id));
     }
 
-    static CompletableFuture<Emote> loadBuiltin(final BedrockAuthManager account, final UUID id) {
+    static CompletableFuture<Emote> loadBuiltin(final UUID id) {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try {
-                        return read(BedrockBuiltinAssets.load(account).piece(id.toString()));
+                        return read(BedrockBuiltinAssets.load().piece(id.toString()));
                     } catch (Exception e) {
                         throw new IllegalStateException(
                                 "Could not load the built-in Bedrock emote", e);

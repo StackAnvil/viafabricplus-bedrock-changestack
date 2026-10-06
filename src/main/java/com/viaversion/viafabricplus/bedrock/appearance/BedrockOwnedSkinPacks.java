@@ -81,7 +81,7 @@ public final class BedrockOwnedSkinPacks {
                             }
                         })
                 .thenCompose(
-                        pack -> BedrockClassicAssets.loadAccount(selected.name(), pack.files(), account))
+                        pack -> BedrockClassicAssets.loadAccount(selected.name(), pack.files()))
                 .thenApply(pack -> {
                     if (pack.skins().stream().anyMatch(skin -> !selected.packId().equals(skin.packId()) || skin.skinId().isBlank())) {
                         throw new CompletionException(new IOException("The downloaded skin pack has a different identity"));

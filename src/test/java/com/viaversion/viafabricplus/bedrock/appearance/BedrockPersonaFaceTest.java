@@ -148,7 +148,7 @@ final class BedrockPersonaFaceTest {
         final var assets =
                 BedrockBuiltinAssets.index(
                         "1.26.51.1",
-                        BedrockBuiltinAssets.unpack(
+                        NativeAssetFixture.read(
                                 Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA"))));
         final var starter =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);

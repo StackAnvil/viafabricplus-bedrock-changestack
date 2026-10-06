@@ -219,7 +219,7 @@ public final class BedrockPlayerSkins {
         if (skin.persona() || !appearance.options.animations().isEmpty()) {
             appearance.actor =
                     BedrockClassicAssets.animations(
-                            appearance.options, ViaFabricPlusBedrock.impl().account().get());
+                            appearance.options);
             appearance.actor.whenComplete(
                     (_, error) -> {
                         if (error != null)

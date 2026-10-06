@@ -89,8 +89,8 @@ final class BedrockSoundEventTest {
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_SOUND_EVENTS", matches = ".+")
     void resolvesLicensedEventSamplesAndMatchesIndependentPcm() throws Exception {
         final Path root = Path.of(System.getenv("STACKANVIL_SOUND_EVENTS"));
-        final Map<String, byte[]> files = new LinkedHashMap<>(BedrockBuiltinAssets.unpack(root.resolve("package-assets")));
-        for (final var entry : BedrockBuiltinAssets.unpack(root.resolve("overlay-package-assets")).entrySet()) {
+        final Map<String, byte[]> files = new LinkedHashMap<>(NativeAssetFixture.read(root.resolve("package-assets")));
+        for (final var entry : NativeAssetFixture.read(root.resolve("overlay-package-assets")).entrySet()) {
             final String[] path = entry.getKey().split("/", 3);
             if (path.length == 3 && path[0].equals("library") && BedrockResourceLibrary.packName(path[1]))
                 files.put(entry.getKey(), entry.getValue());

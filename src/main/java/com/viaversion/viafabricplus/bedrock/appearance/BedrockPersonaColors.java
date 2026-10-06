@@ -71,7 +71,7 @@ final class BedrockPersonaColors {
             }
             final Map<String, BedrockMarketplaceAssets.Pack> packs = new LinkedHashMap<>(BedrockPersonaAssets.load(account, references));
             if (!builtins.isEmpty()) {
-                final var contents = BedrockBuiltinAssets.load(account);
+                final var contents = BedrockBuiltinAssets.load();
                 for (final String id : builtins) packs.put(id, contents.piece(id));
             }
             return available(requested, packs);

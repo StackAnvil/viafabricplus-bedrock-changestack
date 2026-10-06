@@ -98,7 +98,7 @@ final class BedrockParticleDefinitionTest {
         final Path root = Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"));
         final var library =
                 BedrockBuiltinAssets.index(
-                        "1.26.51.1", BedrockBuiltinAssets.unpack(root.resolve("package-assets")));
+                        "1.26.51.1", NativeAssetFixture.read(root.resolve("package-assets")));
         int count = 0;
         try (var files = Files.list(root.resolve("decoded-particles"))) {
             for (final Path expected :

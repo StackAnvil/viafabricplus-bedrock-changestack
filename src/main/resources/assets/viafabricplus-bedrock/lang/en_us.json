@@ -11,22 +11,8 @@
   "bedrock_settings.viafabricplus.dressing_room.open": "Open",
   "bedrock_settings.viafabricplus.replace_default_port": "Replace default port in server list",
   "bedrock_settings.viafabricplus.mute_emote_chat": "Mute emote chat",
-  "bedrock_settings.viafabricplus.store_sign_in": "Microsoft Store sign-in",
-  "bedrock_settings.viafabricplus.store_sign_in.ask": "Ask",
-  "bedrock_settings.viafabricplus.store_sign_in.allow": "Allow",
-  "bedrock_settings.viafabricplus.store_sign_in.never": "Never",
-  "bedrock_store.viafabricplus.browser.title": "Microsoft Store sign-in",
-  "bedrock_store.viafabricplus.browser.message": "Continue in your browser and sign in with the selected Bedrock account.",
-  "bedrock_store.viafabricplus.browser.code": "Code: %s",
-  "bedrock_store.viafabricplus.browser.open": "Open browser",
-  "bedrock_store.viafabricplus.consent.title": "Download built-in Bedrock assets?",
-  "bedrock_store.viafabricplus.consent.message": "Sign in to Microsoft Store to download built-in textures and Character Creator assets. Your browser will open for Microsoft sign-in. You can continue with the assets already available without signing in. Your choice applies to this game session.",
-  "bedrock_store.viafabricplus.consent.sign_in": "Sign in",
-  "bedrock_store.viafabricplus.consent.skip": "Continue without it",
   "bedrock_settings.viafabricplus.experimental_features": "Enable experimental features (may be unstable)",
-
   "bedrock_account.viafabricplus.notice": "Your browser should have opened.\nClosing this screen will cancel the process!",
-
   "screen.viafabricplus.bedrock_realms": "Bedrock Realms",
   "screen.viafabricplus.bedrock_friends": "Bedrock Friends",
   "screen.viafabricplus.bedrock_lan": "Bedrock LAN",
@@ -67,7 +53,6 @@
   "bedrock_character_slots.viafabricplus.limb_right": "Right",
   "screen.viafabricplus.bedrock_character_slots": "Bedrock Character Creator",
   "screen.viafabricplus.accept_invite": "Accept an invitation code",
-
   "bedrock_dressing_room.viafabricplus.steve": "Steve",
   "bedrock_dressing_room.viafabricplus.alex": "Alex",
   "bedrock_dressing_room.viafabricplus.custom": "Custom",
@@ -162,7 +147,6 @@
   "bedrock_character_slots.viafabricplus.loading": "Loading saved characters...",
   "bedrock_character_slots.viafabricplus.failed": "Could not load saved characters. Try refreshing.",
   "bedrock_character_slots.viafabricplus.sign_in": "Sign in to your Bedrock account to see saved characters and wardrobe items.",
-
   "bedrock_realms.viafabricplus.warning": "This feature requires a Bedrock Edition account to be set in the settings!",
   "bedrock_realms.viafabricplus.availability_check": "Checking availability...",
   "bedrock_realms.viafabricplus.no_worlds": "No worlds found :(",
@@ -206,7 +190,6 @@
   "bedrock_realms.viafabricplus.timeline.saving": "Saving your choice...",
   "bedrock_realms.viafabricplus.timeline.opt_in": "Opt in and join",
   "bedrock_realms.viafabricplus.timeline.back": "Maybe later",
-
   "bedrock_friends.viafabricplus.tab.friends": "Friends",
   "bedrock_friends.viafabricplus.tab.requests": "Requests",
   "bedrock_friends.viafabricplus.tab.search": "Find",
@@ -358,7 +341,6 @@
   "bedrock_party.viafabricplus.make_open": "Make open",
   "screen.viafabricplus.bedrock_stats": "%s's stats",
   "bedrock_nethernet.viafabricplus.status_unavailable": "Status is not available for this NetherNet address.",
-
   "minecraftauth_library.viafabricplus.msatoken": "Obtained Microsoft Access Token",
   "minecraftauth_library.viafabricplus.xbldevicetoken": "Obtained Xbox Live Device Token",
   "minecraftauth_library.viafabricplus.xblusertoken": "Obtained Xbox Live User Token",

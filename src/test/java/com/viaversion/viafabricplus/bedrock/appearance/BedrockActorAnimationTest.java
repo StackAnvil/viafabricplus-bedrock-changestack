@@ -414,7 +414,7 @@ final class BedrockActorAnimationTest {
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
     void drivesLicensedChargingPoseIndependentlyOfItemUse() throws Exception {
         final var files =
-                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+                NativeAssetFixture.read(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var actor =
                 BedrockActorAnimation.read(
                                 BedrockResourceLibrary.read(files),
@@ -441,7 +441,7 @@ final class BedrockActorAnimationTest {
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
     void drivesLicensedFoodUseAndTridentChargeFromTheActiveStack() throws Exception {
         final var files =
-                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+                NativeAssetFixture.read(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var options = new BedrockClassicOptions(Map.of("bob", ""), Map.of());
         final var food = new BedrockItemAnimation.Item("apple", 32, false, ItemAnimationData.EMPTY);
         final var trident = new BedrockItemAnimation.Item("trident", 72000, false, ItemAnimationData.EMPTY);
@@ -523,7 +523,7 @@ final class BedrockActorAnimationTest {
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
     void drivesLicensedCrossbowChargingHoldingAndReleaseFromItemQueries() throws Exception {
         final var files =
-                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+                NativeAssetFixture.read(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var actor =
                 BedrockActorAnimation.read(
                                 BedrockResourceLibrary.read(files),
@@ -585,7 +585,7 @@ final class BedrockActorAnimationTest {
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_OFFICIAL_PERSONA", matches = ".+")
     void playsTheLicensedPlayerGraphWithClassicAliasesAndNativePostureLayers() throws Exception {
         final var files =
-                BedrockBuiltinAssets.unpack(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
+                NativeAssetFixture.read(Path.of(System.getenv("STACKANVIL_OFFICIAL_PERSONA")));
         final var graph =
                 BedrockActorAnimation.read(
                         BedrockResourceLibrary.read(files),

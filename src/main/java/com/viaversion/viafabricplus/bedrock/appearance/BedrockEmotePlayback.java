@@ -202,8 +202,8 @@ public final class BedrockEmotePlayback {
     private static CompletableFuture<BedrockEmotes.Emote> asset(final UUID id) {
         final var cached = ASSETS.get(id);
         if (cached != null) return cached;
-        if (BedrockEmotes.isBuiltin(id.toString()) && account != null) {
-            final var future = BedrockEmotes.loadBuiltin(account, id);
+        if (BedrockEmotes.isBuiltin(id.toString())) {
+            final var future = BedrockEmotes.loadBuiltin(id);
             ASSETS.put(id, future);
             return future;
         }

@@ -20,22 +20,17 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/** Resolves accepted server overrides first, with independently licensed native images underneath. */
+/** Resolves accepted server overrides first, with bundled native images underneath. */
 public final class BedrockCartographyImages implements AutoCloseable {
     private final Map<String, Image> images = new LinkedHashMap<>();
     private boolean closed;
     private boolean loading = true;
 
     public BedrockCartographyImages() {
-        final var account = ViaFabricPlusBedrock.impl().account().get();
-        if (account == null) {
-            this.loading = false;
-            return;
-        }
         CompletableFuture.supplyAsync(() -> {
             final Map<String, byte[]> bytes = new LinkedHashMap<>();
             try {
-                final var library = BedrockBuiltinAssets.load(account).library();
+                final var library = BedrockBuiltinAssets.load().library();
                 for (final String name : CartographyUiResourceRewriter.IMAGES) {
                     final byte[] file = library.particleTexture("textures/ui/" + name);
                     if (file != null) {
@@ -46,13 +41,13 @@ public final class BedrockCartographyImages implements AutoCloseable {
                         bytes.put(name, encoded.toByteArray());
                     }
                 }
-            } catch (final Exception ignored) {
-                // The screen remains usable while acquisition is unavailable. No unlicensed substitute is shipped.
+            } catch (final Exception error) {
+                ViaFabricPlusBedrock.impl().logger().warn("Could not load bundled cartography images", error);
             }
             return bytes;
         }).thenAccept(bytes -> Minecraft.getInstance().execute(() -> {
             this.loading = false;
-            if (this.closed || ViaFabricPlusBedrock.impl().account().get() != account) return;
+            if (this.closed) return;
             for (final var entry : bytes.entrySet()) {
                 try {
                     final NativeImage pixels = NativeImage.read(entry.getValue());

@@ -60,7 +60,7 @@ final class BedrockPersonaAssets {
         final Map<String, Pack> packs = new LinkedHashMap<>(load(account, references));
         if (profile.pieces().stream()
                 .anyMatch(piece -> BedrockPersonaProfile.defaultType(piece.id()) != null)) {
-            final var builtins = BedrockBuiltinAssets.load(account);
+            final var builtins = BedrockBuiltinAssets.load();
             for (final var piece : profile.pieces())
                 if (BedrockPersonaProfile.defaultType(piece.id()) != null)
                     packs.put(piece.id(), builtins.piece(piece.id()));
