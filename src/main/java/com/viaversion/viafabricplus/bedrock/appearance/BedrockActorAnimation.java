@@ -18,12 +18,50 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
 public final class BedrockActorAnimation {
+    // Values contain parsed resources only. They must not retain their weak storage keys.
+    private static final Map<ResourcePackStorage, ServerResources> SERVER_RESOURCES = new WeakHashMap<>();
+
+    private record ServerResources(Map<String, JsonObject> animations,
+                                   Map<String, ControllerResource> controllers,
+                                   BedrockResourceLibrary effects) {
+    }
+
+    private static synchronized ServerResources serverResources(final ResourcePackStorage packs) throws IOException {
+        final ServerResources cached = SERVER_RESOURCES.get(packs);
+        if (cached != null) return cached;
+        final Map<String, JsonObject> animations = new LinkedHashMap<>();
+        final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
+        for (final var pack : packs.getPackStackBottomToTop()) {
+            for (final String folder : List.of("animations/", "animation_controllers/")) {
+                for (final String path : pack.content().getFilesDeep(folder, ".json")) {
+                    final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
+                    final String field = folder.equals("animations/") ? "animations" : "animation_controllers";
+                    final JsonObject definitions = document.getAsJsonObject(field);
+                    if (definitions == null) continue;
+                    final boolean deferred = deferredEntry(document.has("format_version")
+                            ? document.get("format_version").getAsString() : "1.10.0");
+                    for (final var entry : definitions.entrySet()) {
+                        if (field.equals("animations")) animations.put(entry.getKey(), entry.getValue().getAsJsonObject());
+                        else controllers.put(entry.getKey(), new ControllerResource(entry.getValue().getAsJsonObject(), deferred));
+                    }
+                    if (animations.size() > 4096 || controllers.size() > 4096)
+                        throw new IOException("Too many server actor animation resources");
+                }
+            }
+        }
+        final ServerResources resources = new ServerResources(Map.copyOf(animations), Map.copyOf(controllers),
+                BedrockResourceLibrary.serverEffects(packs));
+        SERVER_RESOURCES.put(packs, resources);
+        return resources;
+    }
+
     public static BedrockActorAnimation serverPlayer(final ResourcePackStorage packs) throws IOException {
         return serverEntity(packs, "minecraft:player");
     }
@@ -39,8 +77,6 @@ public final class BedrockActorAnimation {
 
     private static BedrockActorAnimation serverActor(final ResourcePackStorage packs,
                                                     final String folder, final String field, final String identifier) throws IOException {
-        final Map<String, JsonObject> animations = new LinkedHashMap<>();
-        final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
         final var effective = field.equals("minecraft:client_entity") ? packs.getEntities().getDescription(identifier) : null;
         JsonObject entity = effective == null ? null : JsonParser.parseString(effective.toString()).getAsJsonObject();
         try {
@@ -53,22 +89,10 @@ public final class BedrockActorAnimation {
                         if (identifier.equals(description.get("identifier").getAsString())) entity = description;
                     }
                 }
-                for (final String resourceFolder : List.of("animations/", "animation_controllers/")) {
-                    for (final String path : pack.content().getFilesDeep(resourceFolder, ".json")) {
-                        final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
-                        final String resourceField = resourceFolder.equals("animations/") ? "animations" : "animation_controllers";
-                        final JsonObject definitions = document.getAsJsonObject(resourceField);
-                        if (definitions == null) continue;
-                        final boolean deferred = deferredEntry(document.has("format_version") ? document.get("format_version").getAsString() : "1.10.0");
-                        for (final var entry : definitions.entrySet()) {
-                            if (resourceField.equals("animations")) animations.put(entry.getKey(), entry.getValue().getAsJsonObject());
-                            else controllers.put(entry.getKey(), new ControllerResource(entry.getValue().getAsJsonObject(), deferred));
-                        }
-                        if (animations.size() > 4096 || controllers.size() > 4096) throw new IOException("Too many server actor animation resources");
-                    }
-                }
             }
-            return entity == null ? null : new BedrockActorAnimation(entity, Map.of(), animations, controllers, BedrockResourceLibrary.serverEffects(packs));
+            if (entity == null) return null;
+            final ServerResources resources = serverResources(packs);
+            return new BedrockActorAnimation(entity, Map.of(), resources.animations(), resources.controllers(), resources.effects());
         } catch (RuntimeException e) {
             throw new IOException("Invalid server actor animation graph", e);
         }

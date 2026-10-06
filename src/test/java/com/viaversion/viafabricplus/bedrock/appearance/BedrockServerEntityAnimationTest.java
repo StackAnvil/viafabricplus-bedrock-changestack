@@ -140,6 +140,50 @@ final class BedrockServerEntityAnimationTest {
         assertNull(BedrockActorAnimation.serverEntity(stack,"fixture:missing"));
     }
 
+    @Test
+    void sharesResourceParsingAcrossActorsAndReplacesItWithThePackLifetime() throws Exception {
+        final var content = new CountingContent();
+        content.putString("manifest.json", content().getString("manifest.json"));
+        for (final String identifier : List.of("fixture:actor", "fixture:other")) {
+            content.putString("entity/" + identifier.substring(identifier.indexOf(':') + 1) + ".json", """
+                    {"minecraft:client_entity":{"description":{"identifier":"%s",
+                      "animations":{"idle":"animation.idle"},
+                      "scripts":{"initialize":["v.count=0;"],"pre_animation":["v.count=v.count+1;"],"animate":["idle"]}}}}
+                    """.formatted(identifier));
+        }
+        final String animation = """
+                {"animations":{"animation.idle":{"loop":true,"bones":{"root":{"rotation":["v.count*%d",0,0]}}}}}
+                """;
+        content.putString("animations/actor.json", animation.formatted(1));
+        final var packs = stack(content);
+        content.animationReads = 0;
+        final var first = BedrockActorAnimation.serverEntity(packs, "fixture:actor").playback();
+        final var second = BedrockActorAnimation.serverEntity(packs, "fixture:other").playback();
+        assertEquals(1, content.animationReads);
+        assertEquals(1F, first.sample(0, input(0, 0)).get("root").rotation().x());
+        assertEquals(2F, first.sample(1, input(1, 0)).get("root").rotation().x());
+        assertEquals(1F, second.sample(0, input(0, 0)).get("root").rotation().x());
+
+        final var replacement = new CountingContent();
+        for (final String file : content.getFilesDeep("", ".json")) replacement.putString(file, content.getString(file));
+        replacement.putString("animations/actor.json", animation.formatted(3));
+        final var replaced = BedrockActorAnimation.serverEntity(stack(replacement), "fixture:actor").playback();
+        assertEquals(3F, replaced.sample(0, input(0, 0)).get("root").rotation().x());
+        assertEquals(1, replacement.animationReads);
+        assertEquals(2F, first.expression("v.count", -1));
+        assertEquals(1F, second.expression("v.count", -1));
+    }
+
+    private static final class CountingContent extends InMemoryContent {
+        private int animationReads;
+
+        @Override
+        public String getString(final String path) {
+            if (path.startsWith("animations/")) this.animationReads++;
+            return super.getString(path);
+        }
+    }
+
     private static BedrockActorAnimation.Frame input(final float time, final float weight) {
         final var actor = new NativeActorMessage.Snapshot(UUID.randomUUID(),UUID.randomUUID(),false,1,"fixture:actor","",1,
                 Set.of(),0,0,null,Map.of("fixture:weight",weight));
