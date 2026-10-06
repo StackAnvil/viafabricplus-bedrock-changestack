@@ -36,8 +36,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.DolphinBoostMovement;
 import net.raphimc.viabedrock.api.model.GlideMovement;
+import net.raphimc.viabedrock.api.model.WaterMovement;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
@@ -60,14 +60,12 @@ public abstract class MixinLivingEntity {
     protected abstract float getWaterSlowDown();
 
     @WrapOperation(method = "travelInWater", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;moveRelative(FLnet/minecraft/world/phys/Vec3;)V"))
-    private void applyDolphinBoostAcceleration(final LivingEntity entity, final float speed, final Vec3 input, final Operation<Void> original) {
-        if (entity instanceof LocalPlayer player && player.isSwimming() && BedrockInputPermissions.isBedrockConnection()
-                && BedrockMovementEffects.hasDolphinBoost(player.getId())) {
+    private void applyNativeWaterAcceleration(final LivingEntity entity, final float speed, final Vec3 input, final Operation<Void> original) {
+        if (entity instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()) {
             final Float underwaterSpeed = BedrockMovementEffects.underwaterSpeed(player.getId());
             if (underwaterSpeed != null) {
-                final var depthStrider = player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.DEPTH_STRIDER);
-                final int level = EnchantmentHelper.getItemEnchantmentLevel(depthStrider, player.getItemBySlot(EquipmentSlot.FEET));
-                original.call(entity, DolphinBoostMovement.acceleration(underwaterSpeed, level), input);
+                final boolean boosted = player.isSwimming() && BedrockMovementEffects.hasDolphinBoost(player.getId());
+                original.call(entity, WaterMovement.acceleration(underwaterSpeed, player.getSpeed(), depthStriderLevel(player), player.onGround(), boosted), input);
                 return;
             }
         }
@@ -75,14 +73,20 @@ public abstract class MixinLivingEntity {
     }
 
     @WrapOperation(method = "travelInWater", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;multiply(DDD)Lnet/minecraft/world/phys/Vec3;"))
-    private Vec3 applyDolphinBoostDamping(final Vec3 motion, final double x, final double y, final double z, final Operation<Vec3> original) {
-        if ((Object) this instanceof LocalPlayer player && player.isSwimming() && BedrockInputPermissions.isBedrockConnection()
-                && BedrockMovementEffects.hasDolphinBoost(player.getId()) && BedrockMovementEffects.underwaterSpeed(player.getId()) != null) {
-            final Position3f result = DolphinBoostMovement.damp(new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
-                    player.isSprinting(), this.getWaterSlowDown());
+    private Vec3 applyNativeWaterDamping(final Vec3 motion, final double x, final double y, final double z, final Operation<Vec3> original) {
+        if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()
+                && BedrockMovementEffects.underwaterSpeed(player.getId()) != null) {
+            final boolean boosted = player.isSwimming() && BedrockMovementEffects.hasDolphinBoost(player.getId());
+            final Position3f result = WaterMovement.damp(new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
+                    depthStriderLevel(player), player.onGround(), player.isSprinting(), this.getWaterSlowDown(), boosted);
             return new Vec3(result.x(), result.y(), result.z());
         }
         return original.call(motion, x, y, z);
+    }
+
+    private static int depthStriderLevel(final LocalPlayer player) {
+        final var enchantment = player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.DEPTH_STRIDER);
+        return EnchantmentHelper.getItemEnchantmentLevel(enchantment, player.getItemBySlot(EquipmentSlot.FEET));
     }
 
     @Inject(method = "updateFallFlyingMovement", at = @At("HEAD"), cancellable = true)

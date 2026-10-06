@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.IntPredicate;
 
 public final class BedrockMovementEffects {
     private static final MovementEffectTimeline TIMELINE = new MovementEffectTimeline();
@@ -44,8 +45,11 @@ public final class BedrockMovementEffects {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level != null) {
-                TIMELINE.retainEntities(id -> client.level.getEntity(id) != null);
-                UNDERWATER_SPEEDS.keySet().removeIf(id -> client.level.getEntity(id) == null);
+                // The local player temporarily leaves the entity index during death and respawn.
+                final IntPredicate present = id -> (client.player != null && client.player.getId() == id)
+                        || client.level.getEntity(id) != null;
+                TIMELINE.retainEntities(present);
+                UNDERWATER_SPEEDS.keySet().removeIf(id -> !present.test(id));
             }
         });
     }
