@@ -56,6 +56,7 @@ import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraShake;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
+import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusSkinProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusBuiltinResourcePackProvider;
@@ -118,6 +119,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
                 (payload, context) -> BedrockServerParticles.accept(payload.message()));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PlayerPredictionPayload.TYPE, PlayerPredictionPayload.CODEC);
+        BedrockMovementEffects.register();
         PayloadTypeRegistry.clientboundPlay().register(InputPermissionsPayload.TYPE, InputPermissionsPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(InputPermissionsPayload.TYPE,
             (payload, context) -> BedrockInputPermissions.accept(payload.permissions()));

@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffect;
@@ -59,7 +60,7 @@ public abstract class MixinLivingEntity {
             player.fallDistance = 1F;
         }
         final Position3f nativeMotion = GlideMovement.calculate(new Position3f((float) movement.x, (float) movement.y, (float) movement.z),
-                player.getXRot(), player.getYRot(), player.xRotO, player.yRotO, this.getEffect(MobEffects.SLOW_FALLING) != null);
+                player.getXRot(), player.getYRot(), player.xRotO, player.yRotO, this.getEffect(MobEffects.SLOW_FALLING) != null, BedrockMovementEffects.hasGlideBoost(player.getId()));
         cir.setReturnValue(new Vec3(nativeMotion.x(), nativeMotion.y(), nativeMotion.z()));
     }
 

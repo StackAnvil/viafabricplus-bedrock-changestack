@@ -30,6 +30,7 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPostu
 import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
+import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -213,7 +214,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
             return;
         }
         final Vec3 motion = player.getDeltaMovement();
-        ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(
+        ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(BedrockMovementEffects.completeFrame(),
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                 this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
