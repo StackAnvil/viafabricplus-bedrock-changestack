@@ -21,8 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.mojang.authlib.GameProfile;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.ClientInput;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -38,14 +41,35 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
-public abstract class MixinLocalPlayer {
+public abstract class MixinLocalPlayer extends AbstractClientPlayer {
 
-    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setSprinting(Z)V"))
-    private void updateSwimmingWithSprinting(final LocalPlayer player, final boolean sprinting, final Operation<Void> original) {
-        original.call(player, sprinting);
+    @Shadow
+    public ClientInput input;
+
+    protected MixinLocalPlayer(final ClientLevel level, final GameProfile profile) {
+        super(level, profile);
+    }
+
+    @Override
+    public void updateSwimming() {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            super.updateSwimming();
+        }
+    }
+
+    @ModifyExpressionValue(method = "shouldStopSwimSprinting", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
+    private boolean retainSprintUntilSwimmingStops(final boolean forward) {
+        // Native checks the previous swimming state before updating this frame's pose.
+        return forward || BedrockInputPermissions.isBedrockConnection();
+    }
+
+    @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
+    private void updateSwimmingBeforeTravel(final CallbackInfo ci) {
         if (BedrockInputPermissions.isBedrockConnection()) {
-            // Native 1.26.51 changes swimming on the first sprint frame, before fluid travel.
-            player.updateSwimming();
+            super.updateSwimming();
+            if (!this.input.hasForwardImpulse()) {
+                this.setSwimming(false);
+            }
         }
     }
 
@@ -60,7 +84,7 @@ public abstract class MixinLocalPlayer {
         ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
-                player.isSwimming())));
+                player.isSwimming(), player.horizontalCollision, player.verticalCollision)));
     }
 
     @Shadow
