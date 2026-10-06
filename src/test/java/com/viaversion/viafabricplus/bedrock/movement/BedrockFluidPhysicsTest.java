@@ -33,6 +33,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BedrockFluidPhysicsTest {
 
     @Test
+    void everyUpwardDirectionCapsOutsideLiquidEvenWhenThePoseCannotChange() {
+        for (final double lookY : new double[]{Double.MIN_VALUE, 0.5, 0.57357644, 0.70710677, 1}) {
+            assertTrue(BedrockFluidPhysics.shouldCapSwimming(lookY, false));
+            assertFalse(BedrockFluidPhysics.shouldCapSwimming(lookY, true));
+        }
+        for (final double lookY : new double[]{-1, -0.5, 0}) {
+            assertFalse(BedrockFluidPhysics.shouldCapSwimming(lookY, false));
+            assertFalse(BedrockFluidPhysics.shouldCapSwimming(lookY, true));
+        }
+    }
+
+    @Test
     void surfaceRetentionUsesTheNativeHorizontalDotProduct() {
         for (final double lookY : new double[]{0, 0.5, 0.54, -0.70710677, -1}) {
             assertTrue(BedrockFluidPhysics.canRemainSwimmingAtSurface(new Vec3(0, lookY, Math.sqrt(1 - lookY * lookY))));

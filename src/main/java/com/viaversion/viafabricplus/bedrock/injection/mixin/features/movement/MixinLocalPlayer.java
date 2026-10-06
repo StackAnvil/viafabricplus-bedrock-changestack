@@ -84,6 +84,11 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
     @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
     private void updateSwimmingBeforeTravel(final CallbackInfo ci) {
         if (BedrockInputPermissions.isBedrockConnection()) {
+            if (this.viaFabricPlusBedrock$wasSwimming && !this.canPlayerFitWithinBlocksAndEntitiesWhen(Pose.STANDING)) {
+                // Native cannot leave the swimming pose until its standing-space probe is clear.
+                this.setSwimming(true);
+                return;
+            }
             super.updateSwimming();
             final boolean breathingInAir = this.level().getBlockState(BlockPos.containing(this.getEyePosition(0F))).isAir();
             if (!this.input.hasForwardImpulse()) {

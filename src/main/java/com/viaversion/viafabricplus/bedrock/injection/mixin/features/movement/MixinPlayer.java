@@ -25,6 +25,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
@@ -88,9 +89,11 @@ public abstract class MixinPlayer extends Avatar {
             return instance.isSwimming();
         }
 
-        final double lookY = this.getLookAngle().y;
-        // TODO: The value used here (0.55) isn't entirely correct, however in most cases it should be fine.
-        if (this.level().getFluidState(BlockPos.containing(this.getX(), this.getY() + 0.4, this.getZ())).isEmpty() && lookY > 0 && lookY < 0.55) {
+        if (instance.getAbilities().flying || instance.isJumping()) {
+            return true;
+        }
+        final boolean breathingInLiquid = this.level().getBlockState(BlockPos.containing(this.getEyePosition(0F))).liquid();
+        if (BedrockFluidPhysics.shouldCapSwimming(this.getLookAngle().y, breathingInLiquid)) {
             instance.setDeltaMovement(instance.getDeltaMovement().x(), 0, instance.getDeltaMovement().z());
             return false;
         }

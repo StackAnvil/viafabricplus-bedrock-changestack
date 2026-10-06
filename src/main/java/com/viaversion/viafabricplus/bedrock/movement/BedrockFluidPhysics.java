@@ -39,6 +39,10 @@ public final class BedrockFluidPhysics {
         return BlockPos.containing(x, y, z).above();
     }
 
+    public static boolean shouldCapSwimming(final double lookY, final boolean breathingInLiquid) {
+        return lookY > 0 && !breathingInLiquid;
+    }
+
     public static boolean canRemainSwimmingAtSurface(final Vec3 look) {
         final float x = (float) look.x;
         final float z = (float) look.z;
