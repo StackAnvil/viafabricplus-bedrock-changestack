@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -73,13 +74,13 @@ public abstract class MixinEntity {
     // Bedrock ignores the box a vehicle would apply to its passengers
     @ModifyExpressionValue(method = "getFluidInteractionBox", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getVehicle()Lnet/minecraft/world/entity/Entity;"))
     private Entity skipPassengerChanges(final Entity vehicle) {
-        return ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) ? null : vehicle;
+        return BedrockInputPermissions.isBedrockConnection() ? null : vehicle;
     }
 
     // Bedrock inflates the box before deflating it, which is the same as inflating the deflated box
     @ModifyReturnValue(method = "getFluidInteractionBox", at = @At("RETURN"))
     private @Nullable AABB inflateFluidInteractionBox(final @Nullable AABB box) {
-        if (box != null && ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (box != null && BedrockInputPermissions.isBedrockConnection()) {
             return box.inflate(0, -0.4, 0);
         } else {
             return box;

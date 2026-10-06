@@ -5,10 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec2;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 
@@ -26,6 +28,11 @@ public final class BedrockInputPermissions {
 
     public static boolean active() {
         return active;
+    }
+
+    /** Direct sessions are known before the first snapshot; ViaProxy advertises them through the core channel. */
+    public static boolean isBedrockConnection() {
+        return active || BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion());
     }
 
     public static void accept(final PlayerInputPermissions value) {

@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
@@ -53,7 +54,7 @@ public abstract class MixinPlayer extends Avatar {
 
     @Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"))
     private BlockPos modifyWaterAbovePosition(final double x, final double y, final double z) {
-        if (ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
             return BlockPos.containing(x, y - 0.9, z);
         } else {
             return BlockPos.containing(x, y, z);
@@ -62,12 +63,12 @@ public abstract class MixinPlayer extends Avatar {
 
     @WrapWithCondition(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V", ordinal = 0))
     private boolean preventSwimmingMotionWhenJumping(final Player instance, final Vec3 movement) {
-        return !ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) || !instance.isJumping();
+        return !BedrockInputPermissions.isBedrockConnection() || !instance.isJumping();
     }
 
     @Inject(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getAbilities()Lnet/minecraft/world/entity/player/Abilities;"))
     private void preventJumpingWhenStartedSwimming(final Vec3 input, final CallbackInfo ci) {
-        if (!ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
             return;
         }
 
@@ -83,7 +84,7 @@ public abstract class MixinPlayer extends Avatar {
 
     @Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isSwimming()Z"))
     private boolean preventSwimmingResurface(final Player instance) {
-        if (!ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) || !instance.isSwimming()) {
+        if (!BedrockInputPermissions.isBedrockConnection() || !instance.isSwimming()) {
             return instance.isSwimming();
         }
 
