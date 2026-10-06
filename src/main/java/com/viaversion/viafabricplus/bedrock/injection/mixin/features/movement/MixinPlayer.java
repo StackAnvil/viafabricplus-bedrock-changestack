@@ -27,7 +27,8 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
-import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Avatar;
@@ -38,8 +39,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -58,10 +59,17 @@ public abstract class MixinPlayer extends Avatar {
                 || (desiredPose != Pose.STANDING && desiredPose != Pose.CROUCHING)) {
             return desiredPose;
         }
-        final var state = BedrockActorState.state(this.getUUID());
-        // The local player recalculates its pose each tick, unlike remote players.
-        // Keep core's short crawling body without activating swimming physics.
-        return state != null && state.flags().contains(ActorFlags.CRAWLING) ? Pose.SWIMMING : desiredPose;
+        return ((IBedrockPlayerPosture) this).viaFabricPlusBedrock$posture().crawling() ? Pose.SWIMMING : desiredPose;
+    }
+
+    @Shadow
+    protected abstract boolean canPlayerFitWithinBlocksAndEntitiesWhen(Pose pose);
+
+    @Redirect(method = "updatePlayerPose", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;canPlayerFitWithinBlocksAndEntitiesWhen(Lnet/minecraft/world/entity/Pose;)Z"))
+    private boolean useNativePostureSpace(final Player player, final Pose pose) {
+        return player instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
+                && (pose == Pose.STANDING || pose == Pose.CROUCHING || pose == Pose.SWIMMING)
+                ? BedrockPlayerPosture.fits(player, pose) : this.canPlayerFitWithinBlocksAndEntitiesWhen(pose);
     }
 
     @Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"))

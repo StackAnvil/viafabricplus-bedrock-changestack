@@ -106,6 +106,7 @@
     "features.input.MixinMouseHandler",
     "features.input.MixinInputPermissionConnection",
     "features.input.MixinMinecraftInputPermissions",
+    "features.movement.MixinAvatar",
     "features.movement.MixinEntity",
     "features.movement.MixinEntityFluidInteraction",
     "features.movement.MixinEntityFluidInteraction_CurrentAccumulator",

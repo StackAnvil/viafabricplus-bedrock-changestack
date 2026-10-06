@@ -22,19 +22,22 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
 import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -45,7 +48,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
-public abstract class MixinLocalPlayer extends AbstractClientPlayer {
+public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture {
 
     @Shadow
     public ClientInput input;
@@ -55,6 +58,14 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
 
     @Unique
     private boolean viaFabricPlusBedrock$groundJump;
+
+    @Unique
+    private PlayerPosture viaFabricPlusBedrock$posture = PlayerPosture.STANDING;
+
+    @Override
+    public PlayerPosture viaFabricPlusBedrock$posture() {
+        return this.viaFabricPlusBedrock$posture;
+    }
 
     protected MixinLocalPlayer(final ClientLevel level, final GameProfile profile) {
         super(level, profile);
@@ -79,10 +90,13 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
         this.viaFabricPlusBedrock$groundJump = BedrockInputPermissions.isBedrockConnection();
     }
 
-    @ModifyExpressionValue(method = "isMovingSlowly", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isVisuallyCrawling()Z"))
-    private boolean ignoreSwimmingExitPose(final boolean crawling) {
-        // Java updates the visual pose after travel, so a surface exit can look like crawling for one frame.
-        return crawling && !(BedrockInputPermissions.isBedrockConnection() && this.viaFabricPlusBedrock$wasSwimming);
+    @ModifyReturnValue(method = "isMovingSlowly", at = @At("RETURN"))
+    private boolean usePreviousNativePostureForInput(final boolean movingSlowly) {
+        // MoveInput scales input before this frame's posture trigger runs.
+        return BedrockInputPermissions.isBedrockConnection()
+                ? !this.getAbilities().flying && (this.input.keyPresses.shift()
+                        || this.viaFabricPlusBedrock$posture.sneaking() || this.viaFabricPlusBedrock$posture.crawling())
+                : movingSlowly;
     }
 
     @ModifyExpressionValue(method = "shouldStopSwimSprinting", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
@@ -91,21 +105,21 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
         return forward || BedrockInputPermissions.isBedrockConnection();
     }
 
-    @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
+    @Inject(method = "applyInput", at = @At("RETURN"))
     private void updateSwimmingBeforeTravel(final CallbackInfo ci) {
         if (BedrockInputPermissions.isBedrockConnection()) {
-            if (this.viaFabricPlusBedrock$wasSwimming && !this.canPlayerFitWithinBlocksAndEntitiesWhen(Pose.STANDING)) {
-                // Native cannot leave the swimming pose until its standing-space probe is clear.
+            final PlayerPosture.Space space = BedrockPlayerPosture.space(this);
+            if (this.viaFabricPlusBedrock$wasSwimming && !space.standing()) {
                 this.setSwimming(true);
-                return;
+            } else {
+                super.updateSwimming();
             }
-            super.updateSwimming();
             final boolean breathingInAir = this.level().getBlockState(BlockPos.containing(this.getEyePosition(0F))).isAir();
             if (!this.input.hasForwardImpulse()) {
                 this.setSwimming(false);
             } else if (this.viaFabricPlusBedrock$wasSwimming && breathingInAir
                     && !BedrockFluidPhysics.canRemainSwimmingAtSurface(this.getLookAngle())
-                    && this.canPlayerFitWithinBlocksAndEntitiesWhen(Pose.STANDING)) {
+                    && space.standing()) {
                 this.setSwimming(false);
             } else if (!this.viaFabricPlusBedrock$wasSwimming && this.isSwimming()) {
                 final boolean airAboveBodyCenter = this.level().getBlockState(BedrockFluidPhysics.aboveBodyCenter(this.getBoundingBox())).isAir();
@@ -113,6 +127,14 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
                     this.setSwimming(false);
                 }
             }
+            this.viaFabricPlusBedrock$posture = new PlayerPosture(this.isSwimming(),
+                    this.viaFabricPlusBedrock$posture.crawling(), this.viaFabricPlusBedrock$posture.sneaking()).next(space,
+                    new PlayerPosture.Input(this.input.keyPresses.shift(),
+                            this.getAbilities().flying,
+                            this.isPassenger() || this.isSpectator() || this.isFallFlying() || this.isAutoSpinAttack(),
+                            this.isInWater(), this.xxa * this.xxa + this.zza * this.zza, true));
+            this.setSwimming(this.viaFabricPlusBedrock$posture.swimming());
+            this.setShiftKeyDown(this.viaFabricPlusBedrock$posture.sneaking());
         }
     }
 
@@ -127,7 +149,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
         ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
-                player.isSwimming(), player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump)));
+                this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump)));
     }
 
     @Shadow
