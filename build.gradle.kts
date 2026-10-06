@@ -61,6 +61,11 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Licensed cache tests retain two complete libraries to verify readback and reuse.
+    if (listOf("STACKANVIL_OFFICIAL_PERSONA", "STACKANVIL_PACKAGE_REQUEST")
+            .any { providers.environmentVariable(it).isPresent }) {
+        maxHeapSize = "2G"
+    }
 }
 
 // Releases assemble the helpers built on each OS into one resource directory.

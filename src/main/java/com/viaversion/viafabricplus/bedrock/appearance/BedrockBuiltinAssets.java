@@ -21,6 +21,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -166,12 +167,19 @@ final class BedrockBuiltinAssets {
                                     name.length() - ".brarchive".length())
                             + "/";
             for (final var entry : BedrockBrArchive.read(archive.getValue()).entrySet()) {
+                final String path = prefix + entry.getKey();
+                final byte[] existing = files.get(path);
+                if (existing != null) {
+                    // The official package repeats some loose files in its archives.
+                    if (!Arrays.equals(existing, entry.getValue()))
+                        throw new IOException("Persona assets contain conflicting file contents");
+                    continue;
+                }
                 if ((expandedBytes += entry.getValue().length) > maximumBytes
                         || files.size() >= MAX_LOGICAL_FILES)
                     throw new IOException("Unpacked persona assets exceed the size limit");
                 // Empty archive stubs leave the separately supplied loose file intact.
-                if (files.putIfAbsent(prefix + entry.getKey(), entry.getValue()) != null)
-                    throw new IOException("Persona archive conflicts with a loose file");
+                files.put(path, entry.getValue());
             }
         }
         return Map.copyOf(files);

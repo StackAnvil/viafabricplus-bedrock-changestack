@@ -64,6 +64,46 @@ final class BedrockBuiltinAssetsTest {
         assertEquals(2, BedrockBuiltinAssets.unpack(directory, 2048).size());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void mergesIdenticalOverlapsAndRejectsConflictingContents(final boolean nestedArchive)
+            throws Exception {
+        Files.createDirectories(directory.resolve("__brarchive/pieces"));
+        Files.write(directory.resolve("__brarchive/pieces.brarchive"), archive());
+        final Path overlap;
+        final byte[] bytes;
+        if (nestedArchive) {
+            overlap = directory.resolve("__brarchive/pieces/nested.brarchive");
+            bytes = archive();
+            descriptor(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN), 0, "one", 0, 3);
+        } else {
+            overlap = directory.resolve("pieces/nested/one");
+            Files.createDirectories(overlap.getParent());
+            bytes = new byte[] {1, 2, 3};
+        }
+        Files.write(overlap, bytes);
+        final var unpacked = BedrockBuiltinAssets.unpack(directory);
+        assertArrayEquals(new byte[] {1, 2, 3}, unpacked.get("pieces/nested/one"));
+        assertEquals(nestedArchive ? 3 : 2, unpacked.size());
+
+        bytes[bytes.length - 1] = 99;
+        Files.write(overlap, bytes);
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.unpack(directory));
+    }
+
+    @Test
+    void countsOverlappingFilesOnceWithoutRelaxingByteLimits() throws Exception {
+        Files.createDirectories(directory.resolve("__brarchive"));
+        Files.createDirectories(directory.resolve("pieces"));
+        Files.write(directory.resolve("__brarchive/pieces.brarchive"), sharedArchive(12, 4096));
+        final byte[] loose = new byte[4096];
+        java.util.Arrays.fill(loose, (byte) 42);
+        Files.write(directory.resolve("pieces/file0"), loose);
+        final long expandedBytes = 12L * loose.length;
+        assertEquals(12, BedrockBuiltinAssets.unpack(directory, expandedBytes).size());
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.unpack(directory, expandedBytes - 1));
+    }
+
     @Test
     void cachesExpandedLibrariesAboveTheRawFileLimitAndBoundsTheirLogicalCount() throws Exception {
         final Path cache = directory.resolve("cache/images.zip");
@@ -85,6 +125,8 @@ final class BedrockBuiltinAssetsTest {
         final byte[] archive = sharedArchive(4096, 1);
         for (int index = 0; index < 8; index++)
             Files.write(raw.resolve("__brarchive/layer" + index + ".brarchive"), archive);
+        Files.createDirectories(raw.resolve("layer0"));
+        Files.write(raw.resolve("layer0/file0"), new byte[] {42});
         assertEquals(32768, BedrockBuiltinAssets.unpack(raw).size());
         Files.write(raw.resolve("extra.png"), new byte[] {1});
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.unpack(raw));
@@ -397,7 +439,7 @@ final class BedrockBuiltinAssetsTest {
         assertEquals(first.pieces().keySet(), second.pieces().keySet());
         assertEquals(57, second.library().packNames().size());
         assertEquals(
-                68,
+                72,
                 second.library()
                         .entity("minecraft:player")
                         .getAsJsonObject("description")
