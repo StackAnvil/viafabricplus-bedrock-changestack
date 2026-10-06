@@ -21,7 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -29,6 +32,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -43,6 +47,13 @@ public abstract class MixinLivingEntity {
 
     @Shadow
     public abstract @Nullable MobEffectInstance getEffect(final Holder<MobEffect> effect);
+
+    @WrapOperation(method = "updateUsingItem", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I", opcode = Opcodes.PUTFIELD))
+    private void boundNativeItemUseDuration(final LivingEntity entity, final int remaining, final Operation<Void> original) {
+        // Native decrements positive duration only; delayed completion never makes it negative.
+        original.call(entity, entity instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
+                ? Math.max(0, remaining) : remaining);
+    }
 
     @ModifyConstant(method = "updateSwimAmount", constant = @Constant(floatValue = 0.09F), require = 2)
     private float useNativeSwimmingBlendStep(final float step) {
