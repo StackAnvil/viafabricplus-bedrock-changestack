@@ -53,6 +53,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
     @Unique
     private boolean viaFabricPlusBedrock$wasSwimming;
 
+    @Unique
+    private boolean viaFabricPlusBedrock$groundJump;
+
     protected MixinLocalPlayer(final ClientLevel level, final GameProfile profile) {
         super(level, profile);
     }
@@ -67,6 +70,13 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
     @Inject(method = "aiStep", at = @At("HEAD"))
     private void rememberPreviousSwimming(final CallbackInfo ci) {
         this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
+        this.viaFabricPlusBedrock$groundJump = false;
+    }
+
+    @Override
+    public void jumpFromGround() {
+        super.jumpFromGround();
+        this.viaFabricPlusBedrock$groundJump = BedrockInputPermissions.isBedrockConnection();
     }
 
     @ModifyExpressionValue(method = "isMovingSlowly", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isVisuallyCrawling()Z"))
@@ -117,7 +127,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
         ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
-                player.isSwimming(), player.horizontalCollision, player.verticalCollision)));
+                player.isSwimming(), player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump)));
     }
 
     @Shadow
