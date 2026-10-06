@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -46,6 +47,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
     @Shadow
     public ClientInput input;
 
+    @Unique
+    private boolean viaFabricPlusBedrock$wasSwimming;
+
     protected MixinLocalPlayer(final ClientLevel level, final GameProfile profile) {
         super(level, profile);
     }
@@ -55,6 +59,17 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
         if (!BedrockInputPermissions.isBedrockConnection()) {
             super.updateSwimming();
         }
+    }
+
+    @Inject(method = "aiStep", at = @At("HEAD"))
+    private void rememberPreviousSwimming(final CallbackInfo ci) {
+        this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
+    }
+
+    @ModifyExpressionValue(method = "isMovingSlowly", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isVisuallyCrawling()Z"))
+    private boolean ignoreSwimmingExitPose(final boolean crawling) {
+        // Java updates the visual pose after travel, so a surface exit can look like crawling for one frame.
+        return crawling && !(BedrockInputPermissions.isBedrockConnection() && this.viaFabricPlusBedrock$wasSwimming);
     }
 
     @ModifyExpressionValue(method = "shouldStopSwimSprinting", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
@@ -92,7 +107,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer {
 
     @Redirect(method = {"shouldStopRunSprinting", "canStartSprinting"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isSprintingPossible(Z)Z"))
     private boolean allowNonSwimWaterSprinting(final LocalPlayer instance, final boolean allowedInShallowWater) {
-        return this.isSprintingPossible(allowedInShallowWater || BedrockInputPermissions.isBedrockConnection() && (instance.isSwimming() || instance.onGround()));
+        return this.isSprintingPossible(allowedInShallowWater || BedrockInputPermissions.isBedrockConnection());
     }
 
 }

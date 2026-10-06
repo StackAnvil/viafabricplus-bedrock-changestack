@@ -25,6 +25,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -57,11 +58,11 @@ public abstract class MixinEntity {
         return BedrockInputPermissions.isBedrockConnection() ? null : vehicle;
     }
 
-    // Bedrock inflates the box before deflating it, which is the same as inflating the deflated box
+    // Keep the vertical inset symmetric without inverting short swimming boxes.
     @ModifyReturnValue(method = "getFluidInteractionBox", at = @At("RETURN"))
     private @Nullable AABB inflateFluidInteractionBox(final @Nullable AABB box) {
         if (box != null && BedrockInputPermissions.isBedrockConnection()) {
-            return box.inflate(0, -0.4, 0);
+            return BedrockFluidPhysics.interactionBox(box);
         } else {
             return box;
         }
