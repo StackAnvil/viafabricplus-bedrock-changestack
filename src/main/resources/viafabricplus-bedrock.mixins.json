@@ -113,6 +113,7 @@
     "features.input.MixinMinecraftInputPermissions",
     "features.movement.MixinAvatar",
     "features.movement.MixinEntity",
+    "features.movement.MixinVoxelShape",
     "features.movement.MixinEntityFluidInteraction",
     "features.movement.MixinEntityFluidInteraction_CurrentAccumulator",
     "features.movement.MixinHoneyBlock",
