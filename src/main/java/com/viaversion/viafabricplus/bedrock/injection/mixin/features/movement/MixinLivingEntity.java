@@ -31,6 +31,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.GlideMovement;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -47,6 +49,19 @@ public abstract class MixinLivingEntity {
 
     @Shadow
     public abstract @Nullable MobEffectInstance getEffect(final Holder<MobEffect> effect);
+
+    @Inject(method = "updateFallFlyingMovement", at = @At("HEAD"), cancellable = true)
+    private void applyNativeGlideTravel(final Vec3 movement, final CallbackInfoReturnable<Vec3> cir) {
+        if (!BedrockInputPermissions.isBedrockConnection() || !((Object) this instanceof LocalPlayer player)) {
+            return;
+        }
+        if (movement.y > -0.5F) {
+            player.fallDistance = 1F;
+        }
+        final Position3f nativeMotion = GlideMovement.calculate(new Position3f((float) movement.x, (float) movement.y, (float) movement.z),
+                player.getXRot(), player.getYRot(), player.xRotO, player.yRotO, this.getEffect(MobEffects.SLOW_FALLING) != null);
+        cir.setReturnValue(new Vec3(nativeMotion.x(), nativeMotion.y(), nativeMotion.z()));
+    }
 
     @WrapOperation(method = "updateUsingItem", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I", opcode = Opcodes.PUTFIELD))
     private void boundNativeItemUseDuration(final LivingEntity entity, final int remaining, final Operation<Void> original) {
