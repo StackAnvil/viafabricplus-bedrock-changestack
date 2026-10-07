@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import net.minecraft.SharedConstants;
@@ -20,9 +21,10 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.server.Bootstrap;
+
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockCustomFormEditingTest {
     @org.junit.jupiter.api.Test
@@ -85,9 +87,9 @@ class BedrockCustomFormEditingTest {
             assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_END,(1<<30)|InputConstants.KEY_END,0)));
             assertTrue(input.getCursorPosition() == 4);
             assertTrue(!state.setText(0,"abcx"));
-            final var bounds = new BedrockFormLayout.Rect(0,0,120,20);
-            final var clipped = new BedrockFormLayout.Box(current.root().children().get(0),bounds,new BedrockFormLayout.Rect(0,0,120,10),new BedrockFormLayout.Size(120,20),bounds,0,java.util.List.of());
-            final Method place = input.getClass().getDeclaredMethod("place", BedrockFormLayout.Box.class);
+            final var bounds = new NativeUiLayout.Rect(0,0,120,20);
+            final var clipped = new NativeUiLayout.Box(current.root().children().get(0),bounds,new NativeUiLayout.Rect(0,0,120,10),new NativeUiLayout.Size(120,20),bounds,0,java.util.List.of());
+            final Method place = input.getClass().getDeclaredMethod("place", NativeUiLayout.Box.class);
             place.setAccessible(true);
             place.invoke(input, clipped);
             assertTrue(input.isMouseOver(2,2));

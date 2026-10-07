@@ -1,0 +1,109 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.ui;
+
+import com.mojang.serialization.JsonOps;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.resources.Identifier;
+
+/** Shared accepted-pack text, image and intrinsic metrics, independent of screen authority. */
+public final class NativeUiRenderer implements NativeUiLayout.Metrics {
+    private final Font font;
+    private final NativeUiImages images;
+    private final Map<NativeUiScene.Node, Component> texts = new IdentityHashMap<>();
+
+    public NativeUiRenderer(final Font font, final NativeUiImages images) {
+        this.font = font;
+        this.images = images;
+    }
+
+    public void reset() { this.texts.clear(); }
+
+    @Override
+    public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
+        if (!node.type().equals("label")) return this.intrinsic(node);
+        final int lines = this.font.split(this.text(node), NativeUiFont.wrapWidth(node, width)).size();
+        return NativeUiFont.constrained(node, width, lines, this.font.lineHeight);
+    }
+
+    public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw) {
+        final var node = draw.box().node();
+        if (node.type().equals("image") && !node.string("texture", "").isEmpty())
+            this.images.draw(graphics, draw.box(), color(node, draw.alpha()));
+        else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
+    }
+
+    public NativeUiLayout.Size intrinsic(final NativeUiScene.Node node) {
+        return switch (node.type()) {
+            case "label" -> NativeUiFont.intrinsic(node, this.font.width(this.text(node)),
+                node.string("text", "").split("\\n", -1).length, this.font.lineHeight);
+            case "image" -> {
+                if (node.string("texture", "").isEmpty()) yield new NativeUiLayout.Size(0, 0);
+                final var image = this.images.image(node);
+                yield image == null ? new NativeUiLayout.Size(16, 16) : new NativeUiLayout.Size(image.width(), image.height());
+            }
+            case "button", "toggle" -> new NativeUiLayout.Size(200, 20);
+            default -> new NativeUiLayout.Size(0, 0);
+        };
+    }
+
+    public void label(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        this.label(graphics, box, alpha, this.text(box.node()));
+    }
+
+    public void label(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha, final Component text) {
+        final var node = box.node();
+        final float scale = NativeUiFont.scale(node);
+        if (scale == 0) return;
+        final int width = NativeUiFont.wrapWidth(node, box.bounds().width());
+        final var lines = this.font.split(text, width);
+        final String alignment = node.string("text_alignment", "left");
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(box.bounds().x(), box.bounds().y());
+            graphics.pose().scale(scale, scale);
+            int y = 0;
+            for (final var line : lines) {
+                final int lineWidth = this.font.width(line);
+                final int x = alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0;
+                graphics.text(this.font, line, x, y, color(node, alpha), node.flag("shadow", false));
+                y += this.font.lineHeight;
+            }
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    public Component text(final NativeUiScene.Node node) {
+        return this.texts.computeIfAbsent(node, value -> {
+            final Component text = value.properties().has("text_component")
+                ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE,
+                    value.properties().get("text_component")).getOrThrow()
+                : value.flag("localize", false) ? Component.translatable(value.string("text", ""))
+                    : NativeUiText.component(value.string("text", ""));
+            return this.styled(value, text);
+        });
+    }
+
+    public Component styled(final NativeUiScene.Node node, final Component text) {
+        final String font = node.string("font", "");
+        return font.isEmpty() ? text : text.copy().withStyle(style -> style.withFont(new FontDescription.Resource(Identifier.parse(font))));
+    }
+
+    public static int color(final NativeUiScene.Node node, final float alpha) {
+        final int red = Math.round(Math.clamp(NativeUiLayout.vector(node, "color", 0, 1), 0, 1) * 255);
+        final int green = Math.round(Math.clamp(NativeUiLayout.vector(node, "color", 1, 1), 0, 1) * 255);
+        final int blue = Math.round(Math.clamp(NativeUiLayout.vector(node, "color", 2, 1), 0, 1) * 255);
+        return Math.round(alpha * 255) << 24 | red << 16 | green << 8 | blue;
+    }
+
+}

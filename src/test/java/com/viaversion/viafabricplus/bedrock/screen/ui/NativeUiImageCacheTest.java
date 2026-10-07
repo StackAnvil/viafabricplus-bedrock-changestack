@@ -3,7 +3,7 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
@@ -21,9 +21,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
 import static org.junit.jupiter.api.Assertions.*;
 
-final class BedrockFormImageCacheTest {
+final class NativeUiImageCacheTest {
     @TempDir Path cache;
 
     @Test
@@ -56,7 +57,7 @@ final class BedrockFormImageCacheTest {
             assertArrayEquals(data.bytes(), cached.bytes());
             assertEquals(1, requests.get());
             // A different target version cannot silently reuse the old version's entry.
-            final var other = new BedrockFormImageCache(this.cache, "other", http(), executor, uri -> uri.getHost().equals("127.0.0.1"));
+            final var other = new NativeUiImageCache(this.cache, "other", http(), executor, uri -> uri.getHost().equals("127.0.0.1"));
             assertThrows(Exception.class, () -> other.load(url).get(5, TimeUnit.SECONDS));
         } finally { release.countDown(); server.stop(0); }
     }
@@ -85,8 +86,8 @@ final class BedrockFormImageCacheTest {
             exchange.getResponseHeaders().add("Location", "file:///unavailable"); exchange.sendResponseHeaders(302, -1); exchange.close();
         });
         server.createContext("/large", exchange -> {
-            exchange.sendResponseHeaders(200, BedrockFormImageCache.MAX_BYTES + 1L);
-            try (final var output = exchange.getResponseBody()) { output.write(new byte[BedrockFormImageCache.MAX_BYTES + 1]); }
+            exchange.sendResponseHeaders(200, NativeUiImageCache.MAX_BYTES + 1L);
+            try (final var output = exchange.getResponseBody()) { output.write(new byte[NativeUiImageCache.MAX_BYTES + 1]); }
             catch (final java.io.IOException cancelled) { /* The bounded subscriber cancels the oversized stream. */ }
         });
         server.start();
@@ -110,22 +111,22 @@ final class BedrockFormImageCacheTest {
 
     @Test
     void rejectsUnsafeProductionUrlsAndOversizedDecodedImages() throws Exception {
-        assertTrue(BedrockFormImageCache.https(URI.create("https://example.invalid/picture?q=1")));
+        assertTrue(NativeUiImageCache.https(URI.create("https://example.invalid/picture?q=1")));
         for (final String url : new String[] {"http://example.invalid/picture", "file:///picture", "https://user:pass@example.invalid/picture", "https://example.invalid/picture#fragment", "https:/picture"})
-            assertFalse(BedrockFormImageCache.https(URI.create(url)));
-        final var busy = new BedrockFormImageCache(this.cache, "test", http(),
+            assertFalse(NativeUiImageCache.https(URI.create(url)));
+        final var busy = new NativeUiImageCache(this.cache, "test", http(),
             task -> { throw new java.util.concurrent.RejectedExecutionException(); });
         assertTrue(busy.load("https://example.invalid/image").isCompletedExceptionally());
-        assertThrows(java.io.IOException.class, () -> BedrockFormImageCache.decode(new byte[] {0}));
-        assertThrows(java.io.IOException.class, () -> BedrockFormImageCache.decode(png(2049, 1)));
+        assertThrows(java.io.IOException.class, () -> NativeUiImageCache.decode(new byte[] {0}));
+        assertThrows(java.io.IOException.class, () -> NativeUiImageCache.decode(png(2049, 1)));
         try (final var executor = Executors.newSingleThreadExecutor()) {
-            final var production = new BedrockFormImageCache(this.cache, "test", http(), executor);
+            final var production = new NativeUiImageCache(this.cache, "test", http(), executor);
             assertTrue(production.load("http://127.0.0.1/image").isCompletedExceptionally());
         }
     }
 
-    private BedrockFormImageCache fixture(final java.util.concurrent.Executor executor) {
-        return new BedrockFormImageCache(this.cache, "test", http(), executor,
+    private NativeUiImageCache fixture(final java.util.concurrent.Executor executor) {
+        return new NativeUiImageCache(this.cache, "test", http(), executor,
             uri -> "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()) && uri.getUserInfo() == null);
     }
 

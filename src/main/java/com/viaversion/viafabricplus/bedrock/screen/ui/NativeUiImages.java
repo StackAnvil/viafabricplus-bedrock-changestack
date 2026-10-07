@@ -3,7 +3,7 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
@@ -26,13 +26,13 @@ import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** Draws accepted pack textures and bounded public HTTPS images. */
-final class BedrockFormImages implements AutoCloseable {
+public final class NativeUiImages implements AutoCloseable {
     private static final ExecutorService DOWNLOADS = new ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS,
-        new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("Bedrock form images-", 0).factory(),
+        new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("Bedrock UI images-", 0).factory(),
         new ThreadPoolExecutor.AbortPolicy());
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NEVER).build();
-    private static BedrockFormImageCache remoteCache;
+    private static NativeUiImageCache remoteCache;
     private final Map<String, Remote> remote = new HashMap<>();
     private final Map<Identifier, Image> images = new HashMap<>();
     private final Map<Identifier, Object> failedImages = new HashMap<>();
@@ -41,14 +41,14 @@ final class BedrockFormImages implements AutoCloseable {
     private boolean failed;
     private long revision;
 
-    private static synchronized BedrockFormImageCache remoteCache() {
-        if (remoteCache == null) remoteCache = new BedrockFormImageCache(
+    private static synchronized NativeUiImageCache remoteCache() {
+        if (remoteCache == null) remoteCache = new NativeUiImageCache(
             Minecraft.getInstance().gameDirectory.toPath().resolve(".cache/viabedrock/form-images"),
             ProtocolConstants.BEDROCK_VERSION_NAME, HTTP, DOWNLOADS);
         return remoteCache;
     }
 
-    Image image(final BedrockFormScene.Node node) {
+    public Image image(final NativeUiScene.Node node) {
         return node.string("texture_file_system", "path").equals("url")
             ? this.remote(node.string("texture", "")) : this.image(node.string("texture", ""));
     }
@@ -95,8 +95,8 @@ final class BedrockFormImages implements AutoCloseable {
         return null;
     }
 
-    long revision() { return this.revision; }
-    boolean failed() { return this.failed; }
+    public long revision() { return this.revision; }
+    public boolean failed() { return this.failed; }
 
     @Override
     public void close() {
@@ -115,19 +115,19 @@ final class BedrockFormImages implements AutoCloseable {
         boolean failed;
     }
 
-    Image image(final String texture) {
+    public Image image(final String texture) {
         final Identifier id = Identifier.tryParse(texture);
         if (id == null || !id.getNamespace().equals("viabedrock") || !id.getPath().startsWith("textures/"))
-            throw new IllegalArgumentException("Invalid native form texture");
+            throw new IllegalArgumentException("Invalid native UI texture");
         final var resource = Minecraft.getInstance().getResourceManager().getResource(id).orElse(null);
         if (resource == null) { this.failed = true; return null; }
         if (this.failedImages.get(id) == resource.source()) return null;
         final Image cached = this.images.get(id);
         if (cached != null && cached.source == resource.source()) return cached;
-        if (!this.images.containsKey(id) && this.images.size() >= 256) throw new IllegalArgumentException("Too many native form textures");
+        if (!this.images.containsKey(id) && this.images.size() >= 256) throw new IllegalArgumentException("Too many native UI textures");
         try (final var input = resource.open(); final NativeImage pixels = NativeImage.read(input)) {
             if (pixels.getWidth() > 4096 || pixels.getHeight() > 4096)
-                throw new IOException("Native form texture exceeds size limits");
+                throw new IOException("Native UI texture exceeds size limits");
             final Image image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
             this.images.put(id, image);
             return image;
@@ -138,8 +138,8 @@ final class BedrockFormImages implements AutoCloseable {
         }
     }
 
-    void draw(final GuiGraphicsExtractor graphics, final BedrockFormLayout.Box box, final int color) {
-        final BedrockFormScene.Node node = box.node();
+    public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int color) {
+        final NativeUiScene.Node node = box.node();
         final Image image = this.image(node);
         if (image == null) {
             final Remote entry = this.remote.get(node.string("texture", ""));
@@ -148,7 +148,7 @@ final class BedrockFormImages implements AutoCloseable {
                 color & 0xFF000000 | 0x303030);
             return;
         }
-        for (final var region : BedrockFormImageRegions.regions(node, box.bounds(), image.width, image.height)) {
+        for (final var region : NativeUiImageRegions.regions(node, box.bounds(), image.width, image.height)) {
             final int x0 = Math.round(Math.min(region.x0(), region.x1())), x1 = Math.round(Math.max(region.x0(), region.x1()));
             final int y0 = Math.round(Math.min(region.y0(), region.y1())), y1 = Math.round(Math.max(region.y0(), region.y1()));
             if (x0 == x1 || y0 == y1 || region.u0() == region.u1() || region.v0() == region.v1()) continue;
@@ -159,5 +159,5 @@ final class BedrockFormImages implements AutoCloseable {
         }
     }
 
-    record Image(Identifier id, int width, int height, Object source) {}
+    public record Image(Identifier id, int width, int height, Object source) {}
 }

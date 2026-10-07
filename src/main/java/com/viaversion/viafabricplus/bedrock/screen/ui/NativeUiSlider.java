@@ -3,14 +3,14 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 /** Applies the native slider component's completed-layout thumb and image updates. */
-final class BedrockFormSlider {
-    private BedrockFormSlider() {}
+public final class NativeUiSlider {
+    private NativeUiSlider() {}
 
-    static BedrockFormLayout.Box apply(final BedrockFormLayout.Box box) {
-        final var children = box.children().stream().map(BedrockFormSlider::apply).toList();
+    public static NativeUiLayout.Box apply(final NativeUiLayout.Box box) {
+        final var children = box.children().stream().map(NativeUiSlider::apply).toList();
         final var result = withChildren(box, children);
         if (!box.node().type().equals("slider")) return result;
         final float value = fraction(box.node());
@@ -19,13 +19,13 @@ final class BedrockFormSlider {
     }
 
     /** Continuous values are normalized; stepped values are native option ordinals. */
-    static float fraction(final BedrockFormScene.Node node) {
+    public static float fraction(final NativeUiScene.Node node) {
         final int count = steps(node);
         final float value = node.number("slider_value", 0);
         return count >= 2 ? value / (count - 1) : value;
     }
 
-    static float pointerFraction(final BedrockFormLayout.Box owner, final double x, final double y) {
+    public static float pointerFraction(final NativeUiLayout.Box owner, final double x, final double y) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) throw new IllegalArgumentException("Non-finite slider pointer");
         final boolean vertical = vertical(owner.node());
         final var bounds = owner.bounds();
@@ -38,23 +38,23 @@ final class BedrockFormSlider {
         return count >= 2 ? (float) stepIndex(value, count) / (count - 1) : value;
     }
 
-    static int stepIndex(final float fraction, final int count) {
+    public static int stepIndex(final float fraction, final int count) {
         if (!Float.isFinite(fraction) || count < 1) throw new IllegalArgumentException("Invalid stepped slider input");
         if (count == 1) return 0;
         // The native multiply and half-step addition both round as float before floor.
         return (int) Math.floor(Math.clamp(fraction, 0, 1) * (count - 1) + .5F);
     }
 
-    private static int steps(final BedrockFormScene.Node node) {
+    private static int steps(final NativeUiScene.Node node) {
         return (int) node.number("slider_steps", 0);
     }
 
-    private static boolean vertical(final BedrockFormScene.Node node) {
+    private static boolean vertical(final NativeUiScene.Node node) {
         return node.string("slider_direction", "horizontal").equals("vertical");
     }
 
-    private static BedrockFormLayout.Box update(final BedrockFormLayout.Box box, final BedrockFormLayout.Box parent,
-                                                final BedrockFormLayout.Box owner, final float fraction) {
+    private static NativeUiLayout.Box update(final NativeUiLayout.Box box, final NativeUiLayout.Box parent,
+                                                final NativeUiLayout.Box owner, final float fraction) {
         if (box.node().type().equals("slider")) return box;
         var result = box;
         if (named(box, owner, "slider_box_control")) {
@@ -81,28 +81,28 @@ final class BedrockFormSlider {
                 .map(child -> update(child, updated, owner, fraction)).toList());
     }
 
-    private static boolean named(final BedrockFormLayout.Box box, final BedrockFormLayout.Box owner,
+    private static boolean named(final NativeUiLayout.Box box, final NativeUiLayout.Box owner,
                                  final String property) {
         final String name = owner.node().string(property, "");
         return !name.isEmpty() && box.node().name().equals(name);
     }
 
-    private static BedrockFormLayout.Box translate(final BedrockFormLayout.Box box, final float x, final float y,
-                                                   final BedrockFormLayout.Rect parentClip) {
+    private static NativeUiLayout.Box translate(final NativeUiLayout.Box box, final float x, final float y,
+                                                   final NativeUiLayout.Rect parentClip) {
         final var bounds = shifted(box.bounds(), x, y);
         final var clip = box.node().scroll() || box.node().flag("clips_children", false)
                 ? parentClip.intersect(bounds) : parentClip;
-        return new BedrockFormLayout.Box(box.node(), bounds, clip, box.content(), shifted(box.scrollViewport(), x, y),
+        return new NativeUiLayout.Box(box.node(), bounds, clip, box.content(), shifted(box.scrollViewport(), x, y),
                 box.layer(), box.children().stream().map(child -> translate(child, x, y, clip)).toList());
     }
 
-    private static BedrockFormLayout.Rect shifted(final BedrockFormLayout.Rect bounds, final float x, final float y) {
-        return new BedrockFormLayout.Rect(bounds.x() + x, bounds.y() + y, bounds.width(), bounds.height());
+    private static NativeUiLayout.Rect shifted(final NativeUiLayout.Rect bounds, final float x, final float y) {
+        return new NativeUiLayout.Rect(bounds.x() + x, bounds.y() + y, bounds.width(), bounds.height());
     }
 
-    private static BedrockFormLayout.Box withChildren(final BedrockFormLayout.Box box,
-                                                     final java.util.List<BedrockFormLayout.Box> children) {
-        return new BedrockFormLayout.Box(box.node(), box.bounds(), box.clip(), box.content(), box.scrollViewport(),
+    private static NativeUiLayout.Box withChildren(final NativeUiLayout.Box box,
+                                                     final java.util.List<NativeUiLayout.Box> children) {
+        return new NativeUiLayout.Box(box.node(), box.bounds(), box.clip(), box.content(), box.scrollViewport(),
                 box.layer(), children);
     }
 
@@ -117,7 +117,7 @@ final class BedrockFormSlider {
             case "bottom_left" -> new float[] {0, 1};
             case "bottom_middle" -> new float[] {.5F, 1};
             case "bottom_right" -> new float[] {1, 1};
-            default -> throw new IllegalArgumentException("Unsupported native form anchor");
+            default -> throw new IllegalArgumentException("Unsupported native UI anchor");
         };
     }
 }

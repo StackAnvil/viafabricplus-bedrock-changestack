@@ -5,15 +5,16 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
-import java.util.HashSet;
-import java.util.Set;
-import net.minecraft.nbt.CompoundTag;
-import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSlider;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 
 /** Edits local input state through the same core resolver used by direct and proxy connections. */
 final class BedrockCustomFormState {
@@ -105,7 +106,7 @@ final class BedrockCustomFormState {
         final var input = this.input(index);
         final double position = Math.clamp(fraction, 0, 1);
         if (this.type(index).equals("step_slider")) {
-            this.select(index, BedrockFormSlider.stepIndex((float) position, input.getAsJsonArray("options").size()));
+            this.select(index, NativeUiSlider.stepIndex((float) position, input.getAsJsonArray("options").size()));
         } else if (this.type(index).equals("slider")) {
             final float min = input.get("min").getAsFloat(), max = input.get("max").getAsFloat();
             final float step = input.get("step").getAsFloat();

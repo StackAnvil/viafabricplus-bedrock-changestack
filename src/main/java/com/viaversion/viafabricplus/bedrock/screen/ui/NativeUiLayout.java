@@ -3,7 +3,7 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonElement;
 import java.util.ArrayList;
@@ -15,21 +15,21 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Resolves authored anchors and content dimensions independently of the rendering backend. */
-public final class BedrockFormLayout {
+public final class NativeUiLayout {
     private static final Pattern DIMENSION = Pattern.compile("([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(%sm|%cm|%c|%x|%y|%|px)?");
     private static final float LIMIT = 16384;
     private static final Size EMPTY = new Size(0, 0);
     private final Metrics metrics;
-    private final Map<BedrockFormScene.Node, Map<Measurement, Size>> measured = new IdentityHashMap<>();
-    private final Map<BedrockFormScene.Node, Boolean> visibleNodes = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, Map<Measurement, Size>> measured = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, Boolean> visibleNodes = new IdentityHashMap<>();
     private int work;
 
-    public BedrockFormLayout(final Metrics metrics) {
+    public NativeUiLayout(final Metrics metrics) {
         this.metrics = metrics;
     }
 
-    public Box layout(final BedrockFormScene.Node node, final int width, final int height,
-                      final Map<BedrockFormScene.Node, Float> scroll) {
+    public Box layout(final NativeUiScene.Node node, final int width, final int height,
+                      final Map<NativeUiScene.Node, Float> scroll) {
         this.measured.clear();
         this.visibleNodes.clear();
         this.visibility(node, true);
@@ -39,28 +39,34 @@ public final class BedrockFormLayout {
         return this.place(node, viewport, size, 0, viewport, scroll);
     }
 
-    private void visibility(final BedrockFormScene.Node node, final boolean inherited) {
+    private void visibility(final NativeUiScene.Node node, final boolean inherited) {
         final boolean visible = inherited && node.flag("visible", true);
         this.visibleNodes.put(node, visible);
         for (final var child : node.children()) this.visibility(child, visible);
     }
 
-    private Size measure(final BedrockFormScene.Node node, final float parentWidth, final float parentHeight) {
+    private Size measure(final NativeUiScene.Node node, final float parentWidth, final float parentHeight) {
         return this.measure(node, new Measurement(parentWidth, parentHeight, 0, 0));
     }
 
-    private Size measure(final BedrockFormScene.Node node, final Measurement environment) {
+    private Size measure(final NativeUiScene.Node node, final Measurement environment) {
         // The native visibility setter resets computed size metrics without changing authored dimensions.
         if (!this.visibleNodes.getOrDefault(node, true)) return EMPTY;
         final Map<Measurement, Size> cache = this.measured.computeIfAbsent(node, _ -> new HashMap<>());
         final Size previous = cache.get(environment);
         if (previous != null) return previous;
-        if (++this.work > 65536) throw new IllegalArgumentException("Native form layout exceeds work limits");
+        if (++this.work > 65536) throw new IllegalArgumentException("Native UI layout exceeds work limits");
         final boolean container = switch (node.type()) {
             case "screen", "panel", "input_panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box" -> true;
             default -> false;
         };
-        final Size intrinsic = container ? new Size(environment.width, environment.height) : this.metrics.intrinsic(node);
+        final boolean inventoryButton = node.type().equals("button") && node.properties().has("inventory_actions");
+        final boolean image = node.type().equals("image");
+        final boolean ratioSize = image && node.flag("default_size_scales_to_ratio", false);
+        final Size intrinsic = container || inventoryButton || image && !ratioSize
+            ? new Size(environment.width, environment.height) : this.metrics.intrinsic(node);
+        final boolean defaultWidthAxis = defaultSize(node, 0);
+        final boolean defaultHeightAxis = defaultSize(node, 1);
         float width = intrinsic.width, height = intrinsic.height;
         for (int pass = 0; pass < 3; pass++) {
             final float previousWidth = width, previousHeight = height;
@@ -70,11 +76,15 @@ public final class BedrockFormLayout {
             final float maximumHeight = children.stream().map(Size::height).max(Float::compare).orElse(0F);
             final boolean stack = node.type().equals("stack_panel");
             final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
-            final float defaultWidth = stack ? vertical ? environment.width : content.width : intrinsic.width;
+            final float defaultWidth = ratioSize && defaultWidthAxis && !defaultHeightAxis && intrinsic.height > 0
+                ? height * intrinsic.width / intrinsic.height
+                : stack ? vertical ? environment.width : content.width : intrinsic.width;
             width = dimension(node, "size", 0, environment, width, height, content.width, maximumWidth, defaultWidth);
             width = constrain(node, 0, width, environment, width, height, content.width, maximumWidth);
-            final float intrinsicHeight = container || stack ? intrinsic.height : this.metrics.constrained(node, width).height;
-            final float defaultHeight = stack ? vertical ? content.height : environment.height : intrinsicHeight;
+            final float intrinsicHeight = container || inventoryButton || stack || image ? intrinsic.height : this.metrics.constrained(node, width).height;
+            final float defaultHeight = ratioSize && defaultHeightAxis && !defaultWidthAxis && intrinsic.width > 0
+                ? width * intrinsic.height / intrinsic.width
+                : stack ? vertical ? content.height : environment.height : intrinsicHeight;
             height = dimension(node, "size", 1, environment, width, height, content.height, maximumHeight, defaultHeight);
             height = constrain(node, 1, height, environment, width, height, content.height, maximumHeight);
             if (width == previousWidth && height == previousHeight) break;
@@ -84,7 +94,15 @@ public final class BedrockFormLayout {
         return result;
     }
 
-    private List<Size> children(final BedrockFormScene.Node node, final float width, final float height) {
+    private static boolean defaultSize(final NativeUiScene.Node node, final int axis) {
+        final JsonElement size = node.properties().get("size");
+        if (size == null || !size.isJsonArray() || size.getAsJsonArray().size() != 2) return true;
+        final JsonElement value = size.getAsJsonArray().get(axis);
+        return value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+            && value.getAsString().replace(" ", "").equals("default");
+    }
+
+    private List<Size> children(final NativeUiScene.Node node, final float width, final float height) {
         final Grid grid = this.grid(node, width, height);
         final float availableWidth = node.type().equals("grid") && !grid.rescaled ? width / grid.columns : width;
         final float availableHeight = node.type().equals("grid") && !grid.rescaled && !contentDimension(node, 1)
@@ -120,13 +138,13 @@ public final class BedrockFormLayout {
         return result;
     }
 
-    private static boolean fill(final BedrockFormScene.Node node, final int axis) {
+    private static boolean fill(final NativeUiScene.Node node, final int axis) {
         final JsonElement size = node.properties().get("size");
         return size != null && size.isJsonArray() && size.getAsJsonArray().size() == 2
             && size.getAsJsonArray().get(axis).isJsonPrimitive() && size.getAsJsonArray().get(axis).getAsString().equals("fill");
     }
 
-    private static boolean siblingDimension(final BedrockFormScene.Node node) {
+    private static boolean siblingDimension(final NativeUiScene.Node node) {
         for (final String key : List.of("size", "min_size", "max_size")) {
             final JsonElement value = node.properties().get(key);
             if (value != null && value.toString().contains("%sm")) return true;
@@ -134,7 +152,7 @@ public final class BedrockFormLayout {
         return false;
     }
 
-    private Size content(final BedrockFormScene.Node node, final List<Size> children, final float parentWidth, final float parentHeight) {
+    private Size content(final NativeUiScene.Node node, final List<Size> children, final float parentWidth, final float parentHeight) {
         float width = 0, height = 0;
         final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
         if (node.type().equals("grid")) {
@@ -157,8 +175,8 @@ public final class BedrockFormLayout {
         return new Size(width, height);
     }
 
-    private Box place(final BedrockFormScene.Node node, final Rect parent, final Size size, final float parentLayer,
-                      final Rect parentClip, final Map<BedrockFormScene.Node, Float> scroll) {
+    private Box place(final NativeUiScene.Node node, final Rect parent, final Size size, final float parentLayer,
+                      final Rect parentClip, final Map<NativeUiScene.Node, Float> scroll) {
         if (!this.visibleNodes.getOrDefault(node, true)) {
             final Rect bounds = new Rect(parent.x, parent.y, 0, 0);
             return new Box(node, bounds, parentClip, EMPTY, bounds, parentLayer,
@@ -188,7 +206,7 @@ public final class BedrockFormLayout {
         final float cellHeight = contentDimension(node, 1) ? content.height / grid.rows : size.height / grid.rows;
         float cursor = 0;
         for (int i = 0; i < node.children().size(); i++) {
-            final BedrockFormScene.Node child = node.children().get(i);
+            final NativeUiScene.Node child = node.children().get(i);
             final Size childSize = sizes.get(i);
             final Rect childParent;
             if (node.type().equals("stack_panel")) {
@@ -220,14 +238,14 @@ public final class BedrockFormLayout {
         children.sort(Comparator.comparingDouble(Box::layer));
         Box result = new Box(node, bounds, clip, content, viewport, layer, List.copyOf(children));
         if (node.scroll()) {
-            final var model = BedrockFormScroll.model(result, scroll.getOrDefault(node, 0F));
+            final var model = NativeUiScroll.model(result, scroll.getOrDefault(node, 0F));
             if (model != null) result = replace(result, model.originalThumb().node,
                 this.resize(model.originalThumb(), model.thumb(), scroll));
         }
         return result;
     }
 
-    private Box resize(final Box box, final Rect bounds, final Map<BedrockFormScene.Node, Float> scroll) {
+    private Box resize(final Box box, final Rect bounds, final Map<NativeUiScene.Node, Float> scroll) {
         final List<Size> sizes = this.children(box.node, bounds.width, bounds.height);
         final List<Box> children = new ArrayList<>();
         for (int i = 0; i < sizes.size(); i++)
@@ -237,7 +255,7 @@ public final class BedrockFormLayout {
             bounds, box.layer, List.copyOf(children));
     }
 
-    private static Box replace(final Box box, final BedrockFormScene.Node target, final Box replacement) {
+    private static Box replace(final Box box, final NativeUiScene.Node target, final Box replacement) {
         if (box.node == target) return replacement;
         return new Box(box.node, box.bounds, box.clip, box.content, box.scrollViewport, box.layer,
             box.children.stream().map(child -> replace(child, target, replacement)).toList());
@@ -253,7 +271,7 @@ public final class BedrockFormLayout {
         return null;
     }
 
-    private static Box scrollContent(final Box box, final BedrockFormScene.Node content, final float x, final float y, final Rect clip) {
+    private static Box scrollContent(final Box box, final NativeUiScene.Node content, final float x, final float y, final Rect clip) {
         if (box.node == content) return translated(box, x, y, clip);
         return new Box(box.node, box.bounds, box.clip, box.content, box.scrollViewport, box.layer,
             box.children.stream().map(child -> scrollContent(child, content, x, y, clip)).toList());
@@ -267,7 +285,7 @@ public final class BedrockFormLayout {
             box.children.stream().map(child -> translated(child, x, y, clip)).toList());
     }
 
-    private static float constrain(final BedrockFormScene.Node node, final int axis, final float size,
+    private static float constrain(final NativeUiScene.Node node, final int axis, final float size,
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum) {
         final float minimum = dimension(node, "min_size", axis, environment, width, height, content, maximum, 0);
@@ -276,7 +294,7 @@ public final class BedrockFormLayout {
         return Math.clamp(size, Math.min(minimum, upper), upper);
     }
 
-    private static float dimension(final BedrockFormScene.Node node, final String key, final int axis,
+    private static float dimension(final NativeUiScene.Node node, final String key, final int axis,
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum, final float fallback) {
         final JsonElement pair = node.properties().get(key);
@@ -286,11 +304,11 @@ public final class BedrockFormLayout {
         try {
             return dimension(pair.getAsJsonArray().get(axis), parent, content, maximum, width, height, sibling, fallback);
         } catch (final IllegalArgumentException error) {
-            throw new IllegalArgumentException("Invalid native form dimension: " + node.name() + "." + key + "[" + axis + "]", error);
+            throw new IllegalArgumentException("Invalid native UI dimension: " + node.name() + "." + key + "[" + axis + "]", error);
         }
     }
 
-    static float dimension(final JsonElement value, final float parent, final float content, final float maximum) {
+    public static float dimension(final JsonElement value, final float parent, final float content, final float maximum) {
         return dimension(value, parent, content, maximum, parent, parent, maximum, 0);
     }
 
@@ -301,7 +319,7 @@ public final class BedrockFormLayout {
 
     private static float signedDimension(final JsonElement value, final float parent, final float content, final float maximum,
                                          final float width, final float height, final float sibling, final float fallback) {
-        if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Unsupported native form dimension");
+        if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Unsupported native UI dimension");
         if (value.getAsJsonPrimitive().isNumber()) return signed(value.getAsFloat());
         final String expression = value.getAsString().replace(" ", "");
         if (expression.equals("default")) return bounded(fallback);
@@ -311,7 +329,7 @@ public final class BedrockFormLayout {
         int end = 0;
         while (matcher.find()) {
             if (matcher.start() != end || end != 0 && expression.charAt(end) != '+' && expression.charAt(end) != '-')
-                throw new IllegalArgumentException("Unsupported native form dimension expression");
+                throw new IllegalArgumentException("Unsupported native UI dimension expression");
             final float amount = Float.parseFloat(matcher.group(1));
             final String unit = matcher.group(2);
             result += amount * switch (unit == null ? "px" : unit) {
@@ -325,27 +343,27 @@ public final class BedrockFormLayout {
             };
             end = matcher.end();
         }
-        if (end == 0 || end != expression.length()) throw new IllegalArgumentException("Unsupported native form dimension expression");
+        if (end == 0 || end != expression.length()) throw new IllegalArgumentException("Unsupported native UI dimension expression");
         return signed(result);
     }
 
-    private static float offset(final BedrockFormScene.Node node, final int axis, final float parent, final Size size) {
+    private static float offset(final NativeUiScene.Node node, final int axis, final float parent, final Size size) {
         final JsonElement pair = node.properties().get("offset");
         if (pair == null || !pair.isJsonArray() || pair.getAsJsonArray().size() != 2) return 0;
         return signedDimension(pair.getAsJsonArray().get(axis), parent, 0, 0, size.width, size.height, 0, 0);
     }
 
-    private static boolean contentDimension(final BedrockFormScene.Node node, final int axis) {
+    private static boolean contentDimension(final NativeUiScene.Node node, final int axis) {
         final JsonElement size = node.properties().get("size");
         return size != null && size.isJsonArray() && size.getAsJsonArray().size() == 2
             && size.getAsJsonArray().get(axis).isJsonPrimitive() && size.getAsJsonArray().get(axis).getAsString().contains("%c");
     }
 
-    static float vector(final BedrockFormScene.Node node, final String key, final int axis, final float fallback) {
+    public static float vector(final NativeUiScene.Node node, final String key, final int axis, final float fallback) {
         final JsonElement value = node.properties().get(key);
         if (value == null || !value.isJsonArray() || value.getAsJsonArray().size() <= axis) return fallback;
         final float result = value.getAsJsonArray().get(axis).getAsFloat();
-        if (!Float.isFinite(result) || Math.abs(result) > LIMIT) throw new IllegalArgumentException("Invalid native form vector");
+        if (!Float.isFinite(result) || Math.abs(result) > LIMIT) throw new IllegalArgumentException("Invalid native UI vector");
         return result;
     }
 
@@ -354,11 +372,11 @@ public final class BedrockFormLayout {
     }
 
     private static float signed(final float value) {
-        if (!Float.isFinite(value) || Math.abs(value) > LIMIT) throw new IllegalArgumentException("Native form dimension exceeds layout limits");
+        if (!Float.isFinite(value) || Math.abs(value) > LIMIT) throw new IllegalArgumentException("Native UI dimension exceeds layout limits");
         return value;
     }
 
-    private Grid grid(final BedrockFormScene.Node node, final float width, final float height) {
+    private Grid grid(final NativeUiScene.Node node, final float width, final float height) {
         if (!node.type().equals("grid")) return new Grid(1, 1, true, false);
         final boolean horizontal = !node.string("grid_fill_direction", "horizontal").equals("vertical");
         final int count = node.children().size();
@@ -403,14 +421,14 @@ public final class BedrockFormLayout {
             case "bottom_left" -> new float[]{0, 1};
             case "bottom_middle" -> new float[]{.5F, 1};
             case "bottom_right" -> new float[]{1, 1};
-            default -> throw new IllegalArgumentException("Unsupported native form anchor");
+            default -> throw new IllegalArgumentException("Unsupported native UI anchor");
         };
     }
 
     public interface Metrics {
-        Size intrinsic(BedrockFormScene.Node node);
+        Size intrinsic(NativeUiScene.Node node);
 
-        default Size constrained(final BedrockFormScene.Node node, final float width) {
+        default Size constrained(final NativeUiScene.Node node, final float width) {
             return this.intrinsic(node);
         }
     }
@@ -418,7 +436,7 @@ public final class BedrockFormLayout {
     private record Measurement(float width, float height, float siblingWidth, float siblingHeight) {}
 
     public record Size(float width, float height) {}
-    public record Box(BedrockFormScene.Node node, Rect bounds, Rect clip, Size content, Rect scrollViewport, float layer, List<Box> children) {
+    public record Box(NativeUiScene.Node node, Rect bounds, Rect clip, Size content, Rect scrollViewport, float layer, List<Box> children) {
         public Rect visibleBounds() {
             return this.bounds.intersect(this.clip);
         }

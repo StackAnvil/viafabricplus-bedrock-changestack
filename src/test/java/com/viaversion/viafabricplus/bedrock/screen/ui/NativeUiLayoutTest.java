@@ -1,13 +1,65 @@
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.*;
 
-final class BedrockFormLayoutTest {
+final class NativeUiLayoutTest {
+    @Test
+    void inheritsImageOwnerExtentWithoutUsingSkinPixelDimensions() {
+        final JsonObject owner = node("panel", 209, 10);
+        final JsonObject absent = node("image", "default", "default");
+        absent.remove("size");
+        final JsonObject defaults = node("image", "default", "default");
+        final JsonObject percentages = node("image", "100%", "100%");
+        final JsonObject explicit = node("image", 10, 16);
+        final JsonObject minimum = node("image", "default", "default");
+        minimum.add("min_size", pair(300, 20));
+        final JsonObject maximum = node("image", "default", "default");
+        maximum.add("max_size", pair(100, 5));
+        final JsonObject hidden = node("image", "default", "default");
+        hidden.addProperty("visible", false);
+        children(owner, absent, defaults, percentages, explicit, minimum, maximum, hidden);
+        for (final int pixels : new int[] {3, 6}) {
+            final var boxes = new NativeUiLayout(_ -> new NativeUiLayout.Size(pixels, pixels))
+                .layout(scene(owner).root(), 400, 200, Map.of()).children();
+            for (int index = 0; index < 3; index++) {
+                assertEquals(0, boxes.get(index).bounds().x());
+                assertEquals(0, boxes.get(index).bounds().y());
+                assertEquals(209, boxes.get(index).bounds().width(), .001F);
+                assertEquals(10, boxes.get(index).bounds().height(), .001F);
+            }
+            assertEquals(new NativeUiLayout.Rect(0, 0, 10, 16), boxes.get(3).bounds());
+            assertEquals(new NativeUiLayout.Rect(0, 0, 300, 20), boxes.get(4).bounds());
+            assertEquals(new NativeUiLayout.Rect(0, 0, 100, 5), boxes.get(5).bounds());
+            assertEquals(0, boxes.get(6).bounds().width());
+            assertEquals(0, boxes.get(6).bounds().height());
+        }
+    }
+
+    @Test
+    void scalesOnlyDefaultImageAxesWhenRatioSizingIsExplicitlyEnabled() {
+        final JsonObject owner = node("panel", 209, 10);
+        final JsonObject both = node("image", "default", "default");
+        final JsonObject width = node("image", "default", 10);
+        final JsonObject height = node("image", 20, "default");
+        final JsonObject explicit = node("image", 20, 10);
+        for (final JsonObject image : new JsonObject[] {both, width, height, explicit}) {
+            image.addProperty("default_size_scales_to_ratio", true);
+        }
+        children(owner, both, width, height, explicit);
+        final var boxes = new NativeUiLayout(_ -> new NativeUiLayout.Size(64, 32))
+            .layout(scene(owner).root(), 400, 200, Map.of()).children();
+        assertEquals(new NativeUiLayout.Rect(0, 0, 64, 32), boxes.getFirst().bounds());
+        for (int index = 1; index < boxes.size(); index++) {
+            assertEquals(new NativeUiLayout.Rect(0, 0, 20, 10), boxes.get(index).bounds());
+        }
+    }
+
     @Test
     void inheritsDefaultStackCrossAxisAndSumsOnlyComputedMainAxisMetrics() {
         for (final boolean vertical : new boolean[] {false, true}) {
@@ -41,9 +93,9 @@ final class BedrockFormLayoutTest {
         final var scene = scene(root);
         final var control = scene.root().children().getFirst();
         final int[] measurements = {0};
-        final var layout = new BedrockFormLayout(node -> {
+        final var layout = new NativeUiLayout(node -> {
             if (node.interactive()) measurements[0]++;
-            return new BedrockFormLayout.Size(0, 0);
+            return new NativeUiLayout.Size(0, 0);
         });
         for (final boolean visible : new boolean[] {false, true, false, true}) {
             control.properties().addProperty("visible", visible);
@@ -54,7 +106,7 @@ final class BedrockFormLayoutTest {
             assertEquals(visible ? 120 : 0, box.children().getFirst().bounds().height());
             assertEquals(visible ? 20 : 0, box.children().getFirst().children().getFirst().bounds().height());
             assertEquals(visible ? 120 : 0, box.children().get(1).bounds().y());
-            assertEquals(120, BedrockFormLayout.vector(control, "size", 1, -1));
+            assertEquals(120, NativeUiLayout.vector(control, "size", 1, -1));
             assertEquals(3, box.children().getFirst().children().getFirst().node().action());
             assertEquals(visible, measurements[0] > 0);
         }
@@ -116,8 +168,8 @@ final class BedrockFormLayoutTest {
             final var box = layout(scene(root), 160, 160);
             assertEquals(0, box.children().get(0).bounds().width());
             assertEquals(0, box.children().get(0).bounds().height());
-            assertEquals(120, BedrockFormLayout.vector(box.children().get(0).node(), "size", 0, -1));
-            assertEquals(120, BedrockFormLayout.vector(box.children().get(0).node(), "size", 1, -1));
+            assertEquals(120, NativeUiLayout.vector(box.children().get(0).node(), "size", 0, -1));
+            assertEquals(120, NativeUiLayout.vector(box.children().get(0).node(), "size", 1, -1));
             assertEquals(0, vertical ? box.children().get(1).bounds().y() : box.children().get(1).bounds().x());
             assertEquals(160, vertical ? box.children().get(1).bounds().height() : box.children().get(1).bounds().width());
             assertEquals(4, box.children().get(1).node().action());
@@ -131,7 +183,7 @@ final class BedrockFormLayoutTest {
         child.addProperty("anchor_from", "bottom_right");
         child.addProperty("anchor_to", "top_left");
         children(root, child);
-        assertEquals(new BedrockFormLayout.Rect(320, 200, 40, 20), layout(scene(root), 320, 200).children().getFirst().bounds());
+        assertEquals(new NativeUiLayout.Rect(320, 200, 40, 20), layout(scene(root), 320, 200).children().getFirst().bounds());
     }
 
     @Test
@@ -141,15 +193,15 @@ final class BedrockFormLayoutTest {
         wrapping.add("max_size", pair(30, 0));
         final JsonObject fixed = node("label", 30, 12);
         children(root, wrapping, fixed);
-        final var metrics = new BedrockFormLayout.Metrics() {
-            @Override public BedrockFormLayout.Size intrinsic(final BedrockFormScene.Node node) {
-                return new BedrockFormLayout.Size(90, 9);
+        final var metrics = new NativeUiLayout.Metrics() {
+            @Override public NativeUiLayout.Size intrinsic(final NativeUiScene.Node node) {
+                return new NativeUiLayout.Size(90, 9);
             }
-            @Override public BedrockFormLayout.Size constrained(final BedrockFormScene.Node node, final float width) {
-                return new BedrockFormLayout.Size(width, Math.ceilDiv(90, Math.max(1, (int) width)) * 9);
+            @Override public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
+                return new NativeUiLayout.Size(width, Math.ceilDiv(90, Math.max(1, (int) width)) * 9);
             }
         };
-        final var box = new BedrockFormLayout(metrics).layout(scene(root).root(), 100, 200, new IdentityHashMap<>());
+        final var box = new NativeUiLayout(metrics).layout(scene(root).root(), 100, 200, new IdentityHashMap<>());
         assertEquals(30, box.children().get(0).bounds().width());
         assertEquals(27, box.children().get(0).bounds().height());
         assertEquals(12, box.children().get(1).bounds().height());
@@ -166,7 +218,7 @@ final class BedrockFormLayoutTest {
         button.addProperty("action", 3);
         children(root, button);
         final var box = layout(scene(root), 320, 200).children().getFirst();
-        assertEquals(new BedrockFormLayout.Rect(208, 86, 100, 40), box.bounds());
+        assertEquals(new NativeUiLayout.Rect(208, 86, 100, 40), box.bounds());
         assertEquals(3, box.node().action());
     }
 
@@ -209,31 +261,14 @@ final class BedrockFormLayoutTest {
         children(stack, first, node("button", 100, 30), node("button", 100, 30));
         children(root, stack);
         final var scene = scene(root);
-        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
         scroll.put(scene.root(), 15F);
-        final var box = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
+        final var box = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
         final var clipped = box.children().getFirst().children().getFirst();
-        assertEquals(new BedrockFormLayout.Rect(10, 20, 100, 15), clipped.visibleBounds());
+        assertEquals(new NativeUiLayout.Rect(10, 20, 100, 15), clipped.visibleBounds());
         assertFalse(clipped.visibleBounds().contains(30, 10));
         assertTrue(clipped.visibleBounds().contains(30, 25));
         assertEquals(4, clipped.node().action());
-    }
-
-    @Test
-    void rejectsUnsupportedControlsAndInvalidResponseIndicesButKeepsFallback() {
-        final JsonObject unknown = node("custom", 20, 20);
-        final String unknownScene = json(unknown).toString();
-        assertThrows(IllegalArgumentException.class, () -> BedrockFormScene.parse(unknownScene));
-        assertEquals(10, BedrockFormScene.fallback(unknownScene).buttons().size());
-        final JsonObject button = node("button", 100, 20);
-        button.addProperty("action", 10);
-        assertThrows(IllegalArgumentException.class, () -> scene(button));
-        button.addProperty("action", Integer.MIN_VALUE);
-        assertThrows(IllegalArgumentException.class, () -> scene(button));
-        button.addProperty("action", -1);
-        assertEquals(-1, scene(button).root().action());
-        button.add("size", pair("100% + bogus", 20));
-        assertThrows(IllegalArgumentException.class, () -> layout(scene(button), 320, 200));
     }
 
     @Test
@@ -272,9 +307,9 @@ final class BedrockFormLayoutTest {
         track.add("offset", pair(110, 0));
         children(root, viewport, track);
         final var scene = scene(root);
-        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
         scroll.put(scene.root(), 15F);
-        final var box = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
+        final var box = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
         assertEquals(0, box.children().get(1).bounds().y());
         assertEquals(-15, box.children().getFirst().children().getFirst().bounds().y());
         assertEquals(70, box.scrollViewport().height());
@@ -296,7 +331,7 @@ final class BedrockFormLayoutTest {
         assertEquals(20, box.bounds().height(), .001F);
         assertEquals(0, box.children().getFirst().children().getFirst().bounds().height());
         assertEquals(box.bounds().y(), box.children().get(1).bounds().y(), .001F);
-        final var draws = BedrockFormPresentation.draws(box, _ -> true);
+        final var draws = NativeUiPresentation.draws(box, _ -> true);
         assertEquals(java.util.List.of(7), draws.stream().filter(draw -> draw.box().node().interactive())
             .map(draw -> draw.box().node().action()).toList());
         assertFalse(draws.stream().anyMatch(draw -> draw.box().node() == box.children().getFirst().node()));
@@ -319,15 +354,15 @@ final class BedrockFormLayoutTest {
         children(button, normal, hover, locked);
         children(root, button);
         final var box = layout(scene(root), 320, 200);
-        final var draws = BedrockFormPresentation.draws(box, _ -> true);
+        final var draws = NativeUiPresentation.draws(box, _ -> true);
         assertEquals(box.children().getFirst().children().get(1), draws.getLast().box());
         assertEquals(.25F, draws.getLast().alpha());
         assertTrue(draws.getLast().enabled());
         root.addProperty("enabled", false);
         final var disabled = layout(scene(root), 320, 200);
-        final var lockedDraws = BedrockFormPresentation.draws(disabled, _ -> true);
+        final var lockedDraws = NativeUiPresentation.draws(disabled, _ -> true);
         assertEquals(disabled.children().getFirst().children().get(2), lockedDraws.getLast().box());
-        assertTrue(lockedDraws.stream().noneMatch(BedrockFormPresentation.Draw::enabled));
+        assertTrue(lockedDraws.stream().noneMatch(NativeUiPresentation.Draw::enabled));
         assertEquals(box.bounds(), disabled.bounds());
     }
 
@@ -345,7 +380,7 @@ final class BedrockFormLayoutTest {
             toggle.addProperty("toggle_state", state);
             final var box = layout(scene(toggle), 320, 200);
             for (final boolean hover : new boolean[] {false, true}) {
-                final var draws = BedrockFormPresentation.draws(box, _ -> hover);
+                final var draws = NativeUiPresentation.draws(box, _ -> hover);
                 assertEquals(2, draws.size());
                 assertEquals(box.children().get(state ? 0 : 1), draws.getLast().box());
             }
@@ -368,10 +403,10 @@ final class BedrockFormLayoutTest {
         branches[3].addProperty("name", "progress_hover");
         children(slider, branches);
         final var box = layout(scene(slider), 320, 200);
-        final var normal = BedrockFormPresentation.draws(box, _ -> false);
-        final var hover = BedrockFormPresentation.draws(box, _ -> true);
-        assertEquals(java.util.List.of(box, box.children().get(0), box.children().get(2)), normal.stream().map(BedrockFormPresentation.Draw::box).toList());
-        assertEquals(java.util.List.of(box, box.children().get(1), box.children().get(3)), hover.stream().map(BedrockFormPresentation.Draw::box).toList());
+        final var normal = NativeUiPresentation.draws(box, _ -> false);
+        final var hover = NativeUiPresentation.draws(box, _ -> true);
+        assertEquals(java.util.List.of(box, box.children().get(0), box.children().get(2)), normal.stream().map(NativeUiPresentation.Draw::box).toList());
+        assertEquals(java.util.List.of(box, box.children().get(1), box.children().get(3)), hover.stream().map(NativeUiPresentation.Draw::box).toList());
     }
 
     @Test
@@ -390,7 +425,7 @@ final class BedrockFormLayoutTest {
         assertEquals(box.bounds().x() + 100, box.children().get(2).bounds().x(), .001F);
         assertEquals(box.bounds().y() + 49, box.children().get(4).bounds().y(), .001F);
         assertEquals(49, box.children().get(4).bounds().width(), .001F);
-        final var actions = BedrockFormPresentation.draws(box, _ -> false).stream()
+        final var actions = NativeUiPresentation.draws(box, _ -> false).stream()
             .filter(draw -> draw.box().node().interactive()).map(draw -> draw.box().node().action()).toList();
         assertEquals(java.util.List.of(0, 2, 3, 4, 5), actions);
     }
@@ -447,11 +482,11 @@ final class BedrockFormLayoutTest {
         children(track, thumb);
         children(root, viewport, track);
         final var scene = scene(root);
-        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
         scroll.put(scene.root(), 100F);
-        final var solver = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0));
+        final var solver = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0));
         final var box = solver.layout(scene.root(), 320, 100, scroll);
-        final var model = BedrockFormScroll.model(box, 100);
+        final var model = NativeUiScroll.model(box, 100);
         assertEquals(200, model.maximum());
         assertEquals(100F / 3, model.thumb().height(), .001F);
         assertEquals(100F / 3, model.thumb().y(), .001F);
@@ -464,7 +499,7 @@ final class BedrockFormLayoutTest {
         assertEquals(model.thumb().height(), model.originalThumb().children().getFirst().bounds().height(), .001F);
         scroll.put(scene.root(), 200F);
         final var resized = solver.layout(scene.root(), 320, 150, scroll);
-        final var resizedModel = BedrockFormScroll.model(resized, 200);
+        final var resizedModel = NativeUiScroll.model(resized, 200);
         assertEquals(150, resizedModel.maximum());
         assertEquals(150, resizedModel.offset());
         assertEquals(75, resizedModel.thumb().height());
@@ -492,10 +527,10 @@ final class BedrockFormLayoutTest {
         children(track, thumb);
         children(root, viewport, track);
         final var scene = scene(root);
-        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
         scroll.put(scene.root(), 75F);
-        final var box = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
-        final var model = BedrockFormScroll.model(box, 75);
+        final var box = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
+        final var model = NativeUiScroll.model(box, 75);
         assertTrue(model.horizontal());
         assertEquals(150, model.maximum());
         assertEquals(40, model.thumb().width());
@@ -523,17 +558,17 @@ final class BedrockFormLayoutTest {
         button.add("animation_tracks", tracks);
         children(root, button);
         final var box = layout(scene(root), 320, 200);
-        final var timeline = new BedrockFormAnimations();
+        final var timeline = new NativeUiAnimations();
         timeline.beginFrame();
-        final var initial = BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_000_000_000L));
+        final var initial = NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_000_000_000L));
         assertEquals(0, initial.getLast().alpha());
         assertEquals(.5F, initial.getLast().potential());
         assertEquals(2, initial.getLast().box().node().action());
         timeline.beginFrame();
-        final var middle = BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
+        final var middle = NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
         assertEquals(.375F, middle.getLast().alpha(), .001F);
         timeline.beginFrame();
-        final var completed = BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 2_000_000_000L));
+        final var completed = NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 2_000_000_000L));
         assertEquals(.5F, completed.getLast().alpha());
     }
 
@@ -558,16 +593,16 @@ final class BedrockFormLayoutTest {
         hover.add("animation_tracks", tracks);
         children(root, normal, hover);
         final var box = layout(scene(root), 320, 200);
-        final var timeline = new BedrockFormAnimations();
+        final var timeline = new NativeUiAnimations();
         timeline.beginFrame();
-        BedrockFormPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_000_000_000L));
+        NativeUiPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_000_000_000L));
         timeline.beginFrame();
-        final var progressed = BedrockFormPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_070_000_000L));
+        final var progressed = NativeUiPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_070_000_000L));
         assertEquals(.5F, progressed.getLast().alpha(), .001F);
         timeline.beginFrame();
-        BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
+        NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
         timeline.beginFrame();
-        final var restarted = BedrockFormPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 2_000_000_000L));
+        final var restarted = NativeUiPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 2_000_000_000L));
         assertEquals(0, restarted.getLast().alpha());
         assertEquals(1, restarted.getLast().potential());
     }
@@ -591,34 +626,26 @@ final class BedrockFormLayoutTest {
         assertEquals(80, box.bounds().width());
         assertEquals(25, box.bounds().height());
         assertEquals(7, box.node().action());
-        assertTrue(BedrockFormPresentation.draws(box, _ -> false).stream().noneMatch(draw -> draw.box().node().type().equals("custom")));
-        final var hovered = BedrockFormPresentation.draws(box, _ -> true);
+        assertTrue(NativeUiPresentation.draws(box, _ -> false).stream().noneMatch(draw -> draw.box().node().type().equals("custom")));
+        final var hovered = NativeUiPresentation.draws(box, _ -> true);
         assertEquals(1, hovered.stream().filter(draw -> draw.box().node().type().equals("custom")).count());
         assertEquals(7, hovered.getFirst().box().node().action());
         tooltip.addProperty("renderer", "unsupported_renderer");
         assertThrows(IllegalArgumentException.class, () -> scene(root));
     }
 
-    private static BedrockFormLayout.Box layout(final BedrockFormScene scene, final int width, final int height) {
-        return new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), width, height, Map.of());
+    private static NativeUiLayout.Box layout(final NativeUiScene scene, final int width, final int height) {
+        return new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene.root(), width, height, Map.of());
     }
 
-    private static BedrockFormScene scene(final JsonObject root) {
-        return BedrockFormScene.parse(json(root).toString());
+    private static NativeUiScene scene(final JsonObject root) {
+        return NativeUiScene.parse(json(root).toString(), java.util.Set.of("hover_text_renderer"));
     }
 
     private static JsonObject json(final JsonObject root) {
-        final JsonObject value = new JsonObject(), fallback = new JsonObject();
+        final JsonObject value = new JsonObject();
         value.addProperty("format", 1);
         value.add("root", root);
-        final JsonArray buttons = new JsonArray();
-        for (int i = 0; i < 10; i++) {
-            final JsonObject button = new JsonObject();
-            button.addProperty("text", Integer.toString(i));
-            buttons.add(button);
-        }
-        fallback.add("buttons", buttons);
-        value.add("fallback", fallback);
         return value;
     }
 

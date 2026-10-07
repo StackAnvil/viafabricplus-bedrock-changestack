@@ -5,34 +5,41 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
-import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.JsonOps;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScroll;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSlider;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.IdentityHashMap;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Set;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import java.util.Set;
 import net.minecraft.client.gui.ComponentPath;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
-import net.minecraft.network.chat.FontDescription;
-import net.minecraft.resources.Identifier;
-import com.mojang.blaze3d.platform.InputConstants;
 
 /** Draws the authored scene, with ordinary Java event, focus, narration and response handling. */
 final class BedrockNativeFormScreen extends Screen {
@@ -40,17 +47,17 @@ final class BedrockNativeFormScreen extends Screen {
     private final int formId;
     private BedrockFormScene scene;
     private final BedrockCustomFormState custom;
-    private final BedrockFormImages images = new BedrockFormImages();
-    private final BedrockFormAnimations animations = new BedrockFormAnimations();
-    private final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
-    private final Map<BedrockFormScene.Node, Action> actions = new IdentityHashMap<>();
-    private final Map<BedrockFormScene.Node, NativeInput> inputs = new IdentityHashMap<>();
-    private final Map<BedrockFormScene.Node, BedrockFormLayout.Box> geometry = new IdentityHashMap<>();
+    private final NativeUiImages images = new NativeUiImages();
+    private final NativeUiAnimations animations = new NativeUiAnimations();
+    private final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, Action> actions = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, NativeInput> inputs = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, NativeUiLayout.Box> geometry = new IdentityHashMap<>();
     private final Map<String, Action> actionWidgets = new HashMap<>();
     private final Map<String, NativeInput> inputWidgets = new HashMap<>();
     private boolean customRefreshPending;
-    private final Map<BedrockFormScene.Node, Component> texts = new IdentityHashMap<>();
-    private BedrockFormLayout.Box root;
+    private NativeUiRenderer renderer;
+    private NativeUiLayout.Box root;
     private boolean responded;
     private Drag drag;
     private InputDrag inputDrag;
@@ -64,7 +71,7 @@ final class BedrockNativeFormScreen extends Screen {
 
     BedrockNativeFormScreen(final Connection owner, final int formId, final BedrockFormScene scene,
                             final BedrockCustomFormState custom) {
-        super(BedrockFormText.component(scene.fallback().title()));
+        super(NativeUiText.component(scene.fallback().title()));
         this.owner = owner;
         this.formId = formId;
         this.scene = scene;
@@ -120,67 +127,45 @@ final class BedrockNativeFormScreen extends Screen {
             throw new IllegalArgumentException("Native form has no usable response controls");
     }
 
-    private static void controls(final BedrockFormLayout.Box box, final String parent, final List<ControlBox> result) {
+    private static void controls(final NativeUiLayout.Box box, final String parent, final List<ControlBox> result) {
         final String path = parent + "/" + box.node().name();
         result.add(new ControlBox(box, path + ":" + box.node().type() + ":" + box.node().properties().get("input")));
         for (final var child : box.children()) controls(child, path, result);
     }
 
-    private record ControlBox(BedrockFormLayout.Box box, String key) {}
+    private record ControlBox(NativeUiLayout.Box box, String key) {}
 
     private void layout() {
-        BedrockFormPresentation.updateSliderStates(this.scene.root(), this::sliderHovered, this::sliderSelected);
+        NativeUiPresentation.updateSliderStates(this.scene.root(), this::sliderHovered, this::sliderSelected);
         this.scene.validateVisibleControls();
-        this.root = new BedrockFormLayout(new BedrockFormLayout.Metrics() {
-            @Override
-            public BedrockFormLayout.Size intrinsic(final BedrockFormScene.Node node) {
-                return BedrockNativeFormScreen.this.intrinsic(node);
-            }
-
-            @Override
-            public BedrockFormLayout.Size constrained(final BedrockFormScene.Node node, final float width) {
-                if (!node.type().equals("label")) return this.intrinsic(node);
-                final int lines = BedrockNativeFormScreen.this.font.split(BedrockNativeFormScreen.this.text(node),
-                    BedrockFormFont.wrapWidth(node, width)).size();
-                return BedrockFormFont.constrained(node, width, lines, BedrockNativeFormScreen.this.font.lineHeight);
-            }
-        }).layout(this.scene.root(), this.width, this.height, this.scroll);
-        this.root = BedrockFormSlider.apply(this.root);
+        this.root = new NativeUiLayout(this.renderer()).layout(this.scene.root(), this.width, this.height, this.scroll);
+        this.root = NativeUiSlider.apply(this.root);
         this.geometry.clear();
         this.indexGeometry(this.root);
         this.positionActions(this.root);
     }
 
-    private void indexGeometry(final BedrockFormLayout.Box box) {
+    private void indexGeometry(final NativeUiLayout.Box box) {
         this.geometry.put(box.node(), box);
         for (final var child : box.children()) this.indexGeometry(child);
     }
 
-    private boolean sliderHovered(final BedrockFormScene.Node node) {
+    private boolean sliderHovered(final NativeUiScene.Node node) {
         final var box = this.geometry.get(node);
         return box != null && box.visibleBounds().contains(this.pointerX, this.pointerY);
     }
 
-    private boolean sliderSelected(final BedrockFormScene.Node node) {
+    private boolean sliderSelected(final NativeUiScene.Node node) {
         return this.inputDrag != null && node.properties().has("input")
             && inputIndex(node) == this.inputDrag.index;
     }
 
-    private BedrockFormLayout.Size intrinsic(final BedrockFormScene.Node node) {
-        return switch (node.type()) {
-            case "label" -> BedrockFormFont.intrinsic(node, this.font.width(this.text(node)),
-                node.string("text", "").split("\\n", -1).length, this.font.lineHeight);
-            case "image" -> {
-                if (node.string("texture", "").isEmpty()) yield new BedrockFormLayout.Size(0, 0);
-                final var image = this.images.image(node);
-                yield image == null ? new BedrockFormLayout.Size(16, 16) : new BedrockFormLayout.Size(image.width(), image.height());
-            }
-            case "button", "toggle" -> new BedrockFormLayout.Size(200, 20);
-            default -> new BedrockFormLayout.Size(0, 0);
-        };
+    private NativeUiRenderer renderer() {
+        if (this.renderer == null) this.renderer = new NativeUiRenderer(this.font, this.images);
+        return this.renderer;
     }
 
-    private void positionActions(final BedrockFormLayout.Box box) {
+    private void positionActions(final NativeUiLayout.Box box) {
         final Action action = this.actions.get(box.node());
         if (action != null) action.place(box);
         final NativeInput input = this.inputs.get(box.node());
@@ -195,13 +180,13 @@ final class BedrockNativeFormScreen extends Screen {
             this.refreshPendingCustom();
             this.pointerX = mouseX;
             this.pointerY = mouseY;
-            if (BedrockFormPresentation.updateSliderStates(this.scene.root(), this::sliderHovered, this::sliderSelected))
+            if (NativeUiPresentation.updateSliderStates(this.scene.root(), this::sliderHovered, this::sliderSelected))
                 this.layout();
-            final List<BedrockFormPresentation.Draw> draws = this.draws(mouseX, mouseY);
+            final List<NativeUiPresentation.Draw> draws = this.draws(mouseX, mouseY);
             this.synchronize(draws);
             draws.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
-            BedrockFormScene.Node tooltip = null;
-            for (final BedrockFormPresentation.Draw draw : draws) {
+            NativeUiScene.Node tooltip = null;
+            for (final NativeUiPresentation.Draw draw : draws) {
                 final var box = draw.box();
                 final var clip = box.node().type().equals("label") ? box.visibleBounds() : box.clip();
                 if (draw.enabled() && draw.alpha() > 0 && box.node().type().equals("custom")
@@ -213,8 +198,8 @@ final class BedrockNativeFormScreen extends Screen {
                 try {
                     final var node = box.node();
                     if (node.type().equals("image") && !node.string("texture", "").isEmpty())
-                        this.images.draw(graphics, box, color(node, draw.alpha()));
-                    else if (node.type().equals("label")) this.label(graphics, box, draw.alpha());
+                        this.images.draw(graphics, box, NativeUiRenderer.color(node, draw.alpha()));
+                    else if (node.type().equals("label")) this.renderer().label(graphics, box, draw.alpha());
                     final Action action = this.actions.get(node);
                     if (action != null) action.extractRenderState(graphics, mouseX, mouseY, delta);
                     final NativeInput input = this.inputs.get(node);
@@ -226,11 +211,10 @@ final class BedrockNativeFormScreen extends Screen {
             if (tooltip != null) {
                 final Component text = tooltip.properties().has("hover_text_component")
                     ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, tooltip.properties().get("hover_text_component")).getOrThrow()
-                    : BedrockFormText.component(tooltip.string("hover_text", ""));
+                    : NativeUiText.component(tooltip.string("hover_text", ""));
                 final int maximum = Math.round(tooltip.number("hover_text_max_width", 0));
-                if (maximum > 0) graphics.setTooltipForNextFrame(this.font,
-                    this.font.split(text, Math.max(1, Math.min(maximum, this.width - 16))), mouseX, mouseY);
-                else graphics.setTooltipForNextFrame(this.font, text, mouseX, mouseY);
+                final int wrapWidth = maximum > 0 ? Math.max(1, Math.min(maximum, this.width - 16)) : Integer.MAX_VALUE;
+                graphics.setTooltipForNextFrame(this.font, NativeUiText.tooltipLines(this.font, text, wrapWidth), mouseX, mouseY);
             }
             if (this.images.failed()) graphics.text(this.font,
                 Component.literal("Some menu images could not load."), 8, this.height - this.font.lineHeight - 8,
@@ -241,10 +225,10 @@ final class BedrockNativeFormScreen extends Screen {
         }
     }
 
-    private List<BedrockFormPresentation.Draw> draws(final int mouseX, final int mouseY) {
+    private List<NativeUiPresentation.Draw> draws(final int mouseX, final int mouseY) {
         this.animations.beginFrame();
         final long now = System.nanoTime();
-        return BedrockFormPresentation.draws(this.root, box -> {
+        return NativeUiPresentation.draws(this.root, box -> {
             final Action action = this.actions.get(box.node());
             return box.node().type().equals("slider") || box.node().type().equals("slider_box")
                 ? box.visibleBounds().contains(mouseX, mouseY)
@@ -252,10 +236,10 @@ final class BedrockNativeFormScreen extends Screen {
         }, node -> this.animations.opacity(node, now));
     }
 
-    private void synchronize(final List<BedrockFormPresentation.Draw> draws) {
+    private void synchronize(final List<NativeUiPresentation.Draw> draws) {
         for (final Action action : this.actions.values()) action.visible = false;
         for (final NativeInput input : this.inputs.values()) input.visible = false;
-        for (final BedrockFormPresentation.Draw draw : draws) {
+        for (final NativeUiPresentation.Draw draw : draws) {
             final Action action = this.actions.get(draw.box().node());
             if (action != null) {
                 action.visible = true;
@@ -273,52 +257,8 @@ final class BedrockNativeFormScreen extends Screen {
         }
     }
 
-    private void label(final GuiGraphicsExtractor graphics, final BedrockFormLayout.Box box, final float alpha) {
-        final var node = box.node();
-        final Component text = this.text(node);
-        final float scale = BedrockFormFont.scale(node);
-        if (scale == 0) return;
-        final int width = BedrockFormFont.wrapWidth(node, box.bounds().width());
-        final var lines = this.font.split(text, width);
-        final String alignment = node.string("text_alignment", "left");
-        graphics.pose().pushMatrix();
-        try {
-            graphics.pose().translate(box.bounds().x(), box.bounds().y());
-            graphics.pose().scale(scale, scale);
-            int y = 0;
-            for (final var line : lines) {
-                final int lineWidth = this.font.width(line);
-                final int x = alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0;
-                graphics.text(this.font, line, x, y, color(node, alpha), node.flag("shadow", false));
-                y += this.font.lineHeight;
-            }
-        } finally {
-            graphics.pose().popMatrix();
-        }
-    }
-
-    private Component text(final BedrockFormScene.Node node) {
-        return this.texts.computeIfAbsent(node, value -> {
-            final Component text = value.properties().has("text_component")
-                ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE,
-                    value.properties().get("text_component")).getOrThrow()
-                : value.flag("localize", false) ? Component.translatable(value.string("text", ""))
-                    : BedrockFormText.component(value.string("text", ""));
-            final String font = value.string("font", "");
-            if (font.isEmpty()) return text;
-            return text.copy().withStyle(style -> style.withFont(new FontDescription.Resource(Identifier.parse(font))));
-        });
-    }
-
-    private static int color(final BedrockFormScene.Node node, final float alpha) {
-        final int red = Math.round(Math.clamp(BedrockFormLayout.vector(node, "color", 0, 1), 0, 1) * 255);
-        final int green = Math.round(Math.clamp(BedrockFormLayout.vector(node, "color", 1, 1), 0, 1) * 255);
-        final int blue = Math.round(Math.clamp(BedrockFormLayout.vector(node, "color", 2, 1), 0, 1) * 255);
-        return Math.round(alpha * 255) << 24 | red << 16 | green << 8 | blue;
-    }
-
-    private Map<BedrockFormScene.Node, Boolean> interactive(final double x, final double y) {
-        final Map<BedrockFormScene.Node, Boolean> result = new IdentityHashMap<>();
+    private Map<NativeUiScene.Node, Boolean> interactive(final double x, final double y) {
+        final Map<NativeUiScene.Node, Boolean> result = new IdentityHashMap<>();
         for (final var draw : this.draws((int) x, (int) y)) if (draw.enabled() && draw.alpha() > 0) result.put(draw.box().node(), true);
         return result;
     }
@@ -327,9 +267,9 @@ final class BedrockNativeFormScreen extends Screen {
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
         final var target = scrolling(this.root, x, y, this.interactive(x, y));
         if (target == null) return super.mouseScrolled(x, y, horizontal, vertical);
-        final double delta = BedrockFormScroll.horizontal(target) && horizontal != 0 ? horizontal : vertical;
+        final double delta = NativeUiScroll.horizontal(target) && horizontal != 0 ? horizontal : vertical;
         this.scroll.put(target.node(), Math.clamp(this.scroll.getOrDefault(target.node(), 0F)
-            - (float) delta * target.node().number("scroll_speed", 18), 0, BedrockFormScroll.maximum(target)));
+            - (float) delta * target.node().number("scroll_speed", 18), 0, NativeUiScroll.maximum(target)));
         this.layout();
         return true;
     }
@@ -354,7 +294,7 @@ final class BedrockNativeFormScreen extends Screen {
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             final var target = scrollbar(this.root, event.x(), event.y(), this.interactive(event.x(), event.y()));
             if (target != null) {
-                final var model = BedrockFormScroll.model(target, this.scroll.getOrDefault(target.node(), 0F));
+                final var model = NativeUiScroll.model(target, this.scroll.getOrDefault(target.node(), 0F));
                 final float pointer = model.pointer(event.x(), event.y());
                 final float grab = model.containsThumb(event.x(), event.y()) ? pointer - model.start() : model.extent() / 2;
                 this.drag = new Drag(target.node(), grab);
@@ -378,7 +318,7 @@ final class BedrockNativeFormScreen extends Screen {
         }
         if (this.drag != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             final var target = find(this.root, this.drag.node);
-            final var model = target == null ? null : BedrockFormScroll.model(target, this.scroll.getOrDefault(this.drag.node, 0F));
+            final var model = target == null ? null : NativeUiScroll.model(target, this.scroll.getOrDefault(this.drag.node, 0F));
             if (model != null) {
                 this.scroll.put(this.drag.node, model.offsetAt(model.pointer(event.x(), event.y()),
                     Math.min(this.drag.grab, model.extent())));
@@ -404,7 +344,7 @@ final class BedrockNativeFormScreen extends Screen {
         return super.mouseReleased(event);
     }
 
-    private static BedrockFormLayout.Box find(final BedrockFormLayout.Box box, final BedrockFormScene.Node node) {
+    private static NativeUiLayout.Box find(final NativeUiLayout.Box box, final NativeUiScene.Node node) {
         if (box.node() == node) return box;
         for (final var child : box.children()) {
             final var found = find(child, node);
@@ -413,29 +353,29 @@ final class BedrockNativeFormScreen extends Screen {
         return null;
     }
 
-    private BedrockFormLayout.Box scrollbar(final BedrockFormLayout.Box box, final double x, final double y,
-                                            final Map<BedrockFormScene.Node, Boolean> interactive) {
+    private NativeUiLayout.Box scrollbar(final NativeUiLayout.Box box, final double x, final double y,
+                                            final Map<NativeUiScene.Node, Boolean> interactive) {
         if (!interactive.containsKey(box.node()) || !box.clip().contains(x, y)) return null;
         for (int i = box.children().size() - 1; i >= 0; i--) {
             final var target = this.scrollbar(box.children().get(i), x, y, interactive);
             if (target != null) return target;
         }
         if (box.node().scroll()) {
-            final var model = BedrockFormScroll.model(box, this.scroll.getOrDefault(box.node(), 0F));
+            final var model = NativeUiScroll.model(box, this.scroll.getOrDefault(box.node(), 0F));
             if (model != null && model.maximum() > 0 && interactive.containsKey(model.originalThumb().node())
                 && model.containsTrack(x, y)) return box;
         }
         return null;
     }
 
-    private static BedrockFormLayout.Box scrolling(final BedrockFormLayout.Box box, final double x, final double y,
-                                                   final Map<BedrockFormScene.Node, Boolean> interactive) {
+    private static NativeUiLayout.Box scrolling(final NativeUiLayout.Box box, final double x, final double y,
+                                                   final Map<NativeUiScene.Node, Boolean> interactive) {
         if (!interactive.containsKey(box.node()) || !box.clip().contains(x, y)) return null;
         for (int i = box.children().size() - 1; i >= 0; i--) {
             final var target = scrolling(box.children().get(i), x, y, interactive);
             if (target != null) return target;
         }
-        return box.node().scroll() && box.bounds().contains(x, y) && BedrockFormScroll.maximum(box) > 0 ? box : null;
+        return box.node().scroll() && box.bounds().contains(x, y) && NativeUiScroll.maximum(box) > 0 ? box : null;
     }
 
     @Override
@@ -450,11 +390,11 @@ final class BedrockNativeFormScreen extends Screen {
             || event.key() == InputConstants.KEY_HOME || event.key() == InputConstants.KEY_END)) {
             final var focused = this.getFocused() instanceof Action action ? action.node
                 : this.getFocused() instanceof NativeInput input ? input.node : null;
-            BedrockFormLayout.Box target = this.keyboardScroll(this.root, focused);
+            NativeUiLayout.Box target = this.keyboardScroll(this.root, focused);
             if (target == null) target = this.keyboardScroll(this.root, null);
             if (target != null) {
-                final float page = BedrockFormScroll.horizontal(target) ? target.scrollViewport().width() : target.scrollViewport().height();
-                final float maximum = BedrockFormScroll.maximum(target);
+                final float page = NativeUiScroll.horizontal(target) ? target.scrollViewport().width() : target.scrollViewport().height();
+                final float maximum = NativeUiScroll.maximum(target);
                 final float previous = this.scroll.getOrDefault(target.node(), 0F);
                 final float value = switch (event.key()) {
                     case InputConstants.KEY_HOME -> 0;
@@ -482,17 +422,17 @@ final class BedrockNativeFormScreen extends Screen {
         return result;
     }
 
-    private BedrockFormLayout.Box keyboardScroll(final BedrockFormLayout.Box box, final BedrockFormScene.Node focused) {
+    private NativeUiLayout.Box keyboardScroll(final NativeUiLayout.Box box, final NativeUiScene.Node focused) {
         for (int i = box.children().size() - 1; i >= 0; i--) {
             final var nested = this.keyboardScroll(box.children().get(i), focused);
             if (nested != null) return nested;
         }
-        if (!box.node().scroll() || BedrockFormScroll.maximum(box) == 0) return null;
+        if (!box.node().scroll() || NativeUiScroll.maximum(box) == 0) return null;
         if (focused != null) return find(box, focused) != null ? box : null;
         return this.actions.values().stream().anyMatch(action -> action.visible && action.active && find(box, action.node) != null) ? box : null;
     }
 
-    private boolean reveal(final BedrockFormLayout.Box box, final BedrockFormScene.Node focused) {
+    private boolean reveal(final NativeUiLayout.Box box, final NativeUiScene.Node focused) {
         if (box.node() == focused) return true;
         for (final var child : box.children()) if (this.reveal(child, focused)) {
             if (box.node().scroll()) {
@@ -500,14 +440,14 @@ final class BedrockNativeFormScreen extends Screen {
                 if (control == null) return true;
                 final var bounds = control.bounds();
                 final var viewport = box.scrollViewport().intersect(box.clip());
-                final boolean horizontal = BedrockFormScroll.horizontal(box);
+                final boolean horizontal = NativeUiScroll.horizontal(box);
                 final float start = horizontal ? bounds.x() : bounds.y(), extent = horizontal ? bounds.width() : bounds.height();
                 final float viewportStart = horizontal ? viewport.x() : viewport.y(), viewportExtent = horizontal ? viewport.width() : viewport.height();
                 final float delta = start < viewportStart ? start - viewportStart
                     : Math.max(0, start + extent - viewportStart - viewportExtent);
                 if (delta != 0) {
                     this.scroll.put(box.node(), Math.clamp(this.scroll.getOrDefault(box.node(), 0F) + delta,
-                        0, BedrockFormScroll.maximum(box)));
+                        0, NativeUiScroll.maximum(box)));
                     this.layout();
                 }
             }
@@ -551,11 +491,11 @@ final class BedrockNativeFormScreen extends Screen {
         this.images.close();
     }
 
-    private static int inputIndex(final BedrockFormScene.Node node) {
+    private static int inputIndex(final NativeUiScene.Node node) {
         return node.properties().getAsJsonObject("input").get("index").getAsBigDecimal().intValueExact();
     }
 
-    private void activate(final BedrockFormScene.Node node) {
+    private void activate(final NativeUiScene.Node node) {
         if (this.custom == null) { this.respond(node.action()); return; }
         final String command = node.string("command", "");
         if (command.equals("cancel") || node.action() == -1) { this.respond(-1); return; }
@@ -577,8 +517,8 @@ final class BedrockNativeFormScreen extends Screen {
         this.refreshCustom();
     }
 
-    private static BedrockFormLayout.Box sliderOwner(final BedrockFormLayout.Box box, final BedrockFormScene.Node target,
-                                                     final BedrockFormLayout.Box owner) {
+    private static NativeUiLayout.Box sliderOwner(final NativeUiLayout.Box box, final NativeUiScene.Node target,
+                                                     final NativeUiLayout.Box owner) {
         final var current = box.node().type().equals("slider") ? box : owner;
         if (box.node() == target) return current;
         for (final var child : box.children()) {
@@ -592,7 +532,7 @@ final class BedrockNativeFormScreen extends Screen {
         final boolean vertical = drag.owner.node().string("slider_direction", "horizontal").equals("vertical");
         final float extent = vertical ? drag.owner.bounds().height() : drag.owner.bounds().width();
         if (extent <= 0) return;
-        this.custom.slide(drag.index, BedrockFormSlider.pointerFraction(drag.owner, x, y));
+        this.custom.slide(drag.index, NativeUiSlider.pointerFraction(drag.owner, x, y));
         this.refreshCustom();
         this.inputDrag = drag;
     }
@@ -608,7 +548,7 @@ final class BedrockNativeFormScreen extends Screen {
             final Map<String, Float> offsets = new HashMap<>();
             this.scrollOffsets(this.scene.root(), "", offsets, false);
             this.scene = this.custom.scene();
-            this.texts.clear();
+            this.renderer = null;
             this.scroll.clear();
             this.scrollOffsets(this.scene.root(), "", offsets, true);
             this.layout();
@@ -619,7 +559,7 @@ final class BedrockNativeFormScreen extends Screen {
         }
     }
 
-    private void scrollOffsets(final BedrockFormScene.Node node, final String parent, final Map<String, Float> offsets,
+    private void scrollOffsets(final NativeUiScene.Node node, final String parent, final Map<String, Float> offsets,
                                final boolean restore) {
         final String key = parent + "/" + node.name();
         if (node.scroll()) {
@@ -640,19 +580,19 @@ final class BedrockNativeFormScreen extends Screen {
         }
     }
 
-    private record InputDrag(int index, BedrockFormLayout.Box owner) {}
+    private record InputDrag(int index, NativeUiLayout.Box owner) {}
 
     private final class NativeInput extends EditBox {
-        private BedrockFormScene.Node node;
-        private BedrockFormLayout.Box box;
+        private NativeUiScene.Node node;
+        private NativeUiLayout.Box box;
 
-        NativeInput(final BedrockFormLayout.Box box) {
-            super(BedrockNativeFormScreen.this.font, 0, 0, 1, 1, BedrockFormText.component(Action.caption(box.node())));
+        NativeInput(final NativeUiLayout.Box box) {
+            super(BedrockNativeFormScreen.this.font, 0, 0, 1, 1, NativeUiText.component(Action.caption(box.node())));
             this.node = box.node();
             final int index = inputIndex(this.node);
             this.setMaxLength(BedrockNativeFormScreen.this.custom.maxLength(index));
             this.setValue(BedrockNativeFormScreen.this.custom.text(index));
-            this.setHint(BedrockFormText.component(BedrockNativeFormScreen.this.custom.placeholder(index)));
+            this.setHint(NativeUiText.component(BedrockNativeFormScreen.this.custom.placeholder(index)));
             this.setBordered(false);
             this.place(box);
             this.setResponder(value -> {
@@ -660,7 +600,7 @@ final class BedrockNativeFormScreen extends Screen {
             });
         }
 
-        void place(final BedrockFormLayout.Box box) {
+        void place(final NativeUiLayout.Box box) {
             this.node = box.node();
             this.box = box;
             final var bounds = box.bounds();
@@ -674,24 +614,24 @@ final class BedrockNativeFormScreen extends Screen {
         }
     }
 
-    private record Drag(BedrockFormScene.Node node, float grab) {}
+    private record Drag(NativeUiScene.Node node, float grab) {}
 
     private final class Action extends AbstractButton {
-        private BedrockFormScene.Node node;
-        private BedrockFormLayout.Box box;
+        private NativeUiScene.Node node;
+        private NativeUiLayout.Box box;
         private boolean eligible;
 
-        Action(final BedrockFormLayout.Box box) {
-            super(0, 0, 1, 1, BedrockFormText.component(caption(box.node())));
+        Action(final NativeUiLayout.Box box) {
+            super(0, 0, 1, 1, NativeUiText.component(caption(box.node())));
             this.node = box.node();
             this.place(box);
         }
 
-        void place(final BedrockFormLayout.Box box) {
+        void place(final NativeUiLayout.Box box) {
             this.node = box.node();
-            this.setMessage(BedrockFormText.component(caption(this.node)));
+            this.setMessage(NativeUiText.component(caption(this.node)));
             final String tooltip = this.node.string("tooltip", "");
-            this.setTooltip(tooltip.isEmpty() ? null : Tooltip.create(BedrockFormText.component(tooltip)));
+            this.setTooltip(tooltip.isEmpty() ? null : Tooltip.create(NativeUiText.component(tooltip)));
             this.box = box;
             final var bounds = box.bounds();
             this.setRectangle(Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())),
@@ -726,7 +666,7 @@ final class BedrockNativeFormScreen extends Screen {
             this.defaultButtonNarrationText(output);
         }
 
-        private static String caption(final BedrockFormScene.Node node) {
+        private static String caption(final NativeUiScene.Node node) {
             final String text = node.string("text", "");
             if (!text.isEmpty()) return text;
             for (final var child : node.children()) {

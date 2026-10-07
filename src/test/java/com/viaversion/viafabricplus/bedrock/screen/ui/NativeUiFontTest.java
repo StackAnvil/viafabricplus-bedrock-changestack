@@ -1,21 +1,23 @@
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.screen.form.BedrockFormScene;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.*;
 
-final class BedrockFormFontTest {
-    private static final BedrockFormLayout.Metrics METRICS = new BedrockFormLayout.Metrics() {
+final class NativeUiFontTest {
+    private static final NativeUiLayout.Metrics METRICS = new NativeUiLayout.Metrics() {
         @Override
-        public BedrockFormLayout.Size intrinsic(final BedrockFormScene.Node node) {
-            return BedrockFormFont.intrinsic(node, 60, 1, 9);
+        public NativeUiLayout.Size intrinsic(final NativeUiScene.Node node) {
+            return NativeUiFont.intrinsic(node, 60, 1, 9);
         }
 
         @Override
-        public BedrockFormLayout.Size constrained(final BedrockFormScene.Node node, final float width) {
-            return BedrockFormFont.constrained(node, width, Math.ceilDiv(60, BedrockFormFont.wrapWidth(node, width)), 9);
+        public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
+            return NativeUiFont.constrained(node, width, Math.ceilDiv(60, NativeUiFont.wrapWidth(node, width)), 9);
         }
     };
 
@@ -75,14 +77,14 @@ final class BedrockFormFontTest {
     @Test
     void usesNativeNormalFallbackAndPreservesSmallFactorsWithoutClamping() {
         final JsonObject label = node("label", "default", "default");
-        assertEquals(new BedrockFormLayout.Rect(0, 0, 60, 9), layout(label).bounds());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 60, 9), layout(label).bounds());
         label.addProperty("font_size", "unknown");
-        assertEquals(new BedrockFormLayout.Rect(0, 0, 60, 9), layout(label).bounds());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 60, 9), layout(label).bounds());
         label.addProperty("font_scale_factor", .0625F);
-        assertEquals(new BedrockFormLayout.Rect(0, 0, 3.75F, .5625F), layout(label).bounds());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 3.75F, .5625F), layout(label).bounds());
     }
 
-    private static BedrockFormLayout.Box layout(final JsonObject root) {
+    private static NativeUiLayout.Box layout(final JsonObject root) {
         root.addProperty("anchor_from", "top_left");
         root.addProperty("anchor_to", "top_left");
         final JsonObject scene = new JsonObject();
@@ -93,7 +95,7 @@ final class BedrockFormFontTest {
         buttons.add(new JsonObject());
         fallback.add("buttons", buttons);
         scene.add("fallback", fallback);
-        return new BedrockFormLayout(METRICS).layout(BedrockFormScene.parse(scene.toString()).root(), 200, 500, Map.of());
+        return new NativeUiLayout(METRICS).layout(BedrockFormScene.parse(scene.toString()).root(), 200, 500, Map.of());
     }
 
     private static JsonObject node(final String type, final Object width, final Object height) {

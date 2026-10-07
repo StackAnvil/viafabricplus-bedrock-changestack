@@ -3,23 +3,23 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonElement;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Produces the native image component's ordered, signed destination and source regions. */
-final class BedrockFormImageRegions {
+public final class NativeUiImageRegions {
     private static final int[][] ORDER = {{0, 0}, {2, 0}, {0, 2}, {2, 2}, {0, 1}, {1, 0}, {2, 1}, {1, 2}, {1, 1}};
 
-    private BedrockFormImageRegions() {}
+    private NativeUiImageRegions() {}
 
-    static List<Region> regions(final BedrockFormScene.Node node, final BedrockFormLayout.Rect bounds,
+    public static List<Region> regions(final NativeUiScene.Node node, final NativeUiLayout.Rect bounds,
                                 final int textureWidth, final int textureHeight) {
-        final float u = BedrockFormLayout.vector(node, "uv", 0, 0), v = BedrockFormLayout.vector(node, "uv", 1, 0);
-        final float sourceWidth = BedrockFormLayout.vector(node, "uv_size", 0, textureWidth);
-        final float sourceHeight = BedrockFormLayout.vector(node, "uv_size", 1, textureHeight);
+        final float u = NativeUiLayout.vector(node, "uv", 0, 0), v = NativeUiLayout.vector(node, "uv", 1, 0);
+        final float sourceWidth = NativeUiLayout.vector(node, "uv_size", 0, textureWidth);
+        final float sourceHeight = NativeUiLayout.vector(node, "uv_size", 1, textureHeight);
         if (sourceWidth <= 0 || sourceHeight <= 0) return List.of();
         final int direction = switch (node.string("clip_direction", "none")) {
             case "left" -> 1;
@@ -51,11 +51,11 @@ final class BedrockFormImageRegions {
             for (int i = 0; i < 4; i++) sides[i] = slice.getAsJsonArray().get(i).getAsFloat();
         } else if (slice.isJsonPrimitive() && slice.getAsJsonPrimitive().isNumber()) java.util.Arrays.fill(sides, slice.getAsFloat());
         for (final float side : sides) if (!Float.isFinite(side) || side < 0 || side > 16384)
-            throw new IllegalArgumentException("Invalid native form nine-slice");
+            throw new IllegalArgumentException("Invalid native UI nine-slice");
         if (width == 0) { sides[0] = 0; sides[2] = 0; }
         if (height == 0) { sides[1] = 0; sides[3] = 0; }
-        float baseWidth = BedrockFormLayout.vector(node, "base_size", 0, 0);
-        float baseHeight = BedrockFormLayout.vector(node, "base_size", 1, 0);
+        float baseWidth = NativeUiLayout.vector(node, "base_size", 0, 0);
+        float baseHeight = NativeUiLayout.vector(node, "base_size", 1, 0);
         if (baseWidth == 0 || baseHeight == 0) { baseWidth = sourceWidth; baseHeight = sourceHeight; }
         final float[] dx = {x, x + sides[0], x + width - sides[2], x + width};
         final float[] dy = {y, y + sides[1], y + height - sides[3], y + height};
@@ -118,7 +118,7 @@ final class BedrockFormImageRegions {
         return pixelPerfect ? (float) Math.floor(ratio * sourceExtent) / sourceExtent : ratio;
     }
 
-    record Region(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1) {
+    public record Region(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1) {
         boolean finite() {
             return Float.isFinite(x0) && Float.isFinite(y0) && Float.isFinite(x1) && Float.isFinite(y1)
                 && Float.isFinite(u0) && Float.isFinite(v0) && Float.isFinite(u1) && Float.isFinite(v1);

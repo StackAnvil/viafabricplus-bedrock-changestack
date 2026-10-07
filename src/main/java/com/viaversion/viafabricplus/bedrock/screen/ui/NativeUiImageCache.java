@@ -3,7 +3,7 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -32,9 +32,9 @@ import java.util.function.Predicate;
 import javax.imageio.ImageIO;
 
 /** Bounded asynchronous public images, cached by target version and complete URL without account credentials. */
-final class BedrockFormImageCache {
-    static final int MAX_BYTES = 4 * 1024 * 1024;
-    static final int MAX_PIXELS = 4 * 1024 * 1024;
+public final class NativeUiImageCache {
+    public static final int MAX_BYTES = 4 * 1024 * 1024;
+    public static final int MAX_PIXELS = 4 * 1024 * 1024;
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_CACHE_BYTES = 64L * 1024 * 1024;
     private static final Duration AGE = Duration.ofDays(7);
@@ -44,12 +44,12 @@ final class BedrockFormImageCache {
     private final Predicate<URI> allowed;
     private final Map<URI, CompletableFuture<Data>> pending = new LinkedHashMap<>(16, .75F, true);
 
-    BedrockFormImageCache(final Path directory, final String version, final HttpClient http, final Executor executor) {
-        this(directory, version, http, executor, BedrockFormImageCache::https);
+    public NativeUiImageCache(final Path directory, final String version, final HttpClient http, final Executor executor) {
+        this(directory, version, http, executor, NativeUiImageCache::https);
     }
 
     // Tests use a separately owned loopback server; production always uses the HTTPS policy above.
-    BedrockFormImageCache(final Path directory, final String version, final HttpClient http,
+    public NativeUiImageCache(final Path directory, final String version, final HttpClient http,
                          final Executor executor, final Predicate<URI> allowed) {
         if (!version.matches("[A-Za-z0-9._-]{1,64}")) throw new IllegalArgumentException("Invalid image cache version");
         this.directory = directory.resolve(version);
@@ -123,12 +123,12 @@ final class BedrockFormImageCache {
         return response.body();
     }
 
-    static boolean https(final URI uri) {
+    public static boolean https(final URI uri) {
         return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
             && uri.getUserInfo() == null && uri.getFragment() == null;
     }
 
-    static Data decode(final byte[] bytes) throws IOException {
+    public static Data decode(final byte[] bytes) throws IOException {
         if (bytes.length == 0 || bytes.length > MAX_BYTES) throw new IOException("Menu image exceeds byte limits");
         try (final var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             final var readers = ImageIO.getImageReaders(input);
@@ -159,7 +159,7 @@ final class BedrockFormImageCache {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             try (final var paths = Files.list(this.directory)) {
                 final var entries = paths.filter(path -> path.getFileName().toString().matches("[0-9a-f]{64}\\.png"))
-                    .sorted(java.util.Comparator.comparingLong(BedrockFormImageCache::modified).reversed()).toList();
+                    .sorted(java.util.Comparator.comparingLong(NativeUiImageCache::modified).reversed()).toList();
                 long total = 0;
                 for (int i = 0; i < entries.size(); i++) {
                     total += Files.size(entries.get(i));
@@ -198,7 +198,7 @@ final class BedrockFormImageCache {
         catch (final java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
 
-    record Data(byte[] bytes, int width, int height) {}
+    public record Data(byte[] bytes, int width, int height) {}
 
     private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
         private final CompletableFuture<byte[]> result = new CompletableFuture<>();

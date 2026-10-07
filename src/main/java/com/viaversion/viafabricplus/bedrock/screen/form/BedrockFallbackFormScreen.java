@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -26,11 +27,11 @@ final class BedrockFallbackFormScreen extends Screen {
     private boolean responded;
 
     BedrockFallbackFormScreen(final Connection owner, final int formId, final BedrockFormScene.Fallback form) {
-        super(BedrockFormText.component(form.title()));
+        super(NativeUiText.component(form.title()));
         this.owner = owner;
         this.formId = formId;
         this.form = form;
-        this.content = BedrockFormText.component(form.content());
+        this.content = NativeUiText.component(form.content());
     }
 
     @Override
@@ -40,7 +41,7 @@ final class BedrockFallbackFormScreen extends Screen {
         this.contentHeight = this.font.split(this.content, this.panelWidth).size() * this.font.lineHeight;
         for (int i = 0; i < this.form.buttons().size(); i++) {
             final int index = i;
-            this.buttons.add(this.addRenderableWidget(Button.builder(BedrockFormText.component(this.form.buttons().get(i)),
+            this.buttons.add(this.addRenderableWidget(Button.builder(NativeUiText.component(this.form.buttons().get(i)),
                 _ -> this.respond(index)).bounds((this.width - this.panelWidth) / 2, 0, this.panelWidth, 20).build()));
         }
         this.position();

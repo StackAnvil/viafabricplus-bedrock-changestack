@@ -1,0 +1,41 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
+
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(Entity.class)
+public abstract class MixinNativeActorPickingEntity {
+    @Inject(method = "getBoundingBox", at = @At("HEAD"), cancellable = true)
+    private void nativePickingBounds(final CallbackInfoReturnable<AABB> cir) {
+        final AABB bounds = BedrockActorPicking.bounds((Entity) (Object) this);
+        if (bounds != null) {
+            cir.setReturnValue(bounds);
+        }
+    }
+
+    @Inject(method = "getRootVehicle", at = @At("HEAD"), cancellable = true)
+    private void nativePickingVehicle(final CallbackInfoReturnable<Entity> cir) {
+        final Entity owner = BedrockActorPicking.owner((Entity) (Object) this);
+        if (owner != null) {
+            cir.setReturnValue(owner.getRootVehicle());
+        }
+    }
+
+    @Inject(method = "canBePickedFromInside", at = @At("HEAD"), cancellable = true)
+    private void nativePickingInside(final CallbackInfoReturnable<Boolean> cir) {
+        final Entity owner = BedrockActorPicking.owner((Entity) (Object) this);
+        if (owner != null) {
+            cir.setReturnValue(owner.canBePickedFromInside());
+        }
+    }
+}

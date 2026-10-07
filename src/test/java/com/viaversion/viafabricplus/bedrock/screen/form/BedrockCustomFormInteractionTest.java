@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.lang.reflect.InvocationTargetException;
 import java.util.function.Predicate;
 import net.minecraft.SharedConstants;
@@ -19,6 +21,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -160,20 +163,20 @@ final class BedrockCustomFormInteractionTest {
         }
     }
 
-    private static BedrockFormLayout.Box root(final BedrockNativeFormScreen screen) throws Exception {
+    private static NativeUiLayout.Box root(final BedrockNativeFormScreen screen) throws Exception {
         final var field = BedrockNativeFormScreen.class.getDeclaredField("root");
         field.setAccessible(true);
-        return (BedrockFormLayout.Box) field.get(screen);
+        return (NativeUiLayout.Box) field.get(screen);
     }
 
-    private static BedrockFormLayout.Box input(final BedrockNativeFormScreen screen, final int index,
+    private static NativeUiLayout.Box input(final BedrockNativeFormScreen screen, final int index,
                                                 final String type) throws Exception {
         return find(root(screen), node -> node.type().equals(type) && node.properties().has("input")
             && node.properties().getAsJsonObject("input").get("index").getAsInt() == index
             && !node.properties().getAsJsonObject("input").has("option"));
     }
 
-    private static BedrockFormLayout.Box find(final BedrockFormLayout.Box box, final Predicate<BedrockFormScene.Node> predicate) {
+    private static NativeUiLayout.Box find(final NativeUiLayout.Box box, final Predicate<NativeUiScene.Node> predicate) {
         if (predicate.test(box.node())) return box;
         for (final var child : box.children()) {
             final var found = find(child, predicate);
@@ -182,7 +185,7 @@ final class BedrockCustomFormInteractionTest {
         return null;
     }
 
-    private static void click(final BedrockNativeFormScreen screen, final BedrockFormLayout.Box box) {
+    private static void click(final BedrockNativeFormScreen screen, final NativeUiLayout.Box box) {
         assertNotNull(box);
         final var event = event(box.bounds().x() + 5, box.bounds().y() + 5);
         assertTrue(screen.mouseClicked(event, false));

@@ -1,0 +1,93 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.ui;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/** Bounded resolved UI geometry and opaque controller annotations shared by forms and containers. */
+public record NativeUiScene(Node root) {
+    private static final Set<String> TYPES = Set.of("screen", "panel", "label", "image", "button", "toggle",
+        "stack_panel", "grid", "scroll_view", "scrollbar_box", "scroll_track", "collection_panel", "factory", "custom",
+        "slider", "slider_box", "edit_box", "input_panel");
+
+    public static NativeUiScene parse(final String json, final Set<String> renderers) {
+        final JsonObject scene = JsonParser.parseString(json).getAsJsonObject();
+        final int format = scene.get("format").getAsBigDecimal().intValueExact();
+        if (format != 1 && format != 2) throw new IllegalArgumentException("Unsupported native UI format");
+        return new NativeUiScene(node(scene.getAsJsonObject("root"), 0, new int[1], true, renderers));
+    }
+
+    public static void validateVisibleControls(final Node node, final Set<String> renderers) {
+        validateVisibleControls(node, true, renderers);
+    }
+
+    private static void validateVisibleControls(final Node node, final boolean inheritedVisible, final Set<String> renderers) {
+        final boolean visible = inheritedVisible && node.flag("visible", true) && !node.flag("ignored", false);
+        if (visible && (!TYPES.contains(node.type()) || node.type().equals("custom") && !renderers.contains(node.string("renderer", ""))))
+            throw new IllegalArgumentException("Unsupported native UI control: " + node.type());
+        for (final var child : node.children()) validateVisibleControls(child, visible, renderers);
+    }
+
+    private static Node node(final JsonObject value, final int depth, final int[] count, final boolean inheritedVisible,
+                             final Set<String> renderers) {
+        if (depth > 64 || ++count[0] > 8192) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
+        final String type = string(value, "type", "panel");
+        final JsonElement visibility = value.get("visible");
+        final boolean visible = inheritedVisible && !(visibility != null && visibility.isJsonPrimitive()
+            && visibility.getAsJsonPrimitive().isBoolean() && !visibility.getAsBoolean()) && !(value.has("ignored") && value.get("ignored").isJsonPrimitive()
+            && value.get("ignored").getAsJsonPrimitive().isBoolean() && value.get("ignored").getAsBoolean());
+        if (visible && (!TYPES.contains(type) || type.equals("custom") && !renderers.contains(string(value, "renderer", ""))))
+            throw new IllegalArgumentException("Unsupported native UI control: " + type);
+        final List<Node> children = new ArrayList<>();
+        if (value.has("children")) for (final JsonElement child : value.getAsJsonArray("children"))
+            children.add(node(child.getAsJsonObject(), depth + 1, count, visible, renderers));
+        final JsonObject properties = new JsonObject();
+        value.entrySet().stream().filter(entry -> !entry.getKey().equals("children"))
+            .forEach(entry -> properties.add(entry.getKey(), entry.getValue().deepCopy()));
+        final int action = value.has("action") ? value.get("action").getAsBigDecimal().intValueExact() : Integer.MIN_VALUE;
+        return new Node(string(value, "name", ""), type, properties, List.copyOf(children), action);
+    }
+
+    public static String string(final JsonObject properties, final String key, final String fallback) {
+        final JsonElement value = properties.get(key);
+        return value == null || !value.isJsonPrimitive() ? fallback : value.getAsString();
+    }
+
+    public record Node(String name, String type, JsonObject properties, List<Node> children, int action) {
+        public String string(final String key, final String fallback) {
+            return NativeUiScene.string(this.properties, key, fallback);
+        }
+
+        public float number(final String key, final float fallback) {
+            final JsonElement value = this.properties.get(key);
+            if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return fallback;
+            final float result = value.getAsFloat();
+            if (!Float.isFinite(result)) throw new IllegalArgumentException("Non-finite native UI property");
+            return result;
+        }
+
+        public boolean flag(final String key, final boolean fallback) {
+            final JsonElement value = this.properties.get(key);
+            return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()
+                ? value.getAsBoolean() : fallback;
+        }
+
+        public boolean interactive() {
+            return this.action != Integer.MIN_VALUE || this.properties.has("input") || this.properties.has("command")
+                || this.properties.has("inventory_actions") || this.properties.has("inventory_command");
+        }
+
+        public boolean scroll() {
+            return this.type.equals("scroll_view");
+        }
+    }
+
+}

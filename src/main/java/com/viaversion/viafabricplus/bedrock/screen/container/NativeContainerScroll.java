@@ -1,0 +1,96 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScroll;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+/** Keeps scroll position across real menu model revisions without changing slot addresses. */
+final class NativeContainerScroll {
+    private final Map<String, Float> positions = new HashMap<>();
+    private final Map<NativeUiScene.Node, String> paths = new IdentityHashMap<>();
+    private String dragging;
+    private float grab;
+
+    Map<NativeUiScene.Node, Float> offsets(final NativeUiScene.Node root) {
+        this.paths.clear();
+        final Map<NativeUiScene.Node, Float> result = new IdentityHashMap<>();
+        this.index(root, "", result);
+        return result;
+    }
+
+    private void index(final NativeUiScene.Node node, final String parent, final Map<NativeUiScene.Node, Float> result) {
+        final String path = parent + "/" + node.name()
+            + (node.properties().has("inventory_slot") ? "#" + node.properties().get("inventory_slot").getAsInt() : "");
+        if (node.scroll()) {
+            this.paths.put(node, path);
+            result.put(node, this.positions.getOrDefault(path, 0F));
+        }
+        for (final var child : node.children()) this.index(child, path, result);
+    }
+
+    boolean wheel(final NativeUiLayout.Box root, final double x, final double y, final double horizontal, final double vertical) {
+        final var view = this.target(root, x, y, false);
+        if (view == null) return false;
+        final double delta = NativeUiScroll.horizontal(view) && horizontal != 0 ? horizontal : vertical;
+        this.set(view, this.offset(view) - (float) delta * view.node().number("scroll_speed", 18));
+        return true;
+    }
+
+    boolean press(final NativeUiLayout.Box root, final double x, final double y) {
+        final var view = this.target(root, x, y, true);
+        if (view == null) return false;
+        final var model = NativeUiScroll.model(view, this.offset(view));
+        this.grab = model.containsThumb(x, y) ? model.pointer(x, y) - model.start() : model.extent() / 2;
+        this.dragging = this.paths.get(view.node());
+        this.set(view, model.offsetAt(model.pointer(x, y), this.grab));
+        return true;
+    }
+
+    boolean drag(final NativeUiLayout.Box root, final double x, final double y) {
+        if (this.dragging == null) return false;
+        final var view = this.find(root, this.dragging);
+        final var model = view == null ? null : NativeUiScroll.model(view, this.offset(view));
+        if (model != null) this.set(view, model.offsetAt(model.pointer(x, y), Math.min(this.grab, model.extent())));
+        return true;
+    }
+
+    boolean release() {
+        if (this.dragging == null) return false;
+        this.dragging = null;
+        return true;
+    }
+
+    private float offset(final NativeUiLayout.Box view) { return this.positions.getOrDefault(this.paths.get(view.node()), 0F); }
+    private void set(final NativeUiLayout.Box view, final float offset) {
+        this.positions.put(this.paths.get(view.node()), Math.clamp(offset, 0, NativeUiScroll.maximum(view)));
+    }
+
+    private NativeUiLayout.Box find(final NativeUiLayout.Box box, final String path) {
+        if (path.equals(this.paths.get(box.node()))) return box;
+        for (final var child : box.children()) {
+            final var result = this.find(child, path);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
+    private NativeUiLayout.Box target(final NativeUiLayout.Box box, final double x, final double y, final boolean track) {
+        if (!box.node().flag("visible", true) || !box.node().flag("enabled", true) || !box.clip().contains(x, y)) return null;
+        for (final var child : box.children().reversed()) {
+            final var result = this.target(child, x, y, track);
+            if (result != null) return result;
+        }
+        if (!box.node().scroll() || NativeUiScroll.maximum(box) <= 0) return null;
+        if (!track) return box.bounds().contains(x, y) ? box : null;
+        final var model = NativeUiScroll.model(box, this.offset(box));
+        return model != null && model.originalThumb().node().flag("enabled", true) && model.containsTrack(x, y) ? box : null;
+    }
+}

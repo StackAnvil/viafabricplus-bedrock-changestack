@@ -3,32 +3,32 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** Selects native visual states before layout while preserving control identities. */
-final class BedrockFormPresentation {
+public final class NativeUiPresentation {
     private static final List<String> SLIDER_STATES = List.of("default_control", "hover_control");
     private static final List<String> THUMB_STATES = List.of("default_control", "hover_control", "locked_control", "indent_control");
 
-    private BedrockFormPresentation() {}
+    private NativeUiPresentation() {}
 
-    static boolean updateSliderStates(final BedrockFormScene.Node root,
-                                      final Predicate<BedrockFormScene.Node> hovered,
-                                      final Predicate<BedrockFormScene.Node> selected) {
+    public static boolean updateSliderStates(final NativeUiScene.Node root,
+                                      final Predicate<NativeUiScene.Node> hovered,
+                                      final Predicate<NativeUiScene.Node> selected) {
         return updateSliderStates(root, true, true, false, null, hovered, selected);
     }
 
-    private static boolean updateSliderStates(final BedrockFormScene.Node node, final boolean inheritedVisible,
+    private static boolean updateSliderStates(final NativeUiScene.Node node, final boolean inheritedVisible,
                                                final boolean inheritedEnabled, final boolean stateBranch,
-                                               final Boolean activeState, final Predicate<BedrockFormScene.Node> hovered,
-                                               final Predicate<BedrockFormScene.Node> selected) {
+                                               final Boolean activeState, final Predicate<NativeUiScene.Node> hovered,
+                                               final Predicate<NativeUiScene.Node> selected) {
         // Native named-state setters replace the branch root's authored visibility, not its descendants' bindings.
         final boolean ownVisible = activeState != null ? activeState
             : stateBranch ? node.flag("visible_when_active", node.flag("visible", true)) : node.flag("visible", true);
@@ -67,20 +67,20 @@ final class BedrockFormPresentation {
         return changed;
     }
 
-    static List<Draw> draws(final BedrockFormLayout.Box root, final Predicate<BedrockFormLayout.Box> hovered) {
+    public static List<Draw> draws(final NativeUiLayout.Box root, final Predicate<NativeUiLayout.Box> hovered) {
         return draws(root, hovered, node -> new Opacity(node.number("alpha", 1), node.number("alpha", 1)));
     }
 
-    static List<Draw> draws(final BedrockFormLayout.Box root, final Predicate<BedrockFormLayout.Box> hovered,
-                           final Function<BedrockFormScene.Node, Opacity> opacity) {
+    public static List<Draw> draws(final NativeUiLayout.Box root, final Predicate<NativeUiLayout.Box> hovered,
+                           final Function<NativeUiScene.Node, Opacity> opacity) {
         final List<Draw> result = new ArrayList<>();
         collect(root, new Opacity(1, 1), true, hovered, opacity, result);
         return result;
     }
 
-    private static void collect(final BedrockFormLayout.Box box, final Opacity inheritedAlpha,
-                                final boolean inheritedEnabled, final Predicate<BedrockFormLayout.Box> hovered,
-                                final Function<BedrockFormScene.Node, Opacity> opacity, final List<Draw> result) {
+    private static void collect(final NativeUiLayout.Box box, final Opacity inheritedAlpha,
+                                final boolean inheritedEnabled, final Predicate<NativeUiLayout.Box> hovered,
+                                final Function<NativeUiScene.Node, Opacity> opacity, final List<Draw> result) {
         final var node = box.node();
         if (!node.flag("visible", true) || node.flag("ignored", false)) return;
         final Opacity local = opacity.apply(node);
@@ -117,7 +117,7 @@ final class BedrockFormPresentation {
         }
     }
 
-    private static void select(final BedrockFormScene.Node node, final Set<String> excluded,
+    private static void select(final NativeUiScene.Node node, final Set<String> excluded,
                                final String selectedProperty, final String fallbackProperty, final String... states) {
         String selected = node.string(selectedProperty, "");
         if (selected.isEmpty()) selected = node.string(fallbackProperty, "");
@@ -127,7 +127,7 @@ final class BedrockFormPresentation {
         }
     }
 
-    record Opacity(float current, float potential) {}
+    public record Opacity(float current, float potential) {}
 
-    record Draw(BedrockFormLayout.Box box, float alpha, float potential, boolean enabled) {}
+    public record Draw(NativeUiLayout.Box box, float alpha, float potential, boolean enabled) {}
 }
