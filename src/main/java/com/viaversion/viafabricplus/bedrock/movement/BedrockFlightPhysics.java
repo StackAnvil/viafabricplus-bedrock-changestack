@@ -40,7 +40,8 @@ public final class BedrockFlightPhysics {
         final var material = player.level().getBlockState(BlockPos.containing(player.getEyePosition(0F)));
         final var motion = player.getDeltaMovement();
         // Normal descent remains WantDown. Java has no independent WantDownSlow binding.
-        final float vertical = WaterMovement.swimmingVertical((float) motion.y, (float) player.getLookAngle().y,
+        final float vertical = WaterMovement.swimmingVertical((float) motion.y,
+                WaterMovement.swimmingLookY(player.getXRot(), player.xRotO),
                 true, true, material.isAir(), material.liquid(), false);
         player.setDeltaMovement(motion.x, vertical, motion.z);
     }

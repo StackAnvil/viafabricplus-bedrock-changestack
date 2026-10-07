@@ -88,7 +88,7 @@ class BedrockFlightPhysicsTest {
         when(player.level()).thenReturn(level);
         when(player.getEyePosition(0F)).thenReturn(Vec3.ZERO);
         when(level.getBlockState(any())).thenReturn(Blocks.AIR.defaultBlockState());
-        when(player.getLookAngle()).thenReturn(new Vec3(0, -1, 0));
+        when(player.getXRot()).thenReturn(90F);
         when(player.getDeltaMovement()).thenReturn(new Vec3(0.25, 0.2F, -0.5));
         when(player.isSwimming()).thenReturn(true);
         when(player.isInWater()).thenReturn(true);
@@ -108,6 +108,22 @@ class BedrockFlightPhysicsTest {
             when(player.isInWater()).thenReturn(true);
             BedrockFlightPhysics.applySwimmingControl(player);
             verify(player).setDeltaMovement(0.25, (double) Float.intBitsToFloat(0xBFAE147B), -0.5);
+            clearInvocations(player);
+            when(level.getBlockState(any())).thenReturn(Blocks.STONE.defaultBlockState());
+            when(player.getDeltaMovement()).thenReturn(new Vec3(0.25, -0.03125F, -0.5));
+            when(player.getXRot()).thenReturn(Float.intBitsToFloat((int) 3263193103L));
+            player.xRotO = -90F;
+            BedrockFlightPhysics.applySwimmingControl(player);
+            verify(player).setDeltaMovement(0.25, (double) Float.intBitsToFloat(1066860373), -0.5);
+            clearInvocations(player);
+            player.xRotO = 0F;
+            BedrockFlightPhysics.applySwimmingControl(player);
+            verify(player).setDeltaMovement(0.25, (double) Float.intBitsToFloat(1066859918), -0.5);
+            clearInvocations(player);
+            effects.when(() -> BedrockMovementEffects.flightContext(0)).thenReturn(null);
+            BedrockFlightPhysics.applySwimmingControl(player);
+            verify(player, never()).setDeltaMovement(anyDouble(), anyDouble(), anyDouble());
+            verify(player, never()).getLookAngle();
             verify(player, never()).setJumping(anyBoolean());
         }
     }
