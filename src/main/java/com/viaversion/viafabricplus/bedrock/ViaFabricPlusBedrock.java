@@ -25,6 +25,8 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeProjectileOwnerPayload;
+import com.viaversion.viafabricplus.bedrock.render.BedrockProjectileOwners;
 import com.viaversion.viafabricplus.bedrock.render.NativeAnimationPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
@@ -99,6 +101,11 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(NativeCustomEntityPayload.TYPE,
                 (payload, context) -> CustomEntityRenderStore.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> CustomEntityRenderStore.clear());
+        PayloadTypeRegistry.clientboundPlay().register(NativeProjectileOwnerPayload.TYPE, NativeProjectileOwnerPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeProjectileOwnerPayload.TYPE,
+                (payload, context) -> BedrockProjectileOwners.accept(listener.getConnection(), payload.message())));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockProjectileOwners.clear());
         PayloadTypeRegistry.clientboundPlay().register(NativeActorPayload.TYPE, NativeActorPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeActorPayload.TYPE,

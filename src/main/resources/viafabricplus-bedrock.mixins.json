@@ -135,7 +135,10 @@
     "features.particle.MixinBedrockParticleRenderType",
     "features.render.MixinBedrockHudVisibility",
     "features.render.MixinMinecraftHudVisibility",
-    "features.render.MixinBedrockCameraFade"
+    "features.render.MixinBedrockCameraFade",
+    "features.entities.MixinClientEntityTracking",
+    "features.entities.MixinMinecraftProjectileOwners",
+    "features.entities.MixinFishingHookOwner"
   ],
   "injectors": {
     "defaultRequire": 1
