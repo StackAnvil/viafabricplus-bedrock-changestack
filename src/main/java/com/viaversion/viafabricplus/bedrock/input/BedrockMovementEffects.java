@@ -66,6 +66,10 @@ public final class BedrockMovementEffects {
         return TIMELINE.hasDolphinBoost(entityId);
     }
 
+    public static boolean hasGeyserBoost(final int entityId) {
+        return TIMELINE.hasGeyserBoost(entityId);
+    }
+
     public static @Nullable Float underwaterSpeed(final int entityId) {
         return UNDERWATER_SPEEDS.get(entityId);
     }

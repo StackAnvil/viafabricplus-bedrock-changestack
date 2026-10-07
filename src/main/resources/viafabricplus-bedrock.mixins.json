@@ -118,6 +118,7 @@
     "features.movement.MixinEntityFluidInteraction_CurrentAccumulator",
     "features.movement.MixinHoneyBlock",
     "features.movement.MixinLivingEntity",
+    "features.movement.MixinPotentSulfurBlockEntity",
     "features.movement.MixinFireworkRocketEntity",
     "features.movement.MixinLocalPlayer",
     "features.movement.MixinPlayerCorrectionPacketListener",

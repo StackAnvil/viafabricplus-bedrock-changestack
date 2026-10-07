@@ -25,6 +25,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -49,9 +50,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity {
+
+    @Inject(method = "travel", at = @At("HEAD"))
+    private void applyNativeGeyserTravel(final Vec3 input, final CallbackInfo ci) {
+        if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()) {
+            BedrockGeyserPhysics.apply(player);
+        }
+    }
 
     @Shadow
     public abstract @Nullable MobEffectInstance getEffect(final Holder<MobEffect> effect);
