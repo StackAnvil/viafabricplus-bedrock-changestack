@@ -27,8 +27,6 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IEventLoopGroupHolder;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanWorld;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.io.IOException;
@@ -69,8 +67,7 @@ public abstract class MixinConnectScreen_1 {
         }
 
         final UserConnection connection = ((IConnection) clientConnection).viaFabricPlus$getUserConnection();
-        final BedrockLanSession lan = connection.get(BedrockLanSession.class);
-        if (lan != null && lan.address().authMode() == BedrockLanWorld.AuthMode.SELF_SIGNED) {
+        if (connection.has(AuthData.class)) {
             return; // The identity used by NetherNet signaling is already stored for ViaBedrock login.
         }
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();

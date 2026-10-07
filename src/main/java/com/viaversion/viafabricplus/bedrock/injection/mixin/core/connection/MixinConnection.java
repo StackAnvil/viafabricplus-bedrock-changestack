@@ -30,7 +30,6 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.friends.BedrockFriendsService;
 import com.viaversion.viafabricplus.bedrock.injection.access.IEventLoopGroupHolder;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanIdentity;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanInetSocketAddress;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanWorld;
@@ -94,7 +93,7 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
     private BedrockLanSession viaFabricPlusBedrock$pendingLanSession;
 
     @Unique
-    private AuthData viaFabricPlusBedrock$pendingLanIdentity;
+    private AuthData viaFabricPlusBedrock$pendingIdentity;
 
     @Inject(method = "channelInactive", at = @At("HEAD"))
     private void leaveFriendWorld(final ChannelHandlerContext context, final CallbackInfo ci) {
@@ -106,11 +105,11 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
         if (this.viaFabricPlusBedrock$pendingLanSession != null) {
             final UserConnection user = ((IConnection) this).viaFabricPlus$getUserConnection();
             user.put(this.viaFabricPlusBedrock$pendingLanSession);
-            if (this.viaFabricPlusBedrock$pendingLanIdentity != null) {
-                user.put(this.viaFabricPlusBedrock$pendingLanIdentity);
-            }
             this.viaFabricPlusBedrock$pendingLanSession = null;
-            this.viaFabricPlusBedrock$pendingLanIdentity = null;
+        }
+        if (this.viaFabricPlusBedrock$pendingIdentity != null) {
+            ((IConnection) this).viaFabricPlus$getUserConnection().put(this.viaFabricPlusBedrock$pendingIdentity);
+            this.viaFabricPlusBedrock$pendingIdentity = null;
         }
         super.channelRegistered(ctx);
         if (BedrockProtocolVersion.BEDROCK_LATEST.equals(((IConnection) this).viaFabricPlus$getTargetVersion())) { // Call channelActive manually when the channel is registered
@@ -152,7 +151,7 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
         if (lanAddress != null) {
             mixinConnection.viaFabricPlusBedrock$pendingLanSession = new BedrockLanSession(lanAddress);
             if (lanAddress.authMode() == BedrockLanWorld.AuthMode.SELF_SIGNED) {
-                mixinConnection.viaFabricPlusBedrock$pendingLanIdentity = BedrockLanIdentity.create(Minecraft.getInstance().getUser().getName());
+                mixinConnection.viaFabricPlusBedrock$pendingIdentity = AuthData.createSelfSigned(Minecraft.getInstance().getUser().getName());
             }
         }
 
@@ -162,6 +161,9 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
             final NetherNetClientSignaling signaling;
             if (remote instanceof NetherNetHttpAddress) {
                 signaling = new BedrockHttpSignaling();
+                if (account == null) {
+                    mixinConnection.viaFabricPlusBedrock$pendingIdentity = AuthData.createSelfSigned(Minecraft.getInstance().getUser().getName());
+                }
             } else if (remote instanceof NetherNetLanAddress || remote instanceof BedrockLanAddress) {
                 signaling = new NetherNetDiscoverySignaling();
             } else {
@@ -179,8 +181,8 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
                     : new NetherNetXboxSignaling(authorizationHeader);
             }
 
-            if (lanAddress != null && lanAddress.authMode() == BedrockLanWorld.AuthMode.SELF_SIGNED) {
-                final AuthData authData = mixinConnection.viaFabricPlusBedrock$pendingLanIdentity;
+            if (mixinConnection.viaFabricPlusBedrock$pendingIdentity != null) {
+                final AuthData authData = mixinConnection.viaFabricPlusBedrock$pendingIdentity;
                 instance.option(NetherChannelOption.NETHER_CLIENT_IDENTITY,
                     OperatorIdentity.fromToken(authData.getSessionKeyPair(), authData.getMultiplayerToken(), "self"));
             } else if (account != null) {
