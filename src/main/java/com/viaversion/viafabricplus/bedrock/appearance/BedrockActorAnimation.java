@@ -322,7 +322,47 @@ public final class BedrockActorAnimation {
         }
     }
 
-    public record PartVisibility(java.util.regex.Pattern pattern, boolean visible) {}
+    public static final class PartVisibility {
+        private final BedrockBonePattern pattern;
+        private final boolean visible;
+
+        public PartVisibility(final java.util.regex.Pattern pattern, final boolean visible) {
+            this(new BedrockBonePattern(pattern), visible);
+        }
+
+        public PartVisibility(final BedrockBonePattern pattern, final boolean visible) {
+            this.pattern = pattern;
+            this.visible = visible;
+        }
+
+        public java.util.regex.Pattern pattern() {
+            return this.pattern.exact();
+        }
+
+        public boolean visible() {
+            return this.visible;
+        }
+
+        public boolean matches(final String bone, final boolean humanoidNames) {
+            return this.pattern.matches(bone, humanoidNames);
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof PartVisibility value
+                    && this.pattern().equals(value.pattern()) && this.visible == value.visible;
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * this.pattern().hashCode() + Boolean.hashCode(this.visible);
+        }
+
+        @Override
+        public String toString() {
+            return "PartVisibility[pattern=" + this.pattern() + ", visible=" + this.visible + "]";
+        }
+    }
 
     public record Visibility(boolean specified, List<List<PartVisibility>> controllers) {
         public static final Visibility UNSPECIFIED = new Visibility(false, List.of());
@@ -332,11 +372,15 @@ public final class BedrockActorAnimation {
         }
 
         public boolean visible(final String bone) {
+            return this.visible(bone, false);
+        }
+
+        public boolean visible(final String bone, final boolean humanoidNames) {
             if (!this.specified) return true;
             for (final List<PartVisibility> controller : this.controllers) {
                 boolean visible = true;
                 for (final PartVisibility part : controller)
-                    if (part.pattern.matcher(bone).matches()) visible = part.visible;
+                    if (part.matches(bone, humanoidNames)) visible = part.visible;
                 if (visible) return true;
             }
             return false;

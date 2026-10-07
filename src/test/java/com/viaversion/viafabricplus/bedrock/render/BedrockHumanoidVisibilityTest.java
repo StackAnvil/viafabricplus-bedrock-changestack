@@ -1,0 +1,85 @@
+package com.viaversion.viafabricplus.bedrock.render;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import net.minecraft.client.model.geom.ModelPart;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.junit.jupiter.api.Test;
+
+final class BedrockHumanoidVisibilityTest {
+    @Test
+    void showsNormalizedSkinArmsWithoutChangingCustomActorNames() {
+        final var visibility = new BedrockActorAnimation.Visibility(true, List.of(List.of(
+                rule("*", false), rule("rightArm", true), rule("rightSleeve", true))));
+        final var humanoid = model(true);
+        humanoid.visibility(visibility);
+        assertTrue(cube(humanoid, "rightarm").visible);
+        assertTrue(cube(humanoid, "rightsleeve").visible);
+        assertFalse(cube(humanoid, "leftarm").visible);
+        assertFalse(cube(humanoid, "body").visible);
+
+        final var custom = model(false);
+        custom.visibility(visibility);
+        assertFalse(cube(custom, "rightarm").visible);
+        assertFalse(cube(custom, "rightsleeve").visible);
+        custom.visibility(new BedrockActorAnimation.Visibility(true, List.of(List.of(
+                rule("*", false), rule("rightarm", true)))));
+        assertTrue(cube(custom, "rightarm").visible);
+    }
+
+    @Test
+    void retainsOrderedHidesAndControllerUnionsForNormalizedSkinBones() {
+        final var humanoid = model(true);
+        humanoid.visibility(new BedrockActorAnimation.Visibility(true, List.of(List.of(
+                rule("*", false), rule("right*", true), rule("rightArm", false)))));
+        assertFalse(cube(humanoid, "rightarm").visible);
+        assertTrue(cube(humanoid, "rightsleeve").visible);
+        assertFalse(cube(humanoid, "leftarm").visible);
+
+        humanoid.visibility(new BedrockActorAnimation.Visibility(true, List.of(
+                List.of(rule("*", false), rule("rightArm", true)),
+                List.of(rule("*", false), rule("leftArm", true)))));
+        assertTrue(cube(humanoid, "rightarm").visible);
+        assertTrue(cube(humanoid, "leftarm").visible);
+        assertFalse(cube(humanoid, "rightsleeve").visible);
+        assertFalse(cube(humanoid, "body").visible);
+
+        humanoid.visibility(new BedrockActorAnimation.Visibility(true, List.of(List.of(rule("*", false)))));
+        assertFalse(cube(humanoid, "rightarm").visible);
+        assertFalse(cube(humanoid, "leftarm").visible);
+        humanoid.visibility(BedrockActorAnimation.Visibility.UNSPECIFIED);
+        assertTrue(cube(humanoid, "rightarm").visible);
+        assertTrue(cube(humanoid, "body").visible);
+    }
+
+    private static BedrockActorAnimation.PartVisibility rule(final String wildcard, final boolean visible) {
+        return new BedrockActorAnimation.PartVisibility(
+                Pattern.compile(Pattern.quote(wildcard).replace("*", "\\E.*\\Q")), visible);
+    }
+
+    static BedrockAnimatedModel model(final boolean humanoid) {
+        final var geometry = BedrockGeometryModel.fromJson("""
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.hand","texture_width":64,"texture_height":64},
+                  "bones":[{"name":"body","pivot":[0,24,0],"cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[0,0]}]},
+                    {"name":"rightarm","parent":"body","pivot":[5,22,0],"cubes":[{"origin":[4,10,-2],"size":[4,12,4],"uv":[0,0]}]},
+                    {"name":"rightsleeve","parent":"rightarm","pivot":[5,22,0],"cubes":[{"origin":[4,10,-2],"size":[4,12,4],"uv":[0,0]}]},
+                    {"name":"leftarm","parent":"body","pivot":[-5,22,0],"cubes":[{"origin":[-8,10,-2],"size":[4,12,4],"uv":[0,0]}]}]}]}
+                """).getFirst();
+        return humanoid ? BedrockGeometry.animatedModel(geometry, Map.of()) : BedrockGeometry.actorModel(geometry);
+    }
+
+    static ModelPart cube(final BedrockAnimatedModel model, final String bone) {
+        final var body = model.model().root().getChild("body");
+        final var part = switch (bone) {
+            case "body" -> body;
+            case "rightsleeve" -> body.getChild("rightarm").getChild("rightsleeve");
+            default -> body.getChild(bone);
+        };
+        return part.getChild("cube_0");
+    }
+}

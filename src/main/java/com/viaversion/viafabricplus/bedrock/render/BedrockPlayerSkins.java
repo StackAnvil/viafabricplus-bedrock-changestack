@@ -618,7 +618,7 @@ public final class BedrockPlayerSkins {
             final var selection = appearance.firstPersonActor.renderControllers(appearance.serverControllers);
             for (final var surface : selection.surfaces()) {
                 final var rules = surface.visibility().stream().map(rule -> new BedrockActorAnimation.PartVisibility(
-                        java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(rule.pattern()).replace("*", "\\E.*\\Q")), rule.visible())).toList();
+                        rule.compiled(), rule.visible())).toList();
                 final var visibility = new BedrockActorAnimation.Visibility(true, List.of(rules));
                 controllers.add(rules);
                 final var geometry = appearance.serverPacks.getModels().entityModels().get(surface.geometry());

@@ -112,7 +112,7 @@ public final class BedrockAnimatedModel {
 
     void visibility(final com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility) {
         this.names.forEach((part, name) -> {
-            final boolean visible = visibility.visible(name);
+            final boolean visible = visibility.visible(name, this.humanoidNames);
             // A hidden surface does not hide separately controlled child bones.
             for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
             if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
@@ -216,7 +216,7 @@ public final class BedrockAnimatedModel {
     void visibility(final List<BedrockPlayerControllers.Visibility> rules) {
         this.parts.forEach((name, part) -> {
             boolean visible = true;
-            for (final var rule : rules) if (rule.matches(this.names.get(part))) visible = rule.visible();
+            for (final var rule : rules) if (rule.matches(this.names.get(part), this.humanoidNames)) visible = rule.visible();
             // Hide this bone's authored surfaces without implicitly hiding independently controlled descendants.
             for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
             if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;

@@ -19,6 +19,7 @@ public final class BedrockPlayerControllers {
     private final BedrockEntityData entity;
     private final Map<String, BedrockRenderController> controllers;
     private final Map<String, UvAnimation> uvAnimations;
+    private final Map<String, BedrockBonePattern> visibilityPatterns;
     private final BedrockMolang molang = new BedrockMolang();
     private final Map<String, BedrockMolang.Program> programs = new HashMap<>();
     private final Map<List<String>, BedrockMolang.Program> scripts = new HashMap<>();
@@ -36,6 +37,12 @@ public final class BedrockPlayerControllers {
         this.entity = entity;
         this.controllers = Map.copyOf(controllers);
         this.uvAnimations = Map.copyOf(uvAnimations);
+        final Map<String, BedrockBonePattern> patterns = new HashMap<>();
+        for (final var controller : this.controllers.values()) {
+            for (final var rule : controller.partVisibility())
+                patterns.computeIfAbsent(rule.pattern(), BedrockBonePattern::wildcard);
+        }
+        this.visibilityPatterns = Map.copyOf(patterns);
         this.molang.binding("geometry", entity.getGeometries());
         this.molang.binding("texture", entity.getTextures());
         this.molang.binding("material", entity.getMaterials());
@@ -100,7 +107,8 @@ public final class BedrockPlayerControllers {
                     (float) this.value(molang, animation.scaleX()).getAsNumber(), (float) this.value(molang, animation.scaleY()).getAsNumber());
             final List<Visibility> visibility = new ArrayList<>();
             for (final var rule : controller.partVisibility()) {
-                visibility.add(new Visibility(rule.pattern(), this.value(molang, rule.expression()).getAsBoolean()));
+                visibility.add(new Visibility(rule.pattern(), this.value(molang, rule.expression()).getAsBoolean(),
+                        this.visibilityPatterns.get(rule.pattern())));
             }
             final float lightMultiplier = (float) this.value(molang, controller.lightColorMultiplierExpression()).getAsNumber();
             for (final String expression : controller.textureExpressions()) {
@@ -142,10 +150,55 @@ public final class BedrockPlayerControllers {
         this.run(expressions);
     }
 
-    public record Visibility(String pattern, boolean visible) {
+    public static final class Visibility {
+        private final String pattern;
+        private final boolean visible;
+        private final BedrockBonePattern compiled;
+
+        public Visibility(final String pattern, final boolean visible) {
+            this(pattern, visible, BedrockBonePattern.wildcard(pattern));
+        }
+
+        private Visibility(final String pattern, final boolean visible, final BedrockBonePattern compiled) {
+            this.pattern = pattern;
+            this.visible = visible;
+            this.compiled = compiled;
+        }
+
+        public BedrockBonePattern compiled() {
+            return this.compiled;
+        }
+
+        public String pattern() {
+            return this.pattern;
+        }
+
+        public boolean visible() {
+            return this.visible;
+        }
+
         public boolean matches(final String bone) {
-            final String regex = java.util.regex.Pattern.quote(this.pattern).replace("*", "\\E.*\\Q");
-            return bone.matches(regex);
+            return this.matches(bone, false);
+        }
+
+        public boolean matches(final String bone, final boolean humanoidNames) {
+            return this.compiled.matches(bone, humanoidNames);
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof Visibility value
+                    && this.pattern.equals(value.pattern) && this.visible == value.visible;
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * this.pattern.hashCode() + Boolean.hashCode(this.visible);
+        }
+
+        @Override
+        public String toString() {
+            return "Visibility[pattern=" + this.pattern + ", visible=" + this.visible + "]";
         }
     }
 

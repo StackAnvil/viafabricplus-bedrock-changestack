@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /** Render-controller part visibility evaluated in the animated actor's variable scope. */
 final class BedrockActorVisibility {
@@ -50,8 +49,7 @@ final class BedrockActorVisibility {
                         for (final var entry : group.getAsJsonObject().entrySet()) {
                             if (entry.getKey().length() > 512 || rules.size() >= 4096)
                                 throw new IOException("Too many actor part visibility rules");
-                            final String regex = Pattern.quote(entry.getKey()).replace("*", "\\E.*\\Q");
-                            rules.add(new Rule(Pattern.compile(regex), expression(entry.getValue())));
+                            rules.add(new Rule(BedrockBonePattern.wildcard(entry.getKey()), expression(entry.getValue())));
                         }
                     }
                 }
@@ -91,5 +89,5 @@ final class BedrockActorVisibility {
     }
 
     private record Controller(BedrockMolang.Program condition, BedrockMolang.Program geometry, List<Rule> rules) {}
-    private record Rule(Pattern pattern, BedrockMolang.Program expression) {}
+    private record Rule(BedrockBonePattern pattern, BedrockMolang.Program expression) {}
 }
