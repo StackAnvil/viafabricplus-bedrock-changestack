@@ -1,0 +1,59 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.form;
+
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
+import net.minecraft.resources.Identifier;
+import net.raphimc.viabedrock.api.model.NativeFormMessage;
+
+public final class BedrockNativeForms {
+    private BedrockNativeForms() {}
+
+    public static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(NativeFormPayload.TYPE, NativeFormPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeFormPayload.TYPE,
+                (payload, context) -> accept(listener.getConnection(), payload.message())));
+    }
+
+    private static void accept(final Connection owner, final NativeFormMessage message) {
+        final Minecraft client = Minecraft.getInstance();
+        client.execute(() -> {
+            if (!current(owner)) return;
+            try {
+                client.setScreenAndShow(new BedrockNativeFormScreen(owner, message.formId(), BedrockFormScene.parse(message.scene())));
+            } catch (final RuntimeException error) {
+                ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; opening its ordinary controls", error);
+                try {
+                    client.setScreenAndShow(new BedrockFallbackFormScreen(owner, message.formId(), BedrockFormScene.fallback(message.scene())));
+                } catch (final RuntimeException invalid) {
+                    ViaFabricPlusBedrock.impl().logger().warn("Invalid native form fallback", invalid);
+                }
+            }
+        });
+    }
+
+    static boolean current(final Connection owner) {
+        final var listener = Minecraft.getInstance().getConnection();
+        return listener != null && listener.getConnection() == owner && owner.isConnected();
+    }
+
+    static void respond(final Connection owner, final int formId, final int button) {
+        if (!current(owner)) return;
+        final CompoundTag result = new CompoundTag();
+        if (button < 0) result.putBoolean("exit", true);
+        else result.putInt("button_id", button);
+        owner.send(new ServerboundCustomClickActionPacket(Identifier.fromNamespaceAndPath("viabedrock", "form/" + formId), Optional.of(result)));
+    }
+}

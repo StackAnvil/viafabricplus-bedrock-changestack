@@ -12,7 +12,7 @@ import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import java.io.IOException;
 import java.util.List;
 
-/** Supplies bundled native images on ViaBedrock's resource-pack worker. */
+/** Supplies bundled native images and UI definitions on ViaBedrock's resource-pack worker. */
 public final class ViaFabricPlusBuiltinResourcePackProvider extends BuiltinResourcePackProvider {
     private final LibraryLoader library;
 

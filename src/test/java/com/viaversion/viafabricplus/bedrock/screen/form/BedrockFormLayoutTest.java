@@ -1,0 +1,429 @@
+package com.viaversion.viafabricplus.bedrock.screen.form;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+final class BedrockFormLayoutTest {
+    @Test
+    void resolvesAnchorsOffsetsAndOriginalResponseIndices() {
+        final JsonObject root = node("screen", 320, 200);
+        final JsonObject button = node("button", 100, 40);
+        button.addProperty("anchor_from", "right_middle");
+        button.addProperty("anchor_to", "right_middle");
+        button.add("offset", pair(-12, 6));
+        button.addProperty("action", 3);
+        children(root, button);
+        final var box = layout(scene(root), 320, 200).children().getFirst();
+        assertEquals(new BedrockFormLayout.Rect(208, 86, 100, 40), box.bounds());
+        assertEquals(3, box.node().action());
+    }
+
+    @Test
+    void sizesStacksFromMaximumChildWidthAndSummedHeights() {
+        final JsonObject root = node("stack_panel", "100%cm + 10px", "100%c + 8px");
+        children(root, node("panel", 40, 18), node("panel", 60, 25));
+        final var box = layout(scene(root), 320, 200);
+        assertEquals(70, box.bounds().width());
+        assertEquals(51, box.bounds().height());
+        assertEquals(box.bounds().y() + 18, box.children().get(1).bounds().y());
+        assertEquals(60, box.content().width());
+        assertEquals(43, box.content().height());
+    }
+
+    @Test
+    void retainsGridRowsAndSparseFormButtonIndices() {
+        final JsonObject root = node("grid", 180, "100%c");
+        root.add("grid_dimensions", pair(3, 1));
+        final JsonObject[] cells = new JsonObject[5];
+        for (int i = 0; i < cells.length; i++) {
+            cells[i] = node("button", 60, 40);
+            cells[i].addProperty("action", i * 2);
+        }
+        children(root, cells);
+        final var box = layout(scene(root), 320, 200);
+        assertEquals(80, box.bounds().height());
+        assertEquals(box.bounds().x(), box.children().get(3).bounds().x());
+        assertEquals(box.bounds().y() + 40, box.children().get(3).bounds().y());
+        assertEquals(8, box.children().get(4).node().action());
+    }
+
+    @Test
+    void clipsScrolledChildrenWithoutRenumberingActions() {
+        final JsonObject root = node("scroll_view", 120, 70);
+        root.add("offset", pair(10, 20));
+        final JsonObject stack = node("stack_panel", "100%", "100%c");
+        final JsonObject first = node("button", 100, 30);
+        first.addProperty("action", 4);
+        children(stack, first, node("button", 100, 30), node("button", 100, 30));
+        children(root, stack);
+        final var scene = scene(root);
+        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        scroll.put(scene.root(), 15F);
+        final var box = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
+        final var clipped = box.children().getFirst().children().getFirst();
+        assertEquals(new BedrockFormLayout.Rect(10, 20, 100, 15), clipped.visibleBounds());
+        assertFalse(clipped.visibleBounds().contains(30, 10));
+        assertTrue(clipped.visibleBounds().contains(30, 25));
+        assertEquals(4, clipped.node().action());
+    }
+
+    @Test
+    void rejectsUnsupportedControlsAndInvalidResponseIndicesButKeepsFallback() {
+        final JsonObject unknown = node("custom", 20, 20);
+        final String unknownScene = json(unknown).toString();
+        assertThrows(IllegalArgumentException.class, () -> BedrockFormScene.parse(unknownScene));
+        assertEquals(10, BedrockFormScene.fallback(unknownScene).buttons().size());
+        final JsonObject button = node("button", 100, 20);
+        button.addProperty("action", 10);
+        assertThrows(IllegalArgumentException.class, () -> scene(button));
+        button.addProperty("action", Integer.MIN_VALUE);
+        assertThrows(IllegalArgumentException.class, () -> scene(button));
+        button.addProperty("action", -1);
+        assertEquals(-1, scene(button).root().action());
+        button.add("size", pair("100% + bogus", 20));
+        assertThrows(IllegalArgumentException.class, () -> layout(scene(button), 320, 200));
+    }
+
+    @Test
+    void allocatesStackRemainderAndSelfAxisSizesWithoutClampingUnboundedMaxima() {
+        final JsonObject root = node("stack_panel", 180, 100);
+        root.addProperty("orientation", "horizontal");
+        final JsonObject fixed = node("panel", 20, "100%");
+        final JsonObject flexible = node("panel", "fill", "100%");
+        final JsonObject square = node("button", "50%", "100%x");
+        square.add("max_size", pair(0, 0));
+        square.addProperty("action", 7);
+        children(flexible, square);
+        children(root, fixed, flexible);
+        final var box = layout(scene(root), 320, 200);
+        final var remaining = box.children().get(1);
+        assertEquals(160, remaining.bounds().width());
+        assertEquals(box.bounds().x() + 20, remaining.bounds().x());
+        final var response = remaining.children().getFirst();
+        assertEquals(80, response.bounds().width());
+        assertEquals(80, response.bounds().height());
+        assertEquals(7, response.node().action());
+    }
+
+    @Test
+    void scrollsOnlyNamedContentAndKeepsTheTrackStationary() {
+        final JsonObject root = node("scroll_view", 120, 70);
+        root.addProperty("scroll_content", "items");
+        root.addProperty("scroll_view_port", "viewport");
+        final JsonObject viewport = node("panel", 100, 70);
+        viewport.addProperty("name", "viewport");
+        final JsonObject items = node("stack_panel", 100, "100%c");
+        items.addProperty("name", "items");
+        children(items, node("button", 100, 30), node("button", 100, 30), node("button", 100, 30));
+        children(viewport, items);
+        final JsonObject track = node("scroll_track", 10, 70);
+        track.add("offset", pair(110, 0));
+        children(root, viewport, track);
+        final var scene = scene(root);
+        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        scroll.put(scene.root(), 15F);
+        final var box = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
+        assertEquals(0, box.children().get(1).bounds().y());
+        assertEquals(-15, box.children().getFirst().children().getFirst().bounds().y());
+        assertEquals(70, box.scrollViewport().height());
+        assertEquals(90, box.content().height());
+    }
+
+    @Test
+    void keepsInvisibleSiblingGeometryButSuppressesItsSubtreeAndResponse() {
+        final JsonObject root = node("stack_panel", 100, "100%c");
+        final JsonObject hidden = node("custom", 100, 40);
+        hidden.addProperty("visible", false);
+        final JsonObject hiddenAction = node("button", 100, 20);
+        hiddenAction.addProperty("action", 3);
+        children(hidden, hiddenAction);
+        final JsonObject visibleAction = node("button", 100, 20);
+        visibleAction.addProperty("action", 7);
+        children(root, hidden, visibleAction);
+        final var box = layout(scene(root), 320, 200);
+        assertEquals(60, box.bounds().height(), .001F);
+        assertEquals(box.bounds().y() + 40, box.children().get(1).bounds().y(), .001F);
+        final var draws = BedrockFormPresentation.draws(box, _ -> true);
+        assertEquals(java.util.List.of(7), draws.stream().filter(draw -> draw.box().node().interactive())
+            .map(draw -> draw.box().node().action()).toList());
+        assertFalse(draws.stream().anyMatch(draw -> draw.box().node() == box.children().getFirst().node()));
+    }
+
+    @Test
+    void selectsAuthoredHoverAndLockedVisualTreesWithoutChangingLayout() {
+        final JsonObject root = node("panel", 120, 40);
+        root.addProperty("alpha", .5);
+        final JsonObject button = node("button", 100, 30);
+        button.addProperty("action", 2);
+        button.addProperty("alpha", .5);
+        button.addProperty("default_control", "normal");
+        button.addProperty("hover_control", "hovered");
+        button.addProperty("locked_control", "locked");
+        final JsonObject normal = node("image", 100, 30), hover = node("image", 100, 30), locked = node("image", 100, 30);
+        normal.addProperty("name", "normal");
+        hover.addProperty("name", "hovered");
+        locked.addProperty("name", "locked");
+        children(button, normal, hover, locked);
+        children(root, button);
+        final var box = layout(scene(root), 320, 200);
+        final var draws = BedrockFormPresentation.draws(box, _ -> true);
+        assertEquals(box.children().getFirst().children().get(1), draws.getLast().box());
+        assertEquals(.25F, draws.getLast().alpha());
+        assertTrue(draws.getLast().enabled());
+        root.addProperty("enabled", false);
+        final var disabled = layout(scene(root), 320, 200);
+        final var lockedDraws = BedrockFormPresentation.draws(disabled, _ -> true);
+        assertEquals(disabled.children().getFirst().children().get(2), lockedDraws.getLast().box());
+        assertTrue(lockedDraws.stream().noneMatch(BedrockFormPresentation.Draw::enabled));
+        assertEquals(box.bounds(), disabled.bounds());
+    }
+
+    @Test
+    void rescalesAuthoredGridCellWidthsAndRetainsInvisibleCellsAndIndices() {
+        final JsonObject root = node("grid", 200, "100%c");
+        root.addProperty("grid_rescaling_type", "horizontal");
+        final JsonObject[] cells = new JsonObject[6];
+        for (int i = 0; i < cells.length; i++) {
+            cells[i] = node("button", "25% - 1px", "100%x");
+            cells[i].addProperty("action", i);
+        }
+        cells[1].addProperty("visible", false);
+        children(root, cells);
+        final var box = layout(scene(root), 320, 200);
+        assertEquals(98, box.bounds().height(), .001F);
+        assertEquals(box.bounds().x() + 100, box.children().get(2).bounds().x(), .001F);
+        assertEquals(box.bounds().y() + 49, box.children().get(4).bounds().y(), .001F);
+        assertEquals(49, box.children().get(4).bounds().width(), .001F);
+        final var actions = BedrockFormPresentation.draws(box, _ -> false).stream()
+            .filter(draw -> draw.box().node().interactive()).map(draw -> draw.box().node().action()).toList();
+        assertEquals(java.util.List.of(0, 2, 3, 4, 5), actions);
+    }
+
+    @Test
+    void rescalesVerticalGridAndFillsColumnsBeforeRows() {
+        final JsonObject root = node("grid", 120, 100);
+        root.addProperty("grid_rescaling_type", "vertical");
+        root.addProperty("grid_fill_direction", "vertical");
+        children(root, node("panel", 40, 30), node("panel", 40, 30), node("panel", 40, 30), node("panel", 40, 30));
+        final var box = layout(scene(root), 320, 200);
+        assertEquals(box.bounds().x(), box.children().get(2).bounds().x());
+        assertEquals(box.bounds().x() + 60, box.children().get(3).bounds().x());
+        assertEquals(box.children().getFirst().bounds().y(), box.children().get(3).bounds().y());
+        assertEquals(box.bounds().y() + 200F / 3, box.children().get(2).bounds().y(), .001F);
+    }
+
+    @Test
+    void sizesEmptyContentRelativePanelsWithoutFeedingParentHeightBackIntoTheStack() {
+        final JsonObject root = node("stack_panel", 120, "100%c");
+        final JsonObject empty = node("panel", "100%", "100%cm + 4px");
+        empty.addProperty("visible", false);
+        final JsonObject fixed = node("button", 100, 20);
+        fixed.addProperty("action", 2);
+        children(root, empty, fixed);
+        final var box = layout(scene(root), 320, 200);
+        assertEquals(24, box.bounds().height(), .001F);
+        assertEquals(4, box.children().getFirst().bounds().height(), .001F);
+        assertEquals(box.bounds().y() + 4, box.children().get(1).bounds().y(), .001F);
+    }
+
+    @Test
+    void clampsThumbDraggingAndRecomputesProportionsOnViewportResize() {
+        final JsonObject root = node("scroll_view", 120, "100%");
+        root.addProperty("scroll_content", "items");
+        root.addProperty("scroll_view_port", "viewport");
+        root.addProperty("scrollbar_track", "track");
+        root.addProperty("scrollbar_box", "thumb");
+        root.addProperty("clips_children", true);
+        final JsonObject viewport = node("panel", 110, "100%");
+        viewport.addProperty("name", "viewport");
+        final JsonObject items = node("panel", 110, 300);
+        items.addProperty("name", "items");
+        children(viewport, items);
+        final JsonObject track = node("scroll_track", 10, "100%");
+        track.addProperty("name", "track");
+        track.add("offset", pair(110, 0));
+        final JsonObject thumb = node("scrollbar_box", 10, "100%");
+        thumb.addProperty("name", "thumb");
+        thumb.addProperty("draggable", "vertical");
+        thumb.add("min_size", pair(0, 12));
+        final JsonObject image = node("image", "100%", "100%");
+        children(thumb, image);
+        children(track, thumb);
+        children(root, viewport, track);
+        final var scene = scene(root);
+        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        scroll.put(scene.root(), 100F);
+        final var solver = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0));
+        final var box = solver.layout(scene.root(), 320, 100, scroll);
+        final var model = BedrockFormScroll.model(box, 100);
+        assertEquals(200, model.maximum());
+        assertEquals(100F / 3, model.thumb().height(), .001F);
+        assertEquals(100F / 3, model.thumb().y(), .001F);
+        assertEquals(100, model.offsetAt(model.start() + 5, 5), .001F);
+        assertEquals(200, model.offsetAt(1000, 5));
+        assertEquals(0, model.offsetAt(-100, 5));
+        assertTrue(model.containsThumb(115, model.start() + 5));
+        assertFalse(model.containsTrack(121, model.start() + 5));
+        assertEquals(model.thumb(), model.originalThumb().bounds());
+        assertEquals(model.thumb().height(), model.originalThumb().children().getFirst().bounds().height(), .001F);
+        scroll.put(scene.root(), 200F);
+        final var resized = solver.layout(scene.root(), 320, 150, scroll);
+        final var resizedModel = BedrockFormScroll.model(resized, 200);
+        assertEquals(150, resizedModel.maximum());
+        assertEquals(150, resizedModel.offset());
+        assertEquals(75, resizedModel.thumb().height());
+        assertEquals(75, resizedModel.thumb().y());
+    }
+
+    @Test
+    void scrollsHorizontalContentAndPreservesAuthoredThumbCrossAxisSize() {
+        final JsonObject root = node("scroll_view", 100, 40);
+        root.addProperty("scroll_content", "items");
+        root.addProperty("scroll_view_port", "viewport");
+        root.addProperty("scrollbar_track", "track");
+        root.addProperty("scrollbar_box", "thumb");
+        final JsonObject viewport = node("panel", 100, 30);
+        viewport.addProperty("name", "viewport");
+        final JsonObject items = node("panel", 250, 30);
+        items.addProperty("name", "items");
+        children(viewport, items);
+        final JsonObject track = node("scroll_track", 100, 10);
+        track.addProperty("name", "track");
+        track.add("offset", pair(0, 30));
+        final JsonObject thumb = node("scrollbar_box", "100%", 6);
+        thumb.addProperty("name", "thumb");
+        thumb.addProperty("draggable", "horizontal");
+        children(track, thumb);
+        children(root, viewport, track);
+        final var scene = scene(root);
+        final Map<BedrockFormScene.Node, Float> scroll = new IdentityHashMap<>();
+        scroll.put(scene.root(), 75F);
+        final var box = new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), 320, 200, scroll);
+        final var model = BedrockFormScroll.model(box, 75);
+        assertTrue(model.horizontal());
+        assertEquals(150, model.maximum());
+        assertEquals(40, model.thumb().width());
+        assertEquals(6, model.thumb().height());
+        assertEquals(30, model.thumb().x());
+        assertEquals(-75, box.children().getFirst().children().getFirst().bounds().x());
+        assertEquals(75, model.offsetAt(32, 2), .001F);
+    }
+
+    @Test
+    void replacesZeroAuthoredAlphaWithRevealTrackAndMultipliesParentOpacity() {
+        final JsonObject root = node("panel", 120, 40);
+        root.addProperty("alpha", .5);
+        final JsonObject button = node("button", 100, 30);
+        button.addProperty("alpha", 0);
+        button.addProperty("action", 2);
+        final JsonObject track = new JsonObject();
+        track.addProperty("anim_type", "alpha");
+        track.addProperty("from", 0);
+        track.addProperty("to", 1);
+        track.addProperty("duration", .16);
+        track.addProperty("easing", "out_quad");
+        final JsonArray tracks = new JsonArray();
+        tracks.add(track);
+        button.add("animation_tracks", tracks);
+        children(root, button);
+        final var box = layout(scene(root), 320, 200);
+        final var timeline = new BedrockFormAnimations();
+        timeline.beginFrame();
+        final var initial = BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_000_000_000L));
+        assertEquals(0, initial.getLast().alpha());
+        assertEquals(.5F, initial.getLast().potential());
+        assertEquals(2, initial.getLast().box().node().action());
+        timeline.beginFrame();
+        final var middle = BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
+        assertEquals(.375F, middle.getLast().alpha(), .001F);
+        timeline.beginFrame();
+        final var completed = BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 2_000_000_000L));
+        assertEquals(.5F, completed.getLast().alpha());
+    }
+
+    @Test
+    void restartsHoverBranchAlphaOnReentryAndPreservesDelay() {
+        final JsonObject root = node("button", 120, 40);
+        root.addProperty("action", 1);
+        root.addProperty("default_control", "default");
+        root.addProperty("hover_control", "hover");
+        final JsonObject normal = node("image", 120, 40), hover = node("image", 120, 40);
+        normal.addProperty("name", "default");
+        hover.addProperty("name", "hover");
+        final JsonObject track = new JsonObject();
+        track.addProperty("anim_type", "alpha");
+        track.addProperty("from", 0);
+        track.addProperty("to", 1);
+        track.addProperty("duration", .1);
+        track.addProperty("delay", .02);
+        track.addProperty("easing", "linear");
+        final JsonArray tracks = new JsonArray();
+        tracks.add(track);
+        hover.add("animation_tracks", tracks);
+        children(root, normal, hover);
+        final var box = layout(scene(root), 320, 200);
+        final var timeline = new BedrockFormAnimations();
+        timeline.beginFrame();
+        BedrockFormPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_000_000_000L));
+        timeline.beginFrame();
+        final var progressed = BedrockFormPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_070_000_000L));
+        assertEquals(.5F, progressed.getLast().alpha(), .001F);
+        timeline.beginFrame();
+        BedrockFormPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
+        timeline.beginFrame();
+        final var restarted = BedrockFormPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 2_000_000_000L));
+        assertEquals(0, restarted.getLast().alpha());
+        assertEquals(1, restarted.getLast().potential());
+    }
+
+    private static BedrockFormLayout.Box layout(final BedrockFormScene scene, final int width, final int height) {
+        return new BedrockFormLayout(_ -> new BedrockFormLayout.Size(0, 0)).layout(scene.root(), width, height, Map.of());
+    }
+
+    private static BedrockFormScene scene(final JsonObject root) {
+        return BedrockFormScene.parse(json(root).toString());
+    }
+
+    private static JsonObject json(final JsonObject root) {
+        final JsonObject value = new JsonObject(), fallback = new JsonObject();
+        value.addProperty("format", 1);
+        value.add("root", root);
+        final JsonArray buttons = new JsonArray();
+        for (int i = 0; i < 10; i++) {
+            final JsonObject button = new JsonObject();
+            button.addProperty("text", Integer.toString(i));
+            buttons.add(button);
+        }
+        fallback.add("buttons", buttons);
+        value.add("fallback", fallback);
+        return value;
+    }
+
+    private static JsonObject node(final String type, final Object width, final Object height) {
+        final JsonObject node = new JsonObject();
+        node.addProperty("type", type);
+        node.addProperty("anchor_from", "top_left");
+        node.addProperty("anchor_to", "top_left");
+        node.add("size", pair(width, height));
+        return node;
+    }
+
+    private static JsonArray pair(final Object first, final Object second) {
+        final JsonArray pair = new JsonArray();
+        for (final Object value : new Object[]{first, second}) {
+            if (value instanceof Number number) pair.add(number);
+            else pair.add(value.toString());
+        }
+        return pair;
+    }
+
+    private static void children(final JsonObject parent, final JsonObject... values) {
+        final JsonArray children = new JsonArray();
+        for (final JsonObject value : values) children.add(value);
+        parent.add("children", children);
+    }
+}

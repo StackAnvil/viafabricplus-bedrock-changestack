@@ -156,21 +156,24 @@ final class BedrockResourceLibrary {
         return this.packs.stream().map(Pack::name).toList();
     }
 
-    /** Image-only layers in native order, without replacing the core's vanilla definitions. */
+    /** Image and UI layers in native order, without replacing the core's vanilla definitions. */
     List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> imagePacks() {
         final List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> result = new ArrayList<>();
         for (final Pack pack : this.packs) {
             final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
             for (final var entry : pack.files.entrySet()) {
                 final String path = entry.getKey();
-                if (path.startsWith("textures/")
-                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")))
+                if (path.startsWith("ui/") && path.endsWith(".json")
+                        || path.startsWith("textures/")
+                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
+                            || path.endsWith(".json") && java.util.stream.Stream.of("png", "jpg", "tga")
+                                .anyMatch(extension -> pack.files.containsKey(path.substring(0, path.length() - 4) + extension))))
                     content.put(path, entry.getValue().clone());
             }
             if (content.size() == 0) continue;
             final JsonObject manifest = new JsonObject(), header = new JsonObject();
             manifest.addProperty("format_version", 2);
-            header.addProperty("name", "Licensed Bedrock images: " + pack.name);
+            header.addProperty("name", "Licensed Bedrock visual resources: " + pack.name);
             header.addProperty("uuid", java.util.UUID.nameUUIDFromBytes(
                     ("viafabricplus-bedrock/builtin-images/" + pack.name).getBytes(StandardCharsets.UTF_8)).toString());
             final JsonArray version = new JsonArray();

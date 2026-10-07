@@ -34,12 +34,16 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
         files.put("library/vanilla_1.9/textures/items/shared.png", new byte[] {9});
         files.put("library/vanilla_base/textures/items/CaseSensitive.jpg", new byte[] {2});
         files.put("library/vanilla/textures/item_texture.json", new byte[] {'{', '}'});
+        files.put("library/vanilla/ui/ui_common.json", new byte[] {3});
+        files.put("library/vanilla/textures/items/shared.json", new byte[] {4});
         files.put("library/vanilla/entity/player.entity.json", new byte[] {'{', '}'});
         files.put("library/vanilla_1.11/manifest.json", new byte[] {'{', '}'});
         final var library = BedrockResourceLibrary.read(files);
         final var packs = library.imagePacks();
         assertEquals(4, packs.size());
         assertArrayEquals(new byte[] {1}, packs.get(0).content().get("textures/items/shared.png"));
+        assertArrayEquals(new byte[] {3}, packs.get(0).content().get("ui/ui_common.json"));
+        assertArrayEquals(new byte[] {4}, packs.get(0).content().get("textures/items/shared.json"));
         assertArrayEquals(new byte[] {2}, packs.get(1).content().get("textures/items/CaseSensitive.jpg"));
         assertNull(packs.get(1).content().get("textures/items/casesensitive.jpg"));
         assertArrayEquals(new byte[] {9}, packs.get(2).content().get("textures/items/shared.png"));
