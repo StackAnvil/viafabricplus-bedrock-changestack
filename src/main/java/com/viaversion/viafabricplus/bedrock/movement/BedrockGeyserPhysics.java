@@ -6,9 +6,12 @@
 package com.viaversion.viafabricplus.bedrock.movement;
 
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.PotentSulfurBlock;
 import net.minecraft.world.level.block.state.properties.PotentSulfurState;
@@ -19,6 +22,20 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 /** Supplies local block and collision observations to the core geyser rule. */
 public final class BedrockGeyserPhysics {
+
+    public static void admit(final Level level, final BlockPos position) {
+        final LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || player.level() != level || !BedrockInputPermissions.isBedrockConnection()) {
+            return;
+        }
+        final var box = player.getBoundingBox();
+        if (GeyserMovement.admits(new Position3f((float) box.minX, (float) box.minY, (float) box.minZ),
+                new Position3f((float) box.maxX, (float) box.maxY, (float) box.maxZ),
+                position.getX(), position.getY(), position.getZ(),
+                (x, y, z) -> cell(level, new BlockPos(x, y, z)))) {
+            BedrockMovementEffects.predictGeyserBoost(player.getId());
+        }
+    }
 
     public static void apply(final LocalPlayer player) {
         if (!BedrockMovementEffects.hasGeyserBoost(player.getId()) || player.getAbilities().flying) {
