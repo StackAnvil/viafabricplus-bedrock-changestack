@@ -72,9 +72,9 @@ final class BedrockParticleSpaceTest {
             final var expected = row.getAsJsonObject();
             final var previous = vector(expected.getAsJsonArray("previous"));
             final var current = vector(expected.getAsJsonArray("current"));
-            current.sub(previous).mul(expected.get("alpha").getAsFloat()).add(previous);
+            final var interpolated = BedrockParticleInterpolation.position(previous, current, expected.get("alpha").getAsFloat());
             final var matrix = new BedrockParticleAttachment.Matrix(values(expected.getAsJsonArray("matrix")));
-            assertVector(expected.getAsJsonArray("position"), matrix.position(current));
+            assertVector(expected.getAsJsonArray("position"), matrix.position(interpolated));
         }
         assertEquals(180, cases.size());
     }
@@ -105,7 +105,7 @@ final class BedrockParticleSpaceTest {
                         ? new Matrix4f().translation(2F + shift.x, -3F + shift.y, 4F + shift.z) : null;
                 final var attachment = step.get("actor").getAsBoolean()
                         ? new BedrockParticleAttachment(actorPosition, config.get("yaw").getAsFloat(), locator, null, java.util.Map.of()) : null;
-                emitter.advance(step.get("nanos").getAsLong(), 1000, attachment, (x, y, z) -> List.of());
+                emitter.advance(BedrockParticleInterpolation.elapsed(step.get("nanos").getAsLong()), 1000, attachment, (x, y, z) -> List.of());
                 assertVector(step.getAsJsonArray("origin"), field(emitter, "currentOrigin"));
                 assertVector(step.getAsJsonArray("velocity"), field(emitter, "inheritedVelocity"));
                 assertEquals(step.get("population").getAsInt(), emitter.size());
@@ -126,17 +126,17 @@ final class BedrockParticleSpaceTest {
         final var matrix = new Matrix4f().translation(2, 4, 6).scale(2, 3, 4);
         local.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, matrix, null, java.util.Map.of()), (x, y, z) -> List.of());
         fixed.advance(0, 10, null, (x, y, z) -> List.of());
-        assertEquals(new Vector3f(4, 10, 18), local.visuals().getFirst().position());
-        assertEquals(new Vector3f(11, 22, 33), fixed.visuals().getFirst().position());
+        assertEquals(new Vector3f(4, 10, 18), BedrockParticleEffectTest.sample(local).getFirst().position());
+        assertEquals(new Vector3f(11, 22, 33), BedrockParticleEffectTest.sample(fixed).getFirst().position());
         matrix.translation(100, 200, 300);
         // A frame owns its matrix snapshot until the next actor sample.
-        assertEquals(new Vector3f(4, 10, 18), local.visuals().getFirst().position());
+        assertEquals(new Vector3f(4, 10, 18), BedrockParticleEffectTest.sample(local).getFirst().position());
         local.advance(0, 0, new BedrockParticleAttachment(Vec3.ZERO, 180, matrix, null, java.util.Map.of()), (x, y, z) -> List.of());
-        assertEquals(new Vector3f(101, 202, 303), local.visuals().getFirst().position());
+        assertEquals(new Vector3f(101, 202, 303), BedrockParticleEffectTest.sample(local).getFirst().position());
         local.advance(0, 0, null, (x, y, z) -> List.of());
         assertEquals(0, local.size());
         fixed.advance(0, 0, null, (x, y, z) -> List.of());
-        assertEquals(new Vector3f(11, 22, 33), fixed.visuals().getFirst().position());
+        assertEquals(new Vector3f(11, 22, 33), BedrockParticleEffectTest.sample(fixed).getFirst().position());
     }
 
     private static Vector3f field(final Object object, final String name) throws Exception {

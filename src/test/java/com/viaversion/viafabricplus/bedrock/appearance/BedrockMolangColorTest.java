@@ -93,11 +93,11 @@ final class BedrockMolangColorTest {
         assertEquals(0x10 / 255F, evaluate(environment, "v.live"));
         emitter.advance(0, 10, attachment, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
-        assertEquals(color.get(), emitter.visuals().getFirst().color());
+        assertEquals(color.get(), BedrockParticleEffectTest.sample(emitter).getFirst().color());
         color.set(0xff89abcd);
-        assertEquals(color.get(), emitter.visuals().getFirst().color());
+        assertEquals(color.get(), BedrockParticleEffectTest.sample(emitter).getFirst().color());
         emitter.queryContext(null, Vec3.ZERO);
-        assertEquals(0, emitter.visuals().getFirst().color());
+        assertEquals(0, BedrockParticleEffectTest.sample(emitter).getFirst().color());
         assertEquals(7, evaluate(environment, "v.retained"));
         final var missing = new BedrockMolang();
         missing.queries(BedrockParticleQueries.sample(null, new Vector3f(), Vec3.ZERO));

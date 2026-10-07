@@ -53,7 +53,7 @@ public final class BedrockParticlePlayback {
     private static final List<Playing> EMITTERS = new ArrayList<>();
     private static final BedrockParticleCounts COUNTS = new BedrockParticleCounts();
     private static long textureSequence;
-    private static double previousClock = Double.NaN;
+    private static long previousClock;
     private static ClientLevel level;
 
     private BedrockParticlePlayback() {}
@@ -249,20 +249,19 @@ public final class BedrockParticlePlayback {
             GRAPHS.clear();
             EMITTERS.clear();
             COUNTS.clear();
-            previousClock = Double.NaN;
+            previousClock = 0;
             level = null;
         };
         if (minecraft.isSameThread()) clear.run(); else minecraft.execute(clear);
     }
 
-    public static void extract(final ParticlesRenderState state, final Frustum frustum, final Camera camera, final float partialTick) {
+    public static void extract(final ParticlesRenderState state, final Frustum frustum, final Camera camera) {
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return;
         if (level != null && level != minecraft.level) { stop(); return; }
         level = minecraft.level;
-        final double clock = level.getGameTime() + Math.clamp(partialTick, 0, 1);
-        final long elapsed = Double.isNaN(previousClock) || clock < previousClock || minecraft.isPaused()
-                ? 0 : Math.round((clock - previousClock) * 50_000_000D);
+        final long clock = System.nanoTime();
+        final long elapsed = previousClock == 0 || minecraft.isPaused() ? 0 : Math.max(0, clock - previousClock);
         previousClock = clock;
         final List<Quad> quads = new ArrayList<>();
         final Map<BlockPos, List<BedrockParticleCollision.Box>> collisionBoxes = new HashMap<>();
@@ -285,8 +284,11 @@ public final class BedrockParticlePlayback {
         BedrockParticleFrames.advance(EMITTERS, COUNTS, playing -> playing.loaded.effect.identifier,
                 playing -> playing.emitter.alive(), playing -> {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();
-            playing.emitter.queryContext(attachment, camera.position());
-            playing.emitter.advance(elapsed, BedrockParticlePlayback::available, attachment, terrain);
+            final var update = playing.interpolation.update(elapsed);
+            if (update.isPresent()) {
+                playing.emitter.queryContext(attachment, camera.position());
+                playing.emitter.advance(update.getAsLong(), BedrockParticlePlayback::available, attachment, terrain);
+            }
             for (final String message : playing.emitter.drainLogs())
                 ViaFabricPlusBedrock.impl().logger().debug("Bedrock particle {}: {}", playing.key.event, message);
         }, playing -> playing.emitter.size());
@@ -295,7 +297,7 @@ public final class BedrockParticlePlayback {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();
             playing.emitter.queryContext(attachment, camera.position());
             // Invisible carriers still evaluate per-render scripts, UVs, and tint expressions.
-            final var visuals = playing.emitter.visuals();
+            final var visuals = playing.emitter.visuals(playing.interpolation.render(playing.emitter.shortLived()));
             if (playing.loaded.rendering.isEmpty()) continue;
             final var rendering = playing.loaded.rendering.orElseThrow();
             for (final var visual : visuals) {
@@ -360,6 +362,7 @@ public final class BedrockParticlePlayback {
         final BedrockParticleEffect.Emitter emitter;
         final Supplier<BedrockParticleAttachment> attachment;
         final int depth;
+        final BedrockParticleInterpolation interpolation = new BedrockParticleInterpolation(BedrockParticleInterpolation.PC_FRAMES);
         final Map<Key, Playing> manualChildren = new HashMap<>();
 
         Playing(final Key key, final Loaded loaded, final BedrockParticleEffect.Emitter emitter,

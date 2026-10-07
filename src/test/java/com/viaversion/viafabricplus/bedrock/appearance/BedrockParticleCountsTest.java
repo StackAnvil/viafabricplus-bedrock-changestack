@@ -130,20 +130,20 @@ final class BedrockParticleCountsTest {
         assertEquals(2, evaluate(environment, "v.registered"));
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
-        assertEquals(0, emitter.visuals().getFirst().width());
-        assertEquals(2, emitter.visuals().getFirst().height());
+        assertEquals(0, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(2, BedrockParticleEffectTest.sample(emitter).getFirst().height());
         counts.publish(Map.of("test:burst", (long) emitter.size()));
         emitter.queryContext(null, Vec3.ZERO);
-        assertEquals(2, emitter.visuals().getFirst().width());
+        assertEquals(2, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         counts.created("other:effect");
-        assertEquals(3, emitter.visuals().getFirst().height());
+        assertEquals(3, BedrockParticleEffectTest.sample(emitter).getFirst().height());
         final var missingEffect = new BedrockMolang();
         missingEffect.queries(counts.queries("missing:effect"));
         assertEquals(0, evaluate(missingEffect, "q.effect_emitter_count+q.effect_particle_count"));
         assertEquals(3, evaluate(missingEffect, "q.total_emitter_count"));
         counts.clear();
-        assertEquals(0, emitter.visuals().getFirst().width());
-        assertEquals(0, emitter.visuals().getFirst().height());
+        assertEquals(0, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(0, BedrockParticleEffectTest.sample(emitter).getFirst().height());
         assertEquals(0, evaluate(environment, "v.prior"));
     }
 

@@ -20,7 +20,7 @@ public abstract class MixinBedrockParticleEngine {
     @Inject(method = "extract", at = @At("TAIL"))
     private void extractBedrockParticles(final ParticlesRenderState state, final Frustum frustum,
                                         final Camera camera, final float partialTick, final CallbackInfo ci) {
-        BedrockParticlePlayback.extract(state, frustum, camera, partialTick);
+        BedrockParticlePlayback.extract(state, frustum, camera);
     }
 
     @Inject(method = "clearParticles", at = @At("HEAD"))

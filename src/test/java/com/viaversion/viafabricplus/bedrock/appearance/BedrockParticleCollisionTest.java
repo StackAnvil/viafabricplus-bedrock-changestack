@@ -86,11 +86,11 @@ final class BedrockParticleCollisionTest {
                 assertEquals(0, emitter.size());
             } else {
                 assertEquals(2, emitter.size());
-                final float first = emitter.visuals().getFirst().position().x - (float) origin.x;
+                final float first = BedrockParticleEffectTest.sample(emitter).getFirst().position().x - (float) origin.x;
                 if (enabled) assertTrue(first < .9F && first > .899F);
                 else assertEquals(1.5F, first);
                 emitter.advance(50_000_000, 0, null, terrain);
-                final float next = emitter.visuals().getFirst().position().x - (float) origin.x;
+                final float next = BedrockParticleEffectTest.sample(emitter).getFirst().position().x - (float) origin.x;
                 if (enabled) assertEquals(first - .5F, next);
                 else assertEquals(2.5F, next);
             }

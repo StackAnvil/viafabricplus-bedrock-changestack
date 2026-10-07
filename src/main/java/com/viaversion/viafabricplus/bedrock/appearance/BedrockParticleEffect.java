@@ -206,6 +206,7 @@ final class BedrockParticleEffect {
         void advance(final long nanos, final IntSupplier available, final BedrockParticleAttachment attachment,
                      final BedrockParticleCollision.Terrain terrain) {
             this.eventBudget[0] = 1024;
+            for (final Particle particle : this.particles) particle.snapshotMotion();
             this.attached = attachment != null;
             this.contextValid = attachment == null ? !this.hadAttachment : attachment.hasActor();
             if (!this.contextValid && this.clock.expired() && space.position()) this.particles.clear();
@@ -344,10 +345,17 @@ final class BedrockParticleEffect {
             return result;
         }
 
-        List<Visual> visuals() {
+        boolean shortLived() {
+            return this.particles.stream().anyMatch(particle -> particle.duration > 0 && particle.duration < 150_000_001);
+        }
+
+        List<Visual> visuals(final BedrockParticleInterpolation.Frame frame) {
             if (!this.contextValid && space.position()) return List.of();
+            for (final Particle particle : this.particles) particle.prepare(frame.refresh());
+            if (frame.force()) for (final Particle particle : this.particles) particle.prepare(true);
+            if (!frame.visible()) return List.of();
             final List<Visual> result = new ArrayList<>();
-            for (final Particle particle : this.particles) result.add(particle.visual(this.renderMatrix));
+            for (final Particle particle : this.particles) result.add(particle.visual(this.renderMatrix, frame));
             return List.copyOf(result);
         }
     }
@@ -357,7 +365,11 @@ final class BedrockParticleEffect {
         private final Vector3f origin, position, velocity, facing;
         private final long duration;
         private long age;
-        private float delta, rotation, rotationRate;
+        private float delta, rotation, rotationRate, previousRotation;
+        private final Vector3f previousPosition = new Vector3f(), previousFacing = new Vector3f();
+        private boolean hadDynamics;
+        private View appearance, previousAppearance;
+        private BedrockMolangColor color, previousColor;
 
         private Particle(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment attachment,
                          final Vector3f inheritedVelocity, final Vector3f offset, final Vector3f initialVelocity) {
@@ -377,6 +389,14 @@ final class BedrockParticleEffect {
             environment.variable("particle_lifetime", (float) this.duration / 1_000_000_000F);
             this.rotation = environment.evaluate(BedrockParticleEffect.this.rotation, 0);
             this.rotationRate = environment.evaluate(BedrockParticleEffect.this.rotationRate, 0);
+        }
+
+        private void snapshotMotion() {
+            if (this.hadDynamics) {
+                this.previousPosition.set(this.position);
+                this.previousRotation = this.rotation;
+                this.previousFacing.set(this.facing);
+            }
         }
 
         private boolean advance(final long nanos, final float emitterAge, final float emitterLifetime,
@@ -410,6 +430,10 @@ final class BedrockParticleEffect {
                 final boolean contact = collision.collide(previous, this.position, this.velocity, nanos, this.environment, collisionOrigin, terrain, this.duration, eventVelocity, contactEvent);
                 if (contact && collision.expireOnContact() && this.duration > 0) return false;
             }
+            if (!this.hadDynamics) {
+                this.hadDynamics = true;
+                this.snapshotMotion();
+            }
             this.age += nanos;
             particleEvents.advance(previousAge, this.age, event);
             // Expiration expressions retain the context sampled before motion and age advancement.
@@ -430,14 +454,42 @@ final class BedrockParticleEffect {
             this.environment.clock(seconds, seconds, this.delta);
         }
 
-        private Visual visual(final BedrockParticleAttachment.Matrix matrix) {
+        private void prepare(final boolean refresh) {
+            if (!refresh && this.appearance != null) return;
+            this.previousAppearance = this.appearance;
+            this.previousColor = this.color;
             this.context();
             curves.apply(this.environment);
             this.environment.evaluate(particleRender, 0);
-            final var view = billboard.sample(this.environment, this.seconds(), (float) this.duration / 1_000_000_000F, this.velocity, this.facing);
-            return new Visual(matrix.position(new Vector3f(this.position)), view.width, view.height, this.rotation,
-                    view.u0, view.v0, view.u1, view.v1, tint.sample(this.environment), billboard.mode,
-                    BedrockParticleFacing.direction(matrix, this.facing), matrix);
+            this.appearance = billboard.sample(this.environment, this.seconds(), (float) this.duration / 1_000_000_000F, this.velocity, this.facing);
+            this.color = tint.sample(this.environment);
+            if (this.previousAppearance == null) {
+                this.previousAppearance = this.appearance;
+                this.previousColor = this.color;
+            }
+        }
+
+        private Visual visual(final BedrockParticleAttachment.Matrix matrix, final BedrockParticleInterpolation.Frame frame) {
+            final var view = this.appearance;
+            final float alpha = frame.appearanceAlpha();
+            final int packed = channel(this.previousColor.a(), this.color.a(), alpha) << 24
+                    | channel(this.previousColor.r(), this.color.r(), alpha) << 16
+                    | channel(this.previousColor.g(), this.color.g(), alpha) << 8
+                    | channel(this.previousColor.b(), this.color.b(), alpha);
+            final Vector3f position = this.hadDynamics
+                    ? BedrockParticleInterpolation.position(this.previousPosition, this.position, frame.motionAlpha())
+                    : new Vector3f(this.position);
+            return new Visual(matrix.position(position),
+                    BedrockParticleInterpolation.blend(this.previousAppearance.width, view.width, alpha),
+                    BedrockParticleInterpolation.blend(this.previousAppearance.height, view.height, alpha),
+                    this.hadDynamics ? BedrockParticleInterpolation.blend(this.previousRotation, this.rotation, frame.motionAlpha()) : this.rotation,
+                    view.u0, view.v0, view.u1, view.v1, packed, billboard.mode,
+                    BedrockParticleFacing.direction(matrix, this.hadDynamics
+                            ? BedrockParticleInterpolation.position(this.previousFacing, this.facing, frame.motionAlpha()) : this.facing), matrix);
+        }
+
+        private static int channel(final float previous, final float current, final float alpha) {
+            return (int) (Math.clamp(BedrockParticleInterpolation.blend(previous, current, alpha), 0, 1) * 255);
         }
     }
 
@@ -731,7 +783,7 @@ final class BedrockParticleEffect {
             return new Tint(List.of(new Stop(0, color(color))), null);
         }
 
-        int sample(final BedrockMolang environment) {
+        BedrockMolangColor sample(final BedrockMolang environment) {
             final float time = environment.evaluate(this.interpolant, 0);
             Stop before = this.stops.getFirst(), after = before;
             for (final Stop stop : this.stops) {
@@ -740,13 +792,13 @@ final class BedrockParticleEffect {
                 before = stop;
             }
             final float blend = after.time == before.time ? 0 : Math.clamp((time - before.time) / (after.time - before.time), 0, 1);
-            final int[] channels = new int[4];
+            final float[] channels = new float[4];
             for (int channel = 0; channel < 4; channel++) {
                 final float from = environment.evaluate(before.color.get(channel), 1);
                 final float to = before == after ? from : environment.evaluate(after.color.get(channel), 1);
-                channels[channel] = (int) (Math.clamp(from + (to - from) * blend, 0, 1) * 255);
+                channels[channel] = from + (to - from) * blend;
             }
-            return channels[3] << 24 | channels[0] << 16 | channels[1] << 8 | channels[2];
+            return new BedrockMolangColor(channels[0], channels[1], channels[2], channels[3]);
         }
 
         private static List<BedrockMolang.Program> color(final JsonElement value) throws IOException {

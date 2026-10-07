@@ -51,8 +51,8 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
 
         Frame advance(final long nanos, final boolean actor, final boolean contextValid, final BedrockMolang environment,
                       final Runnable update, final Runnable restart, final Runnable expirationEvent) {
-            // Target Bedrock retains deltas below 101 ms and caps larger deltas at 100 ms.
-            final long elapsed = nanos < 101_000_000 ? nanos : 100_000_000;
+            // The frame scheduler caps each incoming delta before accumulating scheduled updates.
+            final long elapsed = nanos;
             final long previous = this.age;
             final boolean first = this.firstUpdate;
             this.age += elapsed;

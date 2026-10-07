@@ -72,7 +72,7 @@ final class BedrockParticleRegistryTest {
                         .filter(gate -> gate.get("enabled").getAsBoolean() && gate.get("local_position").getAsBoolean() == local
                                 && gate.get("context_valid").getAsBoolean() == valid)
                         .findFirst().orElseThrow().get("passes_gate").getAsBoolean();
-                assertEquals(visible ? population : 0, emitter.visuals().size(), step.toString());
+                assertEquals(visible ? population : 0, BedrockParticleEffectTest.sample(emitter).size(), step.toString());
             }
             emitter.advance(2_000_000_000, 1000, null, (x, y, z) -> List.of());
             for (int i = 0; i < 12; i++) emitter.advance(100_000_000, 1000, null, (x, y, z) -> List.of());

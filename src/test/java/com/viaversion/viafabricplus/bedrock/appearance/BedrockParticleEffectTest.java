@@ -179,15 +179,15 @@ final class BedrockParticleEffectTest {
         emitter.dispatcher(actions::add);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
-        assertEquals(0, emitter.visuals().getFirst().width());
+        assertEquals(0, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
         assertTrue(actions.isEmpty());
-        assertEquals(0, emitter.visuals().getFirst().height());
+        assertEquals(0, BedrockParticleEffectTest.sample(emitter).getFirst().height());
         emitter.advance(40_000_000, 10, null, (x, y, z) -> List.of());
         assertEquals(1, actions.size());
         final var child = assertInstanceOf(BedrockParticleEvents.Request.class, actions.getFirst());
         assertEquals(new Vector3f(2, 3, 4), child.position());
-        emitter.visuals();
+        BedrockParticleEffectTest.sample(emitter);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
 
@@ -273,7 +273,7 @@ final class BedrockParticleEffectTest {
             assertEquals(billboard.direction().custom() ? new Vector3f() : new Vector3f(0, 1, 0), previous);
             final var emitter = effect.emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
             emitter.advance(0, 10, null, (x, y, z) -> List.of());
-            assertEquals(2, emitter.visuals().size());
+            assertEquals(2, BedrockParticleEffectTest.sample(emitter).size());
         }
     }
 
@@ -342,8 +342,8 @@ final class BedrockParticleEffectTest {
             assertEquals(1, effect.diagnostics().size());
             final var emitter = effect.emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
             emitter.advance(0, 10, null, (x, y, z) -> List.of());
-            assertEquals(2, emitter.visuals().size());
-            for (final var visual : emitter.visuals())
+            assertEquals(2, BedrockParticleEffectTest.sample(emitter).size());
+            for (final var visual : BedrockParticleEffectTest.sample(emitter))
                 assertEquals(new Vector3f(2, 0, 4).div((float) Math.sqrt(20)), visual.direction());
         }
     }
@@ -400,12 +400,12 @@ final class BedrockParticleEffectTest {
         components(document).add("minecraft:particle_appearance_billboard", component);
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
-        final var initial = emitter.visuals();
+        final var initial = BedrockParticleEffectTest.sample(emitter);
         assertEquals(2, initial.size());
         for (final var visual : initial) assertEquals(new Vector3f(0, 0, -1), visual.direction());
         for (int update = 0; update < 3; update++)
             emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
-        final var updated = emitter.visuals();
+        final var updated = BedrockParticleEffectTest.sample(emitter);
         assertEquals(2, updated.size());
         for (final var visual : updated) assertEquals(new Vector3f(0, 0, 1), visual.direction());
     }
@@ -447,12 +447,12 @@ final class BedrockParticleEffectTest {
         environment.queries(Map.of("scale", 2), 0, 0, 0);
         final var emitter = BedrockParticleEffect.read(document).emitter(environment.copy(), new Random(1), Vec3.ZERO);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
-        final var first = emitter.visuals();
+        final var first = BedrockParticleEffectTest.sample(emitter);
         assertEquals(2, first.size());
         assertEquals(3, first.get(0).width());
         assertEquals(first.get(0).width(), first.get(1).width());
         emitter.advance(50_000_000, 8, null, (x, y, z) -> List.of());
-        assertEquals(4, emitter.visuals().getFirst().width());
+        assertEquals(4, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         assertEquals(9, environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.phase\""), 0), 0));
     }
 
@@ -467,12 +467,12 @@ final class BedrockParticleEffectTest {
         final var first = new Vec3(1, 2, 3);
         final var second = new Vec3(4, 5, 6);
         emitter.advance(100_000_000, 1, new BedrockParticleAttachment(first, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
-        assertEquals(new Vector3f((float) first.x, (float) first.y, (float) first.z), emitter.visuals().getFirst().position());
+        assertEquals(new Vector3f((float) first.x, (float) first.y, (float) first.z), BedrockParticleEffectTest.sample(emitter).getFirst().position());
         emitter.advance(50_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         emitter.advance(50_000_000, 1, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
-        assertEquals(new Vector3f((float) second.x, (float) second.y, (float) second.z), emitter.visuals().getFirst().position());
+        assertEquals(new Vector3f((float) second.x, (float) second.y, (float) second.z), BedrockParticleEffectTest.sample(emitter).getFirst().position());
         for (int index = 0; index < 3; index++)
             emitter.advance(100_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
@@ -597,6 +597,11 @@ final class BedrockParticleEffectTest {
     }
     private static JsonObject json(final String text) { return JsonParser.parseString(text).getAsJsonObject(); }
     private static JsonObject components(final JsonObject document) { return document.getAsJsonObject("particle_effect").getAsJsonObject("components"); }
+    /** Inspect a complete component sample independently of native render-frame scheduling. */
+    static List<BedrockParticleEffect.Visual> sample(final BedrockParticleEffect.Emitter emitter) {
+        return emitter.visuals(new BedrockParticleInterpolation.Frame(true, false, true, 1, 1));
+    }
+
     static JsonObject burst() {
         return json("""
                 {"particle_effect":{"description":{"identifier":"test:burst","basic_render_parameters":{

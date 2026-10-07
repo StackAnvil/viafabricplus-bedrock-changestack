@@ -96,6 +96,6 @@ final class BedrockParticleDispatchTest {
         parent.advance(0, () -> 2 - parent.size() - child.size(), null, (x, y, z) -> List.of());
         assertEquals(1, parent.size());
         assertEquals(1, child.size());
-        assertEquals(parent.visuals().getFirst().position(), child.visuals().getFirst().position());
+        assertEquals(BedrockParticleEffectTest.sample(parent).getFirst().position(), BedrockParticleEffectTest.sample(child).getFirst().position());
     }
 }

@@ -56,10 +56,10 @@ final class BedrockParticleCurvesTest {
         environment.variable("size", 99);
         final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
         emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
-        for (final var visual : emitter.visuals()) assertEquals(1.2F, visual.width());
-        for (final var visual : emitter.visuals()) assertEquals(2.2F, visual.width());
+        for (final var visual : BedrockParticleEffectTest.sample(emitter)) assertEquals(1.2F, visual.width());
+        for (final var visual : BedrockParticleEffectTest.sample(emitter)) assertEquals(2.2F, visual.width());
         emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
-        for (final var visual : emitter.visuals()) assertEquals(3.4F, visual.width());
+        for (final var visual : BedrockParticleEffectTest.sample(emitter)) assertEquals(3.4F, visual.width());
         assertEquals(99, evaluate(environment, "v.size"));
     }
 

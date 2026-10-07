@@ -58,7 +58,7 @@ final class BedrockParticleLifetimeTest {
                 final var expected = step.getAsJsonObject();
                 final String context = row.get("kind") + "/" + row.get("rate") + "/" + row.get("first") + "/" + updates++;
                 births[0] = 0;
-                emitter.advance(expected.get("nanos").getAsLong(), 1000,
+                emitter.advance(BedrockParticleInterpolation.elapsed(expected.get("nanos").getAsLong()), 1000,
                         row.get("actor").getAsBoolean() ? new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(0, 0, 0, 1, 2, 1), java.util.Map.of()) : null, (x, y, z) -> List.of());
                 creations += expected.get("resets").getAsInt();
                 assertEquals(expected.get("births").getAsInt(), births[0], context);

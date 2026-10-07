@@ -99,7 +99,7 @@ final class BedrockParticleEventsTest {
             assertArrayEquals(expected.values(), actual.values());
             final var emitter = effect.emitter(new BedrockMolang(), new Random(1), actual);
             emitter.advance(0, 10, null, (x, y, z) -> List.of());
-            assertEquals(expected.position(new Vector3f(1, 2, 3)), emitter.visuals().getFirst().position());
+            assertEquals(expected.position(new Vector3f(1, 2, 3)), BedrockParticleEffectTest.sample(emitter).getFirst().position());
         }
     }
 
@@ -115,19 +115,19 @@ final class BedrockParticleEventsTest {
         final var effect = BedrockParticleEffect.read(document);
         final var bound = effect.emitter(new BedrockMolang(), new Random(1), request.emitterTransform(new BedrockParticleAttachment(Vec3.ZERO, 180, null, null, java.util.Map.of()), Vec3.ZERO));
         bound.advance(0, 10, new BedrockParticleAttachment(Vec3.ZERO, 180, locator, null, java.util.Map.of()), (x, y, z) -> List.of());
-        assertEquals(new Vector3f(12, 26, 18), bound.visuals().getFirst().position());
-        assertArrayEquals(locator.get(new float[16]), bound.visuals().getFirst().matrix().values(), 0F);
+        assertEquals(new Vector3f(12, 26, 18), BedrockParticleEffectTest.sample(bound).getFirst().position());
+        assertArrayEquals(locator.get(new float[16]), BedrockParticleEffectTest.sample(bound).getFirst().matrix().values(), 0F);
         final var fallback = effect.emitter(new BedrockMolang(), new Random(1), request.emitterTransform(null, Vec3.ZERO));
         fallback.advance(0, 10, null, (x, y, z) -> List.of());
-        assertEquals(new Vector3f(6, 6, 3), fallback.visuals().getFirst().position());
-        assertArrayEquals(contact.values(), fallback.visuals().getFirst().matrix().values());
+        assertEquals(new Vector3f(6, 6, 3), BedrockParticleEffectTest.sample(fallback).getFirst().position());
+        assertArrayEquals(contact.values(), BedrockParticleEffectTest.sample(fallback).getFirst().matrix().values());
         for (final var kind : List.of(BedrockParticleEvents.Kind.PARTICLE, BedrockParticleEvents.Kind.PARTICLE_WITH_VELOCITY)) {
             final var manual = new BedrockParticleEvents.Request(new BedrockParticleEvents.Spawn("test:child", kind, null),
                     contact, new Vector3f(7, 8, 9));
             assertArrayEquals(BedrockParticleAttachment.Matrix.IDENTITY.values(), manual.emitterTransform(null, Vec3.ZERO).values());
             final var emitter = BedrockParticleEffect.read(manual()).emitter(new BedrockMolang(), new Random(1), manual.emitterTransform(null, Vec3.ZERO));
             assertTrue(emitter.emit(manual.position(), manual.velocity(), 10));
-            assertEquals(new Vector3f(4, 5, 6), emitter.visuals().getFirst().position());
+            assertEquals(new Vector3f(4, 5, 6), BedrockParticleEffectTest.sample(emitter).getFirst().position());
         }
     }
 
@@ -161,12 +161,12 @@ final class BedrockParticleEventsTest {
                         : new Vector3f((float) actorPosition.x + (float) parentOrigin.x + 1,
                                 (float) actorPosition.y + (float) parentOrigin.y + 2,
                                 (float) actorPosition.z + (float) parentOrigin.z + 3);
-                assertEquals(expected, emitter.visuals().getFirst().position());
+                assertEquals(expected, BedrockParticleEffectTest.sample(emitter).getFirst().position());
                 assertArrayEquals(attachment.matrix(false, true).values(), attachment.withOffset(Vec3.ZERO).matrix(false, true).values());
                 final var grandchild = effect.emitter(new BedrockMolang(), new Random(2), request.emitterTransform(new BedrockParticleAttachment(Vec3.ZERO, 180, null, null, java.util.Map.of()), Vec3.ZERO));
                 grandchild.advance(0, 10, attachment.withOffset(emitter.baseOrigin()), (x, y, z) -> List.of());
                 assertEquals(found ? new Vector3f(12, 26, 18) : new Vector3f(11.25F, -0.5F, 10.75F),
-                        grandchild.visuals().getFirst().position());
+                        BedrockParticleEffectTest.sample(grandchild).getFirst().position());
             }
         }
     }
@@ -179,13 +179,13 @@ final class BedrockParticleEventsTest {
         final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(2), Vec3.ZERO);
         environment.variable("limit", 1);
         assertTrue(emitter.emit(new Vector3f(1, 2, 3), new Vector3f(4, 5, 6), 10));
-        assertEquals(new Vector3f(1, 2, 3), emitter.visuals().getFirst().position());
+        assertEquals(new Vector3f(1, 2, 3), BedrockParticleEffectTest.sample(emitter).getFirst().position());
         assertFalse(emitter.emit(new Vector3f(), new Vector3f(), 10));
         environment.variable("limit", 2);
         assertTrue(emitter.emit(new Vector3f(), new Vector3f(), 10));
         emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
-        assertEquals(new Vector3f(1.2F, 2.25F, 3.3F), emitter.visuals().getFirst().position());
+        assertEquals(new Vector3f(1.2F, 2.25F, 3.3F), BedrockParticleEffectTest.sample(emitter).getFirst().position());
         assertFalse(emitter.emit(new Vector3f(), new Vector3f(), 0));
     }
 
@@ -244,7 +244,7 @@ final class BedrockParticleEventsTest {
             assertTrue(smoke.emit(request.position(), request.velocity(), 100));
         }
         assertEquals(2, smoke.size());
-        assertEquals(requests.getFirst().position(), smoke.visuals().getFirst().position());
+        assertEquals(requests.getFirst().position(), BedrockParticleEffectTest.sample(smoke).getFirst().position());
     }
 
     @Test

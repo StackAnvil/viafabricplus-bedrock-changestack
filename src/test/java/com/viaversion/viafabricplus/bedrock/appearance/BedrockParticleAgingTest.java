@@ -63,7 +63,7 @@ final class BedrockParticleAgingTest {
                 final var step = item.getAsJsonObject();
                 observed.clear();
                 final int previousBirths = born[0];
-                emitter.advance(step.get("nanos").getAsLong(), 1000, null, (x, y, z) -> List.of());
+                emitter.advance(BedrockParticleInterpolation.elapsed(step.get("nanos").getAsLong()), 1000, null, (x, y, z) -> List.of());
                 assertEquals(step.get("births").getAsInt(), born[0] - previousBirths, "update " + updates);
                 final List<Callback> expectedCallbacks = new ArrayList<>();
                 for (final var event : step.getAsJsonArray("events")) {
@@ -76,7 +76,7 @@ final class BedrockParticleAgingTest {
                 }
                 assertEquals(expectedCallbacks, observed, "update " + updates);
                 final var expected = step.getAsJsonArray("particles");
-                final var actual = emitter.visuals();
+                final var actual = BedrockParticleEffectTest.sample(emitter);
                 assertEquals(expected.size(), actual.size(), "update " + updates);
                 for (int index = 0; index < expected.size(); index++) {
                     final var particle = expected.get(index).getAsJsonObject();
@@ -105,10 +105,10 @@ final class BedrockParticleAgingTest {
                 """));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         emitter.advance(75_000_000, 10, null, (x, y, z) -> List.of());
-        final var first = emitter.visuals().getFirst();
+        final var first = BedrockParticleEffectTest.sample(emitter).getFirst();
         assertEquals(101, first.width());
         assertEquals(.05F, first.height());
-        assertEquals(102, emitter.visuals().getFirst().width());
+        assertEquals(102, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
     }

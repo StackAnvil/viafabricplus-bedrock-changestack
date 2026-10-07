@@ -150,7 +150,7 @@ final class BedrockParticleCollisionEventsTest {
         final var matrix = new BedrockParticleAttachment.Matrix(new float[] {0,1,0,0,1,0,0,0,0,0,-1,0,4,5,6,1});
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(4), matrix);
         emitter.advance(0, 2, null, (x, y, z) -> List.of());
-        assertEquals(new Vector3f(6,6,3), emitter.visuals().getFirst().position());
+        assertEquals(new Vector3f(6,6,3), BedrockParticleEffectTest.sample(emitter).getFirst().position());
     }
 
     private static List<BedrockParticleCollision.Box> boxes(final JsonObject config, final int x, final int y, final int z) {

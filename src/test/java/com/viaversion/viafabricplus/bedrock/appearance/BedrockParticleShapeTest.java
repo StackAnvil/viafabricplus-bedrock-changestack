@@ -78,7 +78,7 @@ final class BedrockParticleShapeTest {
             final float length = (float) Math.sqrt(13.25F);
             assertEquals(vectorSpeed ? new Vector3f(.05F, .1F, .15F)
                             : new Vector3f((2F / length) * 2F * .05F, (-3F / length) * 2F * .05F, (.5F / length) * 2F * .05F),
-                    emitter.visuals().getFirst().position());
+                    BedrockParticleEffectTest.sample(emitter).getFirst().position());
         }
         final var speed = BedrockParticleEffect.InitialSpeed.read(JsonParser.parseString("\"v.step=v.step+1;return v.step;\""));
         final var direction = new Vector3f(1, 1, 1);
@@ -121,8 +121,8 @@ final class BedrockParticleShapeTest {
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), random, Vec3.ZERO);
         emitter.advance(100_000_000, 2, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(10, 20, 30, 12, 24, 36), java.util.Map.of()), (x, y, z) -> List.of());
         emitter.advance(100_000_000, 1, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(-10, -20, -30, -6, -12, -18), java.util.Map.of()), (x, y, z) -> List.of());
-        assertEquals(new Vector3f(.5F, 3, 1.5F), emitter.visuals().get(0).position());
-        assertEquals(new Vector3f(1, 6, 3), emitter.visuals().get(1).position());
+        assertEquals(new Vector3f(.5F, 3, 1.5F), BedrockParticleEffectTest.sample(emitter).get(0).position());
+        assertEquals(new Vector3f(1, 6, 3), BedrockParticleEffectTest.sample(emitter).get(1).position());
     }
 
     @Test
