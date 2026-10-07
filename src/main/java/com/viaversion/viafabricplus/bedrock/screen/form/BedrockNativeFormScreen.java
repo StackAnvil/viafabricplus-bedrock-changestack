@@ -42,6 +42,7 @@ final class BedrockNativeFormScreen extends Screen {
     private BedrockFormLayout.Box root;
     private boolean responded;
     private Drag drag;
+    private long imageRevision;
 
     BedrockNativeFormScreen(final Connection owner, final int formId, final BedrockFormScene scene) {
         super(BedrockFormText.component(scene.fallback().title()));
@@ -80,8 +81,8 @@ final class BedrockNativeFormScreen extends Screen {
                 (node.string("text", "").split("\\n", -1).length * this.font.lineHeight) * scale(node));
             case "image" -> {
                 if (node.string("texture", "").isEmpty()) yield new BedrockFormLayout.Size(0, 0);
-                final var image = this.images.image(node.string("texture", ""));
-                yield new BedrockFormLayout.Size(image.width(), image.height());
+                final var image = this.images.image(node);
+                yield image == null ? new BedrockFormLayout.Size(16, 16) : new BedrockFormLayout.Size(image.width(), image.height());
             }
             case "button", "toggle" -> new BedrockFormLayout.Size(200, 20);
             default -> new BedrockFormLayout.Size(0, 0);
@@ -101,9 +102,13 @@ final class BedrockNativeFormScreen extends Screen {
             final List<BedrockFormPresentation.Draw> draws = this.draws(mouseX, mouseY);
             this.synchronize(draws);
             draws.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
+            BedrockFormScene.Node tooltip = null;
             for (final BedrockFormPresentation.Draw draw : draws) {
                 final var box = draw.box();
                 final var clip = box.clip();
+                if (draw.enabled() && draw.alpha() > 0 && box.node().type().equals("custom")
+                    && box.node().string("renderer", "").equals("hover_text_renderer")
+                    && !box.node().string("hover_text", "").isEmpty()) tooltip = box.node();
                 if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
                 graphics.enableScissor(Math.round(clip.x()), Math.round(clip.y()),
                     Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
@@ -118,6 +123,18 @@ final class BedrockNativeFormScreen extends Screen {
                     graphics.disableScissor();
                 }
             }
+            if (tooltip != null) {
+                final Component text = tooltip.properties().has("hover_text_component")
+                    ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, tooltip.properties().get("hover_text_component")).getOrThrow()
+                    : BedrockFormText.component(tooltip.string("hover_text", ""));
+                final int maximum = Math.round(tooltip.number("hover_text_max_width", 0));
+                if (maximum > 0) graphics.setTooltipForNextFrame(this.font,
+                    this.font.split(text, Math.max(1, Math.min(maximum, this.width - 16))), mouseX, mouseY);
+                else graphics.setTooltipForNextFrame(this.font, text, mouseX, mouseY);
+            }
+            if (this.images.failed()) graphics.text(this.font,
+                Component.literal("Some menu images could not load."), 8, this.height - this.font.lineHeight - 8,
+                0xFFFFCCCC, true);
         } catch (final RuntimeException error) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not draw native form; opening its ordinary controls", error);
             this.minecraft.setScreenAndShow(new BedrockFallbackFormScreen(this.owner, this.formId, this.scene.fallback()));
@@ -367,6 +384,19 @@ final class BedrockNativeFormScreen extends Screen {
     @Override
     public void tick() {
         if (!BedrockNativeForms.current(this.owner)) this.minecraft.setScreenAndShow(null);
+        else if (this.imageRevision != this.images.revision()) {
+            this.imageRevision = this.images.revision();
+            try { this.layout(); }
+            catch (final RuntimeException error) {
+                ViaFabricPlusBedrock.impl().logger().warn("Could not update native form images; opening its ordinary controls", error);
+                this.minecraft.setScreenAndShow(new BedrockFallbackFormScreen(this.owner, this.formId, this.scene.fallback()));
+            }
+        }
+    }
+
+    @Override
+    public void removed() {
+        this.images.close();
     }
 
     private static void flatten(final BedrockFormLayout.Box box, final List<BedrockFormLayout.Box> result) {

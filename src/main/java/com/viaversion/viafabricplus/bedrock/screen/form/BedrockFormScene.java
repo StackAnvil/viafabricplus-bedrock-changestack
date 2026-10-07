@@ -15,7 +15,7 @@ import java.util.Set;
 /** A bounded, core-resolved scene. Layout never interprets server response indices. */
 public record BedrockFormScene(Node root, Fallback fallback) {
     private static final Set<String> TYPES = Set.of("screen", "panel", "label", "image", "button", "toggle",
-        "stack_panel", "grid", "scroll_view", "scrollbar_box", "scroll_track", "collection_panel", "factory");
+        "stack_panel", "grid", "scroll_view", "scrollbar_box", "scroll_track", "collection_panel", "factory", "custom");
 
     public static BedrockFormScene parse(final String json) {
         final JsonObject scene = JsonParser.parseString(json).getAsJsonObject();
@@ -47,7 +47,7 @@ public record BedrockFormScene(Node root, Fallback fallback) {
         final JsonElement visibility = value.get("visible");
         final boolean visible = inheritedVisible && !(visibility != null && visibility.isJsonPrimitive()
             && visibility.getAsJsonPrimitive().isBoolean() && !visibility.getAsBoolean());
-        if (visible && !TYPES.contains(type)) throw new IllegalArgumentException("Unsupported native form control: " + type);
+        if (visible && (!TYPES.contains(type) || type.equals("custom") && !string(value, "renderer", "").equals("hover_text_renderer"))) throw new IllegalArgumentException("Unsupported native form control: " + type);
         final int action = value.has("action") ? value.get("action").getAsBigDecimal().intValueExact() : Integer.MIN_VALUE;
         if (value.has("action") && (action < -1 || action >= buttonCount))
             throw new IllegalArgumentException("Invalid native form response index");

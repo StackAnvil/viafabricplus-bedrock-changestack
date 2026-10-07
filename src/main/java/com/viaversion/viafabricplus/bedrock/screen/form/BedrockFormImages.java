@@ -7,16 +7,111 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
-/** Uses accepted resource-pack textures; opening a form never starts another asset download. */
-final class BedrockFormImages {
+/** Draws accepted pack textures and bounded public HTTPS images. */
+final class BedrockFormImages implements AutoCloseable {
+    private static final ExecutorService DOWNLOADS = new ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS,
+        new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("Bedrock form images-", 0).factory(),
+        new ThreadPoolExecutor.AbortPolicy());
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NEVER).build();
+    private static BedrockFormImageCache remoteCache;
+    private final Map<String, Remote> remote = new HashMap<>();
     private final Map<Identifier, Image> images = new HashMap<>();
+    private volatile boolean closed;
+    private final AtomicLong remotePixels = new AtomicLong();
+    private boolean failed;
+    private long revision;
+
+    private static synchronized BedrockFormImageCache remoteCache() {
+        if (remoteCache == null) remoteCache = new BedrockFormImageCache(
+            Minecraft.getInstance().gameDirectory.toPath().resolve(".cache/viabedrock/form-images"),
+            ProtocolConstants.BEDROCK_VERSION_NAME, HTTP, DOWNLOADS);
+        return remoteCache;
+    }
+
+    Image image(final BedrockFormScene.Node node) {
+        return node.string("texture_file_system", "path").equals("url")
+            ? this.remote(node.string("texture", "")) : this.image(node.string("texture", ""));
+    }
+
+    private Image remote(final String url) {
+        final Remote existing = this.remote.get(url);
+        if (existing != null) return existing.image;
+        if (this.closed || this.remote.size() >= 128) { this.failed = true; return null; }
+        final Remote entry = new Remote();
+        this.remote.put(url, entry);
+        final var future = remoteCache().load(url).thenApplyAsync(data -> {
+            if (this.closed) return null;
+            final long count = (long) data.width() * data.height();
+            long previous;
+            do {
+                previous = this.remotePixels.get();
+                if (previous + count > 16L * 1024 * 1024)
+                    throw new CompletionException(new IOException("Menu images exceed pixel limits"));
+            } while (!this.remotePixels.compareAndSet(previous, previous + count));
+            try { return NativeImage.read(data.bytes()); }
+            catch (final IOException | RuntimeException error) {
+                this.remotePixels.addAndGet(-count);
+                throw new CompletionException(error);
+            }
+        }, DOWNLOADS);
+        future.whenComplete((pixels, error) -> Minecraft.getInstance().execute(() -> {
+            if (this.closed) {
+                if (pixels != null) { this.remotePixels.addAndGet(-(long) pixels.getWidth() * pixels.getHeight()); pixels.close(); }
+                return;
+            }
+            if (error != null) { entry.failed = true; this.failed = true; this.revision++; return; }
+            final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "form/" + UUID.randomUUID());
+            try {
+                Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+                entry.image = new Image(id, pixels.getWidth(), pixels.getHeight(), null);
+            } catch (final RuntimeException failure) {
+                this.remotePixels.addAndGet(-(long) pixels.getWidth() * pixels.getHeight());
+                pixels.close();
+                entry.failed = true;
+                this.failed = true;
+            }
+            this.revision++;
+        }));
+        return null;
+    }
+
+    long revision() { return this.revision; }
+    boolean failed() { return this.failed; }
+
+    @Override
+    public void close() {
+        this.closed = true;
+        for (final Remote entry : this.remote.values()) if (entry.image != null) {
+            Minecraft.getInstance().getTextureManager().release(entry.image.id);
+            this.remotePixels.addAndGet(-(long) entry.image.width * entry.image.height);
+        }
+        this.remote.clear();
+        this.images.clear();
+    }
+
+    private static final class Remote {
+        Image image;
+        boolean failed;
+    }
 
     Image image(final String texture) {
         final Identifier id = Identifier.tryParse(texture);
@@ -40,7 +135,14 @@ final class BedrockFormImages {
 
     void draw(final GuiGraphicsExtractor graphics, final BedrockFormLayout.Box box, final int color) {
         final BedrockFormScene.Node node = box.node();
-        final Image image = this.image(node.string("texture", ""));
+        final Image image = this.image(node);
+        if (image == null) {
+            final Remote entry = this.remote.get(node.string("texture", ""));
+            if (entry != null && !entry.failed && !this.closed) graphics.fill(Math.round(box.bounds().x()), Math.round(box.bounds().y()),
+                Math.round(box.bounds().x() + box.bounds().width()), Math.round(box.bounds().y() + box.bounds().height()),
+                color & 0xFF000000 | 0x303030);
+            return;
+        }
         float width = box.bounds().width(), height = box.bounds().height();
         final float u = BedrockFormLayout.vector(node, "uv", 0, 0), v = BedrockFormLayout.vector(node, "uv", 1, 0);
         final float sourceWidth = BedrockFormLayout.vector(node, "uv_size", 0, image.width);
