@@ -54,6 +54,35 @@ public abstract class MixinCustomBlockLighting {
             : CustomBlockLighting.maximumLight(first, second, third, fourth);
     }
 
+    // Native cuboids interpolate ambient color, but retain each vertex's corner light.
+    @ModifyExpressionValue(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/util/LightCoordsUtil;smoothWeightedBlend(IIIIFFFF)I", ordinal = 0), require = 1, allow = 1)
+    private int nativePartialLight1(final int original, @Local(index = 62) final int corner,
+                                    @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return lighting(state, quad) == null ? original : corner;
+    }
+
+    @ModifyExpressionValue(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/util/LightCoordsUtil;smoothWeightedBlend(IIIIFFFF)I", ordinal = 1), require = 1, allow = 1)
+    private int nativePartialLight2(final int original, @Local(index = 63) final int corner,
+                                    @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return lighting(state, quad) == null ? original : corner;
+    }
+
+    @ModifyExpressionValue(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/util/LightCoordsUtil;smoothWeightedBlend(IIIIFFFF)I", ordinal = 2), require = 1, allow = 1)
+    private int nativePartialLight3(final int original, @Local(index = 64) final int corner,
+                                    @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return lighting(state, quad) == null ? original : corner;
+    }
+
+    @ModifyExpressionValue(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/util/LightCoordsUtil;smoothWeightedBlend(IIIIFFFF)I", ordinal = 3), require = 1, allow = 1)
+    private int nativePartialLight4(final int original, @Local(index = 65) final int corner,
+                                    @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return lighting(state, quad) == null ? original : corner;
+    }
+
     @WrapOperation(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE",
         target = "Lcom/mojang/blaze3d/vertex/QuadInstance;setColor(II)V"), require = 8, allow = 8)
     private void nativeInterpolatedColor(final QuadInstance instance, final int vertexIndex, final int color,
