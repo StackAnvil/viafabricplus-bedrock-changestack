@@ -21,10 +21,12 @@ import java.util.regex.Pattern;
 
 /** Vanilla resources in pack order, with identifier overrides and per-resource format versions. */
 final class BedrockResourceLibrary {
-    static BedrockResourceLibrary serverEffects(final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack)
-            throws IOException {
-        return withServerPacks(null, net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.effects(
-                net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.resources(stack.getPackStackBottomToTop(), stack::isServerPack)));
+    /** Actor references inherit the verified native library before accepted pack overrides. */
+    static BedrockResourceLibrary serverActors(final BedrockResourceLibrary builtin,
+            final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack) throws IOException {
+        return withServerPacks(builtin, net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary
+                .resources(stack.getPackStackBottomToTop(), stack::isServerPack).stream()
+                .map(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer::resources).toList());
     }
 
     private static final Pattern VERSION_PACK =

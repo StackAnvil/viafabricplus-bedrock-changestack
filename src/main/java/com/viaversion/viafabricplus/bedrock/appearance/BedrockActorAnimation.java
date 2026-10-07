@@ -36,8 +36,11 @@ public final class BedrockActorAnimation {
     private static synchronized ServerResources serverResources(final ResourcePackStorage packs) throws IOException {
         final ServerResources cached = SERVER_RESOURCES.get(packs);
         if (cached != null) return cached;
-        final Map<String, JsonObject> animations = new LinkedHashMap<>();
-        final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
+        final BedrockResourceLibrary builtin = BedrockBuiltinAssets.load().library();
+        final ServerResources inherited = resources(builtin);
+        final Map<String, JsonObject> animations = new LinkedHashMap<>(inherited.animations());
+        final Map<String, ControllerResource> controllers = new LinkedHashMap<>(inherited.controllers());
+        // Accepted files keep their established override order, including repeated identifiers in one pack.
         for (final var pack : packs.getPackStackBottomToTop()) {
             for (final String folder : List.of("animations/", "animation_controllers/")) {
                 for (final String path : pack.content().getFilesDeep(folder, ".json")) {
@@ -57,9 +60,21 @@ public final class BedrockActorAnimation {
             }
         }
         final ServerResources resources = new ServerResources(Map.copyOf(animations), Map.copyOf(controllers),
-                BedrockResourceLibrary.serverEffects(packs));
+                BedrockResourceLibrary.serverActors(builtin, packs));
         SERVER_RESOURCES.put(packs, resources);
         return resources;
+    }
+
+    private static ServerResources resources(final BedrockResourceLibrary library) throws IOException {
+        final Map<String, JsonObject> animations = new LinkedHashMap<>();
+        final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
+        library.definitions("animations", "animations")
+                .forEach((name, resource) -> animations.put(name, resource.value()));
+        for (final var entry : library.definitions("animation_controllers", "animation_controllers").entrySet()) {
+            final var resource = entry.getValue();
+            controllers.put(entry.getKey(), new ControllerResource(resource.value(), deferredEntry(resource.formatVersion())));
+        }
+        return new ServerResources(Map.copyOf(animations), Map.copyOf(controllers), library);
     }
 
     public static BedrockActorAnimation serverPlayer(final ResourcePackStorage packs) throws IOException {
@@ -197,28 +212,19 @@ public final class BedrockActorAnimation {
     static BedrockActorAnimation read(
             final BedrockResourceLibrary library, final BedrockClassicOptions options)
             throws IOException {
-        final Map<String, JsonObject> animations = new LinkedHashMap<>();
-        final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
-        library.definitions("animations", "animations")
-                .forEach((name, resource) -> animations.put(name, resource.value()));
-        for (final var entry :
-                library.definitions("animation_controllers", "animation_controllers").entrySet()) {
-            final var resource = entry.getValue();
-            controllers.put(
-                    entry.getKey(),
-                    new ControllerResource(
-                            resource.value(), deferredEntry(resource.formatVersion())));
-        }
         try {
-            return new BedrockActorAnimation(
+            return read(
                     library.entity("minecraft:player").getAsJsonObject("description"),
-                    options.animations(),
-                    animations,
-                    controllers,
-                    library);
+                    options.animations(), library);
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid actor animation library", invalid);
         }
+    }
+
+    static BedrockActorAnimation read(final JsonObject entity, final Map<String, String> overrides,
+                                     final BedrockResourceLibrary library) throws IOException {
+        final ServerResources resources = resources(library);
+        return new BedrockActorAnimation(entity, overrides, resources.animations(), resources.controllers(), library);
     }
 
     static BedrockActorAnimation read(

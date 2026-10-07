@@ -24,6 +24,8 @@ final class BedrockFirstPersonInput {
         queries.putAll(items.queries());
         final var variables = new HashMap<>(actor.variables());
         final var context = new HashMap<>(actor.context());
+        // Java's hand submission has no native VR pose source.
+        variables.put("is_using_vr", 0F);
         // Native clears actor, head, and body rotations while rendering hands. Camera pitch remains a variable.
         queries.put("target_x_rotation", 0F);
         queries.put("target_y_rotation", 0F);

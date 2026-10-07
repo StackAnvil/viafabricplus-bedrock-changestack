@@ -59,7 +59,7 @@ final class BedrockResourceLibraryTest {
             }
             packs.add(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content));
         }
-        final var library = BedrockResourceLibrary.serverEffects(new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(packs.reversed()));
+        final var library = BedrockResourceLibrary.serverActors(null, new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(packs.reversed()));
         final var effect = BedrockParticleEffect.read(library.particle("test:burst"));
         final var emitter = effect.emitter(new BedrockMolang(), new java.util.Random(1), net.minecraft.world.phys.Vec3.ZERO);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
@@ -91,7 +91,7 @@ final class BedrockResourceLibraryTest {
         content.putString("particles/untextured.json", untextured.toString());
         final var stack = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(
                 List.of(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content)));
-        final var library = BedrockResourceLibrary.serverEffects(stack);
+        final var library = BedrockResourceLibrary.serverActors(null, stack);
         assertArrayEquals(new byte[] {17, 42}, library.particleTexture("textures/particles/test"));
         assertNull(library.particleTexture("_"));
         final var emitter = BedrockParticleEffect.read(library.particle("test:burst"))
@@ -101,7 +101,7 @@ final class BedrockResourceLibraryTest {
         assertThrows(IOException.class, () -> library.particleTexture("../particle"));
         description.getAsJsonObject("basic_render_parameters").addProperty("texture", "../particle");
         content.putString("particles/untextured.json", untextured.toString());
-        final var updated = BedrockResourceLibrary.serverEffects(stack);
+        final var updated = BedrockResourceLibrary.serverActors(null, stack);
         final String escapingTexture = updated.particle("test:untextured")
                 .getAsJsonObject("particle_effect").getAsJsonObject("description")
                 .getAsJsonObject("basic_render_parameters").get("texture").getAsString();
