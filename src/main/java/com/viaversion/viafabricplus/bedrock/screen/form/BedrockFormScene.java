@@ -15,17 +15,31 @@ import java.util.Set;
 /** A bounded, core-resolved scene. Layout never interprets server response indices. */
 public record BedrockFormScene(Node root, Fallback fallback) {
     private static final Set<String> TYPES = Set.of("screen", "panel", "label", "image", "button", "toggle",
-        "stack_panel", "grid", "scroll_view", "scrollbar_box", "scroll_track", "collection_panel", "factory", "custom");
+        "stack_panel", "grid", "scroll_view", "scrollbar_box", "scroll_track", "collection_panel", "factory", "custom",
+        "slider", "slider_box", "edit_box", "input_panel");
 
     public static BedrockFormScene parse(final String json) {
         final JsonObject scene = JsonParser.parseString(json).getAsJsonObject();
-        if (scene.get("format").getAsBigDecimal().intValueExact() != 1) throw new IllegalArgumentException("Unsupported native form format");
+        final int format = scene.get("format").getAsBigDecimal().intValueExact();
+        if (format != 1 && format != 2) throw new IllegalArgumentException("Unsupported native form format");
         final Fallback fallback = fallback(scene);
         return new BedrockFormScene(node(scene.getAsJsonObject("root"), 0, new int[1], fallback.buttons.size(), true), fallback);
     }
 
     public static Fallback fallback(final String json) {
         return fallback(JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    void validateVisibleControls() {
+        validateVisibleControls(this.root, true);
+    }
+
+    private static void validateVisibleControls(final Node node, final boolean inheritedVisible) {
+        final boolean visible = inheritedVisible && node.flag("visible", true) && !node.flag("ignored", false);
+        if (visible && (!TYPES.contains(node.type()) || node.type().equals("custom")
+                && !node.string("renderer", "").equals("hover_text_renderer")))
+            throw new IllegalArgumentException("Unsupported native form control: " + node.type());
+        for (final var child : node.children()) validateVisibleControls(child, visible);
     }
 
     private static Fallback fallback(final JsonObject scene) {
@@ -85,7 +99,7 @@ public record BedrockFormScene(Node root, Fallback fallback) {
         }
 
         public boolean interactive() {
-            return this.action != Integer.MIN_VALUE;
+            return this.action != Integer.MIN_VALUE || this.properties.has("input") || this.properties.has("command");
         }
 
         public boolean scroll() {

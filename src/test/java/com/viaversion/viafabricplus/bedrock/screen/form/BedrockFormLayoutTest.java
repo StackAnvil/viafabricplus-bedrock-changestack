@@ -332,6 +332,49 @@ final class BedrockFormLayoutTest {
     }
 
     @Test
+    void keepsToggleStateWhenItsHoverArtIsAbsent() {
+        final JsonObject toggle = node("toggle", 40, 20);
+        toggle.addProperty("action", 0);
+        toggle.addProperty("checked_control", "on");
+        toggle.addProperty("unchecked_control", "off");
+        final JsonObject checked = node("image", 30, 16), unchecked = node("image", 30, 16);
+        checked.addProperty("name", "on");
+        unchecked.addProperty("name", "off");
+        children(toggle, checked, unchecked);
+        for (final boolean state : new boolean[] {false, true}) {
+            toggle.addProperty("toggle_state", state);
+            final var box = layout(scene(toggle), 320, 200);
+            for (final boolean hover : new boolean[] {false, true}) {
+                final var draws = BedrockFormPresentation.draws(box, _ -> hover);
+                assertEquals(2, draws.size());
+                assertEquals(box.children().get(state ? 0 : 1), draws.getLast().box());
+            }
+        }
+    }
+
+    @Test
+    void selectsIndependentSliderTrackAndProgressStates() {
+        final JsonObject slider = node("slider", 100, 20);
+        slider.addProperty("action", 0);
+        slider.addProperty("background_control", "background");
+        slider.addProperty("background_hover_control", "background_hover");
+        slider.addProperty("progress_control", "progress");
+        slider.addProperty("progress_hover_control", "progress_hover");
+        final JsonObject[] branches = new JsonObject[4];
+        for (int index = 0; index < branches.length; index++) branches[index] = node("image", 100, 20);
+        branches[0].addProperty("name", "background");
+        branches[1].addProperty("name", "background_hover");
+        branches[2].addProperty("name", "progress");
+        branches[3].addProperty("name", "progress_hover");
+        children(slider, branches);
+        final var box = layout(scene(slider), 320, 200);
+        final var normal = BedrockFormPresentation.draws(box, _ -> false);
+        final var hover = BedrockFormPresentation.draws(box, _ -> true);
+        assertEquals(java.util.List.of(box, box.children().get(0), box.children().get(2)), normal.stream().map(BedrockFormPresentation.Draw::box).toList());
+        assertEquals(java.util.List.of(box, box.children().get(1), box.children().get(3)), hover.stream().map(BedrockFormPresentation.Draw::box).toList());
+    }
+
+    @Test
     void rescalesAuthoredGridCellWidthsAndRetainsInvisibleCellsAndIndices() {
         final JsonObject root = node("grid", 200, "100%c");
         root.addProperty("grid_rescaling_type", "horizontal");

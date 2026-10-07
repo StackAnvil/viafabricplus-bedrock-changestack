@@ -22,9 +22,33 @@ public final class BedrockNativeForms {
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(NativeFormPayload.TYPE, NativeFormPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        PayloadTypeRegistry.clientboundPlay().register(NativeCustomFormPayload.TYPE, NativeCustomFormPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             ClientPlayNetworking.registerReceiver(NativeFormPayload.TYPE,
-                (payload, context) -> accept(listener.getConnection(), payload.message())));
+                (payload, context) -> accept(listener.getConnection(), payload.message()));
+            ClientPlayNetworking.registerReceiver(NativeCustomFormPayload.TYPE,
+                (payload, context) -> acceptCustom(listener.getConnection(), payload.message()));
+        });
+    }
+
+    private static void acceptCustom(final Connection owner, final NativeFormMessage message) {
+        final Minecraft client = Minecraft.getInstance();
+        client.execute(() -> {
+            if (!current(owner)) return;
+            try {
+                final BedrockCustomFormState state = new BedrockCustomFormState(message.scene());
+                client.setScreenAndShow(new BedrockNativeFormScreen(owner, message.formId(), state.scene(), state));
+            } catch (final RuntimeException error) {
+                ViaFabricPlusBedrock.impl().logger().warn("Could not render native custom form; requesting its ordinary controls", error);
+                fallback(owner, message.formId());
+            }
+        });
+    }
+
+    static void fallback(final Connection owner, final int formId) {
+        final CompoundTag result = new CompoundTag();
+        result.putBoolean("fallback", true);
+        respond(owner, formId, result);
     }
 
     private static void accept(final Connection owner, final NativeFormMessage message) {
@@ -54,6 +78,11 @@ public final class BedrockNativeForms {
         final CompoundTag result = new CompoundTag();
         if (button < 0) result.putBoolean("exit", true);
         else result.putInt("button_id", button);
+        respond(owner, formId, result);
+    }
+
+    static void respond(final Connection owner, final int formId, final CompoundTag result) {
+        if (!current(owner)) return;
         owner.send(new ServerboundCustomClickActionPacket(Identifier.fromNamespaceAndPath("viabedrock", "form/" + formId), Optional.of(result)));
     }
 }

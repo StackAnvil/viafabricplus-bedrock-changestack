@@ -57,7 +57,7 @@ public final class BedrockFormLayout {
         if (previous != null) return previous;
         if (++this.work > 65536) throw new IllegalArgumentException("Native form layout exceeds work limits");
         final boolean container = switch (node.type()) {
-            case "screen", "panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box" -> true;
+            case "screen", "panel", "input_panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box" -> true;
             default -> false;
         };
         final Size intrinsic = container ? new Size(environment.width, environment.height) : this.metrics.intrinsic(node);
