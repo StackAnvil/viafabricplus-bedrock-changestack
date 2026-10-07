@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.api.model.NativeFishingBite;
+import net.raphimc.viabedrock.api.model.NativeParticleRange;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
@@ -43,12 +44,21 @@ public final class BedrockServerParticles {
         final Position3f origin = NativeFishingBite.particleOrigin(
                 new Position3f((float) hook.getX(), (float) hook.getY(), (float) hook.getZ()), (float) hook.getBoundingBox().minY);
         final Position3f direction = NativeFishingBite.particleDirection(hook.getBbWidth());
+        final var camera = minecraft.gameRenderer.mainCamera();
+        final var cameraPosition = camera.position();
+        final Position3f renderedCamera = camera.isInitialized() ? new Position3f((float) cameraPosition.x(),
+                (float) cameraPosition.y(), (float) cameraPosition.z()) : null;
+        // Only the middle, legacy wake passes through Level's native distance gate.
+        final List<String> effects = NativeParticleRange.contains(origin, renderedCamera, minecraft.options.renderDistance().get(),
+                ViaFabricPlusBedrock.impl().settings().particleViewDistance().value(), false)
+                ? NativeFishingBite.PARTICLE_EFFECTS
+                : List.of(NativeFishingBite.PARTICLE_EFFECTS.getFirst(), NativeFishingBite.PARTICLE_EFFECTS.getLast());
         final var variables = new MolangVariables(List.of(new MolangVariables.Member("variable.direction",
                 new MolangVariables.Members(List.of(new MolangVariables.Member("x", new MolangVariables.Scalar(direction.x())),
                         new MolangVariables.Member("y", new MolangVariables.Scalar(direction.y())),
                         new MolangVariables.Member("z", new MolangVariables.Scalar(direction.z())))))));
         if (!FISHING_RESOURCES.acquire()) {
-            for (final String effect : NativeFishingBite.PARTICLE_EFFECTS) fishingFallback(effect, level, origin);
+            for (final String effect : effects) fishingFallback(effect, level, origin);
             return;
         }
         final ResourceManager manager = minecraft.getResourceManager();
@@ -60,11 +70,11 @@ public final class BedrockServerParticles {
                     || BedrockServerResources.generation() != generation) return;
             if (error != null) {
                 ViaFabricPlusBedrock.impl().logger().debug("Could not prepare fishing particle resources", error);
-                for (final String effect : NativeFishingBite.PARTICLE_EFFECTS) fishingFallback(effect, level, origin);
+                for (final String effect : effects) fishingFallback(effect, level, origin);
                 return;
             }
-            for (int index = 0; index < NativeFishingBite.PARTICLE_EFFECTS.size(); index++) {
-                final String effect = NativeFishingBite.PARTICLE_EFFECTS.get(index);
+            for (int index = 0; index < effects.size(); index++) {
+                final String effect = effects.get(index);
                 try {
                     BedrockParticlePlayback.play(particles.resources(), effect, particles.environments().get(index),
                             null, position(origin), null).whenComplete((started, failure) -> minecraft.execute(() -> {
@@ -80,7 +90,7 @@ public final class BedrockServerParticles {
             Thread.ofVirtual().name("Bedrock fishing resources").start(() -> {
                 try {
                     final var resources = BedrockServerResources.library(manager, BedrockBuiltinAssets.load());
-                    final List<BedrockMolang> environments = NativeFishingBite.PARTICLE_EFFECTS.stream().map(_ -> {
+                    final List<BedrockMolang> environments = effects.stream().map(_ -> {
                         final var environment = new BedrockMolang();
                         environment.variables(variables);
                         return environment;

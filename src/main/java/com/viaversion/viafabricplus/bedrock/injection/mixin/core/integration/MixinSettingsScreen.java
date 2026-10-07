@@ -24,6 +24,8 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 import com.viaversion.viafabricplus.api.settings.base.Setting;
 import com.viaversion.viafabricplus.bedrock.settings.ActionSetting;
 import com.viaversion.viafabricplus.bedrock.screen.settings.ActionListEntry;
+import com.viaversion.viafabricplus.bedrock.settings.ParticleViewDistanceSetting;
+import com.viaversion.viafabricplus.bedrock.screen.settings.ParticleViewDistanceEntry;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;
 import com.viaversion.viafabricplus.screen.impl.SettingsScreen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -38,6 +40,8 @@ public abstract class MixinSettingsScreen {
     private static void createActionEntry(final Setting setting, final CallbackInfoReturnable<VFPListEntry> cir) {
         if (setting instanceof final ActionSetting actionSetting) {
             cir.setReturnValue(new ActionListEntry(actionSetting));
+        } else if (setting instanceof final ParticleViewDistanceSetting particleSetting) {
+            cir.setReturnValue(new ParticleViewDistanceEntry(particleSetting));
         }
     }
 
