@@ -10,6 +10,8 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
@@ -19,7 +21,7 @@ import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
-import net.raphimc.viabedrock.api.model.NativeFishingBite;
+import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.NativeParticleRange;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -36,29 +38,28 @@ public final class BedrockServerParticles {
 
     private BedrockServerParticles() {}
 
-    /** Bite effects sample the current local hook and remain fixed in world space. */
-    public static void fishingBite(final FishingHook hook) {
+    /** Fishing effects sample the current local hook and remain fixed in world space. */
+    public static void fishingEvent(final FishingHook hook, final NativeFishingEvent message) {
         final Minecraft minecraft = Minecraft.getInstance();
         final ClientLevel level = minecraft.level;
         if (level == null || hook.isRemoved() || level.getEntity(hook.getId()) != hook) return;
-        final Position3f origin = NativeFishingBite.particleOrigin(
-                new Position3f((float) hook.getX(), (float) hook.getY(), (float) hook.getZ()), (float) hook.getBoundingBox().minY);
-        final Position3f direction = NativeFishingBite.particleDirection(hook.getBbWidth());
+        final Position3f position = new Position3f((float) hook.getX(), (float) hook.getY(), (float) hook.getZ());
+        final float boxMinY = (float) hook.getBoundingBox().minY;
+        final Position3f waterPosition = message.waterPosition(position, boxMinY);
+        final var block = level.getBlockState(new BlockPos((int) waterPosition.x(), (int) waterPosition.y(), (int) waterPosition.z()));
+        final boolean water = block.is(Blocks.WATER);
+        final float sample = message.kind() == NativeFishingEvent.Kind.APPROACH ? level.getRandom().nextFloat() : 0F;
         final var camera = minecraft.gameRenderer.mainCamera();
         final var cameraPosition = camera.position();
         final Position3f renderedCamera = camera.isInitialized() ? new Position3f((float) cameraPosition.x(),
                 (float) cameraPosition.y(), (float) cameraPosition.z()) : null;
-        // Only the middle, legacy wake passes through Level's native distance gate.
-        final List<String> effects = NativeParticleRange.contains(origin, renderedCamera, minecraft.options.renderDistance().get(),
-                ViaFabricPlusBedrock.impl().settings().particleViewDistance().value(), false)
-                ? NativeFishingBite.PARTICLE_EFFECTS
-                : List.of(NativeFishingBite.PARTICLE_EFFECTS.getFirst(), NativeFishingBite.PARTICLE_EFFECTS.getLast());
-        final var variables = new MolangVariables(List.of(new MolangVariables.Member("variable.direction",
-                new MolangVariables.Members(List.of(new MolangVariables.Member("x", new MolangVariables.Scalar(direction.x())),
-                        new MolangVariables.Member("y", new MolangVariables.Scalar(direction.y())),
-                        new MolangVariables.Member("z", new MolangVariables.Scalar(direction.z())))))));
+        final List<NativeFishingEvent.Emission> effects = message.particles(position, boxMinY, hook.getBbWidth(), sample, water)
+                .stream().filter(effect -> !effect.legacy() || NativeParticleRange.contains(effect.origin(), renderedCamera,
+                        minecraft.options.renderDistance().get(), ViaFabricPlusBedrock.impl().settings().particleViewDistance().value(), false))
+                .toList();
+        if (effects.isEmpty()) return;
         if (!FISHING_RESOURCES.acquire()) {
-            for (final String effect : effects) fishingFallback(effect, level, origin);
+            for (final var effect : effects) fishingFallback(effect, level);
             return;
         }
         final ResourceManager manager = minecraft.getResourceManager();
@@ -70,19 +71,19 @@ public final class BedrockServerParticles {
                     || BedrockServerResources.generation() != generation) return;
             if (error != null) {
                 ViaFabricPlusBedrock.impl().logger().debug("Could not prepare fishing particle resources", error);
-                for (final String effect : effects) fishingFallback(effect, level, origin);
+                for (final var effect : effects) fishingFallback(effect, level);
                 return;
             }
             for (int index = 0; index < effects.size(); index++) {
-                final String effect = effects.get(index);
+                final NativeFishingEvent.Emission effect = effects.get(index);
                 try {
-                    BedrockParticlePlayback.play(particles.resources(), effect, particles.environments().get(index),
-                            null, position(origin), null).whenComplete((started, failure) -> minecraft.execute(() -> {
-                        if (failure != null || !Boolean.TRUE.equals(started)) fishingFallback(effect, level, origin);
+                    BedrockParticlePlayback.play(particles.resources(), effect.identifier(), particles.environments().get(index),
+                            null, position(effect.origin()), null).whenComplete((started, failure) -> minecraft.execute(() -> {
+                        if (failure != null || !Boolean.TRUE.equals(started)) fishingFallback(effect, level);
                     }));
                 } catch (RuntimeException unavailable) {
                     ViaFabricPlusBedrock.impl().logger().debug("Could not start fishing particle {}", effect, unavailable);
-                    fishingFallback(effect, level, origin);
+                    fishingFallback(effect, level);
                 }
             }
         }, minecraft::execute);
@@ -90,9 +91,13 @@ public final class BedrockServerParticles {
             Thread.ofVirtual().name("Bedrock fishing resources").start(() -> {
                 try {
                     final var resources = BedrockServerResources.library(manager, BedrockBuiltinAssets.load());
-                    final List<BedrockMolang> environments = effects.stream().map(_ -> {
+                    final List<BedrockMolang> environments = effects.stream().map(effect -> {
                         final var environment = new BedrockMolang();
-                        environment.variables(variables);
+                        final Position3f direction = effect.direction();
+                        environment.variables(new MolangVariables(List.of(new MolangVariables.Member("variable.direction",
+                                new MolangVariables.Members(List.of(new MolangVariables.Member("x", new MolangVariables.Scalar(direction.x())),
+                                        new MolangVariables.Member("y", new MolangVariables.Scalar(direction.y())),
+                                        new MolangVariables.Member("z", new MolangVariables.Scalar(direction.z()))))))));
                         return environment;
                     }).toList();
                     prepared.complete(new FishingParticles(resources, environments));
@@ -107,9 +112,17 @@ public final class BedrockServerParticles {
 
     private record FishingParticles(BedrockResourceLibrary resources, List<BedrockMolang> environments) {}
 
-    private static void fishingFallback(final String effect, final ClientLevel level, final Position3f origin) {
-        if (Minecraft.getInstance().level == level && effect.equals("minecraft:water_wake_particle")) {
-            level.addParticle(ParticleTypes.FISHING, origin.x(), origin.y(), origin.z(), 0D, 0D, 0D);
+    private static void fishingFallback(final NativeFishingEvent.Emission effect, final ClientLevel level) {
+        if (Minecraft.getInstance().level != level) return;
+        final var particle = switch (effect.identifier()) {
+            case "minecraft:water_wake_particle" -> ParticleTypes.FISHING;
+            case "minecraft:water_splash_particle" -> ParticleTypes.SPLASH;
+            default -> null;
+        };
+        if (particle != null) {
+            final Position3f origin = effect.origin();
+            final Position3f direction = effect.direction();
+            level.addParticle(particle, origin.x(), origin.y(), origin.z(), direction.x(), direction.y(), direction.z());
         }
     }
 

@@ -26,7 +26,7 @@ import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeProjectileOwnerPayload;
-import com.viaversion.viafabricplus.bedrock.render.NativeFishingBitePayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeFishingEventPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockFishingFeedback;
 import com.viaversion.viafabricplus.bedrock.render.BedrockProjectileOwners;
 import com.viaversion.viafabricplus.bedrock.render.NativeAnimationPayload;
@@ -104,9 +104,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
                 (payload, context) -> CustomEntityRenderStore.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> CustomEntityRenderStore.clear());
         PayloadTypeRegistry.clientboundPlay().register(NativeProjectileOwnerPayload.TYPE, NativeProjectileOwnerPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeFishingBitePayload.TYPE, NativeFishingBitePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeFishingEventPayload.TYPE, NativeFishingEventPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
-            ClientPlayNetworking.registerReceiver(NativeFishingBitePayload.TYPE,
+            ClientPlayNetworking.registerReceiver(NativeFishingEventPayload.TYPE,
                 (payload, context) -> BedrockFishingFeedback.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeProjectileOwnerPayload.TYPE,
