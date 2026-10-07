@@ -18,8 +18,10 @@ import java.util.regex.Pattern;
 public final class BedrockFormLayout {
     private static final Pattern DIMENSION = Pattern.compile("([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(%sm|%cm|%c|%x|%y|%|px)?");
     private static final float LIMIT = 16384;
+    private static final Size EMPTY = new Size(0, 0);
     private final Metrics metrics;
     private final Map<BedrockFormScene.Node, Map<Measurement, Size>> measured = new IdentityHashMap<>();
+    private final Map<BedrockFormScene.Node, Boolean> visibleNodes = new IdentityHashMap<>();
     private int work;
 
     public BedrockFormLayout(final Metrics metrics) {
@@ -29,10 +31,18 @@ public final class BedrockFormLayout {
     public Box layout(final BedrockFormScene.Node node, final int width, final int height,
                       final Map<BedrockFormScene.Node, Float> scroll) {
         this.measured.clear();
+        this.visibleNodes.clear();
+        this.visibility(node, true);
         this.work = 0;
         final Size size = this.measure(node, width, height);
         final Rect viewport = new Rect(0, 0, width, height);
         return this.place(node, viewport, size, 0, viewport, scroll);
+    }
+
+    private void visibility(final BedrockFormScene.Node node, final boolean inherited) {
+        final boolean visible = inherited && node.flag("visible", true);
+        this.visibleNodes.put(node, visible);
+        for (final var child : node.children()) this.visibility(child, visible);
     }
 
     private Size measure(final BedrockFormScene.Node node, final float parentWidth, final float parentHeight) {
@@ -40,6 +50,8 @@ public final class BedrockFormLayout {
     }
 
     private Size measure(final BedrockFormScene.Node node, final Measurement environment) {
+        // The native visibility setter resets computed size metrics without changing authored dimensions.
+        if (!this.visibleNodes.getOrDefault(node, true)) return EMPTY;
         final Map<Measurement, Size> cache = this.measured.computeIfAbsent(node, _ -> new HashMap<>());
         final Size previous = cache.get(environment);
         if (previous != null) return previous;
@@ -57,9 +69,13 @@ public final class BedrockFormLayout {
             final float maximumWidth = children.stream().map(Size::width).max(Float::compare).orElse(0F);
             final float maximumHeight = children.stream().map(Size::height).max(Float::compare).orElse(0F);
             final boolean stack = node.type().equals("stack_panel");
-            width = dimension(node, "size", 0, environment, width, height, content.width, maximumWidth, stack ? content.width : intrinsic.width);
-            height = dimension(node, "size", 1, environment, width, height, content.height, maximumHeight, stack ? content.height : intrinsic.height);
+            final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
+            final float defaultWidth = stack ? vertical ? environment.width : content.width : intrinsic.width;
+            width = dimension(node, "size", 0, environment, width, height, content.width, maximumWidth, defaultWidth);
             width = constrain(node, 0, width, environment, width, height, content.width, maximumWidth);
+            final float intrinsicHeight = container || stack ? intrinsic.height : this.metrics.constrained(node, width).height;
+            final float defaultHeight = stack ? vertical ? content.height : environment.height : intrinsicHeight;
+            height = dimension(node, "size", 1, environment, width, height, content.height, maximumHeight, defaultHeight);
             height = constrain(node, 1, height, environment, width, height, content.height, maximumHeight);
             if (width == previousWidth && height == previousHeight) break;
         }
@@ -91,12 +107,13 @@ public final class BedrockFormLayout {
             float used = 0;
             int fills = 0;
             for (int i = 0; i < result.size(); i++) {
+                if (!node.children().get(i).flag("visible", true)) continue;
                 if (fill(node.children().get(i), axis)) fills++;
                 else used += vertical ? result.get(i).height : result.get(i).width;
             }
             if (fills > 0) {
                 final float remainder = Math.max(0, (vertical ? height : width) - used) / fills;
-                for (int i = 0; i < result.size(); i++) if (fill(node.children().get(i), axis))
+                for (int i = 0; i < result.size(); i++) if (node.children().get(i).flag("visible", true) && fill(node.children().get(i), axis))
                     result.set(i, this.measure(node.children().get(i), vertical ? availableWidth : remainder, vertical ? remainder : availableHeight));
             }
         }
@@ -142,11 +159,16 @@ public final class BedrockFormLayout {
 
     private Box place(final BedrockFormScene.Node node, final Rect parent, final Size size, final float parentLayer,
                       final Rect parentClip, final Map<BedrockFormScene.Node, Float> scroll) {
+        if (!this.visibleNodes.getOrDefault(node, true)) {
+            final Rect bounds = new Rect(parent.x, parent.y, 0, 0);
+            return new Box(node, bounds, parentClip, EMPTY, bounds, parentLayer,
+                node.children().stream().map(child -> this.place(child, bounds, EMPTY, parentLayer, parentClip, scroll)).toList());
+        }
         final float[] from = anchor(node.string("anchor_from", "center"));
         final float[] to = anchor(node.string("anchor_to", "center"));
-        final float x = parent.x + parent.width * to[0] - size.width * from[0]
+        final float x = parent.x + parent.width * from[0] - size.width * to[0]
             + offset(node, 0, parent.width, size);
-        final float y = parent.y + parent.height * to[1] - size.height * from[1]
+        final float y = parent.y + parent.height * from[1] - size.height * to[1]
             + offset(node, 1, parent.height, size);
         final Rect bounds = new Rect(x, y, size.width, size.height);
         final Rect clip = node.scroll() || node.flag("clips_children", false) ? parentClip.intersect(bounds) : parentClip;
@@ -172,7 +194,7 @@ public final class BedrockFormLayout {
             if (node.type().equals("stack_panel")) {
                 childParent = vertical ? new Rect(x - scrollX, y + cursor - scrollY, size.width, childSize.height)
                     : new Rect(x + cursor - scrollX, y - scrollY, childSize.width, size.height);
-                cursor += vertical ? childSize.height : childSize.width;
+                if (child.flag("visible", true)) cursor += vertical ? childSize.height : childSize.width;
             } else if (node.type().equals("grid")) {
                 childParent = new Rect(x + grid.column(i) * cellWidth - scrollX, y + grid.row(i) * cellHeight - scrollY, cellWidth, cellHeight);
             } else childParent = new Rect(x - scrollX, y - scrollY, size.width, size.height);
@@ -387,6 +409,10 @@ public final class BedrockFormLayout {
 
     public interface Metrics {
         Size intrinsic(BedrockFormScene.Node node);
+
+        default Size constrained(final BedrockFormScene.Node node, final float width) {
+            return this.intrinsic(node);
+        }
     }
 
     private record Measurement(float width, float height, float siblingWidth, float siblingHeight) {}

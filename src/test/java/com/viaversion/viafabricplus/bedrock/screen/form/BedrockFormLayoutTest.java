@@ -9,6 +9,154 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockFormLayoutTest {
     @Test
+    void inheritsDefaultStackCrossAxisAndSumsOnlyComputedMainAxisMetrics() {
+        for (final boolean vertical : new boolean[] {false, true}) {
+            final JsonObject parent = node("panel", 300, 300);
+            final JsonObject stack = node("stack_panel", "default", "default");
+            stack.addProperty("orientation", vertical ? "vertical" : "horizontal");
+            final JsonObject[] entries = new JsonObject[19];
+            for (int i = 0; i < entries.length; i++) {
+                entries[i] = node("panel", 20, 12);
+                entries[i].addProperty("visible", i == 1 || i == 7 || i == 18);
+            }
+            children(stack, entries);
+            children(parent, stack);
+            final var box = layout(scene(parent), 300, 300).children().getFirst();
+            assertEquals(vertical ? 300 : 60, box.bounds().width());
+            assertEquals(vertical ? 36 : 300, box.bounds().height());
+            assertEquals(19, box.children().size());
+            assertEquals(0, box.children().getFirst().bounds().width());
+        }
+    }
+
+    @Test
+    void resetsComputedMetricsOnVisibilityChangesAndKeepsDisabledControlsMeasured() {
+        final JsonObject root = node("stack_panel", 100, "100%c");
+        final JsonObject changing = node("panel", 100, 120);
+        changing.addProperty("visible", false);
+        final JsonObject response = node("button", 100, 20);
+        response.addProperty("action", 3);
+        children(changing, response);
+        children(root, changing, node("panel", 100, 35));
+        final var scene = scene(root);
+        final var control = scene.root().children().getFirst();
+        final int[] measurements = {0};
+        final var layout = new BedrockFormLayout(node -> {
+            if (node.interactive()) measurements[0]++;
+            return new BedrockFormLayout.Size(0, 0);
+        });
+        for (final boolean visible : new boolean[] {false, true, false, true}) {
+            control.properties().addProperty("visible", visible);
+            control.properties().addProperty("enabled", false);
+            measurements[0] = 0;
+            final var box = layout.layout(scene.root(), 100, 200, Map.of());
+            assertEquals(visible ? 155 : 35, box.bounds().height());
+            assertEquals(visible ? 120 : 0, box.children().getFirst().bounds().height());
+            assertEquals(visible ? 20 : 0, box.children().getFirst().children().getFirst().bounds().height());
+            assertEquals(visible ? 120 : 0, box.children().get(1).bounds().y());
+            assertEquals(120, BedrockFormLayout.vector(control, "size", 1, -1));
+            assertEquals(3, box.children().getFirst().children().getFirst().node().action());
+            assertEquals(visible, measurements[0] > 0);
+        }
+    }
+
+    @Test
+    void keepsInactiveCollectionRowsWithoutStarvingHeaderFillOrContentSizedResponses() {
+        final JsonObject header = node("stack_panel", 320, 20);
+        header.addProperty("orientation", "horizontal");
+        final JsonObject title = node("panel", "fill", 20);
+        final JsonObject factory = node("stack_panel", "default", "default");
+        factory.addProperty("orientation", "horizontal");
+        final JsonObject[] controls = new JsonObject[5];
+        for (int i = 0; i < controls.length; i++) {
+            controls[i] = node("button", 20, 12);
+            controls[i].addProperty("action", i);
+            controls[i].addProperty("visible", i == 1 || i == 3);
+        }
+        children(factory, controls);
+        children(header, title, factory, node("panel", 20, 12));
+        final var headerBox = layout(scene(header), 320, 200);
+        assertEquals(260, headerBox.children().getFirst().bounds().width());
+        assertEquals(40, headerBox.children().get(1).bounds().width());
+        assertEquals(5, headerBox.children().get(1).children().size());
+        assertEquals(3, headerBox.children().get(1).children().get(3).node().action());
+
+        final JsonObject rows = node("stack_panel", 100, "100%c");
+        final JsonObject inactive = node("panel", 100, "100%cm");
+        final JsonObject template = node("button", 100, 36);
+        template.addProperty("visible", false);
+        template.addProperty("action", 1);
+        children(inactive, template);
+        final JsonObject active = node("panel", 100, "100%cm");
+        final JsonObject category = node("button", 100, 18);
+        category.addProperty("action", 4);
+        children(active, category);
+        children(rows, inactive, active);
+        final var rowsBox = layout(scene(rows), 100, 200);
+        assertEquals(18, rowsBox.bounds().height());
+        assertEquals(2, rowsBox.children().size());
+        assertEquals(0, rowsBox.children().getFirst().bounds().height());
+        final var categoryBox = rowsBox.children().get(1).children().getFirst();
+        assertEquals(0, categoryBox.bounds().y());
+        assertEquals(18, categoryBox.visibleBounds().height());
+        assertEquals(4, categoryBox.node().action());
+    }
+
+    @Test
+    void keepsAuthoredHiddenDimensionsAndCollectionIndicesWithoutComputingTheirStackMetrics() {
+        for (final boolean vertical : new boolean[] {true, false}) {
+            final JsonObject root = node("stack_panel", 160, 160);
+            root.addProperty("orientation", vertical ? "vertical" : "horizontal");
+            final JsonObject hidden = node("panel", 120, 120);
+            hidden.addProperty("visible", false);
+            hidden.add("offset", pair(true, false));
+            final JsonObject filling = node("button", vertical ? 35 : "fill", vertical ? "fill" : 35);
+            filling.addProperty("action", 4);
+            children(root, hidden, filling);
+            final var box = layout(scene(root), 160, 160);
+            assertEquals(0, box.children().get(0).bounds().width());
+            assertEquals(0, box.children().get(0).bounds().height());
+            assertEquals(120, BedrockFormLayout.vector(box.children().get(0).node(), "size", 0, -1));
+            assertEquals(120, BedrockFormLayout.vector(box.children().get(0).node(), "size", 1, -1));
+            assertEquals(0, vertical ? box.children().get(1).bounds().y() : box.children().get(1).bounds().x());
+            assertEquals(160, vertical ? box.children().get(1).bounds().height() : box.children().get(1).bounds().width());
+            assertEquals(4, box.children().get(1).node().action());
+        }
+    }
+
+    @Test
+    void mapsDifferentParentAndChildAnchorsWithoutReversingThem() {
+        final JsonObject root = node("panel", 320, 200);
+        final JsonObject child = node("panel", 40, 20);
+        child.addProperty("anchor_from", "bottom_right");
+        child.addProperty("anchor_to", "top_left");
+        children(root, child);
+        assertEquals(new BedrockFormLayout.Rect(320, 200, 40, 20), layout(scene(root), 320, 200).children().getFirst().bounds());
+    }
+
+    @Test
+    void measuresWrappedDefaultHeightWithinResolvedWidthButRetainsAuthoredHeight() {
+        final JsonObject root = node("stack_panel", 100, "100%c");
+        final JsonObject wrapping = node("label", 100, "default");
+        wrapping.add("max_size", pair(30, 0));
+        final JsonObject fixed = node("label", 30, 12);
+        children(root, wrapping, fixed);
+        final var metrics = new BedrockFormLayout.Metrics() {
+            @Override public BedrockFormLayout.Size intrinsic(final BedrockFormScene.Node node) {
+                return new BedrockFormLayout.Size(90, 9);
+            }
+            @Override public BedrockFormLayout.Size constrained(final BedrockFormScene.Node node, final float width) {
+                return new BedrockFormLayout.Size(width, Math.ceilDiv(90, Math.max(1, (int) width)) * 9);
+            }
+        };
+        final var box = new BedrockFormLayout(metrics).layout(scene(root).root(), 100, 200, new IdentityHashMap<>());
+        assertEquals(30, box.children().get(0).bounds().width());
+        assertEquals(27, box.children().get(0).bounds().height());
+        assertEquals(12, box.children().get(1).bounds().height());
+        assertEquals(39, box.bounds().height());
+    }
+
+    @Test
     void resolvesAnchorsOffsetsAndOriginalResponseIndices() {
         final JsonObject root = node("screen", 320, 200);
         final JsonObject button = node("button", 100, 40);
@@ -134,7 +282,7 @@ final class BedrockFormLayoutTest {
     }
 
     @Test
-    void keepsInvisibleSiblingGeometryButSuppressesItsSubtreeAndResponse() {
+    void keepsInvisibleSiblingIdentityButResetsItsSubtreeMetricsAndSuppressesItsResponse() {
         final JsonObject root = node("stack_panel", 100, "100%c");
         final JsonObject hidden = node("custom", 100, 40);
         hidden.addProperty("visible", false);
@@ -145,8 +293,9 @@ final class BedrockFormLayoutTest {
         visibleAction.addProperty("action", 7);
         children(root, hidden, visibleAction);
         final var box = layout(scene(root), 320, 200);
-        assertEquals(60, box.bounds().height(), .001F);
-        assertEquals(box.bounds().y() + 40, box.children().get(1).bounds().y(), .001F);
+        assertEquals(20, box.bounds().height(), .001F);
+        assertEquals(0, box.children().getFirst().children().getFirst().bounds().height());
+        assertEquals(box.bounds().y(), box.children().get(1).bounds().y(), .001F);
         final var draws = BedrockFormPresentation.draws(box, _ -> true);
         assertEquals(java.util.List.of(7), draws.stream().filter(draw -> draw.box().node().interactive())
             .map(draw -> draw.box().node().action()).toList());
@@ -225,9 +374,9 @@ final class BedrockFormLayoutTest {
         fixed.addProperty("action", 2);
         children(root, empty, fixed);
         final var box = layout(scene(root), 320, 200);
-        assertEquals(24, box.bounds().height(), .001F);
-        assertEquals(4, box.children().getFirst().bounds().height(), .001F);
-        assertEquals(box.bounds().y() + 4, box.children().get(1).bounds().y(), .001F);
+        assertEquals(20, box.bounds().height(), .001F);
+        assertEquals(0, box.children().getFirst().bounds().height(), .001F);
+        assertEquals(box.bounds().y(), box.children().get(1).bounds().y(), .001F);
     }
 
     @Test

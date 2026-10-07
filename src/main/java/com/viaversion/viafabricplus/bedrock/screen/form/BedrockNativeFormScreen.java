@@ -71,7 +71,21 @@ final class BedrockNativeFormScreen extends Screen {
     }
 
     private void layout() {
-        this.root = new BedrockFormLayout(this::intrinsic).layout(this.scene.root(), this.width, this.height, this.scroll);
+        this.root = new BedrockFormLayout(new BedrockFormLayout.Metrics() {
+            @Override
+            public BedrockFormLayout.Size intrinsic(final BedrockFormScene.Node node) {
+                return BedrockNativeFormScreen.this.intrinsic(node);
+            }
+
+            @Override
+            public BedrockFormLayout.Size constrained(final BedrockFormScene.Node node, final float width) {
+                if (!node.type().equals("label")) return this.intrinsic(node);
+                final float scale = scale(node);
+                final int lines = BedrockNativeFormScreen.this.font.split(BedrockNativeFormScreen.this.text(node),
+                    Math.max(1, (int) (width / scale))).size();
+                return new BedrockFormLayout.Size(width, lines * BedrockNativeFormScreen.this.font.lineHeight * scale);
+            }
+        }).layout(this.scene.root(), this.width, this.height, this.scroll);
         this.positionActions(this.root);
     }
 
@@ -105,7 +119,7 @@ final class BedrockNativeFormScreen extends Screen {
             BedrockFormScene.Node tooltip = null;
             for (final BedrockFormPresentation.Draw draw : draws) {
                 final var box = draw.box();
-                final var clip = box.clip();
+                final var clip = box.node().type().equals("label") ? box.visibleBounds() : box.clip();
                 if (draw.enabled() && draw.alpha() > 0 && box.node().type().equals("custom")
                     && box.node().string("renderer", "").equals("hover_text_renderer")
                     && !box.node().string("hover_text", "").isEmpty()) tooltip = box.node();
