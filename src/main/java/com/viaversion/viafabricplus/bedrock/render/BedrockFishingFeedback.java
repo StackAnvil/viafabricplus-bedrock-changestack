@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockServerParticles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.minecraft.world.entity.projectile.FishingHook;
@@ -23,6 +24,7 @@ public final class BedrockFishingFeedback {
             if (!(entity instanceof FishingHook hook) || hook.isRemoved() || !message.uuid().equals(hook.getUUID())) return;
             final var motion = hook.getDeltaMovement();
             hook.setDeltaMovement(motion.x(), NativeFishingBite.verticalVelocity(motion.y()), motion.z());
+            BedrockServerParticles.fishingBite(hook);
         });
     }
 }

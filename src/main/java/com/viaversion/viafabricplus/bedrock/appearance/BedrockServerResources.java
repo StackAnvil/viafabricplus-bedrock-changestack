@@ -22,6 +22,8 @@ final class BedrockServerResources {
 
     private BedrockServerResources() {}
 
+    static long generation() { return GENERATION.get(); }
+
     static void clear() { GENERATION.incrementAndGet(); snapshot = null; BedrockAcceptedResources.clear(); }
 
     static BedrockResourceLibrary library() throws IOException {
