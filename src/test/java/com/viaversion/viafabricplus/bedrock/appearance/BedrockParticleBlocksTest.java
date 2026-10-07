@@ -3,6 +3,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeBlockView;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeBlockSection;
@@ -101,6 +102,41 @@ final class BedrockParticleBlocksTest {
                 new BlockPosition(-32, -64, -48), 41));
         assertFalse(filter.expires(offset, origin, view::block));
         assertTrue(filter.expires(new Vector3f(1.5F, .5F, .5F), origin, view::block));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_FISHING_GRAPH_REFERENCE", matches = ".+")
+    void appliesTheLicensedSplashAirFilterAtRecordedTeaseOrigins() throws Exception {
+        final Path reference = Path.of(System.getenv("STACKANVIL_FISHING_GRAPH_REFERENCE"));
+        final var fixture = JsonParser.parseString(Files.readString(reference.resolve("native-splash-blocks.json"))).getAsJsonObject();
+        final var effect = BedrockParticleEffect.read(JsonParser.parseString(
+                Files.readString(reference.resolve("water_splash.json"))).getAsJsonObject());
+        for (final var entry : fixture.getAsJsonArray("cases")) {
+            final var row = entry.getAsJsonObject();
+            final var origin = vector(row, "origin");
+            final var environment = new BedrockMolang();
+            environment.variables(new MolangVariables(List.of(new MolangVariables.Member("variable.direction",
+                    new MolangVariables.Members(List.of(new MolangVariables.Member("x", new MolangVariables.Scalar(0.1F)),
+                            new MolangVariables.Member("y", new MolangVariables.Scalar(0.1F)),
+                            new MolangVariables.Member("z", new MolangVariables.Scalar(0.1F))))))));
+            final int[] queries = {0};
+            final var emitter = effect.emitter(environment, new java.util.Random(2193),
+                    BedrockParticleAttachment.Matrix.translation(new Vec3(origin.x, origin.y, origin.z)), (x, y, z) -> {
+                        queries[0]++;
+                        final var cell = row.getAsJsonArray("cell");
+                        assertEquals(cell.get(0).getAsInt(), x);
+                        assertEquals(cell.get(1).getAsInt(), y);
+                        assertEquals(cell.get(2).getAsInt(), z);
+                        return row.get("block").getAsString();
+                    });
+            // A zero-time update isolates the actual asset's birth offset and expiration predicate.
+            emitter.advance(0, 1, null, (x, y, z) -> List.of());
+            final int survivors = row.get("expired").getAsBoolean() ? 0 : 1;
+            assertEquals(1, queries[0]);
+            assertEquals(survivors, emitter.size());
+            assertEquals(survivors > 0, emitter.alive());
+            assertEquals(survivors, emitter.visuals(new BedrockParticleInterpolation.Frame(true, false, true, 0F, 0F)).size());
+        }
     }
 
     private static Vector3f vector(final JsonObject row, final String key) {
