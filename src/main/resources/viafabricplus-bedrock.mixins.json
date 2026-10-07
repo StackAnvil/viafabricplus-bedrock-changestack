@@ -6,6 +6,10 @@
   "priority": 1001,
   "client": [
     "compat.iris.MixinIrisPipelines",
+    "compat.sodium.MixinSodiumBlockLighting",
+    "compat.sodium.MixinSodiumLightData",
+    "compat.sodium.MixinSodiumMutableQuad",
+    "compat.sodium.MixinSodiumQuad",
     "jjwt.MixinClasses",
     "jjwt.MixinDefaultJwtParserBuilder",
     "core.access.MixinChunkTracker",

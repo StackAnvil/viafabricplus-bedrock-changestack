@@ -10,19 +10,14 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.viaversion.viafabricplus.bedrock.block.BedrockBlockFace;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCustomBlocks;
+import com.viaversion.viafabricplus.bedrock.block.BedrockTerrainLighting;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.LightCoordsUtil;
-import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
-import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.model.CustomBlockFaceLighting;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
-import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -56,42 +51,11 @@ public abstract class MixinCustomBlockLighting {
     @Unique
     private static void prepareNativeFace(final BlockAndTintGetter level, final BlockState state, final BlockPos pos,
                                           final BakedQuad quad, final QuadInstance instance, final CustomBlockLighting material) {
-        final var direction = CustomBlockCulling.Direction.values()[quad.direction().ordinal()];
-        final int innerAxis = direction.axis() == 0 ? 2 : 0;
-        final int outerAxis = direction.axis() == 1 ? 2 : 1;
-        float minInner = Float.POSITIVE_INFINITY, maxInner = Float.NEGATIVE_INFINITY;
-        float minOuter = Float.POSITIVE_INFINITY, maxOuter = Float.NEGATIVE_INFINITY;
-        float bound = direction.positive() ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
-        for (int i = 0; i < 4; i++) {
-            final Vector3fc vertex = quad.position(i);
-            minInner = Math.min(minInner, vertex.get(innerAxis));
-            maxInner = Math.max(maxInner, vertex.get(innerAxis));
-            minOuter = Math.min(minOuter, vertex.get(outerAxis));
-            maxOuter = Math.max(maxOuter, vertex.get(outerAxis));
-            bound = direction.positive() ? Math.max(bound, vertex.get(direction.axis())) : Math.min(bound, vertex.get(direction.axis()));
-        }
-        final Direction shadeDirection = quad.materialInfo().shadeDirectionOverride();
-        final BlockPos.MutableBlockPos samplePos = new BlockPos.MutableBlockPos();
-        final var face = CustomBlockFaceLighting.sample(direction, CustomBlockFaceLighting.outerPlane(direction, bound), state.isSolidRender(),
-                nativeLight(level, state, pos), material, level.cardinalLighting().byFace(shadeDirection == null ? quad.direction() : shadeDirection),
-                (x, y, z) -> {
-                    samplePos.setWithOffset(pos, x, y, z);
-                    final BlockState sample = level.getBlockState(samplePos);
-                    return new CustomBlockFaceLighting.Sample(nativeLight(level, sample, samplePos), sample.getShadeBrightness(level, samplePos), sample.isSolidRender());
+        BedrockTerrainLighting.prepare(level, state, pos, material, quad.direction(), quad.materialInfo().shadeDirectionOverride(),
+                (vertex, axis) -> quad.position(vertex).get(axis), (vertex, light, shade) -> {
+                    instance.setLightCoords(vertex, light);
+                    instance.setColor(vertex, ARGB.gray(shade));
                 });
-        final float middleInner = (minInner + maxInner) * 0.5F, middleOuter = (minOuter + maxOuter) * 0.5F;
-        for (int i = 0; i < 4; i++) {
-            final Vector3fc vertex = quad.position(i);
-            final float inner = vertex.get(innerAxis), outer = vertex.get(outerAxis);
-            instance.setLightCoords(i, face.corner(inner > middleInner, outer > middleOuter).light());
-            instance.setColor(i, ARGB.gray(Math.clamp(face.shade(inner, outer), 0F, 1F)));
-        }
-    }
-
-    @Unique
-    private static int nativeLight(final BlockAndTintGetter level, final BlockState state, final BlockPos pos) {
-        return CustomBlockFaceLighting.withBlockEmission(LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, pos),
-                level.getBrightness(LightLayer.SKY, pos)), state.getLightEmission());
     }
 
     @ModifyExpressionValue(method = "prepareQuadFlat", at = @At(value = "INVOKE",
@@ -106,4 +70,5 @@ public abstract class MixinCustomBlockLighting {
     private static CustomBlockLighting lighting(final BlockState state, final BakedQuad quad) {
         return BedrockCustomBlocks.current(state) == null ? null : ((BedrockBlockFace) (Object) quad).viaFabricPlusBedrock$lighting();
     }
+
 }

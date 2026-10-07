@@ -13,7 +13,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNameTagAnchors;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNameTags;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollection;
 import net.minecraft.client.renderer.feature.TextFeatureRenderer;
@@ -52,7 +51,7 @@ public abstract class MixinBedrockNameTags {
             original.call(poses, attachment, offset, name, seeThrough, light, camera);
             return;
         }
-        for (final var line : BedrockNameTags.layout(name, Minecraft.getInstance().font.lineHeight, offset)) {
+        for (final var line : BedrockNameTags.layout(name, offset)) {
             if (!line.text().getString().isEmpty()) {
                 original.call(poses, attachment, line.baseline(), line.text(), seeThrough, light, camera);
             }

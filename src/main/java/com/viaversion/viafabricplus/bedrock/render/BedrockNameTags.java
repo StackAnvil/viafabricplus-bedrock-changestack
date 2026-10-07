@@ -15,6 +15,9 @@ import net.minecraft.network.chat.Style;
 
 /** Keeps server name components styled while laying out explicit line breaks. */
 public final class BedrockNameTags {
+    // Native 1.26.51.1 name records use ten pixels even when the Java font advances nine.
+    private static final int LINE_ADVANCE = 10;
+
     private BedrockNameTags() {
     }
 
@@ -25,7 +28,7 @@ public final class BedrockNameTags {
         return mode == Font.DisplayMode.SEE_THROUGH ? color | 0xFF000000 : color;
     }
 
-    public static List<Line> layout(final Component name, final int lineHeight, final int baseline) {
+    public static List<Line> layout(final Component name, final int baseline) {
         if (!name.getString().contains("\n")) return List.of(new Line(name, baseline));
         final List<MutableComponent> rows = new ArrayList<>();
         rows.add(Component.empty());
@@ -42,7 +45,7 @@ public final class BedrockNameTags {
         }, Style.EMPTY);
         final List<Line> lines = new ArrayList<>(rows.size());
         for (int index = 0; index < rows.size(); index++) {
-            lines.add(new Line(rows.get(index), baseline - (rows.size() - index - 1) * lineHeight));
+            lines.add(new Line(rows.get(index), baseline - (rows.size() - index - 1) * LINE_ADVANCE));
         }
         return List.copyOf(lines);
     }
