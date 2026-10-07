@@ -5,20 +5,44 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement;
 
-import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.raphimc.viabedrock.api.model.FlightMovement;
+import net.raphimc.viabedrock.api.model.WaterMovement;
 
 public final class BedrockFlightPhysics {
-    private BedrockFlightPhysics() {}
+    private BedrockFlightPhysics() {
+    }
 
     public static boolean applies(final LocalPlayer player) {
         return BedrockInputPermissions.isBedrockConnection() && player.getAbilities().flying
                 && Minecraft.getInstance().getCameraEntity() == player && !player.isPassenger()
                 && BedrockMovementEffects.flightContext(player.getId()) != null;
+    }
+
+    public static boolean retainSwimming(final Player player, final boolean original, final boolean actorSwimming) {
+        return player instanceof LocalPlayer local && applies(local) ? actorSwimming : original;
+    }
+
+    public static boolean isJumping(final Player player) {
+        return FlightMovement.isJumping(player.isJumping(), player instanceof LocalPlayer local && applies(local));
+    }
+
+    public static void applySwimmingControl(final LocalPlayer player) {
+        if (!applies(player) || !player.isSwimming() || !player.isInWater() || isJumping(player)) {
+            return;
+        }
+        final var material = player.level().getBlockState(BlockPos.containing(player.getEyePosition(0F)));
+        final var motion = player.getDeltaMovement();
+        // Normal descent remains WantDown. Java has no independent WantDownSlow binding.
+        final float vertical = WaterMovement.swimmingVertical((float) motion.y, (float) player.getLookAngle().y,
+                true, true, material.isAir(), material.liquid(), false);
+        player.setDeltaMovement(motion.x, vertical, motion.z);
     }
 
     public static void applyInput(final LocalPlayer player) {

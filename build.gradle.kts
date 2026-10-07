@@ -24,6 +24,7 @@ tasks.withType<Jar>().configureEach {
 dependencies {
     implementation(viaFabricPlusDependency)
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testImplementation("org.mockito:mockito-core:5.24.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     jarInJar("org.redlance.mochafloats:runtime:6.1.0") {

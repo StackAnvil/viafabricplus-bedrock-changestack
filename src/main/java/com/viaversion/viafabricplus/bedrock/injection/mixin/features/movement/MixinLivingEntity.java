@@ -75,6 +75,11 @@ public abstract class MixinLivingEntity {
         return belowCutoff && !((Object) this instanceof LocalPlayer player && BedrockFlightPhysics.applies(player));
     }
 
+    @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;jumping:Z", opcode = Opcodes.GETFIELD), require = 1, allow = 1)
+    private boolean clearPhysicalJumpWhileFlying(final boolean jumping) {
+        return jumping && !((Object) this instanceof LocalPlayer player && BedrockFlightPhysics.applies(player));
+    }
+
     @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;computeModifiedFriction(FF)F", ordinal = 0))
     private float retainNativeFlightBaseFriction(final float friction, final float modifier, final Operation<Float> original) {
         return (Object) this instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)

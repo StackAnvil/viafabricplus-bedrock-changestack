@@ -98,6 +98,11 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         return ((IBedrockPlayerPosture) this).viaFabricPlusBedrock$posture().crawling() ? Pose.SWIMMING : desiredPose;
     }
 
+    @ModifyReturnValue(method = "isSwimming", at = @At("RETURN"), require = 1, allow = 1)
+    private boolean retainSwimmingWhileFlying(final boolean swimming) {
+        return BedrockFlightPhysics.retainSwimming((Player) (Object) this, swimming, super.isSwimming());
+    }
+
     @Shadow
     protected abstract boolean canPlayerFitWithinBlocksAndEntitiesWhen(Pose pose);
 
@@ -119,12 +124,12 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
 
     @WrapWithCondition(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V", ordinal = 0))
     private boolean preventSwimmingMotionWhenJumping(final Player instance, final Vec3 movement) {
-        return !BedrockInputPermissions.isBedrockConnection() || !instance.isJumping();
+        return !BedrockInputPermissions.isBedrockConnection() || !BedrockFlightPhysics.isJumping(instance);
     }
 
     @Inject(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getAbilities()Lnet/minecraft/world/entity/player/Abilities;"))
     private void suppressLiquidJumpDuringSwimmingTransition(final Vec3 input, final CallbackInfo ci) {
-        if (!BedrockInputPermissions.isBedrockConnection() || !this.isInWater() || !this.isJumping()) {
+        if (!BedrockInputPermissions.isBedrockConnection() || !this.isInWater() || !BedrockFlightPhysics.isJumping((Player) (Object) this)) {
             return;
         }
         final boolean headInWater = BedrockFluidPhysics.isHeadInWater(this.level(), this.getEyePosition(0F));
@@ -141,6 +146,11 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
 
         // Native swimming control requires WasInWater; an airborne swimming pose retains its momentum.
         if (!instance.isInWater()) {
+            return false;
+        }
+        if (instance instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)) {
+            // VerticalFlySpeedControl precedes JumpInput and SwimControl in the native category executor.
+            BedrockFlightPhysics.applySwimmingControl(player);
             return false;
         }
         if (instance.getAbilities().flying || instance.isJumping()) {
