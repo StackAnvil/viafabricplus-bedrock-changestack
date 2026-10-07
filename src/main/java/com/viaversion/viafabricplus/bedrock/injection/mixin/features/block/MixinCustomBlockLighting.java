@@ -9,21 +9,40 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import com.viaversion.viafabricplus.bedrock.block.BedrockBlockFace;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCustomBlocks;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.state.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(BlockModelLighter.class)
 public abstract class MixinCustomBlockLighting {
+
+    @Shadow
+    public abstract void prepareQuadAmbientOcclusion(BlockAndTintGetter level, BlockState state, BlockPos pos, BakedQuad quad, QuadInstance instance);
+
+    @Inject(method = "prepareQuadFlat", at = @At("HEAD"), cancellable = true)
+    private void nativeUnoccludedCorners(final BlockAndTintGetter level, final BlockState state, final BlockPos pos,
+                                         final int lightCoords, final BakedQuad quad, final QuadInstance instance, final CallbackInfo ci) {
+        final CustomBlockLighting lighting = lighting(state, quad);
+        if (lighting != null && lighting.ambientOcclusion() == 0F) {
+            // Zero strength removes ambient attenuation, not native corner light sampling.
+            this.prepareQuadAmbientOcclusion(level, state, pos, quad, instance);
+            ci.cancel();
+        }
+    }
 
     @WrapOperation(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/LightCoordsUtil;smoothBlend(IIII)I"))
     private int nativeCornerLight(final int first, final int second, final int third, final int fourth,
