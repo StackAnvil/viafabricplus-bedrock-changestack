@@ -17,7 +17,9 @@ import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3fc;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -50,6 +52,30 @@ public abstract class MixinCustomBlockLighting {
                                   @Local(argsOnly = true) final BakedQuad quad) {
         return lighting(state, quad) == null ? original.call(first, second, third, fourth)
             : CustomBlockLighting.maximumLight(first, second, third, fourth);
+    }
+
+    @WrapOperation(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE",
+        target = "Lcom/mojang/blaze3d/vertex/QuadInstance;setColor(II)V"), require = 8, allow = 8)
+    private void nativeInterpolatedColor(final QuadInstance instance, final int vertexIndex, final int color,
+                                         final Operation<Void> original, @Local(argsOnly = true) final BlockState state,
+                                         @Local(argsOnly = true) final BakedQuad quad,
+                                         @Local(index = 42) final float first, @Local(index = 43) final float second,
+                                         @Local(index = 44) final float third, @Local(index = 45) final float fourth) {
+        if (lighting(state, quad) == null) {
+            original.call(instance, vertexIndex, color);
+            return;
+        }
+        final Vector3fc vertex = quad.position(vertexIndex);
+        // Java's corner order follows its adjacency table. Native faces group the X or Z axis first.
+        final float ambient = switch (quad.direction()) {
+            case DOWN -> CustomBlockLighting.interpolate(second, third, first, fourth, vertex.x(), vertex.z());
+            case UP -> CustomBlockLighting.interpolate(third, second, fourth, first, vertex.x(), vertex.z());
+            case NORTH -> CustomBlockLighting.interpolate(fourth, third, first, second, vertex.x(), vertex.y());
+            case SOUTH -> CustomBlockLighting.interpolate(second, third, first, fourth, vertex.x(), vertex.y());
+            case WEST -> CustomBlockLighting.interpolate(third, fourth, second, first, vertex.z(), vertex.y());
+            case EAST -> CustomBlockLighting.interpolate(second, first, third, fourth, vertex.z(), vertex.y());
+        };
+        original.call(instance, vertexIndex, ARGB.gray(Math.clamp(ambient, 0F, 1F)));
     }
 
     // These four corner averages occur in both the full-face and partial-face paths.
