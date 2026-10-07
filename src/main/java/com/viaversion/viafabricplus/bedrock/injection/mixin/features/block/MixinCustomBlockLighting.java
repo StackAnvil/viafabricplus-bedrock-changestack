@@ -25,6 +25,14 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(BlockModelLighter.class)
 public abstract class MixinCustomBlockLighting {
 
+    @WrapOperation(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/LightCoordsUtil;smoothBlend(IIII)I"))
+    private int nativeCornerLight(final int first, final int second, final int third, final int fourth,
+                                  final Operation<Integer> original, @Local(argsOnly = true) final BlockState state,
+                                  @Local(argsOnly = true) final BakedQuad quad) {
+        return lighting(state, quad) == null ? original.call(first, second, third, fourth)
+            : CustomBlockLighting.maximumLight(first, second, third, fourth);
+    }
+
     @WrapOperation(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ARGB;gray(F)I"))
     private int nativeAmbientColor(final float ambient, final Operation<Integer> original,
                                    @Local(argsOnly = true) final BlockAndTintGetter level,
