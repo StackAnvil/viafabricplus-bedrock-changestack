@@ -32,6 +32,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -204,6 +205,16 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
             this.setSwimming(this.viaFabricPlusBedrock$posture.swimming());
             this.setShiftKeyDown(this.viaFabricPlusBedrock$posture.sneaking());
         }
+    }
+
+    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
+    private boolean replaceJavaVerticalFlightInput(final LocalPlayer player, final Vec3 motion) {
+        return !BedrockFlightPhysics.applies(player);
+    }
+
+    @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
+    private void applyNativeFlightInput(final CallbackInfo ci) {
+        BedrockFlightPhysics.applyInput((LocalPlayer) (Object) this);
     }
 
     @Inject(method = "sendChanges", at = @At("RETURN"))

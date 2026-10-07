@@ -21,11 +21,16 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.expression.Definition;
+import com.llamalad7.mixinextras.expression.Expression;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -60,6 +65,30 @@ public abstract class MixinLivingEntity {
         if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()) {
             BedrockGeyserPhysics.apply(player);
         }
+    }
+
+    @Definition(id = "abs", method = "Ljava/lang/Math;abs(D)D")
+    @Definition(id = "horizontalDistanceSqr", method = "Lnet/minecraft/world/phys/Vec3;horizontalDistanceSqr()D")
+    @Expression({"abs(?) < ?", "?.horizontalDistanceSqr() < ?"})
+    @ModifyExpressionValue(method = "aiStep", at = @At("MIXINEXTRAS:EXPRESSION"), require = 4, allow = 4)
+    private boolean deferNativeFlightMotionCutoff(final boolean belowCutoff) {
+        return belowCutoff && !((Object) this instanceof LocalPlayer player && BedrockFlightPhysics.applies(player));
+    }
+
+    @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;computeModifiedFriction(FF)F", ordinal = 0))
+    private float retainNativeFlightBaseFriction(final float friction, final float modifier, final Operation<Float> original) {
+        return (Object) this instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)
+                ? friction : original.call(friction, modifier);
+    }
+
+    @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;handleRelativeFrictionAndCalculateMovement(Lnet/minecraft/world/phys/Vec3;F)Lnet/minecraft/world/phys/Vec3;"))
+    private Vec3 captureNativeFlightCollisionMotion(final LivingEntity entity, final Vec3 input, final float friction, final Operation<Vec3> original) {
+        final Vec3 motion = original.call(entity, input, friction);
+        if (entity instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)) {
+            // Flying players bypass liquid travel, so this is the motion after move and before Java gravity/friction.
+            ((IBedrockFlightMotion) player).viaFabricPlusBedrock$captureFlightMotion(motion, friction);
+        }
+        return motion;
     }
 
     @Shadow

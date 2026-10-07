@@ -52,13 +52,13 @@ final class BedrockNameTagsTest {
     }
 
     @Test
-    void keepsStyledSiblingsAcrossNewlinesAndAnchorsTheLastRow() {
+    void keepsStyledSiblingsAcrossNewlinesAndStartsAtTheOrigin() {
         final var red = Style.EMPTY.withColor(ChatFormatting.RED);
         final var blue = Style.EMPTY.withColor(ChatFormatting.BLUE).withBold(true);
         final var name = Component.literal("a\nb").setStyle(red)
             .append(Component.literal("c\nd").setStyle(blue));
         final var lines = BedrockNameTags.layout(name, 4);
-        assertEquals(List.of(-16, -6, 4), lines.stream().map(BedrockNameTags.Line::baseline).toList());
+        assertEquals(List.of(4, 14, 24), lines.stream().map(BedrockNameTags.Line::baseline).toList());
         assertEquals(List.of(red), styles(lines.getFirst().text()));
         assertEquals(List.of(red, blue), styles(lines.get(1).text()));
         assertEquals(List.of(blue), styles(lines.getLast().text()));
@@ -66,14 +66,18 @@ final class BedrockNameTagsTest {
     }
 
     @Test
-    void retainsBlankRowsAndWholeUnicodeCodepoints() {
-        final var name = Component.literal("\n\n\uD83D\uDE00\n");
-        final var lines = BedrockNameTags.layout(name, 2);
-        assertEquals(List.of(-28, -18, -8, 2), lines.stream().map(BedrockNameTags.Line::baseline).toList());
-        assertTrue(lines.getFirst().text().getString().isEmpty());
-        assertTrue(lines.get(1).text().getString().isEmpty());
-        assertEquals(1, lines.get(2).text().getString().codePointCount(0, lines.get(2).text().getString().length()));
-        assertTrue(lines.getLast().text().getString().isEmpty());
+    void skipsEmptyNativeRowsAndKeepsWholeUnicodeCodepoints() {
+        final var lines = BedrockNameTags.layout(Component.literal("\n\n\uD83D\uDE00\n"), 2);
+        assertEquals(1, lines.size());
+        assertEquals(2, lines.getFirst().baseline());
+        assertEquals(1, lines.getFirst().text().getString().codePointCount(0, lines.getFirst().text().getString().length()));
+        assertTrue(BedrockNameTags.layout(Component.literal("\n\n"), 2).isEmpty());
+        assertTrue(BedrockNameTags.layout(Component.empty(), 2).isEmpty());
+        assertEquals(0, BedrockNameTags.rowLift(0));
+        assertEquals(3, BedrockNameTags.layout(Component.literal("a\n \nb"), 0).size());
+        final var separated = BedrockNameTags.layout(Component.literal("a\n\nb\n"), 0);
+        assertEquals(List.of(0, 10), separated.stream().map(BedrockNameTags.Line::baseline).toList());
+        assertEquals(0.125, BedrockNameTags.rowLift(separated.size()));
     }
 
     @Test
@@ -85,8 +89,31 @@ final class BedrockNameTagsTest {
         assertEquals(2, lines.size());
         assertEquals(styles(first), styles(lines.getFirst().text()));
         assertEquals(styles(second), styles(lines.getLast().text()));
-        assertEquals(-10, lines.getFirst().baseline());
-        assertEquals(0, lines.getLast().baseline());
+        assertEquals(0, lines.getFirst().baseline());
+        assertEquals(10, lines.getLast().baseline());
+    }
+
+    @Test
+    void reproducesNativePixelScaleAndIntegerHalfWidths() {
+        assertEquals(0x3C5A740F, Float.floatToRawIntBits(BedrockNameTags.pixelScale(0.5F)));
+        assertEquals(0x3CDA740F, Float.floatToRawIntBits(BedrockNameTags.pixelScale(1F)));
+        assertEquals(0x3D5A740F, Float.floatToRawIntBits(BedrockNameTags.pixelScale(2F)));
+        for (final int width : new int[]{0, 1, 2, 7, 8, 15, 16}) {
+            assertEquals(-(float) (width / 2), BedrockNameTags.centerX(-width / 2F));
+        }
+    }
+
+    @Test
+    void liftsTheOriginBeforeAdvancingEachNativeRow() {
+        for (int rows = 1; rows <= 4; rows++) {
+            assertEquals((rows - 1) * 0.125, BedrockNameTags.rowLift(rows));
+            final var lines = BedrockNameTags.layout(Component.literal("a\n".repeat(rows - 1) + "b"), 0);
+            for (int row = 0; row < rows; row++) {
+                assertEquals(row * 10, lines.get(row).baseline());
+                final double position = BedrockNameTags.rowLift(rows) - lines.get(row).baseline() * BedrockNameTags.pixelScale(1F);
+                assertEquals((rows - 1) * 0.125 - row * Float.intBitsToFloat(0x3CDA740F) * 10, position, 0.0000001);
+            }
+        }
     }
 
     private static List<Style> styles(final Component component) {

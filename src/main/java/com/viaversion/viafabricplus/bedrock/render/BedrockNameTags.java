@@ -28,7 +28,23 @@ public final class BedrockNameTags {
         return mode == Font.DisplayMode.SEE_THROUGH ? color | 0xFF000000 : color;
     }
 
+    public static float pixelScale(final float recordScale) {
+        // Keep the two original native float multiplications in order.
+        return recordScale * 1.6F * 0.016666668F;
+    }
+
+    public static float centerX(final float javaCenter) {
+        // Java centers at -width / 2F; native truncates the integer half-width first.
+        final int halfWidth = (int) -javaCenter;
+        return -(float) halfWidth;
+    }
+
+    public static double rowLift(final int rows) {
+        return Math.max(0, rows - 1) * 0.125;
+    }
+
     public static List<Line> layout(final Component name, final int baseline) {
+        if (name.getString().isEmpty()) return List.of();
         if (!name.getString().contains("\n")) return List.of(new Line(name, baseline));
         final List<MutableComponent> rows = new ArrayList<>();
         rows.add(Component.empty());
@@ -43,9 +59,10 @@ public final class BedrockNameTags {
             append(rows.getLast(), text.substring(start), style);
             return Optional.empty();
         }, Style.EMPTY);
+        rows.removeIf(row -> row.getString().isEmpty());
         final List<Line> lines = new ArrayList<>(rows.size());
         for (int index = 0; index < rows.size(); index++) {
-            lines.add(new Line(rows.get(index), baseline - (rows.size() - index - 1) * LINE_ADVANCE));
+            lines.add(new Line(rows.get(index), baseline + index * LINE_ADVANCE));
         }
         return List.copyOf(lines);
     }

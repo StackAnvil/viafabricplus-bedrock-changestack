@@ -67,6 +67,39 @@ class BedrockTerrainLightingTest {
         }
     }
 
+    @Test
+    void appliesEveryMaterialStrengthToHeterogeneousNativeCorners() {
+        final BlockAndTintGetter level = (BlockAndTintGetter) Proxy.newProxyInstance(BlockAndTintGetter.class.getClassLoader(),
+                new Class<?>[]{BlockAndTintGetter.class}, (_, method, arguments) -> switch (method.getName()) {
+                    case "cardinalLighting" -> CardinalLighting.DEFAULT;
+                    case "getBlockState" -> {
+                        final BlockPos pos = (BlockPos) arguments[0];
+                        yield (pos.getX() == 0 && pos.getZ() == -1) || (pos.getX() == 1 && pos.getZ() == 0)
+                                ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                    }
+                    case "getBrightness" -> {
+                        final BlockPos pos = (BlockPos) arguments[1];
+                        yield arguments[0] == LightLayer.SKY ? pos.getZ() > 0 ? 12 : 2 : pos.getX() > 0 ? 9 : 1;
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final float[][] positions = {{0, 1, 0}, {1, 1, 0}, {0, 1, 1}, {1, 1, 1}};
+        final float[] ambient = {0.8F, 0.4F, 1F, 0.8F};
+        final int[] light = {LightCoordsUtil.pack(1, 2), LightCoordsUtil.pack(9, 2),
+                LightCoordsUtil.pack(1, 12), LightCoordsUtil.pack(9, 12)};
+        for (final float strength : new float[]{0F, 0.25F, 1F, 2F, 10F}) {
+            for (final boolean dimming : new boolean[]{false, true}) {
+                final Samples result = sample(level, Blocks.STONE.defaultBlockState(), new CustomBlockLighting(strength, dimming),
+                        Direction.UP, Direction.DOWN, positions);
+                for (int vertex = 0; vertex < 4; vertex++) {
+                    assertEquals(light[vertex], result.light()[vertex]);
+                    assertEquals((float) Math.pow(ambient[vertex] * (dimming ? CardinalLighting.DEFAULT.down() : 1F), strength),
+                            result.shade()[vertex], 1E-7F);
+                }
+            }
+        }
+    }
+
     private static Samples sample(final BlockAndTintGetter level, final BlockState state, final CustomBlockLighting material,
                                   final Direction face, final Direction shadeDirection, final float[][] positions) {
         final int[] light = new int[4];

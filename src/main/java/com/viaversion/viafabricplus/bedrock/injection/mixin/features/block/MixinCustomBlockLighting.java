@@ -5,8 +5,6 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.viaversion.viafabricplus.bedrock.block.BedrockBlockFace;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCustomBlocks;
@@ -38,11 +36,11 @@ public abstract class MixinCustomBlockLighting {
     }
 
     @Inject(method = "prepareQuadFlat", at = @At("HEAD"), cancellable = true)
-    private void nativeUnoccludedCorners(final BlockAndTintGetter level, final BlockState state, final BlockPos pos,
+    private void nativeFlatCorners(final BlockAndTintGetter level, final BlockState state, final BlockPos pos,
                                          final int lightCoords, final BakedQuad quad, final QuadInstance instance, final CallbackInfo ci) {
         final CustomBlockLighting material = lighting(state, quad);
-        if (material != null && material.ambientOcclusion() == 0F) {
-            // Zero strength removes ambient attenuation, not native corner light sampling.
+        if (material != null) {
+            // Use the authored material's corner inputs when Java selects flat lighting.
             prepareNativeFace(level, state, pos, quad, instance, material);
             ci.cancel();
         }
@@ -56,14 +54,6 @@ public abstract class MixinCustomBlockLighting {
                     instance.setLightCoords(vertex, light);
                     instance.setColor(vertex, ARGB.gray(shade));
                 });
-    }
-
-    @ModifyExpressionValue(method = "prepareQuadFlat", at = @At(value = "INVOKE",
-        target = "Lnet/minecraft/client/renderer/block/BlockModelLighter;getDirectionalBrightness(Lnet/minecraft/world/level/CardinalLighting;Lnet/minecraft/client/resources/model/geometry/BakedQuad;Lnet/minecraft/core/Direction;)F"))
-    private float nativeFlatDimming(final float original, @Local(argsOnly = true) final BlockState state,
-                                    @Local(argsOnly = true) final BakedQuad quad) {
-        final CustomBlockLighting material = lighting(state, quad);
-        return material == null ? original : material.shade(1F, original);
     }
 
     @Unique

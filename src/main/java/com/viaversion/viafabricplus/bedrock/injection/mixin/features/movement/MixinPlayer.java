@@ -23,8 +23,12 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.llamalad7.mixinextras.sugar.Local;
-import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
+import net.raphimc.viabedrock.api.model.FlightMovement;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import org.spongepowered.asm.mixin.Unique;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
@@ -38,7 +42,6 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -47,7 +50,40 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Player.class)
-public abstract class MixinPlayer extends Avatar {
+public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion {
+
+    @Unique
+    private Vec3 viaFabricPlusBedrock$flightMotion;
+
+    @Unique
+    private float viaFabricPlusBedrock$flightFriction;
+
+    @Unique
+    private float viaFabricPlusBedrock$flightInputX;
+
+    @Unique
+    private float viaFabricPlusBedrock$flightInputZ;
+
+    @Unique
+    private boolean viaFabricPlusBedrock$flightInputPrepared;
+
+    @Override
+    public void viaFabricPlusBedrock$prepareFlightInput(final float inputX, final float inputZ) {
+        this.viaFabricPlusBedrock$flightInputX = inputX;
+        this.viaFabricPlusBedrock$flightInputZ = inputZ;
+        this.viaFabricPlusBedrock$flightInputPrepared = true;
+    }
+
+    @Override
+    public void viaFabricPlusBedrock$captureFlightMotion(final Vec3 motion, final float friction) {
+        this.viaFabricPlusBedrock$flightMotion = motion;
+        this.viaFabricPlusBedrock$flightFriction = friction;
+    }
+
+    @Inject(method = "travel", at = @At("HEAD"))
+    private void beginNativeFlightTravel(final Vec3 input, final CallbackInfo ci) {
+        this.viaFabricPlusBedrock$flightMotion = null;
+    }
 
     protected MixinPlayer(final EntityType<? extends LivingEntity> type, final Level level) {
         super(type, level);
@@ -120,12 +156,18 @@ public abstract class MixinPlayer extends Avatar {
     }
 
     @Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V", ordinal = 1))
-    private void removeFlySlipperiness(final Player instance, final Vec3 movement, @Local(argsOnly = true) final Vec3 input) {
-        if (ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) && input.horizontalDistanceSqr() == 0) {
-            instance.setDeltaMovement(new Vec3(0, movement.y, 0));
+    private void finishNativeFlightMovement(final Player instance, final Vec3 movement) {
+        if (instance instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)
+                && this.viaFabricPlusBedrock$flightMotion != null && this.viaFabricPlusBedrock$flightInputPrepared) {
+            final Vec3 motion = this.viaFabricPlusBedrock$flightMotion;
+            final Position3f result = FlightMovement.finish(new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
+                    this.viaFabricPlusBedrock$flightFriction, this.viaFabricPlusBedrock$flightInputX, this.viaFabricPlusBedrock$flightInputZ,
+                    BedrockMovementEffects.flightContext(player.getId()));
+            instance.setDeltaMovement(result.x(), result.y(), result.z());
         } else {
             instance.setDeltaMovement(movement);
         }
+        this.viaFabricPlusBedrock$flightInputPrepared = false;
     }
 
 }
