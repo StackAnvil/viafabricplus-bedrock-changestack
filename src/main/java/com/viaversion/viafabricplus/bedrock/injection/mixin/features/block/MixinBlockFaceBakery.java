@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
-import com.viaversion.viafabricplus.bedrock.block.BedrockCullingRules;
+import com.viaversion.viafabricplus.bedrock.block.BedrockBlockFace;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.cuboid.CuboidFace;
 import net.minecraft.client.resources.model.cuboid.CuboidRotation;
@@ -21,19 +21,21 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(FaceBakery.class)
-public abstract class MixinCullingFaceBakery {
+public abstract class MixinBlockFaceBakery {
     @Inject(method = "bakeQuad(Lnet/minecraft/client/resources/model/ModelBaker;Lorg/joml/Vector3fc;Lorg/joml/Vector3fc;Lnet/minecraft/client/resources/model/cuboid/CuboidFace;Lnet/minecraft/client/resources/model/sprite/Material$Baked;Lnet/minecraft/core/Direction;Lnet/minecraft/client/renderer/block/dispatch/ModelState;Lnet/minecraft/client/resources/model/cuboid/CuboidRotation;Lnet/minecraft/core/Direction;I)Lnet/minecraft/client/resources/model/geometry/BakedQuad;", at = @At("RETURN"), cancellable = true)
-    private static void retainNativeCulling(final ModelBaker baker, final Vector3fc from, final Vector3fc to, final CuboidFace face,
+    private static void retainNativeFace(final ModelBaker baker, final Vector3fc from, final Vector3fc to, final CuboidFace face,
                                            final Material.Baked material, final Direction direction, final ModelState state,
                                            final CuboidRotation rotation, final Direction shade, final int emission,
                                            final CallbackInfoReturnable<BakedQuad> cir) {
-        final var rules = ((BedrockCullingRules) (Object) face).viaFabricPlusBedrock$cullingRules();
-        if (rules.isEmpty()) return;
+        final var rules = ((BedrockBlockFace) (Object) face).viaFabricPlusBedrock$cullingRules();
+        final var lighting = ((BedrockBlockFace) (Object) face).viaFabricPlusBedrock$lighting();
+        if (rules.isEmpty() && lighting == null) return;
         final BakedQuad original = cir.getReturnValue();
-        // Keep native rule identity separate from Java's interned geometry and materials.
+        // Keep native face identity separate from Java's interned geometry and materials.
         final BakedQuad quad = new BakedQuad(original.position0(), original.position1(), original.position2(), original.position3(),
             original.packedUV0(), original.packedUV1(), original.packedUV2(), original.packedUV3(), original.direction(), original.materialInfo());
-        ((BedrockCullingRules) (Object) quad).viaFabricPlusBedrock$cullingRules(rules);
+        ((BedrockBlockFace) (Object) quad).viaFabricPlusBedrock$cullingRules(rules);
+        ((BedrockBlockFace) (Object) quad).viaFabricPlusBedrock$lighting(lighting);
         cir.setReturnValue(quad);
     }
 }

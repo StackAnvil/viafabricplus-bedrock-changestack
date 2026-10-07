@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
-import com.viaversion.viafabricplus.bedrock.block.BedrockCullingRules;
+import com.viaversion.viafabricplus.bedrock.block.BedrockBlockFace;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCustomCulling;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
@@ -28,7 +28,7 @@ public abstract class MixinCustomBlockCulling {
     private void nativeTerrainCulling(final BlockQuadOutput output, final float x, final float y, final float z,
                                      final BlockAndTintGetter level, final BlockState state, final BlockPos pos,
                                      final BakedQuad quad, final CallbackInfo ci) {
-        final var rules = ((BedrockCullingRules) (Object) quad).viaFabricPlusBedrock$cullingRules();
+        final var rules = ((BedrockBlockFace) (Object) quad).viaFabricPlusBedrock$cullingRules();
         if (this.cull && !rules.isEmpty() && !BedrockCustomCulling.visible(level, pos, state, rules)) ci.cancel();
     }
 }
