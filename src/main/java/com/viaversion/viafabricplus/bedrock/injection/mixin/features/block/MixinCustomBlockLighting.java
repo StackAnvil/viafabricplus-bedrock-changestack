@@ -17,7 +17,6 @@ import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.state.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,6 +24,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(BlockModelLighter.class)
@@ -52,16 +52,39 @@ public abstract class MixinCustomBlockLighting {
             : CustomBlockLighting.maximumLight(first, second, third, fourth);
     }
 
-    @WrapOperation(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/ARGB;gray(F)I"))
-    private int nativeAmbientColor(final float ambient, final Operation<Integer> original,
-                                   @Local(argsOnly = true) final BlockAndTintGetter level,
-                                   @Local(argsOnly = true) final BlockState state,
-                                   @Local(argsOnly = true) final BakedQuad quad) {
+    // These four corner averages occur in both the full-face and partial-face paths.
+    // Shade each corner before Java interpolates it across the face.
+    @ModifyVariable(method = "prepareQuadAmbientOcclusion", at = @At("STORE"), index = 42, require = 2, allow = 2)
+    private float nativeCornerShade1(final float ambient, @Local(argsOnly = true) final BlockAndTintGetter level,
+                                     @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return shadeCorner(ambient, level, state, quad);
+    }
+
+    @ModifyVariable(method = "prepareQuadAmbientOcclusion", at = @At("STORE"), index = 43, require = 2, allow = 2)
+    private float nativeCornerShade2(final float ambient, @Local(argsOnly = true) final BlockAndTintGetter level,
+                                     @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return shadeCorner(ambient, level, state, quad);
+    }
+
+    @ModifyVariable(method = "prepareQuadAmbientOcclusion", at = @At("STORE"), index = 44, require = 2, allow = 2)
+    private float nativeCornerShade3(final float ambient, @Local(argsOnly = true) final BlockAndTintGetter level,
+                                     @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return shadeCorner(ambient, level, state, quad);
+    }
+
+    @ModifyVariable(method = "prepareQuadAmbientOcclusion", at = @At("STORE"), index = 45, require = 2, allow = 2)
+    private float nativeCornerShade4(final float ambient, @Local(argsOnly = true) final BlockAndTintGetter level,
+                                     @Local(argsOnly = true) final BlockState state, @Local(argsOnly = true) final BakedQuad quad) {
+        return shadeCorner(ambient, level, state, quad);
+    }
+
+    @Unique
+    private static float shadeCorner(final float ambient, final BlockAndTintGetter level,
+                                     final BlockState state, final BakedQuad quad) {
         final CustomBlockLighting lighting = lighting(state, quad);
-        if (lighting == null) return original.call(ambient);
+        if (lighting == null) return ambient;
         final Direction direction = quad.materialInfo().shadeDirectionOverride();
-        // Apply native material lighting before Java quantizes the vertex color.
-        return ARGB.gray(lighting.shade(ambient, level.cardinalLighting().byFace(direction == null ? quad.direction() : direction)));
+        return lighting.shade(ambient, level.cardinalLighting().byFace(direction == null ? quad.direction() : direction));
     }
 
     @ModifyExpressionValue(method = "prepareQuadAmbientOcclusion", at = @At(value = "INVOKE",
