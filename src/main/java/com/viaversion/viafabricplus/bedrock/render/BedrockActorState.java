@@ -54,6 +54,10 @@ public final class BedrockActorState {
         return ACTORS.getByRuntimeId(runtimeId);
     }
 
+    public static UUID uuidByUniqueId(final long uniqueId) {
+        return ACTORS.uuidByUniqueId(uniqueId);
+    }
+
     public static UUID lifetime(final UUID uuid) {
         final var state = state(uuid);
         return state == null ? null : state.lifetime();

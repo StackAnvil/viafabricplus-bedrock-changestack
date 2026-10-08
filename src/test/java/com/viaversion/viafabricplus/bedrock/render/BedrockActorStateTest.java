@@ -167,6 +167,32 @@ final class BedrockActorStateTest {
         }
     }
 
+    @Test
+    void resolvesNativeUniqueIdsAcrossCodecAndLifetimeReplacement() {
+        final UUID local = UUID.randomUUID(), wire = UUID.randomUUID(), lifetime = UUID.randomUUID();
+        final var legacy = snapshot(wire, lifetime, false, null);
+        final var identified = new NativeActorMessage.Snapshot(wire, lifetime, true, legacy.runtimeId(),
+                legacy.identifier(), legacy.name(), legacy.scale(), legacy.flags(), legacy.variant(),
+                legacy.markVariant(), legacy.spellColor(), legacy.properties(), -17L);
+        try {
+            BedrockActorState.apply(identified, local);
+            assertEquals(local, BedrockActorState.uuidByUniqueId(-17));
+            assertNull(BedrockActorState.uuidByUniqueId(identified.runtimeId()));
+            BedrockActorState.apply(new NativeActorMessage.Remove(wire, UUID.randomUUID(), true), local);
+            assertEquals(local, BedrockActorState.uuidByUniqueId(-17));
+            BedrockActorState.apply(new NativeActorMessage.Snapshot(wire, lifetime, true, legacy.runtimeId(),
+                    legacy.identifier(), legacy.name(), legacy.scale(), legacy.flags(), legacy.variant(),
+                    legacy.markVariant(), legacy.spellColor(), legacy.properties()), local);
+            assertNull(BedrockActorState.uuidByUniqueId(-17));
+            BedrockActorState.apply(identified, local);
+            assertEquals(local, BedrockActorState.uuidByUniqueId(-17));
+            BedrockActorState.clear();
+            assertNull(BedrockActorState.uuidByUniqueId(-17));
+        } finally {
+            BedrockActorState.clear();
+        }
+    }
+
     private static NativeActorMessage.Snapshot snapshot(final UUID player, final UUID lifetime, final boolean charging, final Integer color) {
         return snapshot(player, lifetime, charging ? Set.of(ActorFlags.CHARGING) : Set.of(), color);
     }
