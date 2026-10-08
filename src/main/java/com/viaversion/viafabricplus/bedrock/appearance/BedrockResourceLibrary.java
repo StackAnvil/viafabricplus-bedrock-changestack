@@ -158,7 +158,7 @@ final class BedrockResourceLibrary {
         return this.packs.stream().map(Pack::name).toList();
     }
 
-    /** Image and UI layers in native order, without replacing the core's vanilla definitions. */
+    /** Image, font and UI layers in native order, without replacing the core's vanilla definitions. */
     List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> imagePacks() {
         final List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> result = new ArrayList<>();
         for (final Pack pack : this.packs) {
@@ -166,6 +166,7 @@ final class BedrockResourceLibrary {
             for (final var entry : pack.files.entrySet()) {
                 final String path = entry.getKey();
                 if (path.startsWith("ui/") && path.endsWith(".json")
+                        || path.startsWith("font/") && (path.endsWith(".ttf") || path.equals("font/font_metadata.json"))
                         || path.startsWith("textures/")
                         && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
                             || path.endsWith(".json") && java.util.stream.Stream.of("png", "jpg", "tga")

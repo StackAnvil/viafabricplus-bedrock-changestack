@@ -15,6 +15,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.Avatar;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /** Native UID selection and camera for admitted real player portraits. */
@@ -75,6 +76,13 @@ public final class NativeUiActorPortraits {
         return new Camera((float) Math.atan(dy) * 20F, (float) -Math.atan(dx) * 20F, rect.width());
     }
 
+    /** Converts Java's feet origin to the portrait's center before its pitch rotation. */
+    public static Vector3f centeredTranslation(final Quaternionfc rotation, final float actorHeight) {
+        if (!(actorHeight > 0) || !Float.isFinite(actorHeight))
+            throw new IllegalArgumentException("Invalid native portrait actor height");
+        return rotation.transform(new Vector3f(0, -actorHeight / 2F, 0)).add(0, 0, -5);
+    }
+
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
                      final float mouseX, final float mouseY, final float partialTick) {
         final Minecraft client = Minecraft.getInstance();
@@ -112,8 +120,9 @@ public final class NativeUiActorPortraits {
         final var renderState = context.scoped(() -> client.getEntityRenderDispatcher().extractEntity(player, partialTick));
         context.requireSupportedEffects();
         if (!(renderState instanceof AvatarRenderState state)) throw new IllegalArgumentException("Invalid native portrait player state");
-        graphics.entity(state, camera.scale(), new Vector3f(0, 0, -5),
-                new Quaternionf().rotateX((float) Math.toRadians(camera.pitch())), null,
+        final var rotation = new Quaternionf().rotateX((float) Math.toRadians(camera.pitch()));
+        graphics.entity(state, camera.scale(), centeredTranslation(rotation, state.boundingBoxHeight),
+                rotation, null,
                 Math.round(box.bounds().x()), Math.round(box.bounds().y()),
                 Math.round(box.bounds().x() + box.bounds().width()), Math.round(box.bounds().y() + box.bounds().height()));
     }

@@ -40,7 +40,7 @@ public final class NativeUiLayout {
     }
 
     private void visibility(final NativeUiScene.Node node, final boolean inherited) {
-        final boolean visible = inherited && node.flag("visible", true);
+        final boolean visible = inherited && node.flag("visible", true) && !node.flag("ignored", false);
         this.visibleNodes.put(node, visible);
         for (final var child : node.children()) this.visibility(child, visible);
     }
@@ -125,13 +125,13 @@ public final class NativeUiLayout {
             float used = 0;
             int fills = 0;
             for (int i = 0; i < result.size(); i++) {
-                if (!node.children().get(i).flag("visible", true)) continue;
+                if (!this.visibleNodes.getOrDefault(node.children().get(i), true)) continue;
                 if (fill(node.children().get(i), axis)) fills++;
                 else used += vertical ? result.get(i).height : result.get(i).width;
             }
             if (fills > 0) {
                 final float remainder = Math.max(0, (vertical ? height : width) - used) / fills;
-                for (int i = 0; i < result.size(); i++) if (node.children().get(i).flag("visible", true) && fill(node.children().get(i), axis))
+                for (int i = 0; i < result.size(); i++) if (this.visibleNodes.getOrDefault(node.children().get(i), true) && fill(node.children().get(i), axis))
                     result.set(i, this.measure(node.children().get(i), vertical ? availableWidth : remainder, vertical ? remainder : availableHeight));
             }
         }
@@ -213,7 +213,7 @@ public final class NativeUiLayout {
             if (node.type().equals("stack_panel")) {
                 childParent = vertical ? new Rect(x - scrollX, y + cursor - scrollY, size.width, childSize.height)
                     : new Rect(x + cursor - scrollX, y - scrollY, childSize.width, size.height);
-                if (child.flag("visible", true)) cursor += vertical ? childSize.height : childSize.width;
+                if (this.visibleNodes.getOrDefault(child, true)) cursor += vertical ? childSize.height : childSize.width;
             } else if (node.type().equals("grid")) {
                 final int[] position = grid.position(child, i);
                 childParent = new Rect(x + position[0] * cellWidth - scrollX, y + position[1] * cellHeight - scrollY,

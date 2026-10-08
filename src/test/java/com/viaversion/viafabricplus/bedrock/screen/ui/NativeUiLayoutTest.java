@@ -10,6 +10,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiLayoutTest {
     @Test
+    void excludesIgnoredBranchesFromStackRemaindersAndSiblingMetrics() {
+        final JsonObject ignored = node("panel", 400, 90);
+        ignored.addProperty("ignored", true);
+        children(ignored, node("label", 800, 100));
+        final JsonObject filling = node("panel", "fill", 20);
+        final JsonObject sibling = node("panel", "100%sm", 20);
+        final JsonObject fixed = node("panel", 40, 20);
+        final JsonObject root = node("stack_panel", 200, 20);
+        root.addProperty("orientation", "horizontal");
+        children(root, ignored, filling, fixed);
+        final var scene = scene(root);
+        final var box = layout(scene, 200, 20);
+        assertEquals(0, box.children().getFirst().bounds().width());
+        assertEquals(0, box.children().getFirst().children().getFirst().bounds().height());
+        assertEquals(160, box.children().get(1).bounds().width());
+        assertEquals(0, box.children().get(1).bounds().x());
+        assertEquals(160, box.children().get(2).bounds().x());
+
+        children(root, ignored, sibling, fixed);
+        assertEquals(40, layout(scene(root), 200, 20).children().get(1).bounds().width());
+        ignored.addProperty("ignored", false);
+        assertEquals(400, layout(scene(root), 200, 20).children().get(1).bounds().width());
+    }
+
+    @Test
     void inheritsImageOwnerExtentWithoutUsingSkinPixelDimensions() {
         final JsonObject owner = node("panel", 209, 10);
         final JsonObject absent = node("image", "default", "default");
