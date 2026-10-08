@@ -35,6 +35,60 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void placesStackChildrenWithoutAnchorsUnlessExplicitlyEnabled() {
+        for (final boolean vertical : new boolean[] {false, true}) {
+            for (final boolean anchored : new boolean[] {false, true}) {
+                final JsonObject stack = node("stack_panel", vertical ? 100 : 372, vertical ? 372 : 100);
+                stack.addProperty("orientation", vertical ? "vertical" : "horizontal");
+                stack.addProperty("use_child_anchors", anchored);
+                final JsonObject first = node("panel", 186, 186);
+                first.remove("anchor_from");
+                first.remove("anchor_to");
+                first.add("offset", pair(7, 11));
+                final JsonObject second = first.deepCopy();
+                children(stack, first, second);
+                final var boxes = layout(scene(stack), 400, 400).children();
+                final float cross = anchored ? -43 : 0;
+                assertEquals(new NativeUiLayout.Rect(vertical ? cross : 0, vertical ? 0 : cross, 186, 186),
+                    boxes.getFirst().bounds());
+                assertEquals(new NativeUiLayout.Rect(vertical ? cross : 186, vertical ? 186 : cross, 186, 186),
+                    boxes.get(1).bounds());
+            }
+        }
+    }
+
+    @Test
+    void appliesStackAnchorsUsingTheChildExtentAlongTheStackAxis() {
+        final JsonObject stack = node("stack_panel", 372, 100);
+        stack.addProperty("orientation", "horizontal");
+        stack.addProperty("use_child_anchors", true);
+        final JsonObject first = node("panel", 186, 186);
+        first.addProperty("anchor_from", "bottom_right");
+        first.addProperty("anchor_to", "bottom_right");
+        final JsonObject second = node("panel", 186, 186);
+        second.addProperty("anchor_to", "top_right");
+        children(stack, first, second);
+        final var boxes = layout(scene(stack), 400, 400).children();
+        assertEquals(new NativeUiLayout.Rect(0, -86, 186, 186), boxes.getFirst().bounds());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 186, 186), boxes.get(1).bounds());
+    }
+
+    @Test
+    void retainsAnchorsAndOffsetsInsidePanelChildrenOfStacks() {
+        final JsonObject stack = node("stack_panel", 372, 100);
+        stack.addProperty("orientation", "horizontal");
+        final JsonObject owner = node("panel", 186, 100);
+        final JsonObject child = node("panel", 40, 20);
+        child.addProperty("anchor_from", "center");
+        child.addProperty("anchor_to", "center");
+        child.add("offset", pair(7, 11));
+        children(owner, child);
+        children(stack, owner);
+        final var box = layout(scene(stack), 400, 400).children().getFirst().children().getFirst();
+        assertEquals(new NativeUiLayout.Rect(80, 51, 40, 20), box.bounds());
+    }
+
+    @Test
     void inheritsImageOwnerExtentWithoutUsingSkinPixelDimensions() {
         final JsonObject owner = node("panel", 209, 10);
         final JsonObject absent = node("image", "default", "default");

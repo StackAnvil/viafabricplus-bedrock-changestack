@@ -36,7 +36,7 @@ public final class NativeUiLayout {
         this.work = 0;
         final Size size = this.measure(node, width, height);
         final Rect viewport = new Rect(0, 0, width, height);
-        return this.place(node, viewport, size, 0, viewport, scroll);
+        return this.place(node, viewport, size, 0, viewport, scroll, null);
     }
 
     private void visibility(final NativeUiScene.Node node, final boolean inherited) {
@@ -177,18 +177,21 @@ public final class NativeUiLayout {
     }
 
     private Box place(final NativeUiScene.Node node, final Rect parent, final Size size, final float parentLayer,
-                      final Rect parentClip, final Map<NativeUiScene.Node, Float> scroll) {
+                      final Rect parentClip, final Map<NativeUiScene.Node, Float> scroll, final NativeUiScene.Node container) {
         if (!this.visibleNodes.getOrDefault(node, true)) {
             final Rect bounds = new Rect(parent.x, parent.y, 0, 0);
             return new Box(node, bounds, parentClip, EMPTY, bounds, parentLayer,
-                node.children().stream().map(child -> this.place(child, bounds, EMPTY, parentLayer, parentClip, scroll)).toList());
+                node.children().stream().map(child -> this.place(child, bounds, EMPTY, parentLayer, parentClip, scroll, node)).toList());
         }
         final float[] from = anchor(node.string("anchor_from", "center"));
         final float[] to = anchor(node.string("anchor_to", "center"));
-        final float x = parent.x + parent.width * from[0] - size.width * to[0]
-            + offset(node, 0, parent.width, size);
-        final float y = parent.y + parent.height * from[1] - size.height * to[1]
-            + offset(node, 1, parent.height, size);
+        // Stack panels own child positions and only apply anchors when explicitly enabled.
+        final boolean stacked = container != null && container.type().equals("stack_panel");
+        final boolean anchored = !stacked || container.flag("use_child_anchors", false);
+        final float x = parent.x + (anchored ? parent.width * from[0] - size.width * to[0] : 0)
+            + (stacked ? 0 : offset(node, 0, parent.width, size));
+        final float y = parent.y + (anchored ? parent.height * from[1] - size.height * to[1] : 0)
+            + (stacked ? 0 : offset(node, 1, parent.height, size));
         final Rect bounds = new Rect(x, y, size.width, size.height);
         final Rect clip = node.scroll() || node.flag("clips_children", false) ? parentClip.intersect(bounds) : parentClip;
         final List<Size> sizes = this.children(node, size.width, size.height);
@@ -219,7 +222,7 @@ public final class NativeUiLayout {
                 childParent = new Rect(x + position[0] * cellWidth - scrollX, y + position[1] * cellHeight - scrollY,
                     grid.manual ? size.width : cellWidth, grid.manual ? size.height : cellHeight);
             } else childParent = new Rect(x - scrollX, y - scrollY, size.width, size.height);
-            children.add(this.place(child, childParent, childSize, layer, clip, scroll));
+            children.add(this.place(child, childParent, childSize, layer, clip, scroll, node));
         }
         Rect viewport = bounds;
         if (node.scroll() && !contentName.isEmpty()) {
@@ -252,7 +255,7 @@ public final class NativeUiLayout {
         final List<Size> sizes = this.children(box.node, bounds.width, bounds.height);
         final List<Box> children = new ArrayList<>();
         for (int i = 0; i < sizes.size(); i++)
-            children.add(this.place(box.node.children().get(i), bounds, sizes.get(i), box.layer, box.clip, scroll));
+            children.add(this.place(box.node.children().get(i), bounds, sizes.get(i), box.layer, box.clip, scroll, box.node));
         children.sort(Comparator.comparingDouble(Box::layer));
         return new Box(box.node, bounds, box.clip, this.content(box.node, sizes, bounds.width, bounds.height),
             bounds, box.layer, List.copyOf(children));
