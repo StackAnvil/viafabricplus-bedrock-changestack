@@ -364,6 +364,7 @@ public final class BedrockPlayerSkins {
             queries.put("is_riding", state.isPassenger);
             queries.put("is_alive", true);
             queries.put("target_x_rotation", state.xRot);
+            queries.put("head_x_rotation", BedrockPlayerQueries.headPitch(state.xRot));
             queries.put("target_y_rotation", gui == null ? state.yRot : gui.yaw());
             queries.put("modified_move_speed", state.walkAnimationSpeed);
             queries.put("modified_distance_moved", state.walkAnimationPos);
@@ -833,6 +834,7 @@ public final class BedrockPlayerSkins {
         queries.put("blocking", BedrockActorState.isBlocking(entity.getUUID(), entity.isBlocking()));
         queries.put("shield_blocking_bob", BedrockActorState.shieldBlockingBob(entity.getUUID(), partialTick));
         queries.put("target_x_rotation", state.xRot);
+        queries.put("head_x_rotation", BedrockPlayerQueries.headPitch(state.xRot));
         queries.put("target_y_rotation", BedrockGuiActorContext.current() == null ? state.yRot : BedrockGuiActorContext.current().yaw());
         queries.put("body_y_rotation", state.bodyRot);
         queries.put("walk_distance", entity instanceof BedrockWalkingAnimation.Provider walking
