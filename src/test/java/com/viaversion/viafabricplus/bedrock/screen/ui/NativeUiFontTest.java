@@ -84,6 +84,27 @@ final class NativeUiFontTest {
         assertEquals(new NativeUiLayout.Rect(0, 0, 3.75F, .5625F), layout(label).bounds());
     }
 
+    @Test
+    void keepsFractionalFamilyLineAdvancesThroughWrappedStackLayout() {
+        final JsonObject root = node("stack_panel", 30, "100%c");
+        final JsonObject title = node("label", 30, "default");
+        title.addProperty("font_size", "large");
+        title.addProperty("font_line_height", 11.8125F);
+        final JsonObject fallback = node("label", 30, "default");
+        final JsonArray children = new JsonArray();
+        children.add(title);
+        children.add(fallback);
+        root.add("children", children);
+        final var box = layout(root);
+        assertEquals(94.5F, box.children().getFirst().bounds().height());
+        assertEquals(94.5F, box.children().get(1).bounds().y());
+        assertEquals(112.5F, box.bounds().height());
+        assertEquals(11.8125F, NativeUiFont.lineHeight(box.children().getFirst().node(), 9));
+        assertEquals(9, NativeUiFont.lineHeight(box.children().get(1).node(), 9));
+        title.addProperty("font_line_height", -1);
+        assertThrows(IllegalArgumentException.class, () -> layout(root));
+    }
+
     private static NativeUiLayout.Box layout(final JsonObject root) {
         root.addProperty("anchor_from", "top_left");
         root.addProperty("anchor_to", "top_left");

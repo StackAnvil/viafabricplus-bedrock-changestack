@@ -43,55 +43,116 @@ final class NativeUiActorPortraitsTest {
     }
 
     @Test
-    void centersTheActorAtEveryPitchAndGuiScaleWithoutChangingNativeCameraUnits() {
+    void matchesNativePlayerRootVerticesAtEveryPitchAndGuiScale() {
+        // Bedrock 1.26.51.1 zero-position renderer matrix: scale 1/16, script scale .9375.
+        // Original getter14253cee0 returned 1.6200100183; native live final rootY was -.2064357996.
         for (final int guiScale : new int[] {1, 2, 3}) {
-            for (final float height : new float[] {.6F, 1.5F, 1.8F}) {
-                for (final float pitch : new float[] {-30, 0, 30}) {
+            for (final float playerScale : new float[] {0, .5F, 1, 2}) {
+                for (final float pitch : new float[] {-30, 0, 22.608185F, 30}) {
                     final var rotation = new Quaternionf().rotateX((float) Math.toRadians(pitch));
-                    final var translation = NativeUiActorPortraits.centeredTranslation(rotation, height);
+                    final var translation = NativeUiActorPortraits.playerTranslation(rotation, playerScale);
                     final var pose = new PoseStack();
                     pose.translate(30 * guiScale, 45 * guiScale, 0);
                     pose.scale(60 * guiScale, 60 * guiScale, -60 * guiScale);
                     BedrockGuiActorContext.correctPose(pose, 60, guiScale);
                     pose.translate(translation.x, translation.y, translation.z);
                     pose.rotate(rotation);
-                    final var center = pose.last().pose().transformPosition(new Vector3f(0, height / 2F, 0));
-                    assertEquals(30 * guiScale, center.x, .0001F);
-                    assertEquals(45 * guiScale, center.y, .0001F);
-                    assertEquals(-5, center.z, .0001F);
-                    final var feet = pose.last().pose().transformPosition(new Vector3f());
-                    final var head = pose.last().pose().transformPosition(new Vector3f(0, height, 0));
-                    assertEquals(90 * guiScale, feet.y + head.y, .0001F);
-                    assertEquals(60 * guiScale * height * Math.cos(Math.toRadians(pitch)),
-                            feet.y - head.y, .0001F);
-                    assertEquals(pitch == 0 ? 0 : -Math.sin(Math.toRadians(pitch)) * height,
-                            feet.z - head.z, .0001F);
+                    // The Java Avatar/Living renderer applies these before drawing converted pixels.
+                    pose.scale(-playerScale, -playerScale, playerScale);
+                    pose.scale(.9375F, .9375F, .9375F);
+                    pose.translate(0, -1.501F, 0);
+                    for (final var point : List.of(new Vector3f(-4, -8, -4), new Vector3f(4, 0, 4),
+                            new Vector3f(-4, 12, -2), new Vector3f(4, 24, 2))) {
+                        final float nativeScale = .9375F * playerScale / 16F;
+                        final var expected = new Vector3f(-point.x * nativeScale,
+                                (1.5078125F - point.y / 16F) * .9375F * playerScale - 1.62001F,
+                                point.z * nativeScale);
+                        rotation.transform(expected);
+                        final var projected = pose.last().pose().transformPosition(new Vector3f(point).div(16F));
+                        assertEquals((30 + 60 * expected.x) * guiScale, projected.x, .001F);
+                        assertEquals((45 - 60 * expected.y) * guiScale, projected.y, .001F);
+                        assertEquals(expected.z - 5, projected.z, .0001F);
+                    }
                 }
             }
         }
     }
 
     @Test
-    void preservesAuthoredClippingInsteadOfInventingAHeightFit() {
+    void keepsTheHeadVisibleAndCropsTheLegsAtNativePlayerScale() {
         final var rotation = new Quaternionf();
-        final var translation = NativeUiActorPortraits.centeredTranslation(rotation, 1.8F);
+        final var translation = NativeUiActorPortraits.playerTranslation(rotation, 1);
         final var pose = new PoseStack();
         pose.translate(27.5F, 45, 0);
         pose.scale(54.72F, 54.72F, -54.72F);
         BedrockGuiActorContext.correctPose(pose, 54.72F, 1);
         pose.translate(translation.x, translation.y, translation.z);
-        final var feet = pose.last().pose().transformPosition(new Vector3f());
-        final var head = pose.last().pose().transformPosition(new Vector3f(0, 1.8F, 0));
-        assertTrue(head.y < 0);
+        pose.scale(-1, -1, 1);
+        pose.scale(.9375F, .9375F, .9375F);
+        pose.translate(0, -1.501F, 0);
+        final var head = pose.last().pose().transformPosition(new Vector3f(0, -.5F, 0));
+        final var feet = pose.last().pose().transformPosition(new Vector3f(0, 1.5F, 0));
+        assertTrue(head.y > 0 && head.y < 90);
         assertTrue(feet.y > 90);
-        assertEquals(54.72F * 1.8F, feet.y - head.y, .0001F);
+        assertEquals(54.72F * 2 * .9375F, feet.y - head.y, .0001F);
+        assertEquals(-.2064357996F, 1.501F * .9375F + translation.y, .000001F);
     }
 
     @Test
-    void rejectsInvalidActorHeight() {
-        for (final float height : new float[] {0, -1, Float.NaN, Float.POSITIVE_INFINITY}) {
+    void changingTheIntermediateViewportPreservesProjectedPositionsAtEveryGuiScale() {
+        final var control = new NativeUiLayout.Rect(126.84F, 139, 54.72F, 90.24F);
+        for (final var clip : List.of(new NativeUiLayout.Rect(106.2F, 135, 96, 96),
+                new NativeUiLayout.Rect(0, 0, 400, 300), new NativeUiLayout.Rect(145, 180, 20, 30))) {
+            final var viewport = NativeUiActorPortraits.viewport(clip, 400, 300);
+            for (final int guiScale : new int[] {1, 2, 3}) {
+                for (final float pitch : new float[] {-30, 0, 22.608185F, 30}) {
+                    final var rotation = new Quaternionf().rotateX((float) Math.toRadians(pitch));
+                    final var pose = new PoseStack();
+                    pose.translate((viewport.x() + viewport.width() / 2F) * guiScale,
+                            (viewport.y() + viewport.height() / 2F) * guiScale, 0);
+                    pose.scale(control.width() * guiScale, control.width() * guiScale, -control.width() * guiScale);
+                    BedrockGuiActorContext.correctPose(pose, control.width(), guiScale);
+                    final var translation = NativeUiActorPortraits.viewportTranslation(control, viewport, rotation, 1);
+                    pose.translate(translation.x, translation.y, translation.z);
+                    pose.rotate(rotation);
+                    for (final var point : List.of(new Vector3f(), new Vector3f(.3F, .9F, -.4F),
+                            new Vector3f(-.58F, 2.21F, .51F))) {
+                        final var expected = rotation.transform(new Vector3f(point).add(0, (1.5078125F - 1.501F) * .9375F - 1.62001F, 0));
+                        final var projected = pose.last().pose().transformPosition(new Vector3f(point));
+                        assertEquals((control.x() + control.width() / 2F + control.width() * expected.x) * guiScale,
+                                projected.x, .001F);
+                        assertEquals((control.y() + control.height() / 2F - control.width() * expected.y) * guiScale,
+                                projected.y, .001F);
+                        assertEquals(expected.z - 5, projected.z, .001F);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void allowsModelOverflowInsideTheInheritedScissorAndClampsTheTextureToTheScreen() {
+        final var control = new NativeUiLayout.Rect(20.64F, 4, 54.72F, 90.24F);
+        final var viewport = NativeUiActorPortraits.viewport(new NativeUiLayout.Rect(0, 0, 96, 96), 200, 200);
+        assertFalse(control.contains(48, 2));
+        assertTrue(viewport.contains(48, 2));
+        assertFalse(viewport.contains(48, -1));
+        final var scissor = new net.minecraft.client.gui.navigation.ScreenRectangle(0, 1, 96, 94);
+        final var pip = new net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState(
+                new net.minecraft.client.renderer.entity.state.AvatarRenderState(), new Vector3f(), new Quaternionf(), null,
+                (int) viewport.x(), (int) viewport.y(), (int) (viewport.x() + viewport.width()),
+                (int) (viewport.y() + viewport.height()), control.width(), scissor);
+        assertEquals(scissor, pip.bounds());
+        assertEquals(control.width(), pip.scale());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 200, 100),
+                NativeUiActorPortraits.viewport(new NativeUiLayout.Rect(-10, -20, 250, 150), 200, 100));
+    }
+
+    @Test
+    void rejectsInvalidPlayerScale() {
+        for (final float scale : new float[] {-1, Float.NaN, Float.POSITIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class,
-                    () -> NativeUiActorPortraits.centeredTranslation(new Quaternionf(), height));
+                    () -> NativeUiActorPortraits.playerTranslation(new Quaternionf(), scale));
         }
     }
 

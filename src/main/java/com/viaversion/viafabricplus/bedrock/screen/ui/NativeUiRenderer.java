@@ -80,12 +80,12 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         try {
             graphics.pose().translate(box.bounds().x(), box.bounds().y());
             graphics.pose().scale(scale, scale);
-            int y = 0;
+            final float lineHeight = NativeUiFont.lineHeight(node, this.font.lineHeight);
             for (final var line : lines) {
                 final int lineWidth = this.font.width(line);
                 final int x = alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0;
-                graphics.text(this.font, line, x, y, color(node, alpha), node.flag("shadow", false));
-                y += this.font.lineHeight;
+                graphics.text(this.font, line, x, 0, color(node, alpha), node.flag("shadow", false));
+                graphics.pose().translate(0, lineHeight);
             }
         } finally {
             graphics.pose().popMatrix();

@@ -76,11 +76,32 @@ public final class NativeUiActorPortraits {
         return new Camera((float) Math.atan(dy) * 20F, (float) -Math.atan(dx) * 20F, rect.width());
     }
 
-    /** Converts Java's feet origin to the portrait's center before its pitch rotation. */
-    public static Vector3f centeredTranslation(final Quaternionfc rotation, final float actorHeight) {
-        if (!(actorHeight > 0) || !Float.isFinite(actorHeight))
-            throw new IllegalArgumentException("Invalid native portrait actor height");
-        return rotation.transform(new Vector3f(0, -actorHeight / 2F, 0)).add(0, 0, -5);
+    /** Matches the native player renderer's height offset and converted model origin. */
+    public static Vector3f playerTranslation(final Quaternionfc rotation, final float playerScale) {
+        if (playerScale < 0 || !Float.isFinite(playerScale))
+            throw new IllegalArgumentException("Invalid native portrait player scale");
+        // Target player OffsetsComponent height is 1.62001, independent of collision bounds.
+        // Native root is (24 pixels + 1/128 block), while Java translates by 1.501 blocks.
+        final float originCorrection = (24F / 16F + 1F / 128F - 1.501F) * .9375F * playerScale;
+        return rotation.transform(new Vector3f(0, originCorrection - 1.62001F, 0)).add(0, 0, -5);
+    }
+
+    /** The native renderer uses the inherited scissor, not the custom control as a viewport. */
+    public static NativeUiLayout.Rect viewport(final NativeUiLayout.Rect clip, final int width, final int height) {
+        final var visible = clip.intersect(new NativeUiLayout.Rect(0, 0, width, height));
+        final int left = Math.round(visible.x()), top = Math.round(visible.y());
+        return new NativeUiLayout.Rect(left, top, Math.round(visible.x() + visible.width()) - left,
+                Math.round(visible.y() + visible.height()) - top);
+    }
+
+    /** Keeps the native control center when Java's intermediate texture uses a larger viewport. */
+    public static Vector3f viewportTranslation(final NativeUiLayout.Rect control, final NativeUiLayout.Rect viewport,
+                                               final Quaternionfc rotation, final float playerScale) {
+        if (!(control.width() > 0) || !Float.isFinite(control.width()))
+            throw new IllegalArgumentException("Invalid native portrait control width");
+        return playerTranslation(rotation, playerScale).add(
+                (control.x() + control.width() / 2F - viewport.x() - viewport.width() / 2F) / control.width(),
+                (viewport.y() + viewport.height() / 2F - control.y() - control.height() / 2F) / control.width(), 0);
     }
 
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
@@ -121,10 +142,11 @@ public final class NativeUiActorPortraits {
         context.requireSupportedEffects();
         if (!(renderState instanceof AvatarRenderState state)) throw new IllegalArgumentException("Invalid native portrait player state");
         final var rotation = new Quaternionf().rotateX((float) Math.toRadians(camera.pitch()));
-        graphics.entity(state, camera.scale(), centeredTranslation(rotation, state.boundingBoxHeight),
-                rotation, null,
-                Math.round(box.bounds().x()), Math.round(box.bounds().y()),
-                Math.round(box.bounds().x() + box.bounds().width()), Math.round(box.bounds().y() + box.bounds().height()));
+        final var viewport = viewport(box.clip(), graphics.guiWidth(), graphics.guiHeight());
+        if (viewport.width() <= 0 || viewport.height() <= 0) return;
+        graphics.entity(state, camera.scale(), viewportTranslation(box.bounds(), viewport, rotation, state.scale),
+                rotation, null, (int) viewport.x(), (int) viewport.y(),
+                (int) (viewport.x() + viewport.width()), (int) (viewport.y() + viewport.height()));
     }
 
     private void retire(final String key) {
