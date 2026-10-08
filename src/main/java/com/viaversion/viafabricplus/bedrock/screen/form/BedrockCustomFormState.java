@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSlider;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
@@ -17,7 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 
 /** Edits local input state through the same core resolver used by direct and proxy connections. */
-final class BedrockCustomFormState {
+final class BedrockCustomFormState implements NativeUiController.Inputs {
     private final ServerFormUi resolver;
     private final com.viaversion.viaversion.libs.gson.JsonObject form;
     private final JsonArray values;
@@ -56,25 +57,30 @@ final class BedrockCustomFormState {
         return this.input(index).get("type").getAsString();
     }
 
-    String text(final int index) {
+    @Override
+    public String text(final int index) {
         return this.values.get(index).getAsString();
     }
 
-    String placeholder(final int index) {
+    @Override
+    public String placeholder(final int index) {
         final var value = this.input(index).get("placeholder");
         return value == null ? "" : value.getAsString();
     }
 
-    int maxLength(final int index) {
+    @Override
+    public int maxLength(final int index) {
         final var value = this.input(index).get("max_length");
         return value == null ? 100 : value.getAsInt();
     }
 
-    boolean isSlider(final int index) {
+    @Override
+    public boolean isSlider(final int index) {
         return this.type(index).equals("slider") || this.type(index).equals("step_slider");
     }
 
-    boolean setText(final int index, final String value) {
+    @Override
+    public boolean setText(final int index, final String value) {
         if (!this.type(index).equals("input")) throw new IllegalArgumentException("Not a text input");
         if (value.length() > this.maxLength(index)) throw new IllegalArgumentException("Custom form text exceeds input limit");
         if (this.text(index).equals(value)) return false;
@@ -101,7 +107,8 @@ final class BedrockCustomFormState {
         this.expanded.remove(index);
     }
 
-    void slide(final int index, final double fraction) {
+    @Override
+    public void slide(final int index, final double fraction) {
         if (!Double.isFinite(fraction)) throw new IllegalArgumentException("Non-finite slider input");
         final var input = this.input(index);
         final double position = Math.clamp(fraction, 0, 1);
@@ -116,7 +123,8 @@ final class BedrockCustomFormState {
         } else throw new IllegalArgumentException("Not a slider input");
     }
 
-    void adjust(final int index, final int direction) {
+    @Override
+    public void adjust(final int index, final int direction) {
         final var input = this.input(index);
         if (Set.of("dropdown", "step_slider").contains(this.type(index)))
             this.select(index, Math.clamp(this.values.get(index).getAsInt() + direction, 0, input.getAsJsonArray("options").size() - 1));

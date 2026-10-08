@@ -3,21 +3,10 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.screen.form;
+package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.JsonOps;
-import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScreen;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScroll;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSlider;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -38,16 +27,13 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 
 /** Draws the authored scene, with ordinary Java event, focus, narration and response handling. */
-final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
-    private final Connection owner;
-    private final int formId;
-    private BedrockFormScene scene;
-    private final BedrockCustomFormState custom;
+public final class NativeUiSceneScreen extends Screen implements NativeUiScreen {
+    private final NativeUiController controller;
+    private NativeUiScene.Node scene;
     private final NativeUiImages images = new NativeUiImages();
     private final NativeUiAnimations animations = new NativeUiAnimations();
     private final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
@@ -56,27 +42,19 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
     private final Map<NativeUiScene.Node, NativeUiLayout.Box> geometry = new IdentityHashMap<>();
     private final Map<String, Action> actionWidgets = new HashMap<>();
     private final Map<String, NativeInput> inputWidgets = new HashMap<>();
-    private boolean customRefreshPending;
+    private boolean refreshPending;
     private NativeUiRenderer renderer;
     private NativeUiLayout.Box root;
-    private boolean responded;
     private Drag drag;
     private InputDrag inputDrag;
     private long imageRevision;
     private double pointerX = -1;
     private double pointerY = -1;
 
-    BedrockNativeFormScreen(final Connection owner, final int formId, final BedrockFormScene scene) {
-        this(owner, formId, scene, null);
-    }
-
-    BedrockNativeFormScreen(final Connection owner, final int formId, final BedrockFormScene scene,
-                            final BedrockCustomFormState custom) {
-        super(NativeUiText.component(scene.fallback().title()));
-        this.owner = owner;
-        this.formId = formId;
-        this.scene = scene;
-        this.custom = custom;
+    public NativeUiSceneScreen(final NativeUiController controller) {
+        super(NativeUiText.component(controller.title()));
+        this.controller = controller;
+        this.scene = controller.root();
     }
 
     @Override
@@ -103,7 +81,7 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
         for (final var control : boxes) {
             final var box = control.box;
             if (!box.node().interactive()) continue;
-            if (this.custom != null && box.node().type().equals("edit_box") && box.node().properties().has("input")) {
+            if (this.controller.inputs() != null && box.node().type().equals("edit_box") && box.node().properties().has("input")) {
                 final NativeInput input = this.inputWidgets.computeIfAbsent(control.key, key -> new NativeInput(box));
                 input.place(box);
                 if (!this.children().contains(input)) this.addWidget(input);
@@ -128,9 +106,8 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
             return true;
         });
         this.synchronize(this.draws(-1, -1));
-        if (!this.scene.fallback().buttons().isEmpty() && this.actions.values().stream()
-            .noneMatch(action -> action.visible && action.eligible && action.node.action() >= 0))
-            throw new IllegalArgumentException("Native form has no usable response controls");
+        this.controller.validateResponseControls(this.actions.values().stream()
+            .filter(action -> action.visible && action.eligible).map(action -> action.node).toList());
     }
 
     private static void controls(final NativeUiLayout.Box box, final String parent, final int occurrence,
@@ -150,10 +127,10 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
     private record ControlBox(NativeUiLayout.Box box, String key) {}
 
     private void layout() {
-        NativeUiPresentation.updateSliderStates(this.scene.root(), this::sliderHovered, this::sliderSelected);
-        this.scene.validateVisibleControls();
-        this.renderer().prepare(this.scene.root());
-        this.root = new NativeUiLayout(this.renderer()).layout(this.scene.root(), this.width, this.height, this.scroll);
+        NativeUiPresentation.updateSliderStates(this.scene, this::sliderHovered, this::sliderSelected);
+        this.controller.validateVisibleControls();
+        this.renderer().prepare(this.scene);
+        this.root = new NativeUiLayout(this.renderer()).layout(this.scene, this.width, this.height, this.scroll);
         this.root = NativeUiSlider.apply(this.root);
         this.geometry.clear();
         this.indexGeometry(this.root);
@@ -191,10 +168,10 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
         try {
-            this.refreshPendingCustom();
+            this.refreshPendingScene();
             this.pointerX = mouseX;
             this.pointerY = mouseY;
-            if (NativeUiPresentation.updateSliderStates(this.scene.root(), this::sliderHovered, this::sliderSelected))
+            if (NativeUiPresentation.updateSliderStates(this.scene, this::sliderHovered, this::sliderSelected))
                 this.layout();
             final List<NativeUiPresentation.Draw> draws = this.draws(mouseX, mouseY);
             this.synchronize(draws);
@@ -236,8 +213,7 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
                 Component.literal("Some menu images could not load."), 8, this.height - this.font.lineHeight - 8,
                 0xFFFFCCCC, true);
         } catch (final RuntimeException error) {
-            ViaFabricPlusBedrock.impl().logger().warn("Could not draw native form; opening its ordinary controls", error);
-            this.fallback();
+            this.controller.failed(error);
         }
     }
 
@@ -292,13 +268,13 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
 
     @Override
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-        if (this.custom != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if (this.controller.inputs() != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             for (final var draw : this.draws((int) event.x(), (int) event.y()).reversed()) {
                 final var box = draw.box();
                 if (!draw.enabled() || draw.alpha() <= 0 || !box.visibleBounds().contains(event.x(), event.y())
                     || !box.node().properties().has("input")) continue;
                 final int index = inputIndex(box.node());
-                if (!this.custom.isSlider(index)) continue;
+                if (!this.controller.inputs().isSlider(index)) continue;
                 final var owner = sliderOwner(this.root, box.node(), null);
                 if (owner == null) continue;
                 this.inputDrag = new InputDrag(index, owner);
@@ -396,10 +372,10 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
 
     @Override
     public boolean keyPressed(final KeyEvent event) {
-        if (this.custom != null && this.getFocused() instanceof Action action && action.node.properties().has("input")
+        if (this.controller.inputs() != null && this.getFocused() instanceof Action action && action.node.properties().has("input")
             && (event.key() == InputConstants.KEY_LEFT || event.key() == InputConstants.KEY_RIGHT)) {
-            this.custom.adjust(inputIndex(action.node), event.key() == InputConstants.KEY_LEFT ? -1 : 1);
-            this.refreshCustom();
+            this.controller.inputs().adjust(inputIndex(action.node), event.key() == InputConstants.KEY_LEFT ? -1 : 1);
+            this.refreshScene();
             return true;
         }
         if (!(this.getFocused() instanceof NativeInput) && (event.key() == InputConstants.KEY_PAGEUP || event.key() == InputConstants.KEY_PAGEDOWN
@@ -424,7 +400,7 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
             }
         }
         final boolean result = super.keyPressed(event);
-        this.refreshPendingCustom();
+        this.refreshPendingScene();
         if (this.getFocused() instanceof Action action) this.reveal(this.root, action.node);
         else if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node);
         return result;
@@ -433,7 +409,7 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
     @Override
     public boolean charTyped(final CharacterEvent event) {
         final boolean result = super.charTyped(event);
-        this.refreshPendingCustom();
+        this.refreshPendingScene();
         if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node);
         return result;
     }
@@ -474,13 +450,7 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
 
     @Override
     public void onClose() {
-        this.respond(-1);
-    }
-
-    private void respond(final int action) {
-        if (this.responded) return;
-        this.responded = true;
-        BedrockNativeForms.respond(this.owner, this.formId, action);
+        this.controller.cancel();
         this.minecraft.setScreenAndShow(null);
     }
 
@@ -491,13 +461,12 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
 
     @Override
     public void tick() {
-        if (!BedrockNativeForms.current(this.owner)) this.minecraft.setScreenAndShow(null);
+        if (!this.controller.current()) this.minecraft.setScreenAndShow(null);
         else if (this.imageRevision != this.images.revision()) {
             this.imageRevision = this.images.revision();
             try { this.layout(); }
             catch (final RuntimeException error) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not update native form images; opening its ordinary controls", error);
-                this.fallback();
+                this.controller.failed(error);
             }
         }
     }
@@ -513,25 +482,11 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
     }
 
     private void activate(final NativeUiScene.Node node) {
-        if (this.custom == null) { this.respond(node.action()); return; }
-        final String command = node.string("command", "");
-        if (command.equals("cancel") || node.action() == -1) { this.respond(-1); return; }
-        if (command.equals("submit")) {
-            if (this.responded) return;
-            final var response = this.custom.response();
-            this.responded = true;
-            BedrockNativeForms.respond(this.owner, this.formId, response);
-            this.minecraft.setScreenAndShow(null);
-            return;
+        switch (this.controller.activate(node)) {
+            case CLOSE -> this.minecraft.setScreenAndShow(null);
+            case STAY -> this.refreshScene();
+            case REPLACED -> { /* The controller transferred focus to another native screen. */ }
         }
-        if (!node.properties().has("input")) return;
-        final int index = inputIndex(node);
-        final var input = node.properties().getAsJsonObject("input");
-        if (command.equals("expand")) this.custom.expand(index);
-        else if (input.has("option")) this.custom.select(index, input.get("option").getAsBigDecimal().intValueExact());
-        else if (this.custom.type(index).equals("toggle")) this.custom.toggle(index);
-        else if (this.custom.isSlider(index)) this.custom.adjust(index, 1);
-        this.refreshCustom();
     }
 
     private static NativeUiLayout.Box sliderOwner(final NativeUiLayout.Box box, final NativeUiScene.Node target,
@@ -549,30 +504,29 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
         final boolean vertical = drag.owner.node().string("slider_direction", "horizontal").equals("vertical");
         final float extent = vertical ? drag.owner.bounds().height() : drag.owner.bounds().width();
         if (extent <= 0) return;
-        this.custom.slide(drag.index, NativeUiSlider.pointerFraction(drag.owner, x, y));
-        this.refreshCustom();
+        this.controller.inputs().slide(drag.index, NativeUiSlider.pointerFraction(drag.owner, x, y));
+        this.refreshScene();
         this.inputDrag = drag;
     }
 
-    private void refreshPendingCustom() {
-        if (this.customRefreshPending) this.refreshCustom();
+    private void refreshPendingScene() {
+        if (this.refreshPending) this.refreshScene();
     }
 
-    private void refreshCustom() {
-        if (this.custom == null) return;
-        this.customRefreshPending = false;
+    private void refreshScene() {
+        this.refreshPending = false;
         try {
             final Map<String, Float> offsets = new HashMap<>();
-            this.scrollOffsets(this.scene.root(), "", offsets, false);
-            this.scene = this.custom.scene();
+            this.scrollOffsets(this.scene, "", offsets, false);
+            this.controller.refresh();
+            this.scene = this.controller.root();
             if (this.renderer != null) this.renderer.reset();
             this.scroll.clear();
-            this.scrollOffsets(this.scene.root(), "", offsets, true);
+            this.scrollOffsets(this.scene, "", offsets, true);
             this.layout();
             this.reconcileWidgets();
         } catch (final RuntimeException error) {
-            ViaFabricPlusBedrock.impl().logger().warn("Could not update native custom form; requesting its ordinary controls", error);
-            this.fallback();
+            this.controller.failed(error);
         }
     }
 
@@ -586,17 +540,6 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
         for (final var child : node.children()) this.scrollOffsets(child, key, offsets, restore);
     }
 
-    private void fallback() {
-        if (this.custom == null)
-            this.minecraft.setScreenAndShow(new BedrockFallbackFormScreen(this.owner, this.formId, this.scene.fallback()));
-        else {
-            if (this.responded) return;
-            this.responded = true;
-            BedrockNativeForms.fallback(this.owner, this.formId);
-            this.minecraft.setScreenAndShow(null);
-        }
-    }
-
     private record InputDrag(int index, NativeUiLayout.Box owner) {}
 
     private final class NativeInput extends EditBox {
@@ -604,16 +547,16 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
         private NativeUiLayout.Box box;
 
         NativeInput(final NativeUiLayout.Box box) {
-            super(BedrockNativeFormScreen.this.font, 0, 0, 1, 1, NativeUiText.component(Action.caption(box.node())));
+            super(NativeUiSceneScreen.this.font, 0, 0, 1, 1, NativeUiText.component(Action.caption(box.node())));
             this.node = box.node();
             final int index = inputIndex(this.node);
-            this.setMaxLength(BedrockNativeFormScreen.this.custom.maxLength(index));
-            this.setValue(BedrockNativeFormScreen.this.custom.text(index));
-            this.setHint(NativeUiText.component(BedrockNativeFormScreen.this.custom.placeholder(index)));
+            this.setMaxLength(NativeUiSceneScreen.this.controller.inputs().maxLength(index));
+            this.setValue(NativeUiSceneScreen.this.controller.inputs().text(index));
+            this.setHint(NativeUiText.component(NativeUiSceneScreen.this.controller.inputs().placeholder(index)));
             this.setBordered(false);
             this.place(box);
             this.setResponder(value -> {
-                BedrockNativeFormScreen.this.customRefreshPending |= BedrockNativeFormScreen.this.custom.setText(index, value);
+                NativeUiSceneScreen.this.refreshPending |= NativeUiSceneScreen.this.controller.inputs().setText(index, value);
             });
         }
 
@@ -657,7 +600,7 @@ final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
 
         @Override
         public void onPress(final InputWithModifiers input) {
-            BedrockNativeFormScreen.this.activate(this.node);
+            NativeUiSceneScreen.this.activate(this.node);
         }
 
         @Override

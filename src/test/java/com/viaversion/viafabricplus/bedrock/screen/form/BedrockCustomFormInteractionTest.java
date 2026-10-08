@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.lang.reflect.InvocationTargetException;
 import java.util.function.Predicate;
@@ -155,21 +156,23 @@ final class BedrockCustomFormInteractionTest {
         field.set(game, font);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
-            final var screen = new BedrockNativeFormScreen(null, 0, state.scene(), state);
+            final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 0, state.scene(), state));
             screen.width = 240;
             screen.height = 210;
-            screen.init();
+            final var init = NativeUiSceneScreen.class.getDeclaredMethod("init");
+            init.setAccessible(true);
+            init.invoke(screen);
             interaction.run(state, screen);
         }
     }
 
-    private static NativeUiLayout.Box root(final BedrockNativeFormScreen screen) throws Exception {
-        final var field = BedrockNativeFormScreen.class.getDeclaredField("root");
+    private static NativeUiLayout.Box root(final NativeUiSceneScreen screen) throws Exception {
+        final var field = NativeUiSceneScreen.class.getDeclaredField("root");
         field.setAccessible(true);
         return (NativeUiLayout.Box) field.get(screen);
     }
 
-    private static NativeUiLayout.Box input(final BedrockNativeFormScreen screen, final int index,
+    private static NativeUiLayout.Box input(final NativeUiSceneScreen screen, final int index,
                                                 final String type) throws Exception {
         return find(root(screen), node -> node.type().equals(type) && node.properties().has("input")
             && node.properties().getAsJsonObject("input").get("index").getAsInt() == index
@@ -185,7 +188,7 @@ final class BedrockCustomFormInteractionTest {
         return null;
     }
 
-    private static void click(final BedrockNativeFormScreen screen, final NativeUiLayout.Box box) {
+    private static void click(final NativeUiSceneScreen screen, final NativeUiLayout.Box box) {
         assertNotNull(box);
         final var event = event(box.bounds().x() + 5, box.bounds().y() + 5);
         assertTrue(screen.mouseClicked(event, false));
@@ -196,21 +199,21 @@ final class BedrockCustomFormInteractionTest {
         return new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
     }
 
-    private static void pointer(final BedrockNativeFormScreen screen, final double x, final double y) throws Exception {
+    private static void pointer(final NativeUiSceneScreen screen, final double x, final double y) throws Exception {
         for (final String axis : new String[] {"X", "Y"}) {
-            final var field = BedrockNativeFormScreen.class.getDeclaredField("pointer" + axis);
+            final var field = NativeUiSceneScreen.class.getDeclaredField("pointer" + axis);
             field.setAccessible(true);
             field.setDouble(screen, axis.equals("X") ? x : y);
         }
     }
 
-    private static void invokeLayout(final BedrockNativeFormScreen screen) throws Exception {
-        final var method = BedrockNativeFormScreen.class.getDeclaredMethod("layout");
+    private static void invokeLayout(final NativeUiSceneScreen screen) throws Exception {
+        final var method = NativeUiSceneScreen.class.getDeclaredMethod("layout");
         method.setAccessible(true);
         method.invoke(screen);
     }
 
     private interface Interaction {
-        void run(BedrockCustomFormState state, BedrockNativeFormScreen screen) throws Exception;
+        void run(BedrockCustomFormState state, NativeUiSceneScreen screen) throws Exception;
     }
 }

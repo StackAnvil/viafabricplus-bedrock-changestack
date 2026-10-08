@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -37,7 +38,7 @@ public final class BedrockNativeForms {
             if (!current(owner)) return;
             try {
                 final BedrockCustomFormState state = new BedrockCustomFormState(message.scene());
-                client.setScreenAndShow(new BedrockNativeFormScreen(owner, message.formId(), state.scene(), state));
+                client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), state.scene(), state)));
             } catch (final RuntimeException error) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not render native custom form; requesting its ordinary controls", error);
                 fallback(owner, message.formId());
@@ -56,7 +57,7 @@ public final class BedrockNativeForms {
         client.execute(() -> {
             if (!current(owner)) return;
             try {
-                client.setScreenAndShow(new BedrockNativeFormScreen(owner, message.formId(), BedrockFormScene.parse(message.scene())));
+                client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), BedrockFormScene.parse(message.scene()), null)));
             } catch (final RuntimeException error) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; opening its ordinary controls", error);
                 try {

@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.SharedConstants;
@@ -56,15 +57,15 @@ class BedrockNativeFormWidgetIdentityTest {
         fontField.set(game, font);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
-            final var screen = new BedrockNativeFormScreen(null, 0, scene);
+            final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 0, scene, null));
             screen.width = 200;
             screen.height = 100;
-            screen.init();
+            initialize(screen);
             assertEquals(3, screen.children().size());
             final var controls = List.of(screen.getChildAt(10, 10).orElseThrow(),
                 screen.getChildAt(10, 40).orElseThrow(), screen.getChildAt(10, 70).orElseThrow());
             assertEquals(3, Set.copyOf(controls).size());
-            screen.init();
+            initialize(screen);
             for (int index = 0; index < controls.size(); index++)
                 assertSame(controls.get(index), screen.getChildAt(10, 10 + index * 30).orElseThrow());
             try (final var forms = mockStatic(BedrockNativeForms.class)) {
@@ -77,6 +78,12 @@ class BedrockNativeFormWidgetIdentityTest {
                 forms.verifyNoMoreInteractions();
             }
         }
+    }
+
+    private static void initialize(final NativeUiSceneScreen screen) throws Exception {
+        final var init = NativeUiSceneScreen.class.getDeclaredMethod("init");
+        init.setAccessible(true);
+        init.invoke(screen);
     }
 
     private static JsonObject panel(final int y, final int width, final int height) {
