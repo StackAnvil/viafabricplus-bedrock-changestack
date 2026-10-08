@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.List;
 import java.util.Set;
@@ -14,6 +15,9 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +26,7 @@ import static org.mockito.Mockito.*;
 
 class BedrockNativeFormWidgetIdentityTest {
     @Test
-    void keepsRepeatedTemplateControlsDistinctAndRetainsThemOnRefresh() throws Exception {
+    void keepsRepeatedControlsDistinctAcrossRefreshAndSendsOnlyTheClickedIndex() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final JsonObject root = panel(0, 200, 100);
@@ -46,6 +50,7 @@ class BedrockNativeFormWidgetIdentityTest {
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         final Minecraft game = mock(Minecraft.class);
+        when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
         fontField.set(game, font);
@@ -62,6 +67,15 @@ class BedrockNativeFormWidgetIdentityTest {
             screen.init();
             for (int index = 0; index < controls.size(); index++)
                 assertSame(controls.get(index), screen.getChildAt(10, 10 + index * 30).orElseThrow());
+            try (final var forms = mockStatic(BedrockNativeForms.class)) {
+                assertTrue(screen.mouseClicked(new MouseButtonEvent(10, 40,
+                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false));
+                forms.verify(() -> BedrockNativeForms.respond(null, 0, 1));
+                // The same screen must never send a second response while it is being closed.
+                screen.mouseClicked(new MouseButtonEvent(10, 70,
+                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+                forms.verifyNoMoreInteractions();
+            }
         }
     }
 
