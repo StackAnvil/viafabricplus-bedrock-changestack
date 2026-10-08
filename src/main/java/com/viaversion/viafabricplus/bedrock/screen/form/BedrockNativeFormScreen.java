@@ -91,7 +91,7 @@ final class BedrockNativeFormScreen extends Screen {
         this.actions.clear();
         this.inputs.clear();
         final List<ControlBox> boxes = new ArrayList<>();
-        controls(this.root, "", boxes);
+        controls(this.root, "", 0, boxes);
         boxes.sort(Comparator.comparingDouble((ControlBox control) -> control.box.layer()).reversed());
         final Set<String> retainedActions = new HashSet<>(), retainedInputs = new HashSet<>();
         for (final var control : boxes) {
@@ -127,10 +127,18 @@ final class BedrockNativeFormScreen extends Screen {
             throw new IllegalArgumentException("Native form has no usable response controls");
     }
 
-    private static void controls(final NativeUiLayout.Box box, final String parent, final List<ControlBox> result) {
-        final String path = parent + "/" + box.node().name();
-        result.add(new ControlBox(box, path + ":" + box.node().type() + ":" + box.node().properties().get("input")));
-        for (final var child : box.children()) controls(child, path, result);
+    private static void controls(final NativeUiLayout.Box box, final String parent, final int occurrence,
+                                 final List<ControlBox> result) {
+        // Collection templates repeat authored names. Retain each instance separately across scene refreshes.
+        final String name = box.node().name();
+        final String path = parent + "/" + name.length() + ":" + name + ":" + occurrence;
+        result.add(new ControlBox(box, path + ":" + box.node().type() + ":" + box.node().action()
+            + ":" + box.node().properties().get("input")));
+        final Map<String, Integer> occurrences = new HashMap<>();
+        for (final var child : box.children()) {
+            final int childOccurrence = occurrences.merge(child.node().name(), 1, Integer::sum) - 1;
+            controls(child, path, childOccurrence, result);
+        }
     }
 
     private record ControlBox(NativeUiLayout.Box box, String key) {}
