@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -25,9 +26,11 @@ final class NativeContainerGeometry {
             final var box = draw.box();
             final var node = box.node();
             validateActions(node);
-            if (!node.properties().has("inventory_actions") || !node.properties().has("inventory_slot")) continue;
+            if (!node.properties().has("inventory_actions")
+                    || !node.properties().has("inventory_slot")) continue;
             final int slot = node.properties().get("inventory_slot").getAsInt();
-            if (slot < 0 || slot >= slotCount) throw new IllegalArgumentException("Invalid native inventory slot");
+            if (slot < 0 || slot >= slotCount)
+                throw new IllegalArgumentException("Invalid native inventory slot");
             if (box.bounds().width() > 0 && box.bounds().height() > 0) this.registered.add(slot);
             if (draw.enabled() && draw.alpha() > 0 && box.visibleBounds().width() > 0 && box.visibleBounds().height() > 0)
                 regions.add(new SlotRegion(slot, box.bounds(), box.clip(), box.layer()));
@@ -65,6 +68,21 @@ final class NativeContainerGeometry {
     boolean contains(final int slot, final double x, final double y) {
         for (final var region : this.slots) if (region.slot == slot && region.contains(x, y)) return true;
         return false;
+    }
+
+    void requireAuthoredCoverage(final Set<Integer> requiredSlots, final int slotCount) {
+        if (requiredSlots.isEmpty()) {
+            throw new IllegalArgumentException("Native inventory has no actionable slots");
+        }
+        for (final int slot : requiredSlots) {
+            if (slot < 0 || slot >= slotCount) {
+                throw new IllegalArgumentException("Invalid authored inventory slot");
+            }
+            if (!this.registered.contains(slot)) {
+                throw new IllegalArgumentException(
+                        "Native inventory has an inaccessible authored slot");
+            }
+        }
     }
 
     void requireComplete(final int slotCount) {

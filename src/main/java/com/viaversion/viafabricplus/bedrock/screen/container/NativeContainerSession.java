@@ -28,6 +28,10 @@ final class NativeContainerSession<C, M> {
         return this.connection == connection && this.menu == menu && this.menuId == menuId;
     }
 
+    long sequence() {
+        return this.sequence;
+    }
+
     void close() { this.menu = null; this.menuId = -1; }
     void clear() { this.close(); this.connection = null; this.sequence = -1; }
 }

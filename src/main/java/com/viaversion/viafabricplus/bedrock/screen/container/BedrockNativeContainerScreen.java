@@ -7,21 +7,14 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import com.viaversion.viafabricplus.injection.access.core.IConnection;
+
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -35,15 +28,42 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.raphimc.viabedrock.api.model.NativeContainerAction;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 
-/** Native presentation of an existing Java menu. All inventory mutations stay in vanilla menu dispatch. */
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Real menu presentation; generic menus retain vanilla dispatch, scoped count-one controls use the
+ * negotiated native request backend.
+ */
 public final class BedrockNativeContainerScreen extends AbstractContainerScreen<ChestMenu> {
-    static final Set<String> RENDERERS = Set.of("inventory_item_renderer", "hover_text_renderer", "progress_bar_renderer", "flying_item_renderer", "live_horse_renderer");
+    static final Set<String> RENDERERS =
+            Set.of(
+                    "inventory_item_renderer",
+                    "hover_text_renderer",
+                    "progress_bar_renderer",
+                    "flying_item_renderer",
+                    "live_horse_renderer");
     private final Connection owner;
     private final ContainerUi program;
     private final ContainerUi.Kind kind;
+    private final boolean nativeActions;
+    private final long sequence;
+    private ContainerUi.ActionScope actionScope =
+            new ContainerUi.ActionScope(false, Set.of(), Set.of());
+    private boolean activated;
+    private boolean activationPending;
+    private int activationTicks;
     private final NativeUiImages images = new NativeUiImages();
     private NativeUiRenderer renderer;
     private NativeUiLayout.Box root;
@@ -62,12 +82,21 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private long imageRevision;
     private Boolean showTags;
 
-    BedrockNativeContainerScreen(final Connection owner, final ChestMenu menu, final Inventory inventory,
-            final Component title, final ContainerUi program, final ContainerUi.Kind kind) {
+    BedrockNativeContainerScreen(
+            final Connection owner,
+            final ChestMenu menu,
+            final Inventory inventory,
+            final Component title,
+            final ContainerUi program,
+            final ContainerUi.Kind kind,
+            final boolean nativeActions,
+            final long sequence) {
         super(menu, inventory, title);
         this.owner = owner;
         this.program = program;
         this.kind = kind;
+        this.nativeActions = nativeActions;
+        this.sequence = sequence;
     }
 
     void prepare(final Font font, final int width, final int height) {
@@ -93,27 +122,45 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void refresh() {
-        if (!this.current()) throw new IllegalStateException("Native inventory no longer owns the current menu");
+        if (!this.current())
+            throw new IllegalStateException("Native inventory no longer owns the current menu");
         this.renderer.reset();
         this.showTags = this.showTags();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (final Slot slot : this.menu.slots) slots.add(new ContainerUi.Slot(slot.index, NativeInventoryItemPresentation.values(slot.getItem(), false, this.showTags)));
         final var view = new ContainerUi.MenuView(this.menu.containerId, this.kind, this.title.getString(),
             slots, NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags));
-        final var scene = NativeUiScene.parse(this.program.resolve(view).toString(), RENDERERS);
+        final var resolved = this.program.resolve(view);
+        if (resolved == null)
+            throw new IllegalArgumentException("Unresolved native inventory presentation");
+        this.actionScope =
+                this.nativeActions
+                        ? ContainerUi.actionScope(resolved, this.menu.getRowCount() * 9)
+                        : new ContainerUi.ActionScope(false, Set.of(), Set.of());
+        if (this.nativeActions) {
+            for (final int slot : this.actionScope.referencedSlots()) {
+                if (!slots.get(slot).presentation().containsKey("#hover_text")) {
+                    throw new IllegalArgumentException("Unsupported native manual item description");
+                }
+            }
+        }
+        final var scene = NativeUiScene.parse(resolved.toString(), RENDERERS);
         this.renderer.prepare(scene.root());
         this.root = new NativeUiLayout(this.renderer).layout(scene.root(), this.width, this.height, this.scroll.offsets(scene.root()));
         this.draws = NativeUiPresentation.draws(this.root, box -> false);
         this.geometry = new NativeContainerGeometry(this.draws, this.menu.slots.size());
-        this.geometry.requireComplete(this.menu.slots.size());
+        this.requireCoverage();
         for (final var draw : this.draws) {
             final var node = draw.box().node();
             final String custom = node.string("renderer", "");
-            if (custom.equals("inventory_item_renderer") && node.flag("disabled_filter_visible", false))
+            if (custom.equals("inventory_item_renderer")
+                    && node.flag("disabled_filter_visible", false))
                 throw new IllegalArgumentException("Unsupported native inactive-item filter");
-            if ((custom.equals("inventory_item_renderer") || custom.equals("flying_item_renderer")) && draw.alpha() != 1)
+            if ((custom.equals("inventory_item_renderer") || custom.equals("flying_item_renderer"))
+                    && draw.alpha() != 1)
                 throw new IllegalArgumentException("Unsupported native inventory item opacity");
-            if (custom.equals("progress_bar_renderer")) NativeInventoryProgress.quads(draw.box(), draw.alpha(), 1);
+            if (custom.equals("progress_bar_renderer"))
+                NativeInventoryProgress.quads(draw.box(), draw.alpha(), 1);
         }
         this.vanillaCursor.clear();
         this.cursor(this.root, false);
@@ -125,6 +172,78 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.previous = this.menu.slots.stream().map(slot -> slot.getItem().copy()).toList();
         this.previousCarried = this.menu.getCarried().copy();
         this.imageRevision = this.images.revision();
+        if (this.activated && !this.actionScope.subset())
+            throw new IllegalArgumentException("Native inventory action scope changed");
+    }
+
+    private void requireCoverage() {
+        if (this.actionScope.subset()) {
+            this.geometry.requireAuthoredCoverage(this.actionScope.slots(), this.menu.slots.size());
+            this.requireSubsetMappings();
+        } else this.geometry.requireComplete(this.menu.slots.size());
+    }
+
+    private void requireSubsetMappings() {
+        for (final var draw : this.draws) {
+            if (!draw.box().node().properties().has("inventory_actions")) continue;
+            for (final var value :
+                    draw.box().node().properties().getAsJsonArray("inventory_actions")) {
+                final var mapping = value.getAsJsonObject();
+                final String target = mapping.get("to_button_id").getAsString();
+                if (target.equals("button.container_slot_hovered")) continue;
+                if (!target.equals("button.container_auto_place_one")
+                        || !mapping.get("mapping_type").getAsString().equals("pressed")
+                        || !Set.of("button.menu_select", "button.menu_ok")
+                                .contains(mapping.get("from_button_id").getAsString()))
+                    throw new IllegalArgumentException("Unsupported native subset input mapping");
+            }
+        }
+    }
+
+    void activate() {
+        if (!this.current() || !this.actionScope.subset() || !this.nativeActions) return;
+        this.activationPending = true;
+        this.activationTicks = 0;
+        this.send(NativeContainerAction.Mode.ACTIVATE, -1);
+    }
+
+    void activationResult(
+            final Connection owner,
+            final net.raphimc.viabedrock.api.model.NativeContainerStatus status) {
+        if (owner != this.owner
+                || !this.current()
+                || !this.activationPending
+                || status.menuId() != this.menu.containerId
+                || status.sequence() != this.sequence) return;
+        if (!status.accepted()) {
+            this.fallback(
+                    new IllegalArgumentException("Server rejected native inventory action scope"));
+            return;
+        }
+        this.activationPending = false;
+        this.activated = true;
+    }
+
+    private void send(final NativeContainerAction.Mode mode, final int slot) {
+        if (!this.current()) return;
+        ClientPlayNetworking.send(
+                new NativeContainerActionPayload(
+                        new NativeContainerAction(
+                                this.menu.containerId,
+                                this.sequence,
+                                this.menu.getStateId(),
+                                mode,
+                                slot)));
+    }
+
+    private void deactivate() {
+        try {
+            if (this.activated || this.activationPending)
+                this.send(NativeContainerAction.Mode.DEACTIVATE, -1);
+        } finally {
+            this.activated = false;
+            this.activationPending = false;
+        }
     }
 
     private Boolean showTags() {
@@ -138,13 +257,24 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     @Override
     protected void containerTick() {
         if (!this.current()) return;
+        if (this.activationPending && ++this.activationTicks >= 100) {
+            this.fallback(new IllegalStateException("Native inventory activation timed out"));
+            return;
+        }
         boolean changed = this.previous.size() != this.menu.slots.size()
             || !ItemStack.matches(this.previousCarried, this.menu.getCarried());
         for (int i = 0; !changed && i < this.previous.size(); i++)
             changed = !ItemStack.matches(this.previous.get(i), this.menu.slots.get(i).getItem());
         if (changed || !Objects.equals(this.showTags, this.showTags()) || this.images.revision() != this.imageRevision) {
-            try { this.refresh(); }
-            catch (final RuntimeException error) { this.fallback(error); }
+            this.refreshSafely();
+        }
+    }
+
+    private void refreshSafely() {
+        try {
+            this.refresh();
+        } catch (final RuntimeException error) {
+            this.fallback(error);
         }
     }
 
@@ -164,7 +294,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         try {
             this.draws = NativeUiPresentation.draws(this.root, box -> box.visibleBounds().contains(mouseX, mouseY));
             this.geometry = new NativeContainerGeometry(this.draws, this.menu.slots.size());
-            this.geometry.requireComplete(this.menu.slots.size());
+            this.requireCoverage();
             this.hoveredSlot = this.nativeHoveredSlot(mouseX, mouseY);
             final List<NativeUiPresentation.Draw> ordered = new ArrayList<>(this.draws);
             ordered.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
@@ -173,17 +303,24 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 final var box = draw.box();
                 if (this.vanillaCursor.contains(box.node())) continue;
                 if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
-                final var clip = box.node().type().equals("label") ? box.visibleBounds() : box.clip();
+                final var clip =
+                        box.node().type().equals("label") ? box.visibleBounds() : box.clip();
                 graphics.enableScissor(Math.round(clip.x()), Math.round(clip.y()),
                     Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
                 try {
                     final String custom = box.node().string("renderer", "");
-                    if (box.node().string("inventory_count", "").equals("slot")) this.count(graphics, box, draw.alpha());
-                    else if (box.node().string("inventory_count", "").equals("cursor")) { /* Vanilla carried decorations remain authoritative. */ }
-                    else if (custom.equals("inventory_item_renderer")) this.item(graphics, box, mouseX, mouseY, draw.alpha());
-                    else if (custom.equals("progress_bar_renderer")) this.progress(graphics, box, draw.alpha());
-                    else if (custom.equals("flying_item_renderer") && box.node() == this.flightOwner) this.flying(graphics, draw.alpha());
-                    else if (box.node().type().equals("custom") && custom.equals("live_horse_renderer"))
+                    if (box.node().string("inventory_count", "").equals("slot"))
+                        this.count(graphics, box, draw.alpha());
+                    else if (box.node().string("inventory_count", "").equals("cursor")) {
+                        /* Vanilla carried decorations remain authoritative. */
+                    } else if (custom.equals("inventory_item_renderer"))
+                        this.item(graphics, box, mouseX, mouseY, draw.alpha());
+                    else if (custom.equals("progress_bar_renderer"))
+                        this.progress(graphics, box, draw.alpha());
+                    else if (custom.equals("flying_item_renderer")
+                            && box.node() == this.flightOwner) this.flying(graphics, draw.alpha());
+                    else if (box.node().type().equals("custom")
+                            && custom.equals("live_horse_renderer"))
                         this.renderer.portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     else this.renderer.draw(graphics, draw);
                 } finally { graphics.disableScissor(); }
@@ -192,11 +329,16 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int mouseX, final int mouseY, final float alpha) {
-        if (alpha != 1) throw new IllegalArgumentException("Unsupported native inventory item opacity");
-        if (box.node().flag("disabled_filter_visible", false)) throw new IllegalArgumentException("Unsupported native inactive-item filter");
-        if (box.node().flag("inventory_cursor", false)) return; // Vanilla extractCarriedItem owns its actual quickcraft remainder.
-        if (!box.node().properties().has("inventory_slot")) throw new IllegalArgumentException("Inventory item has no actual slot");
-        final Slot slot = this.menu.slots.get(box.node().properties().get("inventory_slot").getAsInt());
+        if (alpha != 1)
+            throw new IllegalArgumentException("Unsupported native inventory item opacity");
+        if (box.node().flag("disabled_filter_visible", false))
+            throw new IllegalArgumentException("Unsupported native inactive-item filter");
+        if (box.node().flag("inventory_cursor", false))
+            return; // Vanilla extractCarriedItem owns its actual quickcraft remainder.
+        if (!box.node().properties().has("inventory_slot"))
+            throw new IllegalArgumentException("Inventory item has no actual slot");
+        final Slot slot =
+                this.menu.slots.get(box.node().properties().get("inventory_slot").getAsInt());
         this.drawingSlot = slot;
         graphics.pose().pushMatrix();
         try {
@@ -215,7 +357,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private void count(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
         final int slot = box.node().properties().get("inventory_slot").getAsInt();
         final var preview = this.previews.getOrDefault(slot, new Preview(this.menu.slots.get(slot).getItem(), null));
-        final String count = preview.count != null ? preview.count : preview.stack.getCount() > 1 ? Integer.toString(preview.stack.getCount()) : "";
+        final String count =
+                preview.count != null
+                        ? preview.count
+                        : preview.stack.getCount() > 1
+                                ? Integer.toString(preview.stack.getCount())
+                                : "";
         if (count.isEmpty()) return;
         this.renderer.label(graphics, box, alpha, this.renderer.styled(box.node(), Component.literal(count)));
     }
@@ -225,12 +372,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final var bag = box.node().properties().getAsJsonObject("property_bag");
         if (bag != null && bag.has("is_durability") && bag.get("is_durability").getAsBoolean()
             && box.node().properties().has("inventory_slot")) {
-            final var preview = this.previews.get(box.node().properties().get("inventory_slot").getAsInt());
+            final var preview =
+                    this.previews.get(box.node().properties().get("inventory_slot").getAsInt());
             if (preview != null) {
                 final var props = box.node().properties().deepCopy();
-                props.addProperty("touch_progress_bar_visible", preview.stack.isDamageableItem() && preview.stack.isDamaged());
+                props.addProperty(
+                        "touch_progress_bar_visible",
+                        preview.stack.isDamageableItem() && preview.stack.isDamaged());
                 props.addProperty("progress_bar_total_amount", preview.stack.getMaxDamage());
-                props.addProperty("progress_bar_current_amount", preview.stack.getMaxDamage() - preview.stack.getDamageValue());
+                props.addProperty(
+                        "progress_bar_current_amount",
+                        preview.stack.getMaxDamage() - preview.stack.getDamageValue());
                 final var node = new NativeUiScene.Node(box.node().name(), box.node().type(), props, box.node().children(), box.node().action());
                 progress = new NativeUiLayout.Box(node, box.bounds(), box.clip(), box.content(), box.scrollViewport(), box.layer(), box.children());
             }
@@ -246,7 +398,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void flying(final GuiGraphicsExtractor graphics, final float alpha) {
-        if (alpha != 1) throw new IllegalArgumentException("Unsupported native inventory flight opacity");
+        if (alpha != 1)
+            throw new IllegalArgumentException("Unsupported native inventory flight opacity");
         for (final var frame : this.flights.frames(System.nanoTime())) {
             graphics.pose().pushMatrix();
             try {
@@ -265,7 +418,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     private void anchors(final NativeUiLayout.Box box) {
         final var node = box.node();
-        if (this.flightOwner == null && node.string("renderer", "").equals("flying_item_renderer")) this.flightOwner = node;
+        if (this.flightOwner == null && node.string("renderer", "").equals("flying_item_renderer"))
+            this.flightOwner = node;
         if (node.properties().has("inventory_slot") && node.properties().has("collection")
             && box.bounds().width() > 0 && box.bounds().height() > 0)
             this.anchors.putIfAbsent(node.properties().get("inventory_slot").getAsInt(),
@@ -276,9 +430,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     @Override
     protected void slotClicked(final Slot slot, final int index, final int button, final ContainerInput input) {
         if (!this.current()) return;
+        if (this.actionScope.subset()) return;
         super.slotClicked(slot, index, button, input);
-        try { this.refresh(); }
-        catch (final RuntimeException error) { this.fallback(error); }
+        this.refreshSafely();
     }
 
     private record Preview(ItemStack stack, String count) {}
@@ -297,7 +451,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
         if (!this.current()) return false;
         if (!this.scroll.wheel(this.root, x, y, horizontal, vertical)) return super.mouseScrolled(x, y, horizontal, vertical);
-        this.refresh();
+        this.refreshSafely();
         return true;
     }
 
@@ -305,12 +459,20 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
         if (!this.current()) return false;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.press(this.root, event.x(), event.y())) {
-            this.refresh();
+            this.refreshSafely();
             return true;
         }
         for (final var draw : this.draws.reversed()) if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && draw.enabled() && draw.alpha() > 0
             && draw.box().node().string("inventory_command", "").equals("close")
             && draw.box().visibleBounds().contains(event.x(), event.y())) { this.onClose(); return true; }
+        if (this.actionScope.subset()) {
+            if (this.activated && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+                final int slot = this.geometry.hovered(event.x(), event.y());
+                if (this.actionScope.slots().contains(slot) && this.menu.slots.get(slot).isActive())
+                    this.send(NativeContainerAction.Mode.AUTO_PLACE_ONE, slot);
+            }
+            return true;
+        }
         return super.mouseClicked(event, doubleClick);
     }
 
@@ -318,30 +480,66 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public boolean mouseDragged(final MouseButtonEvent event, final double dx, final double dy) {
         if (!this.current()) return false;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.drag(this.root, event.x(), event.y())) {
-            this.refresh();
+            this.refreshSafely();
             return true;
         }
-        return super.mouseDragged(event, dx, dy);
+        return this.actionScope.subset() || super.mouseDragged(event, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(final MouseButtonEvent event) {
         if (!this.current()) return false;
-        return event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.release() || super.mouseReleased(event);
+        return event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.release()
+                || this.actionScope.subset()
+                || super.mouseReleased(event);
     }
 
     @Override
-    public boolean keyPressed(final KeyEvent event) { return this.current() && super.keyPressed(event); }
+    public boolean keyPressed(final KeyEvent event) {
+        if (!this.current()) return false;
+        if (!this.actionScope.subset()) return super.keyPressed(event);
+        if (event.key() == InputConstants.KEY_ESCAPE
+                || this.minecraft.options.keyInventory.matches(event)) this.onClose();
+        return true;
+    }
 
-    private void fallback(final RuntimeException error) {
+    void fallback(final RuntimeException error) {
         if (this.fallingBack) return;
         this.fallingBack = true;
-        ViaFabricPlusBedrock.impl().logger().warn("Unsupported native inventory presentation; retaining ordinary menu controls", error);
-        if (this.current()) BedrockNativeContainers.replace(new ContainerScreen(this.menu, this.minecraft.player.getInventory(), this.title));
+        try {
+            this.deactivate();
+        } catch (final RuntimeException transportError) {
+            if (transportError != error) error.addSuppressed(transportError);
+        } finally {
+            ViaFabricPlusBedrock.impl()
+                    .logger()
+                    .warn(
+                            "Unsupported native inventory presentation; retaining ordinary menu"
+                                    + " controls",
+                            error);
+            if (this.current())
+                BedrockNativeContainers.replace(
+                        new ContainerScreen(
+                                this.menu, this.minecraft.player.getInventory(), this.title));
+        }
     }
 
     void discard() { if (this.renderer != null) this.renderer.close(); this.images.close(); }
 
     @Override
-    public void removed() { this.discard(); super.removed(); }
+    public void removed() {
+        try {
+            this.deactivate();
+        } catch (final RuntimeException error) {
+            ViaFabricPlusBedrock.impl()
+                    .logger()
+                    .warn("Unable to retire native inventory activation", error);
+        } finally {
+            try {
+                this.discard();
+            } finally {
+                super.removed();
+            }
+        }
+    }
 }

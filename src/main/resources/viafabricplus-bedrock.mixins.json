@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "priority": 1001,
   "client": [
+    "features.render.MixinNativeContainerPresentation",
     "compat.iris.MixinIrisPipelines",
     "compat.sodium.MixinSodiumBlockLighting",
     "compat.sodium.MixinSodiumLightData",

@@ -36,6 +36,7 @@ public final class BedrockInputPermissions {
     }
 
     public static void accept(final PlayerInputPermissions value) {
+        RAW_INPUT.clear();
         permissions = value;
         active = true;
     }
@@ -53,6 +54,7 @@ public final class BedrockInputPermissions {
 
     public static void capture(final Input input) {
         if (!active || Minecraft.getInstance().getConnection() == null || !ClientPlayNetworking.canSend(RawInputPayload.TYPE)) {
+            RAW_INPUT.clear();
             return;
         }
         final PlayerInput sample = sample(input);
