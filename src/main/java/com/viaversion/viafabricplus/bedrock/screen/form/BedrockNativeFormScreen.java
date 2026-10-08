@@ -14,6 +14,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScreen;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScroll;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSlider;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
@@ -42,7 +43,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 
 /** Draws the authored scene, with ordinary Java event, focus, narration and response handling. */
-final class BedrockNativeFormScreen extends Screen {
+final class BedrockNativeFormScreen extends Screen implements NativeUiScreen {
     private final Connection owner;
     private final int formId;
     private BedrockFormScene scene;
@@ -76,6 +77,11 @@ final class BedrockNativeFormScreen extends Screen {
         this.formId = formId;
         this.scene = scene;
         this.custom = custom;
+    }
+
+    @Override
+    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+        // The resource-pack scene owns its background, including any world overlay.
     }
 
     @Override
@@ -184,7 +190,6 @@ final class BedrockNativeFormScreen extends Screen {
 
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-        this.extractTransparentBackground(graphics);
         try {
             this.refreshPendingCustom();
             this.pointerX = mouseX;

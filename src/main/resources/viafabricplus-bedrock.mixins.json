@@ -148,7 +148,10 @@
     "features.render.MixinBedrockCameraFade",
     "features.entities.MixinClientEntityTracking",
     "features.entities.MixinMinecraftProjectileOwners",
-    "features.entities.MixinFishingHookOwner"
+    "features.entities.MixinFishingHookOwner",
+    "features.input.MixinNativeUiInput",
+    "features.render.MixinNativeUiExtraction",
+    "features.render.MixinNativeUiViewport"
   ],
   "injectors": {
     "defaultRequire": 1

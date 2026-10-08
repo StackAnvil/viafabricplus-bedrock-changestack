@@ -187,8 +187,8 @@ public final class BedrockNativeContainers {
         try {
             screen.prepare(
                     client.font,
-                    client.getWindow().getGuiScaledWidth(),
-                    client.getWindow().getGuiScaledHeight());
+                    screen.nativeViewport().width(),
+                    screen.nativeViewport().height());
             replace(screen);
             screen.activate();
         } catch (final RuntimeException error) {

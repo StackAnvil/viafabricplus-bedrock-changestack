@@ -308,7 +308,9 @@ public final class NativeUiLayout {
         final float parent = axis == 0 ? environment.width : environment.height;
         final float sibling = axis == 0 ? environment.siblingWidth : environment.siblingHeight;
         try {
-            return dimension(pair.getAsJsonArray().get(axis), parent, content, maximum, width, height, sibling, fallback);
+            final float value = evaluatedDimension(pair.getAsJsonArray().get(axis), parent, content, maximum, width, height, sibling, fallback);
+            // A loose maximum does not request geometry beyond our supported layout range.
+            return bounded(key.equals("max_size") ? Math.min(value, LIMIT) : value);
         } catch (final IllegalArgumentException error) {
             throw new IllegalArgumentException("Invalid native UI dimension: " + node.name() + "." + key + "[" + axis + "]", error);
         }
@@ -320,13 +322,13 @@ public final class NativeUiLayout {
 
     private static float dimension(final JsonElement value, final float parent, final float content, final float maximum,
                                    final float width, final float height, final float sibling, final float fallback) {
-        return bounded(signedDimension(value, parent, content, maximum, width, height, sibling, fallback));
+        return bounded(evaluatedDimension(value, parent, content, maximum, width, height, sibling, fallback));
     }
 
-    private static float signedDimension(final JsonElement value, final float parent, final float content, final float maximum,
+    private static float evaluatedDimension(final JsonElement value, final float parent, final float content, final float maximum,
                                          final float width, final float height, final float sibling, final float fallback) {
         if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Unsupported native UI dimension");
-        if (value.getAsJsonPrimitive().isNumber()) return signed(value.getAsFloat());
+        if (value.getAsJsonPrimitive().isNumber()) return finite(value.getAsFloat());
         final String expression = value.getAsString().replace(" ", "");
         if (expression.equals("default")) return bounded(fallback);
         if (expression.equals("fill")) return bounded(parent);
@@ -350,13 +352,13 @@ public final class NativeUiLayout {
             end = matcher.end();
         }
         if (end == 0 || end != expression.length()) throw new IllegalArgumentException("Unsupported native UI dimension expression");
-        return signed(result);
+        return finite(result);
     }
 
     private static float offset(final NativeUiScene.Node node, final int axis, final float parent, final Size size) {
         final JsonElement pair = node.properties().get("offset");
         if (pair == null || !pair.isJsonArray() || pair.getAsJsonArray().size() != 2) return 0;
-        return signedDimension(pair.getAsJsonArray().get(axis), parent, 0, 0, size.width, size.height, 0, 0);
+        return signed(evaluatedDimension(pair.getAsJsonArray().get(axis), parent, 0, 0, size.width, size.height, 0, 0));
     }
 
     private static boolean contentDimension(final NativeUiScene.Node node, final int axis) {
@@ -375,6 +377,11 @@ public final class NativeUiLayout {
 
     private static float bounded(final float value) {
         return Math.max(0, signed(value));
+    }
+
+    private static float finite(final float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite native UI dimension");
+        return value;
     }
 
     private static float signed(final float value) {

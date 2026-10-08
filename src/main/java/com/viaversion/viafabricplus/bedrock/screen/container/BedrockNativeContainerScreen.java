@@ -12,6 +12,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScreen;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -46,7 +47,7 @@ import java.util.Set;
  * Real menu presentation; generic menus retain vanilla dispatch, scoped count-one controls use the
  * negotiated native request backend.
  */
-public final class BedrockNativeContainerScreen extends AbstractContainerScreen<ChestMenu> {
+public final class BedrockNativeContainerScreen extends AbstractContainerScreen<ChestMenu> implements NativeUiScreen {
     static final Set<String> RENDERERS =
             Set.of(
                     "inventory_item_renderer",
@@ -439,7 +440,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     @Override
     public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-        this.extractTransparentBackground(graphics);
+        // The resource-pack scene owns its background, including any world overlay.
     }
 
     @Override

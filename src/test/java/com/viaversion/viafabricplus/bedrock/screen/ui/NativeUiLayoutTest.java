@@ -10,6 +10,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiLayoutTest {
     @Test
+    void looseMaximumConstraintsRetainBoundedGeometryAndRejectNonFiniteValues() {
+        final JsonObject root = node("panel", 200, 100);
+        final JsonObject child = node("panel", "100% + 3px", "100% + 6px");
+        children(root, child);
+        final var expected = layout(scene(root), 640, 360).children().getFirst().bounds();
+        for (final Object maximum : new Object[]{100000, "100000px", "100000% + 1px"}) {
+            child.add("max_size", pair(maximum, maximum));
+            assertEquals(expected, layout(scene(root), 640, 360).children().getFirst().bounds());
+        }
+        child.add("max_size", pair(Double.POSITIVE_INFINITY, 100000));
+        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 640, 360));
+        child.add("max_size", pair(100000, 100000));
+        child.add("size", pair(100000, 20));
+        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 640, 360));
+        child.add("size", pair(20, 20));
+        child.add("offset", pair(100000, 0));
+        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 640, 360));
+    }
+
+    @Test
     void excludesIgnoredBranchesFromStackRemaindersAndSiblingMetrics() {
         final JsonObject ignored = node("panel", 400, 90);
         ignored.addProperty("ignored", true);
