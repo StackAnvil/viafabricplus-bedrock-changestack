@@ -104,8 +104,8 @@ public final class NativeUiLayout {
 
     private List<Size> children(final NativeUiScene.Node node, final float width, final float height) {
         final Grid grid = this.grid(node, width, height);
-        final float availableWidth = node.type().equals("grid") && !grid.rescaled ? width / grid.columns : width;
-        final float availableHeight = node.type().equals("grid") && !grid.rescaled && !contentDimension(node, 1)
+        final float availableWidth = node.type().equals("grid") && !grid.rescaled && !grid.manual ? width / grid.columns : width;
+        final float availableHeight = node.type().equals("grid") && !grid.rescaled && !grid.manual && !contentDimension(node, 1)
             ? height / grid.rows : height;
         final List<Size> result = new ArrayList<>();
         for (final var child : node.children()) result.add(this.measure(child, availableWidth, availableHeight));
@@ -160,7 +160,8 @@ public final class NativeUiLayout {
             final Map<Integer, Float> widths = new java.util.HashMap<>();
             final Map<Integer, Float> heights = new java.util.HashMap<>();
             for (int i = 0; i < children.size(); i++) {
-                final int column = grid.column(i), row = grid.row(i);
+                final int[] position = grid.position(node.children().get(i), i);
+                final int column = position[0], row = position[1];
                 widths.merge(column, children.get(i).width, Math::max);
                 heights.merge(row, children.get(i).height, Math::max);
             }
@@ -214,7 +215,9 @@ public final class NativeUiLayout {
                     : new Rect(x + cursor - scrollX, y - scrollY, childSize.width, size.height);
                 if (child.flag("visible", true)) cursor += vertical ? childSize.height : childSize.width;
             } else if (node.type().equals("grid")) {
-                childParent = new Rect(x + grid.column(i) * cellWidth - scrollX, y + grid.row(i) * cellHeight - scrollY, cellWidth, cellHeight);
+                final int[] position = grid.position(child, i);
+                childParent = new Rect(x + position[0] * cellWidth - scrollX, y + position[1] * cellHeight - scrollY,
+                    grid.manual ? size.width : cellWidth, grid.manual ? size.height : cellHeight);
             } else childParent = new Rect(x - scrollX, y - scrollY, size.width, size.height);
             children.add(this.place(child, childParent, childSize, layer, clip, scroll));
         }
@@ -377,15 +380,28 @@ public final class NativeUiLayout {
     }
 
     private Grid grid(final NativeUiScene.Node node, final float width, final float height) {
-        if (!node.type().equals("grid")) return new Grid(1, 1, true, false);
+        if (!node.type().equals("grid")) return new Grid(1, 1, true, false, false);
         final boolean horizontal = !node.string("grid_fill_direction", "horizontal").equals("vertical");
         final int count = node.children().size();
         if (count > 8192) throw new IllegalArgumentException("Native grid exceeds child limits");
         final boolean explicit = node.properties().has("grid_dimensions");
         final String rescaling = node.string("grid_rescaling_type", "none");
-        int columns = gridCapacity(node, 0);
-        int rows = gridCapacity(node, 1);
-        final boolean rescaled = !explicit && (rescaling.equals("horizontal") || rescaling.equals("vertical"));
+        final boolean manual = node.string("grid_item_template", "").isEmpty();
+        int columns = gridCapacity(node, 0, manual);
+        int rows = gridCapacity(node, 1, manual);
+        if (manual && (columns == 0 || rows == 0))
+            throw new IllegalArgumentException("Unsupported zero-capacity manual native grid");
+        final boolean rescaled = !explicit && !manual && (rescaling.equals("horizontal") || rescaling.equals("vertical"));
+        if (manual) {
+            for (final var child : node.children()) {
+                final int[] position = gridPosition(child);
+                try {
+                    Math.addExact(Math.multiplyExact(columns, position[1]), position[0]);
+                } catch (final ArithmeticException error) {
+                    throw new IllegalArgumentException("Native grid index exceeds its range", error);
+                }
+            }
+        }
         if (rescaled) {
             float cellWidth = 0, cellHeight = 0;
             for (final var child : node.children()) {
@@ -401,14 +417,16 @@ public final class NativeUiLayout {
                 columns = Math.max(1, (int) Math.ceilDiv((long) count, rows));
             }
         }
-        if (horizontal) rows = Math.max(rows, (int) Math.ceilDiv((long) count, columns));
-        else columns = Math.max(columns, (int) Math.ceilDiv((long) count, rows));
-        return new Grid(columns, rows, horizontal, rescaled);
+        if (!manual) {
+            if (horizontal) rows = Math.max(rows, (int) Math.ceilDiv((long) count, columns));
+            else columns = Math.max(columns, (int) Math.ceilDiv((long) count, rows));
+        }
+        return new Grid(columns, rows, horizontal, rescaled, manual);
     }
 
-    private static int gridCapacity(final NativeUiScene.Node node, final int axis) {
+    private static int gridCapacity(final NativeUiScene.Node node, final int axis, final boolean manual) {
         final JsonElement value = node.properties().get("grid_dimensions");
-        if (value == null) return 1;
+        if (value == null) return manual ? 0 : 1;
         if (!value.isJsonArray() || value.getAsJsonArray().size() != 2)
             throw new IllegalArgumentException("Invalid native grid capacity");
         final JsonElement count = value.getAsJsonArray().get(axis);
@@ -417,15 +435,38 @@ public final class NativeUiLayout {
         try {
             final int capacity = count.getAsBigDecimal().intValueExact();
             if (capacity < 0) throw new IllegalArgumentException("Invalid native grid capacity");
-            return Math.max(1, capacity);
+            return manual ? capacity : Math.max(1, capacity);
         } catch (final ArithmeticException error) {
             throw new IllegalArgumentException("Invalid native grid capacity", error);
         }
     }
 
-    private record Grid(int columns, int rows, boolean horizontal, boolean rescaled) {
-        int column(final int index) { return this.horizontal ? index % this.columns : index / this.rows; }
-        int row(final int index) { return this.horizontal ? index / this.columns : index % this.rows; }
+    private static int[] gridPosition(final NativeUiScene.Node node) {
+        final JsonElement value = node.properties().get("grid_position");
+        if (value == null) return new int[]{0, 0};
+        if (!value.isJsonArray() || value.getAsJsonArray().size() != 2)
+            throw new IllegalArgumentException("Invalid native grid position");
+        final int[] position = new int[2];
+        for (int axis = 0; axis < position.length; axis++) {
+            final JsonElement coordinate = value.getAsJsonArray().get(axis);
+            if (!coordinate.isJsonPrimitive() || !coordinate.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("Invalid native grid position");
+            try {
+                position[axis] = coordinate.getAsBigDecimal().intValueExact();
+            } catch (final ArithmeticException error) {
+                throw new IllegalArgumentException("Invalid native grid position", error);
+            }
+            if (position[axis] < 0) throw new IllegalArgumentException("Invalid native grid position");
+        }
+        return position;
+    }
+
+    private record Grid(int columns, int rows, boolean horizontal, boolean rescaled, boolean manual) {
+        int[] position(final NativeUiScene.Node node, final int index) {
+            if (this.manual) return gridPosition(node);
+            return this.horizontal ? new int[]{index % this.columns, index / this.columns}
+                : new int[]{index / this.rows, index % this.rows};
+        }
     }
 
     private static float[] anchor(final String name) {

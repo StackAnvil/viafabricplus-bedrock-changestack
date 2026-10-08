@@ -237,6 +237,7 @@ final class NativeUiLayoutTest {
     @Test
     void retainsGridRowsAndSparseFormButtonIndices() {
         final JsonObject root = node("grid", 180, "100%c");
+        root.addProperty("grid_item_template", "shared.cell");
         root.add("grid_dimensions", pair(3, 1));
         final JsonObject[] cells = new JsonObject[5];
         for (int i = 0; i < cells.length; i++) {
@@ -254,6 +255,7 @@ final class NativeUiLayoutTest {
     @Test
     void measuresOnlyActualChildrenWithLargeDeclaredGridCapacity() {
         final JsonObject root = node("grid", "100%c", "100%c");
+        root.addProperty("grid_item_template", "shared.cell");
         root.add("grid_dimensions", pair(1000000, 1));
         final JsonObject first = node("panel", 20, 18), second = node("panel", 30, 24);
         children(root, first, second);
@@ -448,6 +450,7 @@ final class NativeUiLayoutTest {
     @Test
     void rescalesAuthoredGridCellWidthsAndRetainsInvisibleCellsAndIndices() {
         final JsonObject root = node("grid", 200, "100%c");
+        root.addProperty("grid_item_template", "shared.cell");
         root.addProperty("grid_rescaling_type", "horizontal");
         final JsonObject[] cells = new JsonObject[6];
         for (int i = 0; i < cells.length; i++) {
@@ -469,6 +472,7 @@ final class NativeUiLayoutTest {
     @Test
     void rescalesVerticalGridAndFillsColumnsBeforeRows() {
         final JsonObject root = node("grid", 120, 100);
+        root.addProperty("grid_item_template", "shared.cell");
         root.addProperty("grid_rescaling_type", "vertical");
         root.addProperty("grid_fill_direction", "vertical");
         children(root, node("panel", 40, 30), node("panel", 40, 30), node("panel", 40, 30), node("panel", 40, 30));
@@ -668,6 +672,79 @@ final class NativeUiLayoutTest {
         assertEquals(7, hovered.getFirst().box().node().action());
         tooltip.addProperty("renderer", "unsupported_renderer");
         assertThrows(IllegalArgumentException.class, () -> scene(root));
+    }
+
+    @Test
+    void manualGridPositionsKeepFullParentPercentageAndExplicitSizes() {
+        for (final int columns : new int[] {4, 1000000}) {
+            final JsonObject root = node("grid", 300, 100);
+            root.add("grid_dimensions", pair(columns, 1));
+            final JsonObject percentage = node("panel", "100%", "100%");
+            percentage.add("grid_position", pair(2, 0));
+            final JsonObject explicit = node("panel", 50, 20);
+            explicit.add("grid_position", pair(0, 0));
+            final JsonObject hidden = node("panel", "100%", "100%");
+            hidden.add("grid_position", pair(3, 0));
+            hidden.addProperty("visible", false);
+            children(root, percentage, explicit, hidden);
+            final var boxes = layout(scene(root), 300, 100).children();
+            assertEquals(300F / columns * 2, boxes.getFirst().bounds().x(), .00001F);
+            assertEquals(300, boxes.getFirst().bounds().width());
+            assertEquals(100, boxes.getFirst().bounds().height());
+            assertEquals(new NativeUiLayout.Rect(0, 0, 50, 20), boxes.get(1).bounds());
+            assertEquals(0, boxes.get(2).bounds().width());
+            assertEquals(0, boxes.get(2).bounds().height());
+        }
+    }
+
+    @Test
+    void manualGridRowsAnchorsOffsetsAndLimitsUseFullParentContext() {
+        final JsonObject root = node("grid", 300, 100);
+        root.add("grid_dimensions", pair(4, 2));
+        final JsonObject child = node("panel", "100%", "100%");
+        child.add("grid_position", pair(2, 1));
+        child.addProperty("anchor_from", "center");
+        child.addProperty("anchor_to", "center");
+        child.add("offset", pair("10%", "10%"));
+        child.add("max_size", pair(200, 80));
+        final JsonObject nested = node("panel", "100%", "100%");
+        children(child, nested);
+        children(root, child);
+        final var box = layout(scene(root), 300, 100).children().getFirst();
+        assertEquals(new NativeUiLayout.Rect(230, 70, 200, 80), box.bounds());
+        assertEquals(new NativeUiLayout.Rect(230, 70, 200, 80), box.children().getFirst().bounds());
+    }
+
+    @Test
+    void manualGridRejectsInvalidPositionsAndKeepsTemplatePlacement() {
+        final JsonObject root = node("grid", 300, 100);
+        root.add("grid_dimensions", pair(4, 1));
+        final JsonObject child = node("panel", "100%", "100%");
+        children(root, child);
+        for (final Object invalid : new Object[] {-.5, -1, 1.5, "2", 2147483648L}) {
+            child.add("grid_position", pair(invalid, 0));
+            assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 300, 100));
+        }
+        child.add("grid_position", pair(2, 0));
+        root.addProperty("grid_item_template", "shared.cell");
+        final var box = layout(scene(root), 300, 100).children().getFirst();
+        assertEquals(new NativeUiLayout.Rect(0, 0, 75, 100), box.bounds());
+    }
+
+    @Test
+    void manualGridDefaultsOverlapAtZeroAndRejectUnboundZeroCapacity() {
+        final JsonObject root = node("grid", 300, 100);
+        root.add("grid_dimensions", pair(4, 2));
+        children(root, node("panel", "100%", "100%"), node("panel", "100%", "100%"));
+        final var boxes = layout(scene(root), 300, 100).children();
+        assertEquals(new NativeUiLayout.Rect(0, 0, 300, 100), boxes.getFirst().bounds());
+        assertEquals(boxes.getFirst().bounds(), boxes.get(1).bounds());
+        root.remove("grid_dimensions");
+        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 300, 100));
+        for (final JsonArray dimensions : new JsonArray[]{pair(0, 1), pair(1, 0), pair(0, 0)}) {
+            root.add("grid_dimensions", dimensions);
+            assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 300, 100));
+        }
     }
 
     private static NativeUiLayout.Box layout(final NativeUiScene scene, final int width, final int height) {
