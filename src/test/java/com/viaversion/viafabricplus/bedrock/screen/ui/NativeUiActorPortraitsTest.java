@@ -44,8 +44,8 @@ final class NativeUiActorPortraitsTest {
 
     @Test
     void matchesNativePlayerRootVerticesAtEveryPitchAndGuiScale() {
-        // Bedrock 1.26.51.1 zero-position renderer matrix: scale 1/16, script scale .9375.
-        // Original getter14253cee0 returned 1.6200100183; native live final rootY was -.2064357996.
+        // Bedrock 1.26.51.1 live GUI draw: height=0, skip offset=true, model scale=1/16.
+        // Original matrix block14558da04..14558dfa1 keeps the control center unchanged.
         for (final int guiScale : new int[] {1, 2, 3}) {
             for (final float playerScale : new float[] {0, .5F, 1, 2}) {
                 for (final float pitch : new float[] {-30, 0, 22.608185F, 30}) {
@@ -65,7 +65,7 @@ final class NativeUiActorPortraitsTest {
                             new Vector3f(-4, 12, -2), new Vector3f(4, 24, 2))) {
                         final float nativeScale = .9375F * playerScale / 16F;
                         final var expected = new Vector3f(-point.x * nativeScale,
-                                (1.5078125F - point.y / 16F) * .9375F * playerScale - 1.62001F,
+                                -point.y / 16F * .9375F * playerScale,
                                 point.z * nativeScale);
                         rotation.transform(expected);
                         final var projected = pose.last().pose().transformPosition(new Vector3f(point).div(16F));
@@ -95,7 +95,7 @@ final class NativeUiActorPortraitsTest {
         assertTrue(head.y > 0 && head.y < 90);
         assertTrue(feet.y > 90);
         assertEquals(54.72F * 2 * .9375F, feet.y - head.y, .0001F);
-        assertEquals(-.2064357996F, 1.501F * .9375F + translation.y, .000001F);
+        assertEquals(0F, 1.501F * .9375F + translation.y, .000001F);
     }
 
     @Test
@@ -117,7 +117,7 @@ final class NativeUiActorPortraitsTest {
                     pose.rotate(rotation);
                     for (final var point : List.of(new Vector3f(), new Vector3f(.3F, .9F, -.4F),
                             new Vector3f(-.58F, 2.21F, .51F))) {
-                        final var expected = rotation.transform(new Vector3f(point).add(0, (1.5078125F - 1.501F) * .9375F - 1.62001F, 0));
+                        final var expected = rotation.transform(new Vector3f(point).add(0, -1.501F * .9375F, 0));
                         final var projected = pose.last().pose().transformPosition(new Vector3f(point));
                         assertEquals((control.x() + control.width() / 2F + control.width() * expected.x) * guiScale,
                                 projected.x, .001F);

@@ -76,14 +76,13 @@ public final class NativeUiActorPortraits {
         return new Camera((float) Math.atan(dy) * 20F, (float) -Math.atan(dx) * 20F, rect.width());
     }
 
-    /** Matches the native player renderer's height offset and converted model origin. */
+    /** Cancels Java's model origin for the native GUI player renderer. */
     public static Vector3f playerTranslation(final Quaternionfc rotation, final float playerScale) {
         if (playerScale < 0 || !Float.isFinite(playerScale))
             throw new IllegalArgumentException("Invalid native portrait player scale");
-        // Target player OffsetsComponent height is 1.62001, independent of collision bounds.
-        // Native root is (24 pixels + 1/128 block), while Java translates by 1.501 blocks.
-        final float originCorrection = (24F / 16F + 1F / 128F - 1.501F) * .9375F * playerScale;
-        return rotation.transform(new Vector3f(0, originCorrection - 1.62001F, 0)).add(0, 0, -5);
+        // Native GUI actor draws skip both the eye offset and world model-root translation.
+        // Cancel Java's Living/Avatar origin shift; converted bones already use the GUI origin.
+        return rotation.transform(new Vector3f(0, -1.501F * .9375F * playerScale, 0)).add(0, 0, -5);
     }
 
     /** The native renderer uses the inherited scissor, not the custom control as a viewport. */
