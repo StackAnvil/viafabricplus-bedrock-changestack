@@ -31,6 +31,8 @@ import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
+import com.viaversion.viafabricplus.bedrock.input.BedrockVehiclePredictions;
+import com.viaversion.viafabricplus.bedrock.input.VehiclePredictionPayload;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
@@ -224,12 +226,20 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                 || !ClientPlayNetworking.canSend(PlayerPredictionPayload.TYPE)) {
             return;
         }
+        final long frame = BedrockMovementEffects.completeFrame();
+        if (frame < 0) {
+            return;
+        }
         final Vec3 motion = player.getDeltaMovement();
-        ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(BedrockMovementEffects.completeFrame(),
+        ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(frame,
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                 this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
                 this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale)));
+        final var vehicle = BedrockVehiclePredictions.capture(player, frame);
+        if (vehicle != null) {
+            ClientPlayNetworking.send(new VehiclePredictionPayload(vehicle));
+        }
     }
 
     @Shadow

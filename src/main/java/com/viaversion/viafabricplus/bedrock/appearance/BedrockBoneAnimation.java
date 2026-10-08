@@ -246,6 +246,9 @@ public final class BedrockBoneAnimation {
             this.molang = molang;
         }
 
+        /** Creates independent clocks and variables for another render perspective. */
+        public Playback fork() { return BedrockBoneAnimation.this.playback(); }
+
         /** Whether this playback has reached its end at least once, including a loop. */
         public boolean completed() {
             return this.completed;

@@ -351,7 +351,9 @@ public final class BedrockPlayerSkins {
         if (appearance == null || appearance.serverControllers == null) return null;
         final UUID player = PLAYER_BY_TEXTURE.get(appearance.bodyId);
         final var actor = BedrockActorState.state(player);
-        if (appearance.serverSelection != null && appearance.selectionAge == state.ageInTicks && appearance.selectionActor == actor) return appearance.serverSelection;
+        final var gui = BedrockGuiActorContext.frame(state);
+        if (gui != null && gui.selection() != null) return gui.selection();
+        if (gui == null && appearance.serverSelection != null && appearance.selectionAge == state.ageInTicks && appearance.selectionActor == actor) return appearance.serverSelection;
         try {
             final Map<String, Object> queries = new HashMap<>();
             queries.put("mark_variant", actor == null ? 0 : actor.markVariant());
@@ -362,13 +364,16 @@ public final class BedrockPlayerSkins {
             queries.put("is_riding", state.isPassenger);
             queries.put("is_alive", true);
             queries.put("target_x_rotation", state.xRot);
-            queries.put("target_y_rotation", state.yRot);
+            queries.put("target_y_rotation", gui == null ? state.yRot : gui.yaw());
             queries.put("modified_move_speed", state.walkAnimationSpeed);
             queries.put("modified_distance_moved", state.walkAnimationPos);
-            appearance.serverSelection = appearance.serverControllers.select(state.ageInTicks / 20F,
+            if (gui != null) queries.put("is_in_ui", true);
+            final var selection = appearance.serverControllers.select(state.ageInTicks / 20F,
                     actor == null ? Map.of() : actor.properties(), queries,
                     Map.of("is_first_person", 0F, "is_paperdoll", 0F, "map_face_icon", 0F, "attack_time", state.swingAnimation,
-                            "player_x_rotation", state.xRot, "player_y_rotation", state.yRot, "gliding_speed_value", Math.max(1, state.speedValue)));
+                            "player_x_rotation", state.xRot, "player_y_rotation", gui == null ? state.yRot : gui.yaw(), "gliding_speed_value", Math.max(1, state.speedValue)));
+            if (gui != null) { gui.selection(selection); return selection; }
+            appearance.serverSelection = selection;
             appearance.selectionAge = state.ageInTicks;
             appearance.selectionActor = actor;
             return appearance.serverSelection;
@@ -479,6 +484,8 @@ public final class BedrockPlayerSkins {
     public static Map<String, BedrockBoneAnimation.Transform> pose(
             final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Appearance appearance = APPEARANCES.get(entity.getUUID());
+        final var gui = BedrockGuiActorContext.current();
+        if (gui != null) return guiPose(gui, appearance, entity, state, partialTick);
         final var actor = actor(appearance);
         final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
         final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
@@ -513,6 +520,25 @@ public final class BedrockPlayerSkins {
         return pose;
     }
 
+    private static Map<String, BedrockBoneAnimation.Transform> guiPose(final BedrockGuiActorContext gui,
+            final Appearance appearance, final Avatar entity, final AvatarRenderState state, final float partialTick) {
+        final var actor = gui.playback(actor(appearance));
+        final Map<String, Object> queries = new HashMap<>(actorQueries(entity, state, partialTick));
+        queries.put("is_in_ui", true);
+        final Geometry geometry = geometry(appearance, true);
+        if (geometry != null) queries.putAll(geometry.queries());
+        final var emote = gui.emote().sample(entity.getUUID(), queries, sound -> {
+            if (actor != null) { final var cue = actor.soundCue(sound); if (cue != null) gui.sound(cue); }
+        }, particle -> {
+            if (actor != null) { final var cue = actor.particleCue(particle); if (cue != null) gui.particle(cue); }
+        });
+        if (BedrockEmotePlayback.playing(entity.getUUID()) || !emote.isEmpty()) return emote;
+        if (actor == null) return Map.of();
+        actor.commands(BedrockActorState.animations(entity.getUUID()));
+        return actor.sample(gui.seconds(), new BedrockActorAnimation.Frame(queries, actorVariables(entity, state, false)),
+                true, gui::sound, gui::particle);
+    }
+
     private static Map<String, Float> actorVariables(final Avatar entity, final AvatarRenderState state,
                                                      final boolean firstPerson) {
         final Map<String, Float> variables = new HashMap<>();
@@ -527,7 +553,7 @@ public final class BedrockPlayerSkins {
                         .variables());
         variables.put("attack_time", state.swingAnimation);
         variables.put("player_x_rotation", state.xRot);
-        variables.put("player_y_rotation", state.yRot);
+        variables.put("player_y_rotation", BedrockGuiActorContext.current() == null ? state.yRot : BedrockGuiActorContext.current().yaw());
         variables.put("gliding_speed_value", Math.max(1, state.speedValue));
         variables.put(
                 "is_holding_right",
@@ -780,6 +806,7 @@ public final class BedrockPlayerSkins {
 
     static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
+        if (BedrockGuiActorContext.current() != null) queries.put("is_in_ui", true);
         queries.put("life_time", state.ageInTicks / 20F);
         queries.put("frame_alpha", partialTick);
         queries.put("is_alive", entity.isAlive());
@@ -805,7 +832,7 @@ public final class BedrockPlayerSkins {
         queries.put("blocking", BedrockActorState.isBlocking(entity.getUUID(), entity.isBlocking()));
         queries.put("shield_blocking_bob", BedrockActorState.shieldBlockingBob(entity.getUUID(), partialTick));
         queries.put("target_x_rotation", state.xRot);
-        queries.put("target_y_rotation", state.yRot);
+        queries.put("target_y_rotation", BedrockGuiActorContext.current() == null ? state.yRot : BedrockGuiActorContext.current().yaw());
         queries.put("body_y_rotation", state.bodyRot);
         queries.put("walk_distance", entity instanceof BedrockWalkingAnimation.Provider walking
                 ? walking.bedrockWalkingAnimation().sample(partialTick) : 0F);

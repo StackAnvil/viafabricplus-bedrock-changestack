@@ -252,6 +252,42 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void measuresOnlyActualChildrenWithLargeDeclaredGridCapacity() {
+        final JsonObject root = node("grid", "100%c", "100%c");
+        root.add("grid_dimensions", pair(1000000, 1));
+        final JsonObject first = node("panel", 20, 18), second = node("panel", 30, 24);
+        children(root, first, second);
+        final var box = layout(scene(root), 320, 200);
+        assertEquals(50, box.content().width());
+        assertEquals(24, box.content().height());
+        assertEquals(2, box.children().size());
+        assertEquals(50F / 1000000, box.children().get(1).bounds().x(), .0000001F);
+        root.add("grid_dimensions", pair(1, 1000000));
+        root.addProperty("grid_fill_direction", "vertical");
+        final var vertical = layout(scene(root), 320, 200);
+        assertEquals(30, vertical.content().width());
+        assertEquals(42, vertical.content().height());
+    }
+
+    @Test
+    void rejectsMalformedCapacityWithoutChangingOrdinaryGeometryLimits() {
+        final JsonObject root = node("grid", 100, 100);
+        for (final Object invalid : new Object[] {-1, 1.5, 2147483648L, "1000000"}) {
+            root.add("grid_dimensions", pair(invalid, 1));
+            assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 320, 200));
+        }
+        root.add("grid_dimensions", pair(1, 1));
+        root.add("offset", pair(1000000, 0));
+        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 320, 200));
+        final var props = node("grid", 100, 100);
+        final var child = new NativeUiScene.Node("child", "panel", new JsonObject(), java.util.List.of(), Integer.MIN_VALUE);
+        final var direct = new NativeUiScene.Node("grid", "grid", props,
+                java.util.Collections.nCopies(8193, child), Integer.MIN_VALUE);
+        assertThrows(IllegalArgumentException.class, () -> new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0))
+                .layout(direct, 320, 200, Map.of()));
+    }
+
+    @Test
     void clipsScrolledChildrenWithoutRenumberingActions() {
         final JsonObject root = node("scroll_view", 120, 70);
         root.add("offset", pair(10, 20));

@@ -157,15 +157,15 @@ public final class NativeUiLayout {
         final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
         if (node.type().equals("grid")) {
             final Grid grid = this.grid(node, parentWidth, parentHeight);
-            final float[] widths = new float[grid.columns];
-            final float[] heights = new float[grid.rows];
+            final Map<Integer, Float> widths = new java.util.HashMap<>();
+            final Map<Integer, Float> heights = new java.util.HashMap<>();
             for (int i = 0; i < children.size(); i++) {
                 final int column = grid.column(i), row = grid.row(i);
-                widths[column] = Math.max(widths[column], children.get(i).width);
-                heights[row] = Math.max(heights[row], children.get(i).height);
+                widths.merge(column, children.get(i).width, Math::max);
+                heights.merge(row, children.get(i).height, Math::max);
             }
-            for (final float value : widths) width += value;
-            for (final float value : heights) height += value;
+            for (final float value : widths.values()) width += value;
+            for (final float value : heights.values()) height += value;
         } else for (final Size child : children) {
             if (node.type().equals("stack_panel") && !vertical) width += child.width;
             else width = Math.max(width, child.width);
@@ -380,10 +380,11 @@ public final class NativeUiLayout {
         if (!node.type().equals("grid")) return new Grid(1, 1, true, false);
         final boolean horizontal = !node.string("grid_fill_direction", "horizontal").equals("vertical");
         final int count = node.children().size();
+        if (count > 8192) throw new IllegalArgumentException("Native grid exceeds child limits");
         final boolean explicit = node.properties().has("grid_dimensions");
         final String rescaling = node.string("grid_rescaling_type", "none");
-        int columns = Math.clamp((int) vector(node, "grid_dimensions", 0, 1), 1, 128);
-        int rows = Math.clamp((int) vector(node, "grid_dimensions", 1, 1), 1, 4096);
+        int columns = gridCapacity(node, 0);
+        int rows = gridCapacity(node, 1);
         final boolean rescaled = !explicit && (rescaling.equals("horizontal") || rescaling.equals("vertical"));
         if (rescaled) {
             float cellWidth = 0, cellHeight = 0;
@@ -394,15 +395,32 @@ public final class NativeUiLayout {
             }
             if (rescaling.equals("horizontal")) {
                 columns = cellWidth > 0 ? Math.clamp((int) Math.floor(width / cellWidth), 1, 128) : 1;
-                rows = Math.max(1, (count + columns - 1) / columns);
+                rows = Math.max(1, (int) Math.ceilDiv((long) count, columns));
             } else {
                 rows = cellHeight > 0 ? Math.clamp((int) Math.floor(height / cellHeight), 1, 4096) : 1;
-                columns = Math.max(1, (count + rows - 1) / rows);
+                columns = Math.max(1, (int) Math.ceilDiv((long) count, rows));
             }
         }
-        if (horizontal) rows = Math.max(rows, (count + columns - 1) / columns);
-        else columns = Math.max(columns, (count + rows - 1) / rows);
+        if (horizontal) rows = Math.max(rows, (int) Math.ceilDiv((long) count, columns));
+        else columns = Math.max(columns, (int) Math.ceilDiv((long) count, rows));
         return new Grid(columns, rows, horizontal, rescaled);
+    }
+
+    private static int gridCapacity(final NativeUiScene.Node node, final int axis) {
+        final JsonElement value = node.properties().get("grid_dimensions");
+        if (value == null) return 1;
+        if (!value.isJsonArray() || value.getAsJsonArray().size() != 2)
+            throw new IllegalArgumentException("Invalid native grid capacity");
+        final JsonElement count = value.getAsJsonArray().get(axis);
+        if (!count.isJsonPrimitive() || !count.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("Invalid native grid capacity");
+        try {
+            final int capacity = count.getAsBigDecimal().intValueExact();
+            if (capacity < 0) throw new IllegalArgumentException("Invalid native grid capacity");
+            return Math.max(1, capacity);
+        } catch (final ArithmeticException error) {
+            throw new IllegalArgumentException("Invalid native grid capacity", error);
+        }
     }
 
     private record Grid(int columns, int rows, boolean horizontal, boolean rescaled) {

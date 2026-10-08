@@ -17,6 +17,7 @@ import net.minecraft.resources.Identifier;
 
 /** Shared accepted-pack text, image and intrinsic metrics, independent of screen authority. */
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
+    private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
     private final Font font;
     private final NativeUiImages images;
     private final Map<NativeUiScene.Node, Component> texts = new IdentityHashMap<>();
@@ -27,6 +28,14 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     }
 
     public void reset() { this.texts.clear(); }
+    public void close() { this.reset(); this.portraits.clear(); }
+    public void prepare(final NativeUiScene.Node root) { this.portraits.prepare(root); }
+
+    public void portrait(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
+                         final float mouseX, final float mouseY, final float partialTick, final float alpha) {
+        if (alpha != 1) throw new IllegalArgumentException("Native portrait opacity is not supported");
+        this.portraits.draw(graphics, box, mouseX, mouseY, partialTick);
+    }
 
     @Override
     public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {

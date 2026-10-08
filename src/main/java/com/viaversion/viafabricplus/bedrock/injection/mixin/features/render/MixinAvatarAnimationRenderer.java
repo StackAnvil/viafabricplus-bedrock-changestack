@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockEquippedAttachableLayer;
+import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
@@ -43,6 +44,7 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
             final AvatarRenderState state,
             final float partialTick,
             final CallbackInfo ci) {
+        BedrockGuiActorContext.extracted(state);
         ((BedrockPlayerAnimationState) state)
                 .bedrockAnimationPose(BedrockPlayerSkins.pose(entity, state, partialTick));
         ((BedrockPlayerAttachables.State) state).bedrockAttachables(BedrockPlayerAttachables.extract(entity, state, partialTick));

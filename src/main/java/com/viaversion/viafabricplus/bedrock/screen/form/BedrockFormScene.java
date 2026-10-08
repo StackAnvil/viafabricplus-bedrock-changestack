@@ -15,7 +15,7 @@ import java.util.Set;
 
 /** A bounded, core-resolved scene. Layout never interprets server response indices. */
 public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
-    private static final Set<String> RENDERERS = Set.of("hover_text_renderer");
+    private static final Set<String> RENDERERS = Set.of("hover_text_renderer", "live_horse_renderer");
 
     public static BedrockFormScene parse(final String json) {
         final JsonObject scene = JsonParser.parseString(json).getAsJsonObject();

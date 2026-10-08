@@ -72,10 +72,14 @@ public final class BedrockPlayerAttachables {
             materials = BedrockActorMaterialDefinitions.load(packs);
             explicitBindings(packs);
         }
-        final BedrockEquipmentCache<Equipped> equipment = EQUIPPED.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
+        final var gui = BedrockGuiActorContext.current();
+        final Map<Avatar, BedrockEquipmentCache<Equipped>> equipmentCache = gui == null ? EQUIPPED : gui.resource(EQUIPPED, WeakHashMap::new);
+        final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS : gui.resource(SELECTORS, WeakHashMap::new);
+        final BedrockEquipmentCache<Equipped> equipment = equipmentCache.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
         final List<Surface> result = new ArrayList<>();
         final Map<String, Object> queries = new HashMap<>(BedrockPlayerSkins.actorQueries(entity, state, partialTick));
         queries.put("is_invisible", state.isInvisible);
+        if (gui != null) queries.put("is_in_ui", true);
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
@@ -84,7 +88,7 @@ public final class BedrockPlayerAttachables {
             final ItemStack stack = entity.getItemBySlot(slot);
             ItemIdentity identity;
             try {
-                identity = identify(stack, packs, SELECTORS.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()), properties,
+                identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()), properties,
                         new BedrockActorAnimation.Frame(queries, Map.of("is_first_person", 0F),
                                 Map.of("is_first_person", 0F, "item_slot", slot.getName())));
             } catch (IOException | RuntimeException invalid) {

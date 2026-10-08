@@ -138,6 +138,7 @@ final class BedrockNativeFormScreen extends Screen {
     private void layout() {
         NativeUiPresentation.updateSliderStates(this.scene.root(), this::sliderHovered, this::sliderSelected);
         this.scene.validateVisibleControls();
+        this.renderer().prepare(this.scene.root());
         this.root = new NativeUiLayout(this.renderer()).layout(this.scene.root(), this.width, this.height, this.scroll);
         this.root = NativeUiSlider.apply(this.root);
         this.geometry.clear();
@@ -200,6 +201,8 @@ final class BedrockNativeFormScreen extends Screen {
                     if (node.type().equals("image") && !node.string("texture", "").isEmpty())
                         this.images.draw(graphics, box, NativeUiRenderer.color(node, draw.alpha()));
                     else if (node.type().equals("label")) this.renderer().label(graphics, box, draw.alpha());
+                    else if (node.type().equals("custom") && node.string("renderer", "").equals("live_horse_renderer"))
+                        this.renderer().portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     final Action action = this.actions.get(node);
                     if (action != null) action.extractRenderState(graphics, mouseX, mouseY, delta);
                     final NativeInput input = this.inputs.get(node);
@@ -488,6 +491,7 @@ final class BedrockNativeFormScreen extends Screen {
 
     @Override
     public void removed() {
+        if (this.renderer != null) this.renderer.close();
         this.images.close();
     }
 
@@ -548,7 +552,7 @@ final class BedrockNativeFormScreen extends Screen {
             final Map<String, Float> offsets = new HashMap<>();
             this.scrollOffsets(this.scene.root(), "", offsets, false);
             this.scene = this.custom.scene();
-            this.renderer = null;
+            if (this.renderer != null) this.renderer.reset();
             this.scroll.clear();
             this.scrollOffsets(this.scene.root(), "", offsets, true);
             this.layout();

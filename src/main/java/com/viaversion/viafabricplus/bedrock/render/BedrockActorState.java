@@ -20,6 +20,7 @@ import java.util.UUID;
 public final class BedrockActorState {
     private static final NativeActorStates ACTORS = new NativeActorStates();
     private static volatile long generation;
+    private static boolean uniqueIdsAvailable;
 
     private BedrockActorState() {}
 
@@ -43,6 +44,7 @@ public final class BedrockActorState {
     }
 
     static void apply(final NativeActorMessage message, final UUID localPlayer) {
+        if (message instanceof NativeActorMessage.Snapshot snapshot) uniqueIdsAvailable = snapshot.uniqueId() != null;
         ACTORS.apply(message, localPlayer);
     }
 
@@ -53,6 +55,8 @@ public final class BedrockActorState {
     public static NativeActorMessage.Snapshot stateByRuntimeId(final long runtimeId) {
         return ACTORS.getByRuntimeId(runtimeId);
     }
+
+    public static boolean supportsUniqueIds() { return uniqueIdsAvailable; }
 
     public static UUID uuidByUniqueId(final long uniqueId) {
         return ACTORS.uuidByUniqueId(uniqueId);
@@ -94,5 +98,6 @@ public final class BedrockActorState {
     public static void clear() {
         generation++;
         ACTORS.clear();
+        uniqueIdsAvailable = false;
     }
 }

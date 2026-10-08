@@ -177,6 +177,7 @@ final class BedrockActorStateTest {
         try {
             BedrockActorState.apply(identified, local);
             assertEquals(local, BedrockActorState.uuidByUniqueId(-17));
+            assertTrue(BedrockActorState.supportsUniqueIds());
             assertNull(BedrockActorState.uuidByUniqueId(identified.runtimeId()));
             BedrockActorState.apply(new NativeActorMessage.Remove(wire, UUID.randomUUID(), true), local);
             assertEquals(local, BedrockActorState.uuidByUniqueId(-17));
@@ -184,9 +185,11 @@ final class BedrockActorStateTest {
                     legacy.identifier(), legacy.name(), legacy.scale(), legacy.flags(), legacy.variant(),
                     legacy.markVariant(), legacy.spellColor(), legacy.properties()), local);
             assertNull(BedrockActorState.uuidByUniqueId(-17));
+            assertFalse(BedrockActorState.supportsUniqueIds());
             BedrockActorState.apply(identified, local);
             assertEquals(local, BedrockActorState.uuidByUniqueId(-17));
             BedrockActorState.clear();
+            assertFalse(BedrockActorState.supportsUniqueIds());
             assertNull(BedrockActorState.uuidByUniqueId(-17));
         } finally {
             BedrockActorState.clear();

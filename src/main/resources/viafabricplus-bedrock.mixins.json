@@ -112,6 +112,7 @@
     "features.render.MixinBedrockModelPartTransforms",
     "features.render.MixinPlayerSkinWidget",
     "features.render.MixinGuiSkinRenderer",
+    "features.render.MixinGuiEntityRenderer",
     "features.input.MixinKeyboardInput",
     "features.input.MixinLocalPlayerInput",
     "features.input.MixinClientInput",

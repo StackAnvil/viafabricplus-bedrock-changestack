@@ -40,7 +40,7 @@ import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 
 /** Native presentation of an existing Java menu. All inventory mutations stay in vanilla menu dispatch. */
 public final class BedrockNativeContainerScreen extends AbstractContainerScreen<ChestMenu> {
-    static final Set<String> RENDERERS = Set.of("inventory_item_renderer", "hover_text_renderer", "progress_bar_renderer", "flying_item_renderer");
+    static final Set<String> RENDERERS = Set.of("inventory_item_renderer", "hover_text_renderer", "progress_bar_renderer", "flying_item_renderer", "live_horse_renderer");
     private final Connection owner;
     private final ContainerUi program;
     private final ContainerUi.Kind kind;
@@ -73,6 +73,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     void prepare(final Font font, final int width, final int height) {
         this.width = width;
         this.height = height;
+        if (this.renderer != null) this.renderer.close();
         this.renderer = new NativeUiRenderer(font, this.images);
         this.refresh();
     }
@@ -82,6 +83,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         super.init();
         this.leftPos = 0;
         this.topPos = 0;
+        if (this.renderer != null) this.renderer.close();
         this.renderer = new NativeUiRenderer(this.font, this.images);
         this.refresh();
     }
@@ -99,6 +101,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final var view = new ContainerUi.MenuView(this.menu.containerId, this.kind, this.title.getString(),
             slots, NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags));
         final var scene = NativeUiScene.parse(this.program.resolve(view).toString(), RENDERERS);
+        this.renderer.prepare(scene.root());
         this.root = new NativeUiLayout(this.renderer).layout(scene.root(), this.width, this.height, this.scroll.offsets(scene.root()));
         this.draws = NativeUiPresentation.draws(this.root, box -> false);
         this.geometry = new NativeContainerGeometry(this.draws, this.menu.slots.size());
@@ -180,6 +183,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     else if (custom.equals("inventory_item_renderer")) this.item(graphics, box, mouseX, mouseY, draw.alpha());
                     else if (custom.equals("progress_bar_renderer")) this.progress(graphics, box, draw.alpha());
                     else if (custom.equals("flying_item_renderer") && box.node() == this.flightOwner) this.flying(graphics, draw.alpha());
+                    else if (box.node().type().equals("custom") && custom.equals("live_horse_renderer"))
+                        this.renderer.portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     else this.renderer.draw(graphics, draw);
                 } finally { graphics.disableScissor(); }
             }
@@ -335,8 +340,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.current()) BedrockNativeContainers.replace(new ContainerScreen(this.menu, this.minecraft.player.getInventory(), this.title));
     }
 
-    void discard() { this.images.close(); }
+    void discard() { if (this.renderer != null) this.renderer.close(); this.images.close(); }
 
     @Override
-    public void removed() { this.images.close(); super.removed(); }
+    public void removed() { this.discard(); super.removed(); }
 }
