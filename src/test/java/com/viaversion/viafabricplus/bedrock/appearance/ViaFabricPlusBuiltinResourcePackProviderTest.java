@@ -21,6 +21,27 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
     }
 
     @Test
+    void resolvesActualBundledNativeAlphaTestFamilies() throws Exception {
+        final ResourcePackStorage stack;
+        try (final var viaBedrock = org.mockito.Mockito.mockStatic(net.raphimc.viabedrock.ViaBedrock.class)) {
+            final var platform = org.mockito.Mockito.mock(net.raphimc.viabedrock.platform.ViaBedrockPlatform.class);
+            org.mockito.Mockito.when(platform.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+            viaBedrock.when(net.raphimc.viabedrock.ViaBedrock::getPlatform).thenReturn(platform);
+            stack = new ResourcePackStorage(List.of(), new ViaFabricPlusBuiltinResourcePackProvider().load(null));
+        }
+        assertNotNull(stack.getModels().getEntityModel("geometry.shield"));
+        final var materials = com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.load(stack);
+        for (final String family : List.of("entity_alphatest", "entity_alphatest_one_sided",
+                "entity_emissive_alpha", "entity_emissive_alpha_one_sided")) {
+            final var material = materials.alphaTest(family).orElseThrow();
+            assertEquals(family.endsWith("one_sided"), material.cull());
+            assertEquals(family.startsWith("entity_emissive"), material.emissive());
+        }
+        assertTrue(stack.getPackStackTopToBottom().stream()
+                .anyMatch(pack -> !pack.content().getFilesDeep("attachables/", ".json").isEmpty()));
+    }
+
+    @Test
     void reportsDamagedBundledResources() {
         final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> { throw new IOException(); });
         assertThrows(IOException.class, () -> provider.load(null));
@@ -39,7 +60,7 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
         files.put("library/vanilla/entity/player.entity.json", new byte[] {'{', '}'});
         files.put("library/vanilla_1.11/manifest.json", new byte[] {'{', '}'});
         final var library = BedrockResourceLibrary.read(files);
-        final var packs = library.imagePacks();
+        final var packs = library.resourcePacks();
         assertEquals(4, packs.size());
         assertArrayEquals(new byte[] {1}, packs.get(0).content().get("textures/items/shared.png"));
         assertArrayEquals(new byte[] {3}, packs.get(0).content().get("ui/ui_common.json"));
@@ -54,10 +75,10 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
         }
         assertEquals(4, packs.stream().map(ResourcePack::key).distinct().count());
         assertEquals(packs.stream().map(ResourcePack::key).toList(),
-                library.imagePacks().stream().map(ResourcePack::key).toList());
+                library.resourcePacks().stream().map(ResourcePack::key).toList());
         packs.getFirst().content().get("textures/items/shared.png")[0] = 99;
         assertArrayEquals(new byte[] {1}, files.get("library/vanilla/textures/items/shared.png"));
-        assertArrayEquals(new byte[] {1}, library.imagePacks().getFirst().content().get("textures/items/shared.png"));
+        assertArrayEquals(new byte[] {1}, library.resourcePacks().getFirst().content().get("textures/items/shared.png"));
     }
 
     @Test
@@ -77,6 +98,22 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
         final var server = new ResourcePack(serverContent);
         assertArrayEquals(new byte[] {3}, selectedImage(new ResourcePackStorage(List.of(server), builtin),
                 "textures/items/shared"));
+    }
+
+    @Test
+    void deliversBundledActorDependenciesAndMaterialInheritance() throws Exception {
+        final Map<String, byte[]> files = new LinkedHashMap<>();
+        final byte[] definition = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (final String folder : List.of("models", "animations", "animation_controllers", "render_controllers"))
+            files.put("library/vanilla/" + folder + "/native.json", definition);
+        files.put("library/vanilla/materials/entity.material", definition);
+        files.put("library/vanilla_1.26.10/attachables/native.json", definition);
+        final var packs = new ViaFabricPlusBuiltinResourcePackProvider(() -> BedrockResourceLibrary.read(files)).load(null);
+        assertEquals(2, packs.size());
+        for (final String folder : List.of("models", "animations", "animation_controllers", "render_controllers"))
+            assertArrayEquals(definition, packs.getFirst().content().get(folder + "/native.json"));
+        assertArrayEquals(definition, packs.getFirst().content().get("materials/entity.material"));
+        assertArrayEquals(definition, packs.getLast().content().get("attachables/native.json"));
     }
 
     private static byte[] selectedImage(final ResourcePackStorage stack, final String path) {

@@ -158,14 +158,17 @@ final class BedrockResourceLibrary {
         return this.packs.stream().map(Pack::name).toList();
     }
 
-    /** Image, font and UI layers in native order, without replacing the core's vanilla definitions. */
-    List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> imagePacks() {
+    /** Native visual and actor dependencies in pack order, below core metadata and server overrides. */
+    List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> resourcePacks() {
         final List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> result = new ArrayList<>();
         for (final Pack pack : this.packs) {
             final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
             for (final var entry : pack.files.entrySet()) {
                 final String path = entry.getKey();
-                if (path.startsWith("ui/") && path.endsWith(".json")
+                if (path.startsWith("materials/") && path.endsWith(".material")
+                        || path.endsWith(".json") && List.of("attachables/", "models/", "animations/",
+                            "animation_controllers/", "render_controllers/").stream().anyMatch(path::startsWith)
+                        || path.startsWith("ui/") && path.endsWith(".json")
                         || path.startsWith("font/") && (path.endsWith(".ttf") || path.equals("font/font_metadata.json"))
                         || path.startsWith("textures/")
                         && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
@@ -176,7 +179,7 @@ final class BedrockResourceLibrary {
             if (content.size() == 0) continue;
             final JsonObject manifest = new JsonObject(), header = new JsonObject();
             manifest.addProperty("format_version", 2);
-            header.addProperty("name", "Licensed Bedrock visual resources: " + pack.name);
+            header.addProperty("name", "Licensed Bedrock resources: " + pack.name);
             header.addProperty("uuid", java.util.UUID.nameUUIDFromBytes(
                     ("viafabricplus-bedrock/builtin-images/" + pack.name).getBytes(StandardCharsets.UTF_8)).toString());
             final JsonArray version = new JsonArray();

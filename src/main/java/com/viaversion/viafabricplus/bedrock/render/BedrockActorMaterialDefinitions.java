@@ -44,7 +44,8 @@ public final class BedrockActorMaterialDefinitions {
         for (var pack : packs.getPackStackBottomToTop()) {
             for (String path : pack.content().getFilesDeep("materials/", ".material")) {
                 try {
-                    documents.add(pack.content().getJson(path));
+                    final JsonObject document = pack.content().getJson(path);
+                    documents.add(packs.isServerPack(pack) ? document : nativeDefinitions(document));
                 } catch (RuntimeException invalid) {
                     ViaFabricPlusBedrock.impl().logger().warn("Could not parse actor material definitions {}", path, invalid);
                 }
@@ -55,6 +56,20 @@ public final class BedrockActorMaterialDefinitions {
 
     static BedrockActorMaterialDefinitions read(final List<JsonObject> documents) {
         return new BedrockActorMaterialDefinitions(documents);
+    }
+
+    /** Fixed native buffers and CPU bone poses replace the package's GPU layout and skinning variants. */
+    static JsonObject nativeDefinitions(final JsonObject document) {
+        final JsonObject compiled = document.deepCopy();
+        final JsonElement materials = compiled.get("materials");
+        if (materials == null || !materials.isJsonObject()) return compiled;
+        for (final JsonElement definition : materials.getAsJsonObject().asMap().values()) {
+            if (!definition.isJsonObject()) continue;
+            for (final String field : List.of("vertexFields", "+vertexFields", "-vertexFields", "variants",
+                    "vrGeometryShader", "samplerStates", "+samplerStates", "-samplerStates"))
+                definition.getAsJsonObject().remove(field);
+        }
+        return compiled;
     }
 
     public Optional<AlphaTest> alphaTest(final String name) {

@@ -258,7 +258,7 @@ public final class BedrockGeometry {
             throw new IllegalArgumentException("Bedrock poly mesh face has no normal");
         }
         normal.normalize();
-        final ModelPart.Cube cube = new ModelPart.Cube(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 1, 1, Set.of(Direction.NORTH));
+        final ModelPart.Cube cube = new BedrockModelCube(0, 0, 0, 0, 0, 0, 0, false, 1, 1, Set.of(Direction.NORTH));
         cube.polygons[0] = new ModelPart.Polygon(vertices, normal);
         return cube;
     }
@@ -281,7 +281,7 @@ public final class BedrockGeometry {
                 faces.add(direction);
             }
         }
-        final ModelPart.Cube partCube = new ModelPart.Cube(0, 0, x, y, z, sizeX, sizeY, sizeZ, cube.getInflate(), cube.getInflate(), cube.getInflate(), cube.isMirror(), textureWidth, textureHeight, faces);
+        final ModelPart.Cube partCube = new BedrockModelCube(x, y, z, sizeX, sizeY, sizeZ, cube.getInflate(), cube.isMirror(), textureWidth, textureHeight, faces);
         setFaceUvs(partCube, uv, faces, textureWidth, textureHeight, cube.isMirror());
         final ModelPart part = new ModelPart(List.of(partCube), Map.of());
         part.setPos(pivotX - bone.getPivot().getX(), bone.getPivot().getY() - pivotY, pivotZ - bone.getPivot().getZ());

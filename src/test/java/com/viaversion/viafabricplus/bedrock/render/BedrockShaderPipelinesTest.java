@@ -16,7 +16,8 @@ final class BedrockShaderPipelinesTest {
                 for (final boolean emissive : new boolean[] {false, true}) {
                     for (final boolean nether : new boolean[] {false, true}) {
                         final var actor = BedrockActorRenderTypes.selectPipeline(cull, unlit, emissive, nether);
-                        final var expected = unlit || emissive ? RenderPipelines.EYES
+                        final var expected = emissive ? RenderPipelines.EYES
+                            : unlit ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
                             : cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
                         assertSame(expected, BedrockShaderPipelines.equivalent(actor));
                         assertEquals(expected.getVertexFormatBindings(), actor.getVertexFormatBindings());
@@ -25,6 +26,14 @@ final class BedrockShaderPipelinesTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    void bypassesWorldLightWithoutChangingOrdinaryActorLight() {
+        for (final int light : new int[] {0, 0x80, 0x900050, net.minecraft.util.LightCoordsUtil.FULL_BRIGHT}) {
+            assertEquals(light, BedrockActorRenderTypes.lightCoords(light, false));
+            assertEquals(net.minecraft.util.LightCoordsUtil.FULL_BRIGHT, BedrockActorRenderTypes.lightCoords(light, true));
         }
     }
 

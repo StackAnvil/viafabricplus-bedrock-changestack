@@ -14,6 +14,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorMaterialDefinitionsTest {
     @Test
+    void resolvesNativeGpuMetadataWithCpuSkinnedBuffersWithoutBroadeningServerShaders() {
+        final var source = document("""
+            {"entity_static":{"vertexShader":"shaders/entity.vertex","fragmentShader":"shaders/entity.fragment",
+                "vertexFields":[{"field":"Position"},{"field":"Normal"},{"field":"UV0"}],
+                "variants":[{"skinning":{"+defines":["USE_SKINNING"]}}],
+                "+samplerStates":[{"samplerIndex":0,"textureFilter":"Point"}]},
+             "entity:entity_static":{"+defines":["USE_OVERLAY"]},
+             "entity_alphatest:entity":{"+defines":["ALPHA_TEST"],"+states":["DisableCulling"]},
+             "custom:entity_alphatest":{},"unsafe:custom":{"depthFunc":"Always"}}
+            """);
+        final var compiled = BedrockActorMaterialDefinitions.read(List.of(BedrockActorMaterialDefinitions.nativeDefinitions(source)));
+        assertFalse(compiled.alphaTest("custom").orElseThrow().cull());
+        assertTrue(compiled.alphaTest("unsafe").isEmpty());
+        assertTrue(BedrockActorMaterialDefinitions.read(List.of(source)).alphaTest("custom").isEmpty());
+        assertTrue(source.getAsJsonObject("materials").getAsJsonObject("entity_static").has("variants"));
+    }
+
+    @Test
     void resolvesNativeAlphaTestInheritanceAndCulling() {
         final var materials = read("""
             {"banner:entity":{"+defines":["ALPHA_TEST"]},

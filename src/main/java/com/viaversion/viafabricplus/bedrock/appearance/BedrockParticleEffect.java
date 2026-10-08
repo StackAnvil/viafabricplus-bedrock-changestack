@@ -47,8 +47,7 @@ final class BedrockParticleEffect {
     private final Motion motion;
     private final BedrockParticleCollision collision;
     private final BedrockParticleBlocks blocks;
-    private final List<BedrockMolang.Program> parametric, parametricDirection;
-    private final BedrockMolang.Program parametricRotation;
+    private final ParametricMotion parametric;
     private final Billboard billboard;
     private final Tint tint;
     private final BedrockParticleSpace space;
@@ -101,16 +100,12 @@ final class BedrockParticleEffect {
         final JsonObject spin = object(components, "particle_initial_spin");
         this.rotation = program(spin, "rotation", 0);
         this.rotationRate = program(spin, "rotation_rate", 0);
-        if (components.has("minecraft:particle_motion_dynamic") && components.has("minecraft:particle_motion_parametric"))
-            throw new IOException("Ambiguous particle motion");
         this.motion = components.has("minecraft:particle_motion_dynamic")
                 ? Motion.read(object(components, "particle_motion_dynamic")) : null;
         this.collision = components.has("minecraft:particle_motion_collision")
                 ? BedrockParticleCollision.read(object(components, "particle_motion_collision")) : null;
         final JsonObject parameter = components.getAsJsonObject("minecraft:particle_motion_parametric");
-        this.parametric = parameter == null ? null : vector(parameter.get("relative_position"), 3, 0);
-        this.parametricDirection = parameter == null ? null : vector(parameter.get("direction"), 3, 0);
-        this.parametricRotation = parameter == null ? null : program(parameter, "rotation", 0);
+        this.parametric = parameter == null ? null : ParametricMotion.read(parameter);
         this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
         if (this.renderable() && !this.texture.startsWith("textures/")) throw new IOException("Invalid particle texture");
         if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material))
@@ -362,7 +357,7 @@ final class BedrockParticleEffect {
 
     private final class Particle {
         private final BedrockMolang environment;
-        private final Vector3f origin, position, velocity, facing;
+        private final Vector3f position, velocity, facing;
         private final long duration;
         private long age;
         private float delta, rotation, rotationRate, previousRotation;
@@ -377,8 +372,7 @@ final class BedrockParticleEffect {
             randomVariables(environment, random, "particle");
             environment.variable("particle_age", 0);
             final var sample = shape.sample(environment, random, attachment == null ? null : attachment.bounds());
-            this.origin = sample.position().add(offset);
-            this.position = new Vector3f(this.origin);
+            this.position = sample.position().add(offset);
             this.velocity = speed.sample(environment, sample.direction()).add(initialVelocity);
             this.facing = new Vector3f(this.velocity);
             if (this.facing.lengthSquared() > 0) this.facing.normalize();
@@ -413,16 +407,13 @@ final class BedrockParticleEffect {
             this.environment.variable("emitter_lifetime", emitterLifetime);
             this.environment.evaluate(particleUpdate, 0);
             final Vector3f previous = collision == null ? null : new Vector3f(this.position);
-            if (parametric != null) {
-                this.position.set(this.origin).add(evaluated(parametric, this.environment));
-                this.facing.set(evaluated(parametricDirection, this.environment));
-                this.rotation = this.environment.evaluate(parametricRotation, 0);
-            } else if (motion != null) {
+            if (motion != null) {
                 motion.advance(this.position, this.velocity, nanos, this.environment);
                 final var spin = motion.spin(this.rotation, this.rotationRate, nanos, this.environment);
                 this.rotation = spin.angle;
                 this.rotationRate = spin.speed;
             }
+            if (parametric != null) this.rotation = parametric.advance(this.position, this.velocity, this.rotation, this.environment);
             if (!this.position.isFinite() || !this.velocity.isFinite()) return false;
             if (collision != null) {
                 for (int axis = 0; axis < 3; axis++)
@@ -495,6 +486,31 @@ final class BedrockParticleEffect {
 
     record Visual(Vector3f position, float width, float height, float rotation,
                   float u0, float v0, float u1, float v1, int color, BedrockParticleFacing.Mode mode, Vector3f direction, BedrockParticleAttachment.Matrix matrix) {}
+
+    /** Native optional overrides run after dynamic motion and preserve fields absent from the component. */
+    record ParametricMotion(List<BedrockMolang.Program> position, List<BedrockMolang.Program> direction, BedrockMolang.Program rotation) {
+        static ParametricMotion read(final JsonObject value) throws IOException {
+            return new ParametricMotion(value.has("relative_position") ? vector(value.get("relative_position"), 3, 0) : null,
+                    value.has("direction") ? vector(value.get("direction"), 3, 0) : null,
+                    value.has("rotation") ? program(value, "rotation", 0) : null);
+        }
+
+        float advance(final Vector3f position, final Vector3f velocity, final float angle, final BedrockMolang environment) {
+            if (this.position != null) position.set(evaluated(this.position, environment));
+            if (this.direction != null) {
+                final Vector3f direction = evaluated(this.direction, environment);
+                final float speed = velocity.length();
+                if (speed >= Math.ulp(1F)) {
+                    final float length = direction.length();
+                    if (length < 0.0001F) direction.zero();
+                    else direction.div(length);
+                    direction.mul(speed);
+                }
+                velocity.set(direction);
+            }
+            return this.rotation == null ? angle : environment.evaluate(this.rotation, 0);
+        }
+    }
 
     record InitialSpeed(List<BedrockMolang.Program> values, boolean vector) {
         static InitialSpeed read(final JsonElement value) throws IOException {

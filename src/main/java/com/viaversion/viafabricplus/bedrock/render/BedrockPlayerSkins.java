@@ -708,7 +708,8 @@ public final class BedrockPlayerSkins {
             for (int index = 0; index < frame.surfaces.size(); index++) {
                 final var surface = frame.surfaces.get(index);
                 collector.order(index == 0 ? 0 : 1).submitModelPart(surface.model.model().root(), poses, surface.material(),
-                        packedLight, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, null);
+                        BedrockActorRenderTypes.lightCoords(packedLight, surface.material.ignoreLighting()),
+                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, null);
             }
         } finally {
             poses.popPose();
