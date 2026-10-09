@@ -59,6 +59,15 @@ public final class NativeUiAnimations {
         return entry == null ? null : entry.color;
     }
 
+    NativeUiImageRegions.Source source(final NativeUiScene.Node node, final int width, final int height) {
+        final Entry entry = this.entries.get(node);
+        return new NativeUiImageRegions.Source(
+            entry != null && entry.u != null ? entry.u.resolve(width) : NativeUiLayout.vector(node, "uv", 0, 0),
+            entry != null && entry.v != null ? entry.v.resolve(height) : NativeUiLayout.vector(node, "uv", 1, 0),
+            entry != null && entry.width != null ? entry.width.resolve(width) : NativeUiLayout.vector(node, "uv_size", 0, width),
+            entry != null && entry.height != null ? entry.height.resolve(height) : NativeUiLayout.vector(node, "uv_size", 1, height));
+    }
+
     public NativeUiAnimations() { this((node, name) -> false); }
 
     NativeUiAnimations(final BiPredicate<NativeUiScene.Node, String> destroy) { this.destroy = destroy; }
@@ -97,11 +106,13 @@ public final class NativeUiAnimations {
         final List<Integer> active = new ArrayList<>();
         final float[] times;
         final State[] states;
+        final NativeUiFlipbook[] flipbooks;
         Vector size, offset;
         NativeUiColor color;
+        TextureCoordinate u, v, width, height;
         float current;
         float potential;
-        boolean rendered;
+        boolean rendered, advanced;
         long last;
 
         Entry(final NativeUiScene.Node node, final long now) {
@@ -119,15 +130,18 @@ public final class NativeUiAnimations {
             }
             this.times = new float[this.definitions.size()];
             this.states = new State[this.definitions.size()];
+            this.flipbooks = new NativeUiFlipbook[this.definitions.size()];
             for (int i = 0; i < this.definitions.size(); i++) {
                 final var definition = this.definitions.get(i);
                 if (definition.next < -1 || definition.next >= this.definitions.size()) throw new IllegalArgumentException("Invalid UI animation successor");
+                if (definition.flipbook) this.flipbooks[i] = new NativeUiFlipbook(definition.fps, definition.frames,
+                    definition.looping, definition.reversible, definition.vertical);
                 this.states[i] = initial(definition);
             }
             for (final int root : this.active) {
                 if (root < 0 || root >= this.definitions.size()) throw new IllegalArgumentException("Invalid UI animation root");
                 final var definition = this.definitions.get(root);
-                sample(definition, 0, true);
+                sample(root, definition, 0, true);
             }
         }
 
@@ -148,14 +162,15 @@ public final class NativeUiAnimations {
                 } else if (!definition.reset.isEmpty() && definition.reset.equals(event)) {
                     this.times[index] = 0;
                     this.states[index] = initial(definition);
-                    sample(definition, 0, true);
+                    sample(index, definition, 0, true);
                 }
             }
         }
 
         void advance(final long now) {
             // Java partial ticks can retreat during a pause; native frame deltas never rewind.
-            if (now < this.last) return;
+            if (now < this.last || this.advanced && now == this.last) return;
+            this.advanced = true;
             final float delta = (float) ((now - this.last) / 1_000_000_000D);
             this.last = now;
             final var next = new ArrayDeque<Step>();
@@ -175,12 +190,29 @@ public final class NativeUiAnimations {
         void update(final int index, final float delta, final ArrayDeque<Step> next, final List<String> events) {
             if (this.states[index] != State.PLAYING) return;
             final var definition = this.definitions.get(index);
-            // Native color tracks require an image component; absent components finish without consuming time.
-            final boolean applicable = definition.colorFrom == null || this.node.type().equals("image");
-            if (applicable) this.times[index] += delta;
+            // Image tracks finish without consuming time when the control has no image component.
+            final boolean applicable = !definition.image || this.node.type().equals("image");
+            if (applicable && definition.flipbook) {
+                final var flipbook = this.flipbooks[index];
+                if (flipbook.advance(delta)) {
+                    final float positionFrame = flipbook.frames() > 0 ? flipbook.position() : 0;
+                    final float cropFrame = flipbook.frames() > 0 ? 1 : 0;
+                    final int frames = Math.max(1, flipbook.frames());
+                    final var position = new TextureCoordinate(positionFrame, frames, 1F / 256);
+                    final var crop = new TextureCoordinate(cropFrame, frames, -1F / 128);
+                    this.u = flipbook.vertical() ? new TextureCoordinate(0, 1, 0) : position;
+                    this.v = flipbook.vertical() ? position : new TextureCoordinate(0, 1, 0);
+                    if (flipbook.vertical()) this.height = crop;
+                    else this.width = crop;
+                    return;
+                }
+                if (definition.resettable) { this.states[index] = State.EVENT; return; }
+            } else if (applicable) {
+                this.times[index] += delta;
+                sample(index, definition, this.times[index], false);
+                if (this.times[index] < definition.track.delay + Math.max(.01F, definition.track.duration)) return;
+            }
             final float elapsed = this.times[index];
-            if (applicable) sample(definition, elapsed, false);
-            if (applicable && elapsed < definition.track.delay + Math.max(.01F, definition.track.duration)) return;
             this.active.remove(Integer.valueOf(index));
             if (!definition.destroy.isEmpty() && NativeUiAnimations.this.destroy.test(this.node, definition.destroy)) {
                 NativeUiAnimations.this.layoutRevision++;
@@ -193,7 +225,17 @@ public final class NativeUiAnimations {
             } else if (!definition.end.isEmpty()) events.add(definition.end);
         }
 
-        void sample(final Definition definition, final float elapsed, final boolean reset) {
+        void sample(final int index, final Definition definition, final float elapsed, final boolean reset) {
+            if (definition.image && !this.node.type().equals("image")) return;
+            if (definition.flipbook && reset) {
+                this.flipbooks[index].reset();
+                this.u = this.v = new TextureCoordinate(0, 1, 0);
+            }
+            if (definition.uvFrom != null) {
+                final float factor = reset ? 0 : definition.track.factor(elapsed);
+                this.u = new TextureCoordinate(0, 1, definition.uvFrom.x + (definition.uvTo.x - definition.uvFrom.x) * factor);
+                this.v = new TextureCoordinate(0, 1, definition.uvFrom.y + (definition.uvTo.y - definition.uvFrom.y) * factor);
+            }
             if (definition.alpha) this.current = reset ? definition.track.from : definition.track.value(elapsed);
             if (definition.colorFrom != null && this.node.type().equals("image"))
                 this.color = reset ? definition.colorFrom : definition.colorFrom.interpolate(definition.colorTo, definition.track.factor(elapsed));
@@ -220,7 +262,10 @@ public final class NativeUiAnimations {
         final String type;
         final Vector from, to;
         final NativeUiColor colorFrom, colorTo;
-        final boolean alpha;
+        final boolean alpha, image, flipbook, looping, reversible, vertical, resettable;
+        final float fps;
+        final int frames;
+        final Uv uvFrom, uvTo;
         final boolean waitForRender;
         final int next;
         final String play, reset, end, destroy;
@@ -228,6 +273,16 @@ public final class NativeUiAnimations {
         Definition(final JsonObject value) {
             this.type = NativeUiScene.string(value, "anim_type", "");
             this.alpha = this.type.equals("alpha");
+            this.flipbook = this.type.equals("flip_book");
+            this.image = this.flipbook || this.type.equals("uv") || this.type.equals("color");
+            this.uvFrom = this.type.equals("uv") ? Uv.parse(value.get("from")) : null;
+            this.uvTo = this.type.equals("uv") ? Uv.parse(value.get("to")) : null;
+            this.fps = this.flipbook ? number(value, "fps", 0) : 0;
+            this.frames = this.flipbook ? integer(value, "frame_count", 1) : 0;
+            this.looping = flag(value, "looping", true);
+            this.resettable = flag(value, "resettable", true);
+            this.reversible = flag(value, "reversible", false);
+            this.vertical = List.of("vertical", "none").contains(NativeUiScene.string(value, "orientation", "horizontal"));
             this.colorFrom = this.type.equals("color") ? NativeUiColor.parse(value.get("from")) : null;
             this.colorTo = this.type.equals("color") ? NativeUiColor.parse(value.get("to")) : null;
             final boolean vector = this.type.equals("size") || this.type.equals("offset");
@@ -241,6 +296,32 @@ public final class NativeUiAnimations {
             this.end = NativeUiScene.string(value, "end_event", "");
             this.destroy = NativeUiScene.string(value, "destroy_at_end", "");
             this.waitForRender = value.has("wait_until_rendered_to_play") && !value.get("wait_until_rendered_to_play").isJsonNull() && value.get("wait_until_rendered_to_play").getAsBoolean();
+        }
+    }
+
+    private static boolean flag(final JsonObject value, final String key, final boolean fallback) {
+        return !value.has(key) || value.get(key).isJsonNull() ? fallback : value.get(key).getAsBoolean();
+    }
+
+    private static int integer(final JsonObject value, final String key, final int fallback) {
+        final float number = number(value, key, fallback);
+        if (number < Integer.MIN_VALUE || number > Integer.MAX_VALUE || number != Math.rint(number))
+            throw new IllegalArgumentException("Invalid native UI animation integer");
+        return (int) number;
+    }
+
+    private record TextureCoordinate(float frame, int frames, float offset) {
+        float resolve(final int extent) { return (float) extent / this.frames * this.frame + this.offset; }
+    }
+
+    private record Uv(float x, float y) {
+        static Uv parse(final JsonElement value) {
+            if (value == null || value.isJsonNull()) return new Uv(0, 0);
+            if (!value.isJsonArray() || value.getAsJsonArray().size() != 2)
+                throw new IllegalArgumentException("Invalid UI texture animation endpoint");
+            final float x = value.getAsJsonArray().get(0).getAsFloat(), y = value.getAsJsonArray().get(1).getAsFloat();
+            if (!Float.isFinite(x) || !Float.isFinite(y)) throw new IllegalArgumentException("Non-finite UI texture coordinate");
+            return new Uv(x, y);
         }
     }
 

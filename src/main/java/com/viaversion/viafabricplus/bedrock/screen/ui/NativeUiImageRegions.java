@@ -17,9 +17,12 @@ public final class NativeUiImageRegions {
 
     public static List<Region> regions(final NativeUiScene.Node node, final NativeUiLayout.Rect bounds,
                                 final int textureWidth, final int textureHeight) {
-        final float u = NativeUiLayout.vector(node, "uv", 0, 0), v = NativeUiLayout.vector(node, "uv", 1, 0);
-        final float sourceWidth = NativeUiLayout.vector(node, "uv_size", 0, textureWidth);
-        final float sourceHeight = NativeUiLayout.vector(node, "uv_size", 1, textureHeight);
+        return regions(node, bounds, new Source(NativeUiLayout.vector(node, "uv", 0, 0), NativeUiLayout.vector(node, "uv", 1, 0),
+            NativeUiLayout.vector(node, "uv_size", 0, textureWidth), NativeUiLayout.vector(node, "uv_size", 1, textureHeight)));
+    }
+
+    static List<Region> regions(final NativeUiScene.Node node, final NativeUiLayout.Rect bounds, final Source source) {
+        final float u = source.u, v = source.v, sourceWidth = source.width, sourceHeight = source.height;
         if (sourceWidth <= 0 || sourceHeight <= 0) return List.of();
         final int direction = switch (node.string("clip_direction", "none")) {
             case "left" -> 1;
@@ -117,6 +120,8 @@ public final class NativeUiImageRegions {
     private static float clipFraction(final float ratio, final float sourceExtent, final boolean pixelPerfect) {
         return pixelPerfect ? (float) Math.floor(ratio * sourceExtent) / sourceExtent : ratio;
     }
+
+    record Source(float u, float v, float width, float height) {}
 
     public record Region(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1) {
         boolean finite() {

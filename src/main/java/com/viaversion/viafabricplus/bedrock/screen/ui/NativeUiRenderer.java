@@ -48,7 +48,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw, final NativeUiAnimations animations) {
         final var node = draw.box().node();
         if (node.type().equals("image") && !node.string("texture", "").isEmpty())
-            this.images.draw(graphics, draw.box(), imageColor(node, draw.alpha(), animations));
+            this.images.draw(graphics, draw.box(), imageColor(node, draw.alpha(), animations), animations);
         else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
     }
 

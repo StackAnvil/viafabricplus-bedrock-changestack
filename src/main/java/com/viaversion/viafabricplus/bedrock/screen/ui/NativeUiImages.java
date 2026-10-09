@@ -138,7 +138,7 @@ public final class NativeUiImages implements AutoCloseable {
         }
     }
 
-    public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int color) {
+    public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int color, final NativeUiAnimations animations) {
         final NativeUiScene.Node node = box.node();
         final Image image = this.image(node);
         if (image == null) {
@@ -148,7 +148,7 @@ public final class NativeUiImages implements AutoCloseable {
                 color & 0xFF000000 | 0x303030);
             return;
         }
-        for (final var region : NativeUiImageRegions.regions(node, box.bounds(), image.width, image.height)) {
+        for (final var region : NativeUiImageRegions.regions(node, box.bounds(), animations.source(node, image.width, image.height))) {
             final int x0 = Math.round(Math.min(region.x0(), region.x1())), x1 = Math.round(Math.max(region.x0(), region.x1()));
             final int y0 = Math.round(Math.min(region.y0(), region.y1())), y1 = Math.round(Math.max(region.y0(), region.y1()));
             if (x0 == x1 || y0 == y1 || region.u0() == region.u1() || region.v0() == region.v1()) continue;
