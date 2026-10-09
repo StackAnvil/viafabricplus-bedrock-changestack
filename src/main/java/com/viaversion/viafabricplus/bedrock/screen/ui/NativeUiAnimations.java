@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.api.model.CameraEase;
 
 /** Plays resolved authored alpha tracks, restarting a visual branch when it becomes active again. */
 public final class NativeUiAnimations {
@@ -88,21 +89,7 @@ public final class NativeUiAnimations {
     }
 
     private static float ease(final String easing, final float progress) {
-        if (easing.equals("linear")) return progress;
-        if (easing.equals("in_expo")) return progress == 0 ? 0 : (float) Math.pow(2, 10 * progress - 10);
-        final int power = easing.endsWith("quad") ? 2 : easing.endsWith("cubic") ? 3
-            : easing.endsWith("quart") ? 4 : easing.endsWith("quint") ? 5 : 0;
-        if (power == 0) throw new IllegalArgumentException("Unsupported native UI animation easing");
-        if (easing.startsWith("in_out_")) return progress < .5F ? power(2 * progress, power) / 2
-            : 1 - power(2 * (1 - progress), power) / 2;
-        if (easing.startsWith("out_")) return 1 - power(1 - progress, power);
-        if (easing.startsWith("in_")) return power(progress, power);
-        throw new IllegalArgumentException("Unsupported native UI animation easing");
-    }
-
-    private static float power(final float value, final int exponent) {
-        float result = 1;
-        for (int i = 0; i < exponent; i++) result *= value;
-        return result;
+        // The pinned JSON UI animation selector uses the same function table as camera easing.
+        return CameraEase.fromName(easing).factor(progress);
     }
 }

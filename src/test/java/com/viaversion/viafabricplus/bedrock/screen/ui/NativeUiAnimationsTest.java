@@ -55,10 +55,10 @@ final class NativeUiAnimationsTest {
     }
 
     @Test
-    void followsNativeExponentialActionbarFadeWithExactEndpoints() {
+    void followsNativeExponentialActionbarFadeAtClampedProgress() {
         final var animation = new NativeUiAnimations.Track(1, 0, 3, 0, "in_expo");
-        assertEquals(1, animation.value(-1));
-        assertEquals(1, animation.value(0));
+        assertEquals(.9990234375F, animation.value(-1));
+        assertEquals(.9990234375F, animation.value(0));
         assertEquals(.96875F, animation.value(1.5));
         assertEquals(.5F, animation.value(2.7), .00001F);
         assertEquals(0, animation.value(3));
@@ -69,6 +69,47 @@ final class NativeUiAnimationsTest {
             org.junit.jupiter.api.Assertions.assertTrue(current <= previous);
             previous = current;
         }
+    }
+
+    @Test
+    void samplesNativeCurvesThroughTheHudTimeline() {
+        final String[] easing = {
+            "linear", "spring", "in_quad", "out_quad", "in_out_quad", "in_cubic", "out_cubic", "in_out_cubic",
+            "in_quart", "out_quart", "in_out_quart", "in_quint", "out_quint", "in_out_quint", "in_sine", "out_sine",
+            "in_out_sine", "in_expo", "out_expo", "in_out_expo", "in_circ", "out_circ", "in_out_circ",
+            "in_bounce", "out_bounce", "in_out_bounce", "in_back", "out_back", "in_out_back",
+            "in_elastic", "out_elastic", "in_out_elastic"
+        };
+        // Samples from the pinned native alpha updater, including the native sine lookup table.
+        final float[] quarter = {
+            .25F, .663298726F, .0625F, .4375F, .125F, .015625F, .578125F, .0625F,
+            .00390625F, .68359375F, .03125F, .0009765625F, .7626953125F, .015625F,
+            .0761204958F, .382683456F, .146446615F, .00552427163F, .823223293F, .015625F,
+            .0317541361F, .661437809F, .0669873059F, .02734375F, .47265625F, .1171875F,
+            -.0641365647F, .817409694F, -.0996818393F, -.00552427163F, .911616504F, -.0078133652F
+        };
+        final var animations = new NativeUiAnimations();
+        for (int i = 0; i < easing.length; i++) {
+            final var properties = new JsonObject();
+            final var tracks = new JsonArray();
+            final var alpha = track("alpha", 1, 0, 1);
+            alpha.addProperty("easing", easing[i]);
+            tracks.add(alpha);
+            properties.add("animation_tracks", tracks);
+            final var node = new NativeUiScene.Node("", "image", properties, List.of(), Integer.MIN_VALUE);
+            assertEquals(Math.clamp(quarter[i], 0, 1), animations.opacityAt(node, 250_000_000).current(), .000001F);
+            assertEquals(quarter[i], new NativeUiAnimations.Track(0, 1, 1, 0, easing[i]).value(.25), .000001F);
+        }
+    }
+
+    @Test
+    void preservesNativeOvershootAndUsesLinearForUnknownSelectors() {
+        final var overshoot = new NativeUiAnimations.Track(0, 1, 1, 0, "out_back");
+        org.junit.jupiter.api.Assertions.assertTrue(overshoot.value(.75) > 1);
+        final var ordinary = new NativeUiAnimations.Track(.1F, .8F, 2, 1, "linear");
+        final var unknown = new NativeUiAnimations.Track(.1F, .8F, 2, 1, "unknown_easing");
+        for (final double elapsed : new double[] {0, 1, 1.5, 2, 3, 4})
+            assertEquals(ordinary.value(elapsed), unknown.value(elapsed));
     }
 
     private static JsonObject track(final String type, final float duration, final float from, final float to) {
