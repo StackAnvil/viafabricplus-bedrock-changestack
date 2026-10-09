@@ -182,7 +182,7 @@ public final class BedrockPlayerSkins {
         }
         final Identifier bodyId = textureId(playerUuid, "body");
         register(bodyId, skin.skinData());
-        final BufferedImage headImage = BedrockSkinImages.javaHeadTexture(skin.skinData());
+        final BufferedImage headImage = BedrockSkinImages.javaHeadTexture(skin.skinData(), geometry == null ? null : geometry.model());
         final Identifier headId = headImage == skin.skinData() ? bodyId : textureId(playerUuid, "head");
         if (!headId.equals(bodyId)) register(headId, headImage);
         final Identifier capeId = supportedImage(skin.capeData()) ? textureId(playerUuid, "cape") : null;
