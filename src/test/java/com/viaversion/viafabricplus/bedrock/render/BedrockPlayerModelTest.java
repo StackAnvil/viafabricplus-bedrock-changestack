@@ -144,6 +144,10 @@ final class BedrockPlayerModelTest {
 
     private static final class State extends AvatarRenderState implements BedrockPlayerAnimationState {
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
+        private com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility =
+                com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility.UNSPECIFIED;
+        @Override public com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility bedrockBodyVisibility() { return this.visibility; }
+        @Override public void bedrockBodyVisibility(final com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility) { this.visibility = visibility; }
 
         @Override
         public Map<String, BedrockBoneAnimation.Transform> bedrockAnimationPose() {

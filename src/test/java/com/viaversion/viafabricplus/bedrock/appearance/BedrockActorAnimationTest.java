@@ -20,6 +20,38 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void appliesEquippedParentSetupAfterEveryOwnerResetAndRemovesItOnUnequip() throws IOException {
+        final var actor = BedrockActorAnimation.read(json("""
+            {"animations":{"pose":"animation.pose"},"scripts":{"pre_animation":["v.layer=1;"],"animate":["pose"]}}
+            """), Map.of(), json("""
+            {"animation.pose":{"loop":true,"bones":{"head":{"position":["v.layer",0,0]}}}}
+            """), new JsonObject(), "1.10.0").playback();
+        final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
+        final var equipped = frame.withParentSetup(List.of(new BedrockActorAnimation.ParentSetup(
+                List.of("v.layer = context.layer;"), Map.of("layer", 7))));
+        assertEquals(7F, actor.sample(0, equipped).get("head").position().x());
+        assertEquals(7F, actor.sample(1, equipped).get("head").position().x());
+        assertEquals(1F, actor.sample(2, frame).get("head").position().x());
+    }
+
+    @Test
+    void reportsUnsupportedQueriesFromNestedBonePlaybackWithoutChangingMolangZeroDefaults() throws IOException {
+        final var graph = BedrockActorAnimation.read(json("""
+            {"animations":{"pose":"animation.pose"},"scripts":{"animate":["pose"]}}
+            """), Map.of(), json("""
+            {"animation.pose":{"bones":{"head":{"position":["q.unavailable",0,0]}}}}
+            """), new JsonObject(), "1.10.0");
+        final var supported = graph.playback();
+        assertEquals(8F, supported.sample(0, new BedrockActorAnimation.Frame(Map.of("unavailable", 8F), Map.of())).get("head").position().x());
+        assertTrue(supported.hasCompleteQueries());
+        final var unsupported = graph.playback();
+        assertEquals(0F, unsupported.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of())).get("head").position().x());
+        assertFalse(unsupported.hasCompleteQueries());
+        assertTrue(supported.hasCompleteQueries());
+        assertTrue(unsupported.fork().hasCompleteQueries());
+    }
+
+    @Test
     void retainsEffectBindingsWithoutAnimationOrScriptSections() throws IOException {
         for (final boolean animations : List.of(false, true)) {
             for (final boolean scripts : List.of(false, true)) {

@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
 import java.util.List;
@@ -19,6 +20,14 @@ import java.util.Map;
 
 @Mixin(AvatarRenderState.class)
 public abstract class MixinAvatarAnimationState implements BedrockPlayerAnimationState, BedrockPlayerAttachables.State {
+    @Unique private BedrockActorAnimation.Visibility bedrock$bodyVisibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
+
+    @Override
+    public BedrockActorAnimation.Visibility bedrockBodyVisibility() { return this.bedrock$bodyVisibility; }
+
+    @Override
+    public void bedrockBodyVisibility(final BedrockActorAnimation.Visibility visibility) { this.bedrock$bodyVisibility = visibility; }
+
     @Unique private List<BedrockPlayerAttachables.Surface> bedrock$attachables = List.of();
 
     @Override

@@ -21,6 +21,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockEntityRenderer;
+import com.viaversion.viafabricplus.bedrock.render.BedrockWorldActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
@@ -49,6 +50,8 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     @Unique
     private BedrockEntityRenderer stackanvil$bedrockRenderer;
 
+    @Unique private BedrockWorldActorRenderer stackanvil$worldActorRenderer;
+
     @Unique
     private BedrockGuiActorRenderer stackanvil$guiActorRenderer;
 
@@ -67,6 +70,8 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     ) {
         final Map<EntityType<?>, EntityRenderer<?, ?>> renderers = original.call(context);
         this.stackanvil$bedrockRenderer = new BedrockEntityRenderer(context);
+        if (this.stackanvil$worldActorRenderer != null) this.stackanvil$worldActorRenderer.clear();
+        this.stackanvil$worldActorRenderer = new BedrockWorldActorRenderer(context);
         if (this.stackanvil$guiActorRenderer != null) this.stackanvil$guiActorRenderer.clear();
         this.stackanvil$guiActorRenderer = new BedrockGuiActorRenderer(context);
         BedrockPlayerSkins.rendererContext(context);
@@ -90,8 +95,19 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     }
 
     @SuppressWarnings("unchecked")
+    @Inject(method = "getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("RETURN"), cancellable = true)
+    private <T extends Entity> void nativeWorldActor(final T entity, final CallbackInfoReturnable<EntityRenderer<? super T, ?>> callback) {
+        if (this.stackanvil$worldActorRenderer != null && this.stackanvil$worldActorRenderer.prepare(entity, (EntityRenderer<Entity, ?>) callback.getReturnValue()))
+            callback.setReturnValue((EntityRenderer<? super T, ?>) this.stackanvil$worldActorRenderer);
+    }
+
+    @SuppressWarnings("unchecked")
     @Inject(method = "getRenderer(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("HEAD"), cancellable = true)
     private <S extends EntityRenderState> void bedrockEntityRenderState(final S state, final CallbackInfoReturnable<EntityRenderer<?, ? super S>> cir) {
+        if (state instanceof BedrockWorldActorRenderer.State && this.stackanvil$worldActorRenderer != null) {
+            cir.setReturnValue((EntityRenderer<?, ? super S>) this.stackanvil$worldActorRenderer);
+            return;
+        }
         if (state instanceof BedrockGuiActorRenderer.State && this.stackanvil$guiActorRenderer != null) {
             cir.setReturnValue((EntityRenderer<?, ? super S>) this.stackanvil$guiActorRenderer);
             return;

@@ -48,6 +48,7 @@ final class BedrockMolang {
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
     private MoLangEngine.Evaluation evaluation;
+    private Set<String> missingQueries = new java.util.HashSet<>();
 
     BedrockMolang() {
         this.engine
@@ -73,6 +74,8 @@ final class BedrockMolang {
                                                                         : value.getAsNumber());
                                             }
                                             final Object supplied = this.queries.get(name);
+                                            if (supplied == null && !Set.of("anim_time", "life_time", "delta_time", "spellcolor").contains(name))
+                                                this.missingQueries.add(name);
                                             if (supplied
                                                     instanceof BedrockActorAnimation.Query function)
                                                 return Value.of(
@@ -97,10 +100,13 @@ final class BedrockMolang {
 
     }
 
+    boolean hasCompleteQueries() { return this.missingQueries.isEmpty(); }
+
     BedrockMolang copy() {
         final BedrockMolang copy = new BedrockMolang();
         copy.variables.setAllFrom(this.variables);
         copy.queries = Map.copyOf(this.queries);
+        copy.missingQueries = this.missingQueries;
         copy.time = this.time;
         copy.elapsed = this.elapsed;
         copy.delta = this.delta;

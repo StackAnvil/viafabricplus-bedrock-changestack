@@ -81,6 +81,14 @@ public final class BedrockActorAnimation {
         return serverEntity(packs, "minecraft:player");
     }
 
+    public static BedrockActorAnimation serverPlayer(final ResourcePackStorage packs, final BedrockClassicOptions options) throws IOException {
+        final var resources = serverResources(packs);
+        final var definition = packs.getEntities().getDescription("minecraft:player");
+        return definition == null ? null : new BedrockActorAnimation(
+                JsonParser.parseString(definition.toString()).getAsJsonObject(), options.animations(),
+                resources.animations(), resources.controllers(), resources.effects());
+    }
+
     public static BedrockActorAnimation serverAttachable(final ResourcePackStorage packs, final String identifier) throws IOException {
         return serverActor(packs, "attachables/", "minecraft:attachable", identifier);
     }
@@ -118,7 +126,21 @@ public final class BedrockActorAnimation {
         Object evaluate(List<Object> arguments);
     }
 
-    public record Frame(Map<String, Object> queries, Map<String, Float> variables, Map<String, Object> context) {
+    public static final class ParentSetup {
+        private final BedrockMolang.Program program;
+        private final Map<String, Object> context;
+        public ParentSetup(final List<String> expressions, final Map<String, Object> context) throws IOException {
+            this.program = BedrockMolang.Program.script(expressions);
+            this.context = Map.copyOf(context);
+        }
+    }
+
+    public record Frame(Map<String, Object> queries, Map<String, Float> variables, Map<String, Object> context,
+                        List<ParentSetup> parentSetup) {
+        public Frame(final Map<String, Object> queries, final Map<String, Float> variables, final Map<String, Object> context) {
+            this(queries, variables, context, List.of());
+        }
+        public Frame withParentSetup(final List<ParentSetup> setup) { return new Frame(this.queries, this.variables, this.context, setup); }
         public Frame(final Map<String, Object> queries, final Map<String, Float> variables) {
             this(queries, variables, Map.of());
         }
@@ -126,6 +148,7 @@ public final class BedrockActorAnimation {
             queries = Map.copyOf(queries);
             variables = Map.copyOf(variables);
             context = Map.copyOf(context);
+            parentSetup = List.copyOf(parentSetup);
         }
     }
 
@@ -286,6 +309,8 @@ public final class BedrockActorAnimation {
         }
         chain.remove(name);
     }
+
+    public boolean hasEffects() { return !this.soundAliases.isEmpty() || !this.particleAliases.isEmpty(); }
 
     public Playback playback() {
         return new Playback();
@@ -590,6 +615,11 @@ public final class BedrockActorAnimation {
             this.molang.variables(input.variables);
             this.updateCommands();
             this.run(preAnimation);
+            for (final var setup : input.parentSetup()) {
+                this.molang.context(setup.context);
+                this.molang.value(setup.program);
+            }
+            this.molang.context(input.context());
             final Map<String, BedrockBoneAnimation.Transform> result = new LinkedHashMap<>();
             for (final Active value : this.active) value.apply(time, 1, queries, result);
             for (final Active value : this.commandSlots.values())
@@ -626,6 +656,8 @@ public final class BedrockActorAnimation {
         public Playback fork() {
             return new Playback();
         }
+
+        public boolean hasCompleteQueries() { return this.molang.hasCompleteQueries(); }
 
         /** Uses the variables left by the sampled graph, without rerunning actor scripts. */
         public Visibility visibility() {

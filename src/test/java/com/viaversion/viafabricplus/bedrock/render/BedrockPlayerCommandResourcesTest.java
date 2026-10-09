@@ -19,23 +19,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockPlayerCommandResourcesTest {
     @Test
-    void loadsBuiltinCommandsAfterAnEarlierVanillaLookupWithoutCreatingAServerCostume() throws Exception {
+    void loadsNativeGraphWithoutServerOverridesAndRetainsCommandsAcrossLookups() throws Exception {
         final var packs = packs(false);
-        assertNull(resources(packs, false));
-        final var result = resources(packs, true);
+        final var result = resources(packs);
         assertNotNull(result);
         assertEquals(false, value(result, "override"));
-        assertSame(result, resources(packs, false));
+        assertSame(result, resources(packs));
         final var graph = (BedrockActorAnimation) value(result, "graph");
         final var commands = new NativeAnimationControllers();
         commands.apply(new ActorAnimationCommand("pose", "default", "0", 1, "slot", 0));
         final var playback = graph.playback();
         playback.commands(commands);
         assertEquals(17, playback.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of())).get("arm").rotation().x());
-        final var server = resources(packs(true), false);
+        final var server = resources(packs(true));
         assertEquals(true, value(server, "override"));
         assertNotSame(result, server);
-        assertNull(resources(packs(false), false));
+        assertEquals(false, value(resources(packs(false)), "override"));
     }
 
     private static ResourcePackStorage packs(final boolean server) throws Exception {
@@ -54,10 +53,10 @@ final class BedrockPlayerCommandResourcesTest {
         return ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(server, files)));
     }
 
-    private static Object resources(final ResourcePackStorage packs, final boolean commands) throws Exception {
-        final var method = BedrockPlayerSkins.class.getDeclaredMethod("serverResources", ResourcePackStorage.class, boolean.class);
+    private static Object resources(final ResourcePackStorage packs) throws Exception {
+        final var method = BedrockPlayerSkins.class.getDeclaredMethod("serverResources", ResourcePackStorage.class);
         method.setAccessible(true);
-        return method.invoke(null, packs, commands);
+        return method.invoke(null, packs);
     }
 
     private static Object value(final Object record, final String name) throws Exception {

@@ -47,6 +47,7 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
         BedrockGuiActorContext.extracted(state);
         ((BedrockPlayerAnimationState) state)
                 .bedrockAnimationPose(BedrockPlayerSkins.pose(entity, state, partialTick));
+        ((BedrockPlayerAnimationState) state).bedrockBodyVisibility(BedrockPlayerSkins.bodyVisibility(entity.getUUID()));
         ((BedrockPlayerAttachables.State) state).bedrockAttachables(BedrockPlayerAttachables.extract(entity, state, partialTick));
     }
 }

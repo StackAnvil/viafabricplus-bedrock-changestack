@@ -78,6 +78,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Owns client textures and geometry for Bedrock player appearances. */
@@ -223,8 +224,7 @@ public final class BedrockPlayerSkins {
                         List.copyOf(surfaces),
                         options(skin));
         final var animations = BedrockClassicAssets.animations(appearance.options);
-        appearance.animations = new BedrockPlayerAnimations(animations,
-                skin.persona() || !appearance.options.animations().isEmpty());
+        appearance.animations = new BedrockPlayerAnimations(animations);
         animations.whenComplete((_, error) -> {
             if (error != null) LOGGER.warn("Could not load native player animations", error);
         });
@@ -271,10 +271,9 @@ public final class BedrockPlayerSkins {
     public static AvatarRenderer<?> renderer(final UUID playerUuid) {
         final Appearance appearance = APPEARANCES.get(playerUuid);
         final ResourcePackStorage packs = serverPacks();
-        final boolean commands = BedrockActorState.animations(playerUuid) != null;
-        final ServerResources resources = serverResources(packs, commands);
+        final ServerResources resources = serverResources(packs);
         final boolean serverPlayer = resources != null && resources.override();
-        final boolean graphActive = resources != null && (serverPlayer || commands);
+        final boolean graphActive = resources != null;
         if (appearance != null && (appearance.serverPacks != packs || appearance.serverGraphActive != graphActive)) {
             appearance.releaseServerTextures();
             appearance.serverPacks = packs;
@@ -288,7 +287,11 @@ public final class BedrockPlayerSkins {
                 final var definition = packs.getEntities().get("minecraft:player");
                 appearance.serverControllers = new BedrockPlayerControllers(definition.entityData(), packs.getRenderControllers().renderControllers(), resources.uvAnimations());
             }
-            if (graphActive && resources.graph() != null) appearance.serverActor = resources.graph().playback();
+            if (graphActive && resources.graph() != null) {
+                try {
+                    appearance.serverActor = BedrockActorAnimation.serverPlayer(packs, appearance.options).playback();
+                } catch (IOException invalid) { LOGGER.warn("Could not load native skin animation aliases", invalid); }
+            }
         }
         final Geometry geometry = geometry(appearance, serverPlayer || BedrockEmotePlayback.playing(playerUuid) || actor(appearance) != null);
         if (appearance == null || geometry == null || rendererContext == null) {
@@ -307,23 +310,26 @@ public final class BedrockPlayerSkins {
     }
 
     private static ResourcePackStorage serverPacks() {
-        return BedrockActorResources.get();
+        return com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources.get(BedrockActorResources.get(), "minecraft:player");
     }
 
-    private static ServerResources serverResources(final ResourcePackStorage packs, final boolean commands) {
-        if (cachedServerPacks == packs && (cachedServerResources != null || !commands)) return cachedServerResources;
+    private static ServerResources serverResources(final ResourcePackStorage packs) {
+        if (cachedServerPacks == packs) return cachedServerResources;
         cachedServerPacks = packs;
         cachedServerResources = null;
         if (packs == null || packs.getEntities() == null || packs.getEntities().get("minecraft:player") == null) return null;
         boolean override = false;
         for (final var pack : packs.getPackStackTopToBottom()) {
             if (!packs.isServerPack(pack)) continue;
+            if (!pack.content().getFilesDeep("animations/", ".json").isEmpty()
+                    || !pack.content().getFilesDeep("animation_controllers/", ".json").isEmpty()
+                    || !pack.content().getFilesDeep("render_controllers/", ".json").isEmpty()) override = true;
             for (final String path : pack.content().getFilesDeep("entity/", ".json")) {
                 final JsonObject entity = pack.content().getJson(path).getAsJsonObject("minecraft:client_entity");
                 if (entity != null && "minecraft:player".equals(entity.getAsJsonObject("description").get("identifier").getAsString())) override = true;
             }
         }
-        if (!override && !commands) return null;
+
         BedrockActorAnimation graph = null;
         try {
             graph = BedrockActorAnimation.serverPlayer(packs);
@@ -488,6 +494,12 @@ public final class BedrockPlayerSkins {
         return appearance == null ? null : appearance.animations.body();
     }
 
+    public static BedrockActorAnimation.Visibility bodyVisibility(final UUID uuid) {
+        final var gui = BedrockGuiActorContext.current();
+        final var playback = gui == null ? actor(APPEARANCES.get(uuid)) : gui.playback(actor(APPEARANCES.get(uuid)));
+        return playback == null ? BedrockActorAnimation.Visibility.UNSPECIFIED : playback.visibility();
+    }
+
     private static BedrockActorAnimation.Playback firstPersonActor(final Appearance appearance) {
         return appearance == null ? null : appearance.animations.firstPerson(actor(appearance),
                 ViaFabricPlusBedrock.impl().settings().alwaysUseJavaHand().isActive());
@@ -527,7 +539,8 @@ public final class BedrockPlayerSkins {
         final Map<String, Float> variables = actorVariables(entity, state, false);
         final var pose = actor.sample(
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
-                new BedrockActorAnimation.Frame(queries, variables),
+                new BedrockActorAnimation.Frame(queries, variables).withParentSetup(BedrockPlayerAttachables.parentSetup(
+                        entity, state, new BedrockActorAnimation.Frame(queries, variables), false, null, null)),
                 eventsEnabled, sounds::add, particles::add);
         playEffects(appearance, entity, state, pose, sounds, particles);
         return pose;
@@ -548,7 +561,8 @@ public final class BedrockPlayerSkins {
         if (BedrockEmotePlayback.playing(entity.getUUID()) || !emote.isEmpty()) return emote;
         if (actor == null) return Map.of();
         actor.commands(BedrockActorState.animations(entity.getUUID()));
-        return actor.sample(gui.seconds(), new BedrockActorAnimation.Frame(queries, actorVariables(entity, state, false)),
+        final var frame = new BedrockActorAnimation.Frame(queries, actorVariables(entity, state, false));
+        return actor.sample(gui.seconds(), frame.withParentSetup(BedrockPlayerAttachables.parentSetup(entity, state, frame, false, null, null)),
                 true, gui::sound, gui::particle);
     }
 
@@ -619,7 +633,7 @@ public final class BedrockPlayerSkins {
                 items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
         appearance.firstPersonActor.commands(BedrockActorState.animations(player.getUUID()));
         final var pose = appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
-                frame, false, null, null);
+                frame.withParentSetup(BedrockPlayerAttachables.parentSetup(player, state, frame, true, items.mainHandItem, items.offHandItem)), false, null, null);
         final var camera = Minecraft.getInstance().options.bobView().get()
                 ? appearance.firstPersonCamera.sample(player.xRotO, player.getXRot(), player.yRotO, player.getYRot(),
                     partialTick, System.nanoTime() / 1_000_000_000D)
@@ -636,13 +650,19 @@ public final class BedrockPlayerSkins {
             appearance.firstPersonModels = List.copyOf(surfaces);
         }
         final List<FirstPersonSurface> draws = selection == null ? appearance.firstPersonModels : selection.surfaces();
-        final boolean nativeDrawing = !state.isInvisible && visibility.specified() && draws != null;
+        final boolean nativeDrawing = !state.isInvisible && visibility.specified() && draws != null && !draws.isEmpty();
         if (nativeDrawing && selection == null) for (final var surface : draws) {
             surface.model.pose(pose);
             surface.model.visibility(visibility);
         }
+        final List<BedrockPlayerAttachables.Surface> attachables = nativeDrawing
+                ? BedrockPlayerAttachables.firstPerson(player, state, partialTick, items.mainHandItem, items.offHandItem, frame) : List.of();
+        final Set<EquipmentSlot> unsupportedSlots = new java.util.HashSet<>();
+        if (nativeDrawing) for (final var surface : attachables)
+            if (!draws.getFirst().model.boneMatrices().keySet().containsAll(surface.bindings().values())) unsupportedSlots.add(surface.slot());
         return new FirstPersonFrame(appearance.bodyId, visibility, camera,
                 nativeDrawing ? draws : List.of(),
+                attachables.stream().filter(surface -> !unsupportedSlots.contains(surface.slot())).toList(),
                 nativeDrawing ? BedrockFirstPersonActor.root(BedrockFirstPersonActor.PLAYER_RENDER_HEIGHT, player.getScale() / 16F,
                         new org.joml.Vector3f(scale.x(), scale.y(), scale.z()), false,
                         BedrockFirstPersonActor.global(player.deathTime, partialTick,
@@ -724,9 +744,21 @@ public final class BedrockPlayerSkins {
                         BedrockActorRenderTypes.lightCoords(packedLight, surface.material.ignoreLighting()),
                         net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, null);
             }
+            final var owner = frame.surfaces.getFirst().model;
+            for (final var surface : frame.attachables)
+                collector.order(1).submitModel(surface.model(), new BedrockPlayerAttachables.Draw(owner.deformations(),
+                        owner.boneMatrices(), surface.bindings(), surface.selection(), surface.pose()), poses,
+                        surface.renderType(), BedrockActorRenderTypes.lightCoords(packedLight, surface.selection().ignoreLighting()),
+                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
         } finally {
             poses.popPose();
         }
+    }
+
+    public static boolean firstPersonItemSubmitted(final net.minecraft.world.InteractionHand hand) {
+        if (firstPersonFrame == null || firstPersonFrame.surfaces.isEmpty()) return false;
+        final EquipmentSlot slot = hand == net.minecraft.world.InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+        return firstPersonFrame.attachables.stream().anyMatch(surface -> surface.slot() == slot);
     }
 
     public static boolean firstPersonActorSubmitted() {
@@ -816,7 +848,15 @@ public final class BedrockPlayerSkins {
 
     private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility,
                                     BedrockFirstPersonCamera.Rotation camera, List<FirstPersonSurface> surfaces,
-                                    org.joml.Matrix4f root) {}
+                                    List<BedrockPlayerAttachables.Surface> attachables, org.joml.Matrix4f root) {}
+
+    static boolean hasBindingBones(final AvatarRenderState state, final java.util.Collection<String> bindings) {
+        final Geometry geometry = geometry(appearance(state.skin), true);
+        if (geometry == null) return bindings.isEmpty();
+        final var names = geometry.model().getParents().stream().map(bone -> bone.getName().toLowerCase(java.util.Locale.ROOT).replace("_", ""))
+                .collect(java.util.stream.Collectors.toSet());
+        return bindings.stream().allMatch(name -> names.contains(name.toLowerCase(java.util.Locale.ROOT).replace("_", "")));
+    }
 
     static Map<String, Object> geometryQueries(final AvatarRenderState state) {
         final Geometry geometry = geometry(appearance(state.skin), true);
@@ -1023,6 +1063,10 @@ public final class BedrockPlayerSkins {
                     BedrockGeometry.animatedModel(geometry.model(), geometry.meshes());
         appearance.previewPose = Map.of();
         if (actor != null) {
+            if (appearance.previewSource != actor) {
+                appearance.previewSource = actor;
+                appearance.previewActor = actor.fork();
+            }
             final Map<String, Float> variables =
                     Map.of(
                             "is_paperdoll",
@@ -1034,7 +1078,7 @@ public final class BedrockPlayerSkins {
                             "gliding_speed_value",
                             1F);
             appearance.previewPose =
-                    actor.sample(
+                    appearance.previewActor.sample(
                             (System.nanoTime() - appearance.started) / 1_000_000_000F,
                             new BedrockActorAnimation.Frame(previewQueries(geometry), variables));
         }
@@ -1047,6 +1091,8 @@ public final class BedrockPlayerSkins {
             } else if (!pose.isEmpty()) appearance.previewPose = pose;
         }
         appearance.previewModel.pose(appearance.previewPose);
+        appearance.previewModel.visibility(appearance.previewActor == null ? BedrockActorAnimation.Visibility.UNSPECIFIED
+                : appearance.previewActor.visibility());
         return appearance.previewModel.model();
     }
 
@@ -1084,22 +1130,6 @@ public final class BedrockPlayerSkins {
         rendererEpoch++;
         BedrockPlayerAttachables.clear();
     }
-
-    /** Returns the actual owner scope token; absent or newly replaced scopes are retried by equipment extraction. */
-    static Object parentSetup(final UUID player, final List<String> expressions,
-                              final Map<String, Object> context, final Object previousScope) throws IOException {
-        final Appearance appearance = APPEARANCES.get(player);
-        if (appearance == null) return null;
-        final var playback = actor(appearance);
-        if (playback == null && appearance.serverControllers == null) return null;
-        final var scope = new ParentScope(playback, appearance.serverControllers);
-        if (scope.equals(previousScope)) return scope;
-        if (playback != null) playback.parentSetup(expressions, context);
-        if (appearance.serverControllers != null) appearance.serverControllers.parentSetup(expressions, context);
-        return scope;
-    }
-
-    private record ParentScope(BedrockActorAnimation.Playback actor, BedrockPlayerControllers controllers) {}
 
     public static void clear() {
         BedrockActorResources.clear();
@@ -1386,6 +1416,7 @@ public final class BedrockPlayerSkins {
         private Geometry standardGeometry;
         private BedrockPlayerAnimations animations;
         private BedrockActorAnimation.Playback firstPersonSource, firstPersonActor;
+        private BedrockActorAnimation.Playback previewSource, previewActor;
         private List<FirstPersonSurface> firstPersonModels;
         private final BedrockFirstPersonCamera firstPersonCamera = new BedrockFirstPersonCamera();
         private final boolean slim;

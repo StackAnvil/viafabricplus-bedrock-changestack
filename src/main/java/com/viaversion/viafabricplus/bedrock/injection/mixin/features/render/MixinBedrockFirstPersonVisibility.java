@@ -51,6 +51,14 @@ public abstract class MixinBedrockFirstPersonVisibility {
         BedrockPlayerSkins.submitFirstPersonActor(poses, collector, player.avatarRenderState.lightCoords);
     }
 
+    @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
+    private void nativeItem(final PlayerRenderState player, final FirstPersonHandsAndItemsRenderState items,
+                            final float partialTick, final float pitch, final net.minecraft.world.InteractionHand hand,
+                            final float swing, final net.minecraft.world.item.ItemStack stack, final float height,
+                            final PoseStack poses, final SubmitNodeCollector collector, final int light, final CallbackInfo callback) {
+        if (BedrockPlayerSkins.firstPersonItemSubmitted(hand)) callback.cancel();
+    }
+
     @Inject(method = "renderPlayerHand", at = @At("HEAD"), cancellable = true)
     private void nativeHand(final CallbackInfo callback) {
         if (BedrockPlayerSkins.firstPersonActorSubmitted()) callback.cancel();

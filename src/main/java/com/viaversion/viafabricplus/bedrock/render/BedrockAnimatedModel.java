@@ -185,6 +185,34 @@ public final class BedrockAnimatedModel {
         });
     }
 
+    /** Explicit bindings parent the attachable's model origin to the selected owner bone. */
+    void bind(final Map<String, Matrix4f> deformations, final Map<String, Matrix4f> ownerBones,
+              final Map<String, String> bindings) {
+        this.bind(deformations);
+        final Map<ModelPart, Matrix4f> local = new HashMap<>();
+        // Capture local transforms without the copied-bone deformations before adding explicit parents.
+        this.boundMatrices.clear();
+        this.parts.values().forEach(part -> this.global(part, local));
+        this.bind(deformations);
+        bindings.forEach((name, owner) -> {
+            final var part = this.parts.get(normalize(name));
+            final var parent = ownerBones.get(normalize(owner));
+            if (part != null && parent != null) this.boundMatrices.put(part,
+                    new Matrix4f(parent).translate(0, -24, 0).mul(local.get(part)));
+        });
+    }
+
+    Map<String, Matrix4f> boneMatrices() {
+        final Map<ModelPart, Matrix4f> current = new HashMap<>();
+        final Map<String, Matrix4f> result = new HashMap<>();
+        this.parts.forEach((name, part) -> result.put(name, new Matrix4f(this.global(part, current))));
+        return Map.copyOf(result);
+    }
+
+    static Map<String, Matrix4f> boneMatrices(final PlayerModel owner) {
+        return owner instanceof BedrockPlayerModel nativeOwner ? nativeOwner.boneMatrices() : Map.of();
+    }
+
     /** Native animated owners retain the complete authored parent hierarchy in their bind matrices. */
     Map<String, Matrix4f> deformations() {
         final Map<ModelPart, Matrix4f> current = new HashMap<>();

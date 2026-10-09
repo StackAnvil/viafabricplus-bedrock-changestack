@@ -9,6 +9,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableSelection;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEquipmentResources;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
@@ -42,13 +43,14 @@ import org.joml.Matrix4f;
 
 /** Native equipped pack models, with independent equipment lifetimes and connection-owned resources. */
 public final class BedrockPlayerAttachables {
-    private static final List<EquipmentSlot> SLOTS = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
+    private static final List<EquipmentSlot> SLOTS = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
     private static final Map<Avatar, BedrockEquipmentCache<Equipped>> EQUIPPED = new WeakHashMap<>();
     private static final Map<Avatar, BedrockAttachableSelection> SELECTORS = new WeakHashMap<>();
     private static final Map<String, Optional<Resource>> RESOURCES = new HashMap<>();
     private static final Map<String, Identifier> TEXTURES = new HashMap<>();
     private static final Set<String> FAILED_SELECTIONS = new HashSet<>();
-    private static final Set<String> EXPLICIT_BINDINGS = new HashSet<>();
+    private static final Map<String, BedrockAttachableBindings> BINDINGS = new HashMap<>();
+    private static final Map<Avatar, BedrockEquipmentCache<Equipped>> FIRST_PERSON = new WeakHashMap<>();
     private static final Map<MaterialKey, RenderType> RENDER_TYPES = new LinkedHashMap<>(16, 0.75F, true) {
         @Override
         protected boolean removeEldestEntry(final Map.Entry<MaterialKey, RenderType> eldest) { return this.size() > 256; }
@@ -61,16 +63,25 @@ public final class BedrockPlayerAttachables {
     }
 
     public static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick) {
+        return extract(entity, state, partialTick, false, null, null, null);
+    }
+
+    static List<Surface> firstPerson(final Avatar entity, final AvatarRenderState state, final float partialTick,
+                                      final ItemStack main, final ItemStack off, final BedrockActorAnimation.Frame input) {
+        return extract(entity, state, partialTick, true, main, off, input);
+    }
+
+    private static ResourcePackStorage resources(final Avatar entity) {
         final ResourcePackStorage packs;
         try {
             packs = BedrockEquipmentResources.get(BedrockActorResources.get());
         } catch (IOException invalid) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not read native equipment resources", invalid);
-            return List.of();
+            return null;
         }
         if (packs == null || !packs.isLoadedOnJavaClient() || packs.getAttachables() == null) {
             if (currentPacks != null) clear();
-            return List.of();
+            return null;
         }
         if (packs != currentPacks || entity.level() != currentLevel) {
             clear();
@@ -79,28 +90,78 @@ public final class BedrockPlayerAttachables {
             materials = BedrockActorMaterialDefinitions.load(packs);
             explicitBindings(packs);
         }
+        return packs;
+    }
+
+    /** Collects current equipment setup before the owner evaluates its animation graph. */
+    static List<BedrockActorAnimation.ParentSetup> parentSetup(final Avatar entity, final AvatarRenderState state,
+            final BedrockActorAnimation.Frame input, final boolean firstPerson, final ItemStack main, final ItemStack off) {
+        final var packs = resources(entity);
+        if (packs == null) return List.of();
         final var gui = BedrockGuiActorContext.current();
-        final Map<Avatar, BedrockEquipmentCache<Equipped>> equipmentCache = gui == null ? EQUIPPED
+        final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
+                : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
+        final List<BedrockActorAnimation.ParentSetup> result = new ArrayList<>();
+        final Map<String, Object> queries = new HashMap<>(input.queries());
+        queries.putAll(BedrockAttachableBindings.queries(entity.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT));
+        queries.put("owner_identifier", "minecraft:player");
+        queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
+        final var actor = BedrockActorState.state(entity.getUUID());
+        final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
+        for (final EquipmentSlot slot : firstPerson ? List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND) : SLOTS) {
+            final var stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
+            final var context = Map.<String, Object>of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
+            try {
+                final var identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()),
+                        properties, new BedrockActorAnimation.Frame(queries, input.variables(), context));
+                if (identity == null || !identity.variant().equals("default")) continue;
+                final var resource = RESOURCES.computeIfAbsent(identity.identifier(), _ -> load(identity.identifier(), packs)).orElse(null);
+                if (resource == null) continue;
+                final String key = slotName(slot) + firstPerson;
+                var setup = resource.parentSetup.get(key);
+                if (setup == null) {
+                    setup = new BedrockActorAnimation.ParentSetup(resource.definition.getScripts().parentSetup(), context);
+                    resource.parentSetup.put(key, setup);
+                }
+                result.add(setup);
+            } catch (IOException | RuntimeException unsupported) {
+                // Unresolved equipment retains its Java draw and cannot modify the native owner.
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick,
+                                          final boolean firstPerson, final ItemStack main, final ItemStack off,
+                                          final BedrockActorAnimation.Frame input) {
+        final ResourcePackStorage packs = resources(entity);
+        if (packs == null) return List.of();
+        final var gui = BedrockGuiActorContext.current();
+        final Map<Avatar, BedrockEquipmentCache<Equipped>> equipmentCache = firstPerson ? FIRST_PERSON : gui == null ? EQUIPPED
                 : gui.resource(packs, "attachable_equipment", WeakHashMap::new);
         final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
                 : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final BedrockEquipmentCache<Equipped> equipment = equipmentCache.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
         final List<Surface> result = new ArrayList<>();
-        final Map<String, Object> queries = new HashMap<>(BedrockPlayerSkins.actorQueries(entity, state, partialTick));
+        final Map<String, Object> queries = new HashMap<>(input == null ? BedrockPlayerSkins.actorQueries(entity, state, partialTick) : input.queries());
         queries.putAll(BedrockPlayerSkins.geometryQueries(state));
         queries.put("is_invisible", state.isInvisible);
+        queries.putAll(BedrockAttachableBindings.queries(entity.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT));
         if (gui != null) queries.put("is_in_ui", true);
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
-        for (final EquipmentSlot slot : SLOTS) {
-            final ItemStack stack = entity.getItemBySlot(slot);
+        for (final EquipmentSlot slot : firstPerson ? List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND) : SLOTS) {
+            final ItemStack stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
+            final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
+            if (hand && (stack.hasFoil() || stack.has(DataComponents.BANNER_PATTERNS) || !BedrockPlayerSkins.options(state.skin).rendering().getOrDefault("enable_attachables", true))) continue;
+            final Map<String, Object> context = Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
+            final Map<String, Float> variables = Map.of("is_first_person", firstPerson ? 1F : 0F);
             ItemIdentity identity;
             try {
                 identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()), properties,
-                        new BedrockActorAnimation.Frame(queries, Map.of("is_first_person", 0F),
-                                Map.of("is_first_person", 0F, "item_slot", slot.getName())));
+                        new BedrockActorAnimation.Frame(queries, variables, context));
             } catch (IOException | RuntimeException invalid) {
                 if (FAILED_SELECTIONS.add(stack.getItem().toString()))
                     ViaFabricPlusBedrock.impl().logger().warn("Could not select equipped attachable for {}", stack.getItem(), invalid);
@@ -115,31 +176,33 @@ public final class BedrockPlayerAttachables {
             });
             if (entry == null) continue;
             final Equipped equipped = entry.value();
-            final Map<String, Object> context = Map.of("is_first_person", 0F, "item_slot", slot.getName());
             try {
-                equipped.ownerScope = BedrockPlayerSkins.parentSetup(entity.getUUID(),
-                        equipped.resource.definition.getScripts().parentSetup(), context, equipped.ownerScope);
                 final float elapsed = entry.elapsed(state.ageInTicks);
-                final Map<String, Float> variables = Map.of("is_first_person", 0F);
                 final Map<String, BedrockBoneAnimation.Transform> pose = equipped.playback == null ? Map.of()
                         : equipped.playback.sample(elapsed, new BedrockActorAnimation.Frame(queries, variables, context), false, null);
                 final var selection = equipped.controllers.select(elapsed, properties, queries, variables, context);
+                final List<Surface> slotSurfaces = new ArrayList<>();
+                boolean supported = true;
                 for (final var selected : selection.surfaces()) {
                     final var controller = packs.getRenderControllers().renderControllers().get(selected.controller());
-                    if (controller == null || !controller.materialsMap().keySet().equals(Set.of("*"))) continue;
+                    if (controller == null || !controller.materialsMap().keySet().equals(Set.of("*"))) { supported = false; break; }
                     final var geometry = packs.getModels().entityModels().get(selected.geometry());
                     final Identifier texture = texture(selected.texture(), packs);
                     final var material = materials.alphaTest(selected.material()).orElse(null);
-                    if (geometry == null || texture == null || material == null || EXPLICIT_BINDINGS.contains(selected.geometry())) continue;
+                    if (geometry == null || texture == null || material == null) { supported = false; break; }
+                    final var binding = BINDINGS.get(selected.geometry());
+                    final Map<String, String> bindings = binding == null ? Map.of() : binding.evaluate(new BedrockActorAnimation.Frame(queries, variables, context));
+                    if (hand && !BedrockPlayerSkins.hasBindingBones(state, bindings.values())) { supported = false; break; }
                     final Model<Draw> model = equipped.resource.models.computeIfAbsent(selected.geometry(), _ -> model(geometry));
-                    result.add(new Surface(slot, model, texture, selected, pose, renderType(texture, selected, material)));
+                    slotSurfaces.add(new Surface(slot, model, texture, selected, pose, bindings, renderType(texture, selected, material)));
                 }
+                if (supported) result.addAll(slotSurfaces);
             } catch (IOException | RuntimeException invalid) {
                 if (!equipped.failed) ViaFabricPlusBedrock.impl().logger().warn("Could not evaluate equipped attachable {}", identity.identifier(), invalid);
                 equipped.failed = true;
             }
         }
-        for (final Surface surface : result) {
+        if (!firstPerson) for (final Surface surface : result) {
             switch (surface.slot()) {
                 case HEAD -> {
                     state.headItem.clear();
@@ -148,6 +211,10 @@ public final class BedrockPlayerAttachables {
                 case CHEST -> state.chestEquipment = ItemStack.EMPTY;
                 case LEGS -> state.legsEquipment = ItemStack.EMPTY;
                 case FEET -> state.feetEquipment = ItemStack.EMPTY;
+                case MAINHAND, OFFHAND -> {
+                    final boolean right = (surface.slot() == EquipmentSlot.MAINHAND) == (entity.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
+                    if (right) state.rightHandItemState.clear(); else state.leftHandItemState.clear();
+                }
                 default -> throw new IllegalStateException("Unsupported equipped attachable slot: " + surface.slot());
             }
         }
@@ -176,12 +243,13 @@ public final class BedrockPlayerAttachables {
     }
 
     private static void binding(final String identifier, final com.viaversion.viaversion.libs.gson.JsonObject geometry) {
-        EXPLICIT_BINDINGS.remove(identifier);
-        final var bones = geometry.getAsJsonArray("bones");
-        if (bones != null) for (final var bone : bones) if (bone.getAsJsonObject().has("binding")) {
-            EXPLICIT_BINDINGS.add(identifier);
-            break;
-        }
+        try {
+            BINDINGS.put(identifier, new BedrockAttachableBindings(com.google.gson.JsonParser.parseString(geometry.toString()).getAsJsonObject()));
+        } catch (IOException invalid) { throw new IllegalArgumentException("Invalid native binding", invalid); }
+    }
+
+    private static String slotName(final EquipmentSlot slot) {
+        return switch (slot) { case MAINHAND -> "main_hand"; case OFFHAND -> "off_hand"; default -> slot.getName(); };
     }
 
     private static ItemIdentity identify(final ItemStack stack, final ResourcePackStorage packs, final BedrockAttachableSelection selector,
@@ -226,7 +294,7 @@ public final class BedrockPlayerAttachables {
             @Override
             public void setupAnim(final Draw draw) {
                 animated.pose(draw.pose());
-                animated.bind(draw.deformations());
+                animated.bind(draw.deformations(), draw.ownerBones(), draw.bindings());
                 animated.visibility(draw.selection().visibility());
             }
         };
@@ -270,7 +338,8 @@ public final class BedrockPlayerAttachables {
         RESOURCES.clear();
         if (!TEXTURES.isEmpty()) TEXTURES.values().forEach(Minecraft.getInstance().getTextureManager()::release);
         RENDER_TYPES.clear();
-        EXPLICIT_BINDINGS.clear();
+        BINDINGS.clear();
+        FIRST_PERSON.clear();
         FAILED_SELECTIONS.clear();
         TEXTURES.clear();
         currentPacks = null;
@@ -285,8 +354,8 @@ public final class BedrockPlayerAttachables {
 
     record ItemIdentity(String identifier, String variant) {}
     public record Surface(EquipmentSlot slot, Model<Draw> model, Identifier texture, BedrockPlayerControllers.Surface selection,
-                          Map<String, BedrockBoneAnimation.Transform> pose, RenderType renderType) {}
-    public record Draw(Map<String, Matrix4f> deformations, BedrockPlayerControllers.Surface selection,
+                          Map<String, BedrockBoneAnimation.Transform> pose, Map<String, String> bindings, RenderType renderType) {}
+    public record Draw(Map<String, Matrix4f> deformations, Map<String, Matrix4f> ownerBones, Map<String, String> bindings, BedrockPlayerControllers.Surface selection,
                        Map<String, BedrockBoneAnimation.Transform> pose) {}
 
     private record MaterialKey(Identifier texture, BedrockActorMaterialDefinitions.AlphaTest material,
@@ -296,6 +365,7 @@ public final class BedrockPlayerAttachables {
         private final org.cube.converter.data.bedrock.BedrockAttachableData definition;
         private final BedrockActorAnimation animation;
         private final Map<String, Model<Draw>> models = new HashMap<>();
+        private final Map<String, BedrockActorAnimation.ParentSetup> parentSetup = new HashMap<>();
         private Resource(final org.cube.converter.data.bedrock.BedrockAttachableData definition, final BedrockActorAnimation animation) {
             this.definition = definition;
             this.animation = animation;
@@ -306,7 +376,6 @@ public final class BedrockPlayerAttachables {
         private final Resource resource;
         private final BedrockPlayerControllers controllers;
         private final BedrockActorAnimation.Playback playback;
-        private Object ownerScope;
         private boolean failed;
         private Equipped(final Resource resource,
                          final BedrockPlayerControllers controllers, final BedrockActorAnimation.Playback playback) {

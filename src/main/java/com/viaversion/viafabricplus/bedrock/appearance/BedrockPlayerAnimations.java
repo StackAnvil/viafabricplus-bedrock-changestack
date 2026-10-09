@@ -7,19 +7,17 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.util.concurrent.CompletableFuture;
 
-/** Keeps native hand animation availability independent of custom body animations. */
+/** Loads the native player graph for every Bedrock skin, including ordinary classic skins. */
 public final class BedrockPlayerAnimations {
     private final CompletableFuture<BedrockActorAnimation> animations;
-    private final boolean animateBody;
     private BedrockActorAnimation.Playback playback;
 
-    public BedrockPlayerAnimations(final CompletableFuture<BedrockActorAnimation> animations, final boolean animateBody) {
+    public BedrockPlayerAnimations(final CompletableFuture<BedrockActorAnimation> animations) {
         this.animations = animations;
-        this.animateBody = animateBody;
     }
 
     public BedrockActorAnimation.Playback body() {
-        return this.animateBody ? this.nativePlayback() : null;
+        return this.nativePlayback();
     }
 
     public BedrockActorAnimation.Playback firstPerson(final BedrockActorAnimation.Playback preferred, final boolean alwaysUseJavaHand) {

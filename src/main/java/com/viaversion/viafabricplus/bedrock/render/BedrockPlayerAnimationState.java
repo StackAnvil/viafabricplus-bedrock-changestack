@@ -6,10 +6,15 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 
 import java.util.Map;
 
 public interface BedrockPlayerAnimationState {
+    BedrockActorAnimation.Visibility bedrockBodyVisibility();
+
+    void bedrockBodyVisibility(BedrockActorAnimation.Visibility visibility);
+
     Map<String, BedrockBoneAnimation.Transform> bedrockAnimationPose();
 
     void bedrockAnimationPose(Map<String, BedrockBoneAnimation.Transform> pose);

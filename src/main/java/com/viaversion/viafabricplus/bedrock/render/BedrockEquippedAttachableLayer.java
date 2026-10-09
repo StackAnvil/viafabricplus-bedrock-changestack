@@ -26,7 +26,8 @@ public final class BedrockEquippedAttachableLayer extends RenderLayer<AvatarRend
         final var deformations = BedrockAnimatedModel.deformations(this.getParentModel());
         for (final var surface : nativeState.bedrockAttachables()) {
             collector.order(1).submitModel(surface.model(),
-                    new BedrockPlayerAttachables.Draw(deformations, surface.selection(), surface.pose()), poses,
+                    new BedrockPlayerAttachables.Draw(deformations, BedrockAnimatedModel.boneMatrices(this.getParentModel()),
+                            surface.bindings(), surface.selection(), surface.pose()), poses,
                     surface.renderType(), BedrockActorRenderTypes.lightCoords(light, surface.selection().ignoreLighting()),
                     OverlayTexture.NO_OVERLAY, state.outlineColor);
         }
