@@ -65,7 +65,7 @@ public final class NativeUiAnimations {
     }
 
     private static float number(final JsonObject value, final String key, final float fallback) {
-        if (!value.has(key)) return fallback;
+        if (!value.has(key) || value.get(key).isJsonNull()) return fallback;
         final float number = value.get(key).getAsFloat();
         if (!Float.isFinite(number)) throw new IllegalArgumentException("Non-finite native UI animation");
         return number;

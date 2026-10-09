@@ -70,6 +70,16 @@ public final class NativeUiLayout {
         float width = intrinsic.width, height = intrinsic.height;
         for (int pass = 0; pass < 3; pass++) {
             final float previousWidth = width, previousHeight = height;
+            // Resolve dimensions independent of children before descending. Measuring at the
+            // inherited extent first multiplies speculative passes through nested content panels.
+            if (!defaultWidthAxis && !childDimension(node, 0)) {
+                width = dimension(node, "size", 0, environment, width, height, 0, 0, intrinsic.width);
+                width = constrain(node, 0, width, environment, width, height, 0, 0);
+            }
+            if (!defaultHeightAxis && !childDimension(node, 1)) {
+                height = dimension(node, "size", 1, environment, width, height, 0, 0, intrinsic.height);
+                height = constrain(node, 1, height, environment, width, height, 0, 0);
+            }
             final List<Size> children = this.children(node, width, height);
             final Size content = this.content(node, children, width, height);
             final float maximumWidth = children.stream().map(Size::width).max(Float::compare).orElse(0F);
@@ -93,6 +103,16 @@ public final class NativeUiLayout {
         final Size result = new Size(width, height);
         cache.put(environment, result);
         return result;
+    }
+
+    private static boolean childDimension(final NativeUiScene.Node node, final int axis) {
+        for (final String key : List.of("size", "min_size", "max_size")) {
+            final JsonElement value = node.properties().get(key);
+            if (value != null && value.isJsonArray() && value.getAsJsonArray().size() == 2
+                && value.getAsJsonArray().get(axis).isJsonPrimitive()
+                && value.getAsJsonArray().get(axis).getAsString().contains("%c")) return true;
+        }
+        return false;
     }
 
     private static boolean defaultSize(final NativeUiScene.Node node, final int axis) {
