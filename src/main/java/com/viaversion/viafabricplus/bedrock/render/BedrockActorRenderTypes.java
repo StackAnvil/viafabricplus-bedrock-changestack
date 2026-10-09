@@ -91,6 +91,7 @@ public final class BedrockActorRenderTypes {
             .withTexture("Sampler0", texture).useLightmap().useOverlay().createRenderSetup());
         ((IBedrockActorRenderType) type).bedrock$lightColorMultiplier(multiplier);
         ((IBedrockActorRenderType) type).bedrock$uvTransform(uv);
+        if (emissive) BedrockShaderEmission.register(type, texture, cull, ignoreLighting, multiplier, uv, netherLighting);
         return type;
     }
 

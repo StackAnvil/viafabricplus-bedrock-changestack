@@ -63,6 +63,28 @@ final class BedrockGeometryQueriesTest {
     }
 
     @Test
+    void retainsAuthoredArmorOffsetsInTheOwnerModelSpace() throws Exception {
+        final var document = com.viaversion.viaversion.libs.gson.JsonParser.parseString("""
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.owner","texture_width":64,"texture_height":64},
+                  "bones":[{"name":"head","pivot":[0,31,0],"rotation":[0,30,0],
+                    "locators":{"armor_offset.helmet":{"offset":[2,7,-3],"rotation":[0,90,0]}}}]}]}
+                """).getAsJsonObject();
+        final var model = BedrockGeometryModel.fromJson(document.toString()).getFirst();
+        final var queries = BedrockGeometryQueries.of(model, BedrockModelLocators.nativeOffsets(document, model.getIdentifier()));
+        final var offset = (BedrockActorAnimation.Query) queries.get("get_root_locator_offset");
+        final var animation = BedrockBoneAnimation.parse(JsonParser.parseString("""
+                {"bones":{"head":{"position":["q.get_root_locator_offset('armor_offset.helmet',0)",
+                  "q.get_root_locator_offset('armor_offset.helmet',1)","q.get_root_locator_offset('armor_offset.helmet',2)"]}}}
+                """).getAsJsonObject());
+        final var pose = animation.playback().sample(0, queries);
+        assertEquals(new BedrockBoneAnimation.Vector(2, 7, -3), pose.get("head").position());
+        BedrockGeometry.animatedModel(model, Map.of()).pose(pose);
+        assertEquals(7F, ((Number) offset.evaluate(List.of("armor_offset.helmet", "y"))).floatValue());
+        assertEquals(0F, ((Number) offset.evaluate(List.of("missing", 0))).floatValue());
+        assertEquals(0F, ((Number) offset.evaluate(List.of("armor_offset.helmet", 3))).floatValue());
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_BONE_QUERIES", matches = ".+")
     void matchesTargetExecutablePivotResults() throws Exception {
         final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_BONE_QUERIES")))).getAsJsonObject();

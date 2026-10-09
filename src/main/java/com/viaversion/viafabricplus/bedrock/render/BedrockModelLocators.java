@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import org.joml.Matrix4f;
@@ -18,14 +20,42 @@ final class BedrockModelLocators {
     private BedrockModelLocators() {}
 
     static Map<String, Locator> read(final JsonObject document, final String identifier) {
+        final JsonObject model = definition(document, identifier);
+        return model == null ? Map.of() : model(model, document.has("minecraft:geometry"));
+    }
+
+    private static JsonObject definition(final JsonObject document, final String identifier) {
         if (document.has("minecraft:geometry")) {
             for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
                 final JsonObject model = entry.getAsJsonObject();
                 if (identifier.equals(model.getAsJsonObject("description").get("identifier").getAsString()))
-                    return model(model, true);
+                    return model;
             }
-        } else if (document.has(identifier)) return model(document.getAsJsonObject(identifier), false);
-        return Map.of();
+        } else if (document.has(identifier)) return document.getAsJsonObject(identifier);
+        return null;
+    }
+
+    static Map<String, BedrockBoneAnimation.Vector> nativeOffsets(
+            final JsonObject document, final String identifier) {
+        final JsonObject model = definition(document, identifier);
+        return model == null ? Map.of() : nativeOffsets(model);
+    }
+
+    static Map<String, BedrockBoneAnimation.Vector> nativeOffsets(final JsonObject model) {
+        final Map<String, BedrockBoneAnimation.Vector> offsets = new LinkedHashMap<>();
+        if (!model.has("bones")) return Map.of();
+        for (final var element : model.getAsJsonArray("bones")) {
+            final JsonObject bone = element.getAsJsonObject();
+            if (!bone.has("locators")) continue;
+            for (final var locator : bone.getAsJsonObject("locators").entrySet()) {
+                final JsonElement value = locator.getValue();
+                final Vector3f offset = vector(value.isJsonObject() ? value.getAsJsonObject().get("offset") : value);
+                if (locator.getKey().length() > 512 || offsets.size() >= 4096
+                        || offsets.putIfAbsent(locator.getKey(), new BedrockBoneAnimation.Vector(offset.x, offset.y, offset.z)) != null)
+                    throw new IllegalArgumentException("Invalid or ambiguous model locator");
+            }
+        }
+        return Map.copyOf(offsets);
     }
 
     static Map<String, Locator> model(final JsonObject model) {

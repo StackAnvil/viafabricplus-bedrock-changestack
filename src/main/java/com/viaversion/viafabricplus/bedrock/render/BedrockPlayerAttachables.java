@@ -9,6 +9,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableSelection;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEquipmentResources;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
@@ -60,7 +61,13 @@ public final class BedrockPlayerAttachables {
     }
 
     public static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick) {
-        final ResourcePackStorage packs = BedrockActorResources.get();
+        final ResourcePackStorage packs;
+        try {
+            packs = BedrockEquipmentResources.get(BedrockActorResources.get());
+        } catch (IOException invalid) {
+            ViaFabricPlusBedrock.impl().logger().warn("Could not read native equipment resources", invalid);
+            return List.of();
+        }
         if (packs == null || !packs.isLoadedOnJavaClient() || packs.getAttachables() == null) {
             if (currentPacks != null) clear();
             return List.of();
@@ -80,6 +87,7 @@ public final class BedrockPlayerAttachables {
         final BedrockEquipmentCache<Equipped> equipment = equipmentCache.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
         final List<Surface> result = new ArrayList<>();
         final Map<String, Object> queries = new HashMap<>(BedrockPlayerSkins.actorQueries(entity, state, partialTick));
+        queries.putAll(BedrockPlayerSkins.geometryQueries(state));
         queries.put("is_invisible", state.isInvisible);
         if (gui != null) queries.put("is_in_ui", true);
         queries.put("owner_identifier", "minecraft:player");

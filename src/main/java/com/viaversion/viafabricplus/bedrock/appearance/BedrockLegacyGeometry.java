@@ -149,8 +149,13 @@ final class BedrockLegacyGeometry {
                             selected.get("texturewidth").getAsInt(),
                             selected.get("textureheight").getAsInt());
                 final JsonObject inherited = bones.put(boneName, bone);
-                if (inherited != null && inherited.has("cubes")) {
+                if (inherited != null && inherited.has("cubes")
+                        && !(bone.has("reset") && bone.get("reset").getAsBoolean())) {
                     final JsonArray cubes = inherited.getAsJsonArray("cubes").deepCopy();
+                    if (bone.has("inflate") && bone.get("inflate").getAsFloat() != 0) {
+                        for (final var cube : cubes)
+                            cube.getAsJsonObject().add("inflate", bone.get("inflate").deepCopy());
+                    }
                     if (bone.has("cubes")) cubes.addAll(bone.getAsJsonArray("cubes"));
                     if (cubes.size() > 2048)
                         throw new IOException("The skin geometry has too many cubes");

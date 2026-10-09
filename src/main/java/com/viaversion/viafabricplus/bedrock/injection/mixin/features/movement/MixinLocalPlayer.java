@@ -36,6 +36,8 @@ import com.viaversion.viafabricplus.bedrock.input.VehiclePredictionPayload;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -108,6 +110,15 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     protected MixinLocalPlayer(final ClientLevel level, final GameProfile profile) {
         super(level, profile);
+    }
+
+    @Inject(method = "moveTowardsClosestSpace", at = @At("HEAD"), cancellable = true)
+    private void respectNativeBlockEscapeFlag(final double x, final double z, final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
+        final var actor = BedrockActorState.state(this.getUUID());
+        // Native overlap kernel 0x14901c270 schedules escape only for actor flag 109.
+        // Java otherwise replaces horizontal motion whenever a corner overlaps a block.
+        if (actor != null && !actor.flags().contains(ActorFlags.PUSH_TOWARDS_CLOSEST_SPACE)) ci.cancel();
     }
 
     @Override

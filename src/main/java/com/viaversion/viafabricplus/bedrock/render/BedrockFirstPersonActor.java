@@ -10,6 +10,9 @@ import org.joml.Vector3f;
 
 /** Camera-space root for the converted actor hierarchy, whose vertices use sixteen pixels per block. */
 final class BedrockFirstPersonActor {
+    // Native player constructor 0x1401dc620 initializes the render offset separately from camera posture.
+    static final float PLAYER_RENDER_HEIGHT = 1.62001F;
+
     private BedrockFirstPersonActor() {}
 
     static Matrix4f root(final float heightOffset, final float modelScale, final Vector3f scriptScale,

@@ -236,6 +236,10 @@ public final class BedrockPlayerSkins {
         return appearance == null ? fallback : appearance.skin;
     }
 
+    public static boolean hasInstalledSkins() {
+        return !APPEARANCES.isEmpty();
+    }
+
     /** Returns options belonging to this installed skin, including standard player models. */
     public static BedrockClassicOptions options(final PlayerSkin skin) {
         if (skin == null || skin.body() == null) return BedrockClassicOptions.EMPTY;
@@ -631,7 +635,7 @@ public final class BedrockPlayerSkins {
         }
         return new FirstPersonFrame(appearance.bodyId, visibility, camera,
                 nativeDrawing ? draws : List.of(),
-                nativeDrawing ? BedrockFirstPersonActor.root(player.getEyeHeight(), player.getScale() / 16F,
+                nativeDrawing ? BedrockFirstPersonActor.root(BedrockFirstPersonActor.PLAYER_RENDER_HEIGHT, player.getScale() / 16F,
                         new org.joml.Vector3f(scale.x(), scale.y(), scale.z()), false,
                         BedrockFirstPersonActor.global(player.deathTime, partialTick,
                                 nativeState == null ? "" : nativeState.name(), player.getBbHeight())) : null);
@@ -805,6 +809,11 @@ public final class BedrockPlayerSkins {
     private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility,
                                     BedrockFirstPersonCamera.Rotation camera, List<FirstPersonSurface> surfaces,
                                     org.joml.Matrix4f root) {}
+
+    static Map<String, Object> geometryQueries(final AvatarRenderState state) {
+        final Geometry geometry = geometry(appearance(state.skin), true);
+        return geometry == null ? Map.of() : geometry.queries();
+    }
 
     static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
@@ -1169,7 +1178,8 @@ public final class BedrockPlayerSkins {
             final List<BedrockGeometryModel> models = BedrockGeometryModel.fromJson(data);
             final BedrockGeometryModel model = models.stream().filter(value -> value.getIdentifier().equals(name)).findFirst()
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());
-            return model == null ? null : new Geometry(model, Map.of(), List.of(), BedrockModelLocators.read(data, model.getIdentifier()));
+            return model == null ? null : new Geometry(model, Map.of(), List.of(), BedrockModelLocators.read(data, model.getIdentifier()),
+                    BedrockGeometryQueries.of(model, BedrockModelLocators.nativeOffsets(data, model.getIdentifier())));
         } catch (RuntimeException e) {
             LOGGER.warn("Failed to parse Bedrock player geometry", e);
             return null;
@@ -1264,7 +1274,8 @@ public final class BedrockPlayerSkins {
                 return null;
             }
             BedrockGeometry.playerModel(parsedBody, false, bodyMeshes);
-            return new Geometry(parsedBody, Map.copyOf(bodyMeshes), List.copyOf(surfaces), BedrockModelLocators.model(body));
+            return new Geometry(parsedBody, Map.copyOf(bodyMeshes), List.copyOf(surfaces), BedrockModelLocators.model(body),
+                    BedrockGeometryQueries.of(parsedBody, BedrockModelLocators.nativeOffsets(body)));
         } catch (RuntimeException e) {
             LOGGER.warn("Failed to parse Bedrock persona geometry", e);
             return null;

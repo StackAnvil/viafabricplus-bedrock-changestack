@@ -194,7 +194,7 @@ final class BedrockClassicModelTest {
     }
 
     @Test
-    void freezesCubeDefaultsBeforeApplyingChildBoneFlags() throws IOException {
+    void appliesChildInflationToInheritedCubesBeforeAppendingLocalCubes() throws IOException {
         final var model =
                 BedrockClassicModel.read(
                         """
@@ -211,7 +211,7 @@ final class BedrockClassicModelTest {
         assertEquals(2, cubes.size());
         assertTrue(cubes.get(0).isMirror());
         assertFalse(cubes.get(1).isMirror());
-        assertEquals(0.5, cubes.get(0).getInflate());
+        assertEquals(1, cubes.get(0).getInflate());
         assertEquals(0.25, cubes.get(1).getInflate());
         assertEquals(
                 0,
@@ -228,6 +228,25 @@ final class BedrockClassicModelTest {
                         .getFirst()
                         .getCubes()
                         .size());
+    }
+
+    @Test
+    void resetsInheritedCubesAndRetainsParentInflationWhenChildInflationIsZero() throws IOException {
+        final String document = """
+                {"geometry.base":{"bones":[{"name":"body","inflate":0.5,
+                  "cubes":[{"origin":[0,0,0],"size":[2,2,2],"uv":[0,0]}]}]},
+                 "geometry.child:geometry.base":{"bones":[{"name":"body","reset":true,
+                  "cubes":[{"origin":[2,0,0],"size":[1,1,1],"uv":[8,0],"inflate":0.25}]}]}}
+                """;
+        final var reset = BedrockGeometryModel.fromJson(
+                BedrockClassicModel.read(document, "geometry.child").geometry()).getFirst();
+        assertEquals(1, reset.getParents().getFirst().getCubes().size());
+        assertEquals(0.25, reset.getParents().getFirst().getCubes().get(0).getInflate());
+        final var retained = BedrockGeometryModel.fromJson(BedrockClassicModel.read(
+                document.replace("\"reset\":true", "\"inflate\":0"), "geometry.child").geometry()).getFirst();
+        assertEquals(2, retained.getParents().getFirst().getCubes().size());
+        assertEquals(0.5, retained.getParents().getFirst().getCubes().get(0).getInflate());
+        assertEquals(0.25, retained.getParents().getFirst().getCubes().get(1).getInflate());
     }
 
     @Test

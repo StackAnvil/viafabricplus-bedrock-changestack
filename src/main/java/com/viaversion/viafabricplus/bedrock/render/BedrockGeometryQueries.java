@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import java.util.HashMap;
 import java.util.List;
@@ -17,13 +19,22 @@ final class BedrockGeometryQueries {
     }
 
     static Map<String, Object> of(final BedrockGeometryModel geometry) {
+        return of(geometry, Map.of());
+    }
+
+    static Map<String, Object> of(final BedrockGeometryModel geometry,
+                                final Map<String, BedrockBoneAnimation.Vector> locators) {
         final Map<String, Pivot> pivots = new HashMap<>();
         for (final var bone : geometry.getParents()) {
             final var pivot = bone.getPivot();
             pivots.put(nativeName(bone.getName()), new Pivot(pivot.getX(), pivot.getY(), pivot.getZ()));
         }
         final Map<String, Pivot> snapshot = Map.copyOf(pivots);
-        return Map.of("get_default_bone_pivot", (BedrockActorAnimation.Query) arguments -> pivot(snapshot, arguments));
+        final Map<String, Pivot> offsets = new HashMap<>();
+        locators.forEach((name, value) -> offsets.put(name, new Pivot(value.x(), value.y(), value.z())));
+        final Map<String, Pivot> locatorSnapshot = Map.copyOf(offsets);
+        return Map.of("get_default_bone_pivot", (BedrockActorAnimation.Query) arguments -> pivot(snapshot, arguments),
+                "get_root_locator_offset", (BedrockActorAnimation.Query) arguments -> pivot(locatorSnapshot, arguments));
     }
 
     private static String nativeName(final String name) {

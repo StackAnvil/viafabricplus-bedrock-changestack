@@ -32,7 +32,7 @@ final class BedrockFirstPersonActorTest {
         // Standing actor and posed bone matrices captured in Bedrock 1.26.51.1.
         final var nativeRoot = new Matrix4f().scaling(-.0546875F, -.0546875F, .0546875F)
                 .setTranslation(0, -.30067408084869385F, 0);
-        final var convertedRoot = BedrockFirstPersonActor.root(1.6200100183486938F, 1F / 16F,
+        final var convertedRoot = BedrockFirstPersonActor.root(BedrockFirstPersonActor.PLAYER_RENDER_HEIGHT, 1F / 16F,
                 new Vector3f(.875F), false, new Matrix4f());
         final var nativeBones = new Vector3f[]{new Vector3f(8, 15, 10), new Vector3f(1, 18, -1)};
         final var origins = new float[]{-8, 4};

@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEquipmentResources;
 import net.minecraft.client.Minecraft;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -34,6 +35,8 @@ public final class BedrockActorResources {
     }
 
     public static void clear() {
+        BedrockEquipmentResources.clear();
+        BedrockShaderEmission.clear();
         BedrockAcceptedResources.clear();
         loaded = false;
         packs = null;
