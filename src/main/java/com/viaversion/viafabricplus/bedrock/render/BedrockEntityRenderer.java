@@ -308,7 +308,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         poseStack.translate(0F, -1.5F, 0F);
     }
 
-    public static final class State extends EntityRenderState {
+    public static final class State extends EntityRenderState implements BedrockAnimatedEntityState {
         private List<RenderedModel> models = List.of();
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
         private BedrockActorAnimation.Visibility visibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
@@ -317,8 +317,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private NativeActorMessage.Snapshot nativeState;
         private float yaw;
         private float scale = 1F;
-        Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }
-        BedrockActorAnimation.Visibility visibility() { return this.visibility; }
+        public Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }
+        public BedrockActorAnimation.Visibility visibility() { return this.visibility; }
     }
 
     private static final class ActorPlayback {

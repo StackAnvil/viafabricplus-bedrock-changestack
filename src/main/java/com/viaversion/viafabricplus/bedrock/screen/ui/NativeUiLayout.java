@@ -84,7 +84,8 @@ public final class NativeUiLayout {
             final float intrinsicHeight = container || inventoryButton || stack || image ? intrinsic.height : this.metrics.constrained(node, width).height;
             final float defaultHeight = ratioSize && defaultHeightAxis && !defaultWidthAxis && intrinsic.width > 0
                 ? width * intrinsic.height / intrinsic.width
-                : stack ? vertical ? content.height : environment.height : intrinsicHeight;
+                : stack ? vertical ? content.height : environment.height
+                : node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty() ? content.height : intrinsicHeight;
             height = dimension(node, "size", 1, environment, width, height, content.height, maximumHeight, defaultHeight);
             height = constrain(node, 1, height, environment, width, height, content.height, maximumHeight);
             if (width == previousWidth && height == previousHeight) break;
@@ -103,10 +104,10 @@ public final class NativeUiLayout {
     }
 
     private List<Size> children(final NativeUiScene.Node node, final float width, final float height) {
-        final Grid grid = this.grid(node, width, height);
-        final float availableWidth = node.type().equals("grid") && !grid.rescaled && !grid.manual ? width / grid.columns : width;
-        final float availableHeight = node.type().equals("grid") && !grid.rescaled && !grid.manual && !contentDimension(node, 1)
-            ? height / grid.rows : height;
+        // Collection templates retain the grid's parent dimensions. Its capacity sets
+        // placement strides, not the percentage basis of an authored cell.
+        final float availableWidth = width;
+        final float availableHeight = height;
         final List<Size> result = new ArrayList<>();
         for (final var child : node.children()) result.add(this.measure(child, availableWidth, availableHeight));
         for (int i = 0; i < result.size(); i++) {

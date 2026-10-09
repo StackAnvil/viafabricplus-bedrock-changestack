@@ -57,6 +57,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         this.scene = controller.root();
     }
 
+    public boolean controlledBy(final NativeUiController controller) {
+        return this.controller == controller;
+    }
+
     @Override
     public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
         // The resource-pack scene owns its background, including any world overlay.
@@ -191,7 +195,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                     if (node.type().equals("image") && !node.string("texture", "").isEmpty())
                         this.images.draw(graphics, box, NativeUiRenderer.color(node, draw.alpha()));
                     else if (node.type().equals("label")) this.renderer().label(graphics, box, draw.alpha());
-                    else if (node.type().equals("custom") && node.string("renderer", "").equals("live_horse_renderer"))
+                    else if (node.type().equals("custom") && (node.string("renderer", "").equals(NativeUiActorPortraits.RENDERER)
+                        || node.string("renderer", "").equals(NativeUiActorPortraits.ACTOR_RENDERER)))
                         this.renderer().portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     final Action action = this.actions.get(node);
                     if (action != null) action.extractRenderState(graphics, mouseX, mouseY, delta);
@@ -450,6 +455,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
     @Override
     public void onClose() {
+        if (!this.controller.current()) return;
         this.controller.cancel();
         this.minecraft.setScreenAndShow(null);
     }

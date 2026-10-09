@@ -9,6 +9,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorStates;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
@@ -31,6 +32,12 @@ public final class BedrockActorState {
     public static void accept(final Connection connection, final NativeAnimationMessage message) {
         accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
     }
+
+    public static void accept(final Connection connection, final NativeActorBoundsMessage message) {
+        accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
+    }
+
+    public static NativeActorBoundsMessage bounds(final UUID uuid) { return ACTORS.bounds(uuid); }
 
     private static void accept(final Connection connection, final java.util.function.Consumer<UUID> update) {
         final long receivedGeneration = generation;

@@ -73,8 +73,10 @@ public final class BedrockPlayerAttachables {
             explicitBindings(packs);
         }
         final var gui = BedrockGuiActorContext.current();
-        final Map<Avatar, BedrockEquipmentCache<Equipped>> equipmentCache = gui == null ? EQUIPPED : gui.resource(EQUIPPED, WeakHashMap::new);
-        final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS : gui.resource(SELECTORS, WeakHashMap::new);
+        final Map<Avatar, BedrockEquipmentCache<Equipped>> equipmentCache = gui == null ? EQUIPPED
+                : gui.resource(packs, "attachable_equipment", WeakHashMap::new);
+        final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
+                : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final BedrockEquipmentCache<Equipped> equipment = equipmentCache.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
         final List<Surface> result = new ArrayList<>();
         final Map<String, Object> queries = new HashMap<>(BedrockPlayerSkins.actorQueries(entity, state, partialTick));

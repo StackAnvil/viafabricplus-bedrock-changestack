@@ -21,6 +21,8 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockEntityRenderer;
+import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorRenderer;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import java.util.Map;
@@ -42,10 +44,20 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(EntityRenderDispatcher.class)
-public abstract class MixinEntityRenderDispatcher {
+public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRenderer {
 
     @Unique
     private BedrockEntityRenderer stackanvil$bedrockRenderer;
+
+    @Unique
+    private BedrockGuiActorRenderer stackanvil$guiActorRenderer;
+
+    @Override
+    public BedrockGuiActorRenderer stackanvil$guiActorRenderer() {
+        if (this.stackanvil$guiActorRenderer == null)
+            throw new IllegalStateException("Native GUI actor renderer is not initialized");
+        return this.stackanvil$guiActorRenderer;
+    }
 
     @WrapOperation(method = "onResourceManagerReload", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/renderer/entity/EntityRenderers;createEntityRenderers(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;)Ljava/util/Map;"))
@@ -55,6 +67,8 @@ public abstract class MixinEntityRenderDispatcher {
     ) {
         final Map<EntityType<?>, EntityRenderer<?, ?>> renderers = original.call(context);
         this.stackanvil$bedrockRenderer = new BedrockEntityRenderer(context);
+        if (this.stackanvil$guiActorRenderer != null) this.stackanvil$guiActorRenderer.clear();
+        this.stackanvil$guiActorRenderer = new BedrockGuiActorRenderer(context);
         BedrockPlayerSkins.rendererContext(context);
         return renderers;
     }
@@ -75,8 +89,13 @@ public abstract class MixinEntityRenderDispatcher {
         }
     }
 
+    @SuppressWarnings("unchecked")
     @Inject(method = "getRenderer(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("HEAD"), cancellable = true)
     private <S extends EntityRenderState> void bedrockEntityRenderState(final S state, final CallbackInfoReturnable<EntityRenderer<?, ? super S>> cir) {
+        if (state instanceof BedrockGuiActorRenderer.State && this.stackanvil$guiActorRenderer != null) {
+            cir.setReturnValue((EntityRenderer<?, ? super S>) this.stackanvil$guiActorRenderer);
+            return;
+        }
         if (state instanceof BedrockEntityRenderer.State && this.stackanvil$bedrockRenderer != null) {
             cir.setReturnValue(this.stackanvil$bedrockRenderer);
         }

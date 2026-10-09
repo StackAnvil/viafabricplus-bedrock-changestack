@@ -6,6 +6,9 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockGuiActorAppearance;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import java.util.HashMap;
@@ -18,9 +21,10 @@ import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
-/** Native UID selection and camera for admitted real player portraits. */
+/** Native UID selection and independent cameras for player and actor portraits. */
 public final class NativeUiActorPortraits {
     public static final String RENDERER = "live_horse_renderer";
+    public static final String ACTOR_RENDERER = "actor_portrait_renderer";
     private final Map<String, BedrockGuiActorContext> contexts = new HashMap<>();
     private final Map<NativeUiScene.Node, String> paths = new java.util.IdentityHashMap<>();
     private Object level;
@@ -54,6 +58,12 @@ public final class NativeUiActorPortraits {
     }
 
     public static long uniqueId(final NativeUiScene.Node node) {
+        if (node.string("renderer", "").equals(ACTOR_RENDERER)) {
+            final var portrait = node.properties().getAsJsonObject("actor_portrait");
+            if (portrait == null || !portrait.has("unique_id"))
+                throw new IllegalArgumentException("Native actor portrait has no identity");
+            return portrait.get("unique_id").getAsBigDecimal().longValueExact();
+        }
         final var bag = node.properties().getAsJsonObject("property_bag");
         final JsonElement value = bag == null ? null : bag.get("#entity_id");
         if (value == null) return -1;
@@ -105,6 +115,11 @@ public final class NativeUiActorPortraits {
 
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
                      final float mouseX, final float mouseY, final float partialTick) {
+        this.draw(graphics, box, mouseX, mouseY, partialTick, 1);
+    }
+
+    public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
+                     final float mouseX, final float mouseY, final float partialTick, final float opacity) {
         final Minecraft client = Minecraft.getInstance();
         if (client.level != this.level) {
             this.contexts.values().forEach(BedrockGuiActorContext::close);
@@ -125,17 +140,21 @@ public final class NativeUiActorPortraits {
             this.retire(key);
             return;
         }
-        if (!(entity instanceof Avatar player)) throw new IllegalArgumentException("Native portrait actor class is not verified");
         final var snapshot = BedrockActorState.state(uuid);
         if (snapshot == null || snapshot.uniqueId() == null) throw new IllegalArgumentException("Native portrait identity is unavailable");
-        final var camera = camera(box.bounds(), 1, mouseX, mouseY);
-        if (camera.scale() <= 0) return;
         var context = this.contexts.get(key);
         if (context == null || !context.owns(uuid, snapshot.lifetime())) {
             if (context != null) context.close();
             context = new BedrockGuiActorContext(uuid, snapshot.lifetime());
             this.contexts.put(key, context);
         }
+        if (box.node().string("renderer", "").equals(ACTOR_RENDERER)) {
+            this.actor(graphics, box, entity, snapshot, context, opacity);
+            return;
+        }
+        if (!(entity instanceof Avatar player)) throw new IllegalArgumentException("Native portrait actor class is not verified");
+        final var camera = camera(box.bounds(), 1, mouseX, mouseY);
+        if (camera.scale() <= 0) return;
         context.camera(camera.pitch(), camera.yaw());
         final var renderState = context.scoped(() -> client.getEntityRenderDispatcher().extractEntity(player, partialTick));
         context.requireSupportedEffects();
@@ -146,6 +165,49 @@ public final class NativeUiActorPortraits {
         graphics.entity(state, camera.scale(), viewportTranslation(box.bounds(), viewport, rotation, state.scale),
                 rotation, null, (int) viewport.x(), (int) viewport.y(),
                 (int) (viewport.x() + viewport.width()), (int) (viewport.y() + viewport.height()));
+    }
+
+    private void actor(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
+                       final net.minecraft.world.entity.Entity entity,
+                       final net.raphimc.viabedrock.api.model.NativeActorMessage.Snapshot snapshot,
+                       final BedrockGuiActorContext context, final float opacity) {
+        final var viewport = viewport(box.clip(), graphics.guiWidth(), graphics.guiHeight());
+        if (viewport.width() <= 0 || viewport.height() <= 0) return;
+        final var portrait = box.node().properties().getAsJsonObject("actor_portrait");
+        final var data = portrait.getAsJsonObject("actor_data");
+        final var properties = box.node().properties().deepCopy();
+        final var bag = properties.getAsJsonObject("property_bag");
+        if (bag != null) bag.entrySet().forEach(entry -> properties.add(entry.getKey(), entry.getValue()));
+        final JsonObject offsets = data.getAsJsonObject("portrait_offsets");
+        final var nativeBounds = BedrockActorState.bounds(entity.getUUID());
+        if (nativeBounds == null) throw new IllegalArgumentException("Native portrait bounding box is unavailable");
+        final var client = Minecraft.getInstance();
+        final float automaticRotation = properties.has("rotate_mode") && properties.get("rotate_mode").getAsString().equals("auto")
+            ? context.seconds() * 30F : 0;
+        final var camera = NativeUiActorCamera.resolve(box.bounds(), viewport, box.layer(),
+            net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
+            net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.height(), snapshot.scale()),
+            net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
+            client.getWindow().getGuiScale(), properties, offsets, automaticRotation);
+        context.camera(0, 0);
+        try {
+            final var resources = BedrockGuiActorAppearance.resources();
+            final var appearance = context.resource(resources, snapshot.identifier(), () -> {
+                try { return BedrockGuiActorAppearance.load(resources, snapshot.identifier()); }
+                catch (final java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+            });
+            final int variant = portrait.get("variant").getAsBigDecimal().intValueExact();
+            final var state = context.scoped(() -> {
+                try {
+                    final var frame = appearance.sample(context.seconds(), snapshot, variant, 0, 0);
+                    return ((IBedrockGuiActorRenderer) client.getEntityRenderDispatcher()).stackanvil$guiActorRenderer()
+                        .extract(appearance, frame, camera.modelTransform(), opacity);
+                } catch (final java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+            });
+            graphics.entity(state, camera.scale(), camera.translation(), new Quaternionf(), null,
+                (int) viewport.x(), (int) viewport.y(), (int) (viewport.x() + viewport.width()),
+                (int) (viewport.y() + viewport.height()));
+        } catch (final java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
     }
 
     private void retire(final String key) {

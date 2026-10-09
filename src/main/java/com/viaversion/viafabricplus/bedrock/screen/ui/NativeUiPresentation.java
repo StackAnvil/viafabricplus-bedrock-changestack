@@ -6,7 +6,9 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -74,21 +76,36 @@ public final class NativeUiPresentation {
     public static List<Draw> draws(final NativeUiLayout.Box root, final Predicate<NativeUiLayout.Box> hovered,
                            final Function<NativeUiScene.Node, Opacity> opacity) {
         final List<Draw> result = new ArrayList<>();
-        collect(root, new Opacity(1, 1), true, hovered, opacity, result);
+        collect(root, new Opacity(1, 1), true, hovered, opacity,
+            Collections.newSetFromMap(new IdentityHashMap<>()), result);
         return result;
     }
 
     private static void collect(final NativeUiLayout.Box box, final Opacity inheritedAlpha,
                                 final boolean inheritedEnabled, final Predicate<NativeUiLayout.Box> hovered,
-                                final Function<NativeUiScene.Node, Opacity> opacity, final List<Draw> result) {
+                                final Function<NativeUiScene.Node, Opacity> opacity,
+                                final Set<NativeUiScene.Node> hidden, final List<Draw> result) {
         final var node = box.node();
-        if (!node.flag("visible", true) || node.flag("ignored", false)) return;
+        if (hidden.contains(node) || !node.flag("visible", true) || node.flag("ignored", false)) return;
+        if (node.scroll() && !node.flag("scrollbar_always_visible", false) && NativeUiScroll.maximum(box) == 0) {
+            final var panel = NativeUiScroll.descendant(box, node.string("scroll_box_and_track_panel", ""));
+            if (panel != null) hidden.add(panel.node());
+            else {
+                for (final String property : List.of("scrollbar_track", "scrollbar_box")) {
+                    final var control = NativeUiScroll.descendant(box, node.string(property, ""));
+                    if (control != null) hidden.add(control.node());
+                }
+            }
+        }
         final Opacity local = opacity.apply(node);
         final Opacity alpha = new Opacity(inheritedAlpha.current * Math.clamp(local.current, 0, 1),
             inheritedAlpha.potential * Math.clamp(local.potential, 0, 1));
-        if (alpha.potential == 0) return;
         final boolean enabled = inheritedEnabled && node.flag("enabled", true);
-        result.add(new Draw(box, alpha.current, alpha.potential, enabled));
+        if (alpha.potential > 0) result.add(new Draw(box, alpha.current, alpha.potential, enabled));
+        // Native image opacity is local unless the owner explicitly enables propagation.
+        // Dialogs use transparent image owners whose labels and buttons remain opaque.
+        final Opacity childAlpha = node.flag("propagate_alpha", false) ? alpha : inheritedAlpha;
+        if (childAlpha.potential == 0) return;
         final boolean isHovered = node.interactive() && hovered.test(box);
         final Set<String> excluded = new HashSet<>();
         if (!node.type().equals("slider") && !node.type().equals("slider_box")) {
@@ -113,7 +130,7 @@ public final class NativeUiPresentation {
         }
         for (final var child : box.children()) {
             if (excluded.contains(child.node().name())) continue;
-            collect(child, alpha, enabled, hovered, opacity, result);
+            collect(child, childAlpha, enabled, hovered, opacity, hidden, result);
         }
     }
 

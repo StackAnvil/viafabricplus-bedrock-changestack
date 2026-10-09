@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockShaderPipelinesTest {
     @Test
     void mapsEveryActorMaterialToTheMatchingShaderFamilyWithoutChangingNativeState() {
-        assertEquals(12, BedrockActorRenderTypes.PIPELINES.size());
         for (final boolean cull : new boolean[] {false, true}) {
             for (final boolean unlit : new boolean[] {false, true}) {
                 for (final boolean emissive : new boolean[] {false, true}) {
@@ -24,6 +23,24 @@ final class BedrockShaderPipelinesTest {
                         assertEquals(cull, actor.isCull());
                         assertSame(actor, BedrockActorRenderTypes.selectPipeline(cull, unlit, emissive, nether));
                     }
+                }
+            }
+        }
+    }
+
+    @Test
+    void guiPortraitsBlendWithoutChangingWorldMaterialPipelines() {
+        for (final boolean cull : new boolean[] {false, true}) {
+            for (final boolean unlit : new boolean[] {false, true}) {
+                for (final boolean emissive : new boolean[] {false, true}) {
+                    final var gui = BedrockActorRenderTypes.selectGuiPipeline(cull, unlit, emissive);
+                    final var world = BedrockActorRenderTypes.selectPipeline(cull, unlit, emissive, false);
+                    assertSame(RenderPipelines.ENTITY_TRANSLUCENT, BedrockShaderPipelines.equivalent(gui));
+                    assertEquals(cull, gui.isCull());
+                    assertEquals(world.getVertexFormatBindings(), gui.getVertexFormatBindings());
+                    assertNotEquals(world.getColorTargetStates(), gui.getColorTargetStates());
+                    assertTrue(BedrockActorRenderTypes.PIPELINES.contains(gui));
+                    assertNotSame(gui, world);
                 }
             }
         }

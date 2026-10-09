@@ -54,12 +54,12 @@ public final class BedrockActorMaterialDefinitions {
         return read(documents);
     }
 
-    static BedrockActorMaterialDefinitions read(final List<JsonObject> documents) {
+    public static BedrockActorMaterialDefinitions read(final List<JsonObject> documents) {
         return new BedrockActorMaterialDefinitions(documents);
     }
 
     /** Fixed native buffers and CPU bone poses replace the package's GPU layout and skinning variants. */
-    static JsonObject nativeDefinitions(final JsonObject document) {
+    public static JsonObject nativeDefinitions(final JsonObject document) {
         final JsonObject compiled = document.deepCopy();
         final JsonElement materials = compiled.get("materials");
         if (materials == null || !materials.isJsonObject()) return compiled;

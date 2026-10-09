@@ -22,7 +22,8 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     private static final ThreadLocal<BedrockGuiActorContext> CURRENT = new ThreadLocal<>();
     private static final Map<EntityRenderState, BedrockGuiActorContext> FRAMES = new WeakHashMap<>();
     private final UUID actor, lifetime;
-    private final Map<Object, Object> resources = new java.util.IdentityHashMap<>();
+    private final Map<String, Object> resources = new java.util.HashMap<>();
+    private Object resourceGeneration;
     private final BedrockEmotePlayback.GuiPlayback emote = new BedrockEmotePlayback.GuiPlayback();
     private final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
     private final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
@@ -51,6 +52,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     public void close() {
         FRAMES.values().removeIf(context -> context == this);
         this.resources.clear();
+        this.resourceGeneration = null;
         this.source = null;
         this.playback = null;
         this.selection = null;
@@ -85,14 +87,19 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     }
 
     public static void extracted(final AvatarRenderState state) {
+        extracted((EntityRenderState) state);
         final var current = current();
-        if (current == null) FRAMES.remove(state);
-        else {
-            FRAMES.put(state, current);
+        if (current != null) {
             state.xRot = current.pitch;
             state.yRot = 0;
             state.bodyRot = current.yaw;
         }
+    }
+
+    public static void extracted(final EntityRenderState state) {
+        final var current = current();
+        if (current == null) FRAMES.remove(state);
+        else FRAMES.put(state, current);
     }
 
     public BedrockActorAnimation.Playback playback(final BedrockActorAnimation.Playback source) {
@@ -105,8 +112,12 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     }
 
     @SuppressWarnings("unchecked")
-    public <T> T resource(final Object key, final Supplier<T> create) {
-        return (T) this.resources.computeIfAbsent(key, _ -> create.get());
+    public <T> T resource(final Object generation, final String identifier, final Supplier<T> create) {
+        if (generation != this.resourceGeneration) {
+            this.resources.clear();
+            this.resourceGeneration = generation;
+        }
+        return (T) this.resources.computeIfAbsent(identifier, _ -> create.get());
     }
 
     public float yaw() { return this.yaw; }

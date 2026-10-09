@@ -26,6 +26,7 @@ import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorIdentityPayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeActorBoundsPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPickingPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
 import com.viaversion.viafabricplus.bedrock.render.NativeProjectileOwnerPayload;
@@ -81,6 +82,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvide
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockNativeForms;
+import com.viaversion.viafabricplus.bedrock.screen.npc.BedrockNativeNpcs;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainers;
 
 public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
@@ -100,6 +102,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
     @Override
     public void onPreSettingsLoading() {
         BedrockNativeForms.register();
+        BedrockNativeNpcs.register();
         BedrockNativeContainers.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeSkinPayload.TYPE, NativeSkinPayload.CODEC);
         // Capture the listener identity at INIT. Fabric Context.player() returns the current client player.
@@ -134,6 +137,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(NativeActorIdentityPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockActorState.clear());
+        PayloadTypeRegistry.clientboundPlay().register(NativeActorBoundsPayload.TYPE, NativeActorBoundsPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeActorBoundsPayload.TYPE,
+                (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         PayloadTypeRegistry.clientboundPlay().register(NativeAnimationPayload.TYPE, NativeAnimationPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeAnimationPayload.TYPE,

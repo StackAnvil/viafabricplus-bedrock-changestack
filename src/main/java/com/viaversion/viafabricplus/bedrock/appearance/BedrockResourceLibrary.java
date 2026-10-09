@@ -38,6 +38,7 @@ final class BedrockResourceLibrary {
     private final Map<String, BedrockSoundEvent> sounds;
     private final net.raphimc.viabedrock.api.resourcepack.SoundTranslations translations;
     private final Map<String, BedrockLevelSounds.Configured> levelSounds;
+    private com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions materials;
 
     private BedrockResourceLibrary(final List<Pack> packs) throws IOException {
         this.packs = List.copyOf(packs);
@@ -201,6 +202,44 @@ final class BedrockResourceLibrary {
             if (bytes != null) return bytes;
         }
         return null;
+    }
+
+    /** Resolve a short texture name within the highest matching pack before considering its format. */
+    java.awt.image.BufferedImage image(final String path) throws IOException {
+        BedrockBuiltinAssets.validPath(path);
+        for (int index = this.packs.size() - 1; index >= 0; index--) {
+            final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+            final var files = this.packs.get(index).files;
+            if (files.containsKey(path)) content.put(path, files.get(path));
+            for (final String extension : List.of(".png", ".jpg", ".tga")) {
+                final byte[] bytes = files.get(path + extension);
+                if (bytes != null) content.put(path + extension, bytes);
+            }
+            if (content.size() == 0) continue;
+            final var resource = content.getShortnameImage(path);
+            if (resource == null) throw new IOException("Invalid native actor texture " + path);
+            final var image = resource.getImage();
+            if (image == null || image.getWidth() < 1 || image.getHeight() < 1
+                    || image.getWidth() > 4096 || image.getHeight() > 4096)
+                throw new IOException("Invalid native actor texture dimensions " + path);
+            return image;
+        }
+        throw new IOException("Missing native actor texture " + path);
+    }
+
+    com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions materials() throws IOException {
+        if (this.materials != null) return this.materials;
+        final List<com.viaversion.viaversion.libs.gson.JsonObject> documents = new ArrayList<>();
+        for (final Pack pack : this.packs) {
+            for (final var entry : pack.files.entrySet()) {
+                if (!entry.getKey().startsWith("materials/") || !entry.getKey().endsWith(".material")) continue;
+                final var document = com.viaversion.viaversion.libs.gson.JsonParser.parseString(
+                    new String(entry.getValue(), StandardCharsets.UTF_8)).getAsJsonObject();
+                documents.add(packName(pack.name) ? com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.nativeDefinitions(document) : document);
+            }
+        }
+        this.materials = com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.read(documents);
+        return this.materials;
     }
 
     JsonObject particle(final String identifier) throws IOException {

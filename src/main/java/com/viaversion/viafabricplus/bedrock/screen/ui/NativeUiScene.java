@@ -82,7 +82,7 @@ public record NativeUiScene(Node root) {
 
         public boolean interactive() {
             return this.action != Integer.MIN_VALUE || this.properties.has("input") || this.properties.has("command")
-                || this.properties.has("inventory_actions") || this.properties.has("inventory_command");
+                || this.properties.has("inventory_actions") || this.properties.has("inventory_command") || this.properties.has("url");
         }
 
         public boolean scroll() {

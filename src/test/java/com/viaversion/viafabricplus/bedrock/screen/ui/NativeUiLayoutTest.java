@@ -352,6 +352,28 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void measuresDefaultCollectionHeightAndPercentCellsBeforeParentContentSizing() {
+        final JsonObject root = node("stack_panel", 306, "100%c");
+        final JsonObject grid = node("grid", "fill", "default");
+        grid.addProperty("grid_item_template", "shared.cell");
+        grid.add("grid_dimensions", pair(3, 2));
+        final JsonObject[] cells = new JsonObject[5];
+        for (int i = 0; i < cells.length; i++) {
+            cells[i] = node("panel", "33.3333%", 20);
+            cells[i].addProperty("name", "cell" + i);
+        }
+        children(grid, cells);
+        children(root, grid);
+        final var box = layout(scene(root), 640, 360);
+        assertEquals(40, box.bounds().height(), .001F);
+        final var collection = box.children().getFirst();
+        assertEquals(40, collection.bounds().height(), .001F);
+        assertEquals(102, collection.children().getFirst().bounds().width(), .001F);
+        assertEquals(collection.bounds().y() + 20, collection.children().get(3).bounds().y(), .001F);
+        assertEquals(collection.bounds().x() + 102, collection.children().get(4).bounds().x(), .001F);
+    }
+
+    @Test
     void measuresOnlyActualChildrenWithLargeDeclaredGridCapacity() {
         final JsonObject root = node("grid", "100%c", "100%c");
         root.addProperty("grid_item_template", "shared.cell");
@@ -478,9 +500,11 @@ final class NativeUiLayoutTest {
     void selectsAuthoredHoverAndLockedVisualTreesWithoutChangingLayout() {
         final JsonObject root = node("panel", 120, 40);
         root.addProperty("alpha", .5);
+        root.addProperty("propagate_alpha", true);
         final JsonObject button = node("button", 100, 30);
         button.addProperty("action", 2);
         button.addProperty("alpha", .5);
+        button.addProperty("propagate_alpha", true);
         button.addProperty("default_control", "normal");
         button.addProperty("hover_control", "hovered");
         button.addProperty("locked_control", "locked");
@@ -683,6 +707,7 @@ final class NativeUiLayoutTest {
     void replacesZeroAuthoredAlphaWithRevealTrackAndMultipliesParentOpacity() {
         final JsonObject root = node("panel", 120, 40);
         root.addProperty("alpha", .5);
+        root.addProperty("propagate_alpha", true);
         final JsonObject button = node("button", 100, 30);
         button.addProperty("alpha", 0);
         button.addProperty("action", 2);
@@ -826,6 +851,7 @@ final class NativeUiLayoutTest {
         }
         child.add("grid_position", pair(2, 0));
         root.addProperty("grid_item_template", "shared.cell");
+        child.add("size", pair("25%", "100%"));
         final var box = layout(scene(root), 300, 100).children().getFirst();
         assertEquals(new NativeUiLayout.Rect(0, 0, 75, 100), box.bounds());
     }

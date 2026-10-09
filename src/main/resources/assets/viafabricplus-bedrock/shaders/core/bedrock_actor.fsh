@@ -40,6 +40,9 @@ void main() {
     color.rgb *= lightMapColor.rgb;
 #endif
 #endif
+#ifdef GUI_PORTRAIT
+    color.a *= vertexColor.a * ColorModulator.a;
+#endif
     fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,
         FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart,
         FogRenderDistanceEnd, FogColor);

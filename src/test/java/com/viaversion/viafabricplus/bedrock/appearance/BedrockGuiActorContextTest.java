@@ -77,12 +77,15 @@ final class BedrockGuiActorContextTest {
         context.scoped(() -> { BedrockGuiActorContext.extracted(frame); return null; });
         other.scoped(() -> { BedrockGuiActorContext.extracted(otherFrame); return null; });
         final Object key = new Object();
-        final Object equipment = context.resource(key, Object::new);
-        assertSame(equipment, context.resource(key, Object::new));
+        final Object equipment = context.resource(key, "appearance", Object::new);
+        assertSame(equipment, context.resource(key, "appearance", Object::new));
+        assertNotSame(equipment, context.resource(key, "replacement", Object::new));
+        final Object replacement = context.resource(new Object(), "appearance", Object::new);
+        assertNotSame(equipment, replacement);
         context.close();
         assertNull(BedrockGuiActorContext.frame(frame));
         assertSame(other, BedrockGuiActorContext.frame(otherFrame));
-        assertNotSame(equipment, context.resource(key, Object::new));
+        assertNotSame(replacement, context.resource(key, "appearance", Object::new));
         other.close();
     }
 

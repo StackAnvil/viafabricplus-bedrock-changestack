@@ -10,6 +10,57 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiPresentationTest {
     @Test
+    void showsScrollControlsOnlyForOverflowOrAnExplicitAlwaysVisibleOwner() {
+        for (final boolean grouped : new boolean[] {false, true}) {
+            final var content = node("content", "panel", true);
+            final var track = node("track", "scroll_track", true);
+            final var thumb = node("thumb", "scrollbar_box", true);
+            final var controls = node("controls", "panel", true, track, thumb);
+            final var scroll = grouped ? node("scroll", "scroll_view", true, content, controls)
+                : node("scroll", "scroll_view", true, content, track, thumb);
+            scroll.properties().addProperty("scroll_content", "content");
+            scroll.properties().addProperty("scrollbar_track", "track");
+            scroll.properties().addProperty("scrollbar_box", "thumb");
+            if (grouped) scroll.properties().addProperty("scroll_box_and_track_panel", "controls");
+            final var otherOwner = node("controls", "image", true);
+            final var root = node("root", "panel", true, scroll, otherOwner);
+            for (final boolean alwaysVisible : new boolean[] {false, true, false}) {
+                scroll.properties().addProperty("scrollbar_always_visible", alwaysVisible);
+                for (final int height : new int[] {11, 12, 13, 12}) {
+                    content.properties().getAsJsonArray("size").set(1, new com.google.gson.JsonPrimitive(height));
+                    final var draws = NativeUiPresentation.draws(layout(root), _ -> false);
+                    final boolean shown = alwaysVisible || height > 12;
+                    assertEquals(shown, draws.stream().anyMatch(draw -> draw.box().node() == track));
+                    assertEquals(shown, draws.stream().anyMatch(draw -> draw.box().node() == thumb));
+                    assertTrue(draws.stream().anyMatch(draw -> draw.box().node() == otherOwner));
+                    assertTrue(track.flag("visible", false));
+                    assertTrue(thumb.flag("visible", false));
+                    assertTrue(content.flag("visible", false));
+                }
+            }
+        }
+    }
+
+    @Test
+    void keepsLocalImageOpacitySeparateFromExplicitAncestorPropagation() {
+        final var child = node("content", "button", true);
+        child.properties().addProperty("alpha", .6F);
+        final var transparent = node("background", "image", true, child);
+        transparent.properties().addProperty("alpha", 0);
+        final var ancestor = node("ancestor", "panel", true, transparent);
+        ancestor.properties().addProperty("alpha", .5F);
+        ancestor.properties().addProperty("propagate_alpha", true);
+        for (final boolean propagate : new boolean[] {false, true, false}) {
+            transparent.properties().addProperty("propagate_alpha", propagate);
+            final var draws = NativeUiPresentation.draws(layout(ancestor), _ -> false);
+            final var content = draws.stream().filter(draw -> draw.box().node() == child).findFirst();
+            if (propagate) assertTrue(content.isEmpty());
+            else assertEquals(.3F, content.orElseThrow().alpha(), .001F);
+            assertTrue(draws.stream().noneMatch(draw -> draw.box().node() == transparent));
+        }
+    }
+
+    @Test
     void restoresOnlyTheSelectedSliderSubtreeBeforeMeasuringAndKeepsItsIdentities() {
         final var normal = state("normal", true);
         final var hover = state("over", false);

@@ -69,9 +69,9 @@ public final class BedrockGeometry {
         return new Model<>(root, RenderTypes::entityTranslucent) {
             @Override
             public void setupAnim(final EntityRenderState state) {
-                animated.pose(state instanceof BedrockEntityRenderer.State bedrockState ? bedrockState.pose() : Map.of());
+                animated.pose(state instanceof BedrockAnimatedEntityState bedrockState ? bedrockState.pose() : Map.of());
                 parts.forEach((name, part) -> {
-                    final boolean visible = !(state instanceof BedrockEntityRenderer.State bedrockState) || bedrockState.visibility().visible(name);
+                    final boolean visible = !(state instanceof BedrockAnimatedEntityState bedrockState) || bedrockState.visibility().visible(name);
                     for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
                     if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
                 });

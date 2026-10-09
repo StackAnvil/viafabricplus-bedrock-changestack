@@ -26,6 +26,31 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void selectsTheHighestTexturePackBeforeSelectingAnImageFormat() throws Exception {
+        final var png = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        png.setRGB(0, 0, 0xFFFF0000);
+        final var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(png, "png", bytes);
+        final var files = Map.of("library/vanilla/textures/entity/probe.png", bytes.toByteArray());
+        final var lower = BedrockResourceLibrary.read(files);
+        assertEquals(0xFFFF0000, lower.image("textures/entity/probe").getRGB(0, 0));
+
+        final var tga = java.nio.ByteBuffer.allocate(22).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        tga.put(2, (byte) 2);
+        tga.putShort(12, (short) 1).putShort(14, (short) 1);
+        tga.put(16, (byte) 32).put(17, (byte) 0x28);
+        tga.putInt(18, 0xFF00FF00);
+        final var higher = BedrockResourceLibrary.withServerPacks(lower,
+            List.of(Map.of("textures/entity/probe.tga", tga.array())));
+        assertEquals(0xFF00FF00, higher.image("textures/entity/probe").getRGB(0, 0));
+        assertEquals(0xFFFF0000, higher.image("textures/entity/probe.png").getRGB(0, 0));
+        final var invalid = BedrockResourceLibrary.withServerPacks(lower,
+            List.of(Map.of("textures/entity/probe.png", new byte[] {0})));
+        assertThrows(IOException.class, () -> invalid.image("textures/entity/probe"));
+        assertThrows(IOException.class, () -> higher.image("../probe"));
+    }
+
+    @Test
     void resolvesServerParticlesTexturesAndLevelSoundsAcrossPackOverrides() throws Exception {
         final java.util.List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> packs = new java.util.ArrayList<>();
         for (int index = 0; index < 2; index++) {
