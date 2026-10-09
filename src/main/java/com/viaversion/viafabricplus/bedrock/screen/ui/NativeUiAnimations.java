@@ -173,6 +173,7 @@ public final class NativeUiAnimations {
             this.advanced = true;
             final float delta = (float) ((now - this.last) / 1_000_000_000D);
             this.last = now;
+            if (this.active.isEmpty()) return;
             final var next = new ArrayDeque<Step>();
             final var events = new ArrayList<String>();
             // Native managers update all current tracks before processing their queued successors.

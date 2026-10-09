@@ -51,7 +51,7 @@ public final class BedrockHudOverlays {
             final var state = states.get(payload.kind());
             try {
                 if (!state.accept(payload.message())) return;
-                if (renderer != null) renderer.reset();
+                retainTextCaches();
                 switch (payload.kind()) {
                     case ROOT -> {}
                     case TITLE -> client.gui.hud.clearTitles();
@@ -59,12 +59,26 @@ public final class BedrockHudOverlays {
                 }
             } catch (RuntimeException invalid) {
                 state.clear();
+                retainTextCaches();
                 ViaFabricPlusBedrock.impl().logger().warn("Could not display native HUD " + payload.kind(), invalid);
             }
         });
     }
 
-    public static void tick() { for (final var state : states.values()) state.tick(); }
+    public static void tick() {
+        boolean retired = false;
+        for (final var state : states.values()) {
+            final boolean active = state.active();
+            state.tick();
+            retired |= active && !state.active();
+        }
+        if (retired) retainTextCaches();
+    }
+
+    private static void retainTextCaches() {
+        if (renderer != null) renderer.retain(states.values().stream().filter(NativeHudOverlayState::active)
+                .map(state -> state.scene().root()).toList());
+    }
 
     public static boolean draw(final Kind kind, final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
         final var state = states.get(kind);
@@ -80,13 +94,14 @@ public final class BedrockHudOverlays {
             final var viewport = NativeUiViewport.current();
             final long now = state.time(delta.getGameTimeDeltaPartialTick(false));
             state.animations().advance(state.scene().root(), now);
-            final var layout = new NativeUiLayout(renderer, state.animations()).layout(state.scene().root(), viewport.width(), viewport.height(), Map.of());
+            final var layout = state.layout(renderer, viewport.width(), viewport.height(), images.revision());
             final var draws = NativeUiPresentation.draws(layout, _ -> false, node -> state.animations().opacityAt(node, now));
             draws.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().scale(viewport.renderScale(), viewport.renderScale());
                 for (final var draw : draws) {
+                    if (draw.alpha() <= 0 || draw.box().visibleBounds().width() <= 0 || draw.box().visibleBounds().height() <= 0) continue;
                     final var clip = draw.box().clip();
                     graphics.enableScissor(Math.round(clip.x()), Math.round(clip.y()),
                             Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
@@ -97,6 +112,7 @@ public final class BedrockHudOverlays {
             return true;
         } catch (RuntimeException invalid) {
             state.clear();
+            retainTextCaches();
             ViaFabricPlusBedrock.impl().logger().warn("Could not render native HUD " + kind, invalid);
             return false;
         }
@@ -107,6 +123,7 @@ public final class BedrockHudOverlays {
         if (images != null) images.close();
         renderer = null; images = null; resourceManager = null;
     }
+    public static void resourcesReloaded() { closeResources(); }
     public static void clear() {
         for (final var state : states.values()) state.clear();
         closeResources();

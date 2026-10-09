@@ -7,6 +7,9 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.serialization.JsonOps;
 import java.util.IdentityHashMap;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,6 +17,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 
 /** Shared accepted-pack text, image and intrinsic metrics, independent of screen authority. */
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
@@ -21,13 +25,25 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     private final Font font;
     private final NativeUiImages images;
     private final Map<NativeUiScene.Node, Component> texts = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, WrappedText> wrapped = new IdentityHashMap<>();
 
     public NativeUiRenderer(final Font font, final NativeUiImages images) {
         this.font = font;
         this.images = images;
     }
 
-    public void reset() { this.texts.clear(); }
+    public void reset() { this.texts.clear(); this.wrapped.clear(); }
+    public void retain(final List<NativeUiScene.Node> roots) {
+        final Set<NativeUiScene.Node> live = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (final var root : roots) collect(root, live);
+        this.texts.keySet().retainAll(live);
+        this.wrapped.keySet().retainAll(live);
+    }
+
+    private static void collect(final NativeUiScene.Node node, final Set<NativeUiScene.Node> live) {
+        live.add(node);
+        for (final var child : node.children()) collect(child, live);
+    }
     public void close() { this.reset(); this.portraits.clear(); }
     public void prepare(final NativeUiScene.Node root) { this.portraits.prepare(root); }
 
@@ -41,7 +57,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     @Override
     public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
         if (!node.type().equals("label")) return this.intrinsic(node);
-        final int lines = this.font.split(this.text(node), NativeUiFont.wrapWidth(node, width)).size();
+        final int lines = this.lines(node, this.text(node), NativeUiFont.wrapWidth(node, width)).size();
         return NativeUiFont.constrained(node, width, lines, this.font.lineHeight);
     }
 
@@ -54,8 +70,11 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
 
     public NativeUiLayout.Size intrinsic(final NativeUiScene.Node node) {
         return switch (node.type()) {
-            case "label" -> NativeUiFont.intrinsic(node, this.font.width(this.text(node)),
-                node.string("text", "").split("\\n", -1).length, this.font.lineHeight);
+            case "label" -> {
+                final var paragraphs = NativeUiText.paragraphs(this.text(node));
+                final int width = paragraphs.stream().mapToInt(this.font::width).max().orElse(0);
+                yield NativeUiFont.intrinsic(node, width, paragraphs.size(), this.font.lineHeight);
+            }
             case "image" -> {
                 if (node.string("texture", "").isEmpty()) yield new NativeUiLayout.Size(0, 0);
                 final var image = this.images.image(node);
@@ -75,7 +94,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         final float scale = NativeUiFont.scale(node);
         if (scale == 0) return;
         final int width = NativeUiFont.wrapWidth(node, box.bounds().width());
-        final var lines = this.font.split(text, width);
+        final var lines = this.lines(node, text, width);
         final String alignment = node.string("text_alignment", "left");
         graphics.pose().pushMatrix();
         try {
@@ -92,6 +111,16 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
             graphics.pose().popMatrix();
         }
     }
+
+    private List<FormattedCharSequence> lines(final NativeUiScene.Node node, final Component text, final int width) {
+        final var previous = this.wrapped.get(node);
+        if (previous != null && previous.text == text && previous.width == width) return previous.lines;
+        final var lines = NativeUiText.tooltipLines(this.font, text, width);
+        this.wrapped.put(node, new WrappedText(text, width, lines));
+        return lines;
+    }
+
+    private record WrappedText(Component text, int width, List<FormattedCharSequence> lines) {}
 
     public Component text(final NativeUiScene.Node node) {
         return this.texts.computeIfAbsent(node, value -> {

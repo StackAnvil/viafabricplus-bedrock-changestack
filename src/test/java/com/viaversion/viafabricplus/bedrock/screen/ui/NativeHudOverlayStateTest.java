@@ -14,6 +14,58 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeHudOverlayStateTest {
     @Test
+    void retainsRenderedAnimationStateThroughBindingRefresh() {
+        final var state = new NativeHudOverlayState();
+        final var scene = com.google.gson.JsonParser.parseString(scene()).getAsJsonObject();
+        final var track = new JsonObject();
+        track.addProperty("anim_type", "alpha");
+        track.addProperty("from", 0);
+        track.addProperty("to", 1);
+        track.addProperty("duration", 1);
+        track.addProperty("wait_until_rendered_to_play", true);
+        final var tracks = new com.google.gson.JsonArray();
+        tracks.add(track);
+        AnimationPrograms.attach(scene.getAsJsonObject("root"), tracks, false);
+        state.accept(new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
+        for (int i = 0; i < 5; i++) state.tick();
+        state.animations().opacityAt(state.scene().root(), state.time(0));
+        for (int i = 0; i < 5; i++) state.tick();
+        assertEquals(.25F, state.animations().opacityAt(state.scene().root(), state.time(0)).current());
+        scene.getAsJsonObject("root").addProperty("text", UUID.randomUUID().toString());
+        state.accept(new NativeHudMessage(scene.toString(), false, NativeHudMessage.ANIMATION_LIFETIME));
+        assertEquals(.25F, state.animations().opacityAt(state.scene().root(), state.time(0)).current());
+        for (int i = 0; i < 5; i++) state.tick();
+        assertEquals(.5F, state.animations().opacityAt(state.scene().root(), state.time(0)).current(), .000001F);
+    }
+
+    @Test
+    void reusesStaticLayoutUntilMetricsViewportImagesOrSceneChange() {
+        final var state = new NativeHudOverlayState();
+        final var measurements = new java.util.concurrent.atomic.AtomicInteger();
+        final NativeUiLayout.Metrics metrics = node -> {
+            measurements.incrementAndGet();
+            return new NativeUiLayout.Size(40, 9);
+        };
+        state.accept(new NativeHudMessage(scene(), true, NativeHudMessage.ANIMATION_LIFETIME));
+        final var initial = state.layout(metrics, 640, 320, 0);
+        final int count = measurements.get();
+        for (int i = 0; i < 100; i++) {
+            state.tick();
+            assertSame(initial, state.layout(metrics, 640, 320, 0));
+        }
+        assertEquals(count, measurements.get());
+        final var resized = state.layout(metrics, 800, 400, 0);
+        assertNotSame(initial, resized);
+        final var imageReady = state.layout(metrics, 800, 400, 1);
+        assertNotSame(resized, imageReady);
+        final NativeUiLayout.Metrics newFont = node -> new NativeUiLayout.Size(45, 10);
+        final var reloaded = state.layout(newFont, 800, 400, 1);
+        assertNotSame(imageReady, reloaded);
+        state.accept(new NativeHudMessage(scene(), false, NativeHudMessage.ANIMATION_LIFETIME));
+        assertNotSame(reloaded, state.layout(newFont, 800, 400, 1));
+    }
+
+    @Test
     void retainsStaticRootDecorationsAcrossTimedTitleExpirationAndClear() {
         final var root = new NativeHudOverlayState();
         final var title = new NativeHudOverlayState();

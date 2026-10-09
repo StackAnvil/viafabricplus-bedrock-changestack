@@ -36,6 +36,7 @@ import com.viaversion.viafabricplus.bedrock.input.VehiclePredictionPayload;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -143,6 +144,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @Override
     public void jumpFromGround() {
+        if (BedrockClimbingPhysics.applies((LocalPlayer) (Object) this)) {
+            return;
+        }
         super.jumpFromGround();
         this.viaFabricPlusBedrock$groundJump = BedrockInputPermissions.isBedrockConnection();
     }

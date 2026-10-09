@@ -24,11 +24,13 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import net.minecraft.client.player.LocalPlayer;
@@ -59,6 +61,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity {
+
+    @ModifyReturnValue(method = "handleOnClimbable", at = @At("RETURN"))
+    private Vec3 applyNativeClimbingBeforeMovement(final Vec3 javaMotion, final Vec3 requestedMotion) {
+        if ((Object) this instanceof LocalPlayer player && BedrockClimbingPhysics.applies(player)) {
+            return new Vec3(javaMotion.x, BedrockClimbingPhysics.beforeMovement(requestedMotion.y,
+                    player.input.keyPresses.jump(), player.isShiftKeyDown()), javaMotion.z);
+        }
+        return javaMotion;
+    }
+
+    @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onClimbable()Z"))
+    private boolean retainCollisionResolvedClimbingMotion(final LivingEntity entity, final Operation<Boolean> original) {
+        // Native jump climbing precedes move. Java's later impulse would replace collision-resolved motion.
+        return !(entity instanceof LocalPlayer player && BedrockClimbingPhysics.applies(player)) && original.call(entity);
+    }
+
+    @Inject(method = "travelInAir", at = @At("RETURN"))
+    private void applyNativeWallClimbingAfterGravity(final Vec3 input, final CallbackInfo ci) {
+        if ((Object) this instanceof LocalPlayer player && BedrockClimbingPhysics.applies(player)) {
+            final Vec3 motion = player.getDeltaMovement();
+            player.setDeltaMovement(motion.x, BedrockClimbingPhysics.afterGravity(motion.y, player.horizontalCollision), motion.z);
+        }
+    }
 
     @Inject(method = "travel", at = @At("HEAD"))
     private void applyNativeGeyserTravel(final Vec3 input, final CallbackInfo ci) {
