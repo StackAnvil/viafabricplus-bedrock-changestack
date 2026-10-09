@@ -38,6 +38,7 @@ public final class BedrockSettings {
 
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
+    private final BooleanSetting alwaysUseJavaHand;
     private final BooleanSetting allowCameraShake;
     private final ParticleViewDistanceSetting particleViewDistance;
     private final BooleanSetting captions;
@@ -54,6 +55,7 @@ public final class BedrockSettings {
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
+        this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
         this.particleViewDistance = new ParticleViewDistanceSetting();
         group.register("particle_view_distance", this.particleViewDistance);
@@ -93,6 +95,10 @@ public final class BedrockSettings {
 
     public BooleanSetting replaceDefaultPort() {
         return this.replaceDefaultPort;
+    }
+
+    public BooleanSetting alwaysUseJavaHand() {
+        return this.alwaysUseJavaHand;
     }
 
     public BooleanSetting muteEmoteChat() {

@@ -30,6 +30,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleQueries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerAnimations;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
@@ -78,7 +79,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 /** Owns client textures and geometry for Bedrock player appearances. */
 public final class BedrockPlayerSkins {
@@ -222,16 +222,12 @@ public final class BedrockPlayerSkins {
                         capeId,
                         List.copyOf(surfaces),
                         options(skin));
-        if (skin.persona() || !appearance.options.animations().isEmpty()) {
-            appearance.actor =
-                    BedrockClassicAssets.animations(
-                            appearance.options);
-            appearance.actor.whenComplete(
-                    (_, error) -> {
-                        if (error != null)
-                            LOGGER.warn("Could not load native player animations", error);
-                    });
-        }
+        final var animations = BedrockClassicAssets.animations(appearance.options);
+        appearance.animations = new BedrockPlayerAnimations(animations,
+                skin.persona() || !appearance.options.animations().isEmpty());
+        animations.whenComplete((_, error) -> {
+            if (error != null) LOGGER.warn("Could not load native player animations", error);
+        });
         APPEARANCES.put(playerUuid, appearance);
 
         PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
@@ -489,13 +485,12 @@ public final class BedrockPlayerSkins {
 
     private static BedrockActorAnimation.Playback actor(final Appearance appearance) {
         if (appearance != null && appearance.serverActor != null) return appearance.serverActor;
-        if (appearance == null
-                || appearance.actor == null
-                || !appearance.actor.isDone()
-                || appearance.actor.isCompletedExceptionally()) return null;
-        if (appearance.actorPlayback == null)
-            appearance.actorPlayback = appearance.actor.join().playback();
-        return appearance.actorPlayback;
+        return appearance == null ? null : appearance.animations.body();
+    }
+
+    private static BedrockActorAnimation.Playback firstPersonActor(final Appearance appearance) {
+        return appearance == null ? null : appearance.animations.firstPerson(actor(appearance),
+                ViaFabricPlusBedrock.impl().settings().alwaysUseJavaHand().isActive());
     }
 
     /** Samples the native actor graph once for the body and all of its attached surfaces. */
@@ -608,7 +603,7 @@ public final class BedrockPlayerSkins {
         final var player = Minecraft.getInstance().player;
         final Appearance appearance = firstPersonAppearance(state);
         if (appearance == null) return null;
-        final var source = actor(appearance);
+        final var source = firstPersonActor(appearance);
         if (appearance.firstPersonSource != source) {
             appearance.firstPersonSource = source;
             appearance.firstPersonActor = source.fork();
@@ -780,7 +775,7 @@ public final class BedrockPlayerSkins {
 
     private static Appearance firstPersonAppearance(final UUID uuid, final Identifier texture) {
         final Appearance appearance = APPEARANCES.get(uuid);
-        return actor(appearance) != null && texture.equals(appearance.bodyId) ? appearance : null;
+        return firstPersonActor(appearance) != null && texture.equals(appearance.bodyId) ? appearance : null;
     }
 
     static HandVisibility firstPersonHand(final Identifier texture, final boolean right, final boolean hasSleeve) {
@@ -1389,8 +1384,7 @@ public final class BedrockPlayerSkins {
         private BedrockAnimatedModel soundModel;
         private Map<String, Object> particleQueries = Map.of();
         private Geometry standardGeometry;
-        private CompletableFuture<BedrockActorAnimation> actor;
-        private BedrockActorAnimation.Playback actorPlayback;
+        private BedrockPlayerAnimations animations;
         private BedrockActorAnimation.Playback firstPersonSource, firstPersonActor;
         private List<FirstPersonSurface> firstPersonModels;
         private final BedrockFirstPersonCamera firstPersonCamera = new BedrockFirstPersonCamera();
