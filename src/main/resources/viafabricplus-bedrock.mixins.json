@@ -77,6 +77,7 @@
     "features.render.MixinNativeActorPickingLocalPlayer",
     "features.render.MixinAbstractClientPlayer",
     "features.render.MixinPlayerInfoSkin",
+    "features.render.MixinPlayerSkinRenderCache",
     "features.render.MixinPlayerTabOverlay",
     "features.render.MixinBedrockActorPipelines",
     "features.render.MixinBedrockActorRenderType",
@@ -156,6 +157,7 @@
     "features.entities.MixinFishingHookOwner",
     "features.input.MixinNativeUiInput",
     "features.render.MixinNativeUiExtraction",
+    "features.render.MixinNativeHudTitles",
     "features.render.MixinNativeUiViewport"
   ],
   "injectors": {

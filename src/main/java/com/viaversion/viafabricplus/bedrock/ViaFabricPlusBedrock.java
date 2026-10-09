@@ -83,6 +83,7 @@ import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudTitles;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockNativeForms;
 import com.viaversion.viafabricplus.bedrock.screen.npc.BedrockNativeNpcs;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainers;
@@ -104,6 +105,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
     @Override
     public void onPreSettingsLoading() {
         BedrockNativeForms.register();
+        BedrockHudTitles.register();
         BedrockNativeNpcs.register();
         BedrockNativeContainers.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeSkinPayload.TYPE, NativeSkinPayload.CODEC);

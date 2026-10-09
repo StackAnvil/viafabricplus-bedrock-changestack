@@ -41,9 +41,15 @@ final class BedrockResourceLibrary {
     private com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions materials;
 
     private BedrockResourceLibrary(final List<Pack> packs) throws IOException {
+        this(packs, null);
+    }
+
+    private BedrockResourceLibrary(final List<Pack> packs, final BedrockResourceLibrary builtin) throws IOException {
         this.packs = List.copyOf(packs);
         final Map<String, List<JsonObject>> models = new LinkedHashMap<>();
-        for (final Pack pack : packs) {
+        if (builtin != null) models.putAll(builtin.models);
+        for (int index = builtin == null ? 0 : builtin.packs.size(); index < packs.size(); index++) {
+            final Pack pack = packs.get(index);
             final Map<String, List<JsonObject>> local = new LinkedHashMap<>();
             for (final var entry : pack.files.entrySet()) {
                 if (!entry.getKey().startsWith("models/") || !entry.getKey().endsWith(".json"))
@@ -116,7 +122,7 @@ final class BedrockResourceLibrary {
         final List<Pack> packs = new ArrayList<>();
         if (builtin != null) packs.addAll(builtin.packs);
         for (int index = 0; index < serverPacks.size(); index++) packs.add(new Pack(Integer.toString(index), serverPacks.get(index)));
-        return new BedrockResourceLibrary(packs);
+        return new BedrockResourceLibrary(packs, builtin);
     }
 
     static boolean packName(final String name) {
