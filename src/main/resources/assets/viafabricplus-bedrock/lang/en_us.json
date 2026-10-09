@@ -1,4 +1,6 @@
 {
+  "command_block.viafabricplus.tick_delay": "Delay in ticks",
+  "command_block.viafabricplus.first_tick": "Execute on first tick",
   "base.viafabricplus.accept": "Accept",
   "base.viafabricplus.code": "Code",
   "base.viafabricplus.copy_link": "Copy link",
@@ -37,7 +39,7 @@
   "bedrock_servers.viafabricplus.about": "About",
   "bedrock_servers.viafabricplus.activities": "Activities",
   "bedrock_servers.viafabricplus.news": "News",
-  "bedrock_lan.viafabricplus.button": "LAN Worlds",
+  "bedrock_lan.viafabricplus.button": "Bedrock LAN Worlds",
   "bedrock_lan.viafabricplus.join": "Join world",
   "bedrock_lan.viafabricplus.refresh": "Refresh",
   "bedrock_lan.viafabricplus.offline_login": "Offline login",

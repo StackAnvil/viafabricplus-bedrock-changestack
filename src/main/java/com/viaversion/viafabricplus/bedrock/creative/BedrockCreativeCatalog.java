@@ -12,32 +12,19 @@ package com.viaversion.viafabricplus.bedrock.creative;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtAccounter;
-import com.viaversion.nbt.io.NBTIO;
-import java.io.ByteArrayOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.DataOutputStream;
-import java.io.DataInputStream;
-import java.io.IOException;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.Item;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import io.netty.buffer.Unpooled;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.item.component.CustomModelData;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class BedrockCreativeCatalog {
 
@@ -50,62 +37,46 @@ public final class BedrockCreativeCatalog {
         return rewriter != null ? rewriter.creativeCatalog() : null;
     }
 
-    public static boolean contains(final Item item, final CreativeCatalog catalog) {
-        final String javaIdentifier = BuiltInRegistries.ITEM.getKey(item).toString();
-        final Integer javaId = BedrockProtocol.MAPPINGS.getJavaItems().get(javaIdentifier);
-        return javaId != null && catalog.containsJavaItem(javaId);
+    /** Use the native group icon as the anchor in Java's more detailed creative tabs. */
+    public static List<CreativeCatalog.Entry> entriesForDisplay(final CreativeCatalog catalog, final int javaItemId) {
+        final Set<Integer> canonicalIds = catalog.entries().stream().filter(CreativeCatalog.Entry::canonical)
+            .map(entry -> entry.javaItem().identifier()).collect(Collectors.toSet());
+        return catalog.entries().stream().filter(CreativeCatalog.Entry::canonical).filter(entry -> {
+            if (entry.groupIndex() >= 0 && entry.groupIndex() < catalog.groups().size()) {
+                final var icon = catalog.groups().get(entry.groupIndex()).icon();
+                final boolean hasAnchor = !icon.isEmpty() && canonicalIds.contains(icon.identifier());
+                if (hasAnchor) {
+                    return icon.identifier() == javaItemId;
+                }
+            }
+            return entry.javaItem().identifier() == javaItemId;
+        }).toList();
     }
 
-    public static ItemStack toNative(final CreativeCatalog.Entry entry, final String bedrockIdentifier) {
-        final com.viaversion.viaversion.api.minecraft.item.Item javaItem = entry.javaItem();
-        final String javaIdentifier = BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
-        final Identifier itemId = javaIdentifier != null ? Identifier.tryParse(javaIdentifier) : null;
-        final Item nativeItem = itemId != null ? BuiltInRegistries.ITEM.getValue(itemId) : null;
-        final ItemStack stack = new ItemStack(nativeItem != null ? nativeItem : Items.PAPER);
+    public static ItemStack toNative(final CreativeCatalog.Entry entry) {
+        final var connection = Minecraft.getInstance().getConnection();
+        if (connection == null) {
+            return ItemStack.EMPTY;
+        }
+        return toNative(entry.javaItem(), connection.registryAccess());
+    }
 
-        final com.viaversion.nbt.tag.CompoundTag data = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA);
-        if (data != null) {
-            try {
-                final var bytes = new ByteArrayOutputStream();
-                NBTIO.writeTag(new DataOutputStream(bytes), data, true);
-                final var nativeData = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())),
-                        NbtAccounter.create(2 * 1024 * 1024));
-                stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nativeData));
-            } catch (final IOException exception) {
-                throw new IllegalArgumentException("Cannot decode creative item data", exception);
+    public static ItemStack toNative(final com.viaversion.viaversion.api.minecraft.item.Item item,
+                                     final RegistryAccess registries) {
+        final var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
+        try {
+            // Decode the same complete component patch used by normal inventory packets.
+            VersionedTypes.V26_3.item.write(buffer, item);
+            final ItemStack result = ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer);
+            if (buffer.isReadable()) {
+                throw new IllegalArgumentException("Trailing creative item data");
             }
+            result.setCount(1);
+            return result;
+        } catch (final Exception exception) {
+            throw new IllegalArgumentException("Cannot decode creative item data", exception);
+        } finally {
+            buffer.release();
         }
-
-        final var itemModel = javaItem.dataContainer().get(StructuredDataKey.ITEM_MODEL);
-        if (itemModel != null) {
-            final Identifier modelId = Identifier.tryParse(itemModel.key().toString());
-            if (modelId != null) {
-                stack.set(DataComponents.ITEM_MODEL, modelId);
-            }
-        }
-        final var customModelData = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4);
-        if (customModelData != null) {
-            final List<Float> floats = new ArrayList<>(customModelData.floats().length);
-            for (final float value : customModelData.floats()) {
-                floats.add(value);
-            }
-            final List<Boolean> booleans = new ArrayList<>(customModelData.booleans().length);
-            for (final boolean value : customModelData.booleans()) {
-                booleans.add(value);
-            }
-            stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(
-                floats,
-                booleans,
-                Arrays.asList(customModelData.strings()),
-                Arrays.stream(customModelData.colors()).boxed().toList()));
-        }
-        final com.viaversion.nbt.tag.Tag translatedName = javaItem.dataContainer().get(StructuredDataKey.ITEM_NAME);
-        if (translatedName instanceof com.viaversion.nbt.tag.CompoundTag name
-            && name.get("text") instanceof com.viaversion.nbt.tag.StringTag text) {
-            stack.set(DataComponents.ITEM_NAME, Component.literal(text.getValue()));
-        } else if (bedrockIdentifier != null) {
-            stack.set(DataComponents.ITEM_NAME, Component.literal(bedrockIdentifier));
-        }
-        return stack;
     }
 }

@@ -14,6 +14,7 @@ import net.raphimc.viabedrock.api.model.NativeHudMessage;
 /** Separate capabilities retain the existing title wire format for older add-ons. */
 public record NativeHudPayload(Kind kind, NativeHudMessage message) implements CustomPacketPayload {
     public enum Kind {
+        ROOT(NativeHudMessage.ROOT_CHANNEL),
         TITLE(NativeHudMessage.CHANNEL),
         ACTIONBAR(NativeHudMessage.ACTIONBAR_CHANNEL);
 

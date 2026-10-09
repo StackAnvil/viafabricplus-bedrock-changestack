@@ -17,6 +17,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Hud.class)
 public abstract class MixinNativeHudOverlays {
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void nativeRoot(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
+        if (!((Hud) (Object) this).isHidden()) BedrockHudOverlays.draw(Kind.ROOT, graphics, delta);
+    }
     @Inject(method = "extractTitle", at = @At("HEAD"), cancellable = true)
     private void nativeTitle(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
         if (BedrockHudOverlays.draw(Kind.TITLE, graphics, delta)) ci.cancel();

@@ -27,6 +27,10 @@ public final class BedrockCreativeTab {
     private BedrockCreativeTab() {
     }
 
+    public static void accept(final Object output, final ItemStack stack, final Object visibility) {
+        ((CreativeModeTab.Output) output).accept(stack, (CreativeModeTab.TabVisibility) visibility);
+    }
+
     public static void register(final Registry<CreativeModeTab> registry) {
         final CreativeModeTab tab = CreativeModeTab.builder(CreativeModeTab.Row.TOP, 7)
             .title(Component.translatable("itemGroup.viafabricplus.bedrock"))
@@ -39,8 +43,7 @@ public final class BedrockCreativeTab {
                 }
                 for (final CreativeCatalog.Entry entry : rewriter.creativeCatalog().entries()) {
                     if (entry.bedrockOnly()) {
-                        output.accept(BedrockCreativeCatalog.toNative(entry,
-                            rewriter.getItems().inverse().get(entry.bedrockItem().identifier())));
+                        output.accept(BedrockCreativeCatalog.toNative(entry));
                     }
                 }
             })

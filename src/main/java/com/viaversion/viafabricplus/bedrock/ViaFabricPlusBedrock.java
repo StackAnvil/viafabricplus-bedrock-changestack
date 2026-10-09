@@ -83,6 +83,8 @@ import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockCommandBlockScreen;
+import com.viaversion.viafabricplus.bedrock.screen.CommandBlockEditPayload;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockNativeForms;
 import com.viaversion.viafabricplus.bedrock.screen.npc.BedrockNativeNpcs;
@@ -160,6 +162,8 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayNetworking.registerGlobalReceiver(NativeParticlePlaybackPayload.TYPE,
                 (payload, context) -> BedrockServerParticles.accept(payload.message()));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CommandBlockEditPayload.TYPE, CommandBlockEditPayload.CODEC);
+        BedrockCommandBlockScreen.register();
         PayloadTypeRegistry.serverboundPlay().register(PlayerPredictionPayload.TYPE, PlayerPredictionPayload.CODEC);
         BedrockPlayerCorrections.register();
         BedrockMovementEffects.register();

@@ -35,7 +35,8 @@ public final class BedrockRidingAnchors implements StorableObject {
             connection.put(store);
         }
         store.anchors.put(passenger.javaId(), new Anchor(passenger.javaUuid(), vehicle.javaUuid(),
-                new Vec3(seat.x(), seat.y(), seat.z()), passenger.eyeOffset(), vehicle.eyeOffset()));
+                new Vec3(seat.x(), seat.y(), seat.z()), passenger.eyeOffset(), vehicle.eyeOffset(),
+                vehicle.rotation().y() - vehicle.javaRotation().y()));
     }
 
     public static void remove(final UserConnection connection, final Entity passenger) {
@@ -57,9 +58,10 @@ public final class BedrockRidingAnchors implements StorableObject {
         return anchor.position(vehiclePosition, vehicleYaw, passengerAttachment);
     }
 
-    private record Anchor(UUID passenger, UUID vehicle, Vec3 seat, float passengerEyeOffset, float vehicleEyeOffset) {
+    private record Anchor(UUID passenger, UUID vehicle, Vec3 seat, float passengerEyeOffset, float vehicleEyeOffset,
+                          float nativeYawOffset) {
         Vec3 position(final Vec3 vehiclePosition, final float vehicleYaw, final Vec3 passengerAttachment) {
-            final double radians = Math.toRadians(-vehicleYaw);
+            final double radians = Math.toRadians(-(vehicleYaw + this.nativeYawOffset));
             final double cos = Math.cos(radians);
             final double sin = Math.sin(radians);
             final Vec3 offset = new Vec3(this.seat.x * cos + this.seat.z * sin, this.seat.y,

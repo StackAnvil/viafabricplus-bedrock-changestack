@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.BoatEntity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -24,6 +25,24 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 final class BedrockRidingAnchorsTest {
+    @Test
+    void rotatesBoatSeatsInTheNativeHullFrame() {
+        final Fixture fixture = new Fixture();
+        final BoatEntity boat = new BoatEntity(fixture.user, 3, 3, "minecraft:boat", 30,
+                UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+        fixture.tracker.addEntity(boat, false);
+        fixture.passenger.setMountEntityRuntimeId(boat.runtimeId());
+        fixture.seat(new Position3f(0F, 1.245F, -0.6F));
+        for (final float yaw : new float[]{0F, 90F, 180F, -90F}) {
+            boat.setRotation(new Position3f(0, yaw, yaw));
+            BedrockRidingAnchors.update(fixture.user, fixture.passenger);
+            final Vec3 result = BedrockRidingAnchors.ridingPosition(fixture.user, fixture.passenger.javaId(),
+                    fixture.passenger.javaUuid(), boat.javaUuid(), Vec3.ZERO, boat.javaRotation().y(), Vec3.ZERO);
+            final double radians = Math.toRadians(-yaw);
+            assertPosition(new Vec3(-0.6 * Math.sin(radians), 0, -0.6 * Math.cos(radians)), result, 1E-6);
+        }
+    }
+
     @Test
     void matchesNativeEyeAnchorsAndCancelsJavaPassengerAttachmentOnce() {
         final Fixture fixture = new Fixture();

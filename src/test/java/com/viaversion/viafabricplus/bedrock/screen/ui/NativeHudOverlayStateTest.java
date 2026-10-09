@@ -14,6 +14,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeHudOverlayStateTest {
     @Test
+    void retainsStaticRootDecorationsAcrossTimedTitleExpirationAndClear() {
+        final var root = new NativeHudOverlayState();
+        final var title = new NativeHudOverlayState();
+        root.accept(new NativeHudMessage(scene(), true, NativeHudMessage.ANIMATION_LIFETIME));
+        title.accept(new NativeHudMessage(scene(), true, 20));
+        for (int i = 0; i < 1000; i++) { root.tick(); title.tick(); }
+        assertTrue(root.active());
+        assertFalse(title.active());
+        title.accept(new NativeHudMessage("", false, 0));
+        assertTrue(root.active());
+        assertEquals(50_000_000_000L, root.time(0));
+        root.accept(new NativeHudMessage("", false, 0));
+        assertFalse(root.active());
+    }
+
+    @Test
     void keepsIndependentClocksThroughReplacementExpirationAndClear() {
         final var title = new NativeHudOverlayState();
         final var actionbar = new NativeHudOverlayState();

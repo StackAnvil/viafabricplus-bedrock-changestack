@@ -53,6 +53,7 @@ public final class BedrockHudOverlays {
                 if (!state.accept(payload.message())) return;
                 if (renderer != null) renderer.reset();
                 switch (payload.kind()) {
+                    case ROOT -> {}
                     case TITLE -> client.gui.hud.clearTitles();
                     case ACTIONBAR -> client.gui.hud.setOverlayMessage(Component.empty(), false);
                 }

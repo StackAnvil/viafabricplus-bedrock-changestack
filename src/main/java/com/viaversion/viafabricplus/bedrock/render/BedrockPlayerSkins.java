@@ -615,6 +615,7 @@ public final class BedrockPlayerSkins {
                                                      final FirstPersonHandsAndItemsRenderState items,
                                                      final float partialTick) {
         final var player = Minecraft.getInstance().player;
+        if (player == null || BedrockFirstPersonItemRendering.usesJavaRenderer(items.mainHandItem, items.offHandItem, player.getUseItem())) return null;
         final Appearance appearance = firstPersonAppearance(state);
         if (appearance == null) return null;
         final var source = firstPersonActor(appearance);
@@ -795,6 +796,7 @@ public final class BedrockPlayerSkins {
 
     /** Uses native hand updates only for the matching, loaded actor appearance. */
     public static boolean hasNativeFirstPersonAppearance(final net.minecraft.client.player.LocalPlayer player) {
+        if (BedrockFirstPersonItemRendering.usesJavaRenderer(player.getMainHandItem(), player.getOffhandItem(), player.getUseItem())) return false;
         final var skin = player.getSkin();
         return skin != null && skin.body() != null && firstPersonAppearance(player.getUUID(), skin.body().id()) != null;
     }
@@ -802,6 +804,7 @@ public final class BedrockPlayerSkins {
     private static Appearance firstPersonAppearance(final AvatarRenderState state) {
         final var player = Minecraft.getInstance().player;
         if (player == null || state == null || state.skin == null || state.skin.body() == null) return null;
+        if (BedrockFirstPersonItemRendering.usesJavaRenderer(player.getMainHandItem(), player.getOffhandItem(), player.getUseItem())) return null;
         return firstPersonAppearance(player.getUUID(), state.skin.body().id());
     }
 
