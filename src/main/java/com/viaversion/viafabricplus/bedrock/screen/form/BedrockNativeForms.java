@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.Connection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
@@ -26,13 +26,13 @@ public final class BedrockNativeForms {
         PayloadTypeRegistry.clientboundPlay().register(NativeCustomFormPayload.TYPE, NativeCustomFormPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             ClientPlayNetworking.registerReceiver(NativeFormPayload.TYPE,
-                (payload, context) -> accept(listener.getConnection(), payload.message()));
+                (payload, context) -> accept(listener, payload.message()));
             ClientPlayNetworking.registerReceiver(NativeCustomFormPayload.TYPE,
-                (payload, context) -> acceptCustom(listener.getConnection(), payload.message()));
+                (payload, context) -> acceptCustom(listener, payload.message()));
         });
     }
 
-    private static void acceptCustom(final Connection owner, final NativeFormMessage message) {
+    static void acceptCustom(final ClientPacketListener owner, final NativeFormMessage message) {
         final Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             if (!current(owner)) return;
@@ -46,13 +46,13 @@ public final class BedrockNativeForms {
         });
     }
 
-    static void fallback(final Connection owner, final int formId) {
+    static void fallback(final ClientPacketListener owner, final int formId) {
         final CompoundTag result = new CompoundTag();
         result.putBoolean("fallback", true);
         respond(owner, formId, result);
     }
 
-    private static void accept(final Connection owner, final NativeFormMessage message) {
+    static void accept(final ClientPacketListener owner, final NativeFormMessage message) {
         final Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             if (!current(owner)) return;
@@ -69,12 +69,12 @@ public final class BedrockNativeForms {
         });
     }
 
-    static boolean current(final Connection owner) {
+    static boolean current(final ClientPacketListener owner) {
         final var listener = Minecraft.getInstance().getConnection();
-        return listener != null && listener.getConnection() == owner && owner.isConnected();
+        return owner != null && listener == owner && owner.getConnection().isConnected();
     }
 
-    static void respond(final Connection owner, final int formId, final int button) {
+    static void respond(final ClientPacketListener owner, final int formId, final int button) {
         if (!current(owner)) return;
         final CompoundTag result = new CompoundTag();
         if (button < 0) result.putBoolean("exit", true);
@@ -82,7 +82,7 @@ public final class BedrockNativeForms {
         respond(owner, formId, result);
     }
 
-    static void respond(final Connection owner, final int formId, final CompoundTag result) {
+    static void respond(final ClientPacketListener owner, final int formId, final CompoundTag result) {
         if (!current(owner)) return;
         owner.send(new ServerboundCustomClickActionPacket(Identifier.fromNamespaceAndPath("viabedrock", "form/" + formId), Optional.of(result)));
     }

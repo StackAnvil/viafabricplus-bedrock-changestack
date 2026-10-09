@@ -16,6 +16,7 @@ class NativeContainerPresentationControllerTest {
         final var connection = new Object();
         final var menu = new Object();
         final var presentation = new Object();
+        controller.begin(connection);
         assertTrue(controller.claim(connection, menu, 6, 6, 1));
         assertNull(controller.offer(connection, menu, 6, 1, true, 0, presentation));
         assertFalse(controller.claim(connection, menu, 6, 6, 1));
@@ -32,6 +33,7 @@ class NativeContainerPresentationControllerTest {
         for (final int failure : new int[] {0, 1, 2}) {
             final var controller =
                     new NativeContainerPresentationController<Object, Object, Object>();
+            controller.begin(connection);
             assertTrue(controller.claim(connection, menu, 6, 6, 1));
             assertNull(controller.offer(connection, menu, 6, 1, true, 0, new Object()));
             if (failure == 0) controller.tick(connection, replacement, 6, 1);
@@ -48,6 +50,7 @@ class NativeContainerPresentationControllerTest {
         final var connection = new Object();
         final var menu = new Object();
         final var presentation = new Object();
+        controller.begin(connection);
         assertNull(controller.contents(connection, menu, 6, 0));
         assertTrue(controller.claim(connection, menu, 6, 6, 1));
         assertSame(presentation, controller.offer(connection, menu, 6, 1, true, 1, presentation));
@@ -57,4 +60,32 @@ class NativeContainerPresentationControllerTest {
                 presentation,
                 controller.offer(connection, replacement, 7, 2, false, 2, presentation));
     }
+
+    @Test
+    void reconfigurationRejectsOldCallbacksAndDisconnectWithoutConsumingNewPendingContents() {
+        final var controller = new NativeContainerPresentationController<Object, Object, Object>();
+        final var oldSession = new Object();
+        final var newSession = new Object();
+        final var menu = new Object();
+        final var presentation = new Object();
+        controller.begin(oldSession);
+        assertTrue(controller.claim(oldSession, menu, 6, 6, 19));
+        assertNull(controller.offer(oldSession, menu, 6, 19, true, 0, new Object()));
+        controller.begin(newSession);
+        assertFalse(controller.current(oldSession, menu, 6));
+        assertTrue(controller.claim(newSession, menu, 6, 6, 1));
+        assertNull(controller.offer(newSession, menu, 6, 1, true, 1, presentation));
+        assertFalse(controller.claim(oldSession, menu, 6, 6, 20));
+        assertNull(controller.offer(oldSession, menu, 6, 20, false, 2, new Object()));
+        assertNull(controller.contents(oldSession, menu, 6, 2));
+        controller.tick(oldSession, menu, 6, 200);
+        controller.clear(oldSession);
+        controller.begin(newSession);
+        assertTrue(controller.current(newSession, menu, 6));
+        assertSame(presentation, controller.contents(newSession, menu, 6, 3));
+        controller.clear(newSession);
+        assertFalse(controller.claim(newSession, menu, 6, 6, 2));
+        assertFalse(controller.current(newSession, menu, 6));
+    }
+
 }

@@ -14,7 +14,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.network.Connection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.DispenserMenu;
@@ -25,13 +25,13 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
 /** Accepts presentation only after Java opened the exact menu; never queues it for a later menu. */
 public final class BedrockNativeContainers {
-    private static final NativeContainerPresentationController<Connection, AbstractContainerMenu, Presentation>
+    private static final NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, Presentation>
             PRESENTATIONS = new NativeContainerPresentationController<>();
     private static AbstractContainerMenu replacing;
     private static long ticks;
 
     private record Presentation(
-            Connection owner,
+            ClientPacketListener owner,
             AbstractContainerMenu menu,
             AbstractContainerScreen<?> ordinary,
             NativeContainerMessage message,
@@ -51,26 +51,24 @@ public final class BedrockNativeContainers {
         PayloadTypeRegistry.serverboundPlay()
                 .register(NativeContainerActionPayload.TYPE, NativeContainerActionPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register(
-                (listener, client) ->
-                        ClientPlayNetworking.registerReceiver(
-                                NativeContainerPayload.TYPE,
-                                (payload, context) ->
-                                        accept(
-                                                listener.getConnection(),
-                                                payload.message(),
-                                                1)));
+                (listener, client) -> {
+                    PRESENTATIONS.begin(listener);
+                    ClientPlayNetworking.registerReceiver(
+                            NativeContainerPayload.TYPE,
+                            (payload, context) -> accept(listener, payload.message(), 1));
+                });
         ClientPlayConnectionEvents.INIT.register(
                 (listener, client) ->
                         ClientPlayNetworking.registerReceiver(
                                 NativeContainerCurrentPayload.TYPE,
                                 (payload, context) ->
-                                        accept(listener.getConnection(), payload.message(), 2)));
+                                        accept(listener, payload.message(), 2)));
         ClientPlayConnectionEvents.INIT.register(
                 (listener, client) ->
                         ClientPlayNetworking.registerReceiver(
                                 NativeContainerFamiliesPayload.TYPE,
                                 (payload, context) ->
-                                        accept(listener.getConnection(), payload.message(), 3)));
+                                        accept(listener, payload.message(), 3)));
         ClientPlayConnectionEvents.INIT.register(
                 (listener, client) ->
                         ClientPlayNetworking.registerReceiver(
@@ -82,17 +80,17 @@ public final class BedrockNativeContainers {
                                                             instanceof
                                                             BedrockNativeContainerScreen screen)
                                                         screen.activationResult(
-                                                                listener.getConnection(),
+                                                                listener,
                                                                 payload.status());
                                                 })));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> PRESENTATIONS.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> PRESENTATIONS.clear(listener));
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
                     ticks++;
                     final var listener = client.getConnection();
                     final var menu = client.player == null ? null : client.player.containerMenu;
                     PRESENTATIONS.tick(
-                            listener == null ? null : listener.getConnection(),
+                            listener,
                             menu,
                             menu == null ? -1 : menu.containerId,
                             ticks);
@@ -100,7 +98,7 @@ public final class BedrockNativeContainers {
     }
 
     static void accept(
-            final Connection owner,
+            final ClientPacketListener owner,
             final NativeContainerMessage message,
             final int format) {
         final Minecraft client = Minecraft.getInstance();
@@ -165,7 +163,7 @@ public final class BedrockNativeContainers {
     }
 
     /** Called after vanilla applied a real content packet on the client thread. */
-    public static void contents(final Connection owner, final int menuId) {
+    public static void contents(final ClientPacketListener owner, final int menuId) {
         final Minecraft client = Minecraft.getInstance();
         if (!connected(owner) || client.player == null) return;
         final var menu = client.player.containerMenu;
@@ -227,12 +225,12 @@ public final class BedrockNativeContainers {
         };
     }
 
-    private static boolean connected(final Connection owner) {
+    private static boolean connected(final ClientPacketListener owner) {
         final var listener = Minecraft.getInstance().getConnection();
-        return listener != null && listener.getConnection() == owner && owner.isConnected();
+        return owner != null && listener == owner && owner.getConnection().isConnected();
     }
 
-    static boolean current(final Connection owner, final AbstractContainerMenu menu) {
+    static boolean current(final ClientPacketListener owner, final AbstractContainerMenu menu) {
         final Minecraft client = Minecraft.getInstance();
         return connected(owner)
                 && client.player != null

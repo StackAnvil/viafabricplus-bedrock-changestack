@@ -23,7 +23,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.Connection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -57,7 +57,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     "progress_bar_renderer",
                     "flying_item_renderer",
                     "live_horse_renderer");
-    private final Connection owner;
+    private final ClientPacketListener owner;
     private final AbstractContainerScreen<?> ordinary;
     private final ContainerUi program;
     private final ContainerUi.Kind kind;
@@ -92,7 +92,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private Boolean showTags;
 
     BedrockNativeContainerScreen(
-            final Connection owner,
+            final ClientPacketListener owner,
             final AbstractContainerScreen<?> ordinary,
             final Inventory inventory,
             final Component title,
@@ -103,7 +103,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this(owner, ordinary, inventory, title, program, kind, nativeActions, sequence, System::nanoTime);
     }
 
-    BedrockNativeContainerScreen(final Connection owner, final AbstractContainerScreen<?> ordinary, final Inventory inventory,
+    BedrockNativeContainerScreen(final ClientPacketListener owner, final AbstractContainerScreen<?> ordinary, final Inventory inventory,
                                 final Component title, final ContainerUi program, final ContainerUi.Kind kind,
                                 final boolean nativeActions, final long sequence, final LongSupplier clock) {
         super(ordinary.getMenu(), inventory, title);
@@ -244,7 +244,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     void activationResult(
-            final Connection owner,
+            final ClientPacketListener owner,
             final net.raphimc.viabedrock.api.model.NativeContainerStatus status) {
         if (owner != this.owner
                 || !this.current()
@@ -283,7 +283,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private Boolean showTags() {
-        if (!(this.owner instanceof IConnection connection)) return null;
+        if (!(this.owner.getConnection() instanceof IConnection connection)) return null;
         final var user = connection.viaFabricPlus$getUserConnection();
         final var storage = user == null ? null : user.get(GameRulesStorage.class);
         final Object rule = storage == null ? null : storage.getGameRule("showTags");

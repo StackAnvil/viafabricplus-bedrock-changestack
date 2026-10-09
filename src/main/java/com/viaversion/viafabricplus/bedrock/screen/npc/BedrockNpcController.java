@@ -18,20 +18,20 @@ import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.network.Connection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.resources.Identifier;
 
 final class BedrockNpcController implements NativeUiController, NativeUiController.Inputs {
-    private final Connection owner;
+    private final ClientPacketListener owner;
     private final BedrockNpcConversation conversation;
     private final NpcEditorState editor;
     private final NpcDialogueUi resolver;
     private BedrockNpcScene editorScene;
     private final Set<NativeUiScene.Node> editorControls = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    BedrockNpcController(final Connection owner, final BedrockNpcScene scene) {
+    BedrockNpcController(final ClientPacketListener owner, final BedrockNpcScene scene) {
         this.owner = owner;
         this.conversation = new BedrockNpcConversation(scene);
         if (scene.editorSource() == null) { this.editor = null; this.resolver = null; }
@@ -49,7 +49,7 @@ final class BedrockNpcController implements NativeUiController, NativeUiControll
 
     String identifier() { return this.conversation.scene().identifier(); }
     void retire() { this.conversation.retire(); }
-    boolean ownedBy(final Connection owner) { return this.owner == owner; }
+    boolean ownedBy(final ClientPacketListener owner) { return this.owner == owner; }
 
     @Override public String title() { return this.editor == null ? this.conversation.scene().title() : this.editorScene.title(); }
     @Override public NativeUiScene.Node root() { return this.editor == null ? this.conversation.scene().root() : this.editorScene.root(); }
@@ -145,12 +145,12 @@ final class BedrockNpcController implements NativeUiController, NativeUiControll
         respond(this.owner, Identifier.parse(this.identifier()), action);
     }
 
-    static void reject(final Connection owner, final String identifier) {
+    static void reject(final ClientPacketListener owner, final String identifier) {
         final var id = Identifier.tryParse(identifier);
         if (id != null && BedrockNativeNpcs.connected(owner)) respond(owner, id, -1);
     }
 
-    private static void respond(final Connection owner, final Identifier identifier, final int action) {
+    private static void respond(final ClientPacketListener owner, final Identifier identifier, final int action) {
         final CompoundTag response = new CompoundTag();
         if (action < 0) response.putBoolean("exit", true);
         else response.putInt("button_id", action);

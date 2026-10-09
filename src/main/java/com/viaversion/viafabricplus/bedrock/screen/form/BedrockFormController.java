@@ -10,17 +10,17 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.Connection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 
 /** Original form identities and typed values, independent of the shared authored-screen renderer. */
 final class BedrockFormController implements NativeUiController {
-    private final Connection owner;
+    private final ClientPacketListener owner;
     private final int formId;
     private final BedrockCustomFormState custom;
     private BedrockFormScene scene;
     private boolean responded;
 
-    BedrockFormController(final Connection owner, final int formId, final BedrockFormScene scene,
+    BedrockFormController(final ClientPacketListener owner, final int formId, final BedrockFormScene scene,
                           final BedrockCustomFormState custom) {
         this.owner = owner;
         this.formId = formId;

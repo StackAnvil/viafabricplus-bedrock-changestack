@@ -13,12 +13,12 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.Connection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 
 /** Keeps the original form usable when an authored control or asset cannot be rendered. */
 final class BedrockFallbackFormScreen extends Screen {
-    private final Connection owner;
+    private final ClientPacketListener owner;
     private final int formId;
     private final BedrockFormScene.Fallback form;
     private final Component content;
@@ -26,7 +26,7 @@ final class BedrockFallbackFormScreen extends Screen {
     private int scroll, contentHeight, panelWidth;
     private boolean responded;
 
-    BedrockFallbackFormScreen(final Connection owner, final int formId, final BedrockFormScene.Fallback form) {
+    BedrockFallbackFormScreen(final ClientPacketListener owner, final int formId, final BedrockFormScene.Fallback form) {
         super(NativeUiText.component(form.title()));
         this.owner = owner;
         this.formId = formId;

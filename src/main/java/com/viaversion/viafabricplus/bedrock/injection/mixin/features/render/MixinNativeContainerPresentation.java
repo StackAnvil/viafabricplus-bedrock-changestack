@@ -21,6 +21,6 @@ public abstract class MixinNativeContainerPresentation {
     private void afterContents(
             final ClientboundContainerSetContentPacket packet, final CallbackInfo callback) {
         BedrockNativeContainers.contents(
-                ((ClientPacketListener) (Object) this).getConnection(), packet.containerId());
+                (ClientPacketListener) (Object) this, packet.containerId());
     }
 }

@@ -11,7 +11,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.Connection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.raphimc.viabedrock.api.model.NativeNpcDialogueMessage;
 
 /** Bind every scene and queued callback to the listener that received it, on direct and proxy routes. */
@@ -25,21 +25,21 @@ public final class BedrockNativeNpcs {
         PayloadTypeRegistry.clientboundPlay().register(NativeNpcEditorPayload.TYPE, NativeNpcEditorPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeNpcEditorPayload.TYPE,
-                (payload, context) -> accept(listener.getConnection(), payload.message())));
+                (payload, context) -> accept(listener, payload.message())));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeNpcDialoguePayload.TYPE,
-                (payload, context) -> accept(listener.getConnection(), payload.message())));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> disconnected(listener.getConnection()));
+                (payload, context) -> accept(listener, payload.message())));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> disconnected(listener));
     }
 
     static boolean current(final BedrockNpcController controller) { return active == controller; }
 
-    static boolean connected(final Connection owner) {
+    static boolean connected(final ClientPacketListener owner) {
         final var listener = Minecraft.getInstance().getConnection();
-        return listener != null && listener.getConnection() == owner && owner.isConnected();
+        return owner != null && listener == owner && owner.getConnection().isConnected();
     }
 
-    static void disconnected(final Connection owner) {
+    static void disconnected(final ClientPacketListener owner) {
         if (active != null && active.ownedBy(owner)) close(active);
     }
 
@@ -56,7 +56,7 @@ public final class BedrockNativeNpcs {
             client.setScreenAndShow(null);
     }
 
-    static void accept(final Connection owner, final NativeNpcDialogueMessage message) {
+    static void accept(final ClientPacketListener owner, final NativeNpcDialogueMessage message) {
         final var client = Minecraft.getInstance();
         client.execute(() -> {
             if (!connected(owner)) return;
