@@ -41,6 +41,38 @@ final class NativeHudOverlayStateTest {
         assertFalse(title.active());
     }
 
+    @Test
+    void letsAuthoredDestructionControlExpirationAndRetainsPersistentScenes() {
+        final var state = new NativeHudOverlayState();
+        final var scene = com.google.gson.JsonParser.parseString(scene()).getAsJsonObject();
+        final var root = scene.getAsJsonObject("root");
+        final String name = UUID.randomUUID().toString();
+        root.addProperty("name", name);
+        final var sequence = new com.google.gson.JsonArray();
+        final var wait = new JsonObject();
+        wait.addProperty("anim_type", "wait");
+        wait.addProperty("duration", 2);
+        sequence.add(wait);
+        final var fade = new JsonObject();
+        fade.addProperty("anim_type", "alpha");
+        fade.addProperty("duration", 6);
+        fade.addProperty("destroy_at_end", name);
+        sequence.add(fade);
+        root.add("alpha_sequence", sequence);
+        state.accept(new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
+        for (int i = 0; i < 159; i++) state.tick();
+        assertTrue(state.active());
+        state.tick();
+        assertFalse(state.active());
+        fade.addProperty("destroy_at_end", "");
+        state.accept(new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
+        for (int i = 0; i < 1000; i++) state.tick();
+        assertTrue(state.active());
+        assertEquals(50_000_000_000L, state.time(0));
+        state.accept(new NativeHudMessage("", false, 0));
+        assertFalse(state.active());
+    }
+
     private static String scene() {
         final var root = new JsonObject();
         root.addProperty("type", "label");
