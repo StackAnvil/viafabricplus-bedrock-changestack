@@ -77,8 +77,9 @@ public final class BedrockHudOverlays {
                 renderer = new NativeUiRenderer(client.font, images);
             }
             final var viewport = NativeUiViewport.current();
-            final var layout = new NativeUiLayout(renderer).layout(state.scene().root(), viewport.width(), viewport.height(), Map.of());
             final long now = state.time(delta.getGameTimeDeltaPartialTick(false));
+            state.animations().advance(state.scene().root(), now);
+            final var layout = new NativeUiLayout(renderer, state.animations()).layout(state.scene().root(), viewport.width(), viewport.height(), Map.of());
             final var draws = NativeUiPresentation.draws(layout, _ -> false, node -> state.animations().opacityAt(node, now));
             draws.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
             graphics.pose().pushMatrix();

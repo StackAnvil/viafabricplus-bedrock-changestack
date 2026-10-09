@@ -180,6 +180,71 @@ final class NativeUiAnimationsTest {
         assertEquals(.25F, animations.opacityAt(node, 750_000_000).current());
     }
 
+    @Test
+    void interpolatesMixedUnitsBeforeLayoutAndKeepsAnchorsClipsAndHitBoundsCurrent() {
+        final var size = vector("size", 20, 30, "100%", 50);
+        final var offset = vector("offset", -5, "100%y", 15, "-25%y");
+        final var node = animated(size, offset);
+        node.properties().addProperty("anchor_from", "top_left");
+        node.properties().addProperty("anchor_to", "top_left");
+        final var authored = node.properties().deepCopy();
+        final var animations = new NativeUiAnimations();
+        animations.advance(node, 500_000_000);
+        final var solver = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0), animations);
+        final var small = solver.layout(node, 200, 100, java.util.Map.of());
+        assertEquals(new NativeUiLayout.Rect(5, 15, 110, 40), small.bounds());
+        org.junit.jupiter.api.Assertions.assertTrue(small.visibleBounds().contains(114, 54));
+        org.junit.jupiter.api.Assertions.assertFalse(small.visibleBounds().contains(116, 54));
+        final var large = solver.layout(node, 400, 100, java.util.Map.of());
+        assertEquals(new NativeUiLayout.Rect(5, 15, 210, 40), large.bounds());
+        assertEquals(authored, node.properties());
+        animations.advance(node, 1_000_000_000);
+        assertEquals(new NativeUiLayout.Rect(15, -12.5F, 400, 50), solver.layout(node, 400, 100, java.util.Map.of()).bounds());
+    }
+
+    @Test
+    void resetsEventGatedVectorTracksWithoutRewindingRepeatedPlayEvents() {
+        final var offset = vector("offset", -10, 20, 30, -20);
+        offset.addProperty("play_event", "play");
+        offset.addProperty("reset_event", "reset");
+        final var node = animated(offset);
+        final var animations = new NativeUiAnimations();
+        animations.advance(node, 0);
+        assertEquals(-10, animations.dimension(node, "offset", 0).resolve(100, 0, 0, 0, 0, 0, 0));
+        animations.event(node, "play", 0);
+        animations.advance(node, 250_000_000);
+        assertEquals(0, animations.dimension(node, "offset", 0).resolve(100, 0, 0, 0, 0, 0, 0));
+        animations.event(node, "play", 250_000_000);
+        animations.advance(node, 500_000_000);
+        assertEquals(10, animations.dimension(node, "offset", 0).resolve(100, 0, 0, 0, 0, 0, 0));
+        animations.event(node, "reset", 500_000_000);
+        animations.advance(node, 750_000_000);
+        assertEquals(-10, animations.dimension(node, "offset", 0).resolve(100, 0, 0, 0, 0, 0, 0));
+    }
+
+    @Test
+    void updatesChildAndSiblingMeasurementDependenciesDuringSizeAnimation() {
+        final var size = vector("size", "100%c", "100%cm", "100%sm", "100%y");
+        final var node = animated(size);
+        final var animations = new NativeUiAnimations();
+        animations.advance(node, 500_000_000);
+        assertEquals(80, animations.dimension(node, "size", 0).resolve(200, 40, 25, 100, 90, 120, 0));
+        assertEquals(57.5F, animations.dimension(node, "size", 1).resolve(200, 40, 25, 100, 90, 120, 0));
+    }
+
+    private static JsonObject vector(final String type, final Object x0, final Object y0, final Object x1, final Object y1) {
+        final var value = track(type, 1, 0, 0);
+        for (final var endpoint : List.of(java.util.Map.entry("from", List.of(x0, y0)), java.util.Map.entry("to", List.of(x1, y1)))) {
+            final var pair = new JsonArray();
+            for (final var coordinate : endpoint.getValue()) {
+                if (coordinate instanceof Number number) pair.add(number);
+                else pair.add(coordinate.toString());
+            }
+            value.add(endpoint.getKey(), pair);
+        }
+        return value;
+    }
+
     private static NativeUiScene.Node animated(final JsonObject... values) {
         final var properties = new JsonObject();
         final var tracks = new JsonArray();

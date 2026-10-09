@@ -149,15 +149,18 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
     private record ControlBox(NativeUiLayout.Box box, String key) {}
 
+    private long layoutRevision = -1;
+
     private void layout() {
         NativeUiPresentation.updateSliderStates(this.scene, this::sliderHovered, this::sliderSelected);
         this.controller.validateVisibleControls();
         this.renderer().prepare(this.scene);
-        this.root = new NativeUiLayout(this.renderer()).layout(this.scene, this.width, this.height, this.scroll);
+        this.root = new NativeUiLayout(this.renderer(), this.animations).layout(this.scene, this.width, this.height, this.scroll);
         this.root = NativeUiSlider.apply(this.root);
         this.geometry.clear();
         this.indexGeometry(this.root);
         this.positionActions(this.root);
+        this.layoutRevision = this.animations.layoutRevision();
     }
 
     private void indexGeometry(final NativeUiLayout.Box box) {
@@ -244,6 +247,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private List<NativeUiPresentation.Draw> draws(final int mouseX, final int mouseY) {
         final long now = this.animationTime();
         this.lifecycle.advance(now);
+        if (this.animations.layoutRevision() != this.layoutRevision) this.layout();
         return NativeUiPresentation.draws(this.root, box -> {
             final Action action = this.actions.get(box.node());
             return box.node().type().equals("slider") || box.node().type().equals("slider_box")

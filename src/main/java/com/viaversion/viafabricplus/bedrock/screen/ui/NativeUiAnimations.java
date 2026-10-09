@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -18,6 +19,20 @@ import net.raphimc.viabedrock.api.model.CameraEase;
 public final class NativeUiAnimations {
     private final Map<NativeUiScene.Node, Entry> entries = new IdentityHashMap<>();
     private final BiPredicate<NativeUiScene.Node, String> destroy;
+    private long layoutRevision;
+
+    long layoutRevision() { return this.layoutRevision; }
+
+    NativeUiDimension dimension(final NativeUiScene.Node node, final String property, final int axis) {
+        final Entry entry = this.entries.get(node);
+        if (entry == null) return null;
+        final Vector vector = switch (property) {
+            case "size" -> entry.size;
+            case "offset" -> entry.offset;
+            default -> null;
+        };
+        return vector == null ? null : axis == 0 ? vector.x : vector.y;
+    }
 
     public NativeUiAnimations() { this((node, name) -> false); }
 
@@ -57,6 +72,7 @@ public final class NativeUiAnimations {
         final List<Integer> active = new ArrayList<>();
         final float[] times;
         final State[] states;
+        Vector size, offset;
         float current;
         float potential;
         boolean rendered;
@@ -85,7 +101,7 @@ public final class NativeUiAnimations {
             for (final int root : this.active) {
                 if (root < 0 || root >= this.definitions.size()) throw new IllegalArgumentException("Invalid UI animation root");
                 final var definition = this.definitions.get(root);
-                if (definition.alpha) this.current = definition.track.from;
+                sample(definition, 0, true);
             }
         }
 
@@ -106,7 +122,7 @@ public final class NativeUiAnimations {
                 } else if (!definition.reset.isEmpty() && definition.reset.equals(event)) {
                     this.times[index] = 0;
                     this.states[index] = initial(definition);
-                    if (definition.alpha) this.current = definition.track.from;
+                    sample(definition, 0, true);
                 }
             }
         }
@@ -135,7 +151,7 @@ public final class NativeUiAnimations {
             final var definition = this.definitions.get(index);
             this.times[index] += delta;
             final float elapsed = this.times[index];
-            if (definition.alpha) this.current = definition.track.value(elapsed);
+            sample(definition, elapsed, false);
             if (elapsed < definition.track.delay + Math.max(.01F, definition.track.duration)) return;
             this.active.remove(Integer.valueOf(index));
             if (!definition.destroy.isEmpty() && NativeUiAnimations.this.destroy.test(this.node, definition.destroy)) {
@@ -148,6 +164,18 @@ public final class NativeUiAnimations {
             } else if (!definition.end.isEmpty()) events.add(definition.end);
         }
 
+        void sample(final Definition definition, final float elapsed, final boolean reset) {
+            if (definition.alpha) this.current = reset ? definition.track.from : definition.track.value(elapsed);
+            if (definition.from == null) return;
+            final Vector value = reset ? definition.from : definition.from.interpolate(definition.to, definition.track.factor(elapsed));
+            final Vector previous = definition.type.equals("size") ? this.size : this.offset;
+            if (!value.equals(previous)) {
+                if (definition.type.equals("size")) this.size = value;
+                else this.offset = value;
+                NativeUiAnimations.this.layoutRevision++;
+            }
+        }
+
         NativeUiPresentation.Opacity opacity() {
             return new NativeUiPresentation.Opacity(Math.clamp(this.current, 0, 1), Math.clamp(this.potential, 0, 1));
         }
@@ -158,13 +186,19 @@ public final class NativeUiAnimations {
 
     private static final class Definition {
         final Track track;
+        final String type;
+        final Vector from, to;
         final boolean alpha;
         final boolean waitForRender;
         final int next;
         final String play, reset, end, destroy;
 
         Definition(final JsonObject value) {
-            this.alpha = NativeUiScene.string(value, "anim_type", "").equals("alpha");
+            this.type = NativeUiScene.string(value, "anim_type", "");
+            this.alpha = this.type.equals("alpha");
+            final boolean vector = this.type.equals("size") || this.type.equals("offset");
+            this.from = vector ? Vector.parse(value.get("from")) : null;
+            this.to = vector ? Vector.parse(value.get("to")) : null;
             this.track = new Track(this.alpha ? number(value, "from", 1) : 1, this.alpha ? number(value, "to", 1) : 1, number(value, "duration", 0),
                 number(value, "delay", number(value, "start_delay", 0)), NativeUiScene.string(value, "easing", "linear"));
             this.next = value.has("next_index") ? value.get("next_index").getAsInt() : -1;
@@ -186,8 +220,24 @@ public final class NativeUiAnimations {
     public record Track(float from, float to, float duration, float delay, String easing) {
         public float value(final double elapsed) {
             // The target updater divides by max(duration, 0.01), including zero-duration tracks.
+            return this.from + (this.to - this.from) * factor(elapsed);
+        }
+
+        float factor(final double elapsed) {
             final float progress = (float) Math.clamp((elapsed - delay) / Math.max(.01F, duration), 0, 1);
-            return this.from + (this.to - this.from) * CameraEase.fromName(this.easing).factor(progress);
+            return CameraEase.fromName(this.easing).factor(progress);
+        }
+    }
+
+    private record Vector(NativeUiDimension x, NativeUiDimension y) {
+        static Vector parse(final JsonElement value) {
+            if (value == null || value.isJsonNull()) return new Vector(new NativeUiDimension(List.of()), new NativeUiDimension(List.of()));
+            if (!value.isJsonArray() || value.getAsJsonArray().size() != 2) throw new IllegalArgumentException("Invalid UI vector animation endpoint");
+            return new Vector(NativeUiDimension.parse(value.getAsJsonArray().get(0)), NativeUiDimension.parse(value.getAsJsonArray().get(1)));
+        }
+
+        Vector interpolate(final Vector to, final float factor) {
+            return new Vector(this.x.interpolate(to.x, factor), this.y.interpolate(to.y, factor));
         }
     }
 }

@@ -12,20 +12,32 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /** Resolves authored anchors and content dimensions independently of the rendering backend. */
 public final class NativeUiLayout {
-    private static final Pattern DIMENSION = Pattern.compile("([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(%sm|%cm|%c|%x|%y|%|px)?");
     private static final float LIMIT = 16384;
     private static final Size EMPTY = new Size(0, 0);
     private final Metrics metrics;
+    private final NativeUiAnimations animations;
     private final Map<NativeUiScene.Node, Map<Measurement, Size>> measured = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, Boolean> visibleNodes = new IdentityHashMap<>();
     private int work;
 
     public NativeUiLayout(final Metrics metrics) {
+        this(metrics, null);
+    }
+
+    public NativeUiLayout(final Metrics metrics, final NativeUiAnimations animations) {
         this.metrics = metrics;
+        this.animations = animations;
+    }
+
+    private NativeUiDimension dimensionValue(final NativeUiScene.Node node, final String key, final int axis) {
+        final NativeUiDimension animated = this.animations == null ? null : this.animations.dimension(node, key, axis);
+        if (animated != null) return animated;
+        final JsonElement pair = node.properties().get(key);
+        if (pair == null || !pair.isJsonArray() || pair.getAsJsonArray().size() != 2) return null;
+        return NativeUiDimension.parse(pair.getAsJsonArray().get(axis));
     }
 
     public Box layout(final NativeUiScene.Node node, final int width, final int height,
@@ -105,22 +117,17 @@ public final class NativeUiLayout {
         return result;
     }
 
-    private static boolean childDimension(final NativeUiScene.Node node, final int axis) {
+    private boolean childDimension(final NativeUiScene.Node node, final int axis) {
         for (final String key : List.of("size", "min_size", "max_size")) {
-            final JsonElement value = node.properties().get(key);
-            if (value != null && value.isJsonArray() && value.getAsJsonArray().size() == 2
-                && value.getAsJsonArray().get(axis).isJsonPrimitive()
-                && value.getAsJsonArray().get(axis).getAsString().contains("%c")) return true;
+            final var value = this.dimensionValue(node, key, axis);
+            if (value != null && (value.uses(NativeUiDimension.Unit.CHILDREN) || value.uses(NativeUiDimension.Unit.MAX_CHILD))) return true;
         }
         return false;
     }
 
-    private static boolean defaultSize(final NativeUiScene.Node node, final int axis) {
-        final JsonElement size = node.properties().get("size");
-        if (size == null || !size.isJsonArray() || size.getAsJsonArray().size() != 2) return true;
-        final JsonElement value = size.getAsJsonArray().get(axis);
-        return value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
-            && value.getAsString().replace(" ", "").equals("default");
+    private boolean defaultSize(final NativeUiScene.Node node, final int axis) {
+        final var size = this.dimensionValue(node, "size", axis);
+        return size == null || size.uses(NativeUiDimension.Unit.DEFAULT);
     }
 
     private List<Size> children(final NativeUiScene.Node node, final float width, final float height) {
@@ -164,16 +171,15 @@ public final class NativeUiLayout {
         return result;
     }
 
-    private static boolean fill(final NativeUiScene.Node node, final int axis) {
-        final JsonElement size = node.properties().get("size");
-        return size != null && size.isJsonArray() && size.getAsJsonArray().size() == 2
-            && size.getAsJsonArray().get(axis).isJsonPrimitive() && size.getAsJsonArray().get(axis).getAsString().equals("fill");
+    private boolean fill(final NativeUiScene.Node node, final int axis) {
+        final var size = this.dimensionValue(node, "size", axis);
+        return size != null && size.uses(NativeUiDimension.Unit.FILL);
     }
 
-    private static boolean siblingDimension(final NativeUiScene.Node node) {
-        for (final String key : List.of("size", "min_size", "max_size")) {
-            final JsonElement value = node.properties().get(key);
-            if (value != null && value.toString().contains("%sm")) return true;
+    private boolean siblingDimension(final NativeUiScene.Node node) {
+        for (final String key : List.of("size", "min_size", "max_size")) for (int axis = 0; axis < 2; axis++) {
+            final var value = this.dimensionValue(node, key, axis);
+            if (value != null && value.uses(NativeUiDimension.Unit.SIBLING)) return true;
         }
         return false;
     }
@@ -317,7 +323,7 @@ public final class NativeUiLayout {
             box.children.stream().map(child -> translated(child, x, y, clip)).toList());
     }
 
-    private static float constrain(final NativeUiScene.Node node, final int axis, final float size,
+    private float constrain(final NativeUiScene.Node node, final int axis, final float size,
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum) {
         final float minimum = dimension(node, "min_size", axis, environment, width, height, content, maximum, 0);
@@ -326,15 +332,15 @@ public final class NativeUiLayout {
         return Math.clamp(size, Math.min(minimum, upper), upper);
     }
 
-    private static float dimension(final NativeUiScene.Node node, final String key, final int axis,
+    private float dimension(final NativeUiScene.Node node, final String key, final int axis,
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum, final float fallback) {
-        final JsonElement pair = node.properties().get(key);
-        if (pair == null || !pair.isJsonArray() || pair.getAsJsonArray().size() != 2) return bounded(fallback);
+        final NativeUiDimension dimension = this.dimensionValue(node, key, axis);
+        if (dimension == null) return bounded(fallback);
         final float parent = axis == 0 ? environment.width : environment.height;
         final float sibling = axis == 0 ? environment.siblingWidth : environment.siblingHeight;
         try {
-            final float value = evaluatedDimension(pair.getAsJsonArray().get(axis), parent, content, maximum, width, height, sibling, fallback);
+            final float value = dimension.resolve(parent, content, maximum, width, height, sibling, fallback);
             // A loose maximum does not request geometry beyond our supported layout range.
             return bounded(key.equals("max_size") ? Math.min(value, LIMIT) : value);
         } catch (final IllegalArgumentException error) {
@@ -353,44 +359,17 @@ public final class NativeUiLayout {
 
     private static float evaluatedDimension(final JsonElement value, final float parent, final float content, final float maximum,
                                          final float width, final float height, final float sibling, final float fallback) {
-        if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Unsupported native UI dimension");
-        if (value.getAsJsonPrimitive().isNumber()) return finite(value.getAsFloat());
-        final String expression = value.getAsString().replace(" ", "");
-        if (expression.equals("default")) return bounded(fallback);
-        if (expression.equals("fill")) return bounded(parent);
-        final var matcher = DIMENSION.matcher(expression);
-        float result = 0;
-        int end = 0;
-        while (matcher.find()) {
-            if (matcher.start() != end || end != 0 && expression.charAt(end) != '+' && expression.charAt(end) != '-')
-                throw new IllegalArgumentException("Unsupported native UI dimension expression");
-            final float amount = Float.parseFloat(matcher.group(1));
-            final String unit = matcher.group(2);
-            result += amount * switch (unit == null ? "px" : unit) {
-                case "%" -> parent / 100;
-                case "%c" -> content / 100;
-                case "%cm" -> maximum / 100;
-                case "%x" -> width / 100;
-                case "%y" -> height / 100;
-                case "%sm" -> sibling / 100;
-                default -> 1;
-            };
-            end = matcher.end();
-        }
-        if (end == 0 || end != expression.length()) throw new IllegalArgumentException("Unsupported native UI dimension expression");
-        return finite(result);
+        return NativeUiDimension.parse(value).resolve(parent, content, maximum, width, height, sibling, fallback);
     }
 
-    private static float offset(final NativeUiScene.Node node, final int axis, final float parent, final Size size) {
-        final JsonElement pair = node.properties().get("offset");
-        if (pair == null || !pair.isJsonArray() || pair.getAsJsonArray().size() != 2) return 0;
-        return signed(evaluatedDimension(pair.getAsJsonArray().get(axis), parent, 0, 0, size.width, size.height, 0, 0));
+    private float offset(final NativeUiScene.Node node, final int axis, final float parent, final Size size) {
+        final var dimension = this.dimensionValue(node, "offset", axis);
+        return dimension == null ? 0 : signed(dimension.resolve(parent, 0, 0, size.width, size.height, 0, 0));
     }
 
-    private static boolean contentDimension(final NativeUiScene.Node node, final int axis) {
-        final JsonElement size = node.properties().get("size");
-        return size != null && size.isJsonArray() && size.getAsJsonArray().size() == 2
-            && size.getAsJsonArray().get(axis).isJsonPrimitive() && size.getAsJsonArray().get(axis).getAsString().contains("%c");
+    private boolean contentDimension(final NativeUiScene.Node node, final int axis) {
+        final var size = this.dimensionValue(node, "size", axis);
+        return size != null && (size.uses(NativeUiDimension.Unit.CHILDREN) || size.uses(NativeUiDimension.Unit.MAX_CHILD));
     }
 
     public static float vector(final NativeUiScene.Node node, final String key, final int axis, final float fallback) {
@@ -403,11 +382,6 @@ public final class NativeUiLayout {
 
     private static float bounded(final float value) {
         return Math.max(0, signed(value));
-    }
-
-    private static float finite(final float value) {
-        if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite native UI dimension");
-        return value;
     }
 
     private static float signed(final float value) {
