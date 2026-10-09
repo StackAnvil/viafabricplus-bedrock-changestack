@@ -62,6 +62,8 @@ import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viafabricplus.bedrock.camera.CameraShakePayload;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraShake;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockLocatorBar;
+import com.viaversion.viafabricplus.bedrock.hud.LocatorBarPayload;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerCorrections;
@@ -169,6 +171,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(HudVisibilityPayload.TYPE, HudVisibilityPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(HudVisibilityPayload.TYPE,
             (payload, context) -> BedrockHudVisibility.accept(payload.state()));
+        PayloadTypeRegistry.clientboundPlay().register(LocatorBarPayload.TYPE, LocatorBarPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(LocatorBarPayload.TYPE,
+                (payload, context) -> BedrockLocatorBar.accept(listener.getConnection(), payload.snapshot())));
         PayloadTypeRegistry.clientboundPlay().register(CameraFadePayload.TYPE, CameraFadePayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraFadePayload.TYPE,
             (payload, context) -> BedrockCameraFade.accept(payload.state()));

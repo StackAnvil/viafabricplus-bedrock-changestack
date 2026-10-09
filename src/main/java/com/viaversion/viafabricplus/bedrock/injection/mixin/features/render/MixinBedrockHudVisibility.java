@@ -6,13 +6,16 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockLocatorBar;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.spectator.SpectatorGui;
 import net.minecraft.client.gui.contextualbar.ContextualBar;
+import net.minecraft.client.gui.contextualbar.LocatorBar;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -67,11 +70,32 @@ public abstract class MixinBedrockHudVisibility {
         if (BedrockHudVisibility.hidden(HudElement.ItemText)) ci.cancel();
     }
 
-    @WrapWithCondition(method = "extractHotbarAndDecorations", at = {
-            @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"),
-            @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V")})
+    @ModifyExpressionValue(method = "nextContextualInfoState", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/waypoints/ClientWaypointManager;hasWaypoints()Z"))
+    private boolean nativeLocatorGroups(final boolean original) {
+        return BedrockLocatorBar.hasWaypoints(original);
+    }
+
+    @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"))
+    private boolean showProgressBackground(final ContextualBar bar, final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
+        if (BedrockHudVisibility.hidden(HudElement.ProgressBar)) return false;
+        if (bar instanceof LocatorBar && BedrockLocatorBar.active()) {
+            BedrockLocatorBar.background(graphics);
+            return false;
+        }
+        return true;
+    }
+
+    @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"))
     private boolean showProgress(final ContextualBar bar, final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
-        return !BedrockHudVisibility.hidden(HudElement.ProgressBar);
+        if (BedrockHudVisibility.hidden(HudElement.ProgressBar)) return false;
+        if (bar instanceof LocatorBar && BedrockLocatorBar.active()) {
+            BedrockLocatorBar.icons(graphics, delta);
+            return false;
+        }
+        return true;
     }
 
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
