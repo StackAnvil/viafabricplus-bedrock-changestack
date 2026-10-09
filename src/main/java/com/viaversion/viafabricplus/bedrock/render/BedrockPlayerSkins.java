@@ -182,8 +182,11 @@ public final class BedrockPlayerSkins {
         }
         final Identifier bodyId = textureId(playerUuid, "body");
         register(bodyId, skin.skinData());
-        final Identifier capeId =
-                supportedImage(skin.capeData()) ? textureId(playerUuid, "cape") : null;
+        final BufferedImage headImage = BedrockSkinImages.javaHeadTexture(skin.skinData());
+        final Identifier headId = headImage == skin.skinData() ? bodyId : textureId(playerUuid, "head");
+        if (!headId.equals(bodyId)) register(headId, headImage);
+        final Identifier capeId = supportedImage(skin.capeData()) ? textureId(playerUuid, "cape") : null;
+
         if (capeId != null) {
             register(capeId, skin.capeData());
         }
@@ -210,6 +213,9 @@ public final class BedrockPlayerSkins {
         final Appearance appearance =
                 new Appearance(
                         playerSkin,
+                        headId.equals(bodyId) ? playerSkin : PlayerSkin.insecure(
+                                new ClientAsset.ResourceTexture(headId, headId), null, null, modelType),
+                        headId,
                         geometry,
                         slim,
                         bodyId,
@@ -227,6 +233,7 @@ public final class BedrockPlayerSkins {
                     });
         }
         APPEARANCES.put(playerUuid, appearance);
+
         PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
         return playerSkin;
     }
@@ -234,6 +241,12 @@ public final class BedrockPlayerSkins {
     public static PlayerSkin skin(final UUID playerUuid, final PlayerSkin fallback) {
         final Appearance appearance = APPEARANCES.get(playerUuid);
         return appearance == null ? fallback : appearance.skin;
+    }
+
+    /** Supplies the square layout sampled by Java player glyphs and skull models. */
+    public static PlayerSkin headSkin(final UUID playerUuid, final PlayerSkin fallback) {
+        final Appearance appearance = APPEARANCES.get(playerUuid);
+        return appearance == null ? fallback : appearance.headSkin;
     }
 
     public static boolean hasInstalledSkins() {
@@ -1108,6 +1121,7 @@ public final class BedrockPlayerSkins {
     private static void release(final Appearance appearance) {
         final var textureManager = Minecraft.getInstance().getTextureManager();
         textureManager.release(appearance.bodyId);
+        if (!appearance.headId.equals(appearance.bodyId)) textureManager.release(appearance.headId);
         if (appearance.capeId != null) {
             textureManager.release(appearance.capeId);
         }
@@ -1368,6 +1382,8 @@ public final class BedrockPlayerSkins {
 
     private static final class Appearance {
         private final PlayerSkin skin;
+        private final PlayerSkin headSkin;
+        private final Identifier headId;
         private final long started = System.nanoTime();
         private final Geometry geometry;
         private BedrockAnimatedModel soundModel;
@@ -1412,9 +1428,12 @@ public final class BedrockPlayerSkins {
             controllerError = false;
         }
 
-        private Appearance(final PlayerSkin skin, final Geometry geometry, final boolean slim,
+        private Appearance(final PlayerSkin skin, final PlayerSkin headSkin, final Identifier headId, final Geometry geometry, final boolean slim,
                            final Identifier bodyId, final Identifier capeId, final List<AnimatedSurface> surfaces, final BedrockClassicOptions options) {
+
             this.skin = skin;
+            this.headSkin = headSkin;
+            this.headId = headId;
             this.geometry = geometry;
             this.slim = slim;
             this.bodyId = bodyId;

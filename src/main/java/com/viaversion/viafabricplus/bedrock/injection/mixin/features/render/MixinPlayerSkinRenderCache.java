@@ -41,7 +41,7 @@ public abstract class MixinPlayerSkinRenderCache {
     @Unique
     private PlayerSkinRenderCache.RenderInfo nativeHead(final ResolvableProfile profile,
                                                         final PlayerSkinRenderCache.RenderInfo fallback) {
-        final var skin = BedrockPlayerSkins.skin(profile.partialProfile().id(), fallback.playerSkin());
+        final var skin = BedrockPlayerSkins.headSkin(profile.partialProfile().id(), fallback.playerSkin());
         if (skin == fallback.playerSkin()) {
             this.nativeHeads.remove(profile);
             return fallback;
