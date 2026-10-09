@@ -32,6 +32,7 @@ public final class NativeUiAnimations {
             if (previous != null && java.util.Objects.equals(previous.node.properties().get("animation_program"), node.properties().get("animation_program"))) {
                 previous.advance(now);
                 previous.node = node;
+                previous.bindAseprite();
                 if (previous.definitions.stream().noneMatch(definition -> definition.alpha))
                     previous.current = previous.potential = Math.clamp(node.number("alpha", 1), 0, 1);
                 entry = previous;
@@ -61,11 +62,14 @@ public final class NativeUiAnimations {
 
     NativeUiImageRegions.Source source(final NativeUiScene.Node node, final int width, final int height) {
         final Entry entry = this.entries.get(node);
+        final float cropWidth = NativeUiLayout.vector(node, "uv_size", 0, width);
+        final float cropHeight = NativeUiLayout.vector(node, "uv_size", 1, height);
+        final var atlas = entry == null ? null : entry.aseprite;
         return new NativeUiImageRegions.Source(
             entry != null && entry.u != null ? entry.u.resolve(width) : NativeUiLayout.vector(node, "uv", 0, 0),
             entry != null && entry.v != null ? entry.v.resolve(height) : NativeUiLayout.vector(node, "uv", 1, 0),
-            entry != null && entry.width != null ? entry.width.resolve(width) : NativeUiLayout.vector(node, "uv_size", 0, width),
-            entry != null && entry.height != null ? entry.height.resolve(height) : NativeUiLayout.vector(node, "uv_size", 1, height));
+            entry != null && entry.width != null ? entry.width.resolve(width) : atlas == null || atlas.width() == 0 ? cropWidth : width / atlas.width() * cropWidth,
+            entry != null && entry.height != null ? entry.height.resolve(height) : atlas == null || atlas.height() == 0 ? cropHeight : height / atlas.height() * cropHeight);
     }
 
     public NativeUiAnimations() { this((node, name) -> false); }
@@ -107,6 +111,8 @@ public final class NativeUiAnimations {
         final float[] times;
         final State[] states;
         final NativeUiFlipbook[] flipbooks;
+        final NativeUiAseprite[] aseprites;
+        NativeUiAseprite.Metadata aseprite;
         Vector size, offset;
         NativeUiColor color;
         TextureCoordinate u, v, width, height;
@@ -131,11 +137,14 @@ public final class NativeUiAnimations {
             this.times = new float[this.definitions.size()];
             this.states = new State[this.definitions.size()];
             this.flipbooks = new NativeUiFlipbook[this.definitions.size()];
+            this.aseprites = new NativeUiAseprite[this.definitions.size()];
+            bindAseprite();
             for (int i = 0; i < this.definitions.size(); i++) {
                 final var definition = this.definitions.get(i);
                 if (definition.next < -1 || definition.next >= this.definitions.size()) throw new IllegalArgumentException("Invalid UI animation successor");
                 if (definition.flipbook) this.flipbooks[i] = new NativeUiFlipbook(definition.fps, definition.frames,
                     definition.looping, definition.reversible, definition.vertical);
+                if (definition.aseprite) this.aseprites[i] = new NativeUiAseprite();
                 this.states[i] = initial(definition);
             }
             for (final int root : this.active) {
@@ -143,6 +152,11 @@ public final class NativeUiAnimations {
                 final var definition = this.definitions.get(root);
                 sample(root, definition, 0, true);
             }
+        }
+
+        void bindAseprite() {
+            this.aseprite = this.node.type().equals("image") && this.definitions.stream().anyMatch(definition -> definition.aseprite)
+                ? NativeUiAseprite.Metadata.parse(this.node.properties().get("aseprite")) : null;
         }
 
         State initial(final Definition definition) {
@@ -193,7 +207,14 @@ public final class NativeUiAnimations {
             final var definition = this.definitions.get(index);
             // Image tracks finish without consuming time when the control has no image component.
             final boolean applicable = !definition.image || this.node.type().equals("image");
-            if (applicable && definition.flipbook) {
+            if (applicable && definition.aseprite) {
+                final var frame = this.aseprites[index].advance(this.aseprite, delta);
+                if (frame != null) {
+                    this.u = new TextureCoordinate(0, 1, frame.x());
+                    this.v = new TextureCoordinate(0, 1, frame.y());
+                }
+                return;
+            } else if (applicable && definition.flipbook) {
                 final var flipbook = this.flipbooks[index];
                 if (flipbook.advance(delta)) {
                     final float positionFrame = flipbook.frames() > 0 ? flipbook.position() : 0;
@@ -228,6 +249,7 @@ public final class NativeUiAnimations {
 
         void sample(final int index, final Definition definition, final float elapsed, final boolean reset) {
             if (definition.image && !this.node.type().equals("image")) return;
+            if (definition.aseprite && reset) this.u = this.v = new TextureCoordinate(0, 1, 0);
             if (definition.flipbook && reset) {
                 this.flipbooks[index].reset();
                 this.u = this.v = new TextureCoordinate(0, 1, 0);
@@ -263,7 +285,7 @@ public final class NativeUiAnimations {
         final String type;
         final Vector from, to;
         final NativeUiColor colorFrom, colorTo;
-        final boolean alpha, image, flipbook, looping, reversible, vertical, resettable;
+        final boolean alpha, image, flipbook, aseprite, looping, reversible, vertical, resettable;
         final float fps;
         final int frames;
         final Uv uvFrom, uvTo;
@@ -275,7 +297,8 @@ public final class NativeUiAnimations {
             this.type = NativeUiScene.string(value, "anim_type", "");
             this.alpha = this.type.equals("alpha");
             this.flipbook = this.type.equals("flip_book");
-            this.image = this.flipbook || this.type.equals("uv") || this.type.equals("color");
+            this.aseprite = this.type.equals("aseprite_flip_book");
+            this.image = this.aseprite || this.flipbook || this.type.equals("uv") || this.type.equals("color");
             this.uvFrom = this.type.equals("uv") ? Uv.parse(value.get("from")) : null;
             this.uvTo = this.type.equals("uv") ? Uv.parse(value.get("to")) : null;
             this.fps = this.flipbook ? number(value, "fps", 0) : 0;
