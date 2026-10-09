@@ -89,6 +89,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockNativeForms;
 import com.viaversion.viafabricplus.bedrock.screen.npc.BedrockNativeNpcs;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainers;
+import com.viaversion.viafabricplus.bedrock.screen.container.BedrockFurnacePreferences;
 
 public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
@@ -110,6 +111,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BedrockHudOverlays.register();
         BedrockNativeNpcs.register();
         BedrockNativeContainers.register();
+        BedrockFurnacePreferences.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeSkinPayload.TYPE, NativeSkinPayload.CODEC);
         // Capture the listener identity at INIT. Fabric Context.player() returns the current client player.
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
