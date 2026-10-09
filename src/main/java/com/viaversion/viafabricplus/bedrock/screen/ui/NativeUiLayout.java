@@ -46,7 +46,7 @@ public final class NativeUiLayout {
     }
 
     private Size measure(final NativeUiScene.Node node, final float parentWidth, final float parentHeight) {
-        return this.measure(node, new Measurement(parentWidth, parentHeight, 0, 0));
+        return this.measure(node, new Measurement(parentWidth, parentHeight, 0, 0, parentWidth, parentHeight));
     }
 
     private Size measure(final NativeUiScene.Node node, final Measurement environment) {
@@ -57,14 +57,14 @@ public final class NativeUiLayout {
         if (previous != null) return previous;
         if (++this.work > 65536) throw new IllegalArgumentException("Native UI layout exceeds work limits");
         final boolean container = switch (node.type()) {
-            case "screen", "panel", "input_panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box" -> true;
+            case "screen", "panel", "input_panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box", "button", "toggle" -> true;
             default -> false;
         };
         final boolean inventoryButton = node.type().equals("button") && node.properties().has("inventory_actions");
         final boolean image = node.type().equals("image");
         final boolean ratioSize = image && node.flag("default_size_scales_to_ratio", false);
         final Size intrinsic = container || inventoryButton || image && !ratioSize
-            ? new Size(environment.width, environment.height) : this.metrics.intrinsic(node);
+            ? new Size(environment.defaultWidth, environment.defaultHeight) : this.metrics.intrinsic(node);
         final boolean defaultWidthAxis = defaultSize(node, 0);
         final boolean defaultHeightAxis = defaultSize(node, 1);
         float width = intrinsic.width, height = intrinsic.height;
@@ -104,12 +104,17 @@ public final class NativeUiLayout {
     }
 
     private List<Size> children(final NativeUiScene.Node node, final float width, final float height) {
-        // Collection templates retain the grid's parent dimensions. Its capacity sets
-        // placement strides, not the percentage basis of an authored cell.
+        // Collection percentages use the complete grid, while default dimensions
+        // inherit a single cell. Nested controls then inherit that measured cell.
         final float availableWidth = width;
         final float availableHeight = height;
         final List<Size> result = new ArrayList<>();
-        for (final var child : node.children()) result.add(this.measure(child, availableWidth, availableHeight));
+        final Grid collection = node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty()
+            ? this.grid(node, width, height) : null;
+        final float defaultWidth = collection == null ? width : width / collection.columns;
+        final float defaultHeight = collection == null ? height : height / collection.rows;
+        for (final var child : node.children())
+            result.add(this.measure(child, new Measurement(availableWidth, availableHeight, 0, 0, defaultWidth, defaultHeight)));
         for (int i = 0; i < result.size(); i++) {
             final var child = node.children().get(i);
             if (!siblingDimension(child)) continue;
@@ -118,7 +123,7 @@ public final class NativeUiLayout {
                 siblingWidth = Math.max(siblingWidth, result.get(other).width);
                 siblingHeight = Math.max(siblingHeight, result.get(other).height);
             }
-            result.set(i, this.measure(child, new Measurement(availableWidth, availableHeight, siblingWidth, siblingHeight)));
+            result.set(i, this.measure(child, new Measurement(availableWidth, availableHeight, siblingWidth, siblingHeight, defaultWidth, defaultHeight)));
         }
         if (node.type().equals("stack_panel")) {
             final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
@@ -503,7 +508,7 @@ public final class NativeUiLayout {
         }
     }
 
-    private record Measurement(float width, float height, float siblingWidth, float siblingHeight) {}
+    private record Measurement(float width, float height, float siblingWidth, float siblingHeight, float defaultWidth, float defaultHeight) {}
 
     public record Size(float width, float height) {}
     public record Box(NativeUiScene.Node node, Rect bounds, Rect clip, Size content, Rect scrollViewport, float layer, List<Box> children) {

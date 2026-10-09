@@ -18,6 +18,7 @@ public interface NativeUiController {
     void cancel();
     void failed(RuntimeException error);
 
+    default Activation dismiss() { this.cancel(); return Activation.CLOSE; }
     default Inputs inputs() { return null; }
     default void refresh() {}
 

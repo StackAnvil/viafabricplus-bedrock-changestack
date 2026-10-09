@@ -6,6 +6,12 @@
 package com.viaversion.viafabricplus.bedrock.screen.npc;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.api.resourcepack.ui.NpcDialogueUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.NpcEditorState;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.util.ArrayDeque;
 import java.util.concurrent.atomic.AtomicReference;
@@ -159,6 +165,98 @@ final class BedrockNativeNpcsTest {
             assertSame(unrelated, harness.screen.get());
             verify(harness.owner).send(any());
         }
+    }
+
+    @Test
+    void editorUpdatesUseTypedResponsesAndNestedDismissPreservesTheSession() throws Exception {
+        try (final var harness = new Harness()) {
+            BedrockNativeNpcs.accept(harness.owner, editorMessage());
+            harness.run();
+            final var controller = activeController();
+            assertTrue(controller.setText(1, "first\nsecond"));
+            controller.activate(command(controller.root(), "button.dialog_button"));
+            controller.refresh();
+            assertEquals(NativeUiController.Activation.STAY, controller.dismiss());
+            controller.refresh();
+            assertTrue(controller.current());
+            controller.activate(command(controller.root(), "button.advanced_settings"));
+            controller.refresh();
+            assertTrue(controller.setText(2, "say first\nsay second"));
+            assertEquals(NativeUiController.Activation.STAY, controller.dismiss());
+            controller.refresh();
+            assertEquals(NativeUiController.Activation.CLOSE, controller.dismiss());
+            controller.dismiss();
+            final var packets = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            verify(harness.owner, times(4)).send(packets.capture());
+            final var responses = packets.getAllValues().stream()
+                    .map(packet -> (net.minecraft.nbt.CompoundTag) packet.payload().orElseThrow()).toList();
+            assertEquals(5, responses.get(0).getIntOr("edit_type", -1));
+            assertEquals("first\nsecond", responses.get(0).getStringOr("data", ""));
+            final var actions = JsonParser.parseString(responses.get(1).getStringOr("data", "")).getAsJsonArray();
+            assertEquals("say first\nsay second\n", actions.get(0).getAsJsonObject().get("text").getAsString());
+            assertEquals(2, actions.get(0).getAsJsonObject().getAsJsonArray("data").size());
+            assertTrue(responses.get(3).getBooleanOr("exit", false));
+            assertFalse(controller.current());
+        }
+    }
+
+    @Test
+    void editorRejectsOldSceneControlsAndRetiresWithoutSavingOnServerClose() throws Exception {
+        try (final var harness = new Harness()) {
+            BedrockNativeNpcs.accept(harness.owner, editorMessage());
+            harness.run();
+            final var controller = activeController();
+            controller.activate(command(controller.root(), "button.advanced_settings"));
+            controller.refresh();
+            final var oldDelete = command(controller.root(), "button.delete_action");
+            controller.activate(command(controller.root(), "button.add_command"));
+            controller.refresh();
+            controller.activate(oldDelete);
+            assertDoesNotThrow(() -> controller.setText(2, "retained first action"));
+            BedrockNativeNpcs.accept(harness.owner, new NativeNpcDialogueMessage(controller.identifier(), null));
+            harness.run();
+            controller.cancel();
+            assertEquals(NativeUiController.Activation.STAY, controller.dismiss());
+            assertFalse(controller.setText(0, "late"));
+            verify(harness.owner, never()).send(any());
+            assertNull(harness.screen.get());
+        }
+    }
+
+    private static BedrockNpcController activeController() throws Exception {
+        final var field = BedrockNativeNpcs.class.getDeclaredField("active");
+        field.setAccessible(true);
+        return (BedrockNpcController) field.get(null);
+    }
+
+    private static NativeUiScene.Node command(final NativeUiScene.Node root, final String name) {
+        if (name.equals(root.string("command", "")) && root.interactive()) return root;
+        for (final var child : root.children()) {
+            final var result = findCommand(child, name);
+            if (result != null) return result;
+        }
+        throw new AssertionError("Missing editor command " + name);
+    }
+
+    private static NativeUiScene.Node findCommand(final NativeUiScene.Node root, final String name) {
+        if (name.equals(root.string("command", "")) && root.interactive()) return root;
+        for (final var child : root.children()) {
+            final var result = findCommand(child, name);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
+    private static NativeNpcDialogueMessage editorMessage() {
+        final var source = JsonParser.parseString("""
+                {"response_id":"viabedrock:npc/42","unique_id":-23,"name":"Editor","dialogue":"text",
+                 "skin_index":0,"commands_enabled":true,"education":false,
+                 "actor_data":{"skin_list":[{"variant":0}]},
+                 "actions":[{"button_name":"Choice","type":1,"mode":0,"text":"say initial","data":[]}]}
+                """).getAsJsonObject();
+        final var program = new ResourcePackStorage(java.util.List.of()).getJsonUiProgram();
+        final var scene = new NpcDialogueUi(program).resolve(new NpcEditorState(source));
+        return new NativeNpcDialogueMessage(source.get("response_id").getAsString(), scene.toString());
     }
 
     private static final class Harness implements AutoCloseable {

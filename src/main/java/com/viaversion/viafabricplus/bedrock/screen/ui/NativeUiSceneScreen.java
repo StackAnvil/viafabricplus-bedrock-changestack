@@ -461,8 +461,11 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     @Override
     public void onClose() {
         if (!this.controller.current()) return;
-        this.controller.cancel();
-        this.minecraft.setScreenAndShow(null);
+        switch (this.controller.dismiss()) {
+            case CLOSE -> this.minecraft.setScreenAndShow(null);
+            case STAY -> this.refreshScene();
+            case REPLACED -> { /* The controller transferred focus to another native screen. */ }
+        }
     }
 
     @Override
@@ -560,6 +563,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         void setEditable(boolean editable);
     }
 
+    private static NativeUiScene.Node inputTextStyle(final NativeUiLayout.Box owner) {
+        final String name = owner.node().string("text_control", "");
+        final var control = name.isEmpty() ? null : NativeUiScroll.descendant(owner, name);
+        return control == null ? owner.node() : control.node();
+    }
+
     private final class SingleLineInput extends EditBox implements NativeInput {
         private NativeUiScene.Node node;
         private NativeUiLayout.Box box;
@@ -569,10 +578,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             this.node = box.node();
             final int index = inputIndex(this.node);
             this.setMaxLength(NativeUiSceneScreen.this.controller.inputs().maxLength(index));
-            this.setValue(NativeUiSceneScreen.this.controller.inputs().text(index));
-            this.setHint(NativeUiText.component(NativeUiSceneScreen.this.controller.inputs().placeholder(index)));
             this.setBordered(false);
             this.place(box);
+            this.setValue(NativeUiSceneScreen.this.controller.inputs().text(index));
+            this.setHint(NativeUiText.component(NativeUiSceneScreen.this.controller.inputs().placeholder(index)));
             this.setResponder(value -> {
                 NativeUiSceneScreen.this.refreshPending |= NativeUiSceneScreen.this.controller.inputs().setText(index, value);
             });
@@ -585,6 +594,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             final var bounds = box.bounds();
             this.setRectangle(Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())),
                 Math.round(bounds.x()), Math.round(bounds.y()));
+            final var style = inputTextStyle(box);
+            this.setTextColor(NativeUiRenderer.color(style, 1));
+            this.setTextColorUneditable(NativeUiRenderer.color(style, 1));
+            // EditBox calculates horizontal scrolling when its cursor moves, not
+            // when its rectangle changes. Reflow without changing the selection.
+            this.setCursorPosition(this.getCursorPosition());
         }
 
         @Override
@@ -615,7 +630,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         @Override
         public void place(final NativeUiLayout.Box box) {
             this.box = box;
-            this.configure(box.bounds(), NativeUiRenderer.color(box.node(), 1), box.node().flag("shadow", false));
+            final var style = inputTextStyle(box);
+            this.configure(box.bounds(), NativeUiRenderer.color(style, 1), style.flag("shadow", false));
         }
 
         @Override
@@ -661,10 +677,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
         @Override
         protected void extractContents(final GuiGraphicsExtractor graphics, final int x, final int y, final float delta) {
-            if (this.node.string("default_control", "").isEmpty() && !this.node.properties().has("input")) {
-                this.extractDefaultSprite(graphics);
-                this.extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.TOOLTIP_AND_CURSOR));
-            }
+            // Native button controls are hit targets. Their authored state children
+            // provide visuals; a control without visual children stays transparent.
         }
 
         @Override

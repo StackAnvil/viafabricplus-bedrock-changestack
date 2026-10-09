@@ -178,7 +178,10 @@ public final class NativeUiActorPortraits {
         final var properties = box.node().properties().deepCopy();
         final var bag = properties.getAsJsonObject("property_bag");
         if (bag != null) bag.entrySet().forEach(entry -> properties.add(entry.getKey(), entry.getValue()));
-        final JsonObject offsets = data.getAsJsonObject("portrait_offsets");
+        final String offsetType = portrait.has("offsets") ? portrait.get("offsets").getAsString() : "portrait_offsets";
+        if (!offsetType.equals("portrait_offsets") && !offsetType.equals("picker_offsets"))
+            throw new IllegalArgumentException("Invalid native portrait offset type");
+        final JsonObject offsets = data.getAsJsonObject(offsetType);
         final var nativeBounds = BedrockActorState.bounds(entity.getUUID());
         if (nativeBounds == null) throw new IllegalArgumentException("Native portrait bounding box is unavailable");
         final var client = Minecraft.getInstance();

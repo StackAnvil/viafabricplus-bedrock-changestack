@@ -22,6 +22,10 @@ public final class BedrockNativeNpcs {
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(NativeNpcDialoguePayload.TYPE, NativeNpcDialoguePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeNpcEditorPayload.TYPE, NativeNpcEditorPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeNpcEditorPayload.TYPE,
+                (payload, context) -> accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeNpcDialoguePayload.TYPE,
                 (payload, context) -> accept(listener.getConnection(), payload.message())));

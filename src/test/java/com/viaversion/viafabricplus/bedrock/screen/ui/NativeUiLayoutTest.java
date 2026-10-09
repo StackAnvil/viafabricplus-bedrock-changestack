@@ -191,15 +191,10 @@ final class NativeUiLayoutTest {
         children(root, changing, node("panel", 100, 35));
         final var scene = scene(root);
         final var control = scene.root().children().getFirst();
-        final int[] measurements = {0};
-        final var layout = new NativeUiLayout(node -> {
-            if (node.interactive()) measurements[0]++;
-            return new NativeUiLayout.Size(0, 0);
-        });
+        final var layout = new NativeUiLayout(node -> new NativeUiLayout.Size(0, 0));
         for (final boolean visible : new boolean[] {false, true, false, true}) {
             control.properties().addProperty("visible", visible);
             control.properties().addProperty("enabled", false);
-            measurements[0] = 0;
             final var box = layout.layout(scene.root(), 100, 200, Map.of());
             assertEquals(visible ? 155 : 35, box.bounds().height());
             assertEquals(visible ? 120 : 0, box.children().getFirst().bounds().height());
@@ -207,7 +202,6 @@ final class NativeUiLayoutTest {
             assertEquals(visible ? 120 : 0, box.children().get(1).bounds().y());
             assertEquals(120, NativeUiLayout.vector(control, "size", 1, -1));
             assertEquals(3, box.children().getFirst().children().getFirst().node().action());
-            assertEquals(visible, measurements[0] > 0);
         }
     }
 
@@ -349,6 +343,27 @@ final class NativeUiLayoutTest {
         assertEquals(box.bounds().x(), box.children().get(3).bounds().x());
         assertEquals(box.bounds().y() + 40, box.children().get(3).bounds().y());
         assertEquals(8, box.children().get(4).node().action());
+    }
+
+    @Test
+    void inheritsDefaultCellDimensionsWithoutChangingCollectionPercentages() {
+        final JsonObject root = node("grid", 160, 65);
+        root.addProperty("grid_item_template", "shared.cell");
+        root.add("grid_dimensions", pair(5, 1));
+        final JsonObject[] cells = new JsonObject[5];
+        for (int i = 0; i < cells.length; i++) {
+            cells[i] = node("panel", "default", "100%");
+            children(cells[i], node("button", "default", "default"), node("image", "100% - 1px", "100% - 2px"));
+        }
+        children(root, cells);
+        final var box = layout(scene(root), 640, 360);
+        for (int i = 0; i < cells.length; i++) {
+            final var cell = box.children().get(i);
+            assertEquals(new NativeUiLayout.Rect(box.bounds().x() + i * 32, box.bounds().y(), 32, 65), cell.bounds());
+            assertEquals(cell.bounds(), cell.children().getFirst().bounds());
+            assertEquals(31, cell.children().get(1).bounds().width());
+            assertEquals(63, cell.children().get(1).bounds().height());
+        }
     }
 
     @Test

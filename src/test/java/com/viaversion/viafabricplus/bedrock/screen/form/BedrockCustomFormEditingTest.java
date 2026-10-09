@@ -64,6 +64,9 @@ class BedrockCustomFormEditingTest {
             init.setAccessible(true);
             init.invoke(screen);
             final EditBox input = (EditBox) screen.children().stream().filter(EditBox.class::isInstance).findFirst().orElseThrow();
+            final Field display = EditBox.class.getDeclaredField("displayPos");
+            display.setAccessible(true);
+            assertEquals(0, display.getInt(input), "Initial input sizing must not hide leading characters");
             screen.setFocused(input);
             input.setCursorPosition(3);
             input.setHighlightPos(1);

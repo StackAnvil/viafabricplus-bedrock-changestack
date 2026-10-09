@@ -12,7 +12,10 @@ import java.util.Set;
 import net.raphimc.viabedrock.api.model.NativeNpcDialogueMessage;
 
 /** Conversation authority stays separate from forms and their contiguous response indices. */
-record BedrockNpcScene(String identifier, String title, NativeUiScene.Node root) {
+record BedrockNpcScene(String identifier, String title, NativeUiScene.Node root, String editorSource) {
+    BedrockNpcScene(final String identifier, final String title, final NativeUiScene.Node root) {
+        this(identifier, title, root, null);
+    }
     static final Set<String> RENDERERS = Set.of("hover_text_renderer", "actor_portrait_renderer", "live_horse_renderer");
 
     static BedrockNpcScene parse(final NativeNpcDialogueMessage message) {
@@ -21,7 +24,8 @@ record BedrockNpcScene(String identifier, String title, NativeUiScene.Node root)
             throw new IllegalArgumentException("Native NPC response identity does not match its scene");
         final var root = NativeUiScene.parse(message.scene(), RENDERERS).root();
         validate(root);
-        return new BedrockNpcScene(message.responseIdentifier(), document.getAsJsonObject("conversation").get("title").getAsString(), root);
+        return new BedrockNpcScene(message.responseIdentifier(), document.getAsJsonObject("conversation").get("title").getAsString(), root,
+            document.get("format").getAsInt() == 2 ? message.scene() : null);
     }
 
     private static void validate(final NativeUiScene.Node node) {

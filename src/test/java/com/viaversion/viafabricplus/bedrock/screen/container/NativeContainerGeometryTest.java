@@ -77,7 +77,8 @@ final class NativeContainerGeometryTest {
         props.remove("inventory_actions");
         props.remove("size");
         final var ordinary = solver.layout(owner, 18, 18, java.util.Map.of());
-        assertEquals(200, ordinary.children().getFirst().bounds().width());
+        assertEquals(18, ordinary.children().getFirst().bounds().width());
+        assertEquals(18, ordinary.children().getFirst().bounds().height());
     }
 
     private static NativeUiPresentation.Draw draw(final int slot, final boolean enabled, final float alpha,
