@@ -31,7 +31,9 @@ final class NativeContainerGeometry {
             final int slot = node.properties().get("inventory_slot").getAsInt();
             if (slot < 0 || slot >= slotCount)
                 throw new IllegalArgumentException("Invalid native inventory slot");
-            if (box.bounds().width() > 0 && box.bounds().height() > 0) this.registered.add(slot);
+            // A mapped control remains registered while its entrance animation has zero extent.
+            // Pointer regions below still require visible, non-empty geometry.
+            this.registered.add(slot);
             if (draw.enabled() && draw.alpha() > 0 && box.visibleBounds().width() > 0 && box.visibleBounds().height() > 0)
                 regions.add(new SlotRegion(slot, box.bounds(), box.clip(), box.layer()));
         }

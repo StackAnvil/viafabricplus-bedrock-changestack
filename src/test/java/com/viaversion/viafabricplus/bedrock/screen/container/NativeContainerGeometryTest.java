@@ -81,6 +81,42 @@ final class NativeContainerGeometryTest {
         assertEquals(18, ordinary.children().getFirst().bounds().height());
     }
 
+    @Test
+    void animatedSlotExtentUpdatesPickingWithoutLosingItsAuthoritativeAddress() {
+        final var props = new JsonObject();
+        props.add("inventory_actions", new JsonArray());
+        props.addProperty("inventory_slot", 0);
+        props.addProperty("anchor_from", "top_left");
+        props.addProperty("anchor_to", "top_left");
+        final var track = com.google.gson.JsonParser.parseString("""
+            {"anim_type":"size","from":[0,0],"to":[40,20],"duration":1,"play_event":"screen.entrance_push"}
+            """).getAsJsonObject();
+        final var program = new JsonObject();
+        final var roots = new JsonArray();
+        roots.add(0);
+        final var tracks = new JsonArray();
+        tracks.add(track);
+        program.add("roots", roots);
+        program.add("tracks", tracks);
+        props.add("animation_program", program);
+        final var scene = new NativeUiScene.Node("slot", "button", props, List.of(), Integer.MIN_VALUE);
+        final var lifecycle = new com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle(scene);
+        final var animations = lifecycle.animations();
+        animations.event(scene, "screen.entrance_push", 0);
+        final var solver = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0), animations);
+        final var initial = solver.layout(scene, 100, 100, java.util.Map.of());
+        final var empty = new NativeContainerGeometry(NativeUiPresentation.draws(initial, _ -> false, node -> animations.opacityAt(node, 0)), 1);
+        assertDoesNotThrow(() -> empty.requireComplete(1));
+        assertEquals(-1, empty.hovered(0, 0));
+        lifecycle.advance(500_000_000);
+        final var expanded = solver.layout(scene, 100, 100, java.util.Map.of());
+        final var geometry = new NativeContainerGeometry(NativeUiPresentation.draws(expanded, _ -> false, node -> animations.opacityAt(node, 500_000_000)), 1);
+        assertEquals(0, geometry.hovered(19, 9));
+        assertEquals(-1, geometry.hovered(21, 9));
+        assertDoesNotThrow(() -> geometry.requireComplete(1));
+        assertThrows(IllegalArgumentException.class, () -> geometry.requireComplete(2));
+    }
+
     private static NativeUiPresentation.Draw draw(final int slot, final boolean enabled, final float alpha,
             final float x, final float y, final float size, final NativeUiLayout.Rect clip, final float layer) {
         final var properties = new JsonObject();

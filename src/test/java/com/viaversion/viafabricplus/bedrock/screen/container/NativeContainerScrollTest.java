@@ -17,8 +17,11 @@ final class NativeContainerScrollTest {
         final var scroll = new NativeContainerScroll();
         var root = layout(scroll, 100);
         assertFalse(scroll.wheel(root, 125, 10, 0, -1));
+        assertNull(scroll.animationTarget());
         assertTrue(scroll.wheel(root, 10, 10, 0, -2));
+        assertSame(root.node(), scroll.animationTarget());
         root = layout(scroll, 100);
+        assertSame(root.node(), scroll.animationTarget());
         assertEquals(-36, root.children().getFirst().children().getFirst().bounds().y());
         assertTrue(scroll.press(root, 115, 90));
         root = layout(scroll, 100);

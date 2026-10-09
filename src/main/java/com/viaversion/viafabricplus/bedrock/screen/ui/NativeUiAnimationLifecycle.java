@@ -6,32 +6,84 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /** Applies authored animation destruction to the resolved control tree. */
-final class NativeUiAnimationLifecycle {
-    private final NativeUiScene.Node root;
+public final class NativeUiAnimationLifecycle {
+    private NativeUiScene.Node root;
     private final NativeUiAnimations animations;
     private final Map<NativeUiScene.Node, List<NativeUiScene.Node>> paths = new IdentityHashMap<>();
+    private final Set<NativeUiScene.Node> destroyed = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    NativeUiAnimationLifecycle(final NativeUiScene.Node root) {
+    public NativeUiAnimationLifecycle(final NativeUiScene.Node root) {
         this.root = root;
         collect(root, List.of());
         this.animations = new NativeUiAnimations((node, name) -> {
             final var control = target(this.paths.get(node), name);
             if (control == null) return false;
             control.properties().addProperty("ignored", true);
+            this.destroyed.add(control);
             return true;
         });
     }
 
-    void advance(final long elapsedNanos) {
+    public void advance(final long elapsedNanos) {
         this.animations.advance(this.root, elapsedNanos);
     }
 
-    NativeUiAnimations animations() { return this.animations; }
+    public NativeUiAnimations animations() { return this.animations; }
+
+    /** Binding refreshes retain control clocks; new controls start at the refresh time. */
+    public void replaceRoot(final NativeUiScene.Node root, final long elapsedNanos) {
+        this.advance(elapsedNanos);
+        final Map<List<Identity>, NativeUiScene.Node> previous = new HashMap<>(), current = new HashMap<>();
+        index(this.root, List.of(), 0, previous);
+        index(root, List.of(), 0, current);
+        final Map<NativeUiScene.Node, NativeUiScene.Node> replacements = new IdentityHashMap<>();
+        final Set<NativeUiScene.Node> retainedDestroyed = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (final var control : current.entrySet()) {
+            final var old = previous.get(control.getKey());
+            final var node = control.getValue();
+            if (old != null && this.destroyed.contains(old)
+                && Objects.equals(old.properties().get("animation_program"), node.properties().get("animation_program"))) {
+                node.properties().addProperty("ignored", true);
+                retainedDestroyed.add(node);
+            }
+            // New controls have no old identity. Each replacement still needs its own clock entry.
+            replacements.put(old == null ? node : old, node);
+        }
+        this.animations.reconcile(replacements, elapsedNanos);
+        this.destroyed.clear();
+        this.destroyed.addAll(retainedDestroyed);
+        this.root = root;
+        this.paths.clear();
+        collect(root, List.of());
+    }
+
+    private static void index(final NativeUiScene.Node node, final List<Identity> ancestors, final int occurrence,
+                              final Map<List<Identity>, NativeUiScene.Node> controls) {
+        final var path = new ArrayList<>(ancestors);
+        path.add(identity(node, occurrence));
+        controls.put(List.copyOf(path), node);
+        final Map<Identity, Integer> occurrences = new HashMap<>();
+        for (final var child : node.children()) {
+            final int index = occurrences.merge(identity(child, 0), 1, Integer::sum) - 1;
+            index(child, path, index, controls);
+        }
+    }
+
+    private static Identity identity(final NativeUiScene.Node node, final int occurrence) {
+        return new Identity(node.name(), node.type(), String.valueOf(node.properties().get("inventory_slot")),
+            String.valueOf(node.properties().get("collection")), occurrence);
+    }
+
+    private record Identity(String name, String type, String slot, String collection, int occurrence) {}
 
     boolean active() { return active(this.root); }
 

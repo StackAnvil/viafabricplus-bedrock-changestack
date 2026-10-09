@@ -70,6 +70,61 @@ final class NativeUiAnimationLifecycleTest {
         assertFalse(lifecycle.active());
     }
 
+    @Test
+    void bindingRefreshRetainsClocksByControlIdentityAndStartsInsertedControlsAtRefreshTime() {
+        final var first = animatedSlot(1);
+        final var lifecycle = new NativeUiAnimationLifecycle(node("inventory", List.of(first)));
+        lifecycle.advance(250_000_000);
+        assertEquals(.25F, lifecycle.animations().opacityAt(first, 250_000_000).current());
+        final var inserted = animatedSlot(2);
+        final var rebound = animatedSlot(1);
+        rebound.properties().addProperty("hover_text", UUID.randomUUID().toString());
+        lifecycle.replaceRoot(node("inventory", List.of(inserted, rebound)), 250_000_000);
+        assertEquals(.25F, lifecycle.animations().opacityAt(rebound, 250_000_000).current());
+        assertEquals(0, lifecycle.animations().opacityAt(inserted, 250_000_000).current());
+        lifecycle.advance(500_000_000);
+        assertEquals(.5F, lifecycle.animations().opacityAt(rebound, 500_000_000).current());
+        assertEquals(.25F, lifecycle.animations().opacityAt(inserted, 500_000_000).current());
+        lifecycle.replaceRoot(node("inventory", List.of(inserted)), 500_000_000);
+        final var recreated = animatedSlot(1);
+        lifecycle.replaceRoot(node("inventory", List.of(recreated, animatedSlot(2))), 750_000_000);
+        assertEquals(0, lifecycle.animations().opacityAt(recreated, 750_000_000).current());
+    }
+
+    @Test
+    void definitionChangesRestartLocallyAndDestroyedControlsStayRetiredOnBindingRefresh() {
+        final var first = animatedSlot(1);
+        first.properties().getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0)
+            .getAsJsonObject().addProperty("destroy_at_end", first.name());
+        final var lifecycle = new NativeUiAnimationLifecycle(node("inventory", List.of(first)));
+        lifecycle.advance(1_000_000_000);
+        assertTrue(first.flag("ignored", false));
+        final var rebound = new NativeUiScene.Node(first.name(), first.type(), first.properties().deepCopy(), List.of(), first.action());
+        rebound.properties().remove("ignored");
+        lifecycle.replaceRoot(node("inventory", List.of(rebound)), 1_500_000_000);
+        assertTrue(rebound.flag("ignored", false));
+        final var changed = animatedSlot(1);
+        lifecycle.replaceRoot(node("inventory", List.of(changed)), 2_000_000_000);
+        assertFalse(changed.flag("ignored", false));
+        assertEquals(0, lifecycle.animations().opacityAt(changed, 2_000_000_000).current());
+        lifecycle.advance(2_500_000_000L);
+        assertEquals(.5F, lifecycle.animations().opacityAt(changed, 2_500_000_000L).current());
+    }
+
+    private static NativeUiScene.Node animatedSlot(final int slot) {
+        final var node = node("slot", List.of());
+        node.properties().addProperty("inventory_slot", slot);
+        final var track = new JsonObject();
+        track.addProperty("anim_type", "alpha");
+        track.addProperty("from", 0);
+        track.addProperty("to", 1);
+        track.addProperty("duration", 1);
+        final var tracks = new JsonArray();
+        tracks.add(track);
+        AnimationPrograms.attach(node.properties(), tracks, false);
+        return node;
+    }
+
     private static NativeUiScene.Node node(final String name, final List<NativeUiScene.Node> children) {
         return new NativeUiScene.Node(name, "panel", new JsonObject(), children, Integer.MIN_VALUE);
     }

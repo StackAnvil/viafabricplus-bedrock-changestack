@@ -17,14 +17,20 @@ final class NativeContainerScroll {
     private final Map<String, Float> positions = new HashMap<>();
     private final Map<NativeUiScene.Node, String> paths = new IdentityHashMap<>();
     private String dragging;
+    private NativeUiScene.Node animationTarget;
     private float grab;
 
     Map<NativeUiScene.Node, Float> offsets(final NativeUiScene.Node root) {
+        final String target = this.paths.get(this.animationTarget);
         this.paths.clear();
         final Map<NativeUiScene.Node, Float> result = new IdentityHashMap<>();
         this.index(root, "", result);
+        this.animationTarget = this.paths.entrySet().stream().filter(entry -> entry.getValue().equals(target))
+            .map(Map.Entry::getKey).findFirst().orElse(null);
         return result;
     }
+
+    NativeUiScene.Node animationTarget() { return this.animationTarget; }
 
     private void index(final NativeUiScene.Node node, final String parent, final Map<NativeUiScene.Node, Float> result) {
         final String path = parent + "/" + node.name()
@@ -39,6 +45,7 @@ final class NativeContainerScroll {
     boolean wheel(final NativeUiLayout.Box root, final double x, final double y, final double horizontal, final double vertical) {
         final var view = this.target(root, x, y, false);
         if (view == null) return false;
+        this.animationTarget = view.node();
         final double delta = NativeUiScroll.horizontal(view) && horizontal != 0 ? horizontal : vertical;
         this.set(view, this.offset(view) - (float) delta * view.node().number("scroll_speed", 18));
         return true;
@@ -47,6 +54,7 @@ final class NativeContainerScroll {
     boolean press(final NativeUiLayout.Box root, final double x, final double y) {
         final var view = this.target(root, x, y, true);
         if (view == null) return false;
+        this.animationTarget = view.node();
         final var model = NativeUiScroll.model(view, this.offset(view));
         this.grab = model.containsThumb(x, y) ? model.pointer(x, y) - model.start() : model.extent() / 2;
         this.dragging = this.paths.get(view.node());
@@ -57,6 +65,7 @@ final class NativeContainerScroll {
     boolean drag(final NativeUiLayout.Box root, final double x, final double y) {
         if (this.dragging == null) return false;
         final var view = this.find(root, this.dragging);
+        if (view != null) this.animationTarget = view.node();
         final var model = view == null ? null : NativeUiScroll.model(view, this.offset(view));
         if (model != null) this.set(view, model.offsetAt(model.pointer(x, y), Math.min(this.grab, model.extent())));
         return true;

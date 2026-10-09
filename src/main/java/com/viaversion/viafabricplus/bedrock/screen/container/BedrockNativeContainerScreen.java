@@ -7,6 +7,8 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemOpacity;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
@@ -42,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
 /**
  * Real menu presentation; generic menus retain vanilla dispatch, scoped count-one controls use the
@@ -60,6 +63,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final ContainerUi.Kind kind;
     private final boolean nativeActions;
     private final long sequence;
+    private final LongSupplier clock;
     private ContainerUi.ActionScope actionScope =
             new ContainerUi.ActionScope(false, Set.of(), Set.of());
     private boolean activated;
@@ -67,6 +71,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private int activationTicks;
     private final NativeUiImages images = new NativeUiImages();
     private NativeUiRenderer renderer;
+    private NativeUiScene.Node scene;
+    private NativeUiAnimationLifecycle lifecycle;
+    private long animationStarted;
+    private long layoutRevision;
     private NativeUiLayout.Box root;
     private NativeContainerGeometry geometry;
     private List<NativeUiPresentation.Draw> draws = List.of();
@@ -92,12 +100,19 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final ContainerUi.Kind kind,
             final boolean nativeActions,
             final long sequence) {
+        this(owner, menu, inventory, title, program, kind, nativeActions, sequence, System::nanoTime);
+    }
+
+    BedrockNativeContainerScreen(final Connection owner, final ChestMenu menu, final Inventory inventory,
+                                final Component title, final ContainerUi program, final ContainerUi.Kind kind,
+                                final boolean nativeActions, final long sequence, final LongSupplier clock) {
         super(menu, inventory, title);
         this.owner = owner;
         this.program = program;
         this.kind = kind;
         this.nativeActions = nativeActions;
         this.sequence = sequence;
+        this.clock = clock;
     }
 
     void prepare(final Font font, final int width, final int height) {
@@ -145,36 +160,55 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 }
             }
         }
-        final var scene = NativeUiScene.parse(resolved.toString(), RENDERERS);
-        this.renderer.prepare(scene.root());
-        this.root = new NativeUiLayout(this.renderer).layout(scene.root(), this.width, this.height, this.scroll.offsets(scene.root()));
-        this.draws = NativeUiPresentation.draws(this.root, box -> false);
-        this.geometry = new NativeContainerGeometry(this.draws, this.menu.slots.size());
-        this.requireCoverage();
+        this.scene = NativeUiScene.parse(resolved.toString(), RENDERERS).root();
+        if (this.lifecycle == null) {
+            this.animationStarted = this.clock.getAsLong();
+            this.lifecycle = new NativeUiAnimationLifecycle(this.scene);
+            this.lifecycle.animations().event(this.scene, "screen.entrance_push", 0);
+        } else this.lifecycle.replaceRoot(this.scene, this.animationTime());
+        this.layout(this.animationTime(), -1, -1);
         for (final var draw : this.draws) {
             final var node = draw.box().node();
             final String custom = node.string("renderer", "");
             if (custom.equals("inventory_item_renderer")
                     && node.flag("disabled_filter_visible", false))
                 throw new IllegalArgumentException("Unsupported native inactive-item filter");
-            if ((custom.equals("inventory_item_renderer") || custom.equals("flying_item_renderer"))
-                    && draw.alpha() != 1)
-                throw new IllegalArgumentException("Unsupported native inventory item opacity");
             if (custom.equals("progress_bar_renderer"))
                 NativeInventoryProgress.quads(draw.box(), draw.alpha(), 1);
         }
-        this.vanillaCursor.clear();
-        this.cursor(this.root, false);
-        this.anchors.clear();
-        this.flightOwner = null;
-        this.anchors(this.root);
         final var current = this.menu.slots.stream().map(slot -> slot.getItem().copy()).toList();
-        if (!this.previous.isEmpty()) this.flights.update(this.previous, current, this.anchors, System.nanoTime());
+        if (!this.previous.isEmpty()) this.flights.update(this.previous, current, this.anchors, this.clock.getAsLong());
         this.previous = this.menu.slots.stream().map(slot -> slot.getItem().copy()).toList();
         this.previousCarried = this.menu.getCarried().copy();
         this.imageRevision = this.images.revision();
         if (this.activated && !this.actionScope.subset())
             throw new IllegalArgumentException("Native inventory action scope changed");
+    }
+
+    private long animationTime() { return this.clock.getAsLong() - this.animationStarted; }
+
+    private void scrollAnimation(final boolean released) {
+        final var target = this.scroll.animationTarget();
+        if (target == null || this.lifecycle == null) return;
+        final long now = this.animationTime();
+        this.lifecycle.animations().event(target, "scrollbar.active", now);
+        if (released) this.lifecycle.animations().event(target, "scrollbar.released", now);
+    }
+
+    private void layout(final long now, final double pointerX, final double pointerY) {
+        final var animations = this.lifecycle.animations();
+        this.lifecycle.advance(now);
+        this.renderer.prepare(this.scene);
+        this.root = new NativeUiLayout(this.renderer, animations).layout(this.scene, this.width, this.height, this.scroll.offsets(this.scene));
+        this.draws = NativeUiPresentation.draws(this.root, box -> box.visibleBounds().contains(pointerX, pointerY), node -> animations.opacityAt(node, now));
+        this.geometry = new NativeContainerGeometry(this.draws, this.menu.slots.size());
+        this.requireCoverage();
+        this.vanillaCursor.clear();
+        this.cursor(this.root, false);
+        this.anchors.clear();
+        this.flightOwner = null;
+        this.anchors(this.root);
+        this.layoutRevision = animations.layoutRevision();
     }
 
     private void requireCoverage() {
@@ -293,7 +327,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
         if (!this.current() || this.geometry == null) return;
         try {
-            this.draws = NativeUiPresentation.draws(this.root, box -> box.visibleBounds().contains(mouseX, mouseY));
+            final long now = this.animationTime();
+            this.lifecycle.advance(now);
+            if (this.lifecycle.animations().layoutRevision() != this.layoutRevision) this.layout(now, mouseX, mouseY);
+            this.draws = NativeUiPresentation.draws(this.root, box -> box.visibleBounds().contains(mouseX, mouseY),
+                node -> this.lifecycle.animations().opacityAt(node, now));
             this.geometry = new NativeContainerGeometry(this.draws, this.menu.slots.size());
             this.requireCoverage();
             this.hoveredSlot = this.nativeHoveredSlot(mouseX, mouseY);
@@ -330,8 +368,6 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int mouseX, final int mouseY, final float alpha) {
-        if (alpha != 1)
-            throw new IllegalArgumentException("Unsupported native inventory item opacity");
         if (box.node().flag("disabled_filter_visible", false))
             throw new IllegalArgumentException("Unsupported native inactive-item filter");
         if (box.node().flag("inventory_cursor", false))
@@ -346,7 +382,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             graphics.pose().translate(box.bounds().x(), box.bounds().y());
             graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
             graphics.pose().translate(-slot.x, -slot.y);
-            super.extractSlot(graphics, slot, mouseX, mouseY);
+            NativeInventoryItemOpacity.extract((IBedrockGuiItemOpacity) graphics, alpha,
+                    () -> super.extractSlot(graphics, slot, mouseX, mouseY));
         } finally { graphics.pose().popMatrix(); this.drawingSlot = null; }
     }
 
@@ -399,14 +436,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void flying(final GuiGraphicsExtractor graphics, final float alpha) {
-        if (alpha != 1)
-            throw new IllegalArgumentException("Unsupported native inventory flight opacity");
-        for (final var frame : this.flights.frames(System.nanoTime())) {
+        for (final var frame : this.flights.frames(this.clock.getAsLong())) {
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().translate(frame.x(), frame.y());
                 graphics.pose().scale(frame.scale(), frame.scale());
-                graphics.item(frame.stack(), 0, 0);
+                NativeInventoryItemOpacity.extract((IBedrockGuiItemOpacity) graphics, alpha,
+                        () -> graphics.item(frame.stack(), 0, 0));
             } finally { graphics.pose().popMatrix(); }
         }
     }
@@ -452,6 +488,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
         if (!this.current()) return false;
         if (!this.scroll.wheel(this.root, x, y, horizontal, vertical)) return super.mouseScrolled(x, y, horizontal, vertical);
+        this.scrollAnimation(true);
         this.refreshSafely();
         return true;
     }
@@ -460,6 +497,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
         if (!this.current()) return false;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.press(this.root, event.x(), event.y())) {
+            this.scrollAnimation(false);
             this.refreshSafely();
             return true;
         }
@@ -481,6 +519,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public boolean mouseDragged(final MouseButtonEvent event, final double dx, final double dy) {
         if (!this.current()) return false;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.drag(this.root, event.x(), event.y())) {
+            this.scrollAnimation(false);
             this.refreshSafely();
             return true;
         }
@@ -490,9 +529,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     @Override
     public boolean mouseReleased(final MouseButtonEvent event) {
         if (!this.current()) return false;
-        return event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.release()
-                || this.actionScope.subset()
-                || super.mouseReleased(event);
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.release()) {
+            this.scrollAnimation(true);
+            return true;
+        }
+        return this.actionScope.subset() || super.mouseReleased(event);
     }
 
     @Override

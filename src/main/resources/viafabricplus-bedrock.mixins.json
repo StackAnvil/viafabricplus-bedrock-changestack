@@ -6,6 +6,10 @@
   "priority": 1001,
   "client": [
     "features.render.MixinNativeContainerPresentation",
+    "features.render.MixinNativeGuiItemState",
+    "features.render.MixinNativeGuiItemExtraction",
+    "features.render.MixinNativeGuiItemAtlas",
+    "features.render.MixinNativeGuiOversizedItem",
     "compat.iris.MixinIrisPipelines",
     "compat.sodium.MixinSodiumBlockLighting",
     "compat.sodium.MixinSodiumLightData",

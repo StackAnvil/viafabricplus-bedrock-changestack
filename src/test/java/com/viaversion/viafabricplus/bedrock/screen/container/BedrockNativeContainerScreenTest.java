@@ -73,6 +73,27 @@ final class BedrockNativeContainerScreenTest {
                             false,
                             1);
             screen.prepare(mock(Font.class), 640, 320);
+            final var clock = new java.util.concurrent.atomic.AtomicLong();
+            final var animated = new BedrockNativeContainerScreen(connection, menu, inventory, Component.empty(),
+                program(null, true), ContainerUi.Kind.CHEST_3_ROWS, false, 1, clock::get);
+            animated.prepare(mock(Font.class), 640, 320);
+            final var refresh = BedrockNativeContainerScreen.class.getDeclaredMethod("refresh");
+            refresh.setAccessible(true);
+            clock.set(500_000_000);
+            refresh.invoke(animated);
+            assertSame(menu.slots.getFirst(), animated.nativeHoveredSlot(155, 55));
+            final var updatedStack = mock(net.minecraft.world.item.ItemStack.class);
+            when(updatedStack.getCount()).thenReturn(2);
+            when(updatedStack.copy()).thenReturn(updatedStack);
+            menu.slots.getFirst().set(updatedStack);
+            clock.set(750_000_000);
+            refresh.invoke(animated);
+            assertSame(menu.slots.getFirst(), animated.nativeHoveredSlot(180, 55));
+            assertNull(animated.nativeHoveredSlot(155, 55));
+            assertSame(menu, animated.getMenu());
+            animated.discard();
+            menu.slots.getFirst().set(net.minecraft.world.item.ItemStack.EMPTY);
+
             final var unsupported =
                     new BedrockNativeContainerScreen(
                             connection,
@@ -269,12 +290,26 @@ final class BedrockNativeContainerScreenTest {
 
     private static ContainerUi program() { return program(null); }
 
-    private static ContainerUi program(final Boolean hiddenUnsupported) {
+    private static ContainerUi program(final Boolean hiddenUnsupported) { return program(hiddenUnsupported, false); }
+
+    private static ContainerUi program(final Boolean hiddenUnsupported, final boolean animated) {
         final var definitions = new com.viaversion.viaversion.libs.gson.JsonObject();
         final var root =
                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(
                                 "{\"type\":\"panel\",\"size\":[640,320],\"controls\":[]}")
                         .getAsJsonObject();
+        if (animated) {
+            final var animation = com.viaversion.viaversion.libs.gson.JsonParser.parseString("""
+                {"anim_type":"offset","from":[0,0],"to":[100,0],"duration":1,"play_event":"screen.entrance_push"}
+                """).getAsJsonObject();
+            final var animationDefinition = new com.viaversion.viaversion.libs.gson.JsonObject();
+            animationDefinition.addProperty("parent", "");
+            animationDefinition.add("value", animation);
+            definitions.add("chest.move", animationDefinition);
+            final var animations = new com.viaversion.viaversion.libs.gson.JsonArray();
+            animations.add("@chest.move");
+            root.add("anims", animations);
+        }
         final var cell =
                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(
                                 """

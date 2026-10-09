@@ -21,7 +21,27 @@ public final class NativeUiAnimations {
     private final BiPredicate<NativeUiScene.Node, String> destroy;
     private long layoutRevision;
 
-    long layoutRevision() { return this.layoutRevision; }
+    public long layoutRevision() { return this.layoutRevision; }
+
+    void reconcile(final Map<NativeUiScene.Node, NativeUiScene.Node> replacements, final long now) {
+        final Map<NativeUiScene.Node, Entry> retained = new IdentityHashMap<>();
+        for (final var replacement : replacements.entrySet()) {
+            final var node = replacement.getValue();
+            final Entry previous = this.entries.get(replacement.getKey());
+            final Entry entry;
+            if (previous != null && java.util.Objects.equals(previous.node.properties().get("animation_program"), node.properties().get("animation_program"))) {
+                previous.advance(now);
+                previous.node = node;
+                if (previous.definitions.stream().noneMatch(definition -> definition.alpha))
+                    previous.current = previous.potential = Math.clamp(node.number("alpha", 1), 0, 1);
+                entry = previous;
+            } else entry = new Entry(node, now);
+            retained.put(node, entry);
+        }
+        this.entries.clear();
+        this.entries.putAll(retained);
+        this.layoutRevision++;
+    }
 
     NativeUiDimension dimension(final NativeUiScene.Node node, final String property, final int axis) {
         final Entry entry = this.entries.get(node);
@@ -67,7 +87,7 @@ public final class NativeUiAnimations {
     }
 
     private final class Entry {
-        final NativeUiScene.Node node;
+        NativeUiScene.Node node;
         final List<Definition> definitions = new ArrayList<>();
         final List<Integer> active = new ArrayList<>();
         final float[] times;
@@ -155,6 +175,7 @@ public final class NativeUiAnimations {
             if (elapsed < definition.track.delay + Math.max(.01F, definition.track.duration)) return;
             this.active.remove(Integer.valueOf(index));
             if (!definition.destroy.isEmpty() && NativeUiAnimations.this.destroy.test(this.node, definition.destroy)) {
+                NativeUiAnimations.this.layoutRevision++;
                 if (!definition.end.isEmpty()) events.add(definition.end);
                 return;
             }
