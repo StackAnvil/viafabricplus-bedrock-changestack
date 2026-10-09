@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.npc;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.util.ArrayDeque;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.SharedConstants;
@@ -88,6 +89,78 @@ final class BedrockNativeNpcsTest {
         }
     }
 
+    @Test
+    void rejectedReplacementRetiresOldCallbacksAndAllowsTheNextValidScene() throws Exception {
+        try (final var harness = new Harness()) {
+            BedrockNativeNpcs.accept(harness.owner, BedrockNpcConversationTest.message(1, 177));
+            harness.run();
+            final var first = (NativeUiSceneScreen) harness.screen.get();
+            final var invalid = BedrockNpcConversationTest.message(2, 256);
+            BedrockNativeNpcs.accept(harness.owner, invalid);
+            harness.run();
+            assertNull(harness.screen.get());
+            first.onClose();
+            final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            verify(harness.owner).send(response.capture());
+            assertEquals(invalid.responseIdentifier(), response.getValue().id().toString());
+            assertTrue(((net.minecraft.nbt.CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
+            BedrockNativeNpcs.accept(harness.owner, BedrockNpcConversationTest.message(3, 255));
+            harness.run();
+            final var next = harness.screen.get();
+            first.onClose();
+            BedrockNativeNpcs.accept(harness.owner, new NativeNpcDialogueMessage(invalid.responseIdentifier(), null));
+            harness.run();
+            assertSame(next, harness.screen.get());
+            verify(harness.owner).send(any());
+        }
+    }
+
+    @Test
+    void rejectionAndDisconnectOnlyCloseTheScreenTheyOwn() throws Exception {
+        try (final var harness = new Harness()) {
+            BedrockNativeNpcs.accept(harness.owner, BedrockNpcConversationTest.message(1, 177));
+            harness.run();
+            final var first = (NativeUiSceneScreen) harness.screen.get();
+            final var unrelated = mock(Screen.class);
+            harness.screen.set(unrelated);
+            BedrockNativeNpcs.accept(harness.owner, BedrockNpcConversationTest.message(2, -2));
+            harness.run();
+            assertSame(unrelated, harness.screen.get());
+            first.onClose();
+            final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            verify(harness.owner).send(response.capture());
+            assertEquals(BedrockNpcConversationTest.message(2).responseIdentifier(), response.getValue().id().toString());
+
+            BedrockNativeNpcs.accept(harness.owner, BedrockNpcConversationTest.message(3, 255));
+            harness.run();
+            final var next = (NativeUiSceneScreen) harness.screen.get();
+            BedrockNativeNpcs.disconnected(mock(Connection.class));
+            assertSame(next, harness.screen.get());
+            BedrockNativeNpcs.disconnected(harness.owner);
+            assertNull(harness.screen.get());
+            next.onClose();
+            verify(harness.owner).send(any());
+        }
+    }
+
+    @Test
+    void screenInitializationFailureDoesNotCloseAnUnrelatedScreen() throws Exception {
+        try (final var harness = new Harness()) {
+            final var unrelated = mock(Screen.class);
+            harness.screen.set(unrelated);
+            doThrow(new IllegalStateException()).when(harness.game).setScreenAndShow(any(NativeUiSceneScreen.class));
+            BedrockNativeNpcs.accept(harness.owner, BedrockNpcConversationTest.message(1, 177));
+            harness.run();
+            assertSame(unrelated, harness.screen.get());
+            final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            verify(harness.owner).send(response.capture());
+            assertTrue(((net.minecraft.nbt.CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
+            BedrockNativeNpcs.disconnected(harness.owner);
+            assertSame(unrelated, harness.screen.get());
+            verify(harness.owner).send(any());
+        }
+    }
+
     private static final class Harness implements AutoCloseable {
         private final Minecraft game = mock(Minecraft.class);
         private final Connection owner = mock(Connection.class);
@@ -95,6 +168,7 @@ final class BedrockNativeNpcsTest {
         private final AtomicReference<Screen> screen = new AtomicReference<>();
         private final ArrayDeque<Runnable> queue = new ArrayDeque<>();
         private final MockedStatic<Minecraft> singleton;
+        private final MockedStatic<ViaFabricPlusBedrock> addon;
 
         private Harness() throws Exception {
             when(game.getConnection()).thenReturn(listener);
@@ -109,15 +183,19 @@ final class BedrockNativeNpcsTest {
             doAnswer(call -> { screen.set(call.getArgument(0)); return null; }).when(game).setScreenAndShow(any());
             singleton = mockStatic(Minecraft.class);
             singleton.when(Minecraft::getInstance).thenReturn(game);
+            addon = mockStatic(ViaFabricPlusBedrock.class);
+            final var implementation = mock(ViaFabricPlusBedrock.class);
+            when(implementation.logger()).thenReturn(mock(org.apache.logging.log4j.Logger.class));
+            addon.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);
         }
 
         private void run() { queue.removeFirst().run(); }
 
         @Override
         public void close() {
-            BedrockNativeNpcs.accept(owner, new NativeNpcDialogueMessage("viabedrock:npc/1", null));
-            BedrockNativeNpcs.accept(owner, new NativeNpcDialogueMessage("viabedrock:npc/2", null));
+            BedrockNativeNpcs.disconnected(owner);
             while (!queue.isEmpty()) run();
+            addon.close();
             singleton.close();
         }
     }

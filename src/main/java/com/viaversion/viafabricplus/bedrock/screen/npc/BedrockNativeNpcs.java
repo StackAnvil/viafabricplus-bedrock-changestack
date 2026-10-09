@@ -25,12 +25,7 @@ public final class BedrockNativeNpcs {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeNpcDialoguePayload.TYPE,
                 (payload, context) -> accept(listener.getConnection(), payload.message())));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
-            if (active != null && active.ownedBy(listener.getConnection())) {
-                active.retire();
-                active = null;
-            }
-        });
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> disconnected(listener.getConnection()));
     }
 
     static boolean current(final BedrockNpcController controller) { return active == controller; }
@@ -40,27 +35,45 @@ public final class BedrockNativeNpcs {
         return listener != null && listener.getConnection() == owner && owner.isConnected();
     }
 
+    static void disconnected(final Connection owner) {
+        if (active != null && active.ownedBy(owner)) close(active);
+    }
+
+    static void close(final BedrockNpcController controller) {
+        if (active != controller) return;
+        controller.retire();
+        active = null;
+        closeOwnedScreen(controller);
+    }
+
+    private static void closeOwnedScreen(final BedrockNpcController controller) {
+        final var client = Minecraft.getInstance();
+        if (controller != null && client.gui.screen() instanceof NativeUiSceneScreen screen && screen.controlledBy(controller))
+            client.setScreenAndShow(null);
+    }
+
     static void accept(final Connection owner, final NativeNpcDialogueMessage message) {
         final var client = Minecraft.getInstance();
         client.execute(() -> {
             if (!connected(owner)) return;
             if (message.scene() == null) {
                 if (active == null || !active.ownedBy(owner) || !active.identifier().equals(message.responseIdentifier())) return;
-                final var previous = active;
-                previous.retire();
-                active = null;
-                if (client.gui.screen() instanceof NativeUiSceneScreen screen && screen.controlledBy(previous))
-                    client.setScreenAndShow(null);
+                close(active);
                 return;
             }
+            // A replacement invalidates the old response identity even when the new scene is rejected.
+            final var previous = active;
+            if (previous != null) previous.retire();
+            active = null;
             final BedrockNpcController next;
             try {
                 next = new BedrockNpcController(owner, BedrockNpcScene.parse(message));
             } catch (final RuntimeException error) {
+                closeOwnedScreen(previous);
+                BedrockNpcController.reject(owner, message.responseIdentifier());
                 ViaFabricPlusBedrock.impl().logger().error("Invalid native NPC scene", error);
                 return;
             }
-            if (active != null) active.retire();
             active = next;
             try {
                 client.setScreenAndShow(new NativeUiSceneScreen(next));

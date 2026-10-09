@@ -11,7 +11,6 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.mojang.blaze3d.Blaze3D;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
@@ -60,10 +59,19 @@ final class BedrockNpcController implements NativeUiController {
 
     private void respond(final int action) {
         if (!BedrockNativeNpcs.current(this) || !BedrockNativeNpcs.connected(this.owner)) return;
+        respond(this.owner, Identifier.parse(this.identifier()), action);
+    }
+
+    static void reject(final Connection owner, final String identifier) {
+        final var id = Identifier.tryParse(identifier);
+        if (id != null && BedrockNativeNpcs.connected(owner)) respond(owner, id, -1);
+    }
+
+    private static void respond(final Connection owner, final Identifier identifier, final int action) {
         final CompoundTag response = new CompoundTag();
         if (action < 0) response.putBoolean("exit", true);
         else response.putInt("button_id", action);
-        this.owner.send(new ServerboundCustomClickActionPacket(Identifier.parse(this.identifier()), Optional.of(response)));
+        owner.send(new ServerboundCustomClickActionPacket(identifier, Optional.of(response)));
     }
 
     @Override
@@ -71,6 +79,6 @@ final class BedrockNpcController implements NativeUiController {
         if (!this.current()) return;
         ViaFabricPlusBedrock.impl().logger().error("Native NPC scene could not be rendered", error);
         this.cancel();
-        Minecraft.getInstance().setScreenAndShow(null);
+        BedrockNativeNpcs.close(this);
     }
 }
