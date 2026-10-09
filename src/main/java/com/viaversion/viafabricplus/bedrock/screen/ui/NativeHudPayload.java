@@ -11,10 +11,25 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 
-public record NativeHudPayload(NativeHudMessage message) implements CustomPacketPayload {
-    public static final Type<NativeHudPayload> TYPE = new Type<>(Identifier.parse(NativeHudMessage.CHANNEL));
-    public static final StreamCodec<RegistryFriendlyByteBuf, NativeHudPayload> CODEC = CustomPacketPayload.codec(
-            (payload, buffer) -> NativeHudMessage.TYPE.write(buffer, payload.message),
-            buffer -> new NativeHudPayload(NativeHudMessage.TYPE.read(buffer)));
-    @Override public Type<NativeHudPayload> type() { return TYPE; }
+/** Separate capabilities retain the existing title wire format for older add-ons. */
+public record NativeHudPayload(Kind kind, NativeHudMessage message) implements CustomPacketPayload {
+    public enum Kind {
+        TITLE(NativeHudMessage.CHANNEL),
+        ACTIONBAR(NativeHudMessage.ACTIONBAR_CHANNEL);
+
+        private final Type<NativeHudPayload> type;
+        private final StreamCodec<RegistryFriendlyByteBuf, NativeHudPayload> codec;
+
+        Kind(final String channel) {
+            this.type = new Type<>(Identifier.parse(channel));
+            this.codec = CustomPacketPayload.codec(
+                (payload, buffer) -> NativeHudMessage.TYPE.write(buffer, payload.message),
+                buffer -> new NativeHudPayload(this, NativeHudMessage.TYPE.read(buffer)));
+        }
+
+        public Type<NativeHudPayload> type() { return this.type; }
+        public StreamCodec<RegistryFriendlyByteBuf, NativeHudPayload> codec() { return this.codec; }
+    }
+
+    @Override public Type<NativeHudPayload> type() { return this.kind.type(); }
 }

@@ -5,7 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudTitles;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -15,11 +16,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Hud.class)
-public abstract class MixinNativeHudTitles {
+public abstract class MixinNativeHudOverlays {
     @Inject(method = "extractTitle", at = @At("HEAD"), cancellable = true)
     private void nativeTitle(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
-        if (BedrockHudTitles.draw(graphics, delta)) ci.cancel();
+        if (BedrockHudOverlays.draw(Kind.TITLE, graphics, delta)) ci.cancel();
+    }
+    @Inject(method = "extractOverlayMessage", at = @At("HEAD"), cancellable = true)
+    private void nativeActionbar(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
+        if (BedrockHudOverlays.draw(Kind.ACTIONBAR, graphics, delta)) ci.cancel();
     }
     @Inject(method = "tick()V", at = @At("TAIL"))
-    private void tickNativeTitle(final CallbackInfo ci) { BedrockHudTitles.tick(); }
+    private void tickNativeOverlays(final CallbackInfo ci) { BedrockHudOverlays.tick(); }
 }

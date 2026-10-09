@@ -157,7 +157,7 @@
     "features.entities.MixinFishingHookOwner",
     "features.input.MixinNativeUiInput",
     "features.render.MixinNativeUiExtraction",
-    "features.render.MixinNativeHudTitles",
+    "features.render.MixinNativeHudOverlays",
     "features.render.MixinNativeUiViewport"
   ],
   "injectors": {

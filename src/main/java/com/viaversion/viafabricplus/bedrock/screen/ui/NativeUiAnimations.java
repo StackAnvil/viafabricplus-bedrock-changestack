@@ -89,6 +89,7 @@ public final class NativeUiAnimations {
 
     private static float ease(final String easing, final float progress) {
         if (easing.equals("linear")) return progress;
+        if (easing.equals("in_expo")) return progress == 0 ? 0 : (float) Math.pow(2, 10 * progress - 10);
         final int power = easing.endsWith("quad") ? 2 : easing.endsWith("cubic") ? 3
             : easing.endsWith("quart") ? 4 : easing.endsWith("quint") ? 5 : 0;
         if (power == 0) throw new IllegalArgumentException("Unsupported native UI animation easing");

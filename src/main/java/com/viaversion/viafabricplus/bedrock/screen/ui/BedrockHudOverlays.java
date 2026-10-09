@@ -8,7 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.util.Comparator;
 import java.util.Map;
-import java.util.Set;
+import java.util.EnumMap;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -16,59 +16,58 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.Connection;
-import net.raphimc.viabedrock.api.model.NativeHudMessage;
+import net.minecraft.network.chat.Component;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 
-/** Authored title factories share native layout, image and font rendering with server forms. */
-public final class BedrockHudTitles {
-    private static NativeUiScene scene;
+/** Independent native HUD factories share layout, image and font rendering with server forms. */
+public final class BedrockHudOverlays {
+    private static final Map<Kind, NativeHudOverlayState> states = new EnumMap<>(Kind.class);
+    static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState()); }
     private static NativeUiImages images;
     private static NativeUiRenderer renderer;
-    private static NativeUiAnimations animations;
     private static Object resourceManager;
-    private static int elapsed, lifetime;
     private static long generation;
-    private BedrockHudTitles() {}
+    private BedrockHudOverlays() {}
 
     public static void register() {
-        PayloadTypeRegistry.clientboundPlay().register(NativeHudPayload.TYPE, NativeHudPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
-            ClientPlayNetworking.registerReceiver(NativeHudPayload.TYPE,
-                (payload, context) -> accept(listener.getConnection(), payload.message())));
+        for (final var kind : Kind.values()) {
+            PayloadTypeRegistry.clientboundPlay().register(kind.type(), kind.codec());
+            ClientPlayConnectionEvents.INIT.register((listener, client) ->
+                ClientPlayNetworking.registerReceiver(kind.type(),
+                    (payload, context) -> accept(listener.getConnection(), payload)));
+        }
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             generation++;
             clear();
         });
     }
 
-    private static void accept(final Connection owner, final NativeHudMessage message) {
+    private static void accept(final Connection owner, final NativeHudPayload payload) {
         final long received = generation;
         final var client = Minecraft.getInstance();
         client.execute(() -> {
             if (received != generation || client.getConnection() == null
                     || client.getConnection().getConnection() != owner || !owner.isConnected()) return;
-            if (message.scene().isEmpty()) { clear(); return; }
-            if (!message.restart() && (scene == null || elapsed >= lifetime)) return;
+            final var state = states.get(payload.kind());
             try {
-                final var next = NativeUiScene.parse(message.scene(), Set.of());
-                if (message.restart()) elapsed = 0;
-                scene = next;
-                lifetime = message.ticks();
-                animations = new NativeUiAnimations();
+                if (!state.accept(payload.message())) return;
                 if (renderer != null) renderer.reset();
-                client.gui.hud.clearTitles();
+                switch (payload.kind()) {
+                    case TITLE -> client.gui.hud.clearTitles();
+                    case ACTIONBAR -> client.gui.hud.setOverlayMessage(Component.empty(), false);
+                }
             } catch (RuntimeException invalid) {
-                clear();
-                ViaFabricPlusBedrock.impl().logger().warn("Could not display native HUD title", invalid);
+                state.clear();
+                ViaFabricPlusBedrock.impl().logger().warn("Could not display native HUD " + payload.kind(), invalid);
             }
         });
     }
 
-    public static void tick() {
-        if (scene != null && ++elapsed >= lifetime) clear();
-    }
+    public static void tick() { for (final var state : states.values()) state.tick(); }
 
-    public static boolean draw(final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
-        if (scene == null || lifetime == 0) return false;
+    public static boolean draw(final Kind kind, final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
+        final var state = states.get(kind);
+        if (!state.active()) return false;
         final var client = Minecraft.getInstance();
         try {
             if (renderer == null || resourceManager != client.getResourceManager()) {
@@ -78,9 +77,9 @@ public final class BedrockHudTitles {
                 renderer = new NativeUiRenderer(client.font, images);
             }
             final var viewport = NativeUiViewport.current();
-            final var layout = new NativeUiLayout(renderer).layout(scene.root(), viewport.width(), viewport.height(), Map.of());
-            final long now = (long) ((elapsed + delta.getGameTimeDeltaPartialTick(false)) * 50_000_000D);
-            final var draws = NativeUiPresentation.draws(layout, _ -> false, node -> animations.opacityAt(node, now));
+            final var layout = new NativeUiLayout(renderer).layout(state.scene().root(), viewport.width(), viewport.height(), Map.of());
+            final long now = state.time(delta.getGameTimeDeltaPartialTick(false));
+            final var draws = NativeUiPresentation.draws(layout, _ -> false, node -> state.animations().opacityAt(node, now));
             draws.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
             graphics.pose().pushMatrix();
             try {
@@ -95,8 +94,8 @@ public final class BedrockHudTitles {
             } finally { graphics.pose().popMatrix(); }
             return true;
         } catch (RuntimeException invalid) {
-            clear();
-            ViaFabricPlusBedrock.impl().logger().warn("Could not render native HUD title", invalid);
+            state.clear();
+            ViaFabricPlusBedrock.impl().logger().warn("Could not render native HUD " + kind, invalid);
             return false;
         }
     }
@@ -107,7 +106,7 @@ public final class BedrockHudTitles {
         renderer = null; images = null; resourceManager = null;
     }
     public static void clear() {
-        scene = null; animations = null; elapsed = 0; lifetime = 0;
+        for (final var state : states.values()) state.clear();
         closeResources();
     }
 }

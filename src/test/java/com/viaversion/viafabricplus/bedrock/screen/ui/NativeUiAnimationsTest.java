@@ -54,6 +54,23 @@ final class NativeUiAnimationsTest {
         }
     }
 
+    @Test
+    void followsNativeExponentialActionbarFadeWithExactEndpoints() {
+        final var animation = new NativeUiAnimations.Track(1, 0, 3, 0, "in_expo");
+        assertEquals(1, animation.value(-1));
+        assertEquals(1, animation.value(0));
+        assertEquals(.96875F, animation.value(1.5));
+        assertEquals(.5F, animation.value(2.7), .00001F);
+        assertEquals(0, animation.value(3));
+        assertEquals(0, animation.value(4));
+        float previous = 1;
+        for (int i = 0; i <= 60; i++) {
+            final float current = animation.value(i / 20D);
+            org.junit.jupiter.api.Assertions.assertTrue(current <= previous);
+            previous = current;
+        }
+    }
+
     private static JsonObject track(final String type, final float duration, final float from, final float to) {
         final var track = new JsonObject();
         track.addProperty("anim_type", type);
