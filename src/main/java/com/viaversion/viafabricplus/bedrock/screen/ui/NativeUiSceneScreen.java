@@ -18,6 +18,7 @@ import java.util.Set;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -86,9 +87,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             final var box = control.box;
             if (!box.node().interactive()) continue;
             if (this.controller.inputs() != null && box.node().type().equals("edit_box") && box.node().properties().has("input")) {
-                final NativeInput input = this.inputWidgets.computeIfAbsent(control.key, key -> new NativeInput(box));
+                final NativeInput input = this.inputWidgets.computeIfAbsent(control.key,
+                    key -> box.node().flag("enabled_newline", false) ? new MultilineInput(box) : new SingleLineInput(box));
                 input.place(box);
-                if (!this.children().contains(input)) this.addWidget(input);
+                if (!this.children().contains(input.widget())) this.addWidget(input.widget());
                 this.inputs.put(box.node(), input);
                 retainedInputs.add(control.key);
             } else {
@@ -101,7 +103,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         }
         this.inputWidgets.entrySet().removeIf(entry -> {
             if (retainedInputs.contains(entry.getKey())) return false;
-            this.removeWidget(entry.getValue());
+            this.removeWidget(entry.getValue().widget());
             return true;
         });
         this.actionWidgets.entrySet().removeIf(entry -> {
@@ -120,7 +122,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         final String name = box.node().name();
         final String path = parent + "/" + name.length() + ":" + name + ":" + occurrence;
         result.add(new ControlBox(box, path + ":" + box.node().type() + ":" + box.node().action()
-            + ":" + box.node().properties().get("input")));
+            + ":" + box.node().properties().get("input") + ":" + box.node().flag("enabled_newline", false)));
         final Map<String, Integer> occurrences = new HashMap<>();
         for (final var child : box.children()) {
             final int childOccurrence = occurrences.merge(child.node().name(), 1, Integer::sum) - 1;
@@ -201,7 +203,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                     final Action action = this.actions.get(node);
                     if (action != null) action.extractRenderState(graphics, mouseX, mouseY, delta);
                     final NativeInput input = this.inputs.get(node);
-                    if (input != null) input.extractRenderState(graphics, mouseX, mouseY, delta);
+                    if (input != null) input.widget().extractRenderState(graphics, mouseX, mouseY, delta);
                 } finally {
                     graphics.disableScissor();
                 }
@@ -235,7 +237,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
     private void synchronize(final List<NativeUiPresentation.Draw> draws) {
         for (final Action action : this.actions.values()) action.visible = false;
-        for (final NativeInput input : this.inputs.values()) input.visible = false;
+        for (final NativeInput input : this.inputs.values()) input.widget().visible = false;
         for (final NativeUiPresentation.Draw draw : draws) {
             final Action action = this.actions.get(draw.box().node());
             if (action != null) {
@@ -246,10 +248,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             }
             final NativeInput input = this.inputs.get(draw.box().node());
             if (input != null) {
-                input.visible = draw.box().visibleBounds().width() > 0 && draw.box().visibleBounds().height() > 0;
-                input.active = draw.enabled() && draw.alpha() > 0;
-                input.setEditable(input.active);
-                input.setAlpha(draw.alpha());
+                input.widget().visible = draw.box().visibleBounds().width() > 0 && draw.box().visibleBounds().height() > 0;
+                input.widget().active = draw.enabled() && draw.alpha() > 0;
+                input.setEditable(input.widget().active);
+                input.widget().setAlpha(draw.alpha());
             }
         }
     }
@@ -262,6 +264,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
     @Override
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
+        for (final NativeInput input : this.inputs.values()) {
+            if (input instanceof MultilineInput && input.widget().mouseScrolled(x, y, horizontal, vertical)) return true;
+        }
         final var target = scrolling(this.root, x, y, this.interactive(x, y));
         if (target == null) return super.mouseScrolled(x, y, horizontal, vertical);
         final double delta = NativeUiScroll.horizontal(target) && horizontal != 0 ? horizontal : vertical;
@@ -386,7 +391,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         if (!(this.getFocused() instanceof NativeInput) && (event.key() == InputConstants.KEY_PAGEUP || event.key() == InputConstants.KEY_PAGEDOWN
             || event.key() == InputConstants.KEY_HOME || event.key() == InputConstants.KEY_END)) {
             final var focused = this.getFocused() instanceof Action action ? action.node
-                : this.getFocused() instanceof NativeInput input ? input.node : null;
+                : this.getFocused() instanceof NativeInput input ? input.node() : null;
             NativeUiLayout.Box target = this.keyboardScroll(this.root, focused);
             if (target == null) target = this.keyboardScroll(this.root, null);
             if (target != null) {
@@ -407,7 +412,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         final boolean result = super.keyPressed(event);
         this.refreshPendingScene();
         if (this.getFocused() instanceof Action action) this.reveal(this.root, action.node);
-        else if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node);
+        else if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node());
         return result;
     }
 
@@ -415,7 +420,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     public boolean charTyped(final CharacterEvent event) {
         final boolean result = super.charTyped(event);
         this.refreshPendingScene();
-        if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node);
+        if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node());
         return result;
     }
 
@@ -548,11 +553,18 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
     private record InputDrag(int index, NativeUiLayout.Box owner) {}
 
-    private final class NativeInput extends EditBox {
+    private interface NativeInput {
+        NativeUiScene.Node node();
+        AbstractWidget widget();
+        void place(NativeUiLayout.Box box);
+        void setEditable(boolean editable);
+    }
+
+    private final class SingleLineInput extends EditBox implements NativeInput {
         private NativeUiScene.Node node;
         private NativeUiLayout.Box box;
 
-        NativeInput(final NativeUiLayout.Box box) {
+        SingleLineInput(final NativeUiLayout.Box box) {
             super(NativeUiSceneScreen.this.font, 0, 0, 1, 1, NativeUiText.component(Action.caption(box.node())));
             this.node = box.node();
             final int index = inputIndex(this.node);
@@ -566,13 +578,51 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             });
         }
 
-        void place(final NativeUiLayout.Box box) {
+        @Override
+        public void place(final NativeUiLayout.Box box) {
             this.node = box.node();
             this.box = box;
             final var bounds = box.bounds();
             this.setRectangle(Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())),
                 Math.round(bounds.x()), Math.round(bounds.y()));
         }
+
+        @Override
+        public NativeUiScene.Node node() { return this.node; }
+
+        @Override
+        public AbstractWidget widget() { return this; }
+
+        @Override
+        public boolean isMouseOver(final double x, final double y) {
+            return this.box.visibleBounds().contains(x, y) && super.isMouseOver(x, y);
+        }
+    }
+
+    private final class MultilineInput extends NativeUiMultilineInput implements NativeInput {
+        private NativeUiLayout.Box box;
+
+        MultilineInput(final NativeUiLayout.Box box) {
+            super(NativeUiSceneScreen.this.font, NativeUiText.component(Action.caption(box.node())),
+                NativeUiSceneScreen.this.controller.inputs().text(inputIndex(box.node())),
+                NativeUiSceneScreen.this.controller.inputs().placeholder(inputIndex(box.node())),
+                NativeUiSceneScreen.this.controller.inputs().maxLength(inputIndex(box.node())),
+                value -> NativeUiSceneScreen.this.refreshPending |=
+                    NativeUiSceneScreen.this.controller.inputs().setText(inputIndex(box.node()), value));
+            this.place(box);
+        }
+
+        @Override
+        public void place(final NativeUiLayout.Box box) {
+            this.box = box;
+            this.configure(box.bounds(), NativeUiRenderer.color(box.node(), 1), box.node().flag("shadow", false));
+        }
+
+        @Override
+        public NativeUiScene.Node node() { return this.box.node(); }
+
+        @Override
+        public AbstractWidget widget() { return this; }
 
         @Override
         public boolean isMouseOver(final double x, final double y) {

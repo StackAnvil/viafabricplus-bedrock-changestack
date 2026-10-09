@@ -1,0 +1,210 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.ui;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.StringSplitter;
+import com.mojang.blaze3d.platform.TextInputManager;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.util.Util;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class NativeUiMultilineInputTest {
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void acceptsLineBreaksAtTheCharacterLimitAndRejectsDisabledEditing() throws Exception {
+        withGame((game, font) -> {
+            final List<String> changes = new ArrayList<>();
+            final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "ab", "", 4, changes::add);
+            input.configure(new NativeUiLayout.Rect(0, 0, 60, 36), -1, false);
+            input.setFocused(true);
+            assertTrue(input.keyPressed(key(InputConstants.KEY_END, 0)));
+            assertTrue(input.keyPressed(key(InputConstants.KEY_RETURN, 0)));
+            assertTrue(input.charTyped(new CharacterEvent('c')));
+            assertTrue(input.charTyped(new CharacterEvent('d')));
+            assertEquals("ab\nc", input.value());
+            assertEquals(List.of("ab\n", "ab\nc"), changes);
+            input.setEditable(false);
+            assertFalse(input.keyPressed(key(InputConstants.KEY_BACKSPACE, 0)));
+            assertFalse(input.charTyped(new CharacterEvent('x')));
+            assertFalse(input.capturesInput());
+            assertEquals("ab\nc", input.value());
+            input.setEditable(true);
+            input.setFocused(false);
+            assertFalse(input.keyPressed(key(InputConstants.KEY_RETURN, 0)));
+        });
+    }
+
+    @Test
+    void preservesBothSelectionDirectionsAndCursorAcrossReflowWithoutSendingAnEdit() throws Exception {
+        withGame((game, font) -> {
+            for (final boolean reverse : new boolean[] {false, true}) {
+                final List<String> changes = new ArrayList<>();
+                final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "abcdefghij\nklmnop", "", 100, changes::add);
+                input.configure(new NativeUiLayout.Rect(0, 0, 120, 36), -1, false);
+                input.setFocused(true);
+                input.onClick(click(reverse ? 42 : 12, 0, 0), false);
+                input.onClick(click(reverse ? 12 : 42, 0, 1), false);
+                final int cursor = input.cursor();
+                final String selected = input.selectedText();
+                assertEquals(5, selected.length());
+                input.configure(new NativeUiLayout.Rect(10, 20, 24, 18), -1, false);
+                assertEquals(cursor, input.cursor());
+                assertEquals(selected, input.selectedText());
+                assertTrue(changes.isEmpty());
+                input.configure(new NativeUiLayout.Rect(10, 20, 180, 36), -1, false);
+                assertEquals(cursor, input.cursor());
+                assertEquals(selected, input.selectedText());
+                assertTrue(input.charTyped(new CharacterEvent('x')));
+                assertEquals(1, changes.size());
+                assertEquals(13, input.value().length());
+            }
+        });
+    }
+
+    @Test
+    void scrollsTextBeforeItsParentAndMapsPointerSelectionToTheScrolledLines() throws Exception {
+        withGame((game, font) -> {
+            final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "aa\nbb\ncc\ndd", "", 100, value -> {});
+            input.configure(new NativeUiLayout.Rect(10, 20, 60, 18), -1, false);
+            assertFalse(input.mouseScrolled(0, 0, 0, -1));
+            assertTrue(input.mouseScrolled(12, 22, 0, -2));
+            assertFalse(input.mouseScrolled(12, 22, 0, -1));
+            input.onClick(click(10, 20, 0), false);
+            assertEquals(6, input.cursor());
+            input.onClick(click(22, 29, 1), false);
+            assertEquals("cc\ndd", input.selectedText());
+            assertTrue(input.mouseScrolled(12, 22, 0, 2));
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            input.extractWidgetRenderState(graphics, 0, 0, 0);
+            verify(graphics).text(font, "aa", 10, 20, -1, false);
+            verify(graphics).text(font, "bb", 10, 29, -1, false);
+            verify(graphics, never()).text(eq(font), eq("cc"), anyInt(), anyInt(), anyInt(), anyBoolean());
+            verify(graphics).enableScissor(10, 20, 70, 38);
+            verify(graphics).disableScissor();
+        });
+    }
+
+    @Test
+    void drawsTheFocusedCaretAtTheLinePositionAndReportsTheSameImeArea() throws Exception {
+        withGame((game, font) -> {
+            when(game.textInputManager()).thenReturn(mock(TextInputManager.class));
+            final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "ab\ncd", "", 100, value -> {});
+            input.configure(new NativeUiLayout.Rect(10, 20, 60, 36), -1, false);
+            input.setFocused(true);
+            input.onClick(click(16, 29, 0), false);
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            try (final var time = mockStatic(Util.class, CALLS_REAL_METHODS)) {
+                time.when(Util::getMillis).thenReturn(1000L);
+                input.setFocused(false);
+                input.setFocused(true);
+                input.extractWidgetRenderState(graphics, 0, 0, 0);
+            }
+            verify(graphics).fill(16, 28, 17, 38, -1);
+            verify(game.textInputManager()).setTextInputArea(16, 29, 17, 39);
+            clearInvocations(graphics);
+            input.onClick(click(22, 20, 0), false);
+            input.onClick(click(10, 29, 1), false);
+            assertEquals("\n", input.selectedText());
+            input.extractWidgetRenderState(graphics, 0, 0, 0);
+            verify(graphics).textHighlight(22, 20, 70, 29, true);
+        });
+    }
+
+    @Test
+    void retainsTheAuthoredMultilineWidgetAndFocusAcrossControllerRefreshes() throws Exception {
+        withGame((game, font) -> {
+            final var inputNode = new JsonObject();
+            inputNode.addProperty("name", "command_editor");
+            inputNode.addProperty("type", "edit_box");
+            inputNode.addProperty("enabled_newline", true);
+            inputNode.addProperty("anchor_from", "top_left");
+            inputNode.addProperty("anchor_to", "top_left");
+            final var size = new JsonArray(); size.add(100); size.add(36); inputNode.add("size", size);
+            final var descriptor = new JsonObject(); descriptor.addProperty("index", 0); inputNode.add("input", descriptor);
+            final var scene = new JsonObject(); scene.addProperty("format", 1); scene.add("root", inputNode);
+            final var controller = mock(NativeUiController.class);
+            final var values = mock(NativeUiController.Inputs.class);
+            when(controller.inputs()).thenReturn(values);
+            when(controller.title()).thenReturn("");
+            when(controller.current()).thenReturn(true);
+            when(controller.root()).thenAnswer(call -> NativeUiScene.parse(scene.toString(), java.util.Set.of()).root());
+            when(values.maxLength(0)).thenReturn(100);
+            when(values.text(0)).thenReturn("first");
+            when(values.placeholder(0)).thenReturn("");
+            when(values.setText(eq(0), anyString())).thenReturn(true);
+            final var screen = new NativeUiSceneScreen(controller);
+            screen.width = 200; screen.height = 100; screen.init();
+            final var input = (NativeUiMultilineInput) screen.children().getFirst();
+            screen.setFocused(input);
+            assertTrue(screen.keyPressed(key(InputConstants.KEY_END, 0)));
+            assertTrue(screen.keyPressed(key(InputConstants.KEY_RETURN, 0)));
+            assertSame(input, screen.children().getFirst());
+            assertSame(input, screen.getFocused());
+            assertEquals(6, input.cursor());
+            assertTrue(screen.charTyped(new CharacterEvent('x')));
+            verify(values).setText(0, "first\nx");
+            assertSame(input, screen.getFocused());
+            assertEquals(7, input.cursor());
+            screen.removed();
+        });
+    }
+
+    private static KeyEvent key(final int key, final int modifiers) {
+        final int symbol = switch (key) {
+            case InputConstants.KEY_RETURN -> 13;
+            case InputConstants.KEY_BACKSPACE -> 8;
+            default -> (1 << 30) | key;
+        };
+        return new KeyEvent(key, symbol, modifiers);
+    }
+
+    private static MouseButtonEvent click(final double x, final double y, final int modifiers) {
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, modifiers));
+    }
+
+    private static void withGame(final Interaction interaction) throws Exception {
+        final Font font = mock(Font.class);
+        when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
+        when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> {
+            final String value = call.getArgument(0);
+            return value.substring(0, Math.min(value.length(), Math.max(0, ((int) call.getArgument(1)) / 6)));
+        });
+        final Minecraft game = mock(Minecraft.class);
+        final var field = Minecraft.class.getField("font"); field.setAccessible(true); field.set(game, font);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            interaction.run(game, font);
+        }
+    }
+
+    private interface Interaction {
+        void run(Minecraft game, Font font) throws Exception;
+    }
+}
