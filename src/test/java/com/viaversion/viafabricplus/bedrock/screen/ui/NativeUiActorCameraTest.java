@@ -45,6 +45,29 @@ final class NativeUiActorCameraTest {
     }
 
     @Test
+    void preservesPhysicalPortraitProjectionAcrossJavaHudScales() {
+        final var control = new NativeUiLayout.Rect(100, 70, 80, 144);
+        final var clip = new NativeUiLayout.Rect(100, 94, 80, 96);
+        Vector3f reference = null;
+        for (final int javaScale : new int[] {1, 2, 4}) {
+            final var viewport = NativeUiViewport.desktop(854, 480, 0, javaScale);
+            final var camera = NativeUiActorCamera.resolve(control, clip, 5, .6F, 2.1F, .6F,
+                viewport.scale(), new JsonObject(), offsets(), 0);
+            final var pose = new PoseStack();
+            pose.translate((clip.x() + clip.width() / 2) * viewport.scale(),
+                (clip.y() + clip.height() / 2) * viewport.scale(), 0);
+            final float textureScale = camera.scale() * viewport.renderScale() * javaScale;
+            pose.scale(textureScale, textureScale, -textureScale);
+            BedrockGuiActorContext.correctPose(pose, camera.scale() * viewport.renderScale(), javaScale);
+            pose.translate(camera.translation().x, camera.translation().y, camera.translation().z);
+            pose.mulPose(camera.modelTransform());
+            final var projected = pose.last().pose().transformPosition(new Vector3f(0, -.5F, 0));
+            if (reference == null) reference = projected;
+            else assertTrue(reference.equals(projected, .0001F));
+        }
+    }
+
+    @Test
     void keepsGuiScaleCorrectionIndependentOfBoundingBoxFittingAndHonorsProperties() {
         final var control = new NativeUiLayout.Rect(0, 0, 80, 156);
         final var viewport = new NativeUiLayout.Rect(0, 0, 100, 100);

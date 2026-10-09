@@ -191,7 +191,7 @@ public final class NativeUiActorPortraits {
             net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
             net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.height(), snapshot.scale()),
             net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
-            client.getWindow().getGuiScale(), properties, offsets, automaticRotation);
+            NativeUiViewport.current().scale(), properties, offsets, automaticRotation);
         context.camera(0, 0);
         try {
             final var resources = BedrockGuiActorAppearance.resources();
