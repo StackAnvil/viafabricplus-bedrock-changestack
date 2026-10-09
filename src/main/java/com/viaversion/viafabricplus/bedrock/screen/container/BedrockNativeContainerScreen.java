@@ -21,13 +21,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -50,7 +49,7 @@ import java.util.function.LongSupplier;
  * Real menu presentation; generic menus retain vanilla dispatch, scoped count-one controls use the
  * negotiated native request backend.
  */
-public final class BedrockNativeContainerScreen extends AbstractContainerScreen<ChestMenu> implements NativeUiScreen {
+public final class BedrockNativeContainerScreen extends AbstractContainerScreen<AbstractContainerMenu> implements NativeUiScreen {
     static final Set<String> RENDERERS =
             Set.of(
                     "inventory_item_renderer",
@@ -59,6 +58,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     "flying_item_renderer",
                     "live_horse_renderer");
     private final Connection owner;
+    private final AbstractContainerScreen<?> ordinary;
     private final ContainerUi program;
     private final ContainerUi.Kind kind;
     private final boolean nativeActions;
@@ -93,20 +93,21 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     BedrockNativeContainerScreen(
             final Connection owner,
-            final ChestMenu menu,
+            final AbstractContainerScreen<?> ordinary,
             final Inventory inventory,
             final Component title,
             final ContainerUi program,
             final ContainerUi.Kind kind,
             final boolean nativeActions,
             final long sequence) {
-        this(owner, menu, inventory, title, program, kind, nativeActions, sequence, System::nanoTime);
+        this(owner, ordinary, inventory, title, program, kind, nativeActions, sequence, System::nanoTime);
     }
 
-    BedrockNativeContainerScreen(final Connection owner, final ChestMenu menu, final Inventory inventory,
+    BedrockNativeContainerScreen(final Connection owner, final AbstractContainerScreen<?> ordinary, final Inventory inventory,
                                 final Component title, final ContainerUi program, final ContainerUi.Kind kind,
                                 final boolean nativeActions, final long sequence, final LongSupplier clock) {
-        super(menu, inventory, title);
+        super(ordinary.getMenu(), inventory, title);
+        this.ordinary = ordinary;
         this.owner = owner;
         this.program = program;
         this.kind = kind;
@@ -151,7 +152,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             throw new IllegalArgumentException("Unresolved native inventory presentation");
         this.actionScope =
                 this.nativeActions
-                        ? ContainerUi.actionScope(resolved, this.menu.getRowCount() * 9)
+                        ? ContainerUi.actionScope(resolved, this.kind.containerSlots())
                         : new ContainerUi.ActionScope(false, Set.of(), Set.of());
         if (this.nativeActions) {
             for (final int slot : this.actionScope.referencedSlots()) {
@@ -560,9 +561,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                                     + " controls",
                             error);
             if (this.current())
-                BedrockNativeContainers.replace(
-                        new ContainerScreen(
-                                this.menu, this.minecraft.player.getInventory(), this.title));
+                BedrockNativeContainers.replace(this.ordinary);
         }
     }
 
