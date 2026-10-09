@@ -45,10 +45,10 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         return NativeUiFont.constrained(node, width, lines, this.font.lineHeight);
     }
 
-    public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw) {
+    public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw, final NativeUiAnimations animations) {
         final var node = draw.box().node();
         if (node.type().equals("image") && !node.string("texture", "").isEmpty())
-            this.images.draw(graphics, draw.box(), color(node, draw.alpha()));
+            this.images.draw(graphics, draw.box(), imageColor(node, draw.alpha(), animations));
         else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
     }
 
@@ -107,6 +107,11 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     public Component styled(final NativeUiScene.Node node, final Component text) {
         final String font = node.string("font", "");
         return font.isEmpty() ? text : text.copy().withStyle(style -> style.withFont(new FontDescription.Resource(Identifier.parse(font))));
+    }
+
+    static int imageColor(final NativeUiScene.Node node, final float alpha, final NativeUiAnimations animations) {
+        final NativeUiColor animated = animations.color(node);
+        return (animated == null ? NativeUiColor.parse(node.properties().get("color")) : animated).argb(alpha);
     }
 
     public static int color(final NativeUiScene.Node node, final float alpha) {

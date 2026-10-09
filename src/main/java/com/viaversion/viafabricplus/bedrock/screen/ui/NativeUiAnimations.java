@@ -54,6 +54,11 @@ public final class NativeUiAnimations {
         return vector == null ? null : axis == 0 ? vector.x : vector.y;
     }
 
+    NativeUiColor color(final NativeUiScene.Node node) {
+        final Entry entry = this.entries.get(node);
+        return entry == null ? null : entry.color;
+    }
+
     public NativeUiAnimations() { this((node, name) -> false); }
 
     NativeUiAnimations(final BiPredicate<NativeUiScene.Node, String> destroy) { this.destroy = destroy; }
@@ -93,6 +98,7 @@ public final class NativeUiAnimations {
         final float[] times;
         final State[] states;
         Vector size, offset;
+        NativeUiColor color;
         float current;
         float potential;
         boolean rendered;
@@ -169,10 +175,12 @@ public final class NativeUiAnimations {
         void update(final int index, final float delta, final ArrayDeque<Step> next, final List<String> events) {
             if (this.states[index] != State.PLAYING) return;
             final var definition = this.definitions.get(index);
-            this.times[index] += delta;
+            // Native color tracks require an image component; absent components finish without consuming time.
+            final boolean applicable = definition.colorFrom == null || this.node.type().equals("image");
+            if (applicable) this.times[index] += delta;
             final float elapsed = this.times[index];
-            sample(definition, elapsed, false);
-            if (elapsed < definition.track.delay + Math.max(.01F, definition.track.duration)) return;
+            if (applicable) sample(definition, elapsed, false);
+            if (applicable && elapsed < definition.track.delay + Math.max(.01F, definition.track.duration)) return;
             this.active.remove(Integer.valueOf(index));
             if (!definition.destroy.isEmpty() && NativeUiAnimations.this.destroy.test(this.node, definition.destroy)) {
                 NativeUiAnimations.this.layoutRevision++;
@@ -187,6 +195,8 @@ public final class NativeUiAnimations {
 
         void sample(final Definition definition, final float elapsed, final boolean reset) {
             if (definition.alpha) this.current = reset ? definition.track.from : definition.track.value(elapsed);
+            if (definition.colorFrom != null && this.node.type().equals("image"))
+                this.color = reset ? definition.colorFrom : definition.colorFrom.interpolate(definition.colorTo, definition.track.factor(elapsed));
             if (definition.from == null) return;
             final Vector value = reset ? definition.from : definition.from.interpolate(definition.to, definition.track.factor(elapsed));
             final Vector previous = definition.type.equals("size") ? this.size : this.offset;
@@ -209,6 +219,7 @@ public final class NativeUiAnimations {
         final Track track;
         final String type;
         final Vector from, to;
+        final NativeUiColor colorFrom, colorTo;
         final boolean alpha;
         final boolean waitForRender;
         final int next;
@@ -217,6 +228,8 @@ public final class NativeUiAnimations {
         Definition(final JsonObject value) {
             this.type = NativeUiScene.string(value, "anim_type", "");
             this.alpha = this.type.equals("alpha");
+            this.colorFrom = this.type.equals("color") ? NativeUiColor.parse(value.get("from")) : null;
+            this.colorTo = this.type.equals("color") ? NativeUiColor.parse(value.get("to")) : null;
             final boolean vector = this.type.equals("size") || this.type.equals("offset");
             this.from = vector ? Vector.parse(value.get("from")) : null;
             this.to = vector ? Vector.parse(value.get("to")) : null;

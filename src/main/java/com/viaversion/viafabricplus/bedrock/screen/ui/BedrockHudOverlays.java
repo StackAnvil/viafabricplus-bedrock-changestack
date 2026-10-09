@@ -90,7 +90,7 @@ public final class BedrockHudOverlays {
                     final var clip = draw.box().clip();
                     graphics.enableScissor(Math.round(clip.x()), Math.round(clip.y()),
                             Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
-                    try { renderer.draw(graphics, draw); }
+                    try { renderer.draw(graphics, draw, state.animations()); }
                     finally { graphics.disableScissor(); }
                 }
             } finally { graphics.pose().popMatrix(); }

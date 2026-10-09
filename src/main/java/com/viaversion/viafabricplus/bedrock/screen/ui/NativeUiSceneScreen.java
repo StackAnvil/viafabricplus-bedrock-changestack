@@ -214,10 +214,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                     Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
                 try {
                     final var node = box.node();
-                    if (node.type().equals("image") && !node.string("texture", "").isEmpty())
-                        this.images.draw(graphics, box, NativeUiRenderer.color(node, draw.alpha()));
-                    else if (node.type().equals("label")) this.renderer().label(graphics, box, draw.alpha());
-                    else if (node.type().equals("custom") && (node.string("renderer", "").equals(NativeUiActorPortraits.RENDERER)
+                    this.renderer().draw(graphics, draw, this.animations);
+                    if (node.type().equals("custom") && (node.string("renderer", "").equals(NativeUiActorPortraits.RENDERER)
                         || node.string("renderer", "").equals(NativeUiActorPortraits.ACTOR_RENDERER)))
                         this.renderer().portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     final Action action = this.actions.get(node);

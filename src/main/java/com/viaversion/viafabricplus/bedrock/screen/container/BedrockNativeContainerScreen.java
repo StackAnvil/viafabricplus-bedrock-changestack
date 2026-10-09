@@ -361,7 +361,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     else if (box.node().type().equals("custom")
                             && custom.equals("live_horse_renderer"))
                         this.renderer.portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
-                    else this.renderer.draw(graphics, draw);
+                    else this.renderer.draw(graphics, draw, this.lifecycle.animations());
                 } finally { graphics.disableScissor(); }
             }
         } catch (final RuntimeException error) { this.fallback(error); }
