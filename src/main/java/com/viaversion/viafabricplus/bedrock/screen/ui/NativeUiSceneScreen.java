@@ -36,7 +36,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private final NativeUiController controller;
     private NativeUiScene.Node scene;
     private final NativeUiImages images = new NativeUiImages();
-    private final NativeUiAnimations animations = new NativeUiAnimations();
+    private NativeUiAnimationLifecycle lifecycle;
+    private NativeUiAnimations animations;
+    private long animationStarted;
     private final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, Action> actions = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, NativeInput> inputs = new IdentityHashMap<>();
@@ -56,6 +58,21 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         super(NativeUiText.component(controller.title()));
         this.controller = controller;
         this.scene = controller.root();
+        this.resetAnimations();
+    }
+
+    private void resetAnimations() {
+        this.lifecycle = new NativeUiAnimationLifecycle(this.scene);
+        this.animations = this.lifecycle.animations();
+        this.animationStarted = System.nanoTime();
+    }
+
+    private long animationTime() { return System.nanoTime() - this.animationStarted; }
+
+    private void scrollAnimation(final NativeUiScene.Node target, final boolean released) {
+        final long now = this.animationTime();
+        this.animations.event(target, "scrollbar.active", now);
+        if (released) this.animations.event(target, "scrollbar.released", now);
     }
 
     public boolean controlledBy(final NativeUiController controller) {
@@ -225,14 +242,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     }
 
     private List<NativeUiPresentation.Draw> draws(final int mouseX, final int mouseY) {
-        this.animations.beginFrame();
-        final long now = System.nanoTime();
+        final long now = this.animationTime();
+        this.lifecycle.advance(now);
         return NativeUiPresentation.draws(this.root, box -> {
             final Action action = this.actions.get(box.node());
             return box.node().type().equals("slider") || box.node().type().equals("slider_box")
                 ? box.visibleBounds().contains(mouseX, mouseY)
                 : action != null && (action.isFocused() || box.visibleBounds().contains(mouseX, mouseY));
-        }, node -> this.animations.opacity(node, now));
+        }, node -> this.animations.opacityAt(node, now));
     }
 
     private void synchronize(final List<NativeUiPresentation.Draw> draws) {
@@ -272,6 +289,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         final double delta = NativeUiScroll.horizontal(target) && horizontal != 0 ? horizontal : vertical;
         this.scroll.put(target.node(), Math.clamp(this.scroll.getOrDefault(target.node(), 0F)
             - (float) delta * target.node().number("scroll_speed", 18), 0, NativeUiScroll.maximum(target)));
+        this.scrollAnimation(target.node(), true);
         this.layout();
         return true;
     }
@@ -299,6 +317,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                 final var model = NativeUiScroll.model(target, this.scroll.getOrDefault(target.node(), 0F));
                 final float pointer = model.pointer(event.x(), event.y());
                 final float grab = model.containsThumb(event.x(), event.y()) ? pointer - model.start() : model.extent() / 2;
+                this.scrollAnimation(target.node(), false);
                 this.drag = new Drag(target.node(), grab);
                 this.setDragging(true);
                 this.scroll.put(target.node(), model.offsetAt(pointer, grab));
@@ -322,6 +341,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             final var target = find(this.root, this.drag.node);
             final var model = target == null ? null : NativeUiScroll.model(target, this.scroll.getOrDefault(this.drag.node, 0F));
             if (model != null) {
+                this.scrollAnimation(this.drag.node, false);
                 this.scroll.put(this.drag.node, model.offsetAt(model.pointer(event.x(), event.y()),
                     Math.min(this.drag.grab, model.extent())));
                 this.layout();
@@ -339,6 +359,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             return true;
         }
         if (this.drag != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            this.animations.event(this.drag.node, "scrollbar.released", this.animationTime());
             this.drag = null;
             this.setDragging(false);
             return true;
@@ -404,6 +425,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                     case InputConstants.KEY_PAGEUP -> previous - page;
                     default -> previous + page;
                 };
+                this.scrollAnimation(target.node(), true);
                 this.scroll.put(target.node(), Math.clamp(value, 0, maximum));
                 this.layout();
                 return true;
@@ -448,6 +470,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                 final float delta = start < viewportStart ? start - viewportStart
                     : Math.max(0, start + extent - viewportStart - viewportExtent);
                 if (delta != 0) {
+                    this.scrollAnimation(box.node(), true);
                     this.scroll.put(box.node(), Math.clamp(this.scroll.getOrDefault(box.node(), 0F) + delta,
                         0, NativeUiScroll.maximum(box)));
                     this.layout();
@@ -534,6 +557,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             this.scrollOffsets(this.scene, "", offsets, false);
             this.controller.refresh();
             this.scene = this.controller.root();
+            this.resetAnimations();
             if (this.renderer != null) this.renderer.reset();
             this.scroll.clear();
             this.scrollOffsets(this.scene, "", offsets, true);

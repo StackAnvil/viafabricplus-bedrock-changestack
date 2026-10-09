@@ -23,8 +23,8 @@ final class NativeHudOverlayState {
         if (message.restart()) this.elapsed = 0;
         this.scene = next;
         this.lifetime = message.ticks();
-        this.animations = new NativeUiAnimations();
         this.lifecycle = new NativeUiAnimationLifecycle(next.root());
+        this.animations = this.lifecycle.animations();
         this.lifecycle.advance(time(0));
         if (!active()) clear();
         return true;

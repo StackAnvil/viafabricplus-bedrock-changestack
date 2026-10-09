@@ -755,25 +755,22 @@ final class NativeUiLayoutTest {
         track.addProperty("easing", "out_quad");
         final JsonArray tracks = new JsonArray();
         tracks.add(track);
-        button.add("animation_tracks", tracks);
+        AnimationPrograms.attach(button, tracks, false);
         children(root, button);
         final var box = layout(scene(root), 320, 200);
         final var timeline = new NativeUiAnimations();
-        timeline.beginFrame();
         final var initial = NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_000_000_000L));
         assertEquals(0, initial.getLast().alpha());
         assertEquals(.5F, initial.getLast().potential());
         assertEquals(2, initial.getLast().box().node().action());
-        timeline.beginFrame();
         final var middle = NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
         assertEquals(.375F, middle.getLast().alpha(), .001F);
-        timeline.beginFrame();
         final var completed = NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 2_000_000_000L));
         assertEquals(.5F, completed.getLast().alpha());
     }
 
     @Test
-    void restartsHoverBranchAlphaOnReentryAndPreservesDelay() {
+    void keepsHoverAnimationClockAcrossReentryAndPreservesDelay() {
         final JsonObject root = node("button", 120, 40);
         root.addProperty("action", 1);
         root.addProperty("default_control", "default");
@@ -790,20 +787,16 @@ final class NativeUiLayoutTest {
         track.addProperty("easing", "linear");
         final JsonArray tracks = new JsonArray();
         tracks.add(track);
-        hover.add("animation_tracks", tracks);
+        AnimationPrograms.attach(hover, tracks, false);
         children(root, normal, hover);
         final var box = layout(scene(root), 320, 200);
         final var timeline = new NativeUiAnimations();
-        timeline.beginFrame();
         NativeUiPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_000_000_000L));
-        timeline.beginFrame();
         final var progressed = NativeUiPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 1_070_000_000L));
         assertEquals(.5F, progressed.getLast().alpha(), .001F);
-        timeline.beginFrame();
         NativeUiPresentation.draws(box, _ -> false, node -> timeline.opacity(node, 1_080_000_000L));
-        timeline.beginFrame();
         final var restarted = NativeUiPresentation.draws(box, _ -> true, node -> timeline.opacity(node, 2_000_000_000L));
-        assertEquals(0, restarted.getLast().alpha());
+        assertEquals(1, restarted.getLast().alpha());
         assertEquals(1, restarted.getLast().potential());
     }
 

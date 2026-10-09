@@ -5,29 +5,33 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Applies authored animation destruction to the resolved control tree. */
 final class NativeUiAnimationLifecycle {
     private final NativeUiScene.Node root;
-    private final List<Destruction> pending = new ArrayList<>();
+    private final NativeUiAnimations animations;
+    private final Map<NativeUiScene.Node, List<NativeUiScene.Node>> paths = new IdentityHashMap<>();
 
     NativeUiAnimationLifecycle(final NativeUiScene.Node root) {
         this.root = root;
         collect(root, List.of());
-    }
-
-    void advance(final long elapsedNanos) {
-        final double seconds = elapsedNanos / 1_000_000_000D;
-        this.pending.removeIf(event -> {
-            if (seconds < event.seconds) return false;
-            event.target.properties().addProperty("ignored", true);
+        this.animations = new NativeUiAnimations((node, name) -> {
+            final var control = target(this.paths.get(node), name);
+            if (control == null) return false;
+            control.properties().addProperty("ignored", true);
             return true;
         });
     }
+
+    void advance(final long elapsedNanos) {
+        this.animations.advance(this.root, elapsedNanos);
+    }
+
+    NativeUiAnimations animations() { return this.animations; }
 
     boolean active() { return active(this.root); }
 
@@ -44,34 +48,8 @@ final class NativeUiAnimationLifecycle {
     private void collect(final NativeUiScene.Node node, final List<NativeUiScene.Node> ancestors) {
         final var path = new ArrayList<>(ancestors);
         path.add(node);
-        tracks(node.properties().getAsJsonArray("alpha_sequence"), true, path);
-        tracks(node.properties().getAsJsonArray("animation_tracks"), false, path);
+        this.paths.put(node, List.copyOf(path));
         for (final var child : node.children()) collect(child, path);
-    }
-
-    private void tracks(final JsonArray tracks, final boolean sequential, final List<NativeUiScene.Node> path) {
-        if (tracks == null) return;
-        double elapsed = 0;
-        for (final var value : tracks) {
-            final var track = value.getAsJsonObject();
-            final String type = NativeUiScene.string(track, "anim_type", "");
-            if (!type.equals("alpha") && !type.equals("wait")) continue;
-            final double duration = seconds(track, "duration");
-            final double end = (sequential ? elapsed : seconds(track, track.has("delay") ? "delay" : "start_delay")) + duration;
-            final String target = NativeUiScene.string(track, "destroy_at_end", "");
-            if (!target.isEmpty()) {
-                final var control = target(path, target);
-                if (control != null) this.pending.add(new Destruction(control, end));
-            }
-            if (sequential) elapsed = end;
-        }
-    }
-
-    private static double seconds(final JsonObject track, final String property) {
-        if (!track.has(property) || track.get(property).isJsonNull()) return 0;
-        final double seconds = track.get(property).getAsDouble();
-        if (!Double.isFinite(seconds) || seconds < 0) throw new IllegalArgumentException("Invalid native UI animation duration");
-        return seconds;
     }
 
     private static NativeUiScene.Node target(final List<NativeUiScene.Node> path, final String name) {
@@ -98,6 +76,4 @@ final class NativeUiAnimationLifecycle {
     private static boolean matches(final NativeUiScene.Node node, final String name) {
         return node.name().equals(name) || node.name().endsWith("." + name);
     }
-
-    private record Destruction(NativeUiScene.Node target, double seconds) {}
 }

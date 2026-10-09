@@ -27,7 +27,7 @@ final class NativeUiAnimationsTest {
             final var properties = new JsonObject();
             final var tracks = new JsonArray();
             tracks.add(track);
-            properties.add("animation_tracks", tracks);
+            AnimationPrograms.attach(properties, tracks, false);
             nodes.add(new NativeUiScene.Node("", "image", properties, List.of(), Integer.MIN_VALUE));
         }
         for (final long elapsed : new long[] {0, 1_000_000_000L, 3_000_000_000L})
@@ -41,7 +41,7 @@ final class NativeUiAnimationsTest {
         sequence.add(track("alpha", .5F, 0, .5F));
         sequence.add(track("wait", 3.5F, 0, 0));
         sequence.add(track("alpha", 1, .5F, 0));
-        properties.add("alpha_sequence", sequence);
+        AnimationPrograms.attach(properties, sequence, true);
         final var original = new NativeUiScene.Node("", "image", properties, List.of(), Integer.MIN_VALUE);
         final var replacement = new NativeUiScene.Node("", "image", properties.deepCopy(), List.of(), Integer.MIN_VALUE);
         final var animations = new NativeUiAnimations();
@@ -95,7 +95,7 @@ final class NativeUiAnimationsTest {
             final var alpha = track("alpha", 1, 0, 1);
             alpha.addProperty("easing", easing[i]);
             tracks.add(alpha);
-            properties.add("animation_tracks", tracks);
+            AnimationPrograms.attach(properties, tracks, false);
             final var node = new NativeUiScene.Node("", "image", properties, List.of(), Integer.MIN_VALUE);
             assertEquals(Math.clamp(quarter[i], 0, 1), animations.opacityAt(node, 250_000_000).current(), .000001F);
             assertEquals(quarter[i], new NativeUiAnimations.Track(0, 1, 1, 0, easing[i]).value(.25), .000001F);
@@ -110,6 +110,82 @@ final class NativeUiAnimationsTest {
         final var unknown = new NativeUiAnimations.Track(.1F, .8F, 2, 1, "unknown_easing");
         for (final double elapsed : new double[] {0, 1, 1.5, 2, 3, 4})
             assertEquals(ordinary.value(elapsed), unknown.value(elapsed));
+    }
+
+    @Test
+    void carriesNativeFrameRemaindersAcrossSelfLoopsAndExactBoundaries() {
+        final var alpha = track("alpha", 1, 1, 0);
+        alpha.addProperty("next_index", 0);
+        final var node = animated(alpha);
+        final var animations = new NativeUiAnimations();
+        // Native manager callback 14457e7d0: exact completion restarts at from in the same frame.
+        final long[] times = {250_000_000, 500_000_000, 1_000_000_000, 1_250_000_000, 1_750_000_000, 4_250_000_000L};
+        final float[] expected = {.75F, .5F, 1, .75F, .25F, .75F};
+        for (int i = 0; i < times.length; i++) assertEquals(expected[i], animations.opacityAt(node, times[i]).current());
+    }
+
+    @Test
+    void playsWithoutRewindingAndResetsToWaitingUsingNativeEvents() {
+        final var alpha = track("alpha", 1, 1, 0);
+        alpha.addProperty("next_index", 0);
+        final String play = java.util.UUID.randomUUID().toString(), reset = java.util.UUID.randomUUID().toString();
+        alpha.addProperty("play_event", play);
+        alpha.addProperty("reset_event", reset);
+        final var node = animated(alpha);
+        final var animations = new NativeUiAnimations();
+        assertEquals(1, animations.opacityAt(node, 500_000_000).current());
+        animations.event(node, play, 500_000_000);
+        assertEquals(.75F, animations.opacityAt(node, 750_000_000).current());
+        animations.event(node, play, 750_000_000);
+        assertEquals(.5F, animations.opacityAt(node, 1_000_000_000).current());
+        animations.event(node, reset, 1_000_000_000);
+        assertEquals(1, animations.opacityAt(node, 1_500_000_000).current());
+        animations.event(node, play, 1_500_000_000);
+        assertEquals(.75F, animations.opacityAt(node, 2_750_000_000L).current());
+        assertEquals(.5F, animations.opacityAt(node, 3_000_000_000L).current());
+    }
+
+    @Test
+    void waitsForFirstRenderingAndRetainsElapsedTimeAfterward() {
+        final var alpha = track("alpha", 1, 0, 1);
+        alpha.addProperty("wait_until_rendered_to_play", true);
+        final var node = animated(alpha);
+        final var animations = new NativeUiAnimations();
+        animations.advance(node, 2_000_000_000L);
+        assertEquals(0, animations.opacityAt(node, 2_000_000_000L).current());
+        assertEquals(.5F, animations.opacityAt(node, 2_500_000_000L).current());
+        assertEquals(1, animations.opacityAt(node, 3_000_000_000L).current());
+    }
+
+    @Test
+    void leavesTerminalTracksFinishedAndDoesNotReplayThemOnPlayEvents() {
+        final var alpha = track("alpha", 1, 1, 0);
+        final String event = java.util.UUID.randomUUID().toString();
+        alpha.addProperty("play_event", event);
+        final var node = animated(alpha);
+        final var animations = new NativeUiAnimations();
+        animations.opacityAt(node, 0);
+        animations.event(node, event, 0);
+        assertEquals(0, animations.opacityAt(node, 1_000_000_000).current());
+        animations.event(node, event, 1_000_000_000);
+        assertEquals(0, animations.opacityAt(node, 2_000_000_000L).current());
+    }
+
+    @Test
+    void retainsTheAnimationClockWhenJavaPartialTicksRetreatDuringPause() {
+        final var node = animated(track("alpha", 1, 1, 0));
+        final var animations = new NativeUiAnimations();
+        assertEquals(.5F, animations.opacityAt(node, 500_000_000).current());
+        assertEquals(.5F, animations.opacityAt(node, 450_000_000).current());
+        assertEquals(.25F, animations.opacityAt(node, 750_000_000).current());
+    }
+
+    private static NativeUiScene.Node animated(final JsonObject... values) {
+        final var properties = new JsonObject();
+        final var tracks = new JsonArray();
+        for (final var value : values) tracks.add(value);
+        AnimationPrograms.attach(properties, tracks, false);
+        return new NativeUiScene.Node("", "image", properties, List.of(), Integer.MIN_VALUE);
     }
 
     private static JsonObject track(final String type, final float duration, final float from, final float to) {

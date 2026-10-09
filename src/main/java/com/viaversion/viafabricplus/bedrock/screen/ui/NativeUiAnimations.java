@@ -6,63 +6,174 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonObject;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import net.raphimc.viabedrock.api.model.CameraEase;
 
-/** Plays resolved authored alpha tracks, restarting a visual branch when it becomes active again. */
+/** Per-control animation managers with native next-track and play/reset event semantics. */
 public final class NativeUiAnimations {
     private final Map<NativeUiScene.Node, Entry> entries = new IdentityHashMap<>();
-    private long frame;
+    private final BiPredicate<NativeUiScene.Node, String> destroy;
 
-    public void beginFrame() { this.frame++; }
+    public NativeUiAnimations() { this((node, name) -> false); }
+
+    NativeUiAnimations(final BiPredicate<NativeUiScene.Node, String> destroy) { this.destroy = destroy; }
 
     public NativeUiPresentation.Opacity opacity(final NativeUiScene.Node node, final long now) {
-        final Entry entry = this.entries.computeIfAbsent(node, value -> new Entry(tracks(value), value.properties().has("alpha_sequence")));
-        final float base = Math.clamp(node.number("alpha", 1), 0, 1);
-        if (entry.tracks.isEmpty()) return new NativeUiPresentation.Opacity(base, base);
-        if (entry.lastFrame != this.frame && entry.lastFrame != this.frame - 1) entry.started = now;
-        entry.lastFrame = this.frame;
-        return sample(entry, base, (now - entry.started) / 1_000_000_000D);
+        final Entry entry = this.entries.computeIfAbsent(node, value -> new Entry(value, now));
+        entry.rendered();
+        entry.advance(now);
+        return entry.opacity();
     }
 
-    /** HUD title updates keep their original title clock when only the subtitle changes. */
+    /** HUD replacements retain their elapsed title clock rather than using the scene's creation time. */
     public NativeUiPresentation.Opacity opacityAt(final NativeUiScene.Node node, final long elapsed) {
-        final Entry entry = this.entries.computeIfAbsent(node, value -> new Entry(tracks(value), value.properties().has("alpha_sequence")));
-        return sample(entry, Math.clamp(node.number("alpha", 1), 0, 1), elapsed / 1_000_000_000D);
+        final Entry entry = this.entries.computeIfAbsent(node, value -> new Entry(value, 0));
+        entry.rendered();
+        entry.advance(elapsed);
+        return entry.opacity();
     }
 
-    private static NativeUiPresentation.Opacity sample(final Entry entry, final float base, final double elapsed) {
-        float current = entry.sequential && !entry.tracks.isEmpty() ? entry.tracks.getFirst().from : base;
-        float potential = base;
-        for (final Track track : entry.tracks) {
-            if (!entry.sequential || elapsed >= track.delay) current = track.value(elapsed);
-            potential = Math.max(potential, Math.max(track.from, track.to));
-        }
-        return new NativeUiPresentation.Opacity(Math.clamp(current, 0, 1), Math.clamp(potential, 0, 1));
+    void advance(final NativeUiScene.Node node, final long elapsed) {
+        this.entries.computeIfAbsent(node, value -> new Entry(value, 0)).advance(elapsed);
+        for (final var child : node.children()) advance(child, elapsed);
     }
 
-    private static List<Track> tracks(final NativeUiScene.Node node) {
-        final boolean sequential = node.properties().has("alpha_sequence");
-        final var values = node.properties().getAsJsonArray(sequential ? "alpha_sequence" : "animation_tracks");
-        if (values == null) return List.of();
-        final List<Track> tracks = new ArrayList<>();
-        float delay = 0, previous = 1;
-        for (final var value : values) {
-            final JsonObject track = value.getAsJsonObject();
-            final String type = NativeUiScene.string(track, "anim_type", "");
-            if (!type.equals("alpha") && !(sequential && type.equals("wait"))) continue;
-            final float duration = Math.clamp(number(track, "duration", 0), 0, 3600);
-            final float from = type.equals("wait") ? previous : number(track, "from", 1);
-            final float to = type.equals("wait") ? previous : number(track, "to", 1);
-            tracks.add(new Track(from, to, duration, sequential ? delay
-                : Math.clamp(number(track, "delay", number(track, "start_delay", 0)), 0, 3600), NativeUiScene.string(track, "easing", "linear")));
-            delay += duration;
-            previous = to;
+    /** Events affect the receiving control and its descendants, not unrelated scrolling panels. */
+    public void event(final NativeUiScene.Node node, final String event, final long now) {
+        final Entry entry = this.entries.computeIfAbsent(node, value -> new Entry(value, now));
+        entry.advance(now);
+        entry.event(event);
+        for (final var child : node.children()) event(child, event, now);
+    }
+
+    private final class Entry {
+        final NativeUiScene.Node node;
+        final List<Definition> definitions = new ArrayList<>();
+        final List<Integer> active = new ArrayList<>();
+        final float[] times;
+        final State[] states;
+        float current;
+        float potential;
+        boolean rendered;
+        long last;
+
+        Entry(final NativeUiScene.Node node, final long now) {
+            this.node = node;
+            this.last = now;
+            this.current = this.potential = Math.clamp(node.number("alpha", 1), 0, 1);
+            final JsonObject program = node.properties().getAsJsonObject("animation_program");
+            if (program != null) {
+                for (final var value : program.getAsJsonArray("tracks")) {
+                    final Definition definition = new Definition(value.getAsJsonObject());
+                    this.definitions.add(definition);
+                    if (definition.alpha) this.potential = Math.max(this.potential, Math.max(definition.track.from, definition.track.to));
+                }
+                for (final var root : program.getAsJsonArray("roots")) this.active.add(root.getAsInt());
+            }
+            this.times = new float[this.definitions.size()];
+            this.states = new State[this.definitions.size()];
+            for (int i = 0; i < this.definitions.size(); i++) {
+                final var definition = this.definitions.get(i);
+                if (definition.next < -1 || definition.next >= this.definitions.size()) throw new IllegalArgumentException("Invalid UI animation successor");
+                this.states[i] = initial(definition);
+            }
+            for (final int root : this.active) {
+                if (root < 0 || root >= this.definitions.size()) throw new IllegalArgumentException("Invalid UI animation root");
+                final var definition = this.definitions.get(root);
+                if (definition.alpha) this.current = definition.track.from;
+            }
         }
-        return List.copyOf(tracks);
+
+        State initial(final Definition definition) {
+            return !definition.play.isEmpty() ? State.EVENT : definition.waitForRender && !this.rendered ? State.RENDER : State.PLAYING;
+        }
+
+        void rendered() {
+            this.rendered = true;
+            for (int i = 0; i < this.states.length; i++) if (this.states[i] == State.RENDER) this.states[i] = State.PLAYING;
+        }
+
+        void event(final String event) {
+            for (final int index : List.copyOf(this.active)) {
+                final var definition = this.definitions.get(index);
+                if (!definition.play.isEmpty() && definition.play.equals(event)) {
+                    this.states[index] = definition.waitForRender && !this.rendered ? State.RENDER : State.PLAYING;
+                } else if (!definition.reset.isEmpty() && definition.reset.equals(event)) {
+                    this.times[index] = 0;
+                    this.states[index] = initial(definition);
+                    if (definition.alpha) this.current = definition.track.from;
+                }
+            }
+        }
+
+        void advance(final long now) {
+            // Java partial ticks can retreat during a pause; native frame deltas never rewind.
+            if (now < this.last) return;
+            final float delta = (float) ((now - this.last) / 1_000_000_000D);
+            this.last = now;
+            final var next = new ArrayDeque<Step>();
+            final var events = new ArrayList<String>();
+            // Native managers update all current tracks before processing their queued successors.
+            for (final int index : List.copyOf(this.active)) update(index, delta, next, events);
+            int transitions = 0;
+            while (!next.isEmpty()) {
+                if (++transitions > 65536) throw new IllegalArgumentException("UI animation chain does not settle in this frame");
+                final var step = next.removeFirst();
+                this.active.add(step.index);
+                update(step.index, step.delta, next, events);
+            }
+            for (final var event : events) event(event);
+        }
+
+        void update(final int index, final float delta, final ArrayDeque<Step> next, final List<String> events) {
+            if (this.states[index] != State.PLAYING) return;
+            final var definition = this.definitions.get(index);
+            this.times[index] += delta;
+            final float elapsed = this.times[index];
+            if (definition.alpha) this.current = definition.track.value(elapsed);
+            if (elapsed < definition.track.delay + Math.max(.01F, definition.track.duration)) return;
+            this.active.remove(Integer.valueOf(index));
+            if (!definition.destroy.isEmpty() && NativeUiAnimations.this.destroy.test(this.node, definition.destroy)) {
+                if (!definition.end.isEmpty()) events.add(definition.end);
+                return;
+            }
+            if (definition.next >= 0) {
+                this.times[definition.next] = 0;
+                next.addLast(new Step(definition.next, Math.max(0, elapsed - definition.track.delay - definition.track.duration)));
+            } else if (!definition.end.isEmpty()) events.add(definition.end);
+        }
+
+        NativeUiPresentation.Opacity opacity() {
+            return new NativeUiPresentation.Opacity(Math.clamp(this.current, 0, 1), Math.clamp(this.potential, 0, 1));
+        }
+    }
+
+    private enum State { PLAYING, EVENT, RENDER }
+    private record Step(int index, float delta) {}
+
+    private static final class Definition {
+        final Track track;
+        final boolean alpha;
+        final boolean waitForRender;
+        final int next;
+        final String play, reset, end, destroy;
+
+        Definition(final JsonObject value) {
+            this.alpha = NativeUiScene.string(value, "anim_type", "").equals("alpha");
+            this.track = new Track(this.alpha ? number(value, "from", 1) : 1, this.alpha ? number(value, "to", 1) : 1, number(value, "duration", 0),
+                number(value, "delay", number(value, "start_delay", 0)), NativeUiScene.string(value, "easing", "linear"));
+            this.next = value.has("next_index") ? value.get("next_index").getAsInt() : -1;
+            this.play = NativeUiScene.string(value, "play_event", "");
+            this.reset = NativeUiScene.string(value, "reset_event", "");
+            this.end = NativeUiScene.string(value, "end_event", "");
+            this.destroy = NativeUiScene.string(value, "destroy_at_end", "");
+            this.waitForRender = value.has("wait_until_rendered_to_play") && !value.get("wait_until_rendered_to_play").isJsonNull() && value.get("wait_until_rendered_to_play").getAsBoolean();
+        }
     }
 
     private static float number(final JsonObject value, final String key, final float fallback) {
@@ -72,24 +183,11 @@ public final class NativeUiAnimations {
         return number;
     }
 
-    private static final class Entry {
-        final List<Track> tracks;
-        final boolean sequential;
-        long started;
-        long lastFrame = Long.MIN_VALUE;
-        Entry(final List<Track> tracks, final boolean sequential) { this.tracks = tracks; this.sequential = sequential; }
-    }
-
     public record Track(float from, float to, float duration, float delay, String easing) {
         public float value(final double elapsed) {
-            final float progress = duration > 0 ? (float) Math.clamp((elapsed - delay) / duration, 0, 1)
-                : elapsed < delay ? 0 : 1;
-            return this.from + (this.to - this.from) * ease(this.easing, progress);
+            // The target updater divides by max(duration, 0.01), including zero-duration tracks.
+            final float progress = (float) Math.clamp((elapsed - delay) / Math.max(.01F, duration), 0, 1);
+            return this.from + (this.to - this.from) * CameraEase.fromName(this.easing).factor(progress);
         }
-    }
-
-    private static float ease(final String easing, final float progress) {
-        // The pinned JSON UI animation selector uses the same function table as camera easing.
-        return CameraEase.fromName(easing).factor(progress);
     }
 }

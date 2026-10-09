@@ -58,7 +58,7 @@ final class NativeHudOverlayStateTest {
         fade.addProperty("duration", 6);
         fade.addProperty("destroy_at_end", name);
         sequence.add(fade);
-        root.add("alpha_sequence", sequence);
+        AnimationPrograms.attach(root, sequence, true);
         state.accept(new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
         for (int i = 0; i < 159; i++) state.tick();
         assertTrue(state.active());
