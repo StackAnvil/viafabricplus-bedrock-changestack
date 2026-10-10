@@ -54,8 +54,24 @@ public final class BedrockImageCache {
     private BedrockImageCache() {
     }
 
-    public static boolean drawRemote(final GuiGraphicsExtractor graphics, final String url, final int x,
-                                     final int y, final int width, final int height) {
+    public static boolean drawRemote(
+            final GuiGraphicsExtractor graphics,
+            final String url,
+            final int x,
+            final int y,
+            final int width,
+            final int height) {
+        return drawRemote(graphics, url, x, y, width, height, false);
+    }
+
+    public static boolean drawRemote(
+            final GuiGraphicsExtractor graphics,
+            final String url,
+            final int x,
+            final int y,
+            final int width,
+            final int height,
+            final boolean contain) {
         if (url.isBlank()) return false;
         final URI uri;
         try {
@@ -65,14 +81,32 @@ public final class BedrockImageCache {
             return false;
         }
         final String host = uri.getHost();
-        if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null || uri.getPort() != -1
-            || host == null || !trustedImageHost(host)) return false;
-        return draw(graphics, uri.toString(), () -> {
-            final HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).GET().build();
-            final HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() != 200) throw new IOException("Image returned HTTP " + response.statusCode());
-            return response.body();
-        }, 2048, x, y, width, height);
+        if (!"https".equals(uri.getScheme())
+                || uri.getUserInfo() != null
+                || uri.getPort() != -1
+                || host == null
+                || !trustedImageHost(host)) return false;
+        return draw(
+                graphics,
+                uri.toString(),
+                () -> {
+                    final HttpRequest request =
+                            HttpRequest.newBuilder(uri)
+                                    .timeout(Duration.ofSeconds(15))
+                                    .GET()
+                                    .build();
+                    final HttpResponse<byte[]> response =
+                            HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                    if (response.statusCode() != 200)
+                        throw new IOException("Image returned HTTP " + response.statusCode());
+                    return response.body();
+                },
+                2048,
+                x,
+                y,
+                width,
+                height,
+                contain);
     }
 
     public static boolean drawEncoded(final GuiGraphicsExtractor graphics, final String key, final String encoded,
@@ -103,36 +137,108 @@ public final class BedrockImageCache {
         }, 4096, x, y, width, height);
     }
 
-    public static boolean drawScreenshot(final GuiGraphicsExtractor graphics, final Path path, final int x,
-                                         final int y, final int width, final int height) {
-        return draw(graphics, "screenshot:" + path.toUri(), () -> {
-            if (Files.size(path) > 32L * 1024 * 1024) throw new IOException("Screenshot is too large");
-            final BufferedImage original = ImageIO.read(path.toFile());
-            if (original == null || original.getWidth() > 8192 || original.getHeight() > 8192) {
-                throw new IOException("Invalid screenshot dimensions");
-            }
-            final int longest = Math.max(original.getWidth(), original.getHeight());
-            final double scale = Math.min(1D, 512D / longest);
-            final int scaledWidth = Math.max(1, (int) (original.getWidth() * scale));
-            final int scaledHeight = Math.max(1, (int) (original.getHeight() * scale));
-            final BufferedImage thumbnail = new BufferedImage(scaledWidth, scaledHeight, BufferedImage.TYPE_INT_ARGB);
-            final Graphics2D painter = thumbnail.createGraphics();
-            try {
-                painter.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                painter.drawImage(original, 0, 0, scaledWidth, scaledHeight, null);
-            } finally {
-                painter.dispose();
-            }
-            final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
-            ImageIO.write(thumbnail, "png", encoded);
-            return encoded.toByteArray();
-        }, 2048, x, y, width, height);
+    public static boolean drawScreenshot(
+            final GuiGraphicsExtractor graphics,
+            final Path path,
+            final int x,
+            final int y,
+            final int width,
+            final int height) {
+        return drawScreenshot(graphics, path, x, y, width, height, false);
     }
 
-    private static boolean draw(final GuiGraphicsExtractor graphics, final String key, final ImageSource source,
-                                final int sourceLimit, final int x, final int y, final int width, final int height) {
+    public static boolean drawScreenshot(
+            final GuiGraphicsExtractor graphics,
+            final Path path,
+            final int x,
+            final int y,
+            final int width,
+            final int height,
+            final boolean contain) {
+        return draw(
+                graphics,
+                "screenshot:" + path.toUri(),
+                () -> {
+                    if (Files.size(path) > 32L * 1024 * 1024)
+                        throw new IOException("Screenshot is too large");
+                    final BufferedImage original = ImageIO.read(path.toFile());
+                    if (original == null
+                            || original.getWidth() > 8192
+                            || original.getHeight() > 8192) {
+                        throw new IOException("Invalid screenshot dimensions");
+                    }
+                    final int longest = Math.max(original.getWidth(), original.getHeight());
+                    final double scale = Math.min(1D, 512D / longest);
+                    final int scaledWidth = Math.max(1, (int) (original.getWidth() * scale));
+                    final int scaledHeight = Math.max(1, (int) (original.getHeight() * scale));
+                    final BufferedImage thumbnail =
+                            new BufferedImage(
+                                    scaledWidth, scaledHeight, BufferedImage.TYPE_INT_ARGB);
+                    final Graphics2D painter = thumbnail.createGraphics();
+                    try {
+                        painter.setRenderingHint(
+                                RenderingHints.KEY_INTERPOLATION,
+                                RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                        painter.drawImage(original, 0, 0, scaledWidth, scaledHeight, null);
+                    } finally {
+                        painter.dispose();
+                    }
+                    final ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+                    ImageIO.write(thumbnail, "png", encoded);
+                    return encoded.toByteArray();
+                },
+                2048,
+                x,
+                y,
+                width,
+                height,
+                contain);
+    }
+
+    private static boolean draw(
+            final GuiGraphicsExtractor graphics,
+            final String key,
+            final ImageSource source,
+            final int sourceLimit,
+            final int x,
+            final int y,
+            final int width,
+            final int height) {
+        return draw(graphics, key, source, sourceLimit, x, y, width, height, false);
+    }
+
+    private static boolean draw(
+            final GuiGraphicsExtractor graphics,
+            final String key,
+            final ImageSource source,
+            final int sourceLimit,
+            final int x,
+            final int y,
+            final int width,
+            final int height,
+            final boolean contain) {
         final Image image = IMAGES.get(key);
         if (image != null) {
+            if (contain) {
+                final double scale =
+                        Math.min((double) width / image.width(), (double) height / image.height());
+                final int fittedWidth = Math.max(1, (int) (image.width() * scale));
+                final int fittedHeight = Math.max(1, (int) (image.height() * scale));
+                graphics.blit(
+                        RenderPipelines.GUI_TEXTURED,
+                        image.id(),
+                        x + (width - fittedWidth) / 2,
+                        y + (height - fittedHeight) / 2,
+                        0,
+                        0,
+                        fittedWidth,
+                        fittedHeight,
+                        image.width(),
+                        image.height(),
+                        image.width(),
+                        image.height());
+                return true;
+            }
             int sourceWidth = image.width();
             int sourceHeight = image.height();
             if ((long) sourceWidth * height > (long) sourceHeight * width) {

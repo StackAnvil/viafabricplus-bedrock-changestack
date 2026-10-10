@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -50,19 +51,41 @@ public final class BedrockScreenshotGalleryScreen extends VFPScreen {
     private boolean failed;
     private GalleryList list;
     private Button openButton;
+    private final Consumer<Path> selected;
 
     public BedrockScreenshotGalleryScreen() {
+        this(null);
+    }
+
+    public BedrockScreenshotGalleryScreen(final Consumer<Path> selected) {
         super(Component.translatable("screen.viafabricplus.bedrock_gallery"), true);
+        this.selected = selected;
     }
 
     @Override
     protected void init() {
-        this.list = this.addRenderableWidget(new GalleryList(this.minecraft, this.width, this.height, 60,
-            FOOTER_HEIGHT, 54));
-        this.openButton = Button.builder(Component.translatable("bedrock_gallery.viafabricplus.open"), _ -> this.openSelected()).build();
-        this.addFooter(this.openButton,
-            Button.builder(Component.translatable("bedrock_gallery.viafabricplus.folder"), _ -> Blaze3D.openUri(this.folder.toUri())).build(),
-            Button.builder(Component.translatable("bedrock_friends.viafabricplus.refresh"), _ -> this.refresh()).build());
+        this.list =
+                this.addRenderableWidget(
+                        new GalleryList(
+                                this.minecraft, this.width, this.height, 60, FOOTER_HEIGHT, 54));
+        this.openButton =
+                Button.builder(
+                                this.selected == null
+                                        ? Component.translatable(
+                                                "bedrock_gallery.viafabricplus.open")
+                                        : Component.literal("Select screenshot"),
+                                _ -> this.openSelected())
+                        .build();
+        this.addFooter(
+                this.openButton,
+                Button.builder(
+                                Component.translatable("bedrock_gallery.viafabricplus.folder"),
+                                _ -> Blaze3D.openUri(this.folder.toUri()))
+                        .build(),
+                Button.builder(
+                                Component.translatable("bedrock_friends.viafabricplus.refresh"),
+                                _ -> this.refresh())
+                        .build());
         super.init();
         if (!this.loaded) {
             this.refresh();
@@ -115,8 +138,13 @@ public final class BedrockScreenshotGalleryScreen extends VFPScreen {
     }
 
     private void openSelected() {
-        if (this.list.getFocused() instanceof ScreenshotEntry entry && Files.isRegularFile(entry.path)) {
-            Blaze3D.openUri(entry.path.toUri());
+        if (this.list.getFocused() instanceof ScreenshotEntry entry
+                && Files.isRegularFile(entry.path)) {
+            if (this.selected == null) Blaze3D.openUri(entry.path.toUri());
+            else {
+                this.onClose();
+                this.selected.accept(entry.path);
+            }
         }
     }
 

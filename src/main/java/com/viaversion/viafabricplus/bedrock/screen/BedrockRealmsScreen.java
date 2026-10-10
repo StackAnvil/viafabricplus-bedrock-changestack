@@ -23,8 +23,13 @@ package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.party.BedrockPartyDestination;
+import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetJsonRpcAddress;
+import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData;
+import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmStories;
 import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmsError;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockRealmImages;
@@ -50,6 +55,11 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 public final class BedrockRealmsScreen extends VFPScreen {
 
     public static final Component TITLE = Component.translatable("screen.viafabricplus.bedrock_realms");
@@ -59,7 +69,12 @@ public final class BedrockRealmsScreen extends VFPScreen {
     private static @Nullable List<RealmsServer> realmsServers;
     private static @Nullable BedrockRealmsService service;
     private static boolean loading;
-    private static Component status = Component.translatable("bedrock_realms.viafabricplus.warning");
+    private static Map<String, Integer> unread = Map.of();
+    private static boolean unreadDirty;
+    private static final Map<Long, Boolean> notificationSettings = new HashMap<>();
+    private boolean unreadLoading;
+    private static Component status =
+            Component.translatable("bedrock_realms.viafabricplus.warning");
 
     private SlotList list;
     private boolean requested;
@@ -85,12 +100,16 @@ public final class BedrockRealmsScreen extends VFPScreen {
     public static void invalidate() {
         realmsServers = null;
         service = null;
+        unread = Map.of();
+        notificationSettings.clear();
+        unreadDirty = false;
     }
 
     @Override
     protected void init() {
         if (!this.requested && !loading) {
-            invalidate(); // A newly opened screen needs the Realm's current open and subscription state.
+            invalidate(); // A newly opened screen needs the Realm's current open and subscription
+            // state.
         }
         if (realmsServers == null && !this.requested) {
             this.load();
@@ -117,6 +136,7 @@ public final class BedrockRealmsScreen extends VFPScreen {
         this.addFooter(this.joinButton, this.hubButton, this.leaveButton, inviteButton, this.refreshButton);
 
         super.init();
+        if (unreadDirty) this.loadUnread();
     }
 
     @Override
@@ -130,7 +150,66 @@ public final class BedrockRealmsScreen extends VFPScreen {
         this.refreshButton.active = !loading && !this.joining;
     }
 
-    // Guarded against the screen being rebuilt while the request is still running, which would send it again
+    // Guarded against the screen being rebuilt while the request is still running, which would send
+    // it again
+    public static void invalidateUnread() {
+        unreadDirty = true;
+    }
+
+    private void loadUnread() {
+        if (this.unreadLoading || realmsServers == null || service == null) return;
+        final var account = ViaFabricPlusBedrock.impl().account().get();
+        if (account == null) return;
+        final var expected = service;
+        final var clubs =
+                realmsServers.stream()
+                        .map(world -> world.getRawResponse())
+                        .filter(raw -> raw.has("clubId") && raw.get("clubId").isJsonPrimitive())
+                        .map(raw -> raw.get("clubId").getAsString())
+                        .toList();
+        this.unreadLoading = true;
+        unreadDirty = false;
+        for (final RealmsServer world : realmsServers) {
+            new BedrockRealmHubService(account, world.getId())
+                    .storySettings()
+                    .whenComplete(
+                            (settings, error) ->
+                                    Minecraft.getInstance()
+                                            .execute(
+                                                    () -> {
+                                                        if (service != expected
+                                                                || ViaFabricPlusBedrock.impl()
+                                                                                .account()
+                                                                                .get()
+                                                                        != account) return;
+                                                        if (error == null) {
+                                                            notificationSettings.put(
+                                                                    world.getId(),
+                                                                    BedrockRealmData.bool(
+                                                                            settings,
+                                                                            "notifications"));
+                                                        }
+                                                    }));
+        }
+        BedrockRealmStories.unread(account, clubs)
+                .whenComplete(
+                        (counts, error) ->
+                                Minecraft.getInstance()
+                                        .execute(
+                                                () -> {
+                                                    this.unreadLoading = false;
+                                                    if (service != expected
+                                                            || ViaFabricPlusBedrock.impl()
+                                                                            .account()
+                                                                            .get()
+                                                                    != account) return;
+                                                    if (error == null) {
+                                                        unread = counts;
+                                                        this.rebuildWidgets();
+                                                    } else unreadDirty = true;
+                                                }));
+    }
+
     private void load() {
         if (loading) {
             return;
@@ -146,29 +225,64 @@ public final class BedrockRealmsScreen extends VFPScreen {
         this.requested = true;
         status = Component.translatable("bedrock_realms.viafabricplus.availability_check");
 
-        final BedrockRealmsService realmsService = new BedrockRealmsService(MinecraftAuth.createHttpClient(), ProtocolConstants.BEDROCK_VERSION_NAME, account.getRealmsXstsToken());
-        realmsService.isCompatibleAsync().thenAccept(compatible -> {
-            if (!compatible) {
-                loading = false;
-                status = Component.translatable("bedrock_realms.viafabricplus.unavailable");
-                Minecraft.getInstance().execute(this::rebuildWidgets);
-                return;
-            }
+        final BedrockRealmsService realmsService =
+                new BedrockRealmsService(
+                        MinecraftAuth.createHttpClient(),
+                        ProtocolConstants.BEDROCK_VERSION_NAME,
+                        account.getRealmsXstsToken());
+        realmsService
+                .isCompatibleAsync()
+                .thenAccept(
+                        compatible -> {
+                            if (!compatible) {
+                                loading = false;
+                                status =
+                                        Component.translatable(
+                                                "bedrock_realms.viafabricplus.unavailable");
+                                Minecraft.getInstance().execute(this::rebuildWidgets);
+                                return;
+                            }
 
-            realmsService.getWorldsAsync().thenAccept(worlds -> {
-                realmsServers = new ArrayList<>(worlds);
-                service = realmsService;
-                loading = false;
-                Minecraft.getInstance().execute(this::rebuildWidgets);
-                final List<String> owners = worlds.stream().map(world -> world.getOwnerUidOr(""))
-                    .filter(id -> id.matches("[0-9]+"))
-                    .distinct().limit(100).toList();
-                BedrockSocialService.profileNames(account, owners).exceptionally(error -> {
-                    ViaFabricPlusBedrock.impl().logger().debug("Could not load Realm owner pictures", error);
-                    return java.util.Map.of();
-                });
-            }).exceptionally(throwable -> this.fail("Failed to load the realm worlds", throwable));
-        }).exceptionally(throwable -> this.fail("Failed to check the realms availability", throwable));
+                            realmsService
+                                    .getWorldsAsync()
+                                    .thenAccept(
+                                            worlds -> {
+                                                realmsServers = new ArrayList<>(worlds);
+                                                service = realmsService;
+                                                loading = false;
+                                                Minecraft.getInstance()
+                                                        .execute(this::rebuildWidgets);
+                                                Minecraft.getInstance().execute(this::loadUnread);
+                                                final List<String> owners =
+                                                        worlds.stream()
+                                                                .map(
+                                                                        world ->
+                                                                                world.getOwnerUidOr(
+                                                                                        ""))
+                                                                .filter(id -> id.matches("[0-9]+"))
+                                                                .distinct()
+                                                                .limit(100)
+                                                                .toList();
+                                                BedrockSocialService.profileNames(account, owners)
+                                                        .exceptionally(
+                                                                error -> {
+                                                                    ViaFabricPlusBedrock.impl()
+                                                                            .logger()
+                                                                            .debug(
+                                                                                    "Could not load Realm owner pictures",
+                                                                                    error);
+                                                                    return Map.of();
+                                                                });
+                                            })
+                                    .exceptionally(
+                                            throwable ->
+                                                    this.fail(
+                                                            "Failed to load the realm worlds",
+                                                            throwable));
+                        })
+                .exceptionally(
+                        throwable ->
+                                this.fail("Failed to check the realms availability", throwable));
     }
 
     private void refresh() {
@@ -263,24 +377,55 @@ public final class BedrockRealmsScreen extends VFPScreen {
 
         this.joining = true;
         service.joinWorldAsync(realmsServer)
-            .whenComplete((server, error) -> Minecraft.getInstance().execute(() -> {
-                this.joining = false;
-                if (error == null) {
-                    this.connect(server);
-                } else if (BedrockRealmsError.timelineOptInRequired(error)) {
-                    final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
-                    if (account != null) {
-                        new BedrockRealmTimelineScreen(service, realmsServer, () -> this.join(realmsServer)).open(this);
-                    } else {
-                        this.fail("Bedrock account was removed while joining the realm", error);
-                    }
-                } else if (BedrockRealmsError.subscriptionMissing(error)) {
-                    showToast(BedrockRealmsError.describe(error));
-                    this.refresh();
-                } else {
-                    this.fail("Failed to join the realm", error);
-                }
-            }));
+                .whenComplete(
+                        (server, error) ->
+                                Minecraft.getInstance()
+                                        .execute(
+                                                () -> {
+                                                    this.joining = false;
+                                                    if (error == null) {
+                                                        BedrockPartyTravel.prepare(
+                                                                new BedrockPartyDestination(
+                                                                        BedrockPartyDestination.Type
+                                                                                .Realm,
+                                                                        Long.toString(
+                                                                                realmsServer
+                                                                                        .getId()),
+                                                                        0,
+                                                                        realmsServer.getName(),
+                                                                        "",
+                                                                        BedrockPartyDestination
+                                                                                .Intent.Notify));
+                                                        this.connect(server);
+                                                    } else if (BedrockRealmsError
+                                                            .timelineOptInRequired(error)) {
+                                                        final BedrockAuthManager account =
+                                                                ViaFabricPlusBedrock.impl()
+                                                                        .account()
+                                                                        .get();
+                                                        if (account != null) {
+                                                            new BedrockRealmTimelineScreen(
+                                                                            service,
+                                                                            realmsServer,
+                                                                            () ->
+                                                                                    this.join(
+                                                                                            realmsServer))
+                                                                    .open(this);
+                                                        } else {
+                                                            this.fail(
+                                                                    "Bedrock account was removed while joining the realm",
+                                                                    error);
+                                                        }
+                                                    } else if (BedrockRealmsError
+                                                            .subscriptionMissing(error)) {
+                                                        showToast(
+                                                                BedrockRealmsError.describe(error));
+                                                        this.refresh();
+                                                    } else {
+                                                        this.fail(
+                                                                "Failed to join the realm", error);
+                                                    }
+                                                }));
     }
 
     private void connect(final RealmsJoinInformation server) {
@@ -332,7 +477,9 @@ public final class BedrockRealmsScreen extends VFPScreen {
             super(minecraftClient, width, height, top, bottom, entryHeight);
             this.screen = screen;
 
-            if (realmsServers == null) { // The realms are either still loading, unavailable or the request failed
+            if (realmsServers
+                    == null) { // The realms are either still loading, unavailable or the request
+                // failed
                 this.addEntry(new VFPTextEntry(status));
                 return;
             }
@@ -403,6 +550,14 @@ public final class BedrockRealmsScreen extends VFPScreen {
                 : "CLOSED".equalsIgnoreCase(this.realmsServer.getState()) ? Component.translatable("bedrock_realms.viafabricplus.closed_label").getString()
                     : this.realmsServer.getState();
             name.append(" (").append(state).append(")");
+            final var raw = this.realmsServer.getRawResponse();
+            final String club =
+                    raw.has("clubId") && raw.get("clubId").isJsonPrimitive()
+                            ? raw.get("clubId").getAsString()
+                            : "";
+            final int count = unread.getOrDefault(club, 0);
+            if (count > 0 && notificationSettings.getOrDefault(this.realmsServer.getId(), false))
+                name.append(" · ").append(count).append(" unread");
 
             final String version = this.version();
             final int availableWidth = entryWidth - font.width(version) - textX - SLOT_MARGIN - 8;

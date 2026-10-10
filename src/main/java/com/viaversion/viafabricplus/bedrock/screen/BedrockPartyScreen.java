@@ -32,6 +32,8 @@ import com.viaversion.viafabricplus.bedrock.party.BedrockPartyService;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyService.Member;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyService.Party;
+import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
+import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;
 import com.viaversion.viafabricplus.screen.base.list.VFPTextEntry;
@@ -96,6 +98,8 @@ public final class BedrockPartyScreen extends VFPScreen {
     private Button tertiary;
     private Button refreshButton;
     private @Nullable Button privacyButton;
+    private @Nullable Button travelButton;
+    private @Nullable Button followButton;
 
     public BedrockPartyScreen() {
         super(Component.translatable("screen.viafabricplus.bedrock_party"), true);
@@ -119,10 +123,40 @@ public final class BedrockPartyScreen extends VFPScreen {
         } else {
             this.privacyButton = null;
         }
+        if (this.view == View.PARTY) {
+            final int controlsWidth = Math.min(352, this.width - 24);
+            this.travelButton =
+                    this.addRenderableWidget(
+                            Button.builder(
+                                            Component.literal("Join host"),
+                                            _ -> BedrockPartyTravel.joinHost())
+                                    .pos((this.width - controlsWidth) / 2, LIST_TOP + 24)
+                                    .size(controlsWidth / 2 - 2, 20)
+                                    .build());
+            this.followButton =
+                    this.addRenderableWidget(
+                            Button.builder(
+                                            Component.empty(),
+                                            _ ->
+                                                    BedrockPartyTravel.following(
+                                                            !BedrockPartyTravel.following()))
+                                    .pos(this.width / 2 + 2, LIST_TOP + 24)
+                                    .size(controlsWidth / 2 - 2, 20)
+                                    .build());
+        } else {
+            this.travelButton = null;
+            this.followButton = null;
+        }
         final int bottom = this.view == View.CHAT ? FOOTER_HEIGHT + 25 : FOOTER_HEIGHT;
-        this.list = this.addRenderableWidget(new PartyList(this.minecraft, this.width, this.height,
-            LIST_TOP + (this.view == View.PARTY ? 24 : 0), bottom,
-            this.font.lineHeight * 2 + 12));
+        this.list =
+                this.addRenderableWidget(
+                        new PartyList(
+                                this.minecraft,
+                                this.width,
+                                this.height,
+                                LIST_TOP + (this.view == View.PARTY ? 48 : 0),
+                                bottom,
+                                this.font.lineHeight * 2 + 12));
         if (this.view == View.CHAT) {
             final int fieldWidth = Math.min(350, this.width - 28);
             this.chatInput = this.addRenderableWidget(new SubmitEditBox(this.font, (this.width - fieldWidth) / 2,
@@ -197,10 +231,28 @@ public final class BedrockPartyScreen extends VFPScreen {
                 && System.nanoTime() - this.lastDiscoveryRefresh < DISCOVERY_REFRESH);
         if (this.privacyButton != null) {
             this.privacyButton.active = active && leader && !this.busy;
-            this.privacyButton.setMessage(Component.translatable(party != null && party.open()
-                ? "bedrock_party.viafabricplus.make_private" : "bedrock_party.viafabricplus.make_open"));
+            this.privacyButton.setMessage(
+                    Component.translatable(
+                            party != null && party.open()
+                                    ? "bedrock_party.viafabricplus.make_private"
+                                    : "bedrock_party.viafabricplus.make_open"));
         }
-        if (active && System.nanoTime() - this.lastMembersRefresh > MEMBERS_REFRESH && !this.refreshing) {
+        if (this.travelButton != null) {
+            this.travelButton.active =
+                    active
+                            && !leader
+                            && party.destination() != null
+                            && !this.busy
+                            && !BedrockPartyTravel.joining();
+            this.followButton.active = active && !leader;
+            this.followButton.setMessage(
+                    Component.literal(
+                            "Travel with host: "
+                                    + (BedrockPartyTravel.following() ? "On" : "Off")));
+        }
+        if (active
+                && System.nanoTime() - this.lastMembersRefresh > MEMBERS_REFRESH
+                && !this.refreshing) {
             this.refreshMembers();
         }
         if (this.view == View.FIND && System.nanoTime() - this.lastDiscoveryRefresh > DISCOVERY_REFRESH && !this.finding) {

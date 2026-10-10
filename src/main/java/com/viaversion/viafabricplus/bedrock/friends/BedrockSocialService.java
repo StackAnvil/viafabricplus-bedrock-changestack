@@ -91,7 +91,38 @@ public final class BedrockSocialService {
         });
     }
 
-    public static CompletableFuture<List<SocialUser>> recommendations(final BedrockAuthManager account) {
+    public static CompletableFuture<SocialUser> profile(
+            final BedrockAuthManager account, final String xuid) {
+        if (!xuid.matches("[0-9]{1,20}")) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Invalid Xbox player"));
+        }
+        return list(account, "xuids(" + xuid + ")", "Could not load Xbox profile")
+                .thenApply(
+                        users ->
+                                users.stream()
+                                        .filter(user -> user.xuid().equals(xuid))
+                                        .findFirst()
+                                        .orElseThrow(
+                                                () ->
+                                                        new IllegalStateException(
+                                                                "Xbox profile is unavailable")));
+    }
+
+    public static CompletableFuture<List<SocialUser>> profiles(
+            final BedrockAuthManager account, final List<String> ids) {
+        final List<String> valid =
+                ids.stream().filter(id -> id.matches("[0-9]{1,20}")).distinct().toList();
+        if (valid.size() > 100)
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Request at most 100 Xbox profiles"));
+        if (valid.isEmpty()) return CompletableFuture.completedFuture(List.of());
+        return list(
+                account, "xuids(" + String.join(",", valid) + ")", "Could not load Xbox profiles");
+    }
+
+    public static CompletableFuture<List<SocialUser>> recommendations(
+            final BedrockAuthManager account) {
         return list(account, "recommendations", "Could not load recommended players");
     }
 
@@ -117,29 +148,41 @@ public final class BedrockSocialService {
         if (!xuid.matches("[0-9]+")) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid Xbox user ID"));
         }
-        return CompletableFuture.runAsync(() -> {
-            try {
-                final JsonObject body = new JsonObject();
-                final com.google.gson.JsonArray xuids = new com.google.gson.JsonArray();
-                xuids.add(xuid);
-                body.add("xuids", xuids);
-                final HttpRequest request = HttpRequest.newBuilder(URI.create(FAVORITES + "?method=" + (add ? "add" : "remove")))
-                    .version(HttpClient.Version.HTTP_1_1)
-                    .timeout(Duration.ofSeconds(15))
-                    .header("Authorization", account.getXboxLiveXstsToken().getUpToDate().getAuthorizationHeader())
-                    .header("X-Xbl-Contract-Version", "1")
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-                    .build();
-                final HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() / 100 != 2) {
-                    throw BedrockXboxError.response("Xbox favorite update", response);
-                }
-            } catch (Exception exception) {
-                throw new IllegalStateException("Could not update Xbox favorite", exception);
-            }
-        });
+        return CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        final JsonObject body = new JsonObject();
+                        final JsonArray xuids = new JsonArray();
+                        xuids.add(xuid);
+                        body.add("xuids", xuids);
+                        final HttpRequest request =
+                                HttpRequest.newBuilder(
+                                                URI.create(
+                                                        FAVORITES
+                                                                + "?method="
+                                                                + (add ? "add" : "remove")))
+                                        .version(HttpClient.Version.HTTP_1_1)
+                                        .timeout(Duration.ofSeconds(15))
+                                        .header(
+                                                "Authorization",
+                                                account.getXboxLiveXstsToken()
+                                                        .getUpToDate()
+                                                        .getAuthorizationHeader())
+                                        .header("X-Xbl-Contract-Version", "1")
+                                        .header("Content-Type", "application/json")
+                                        .header("Accept", "application/json")
+                                        .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                                        .build();
+                        final HttpResponse<String> response =
+                                HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+                        if (response.statusCode() / 100 != 2) {
+                            throw BedrockXboxError.response("Xbox favorite update", response);
+                        }
+                    } catch (Exception exception) {
+                        throw new IllegalStateException(
+                                "Could not update Xbox favorite", exception);
+                    }
+                });
     }
 
     /** Resolve party members who are not on the current user's friends list. */

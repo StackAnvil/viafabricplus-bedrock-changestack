@@ -23,9 +23,7 @@ tasks.withType<Jar>().configureEach {
 
 dependencies {
     implementation(viaFabricPlusDependency)
-    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
     testImplementation("org.mockito:mockito-core:5.24.0")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     jarInJar("org.redlance.mochafloats:runtime:6.1.0") {
         exclude(group = "io.netty")
@@ -55,6 +53,9 @@ dependencies {
     jarInJar("com.fasterxml.jackson.core:jackson-annotations:2.22")
     jarInJar("com.fasterxml.jackson.core:jackson-core:2.22.3")
     jarInJar("com.fasterxml.jackson.core:jackson-databind:2.22.3")
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 tasks.test {

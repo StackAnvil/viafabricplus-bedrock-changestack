@@ -28,6 +28,8 @@ import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService;
 import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService.FriendRequests;
 import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService.SocialUser;
 import com.viaversion.viafabricplus.bedrock.friends.BedrockXboxError;
+import com.viaversion.viafabricplus.bedrock.party.BedrockPartyDestination;
+import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
@@ -446,14 +448,31 @@ public final class BedrockFriendsScreen extends VFPScreen {
         }
         this.joining = true;
         BedrockFriendsService.join(account, world)
-            .thenAcceptAsync(joined -> {
-                BedrockConnectionUtil.connectNetherNet(joined.address());
-                this.joining = false;
-            }, Minecraft.getInstance())
-            .exceptionally(error -> this.fail("Failed to join a Bedrock friend's world", error, () -> {
-                BedrockFriendsService.leaveCurrent();
-                this.joining = false;
-            }));
+                .thenAcceptAsync(
+                        joined -> {
+                            final String sessionId = world.handleId();
+                            if (sessionId != null)
+                                BedrockPartyTravel.prepare(
+                                        new BedrockPartyDestination(
+                                                BedrockPartyDestination.Type.P2P,
+                                                sessionId,
+                                                0,
+                                                world.worldName(),
+                                                "",
+                                                BedrockPartyDestination.Intent.Notify));
+                            BedrockConnectionUtil.connectNetherNet(joined.address());
+                            this.joining = false;
+                        },
+                        Minecraft.getInstance())
+                .exceptionally(
+                        error ->
+                                this.fail(
+                                        "Failed to join a Bedrock friend's world",
+                                        error,
+                                        () -> {
+                                            BedrockFriendsService.leaveCurrent();
+                                            this.joining = false;
+                                        }));
     }
 
     private void addFriend() {

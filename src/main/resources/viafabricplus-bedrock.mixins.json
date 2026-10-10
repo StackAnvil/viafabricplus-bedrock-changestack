@@ -74,6 +74,8 @@
     "features.inventory.MixinCartographyPacketListener",
     "features.inventory.MixinBedrockCartographyScreen",
     "features.inventory.MixinBedrockCartographySlot",
+    "features.misc.MixinBedrockProtocol",
+    "features.misc.MixinBedrockSkinProvider",
     "features.misc.MixinClientSuggestionProvider",
     "features.misc.MixinInventoryScreen",
     "features.misc.MixinMinecraft",
