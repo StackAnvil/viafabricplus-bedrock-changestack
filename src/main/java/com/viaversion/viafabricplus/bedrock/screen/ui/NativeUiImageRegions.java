@@ -37,7 +37,7 @@ public final class NativeUiImageRegions {
         final boolean pixelPerfect = node.flag("clip_pixelperfect", true);
         final JsonElement slice = node.properties().get(node.properties().has("nine_slice") ? "nine_slice" : "nineslice_size");
         float width = bounds.width(), height = bounds.height();
-        if (slice == null && !(direction != 0 && ratio > 0) && node.flag("keep_ratio", false)) {
+        if (slice == null && !(direction != 0 && ratio > 0) && node.flag("keep_ratio", true)) {
             final float scale = Math.min(width / sourceWidth, height / sourceHeight);
             width = sourceWidth * scale;
             height = sourceHeight * scale;

@@ -14,6 +14,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiImageRegionsTest {
     @Test
+    void ordinaryImagesPreserveSourceRatioByDefaultAndPermitAuthoredStretching() {
+        final JsonObject image = new JsonObject();
+        final var node = new NativeUiScene.Node("image", "image", image, List.of(), -1);
+        final var bounds = new NativeUiLayout.Rect(100, 200, 66, 21);
+        final var fitted = NativeUiImageRegions.regions(node, bounds, 360, 94).getFirst();
+        assertEquals(100, fitted.x0());
+        assertEquals(166, fitted.x1());
+        assertEquals(201.883333F, fitted.y0(), .00002F);
+        assertEquals(219.116667F, fitted.y1(), .00002F);
+        image.addProperty("keep_ratio", false);
+        assertEquals(new NativeUiImageRegions.Region(100, 200, 166, 221, 0, 0, 360, 94),
+            NativeUiImageRegions.regions(new NativeUiScene.Node("image", "image", image, List.of(), -1), bounds, 360, 94).getFirst());
+    }
+
+    @Test
     void preservesNativeAsymmetricSidesAndSubmissionOrder() {
         final var regions = regions(new NativeUiLayout.Rect(100, 200, 40, 30), 0, 0);
         assertEquals(9, regions.size());

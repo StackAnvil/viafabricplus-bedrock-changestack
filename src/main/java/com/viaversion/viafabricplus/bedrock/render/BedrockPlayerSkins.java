@@ -34,6 +34,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerAnimations;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -59,8 +60,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.material.FogType;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
-import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.model.SkinData;
@@ -872,8 +871,9 @@ public final class BedrockPlayerSkins {
         queries.put("life_time", state.ageInTicks / 20F);
         queries.put("frame_alpha", partialTick);
         queries.put("is_alive", entity.isAlive());
-        final var owner = BedrockActorState.lifetime(entity.getUUID());
-        queries.put("spellcolor", (BedrockActorAnimation.Query) _ -> BedrockActorState.spellColor(entity.getUUID(), owner));
+        final UUID actorId = entity.getUUID();
+        final var owner = BedrockActorState.lifetime(actorId);
+        queries.put("spellcolor", (BedrockActorAnimation.Query) _ -> BedrockActorState.spellColor(actorId, owner));
         final var nativeState = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = nativeState == null ? Map.of() : nativeState.properties();
         queries.put("mark_variant", nativeState == null ? 0 : nativeState.markVariant());
@@ -881,8 +881,9 @@ public final class BedrockPlayerSkins {
         queries.put("property", (BedrockActorAnimation.Query) args -> args.isEmpty() ? 0 : properties.getOrDefault(String.valueOf(args.getFirst()), 0));
         queries.put("has_property", (BedrockActorAnimation.Query) args -> !args.isEmpty() && properties.containsKey(String.valueOf(args.getFirst())));
         queries.put("is_on_ground", entity.onGround());
-        queries.put("is_in_water", (BedrockActorAnimation.Query) _ -> entity.isInWater());
-        queries.put("ground_speed", (BedrockActorAnimation.Query) _ -> BedrockParticleQueries.groundSpeed(entity.getDeltaMovement()));
+        // Cached actor scopes must retain frame values rather than their weakly keyed avatar.
+        queries.put("is_in_water", entity.isInWater());
+        queries.put("ground_speed", BedrockParticleQueries.groundSpeed(entity.getDeltaMovement()));
         queries.put("is_sneaking", state.isCrouching);
         queries.put("is_sleeping", entity.isSleeping());
         queries.put("is_riding", state.isPassenger);
@@ -920,6 +921,9 @@ public final class BedrockPlayerSkins {
                 "slot.armor.feet", item(entity.getItemBySlot(EquipmentSlot.FEET), entity),
                 "slot.armor.body", item(entity.getItemBySlot(EquipmentSlot.BODY), entity))));
         queries.put("is_using_item", entity.isUsingItem());
+        final double deltaX = entity.getX() - entity.xo;
+        final double deltaY = entity.getY() - entity.yo;
+        final double deltaZ = entity.getZ() - entity.zo;
         queries.put(
                 "position_delta",
                 (BedrockActorAnimation.Query)
@@ -927,9 +931,9 @@ public final class BedrockPlayerSkins {
                                 switch (arguments.isEmpty()
                                         ? 0
                                         : ((Number) arguments.getFirst()).intValue()) {
-                                    case 0 -> entity.getX() - entity.xo;
-                                    case 1 -> entity.getY() - entity.yo;
-                                    case 2 -> entity.getZ() - entity.zo;
+                                    case 0 -> deltaX;
+                                    case 1 -> deltaY;
+                                    case 2 -> deltaZ;
                                     default -> 0D;
                                 });
         return Map.copyOf(queries);
@@ -1003,25 +1007,10 @@ public final class BedrockPlayerSkins {
 
     private static BedrockItemAnimation.Item item(final ItemStack stack, final Avatar entity) {
         if (stack == null || stack.isEmpty()) return BedrockItemAnimation.Item.EMPTY;
-        final var data = stack.get(DataComponents.CUSTOM_DATA);
-        final var tag = data == null ? null : data.copyTag();
-        final String bedrockIdentifier = tag == null ? null
-                : tag.getString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG).orElse(null);
-        final Integer useDuration = tag == null ? null
-                : tag.getInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG).filter(value -> value >= 0).orElse(null);
-        final var animationTag = tag == null ? new net.minecraft.nbt.CompoundTag()
-                : tag.getCompoundOrEmpty(ItemDataRewriter.BEDROCK_ANIMATION_TAG);
-        final var nativeTags = animationTag.getListOrEmpty("tags").stream()
-                .flatMap(value -> value.asString().stream()).toList();
-        final Integer swingTicks = animationTag.getInt("swing_duration_ticks").orElse(null);
-        final var kinetic = animationTag.getCompound("kinetic_weapon").map(value ->
-                new ItemAnimationData.KineticWeapon(value.getIntOr("delay", 0),
-                        value.getIntOr("damage_duration", 0), value.getIntOr("knockback_duration", 0),
-                        value.getIntOr("dismount_duration", 0))).orElse(null);
+        final var metadata = BedrockItemMetadata.get(stack.get(DataComponents.CUSTOM_DATA));
         return BedrockItemAnimation.Item.fromIdentifiers(
-                bedrockIdentifier, BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
-                stack.getUseDuration(entity), CrossbowItem.isCharged(stack),
-                new ItemAnimationData(useDuration, nativeTags, swingTicks, kinetic));
+                metadata.identifier(), BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath(),
+                stack.getUseDuration(entity), CrossbowItem.isCharged(stack), metadata.animation());
     }
 
     private static BedrockItemAnimation itemAnimation(final Avatar entity, final ItemStack renderedMainHand,
@@ -1140,6 +1129,7 @@ public final class BedrockPlayerSkins {
         APPEARANCES.values().forEach(BedrockPlayerSkins::release);
         APPEARANCES.clear();
         PLAYER_BY_TEXTURE.clear();
+        BedrockItemMetadata.clear();
         SKIN_ASSEMBLER.clear();
         skinConnection = null;
         cachedServerPacks = null;

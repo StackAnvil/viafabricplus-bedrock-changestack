@@ -54,7 +54,9 @@ public final class BedrockScoreboardRenderer {
                     background.baseWidth(), background.baseHeight(), color);
             }
         }
-        graphics.blit(image.texture(), layout.imageX, layout.imageY, layout.imageX + image.width(), layout.imageY + image.height(), 0, 1, 0, 1);
+        final ImageBounds imageBounds = imageBounds(layout, image);
+        graphics.blit(image.texture(), Math.round(imageBounds.left), Math.round(imageBounds.top),
+            Math.round(imageBounds.right), Math.round(imageBounds.bottom), 0, 1, 0, 1);
         for (int i = 0; i < entries.size(); i++) {
             final var entry = entries.get(i);
             final int y = layout.rowTop + i * image.rowHeight();
@@ -79,6 +81,18 @@ public final class BedrockScoreboardRenderer {
             left + (width - image.width()) / 2 + image.offsetX(), origin + image.offsetY(),
             left + (background == null ? 0 : background.rowOffsetX()), left - paddingX / 2, backgroundTop,
             left + width + paddingX - paddingX / 2, bottom + paddingY - paddingY / 2);
+    }
+
+    static ImageBounds imageBounds(final Layout layout, final BedrockScoreboardImages.Image image) {
+        final float scale = Math.min((float) image.width() / image.sourceWidth(), (float) image.height() / image.sourceHeight());
+        final float width = image.keepRatio() ? image.sourceWidth() * scale : image.width();
+        final float height = image.keepRatio() ? image.sourceHeight() * scale : image.height();
+        final float x = layout.imageX + (image.width() - width) / 2;
+        final float y = layout.imageY + (image.height() - height) / 2;
+        return new ImageBounds(x, y, x + width, y + height);
+    }
+
+    record ImageBounds(float left, float top, float right, float bottom) {
     }
 
     static List<Quad> slices(final Layout layout, final BedrockScoreboardImages.Background background) {

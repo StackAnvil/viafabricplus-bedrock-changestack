@@ -178,8 +178,102 @@ final class BedrockServerEntityAnimationTest {
         assertEquals(1F, second.expression("v.count", -1));
     }
 
+    @Test
+    void preparesAttachableDescriptionsOnceAcrossItemChangesAndRetiresThemWithThePack() throws Exception {
+        final var content = new CountingContent();
+        content.putString("manifest.json", content().getString("manifest.json"));
+        for (int item = 0; item < 96; item++) content.putString("attachables/item_" + item + ".json", """
+                {"minecraft:attachable":{"description":{"identifier":"fixture:item_%d",
+                  "animations":{"pose":"animation.item"},"scripts":{"animate":["pose"]}}}}
+                """.formatted(item));
+        content.putString("animations/item.json", """
+                {"animations":{"animation.item":{"loop":true,"bones":{"root":{"position":[1,0,0]}}}}}
+                """);
+        final var override = content();
+        override.putString("attachables/override.json", """
+                {"minecraft:attachable":{"description":{"identifier":"fixture:item_0",
+                  "animations":{"pose":"animation.override"},"scripts":{"animate":["pose"]}}}}
+                """);
+        override.putString("animations/override.json", """
+                {"animations":{"animation.override":{"loop":true,"bones":{"root":{"position":[3,0,0]}}}}}
+                """);
+        final var packs = new ResourcePackStorage(List.of(new ResourcePack(override), new ResourcePack(content)));
+        content.attachableReads = 0;
+        content.animationReads = 0;
+        BedrockActorAnimation.prepareEquipment(packs);
+        final int descriptionReads = content.attachableReads;
+        final int animationReads = content.animationReads;
+        assertEquals(96, descriptionReads);
+        assertTrue(animationReads > 0);
+        for (int item = 0; item < 12; item++) {
+            final var graph = BedrockActorAnimation.serverAttachable(packs, "fixture:item_" + item);
+            assertEquals(item == 0 ? 3F : 1F, graph.playback().sample(0, input(0, 0)).get("root").position().x());
+        }
+        assertNull(BedrockActorAnimation.serverAttachable(packs, "fixture:absent"));
+        assertEquals(descriptionReads, content.attachableReads);
+        assertEquals(animationReads, content.animationReads);
+
+        // A replacement generation restores the inherited description instead of retaining the old override.
+        final var replacement = new ResourcePackStorage(List.of(new ResourcePack(content)));
+        content.attachableReads = 0;
+        final var graph = BedrockActorAnimation.serverAttachable(replacement, "fixture:item_0");
+        assertEquals(1F, graph.playback().sample(0, input(0, 0)).get("root").position().x());
+        assertEquals(96, content.attachableReads);
+        assertEquals(3F, BedrockActorAnimation.serverAttachable(packs, "fixture:item_0")
+                .playback().sample(0, input(0, 0)).get("root").position().x());
+        assertEquals(96, content.attachableReads);
+    }
+
+    @Test
+    void backgroundEquipmentPreparationDoesNotBlockCachedActorResources() throws Exception {
+        final var cached = content();
+        cached.putString("entity/cached.json", """
+                {"minecraft:client_entity":{"description":{"identifier":"fixture:cached"}}}
+                """);
+        final var cachedPacks = stack(cached);
+        assertNotNull(BedrockActorAnimation.serverEntity(cachedPacks, "fixture:cached"));
+        final var entered = new java.util.concurrent.CountDownLatch(1);
+        final var release = new java.util.concurrent.CountDownLatch(1);
+        final var blocked = new InMemoryContent() {
+            private boolean preparing;
+            @Override
+            public String getString(final String path) {
+                if (this.preparing && path.startsWith("attachables/")) {
+                    entered.countDown();
+                    try { release.await(); }
+                    catch (InterruptedException interrupted) { throw new IllegalStateException(interrupted); }
+                }
+                return super.getString(path);
+            }
+        };
+        blocked.putString("manifest.json", content().getString("manifest.json"));
+        blocked.putString("attachables/item.json", """
+                {"minecraft:attachable":{"description":{"identifier":"fixture:item"}}}
+                """);
+        final var preparingPacks = stack(blocked);
+        blocked.preparing = true;
+        try (final var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            final var preparation = executor.submit(() -> { BedrockActorAnimation.prepareEquipment(preparingPacks); return null; });
+            try {
+                assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                final var actor = executor.submit(() -> BedrockActorAnimation.serverEntity(cachedPacks, "fixture:cached"));
+                assertNotNull(actor.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            } finally {
+                release.countDown();
+            }
+            preparation.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
     private static final class CountingContent extends InMemoryContent {
         private int animationReads;
+        private int attachableReads;
+
+        @Override
+        public String getString(final String path) {
+            if (path.startsWith("attachables/")) this.attachableReads++;
+            return super.getString(path);
+        }
 
         @Override
         public byte[] get(final String path) {

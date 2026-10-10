@@ -82,6 +82,9 @@ class BedrockScoreboardImagesTest {
         image.addProperty("height", 0);
         assertThrows(IllegalArgumentException.class, () -> BedrockScoreboardImages.parse(metadata));
         image.addProperty("height", 21);
+        image.addProperty("source_width", 360);
+        image.addProperty("source_height", 94);
+        image.addProperty("keep_ratio", true);
         metadata.getAsJsonArray("images").add(image.deepCopy());
         assertThrows(IllegalArgumentException.class, () -> BedrockScoreboardImages.parse(metadata));
     }
@@ -103,9 +106,28 @@ class BedrockScoreboardImagesTest {
     }
 
     @Test
+    void rectangularImagesFitInsideTheAuthoredHeaderUnlessRatioIsExplicitlyDisabled() {
+        final var metadata = metadata();
+        final var definition = metadata.getAsJsonArray("images").get(0).getAsJsonObject();
+        for (final boolean keepRatio : new boolean[]{true, false}) {
+            definition.addProperty("keep_ratio", keepRatio);
+            final var image = BedrockScoreboardImages.parse(metadata).get(FONT);
+            final var layout = BedrockScoreboardRenderer.layout(640, 347, 100, 8, image);
+            final var bounds = BedrockScoreboardRenderer.imageBounds(layout, image);
+            assertEquals(image.width(), bounds.right() - bounds.left(), .00001F);
+            assertEquals(keepRatio ? 17.233333F : 21F, bounds.bottom() - bounds.top(), .00002F);
+            assertEquals(layout.imageY() + (keepRatio ? 1.883333F : 0), bounds.top(), .00002F);
+            assertTrue(bounds.top() >= layout.headerTop());
+            assertTrue(bounds.bottom() <= layout.rowTop());
+        }
+        definition.addProperty("keep_ratio", "false");
+        assertThrows(IllegalArgumentException.class, () -> BedrockScoreboardImages.parse(metadata));
+    }
+
+    @Test
     void positiveAndNegativeImageOffsetsRemainInsideTheHeaderBudget() {
         for (int y : new int[]{-20, -1, 0, 1, 20}) {
-            final var image = new BedrockScoreboardImages.Image(FONT, TEXTURE, 66, 21, 4, y, 10, null);
+            final var image = new BedrockScoreboardImages.Image(FONT, TEXTURE, 66, 21, 4, y, 10, null, 360, 94, true);
             final var layout = BedrockScoreboardRenderer.layout(640, 347, 100, 8, image);
             assertTrue(layout.imageY() >= layout.headerTop());
             assertTrue(layout.imageY() + image.height() <= layout.rowTop());
@@ -175,6 +197,9 @@ class BedrockScoreboardImagesTest {
         image.addProperty("texture", TEXTURE.toString());
         image.addProperty("width", 66);
         image.addProperty("height", 21);
+        image.addProperty("source_width", 360);
+        image.addProperty("source_height", 94);
+        image.addProperty("keep_ratio", true);
         image.addProperty("row_height", 10);
         image.addProperty("offset_x", 0);
         image.addProperty("offset_y", 0);

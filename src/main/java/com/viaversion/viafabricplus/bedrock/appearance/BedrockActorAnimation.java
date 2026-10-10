@@ -27,15 +27,18 @@ import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 public final class BedrockActorAnimation {
     // Values contain parsed resources only. They must not retain their weak storage keys.
     private static final Map<ResourcePackStorage, ServerResources> SERVER_RESOURCES = new WeakHashMap<>();
+    private static final Map<ResourcePackStorage, Map<String, JsonObject>> ATTACHABLE_DESCRIPTIONS = new WeakHashMap<>();
 
     private record ServerResources(Map<String, JsonObject> animations,
                                    Map<String, ControllerResource> controllers,
                                    BedrockResourceLibrary effects) {
     }
 
-    private static synchronized ServerResources serverResources(final ResourcePackStorage packs) throws IOException {
-        final ServerResources cached = SERVER_RESOURCES.get(packs);
-        if (cached != null) return cached;
+    private static ServerResources serverResources(final ResourcePackStorage packs) throws IOException {
+        synchronized (SERVER_RESOURCES) {
+            final ServerResources cached = SERVER_RESOURCES.get(packs);
+            if (cached != null) return cached;
+        }
         final BedrockResourceLibrary builtin = BedrockBuiltinAssets.load().library();
         final ServerResources inherited = resources(builtin);
         final Map<String, JsonObject> animations = new LinkedHashMap<>(inherited.animations());
@@ -61,8 +64,10 @@ public final class BedrockActorAnimation {
         }
         final ServerResources resources = new ServerResources(Map.copyOf(animations), Map.copyOf(controllers),
                 BedrockResourceLibrary.serverActors(builtin, packs));
-        SERVER_RESOURCES.put(packs, resources);
-        return resources;
+        synchronized (SERVER_RESOURCES) {
+            final ServerResources existing = SERVER_RESOURCES.putIfAbsent(packs, resources);
+            return existing == null ? resources : existing;
+        }
     }
 
     private static ServerResources resources(final BedrockResourceLibrary library) throws IOException {
@@ -90,34 +95,54 @@ public final class BedrockActorAnimation {
     }
 
     public static BedrockActorAnimation serverAttachable(final ResourcePackStorage packs, final String identifier) throws IOException {
-        return serverActor(packs, "attachables/", "minecraft:attachable", identifier);
+        final JsonObject description = attachableDescriptions(packs).get(identifier);
+        return description == null ? null : serverActor(packs, description);
     }
 
     public static BedrockActorAnimation serverEntity(final ResourcePackStorage packs,
                                                      final String identifier) throws IOException {
-        return serverActor(packs, "entity/", "minecraft:client_entity", identifier);
+        final var effective = packs.getEntities().getDescription(identifier);
+        return effective == null ? null : serverActor(packs, JsonParser.parseString(effective.toString()).getAsJsonObject());
     }
 
-    private static BedrockActorAnimation serverActor(final ResourcePackStorage packs,
-                                                    final String folder, final String field, final String identifier) throws IOException {
-        final var effective = field.equals("minecraft:client_entity") ? packs.getEntities().getDescription(identifier) : null;
-        JsonObject entity = effective == null ? null : JsonParser.parseString(effective.toString()).getAsJsonObject();
+    /** Runs on the equipment preparation worker before the immutable storage is published. */
+    static void prepareEquipment(final ResourcePackStorage packs) throws IOException {
+        attachableDescriptions(packs);
+        serverResources(packs);
+    }
+
+    private static Map<String, JsonObject> attachableDescriptions(final ResourcePackStorage packs) throws IOException {
+        synchronized (ATTACHABLE_DESCRIPTIONS) {
+            final var cached = ATTACHABLE_DESCRIPTIONS.get(packs);
+            if (cached != null) return cached;
+        }
+        final Map<String, JsonObject> descriptions = new LinkedHashMap<>();
         try {
             for (final var pack : packs.getPackStackBottomToTop()) {
-                if (!field.equals("minecraft:client_entity")) {
-                    for (final String path : pack.content().getFilesDeep(folder, ".json")) {
-                        final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
-                        if (!document.has(field)) continue;
-                        final JsonObject description = document.getAsJsonObject(field).getAsJsonObject("description");
-                        if (identifier.equals(description.get("identifier").getAsString())) entity = description;
-                    }
+                for (final String path : pack.content().getFilesDeep("attachables/", ".json")) {
+                    final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
+                    final JsonObject attachable = document.getAsJsonObject("minecraft:attachable");
+                    if (attachable == null) continue;
+                    final JsonObject description = attachable.getAsJsonObject("description");
+                    descriptions.put(description.get("identifier").getAsString(), description);
                 }
             }
-            if (entity == null) return null;
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid server attachable animation description", invalid);
+        }
+        final var resolved = Map.copyOf(descriptions);
+        synchronized (ATTACHABLE_DESCRIPTIONS) {
+            final var existing = ATTACHABLE_DESCRIPTIONS.putIfAbsent(packs, resolved);
+            return existing == null ? resolved : existing;
+        }
+    }
+
+    private static BedrockActorAnimation serverActor(final ResourcePackStorage packs, final JsonObject entity) throws IOException {
+        try {
             final ServerResources resources = serverResources(packs);
             return new BedrockActorAnimation(entity, Map.of(), resources.animations(), resources.controllers(), resources.effects());
-        } catch (RuntimeException e) {
-            throw new IOException("Invalid server actor animation graph", e);
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid server actor animation graph", invalid);
         }
     }
 

@@ -36,7 +36,9 @@ public final class BedrockEquipmentResources {
             failed = false;
             equipment = BedrockActorDependencies.get(accepted).thenApplyAsync(dependencies -> {
                 try {
-                    return merge(dependencies);
+                    final ResourcePackStorage prepared = merge(dependencies);
+                    BedrockActorAnimation.prepareEquipment(prepared);
+                    return prepared;
                 } catch (IOException invalid) { throw new CompletionException(invalid); }
             });
         }

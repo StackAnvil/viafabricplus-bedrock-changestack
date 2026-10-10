@@ -79,6 +79,47 @@ class BedrockPlayerControllersTest {
         assertFalse(invisible.surfaces().getFirst().visibility().getFirst().visible());
     }
 
+    @Test
+    void resolvesOnlyDeclaredControllersWhenCreatingAnEquipmentScope() throws Exception {
+        final var entity = new BedrockEntityData("test:item", new BedrockEntityData.Scripts(List.of(), List.of(),
+                new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
+                List.of(new BedrockEntityData.RenderController("test:used", "")),
+                Map.of("default", "entity_alphatest"), Map.of(),
+                Map.of("default", "textures/item"), Map.of("default", "geometry.item"));
+        final var controller = new BedrockRenderController("test:used", Map.of("*", "Material.default"),
+                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1",
+                BedrockRenderController.UvAnimation.IDENTITY,
+                List.of(new BedrockRenderController.BoneVisibility("root", "1")));
+        final var definitions = new CountingControllers();
+        definitions.put(controller.identifier(), controller);
+        for (int index = 0; index < 2048; index++) definitions.put("test:unused_" + index, controller);
+        for (int lifetime = 0; lifetime < 12; lifetime++) {
+            final var scope = new BedrockPlayerControllers(entity, definitions);
+            final var selection = scope.select(0, Map.of(), Map.of(), Map.of());
+            assertEquals(1, selection.surfaces().size());
+            assertTrue(selection.surfaces().getFirst().visibility().getFirst().matches("root"));
+        }
+        assertEquals(12, definitions.lookups);
+        assertEquals(0, definitions.scans);
+    }
+
+    private static final class CountingControllers extends java.util.HashMap<String, BedrockRenderController> {
+        private int scans;
+        private int lookups;
+
+        @Override
+        public BedrockRenderController get(final Object key) {
+            this.lookups++;
+            return super.get(key);
+        }
+
+        @Override
+        public java.util.Set<Map.Entry<String, BedrockRenderController>> entrySet() {
+            this.scans++;
+            return super.entrySet();
+        }
+    }
+
     private static BedrockPlayerControllers controllers(final boolean combined) {
         final var scripts = new BedrockEntityData.Scripts(List.of("v.show_hat = 0;"), List.of(
                 "v.visible = q.mark_variant != 255;",

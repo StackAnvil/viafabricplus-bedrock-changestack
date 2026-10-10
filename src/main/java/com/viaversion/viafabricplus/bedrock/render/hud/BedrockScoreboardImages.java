@@ -110,10 +110,17 @@ public final class BedrockScoreboardImages extends SimplePreparableReloadListene
                 background = null;
             }
             final Image definition = new Image(font, Identifier.parse(textureName), integer(image.get("width"), 1, 1024),
-                integer(image.get("height"), 1, 1024), integer(image.get("offset_x"), -1024, 1024), integer(image.get("offset_y"), -1024, 1024), integer(image.get("row_height"), 1, 64), background);
+                integer(image.get("height"), 1, 1024), integer(image.get("offset_x"), -1024, 1024), integer(image.get("offset_y"), -1024, 1024), integer(image.get("row_height"), 1, 64), background,
+                integer(image.get("source_width"), 1, 4096), integer(image.get("source_height"), 1, 4096), bool(image.get("keep_ratio")));
             if (images.putIfAbsent(font, definition) != null) throw new IllegalArgumentException("Duplicate scoreboard image font");
         }
         return Map.copyOf(images);
+    }
+
+    private static boolean bool(final JsonElement value) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+            throw new IllegalArgumentException("Expected scoreboard image boolean");
+        return value.getAsBoolean();
     }
 
     private static int integer(final JsonElement value, final int min, final int max) {
@@ -134,6 +141,6 @@ public final class BedrockScoreboardImages extends SimplePreparableReloadListene
     public record Background(Identifier texture, float alpha, int baseWidth, int baseHeight, int slice, int paddingX, int paddingY, int rowOffsetX, int rowOffsetY) {
     }
 
-    public record Image(Identifier font, Identifier texture, int width, int height, int offsetX, int offsetY, int rowHeight, Background background) {
+    public record Image(Identifier font, Identifier texture, int width, int height, int offsetX, int offsetY, int rowHeight, Background background, int sourceWidth, int sourceHeight, boolean keepRatio) {
     }
 }

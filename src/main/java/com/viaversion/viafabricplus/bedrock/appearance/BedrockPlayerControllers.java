@@ -35,8 +35,19 @@ public final class BedrockPlayerControllers {
             final BedrockEntityData entity, final Map<String, BedrockRenderController> controllers,
             final Map<String, UvAnimation> uvAnimations) {
         this.entity = entity;
-        this.controllers = Map.copyOf(controllers);
-        this.uvAnimations = Map.copyOf(uvAnimations);
+        // Equipment changes create a new variable scope, not a new copy of every server controller.
+        final Map<String, BedrockRenderController> selected = new HashMap<>();
+        final Map<String, UvAnimation> uv = new HashMap<>();
+        for (final var reference : entity.getControllers()) {
+            final var controller = controllers.get(reference.identifier());
+            if (controller == null) continue;
+            selected.put(reference.identifier(), controller);
+            final var nativeUv = controller.uvAnimation();
+            uv.put(reference.identifier(), uvAnimations.getOrDefault(reference.identifier(),
+                    new UvAnimation(nativeUv.offsetU(), nativeUv.offsetV(), nativeUv.scaleU(), nativeUv.scaleV())));
+        }
+        this.controllers = Map.copyOf(selected);
+        this.uvAnimations = Map.copyOf(uv);
         final Map<String, BedrockBonePattern> patterns = new HashMap<>();
         for (final var controller : this.controllers.values()) {
             for (final var rule : controller.partVisibility())
@@ -93,15 +104,14 @@ public final class BedrockPlayerControllers {
                 for (final var array : group) {
                     final String[] values = new String[array.values().size()];
                     for (int index = 0; index < values.length; index++) values[index] = this.value(molang, array.values().get(index)).getAsString();
-                    arrays.put(array.name().replaceFirst("(?i)^array\\.", ""), values);
+                    final String name = array.name();
+                    arrays.put(name.regionMatches(true, 0, "array.", 0, 6) ? name.substring(6) : name, values);
                 }
             }
             molang.binding("array", arrays);
             final String geometry = this.value(molang, controller.geometryExpression()).getAsString();
             final String material = controller.materialsMap().containsKey("*") ? this.value(molang, controller.materialsMap().get("*")).getAsString() : "entity_alphatest";
-            final var nativeUv = controller.uvAnimation();
-            final UvAnimation animation = this.uvAnimations.getOrDefault(reference.identifier(),
-                    new UvAnimation(nativeUv.offsetU(), nativeUv.offsetV(), nativeUv.scaleU(), nativeUv.scaleV()));
+            final UvAnimation animation = this.uvAnimations.get(reference.identifier());
             final Uv uv = new Uv(
                     (float) this.value(molang, animation.offsetX()).getAsNumber(), (float) this.value(molang, animation.offsetY()).getAsNumber(),
                     (float) this.value(molang, animation.scaleX()).getAsNumber(), (float) this.value(molang, animation.scaleY()).getAsNumber());
