@@ -62,7 +62,7 @@ final class BedrockModelLocators {
         return model(model, true);
     }
 
-    private static Map<String, Locator> model(final JsonObject model, final boolean modern) {
+    static Map<String, Locator> model(final JsonObject model, final boolean modern) {
         final Map<String, Locator> locators = new LinkedHashMap<>();
         if (!model.has("bones")) return Map.of();
         for (final var entry : model.getAsJsonArray("bones")) {
