@@ -31,12 +31,12 @@ public final class BedrockEquipmentResources {
     public static synchronized ResourcePackStorage get(final ResourcePackStorage accepted) throws IOException {
         if (accepted == null) return null;
         if (source != accepted) {
+            if (equipment != null) equipment.cancel(false);
             source = accepted;
             failed = false;
-            equipment = CompletableFuture.supplyAsync(() -> {
+            equipment = BedrockActorDependencies.get(accepted).thenApplyAsync(dependencies -> {
                 try {
-                    return merge(BedrockBuiltinAssets.load().library(),
-                            NativeActorLibrary.resources(accepted.getPackStackBottomToTop(), accepted::isServerPack));
+                    return merge(dependencies);
                 } catch (IOException invalid) { throw new CompletionException(invalid); }
             });
         }
@@ -50,11 +50,12 @@ public final class BedrockEquipmentResources {
 
     static ResourcePackStorage merge(final BedrockResourceLibrary builtin,
                                      final List<NativeActorLibrary.Layer> accepted) throws IOException {
-        final List<NativeActorLibrary.Layer> layers = new ArrayList<>(
-                NativeActorLibrary.resources(builtin.resourcePacks(), _ -> false));
-        layers.addAll(accepted);
-        final BedrockResourceLibrary library = BedrockResourceLibrary.withServerPacks(builtin,
-                accepted.stream().map(NativeActorLibrary.Layer::resources).toList());
+        return merge(BedrockActorDependencies.merge(builtin, accepted));
+    }
+
+    private static ResourcePackStorage merge(final BedrockActorDependencies.Resolved dependencies) throws IOException {
+        final var layers = dependencies.layers();
+        final var library = dependencies.library();
         final Set<String> equippedModels = new HashSet<>();
         final Set<String> equippedTextures = new HashSet<>();
         for (final var layer : layers) {
@@ -113,6 +114,7 @@ public final class BedrockEquipmentResources {
 
     public static synchronized void clear() {
         source = null;
+        if (equipment != null) equipment.cancel(false);
         equipment = null;
         failed = false;
     }

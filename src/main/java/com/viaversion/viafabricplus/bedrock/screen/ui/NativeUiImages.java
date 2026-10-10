@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -27,6 +28,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** Draws accepted pack textures and bounded public HTTPS images. */
 public final class NativeUiImages implements AutoCloseable {
+    private static final int MAX_PACK_IMAGES = 256;
     private static final ExecutorService DOWNLOADS = new ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS,
         new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("Bedrock UI images-", 0).factory(),
         new ThreadPoolExecutor.AbortPolicy());
@@ -34,8 +36,8 @@ public final class NativeUiImages implements AutoCloseable {
         .followRedirects(HttpClient.Redirect.NEVER).build();
     private static NativeUiImageCache remoteCache;
     private final Map<String, Remote> remote = new HashMap<>();
-    private final Map<Identifier, Image> images = new HashMap<>();
-    private final Map<Identifier, Object> failedImages = new HashMap<>();
+    private final LinkedHashMap<Identifier, Image> images = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
+    private final LinkedHashMap<Identifier, Object> failedImages = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
     private volatile boolean closed;
     private final AtomicLong remotePixels = new AtomicLong();
     private boolean failed;
@@ -124,15 +126,17 @@ public final class NativeUiImages implements AutoCloseable {
         if (this.failedImages.get(id) == resource.source()) return null;
         final Image cached = this.images.get(id);
         if (cached != null && cached.source == resource.source()) return cached;
-        if (!this.images.containsKey(id) && this.images.size() >= 256) throw new IllegalArgumentException("Too many native UI textures");
         try (final var input = resource.open(); final NativeImage pixels = NativeImage.read(input)) {
             if (pixels.getWidth() > 4096 || pixels.getHeight() > 4096)
                 throw new IOException("Native UI texture exceeds size limits");
             final Image image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
             this.images.put(id, image);
+            if (this.images.size() > MAX_PACK_IMAGES) this.images.pollFirstEntry();
+            this.failedImages.remove(id);
             return image;
         } catch (final IOException | RuntimeException error) {
             this.failedImages.put(id, resource.source());
+            if (this.failedImages.size() > MAX_PACK_IMAGES) this.failedImages.pollFirstEntry();
             this.failed = true;
             return null;
         }

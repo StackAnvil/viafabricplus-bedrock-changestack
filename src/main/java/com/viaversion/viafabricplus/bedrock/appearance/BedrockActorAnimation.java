@@ -44,7 +44,7 @@ public final class BedrockActorAnimation {
         for (final var pack : packs.getPackStackBottomToTop()) {
             for (final String folder : List.of("animations/", "animation_controllers/")) {
                 for (final String path : pack.content().getFilesDeep(folder, ".json")) {
-                    final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
+                    final JsonObject document = builtin.document(path, pack.content().get(path));
                     final String field = folder.equals("animations/") ? "animations" : "animation_controllers";
                     final JsonObject definitions = document.getAsJsonObject(field);
                     if (definitions == null) continue;

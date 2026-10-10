@@ -30,11 +30,14 @@ public final class BedrockEntityResources {
 
     public static synchronized ResourcePackStorage get(final ResourcePackStorage accepted, final String identifier) {
         if (accepted == null) return null;
-        if (source != accepted) { clear(); source = accepted; }
-        final var result = ACTORS.computeIfAbsent(identifier, _ -> CompletableFuture.supplyAsync(() -> {
+        if (source != accepted) {
+            ACTORS.values().forEach(result -> result.cancel(false));
+            ACTORS.clear();
+            source = accepted;
+        }
+        final var result = ACTORS.computeIfAbsent(identifier, _ -> BedrockActorDependencies.get(accepted).thenApplyAsync(dependencies -> {
             try {
-                return merge(BedrockBuiltinAssets.load().library(),
-                        NativeActorLibrary.resources(accepted.getPackStackBottomToTop(), accepted::isServerPack), identifier);
+                return merge(dependencies, identifier);
             } catch (IOException invalid) { throw new CompletionException(invalid); }
         }));
         // A failed actor keeps its Java fallback for this generation, without repeated log spam.
@@ -43,17 +46,18 @@ public final class BedrockEntityResources {
 
     static ResourcePackStorage merge(final BedrockResourceLibrary builtin,
                                      final List<NativeActorLibrary.Layer> accepted, final String identifier) throws IOException {
-        final var library = BedrockResourceLibrary.withServerPacks(builtin,
-                accepted.stream().map(NativeActorLibrary.Layer::resources).toList());
+        return merge(BedrockActorDependencies.merge(builtin, accepted), identifier);
+    }
+
+    private static ResourcePackStorage merge(final BedrockActorDependencies.Resolved dependencies, final String identifier) throws IOException {
+        final var library = dependencies.library();
         final var entity = library.entity(identifier);
         if (entity == null) return null;
         final var description = entity.getAsJsonObject("description");
         final Set<String> textures = new HashSet<>();
         if (description.has("textures")) description.getAsJsonObject("textures").entrySet()
                 .forEach(entry -> textures.add(entry.getValue().getAsString()));
-        final List<NativeActorLibrary.Layer> layers = new ArrayList<>(
-                NativeActorLibrary.resources(builtin.resourcePacks(), _ -> false));
-        layers.addAll(accepted);
+        final var layers = dependencies.layers();
         final List<NativeActorLibrary.Layer> selected = new ArrayList<>();
         for (final var layer : layers) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
@@ -99,5 +103,10 @@ public final class BedrockEntityResources {
 
     private static byte[] bytes(final JsonObject json) { return json.toString().getBytes(StandardCharsets.UTF_8); }
 
-    public static synchronized void clear() { source = null; ACTORS.clear(); }
+    public static synchronized void clear() {
+        source = null;
+        ACTORS.values().forEach(result -> result.cancel(false));
+        ACTORS.clear();
+        BedrockActorDependencies.clear();
+    }
 }

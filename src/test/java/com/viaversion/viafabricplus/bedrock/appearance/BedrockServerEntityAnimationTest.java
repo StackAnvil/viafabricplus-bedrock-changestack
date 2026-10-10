@@ -158,8 +158,10 @@ final class BedrockServerEntityAnimationTest {
         final var packs = stack(content);
         content.animationReads = 0;
         final var first = BedrockActorAnimation.serverEntity(packs, "fixture:actor").playback();
+        final int firstReads = content.animationReads;
+        assertTrue(firstReads > 0);
         final var second = BedrockActorAnimation.serverEntity(packs, "fixture:other").playback();
-        assertEquals(1, content.animationReads);
+        assertEquals(firstReads, content.animationReads);
         assertEquals(1F, first.sample(0, input(0, 0)).get("root").rotation().x());
         assertEquals(2F, first.sample(1, input(1, 0)).get("root").rotation().x());
         assertEquals(1F, second.sample(0, input(0, 0)).get("root").rotation().x());
@@ -167,9 +169,11 @@ final class BedrockServerEntityAnimationTest {
         final var replacement = new CountingContent();
         for (final String file : content.getFilesDeep("", ".json")) replacement.putString(file, content.getString(file));
         replacement.putString("animations/actor.json", animation.formatted(3));
-        final var replaced = BedrockActorAnimation.serverEntity(stack(replacement), "fixture:actor").playback();
+        final var replacementStack = stack(replacement);
+        replacement.animationReads = 0;
+        final var replaced = BedrockActorAnimation.serverEntity(replacementStack, "fixture:actor").playback();
         assertEquals(3F, replaced.sample(0, input(0, 0)).get("root").rotation().x());
-        assertEquals(1, replacement.animationReads);
+        assertEquals(firstReads, replacement.animationReads);
         assertEquals(2F, first.expression("v.count", -1));
         assertEquals(1F, second.expression("v.count", -1));
     }
@@ -178,9 +182,9 @@ final class BedrockServerEntityAnimationTest {
         private int animationReads;
 
         @Override
-        public String getString(final String path) {
+        public byte[] get(final String path) {
             if (path.startsWith("animations/")) this.animationReads++;
-            return super.getString(path);
+            return super.get(path);
         }
     }
 

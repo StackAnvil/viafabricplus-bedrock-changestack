@@ -48,13 +48,15 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
     }
 
     @Test
-    void preservesNativeLayersAndExactPathsWithoutExportingDefinitions() throws Exception {
+    void preservesNativeLayersAndExactPathsWithCachedVisualPayloads() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         files.put("library/vanilla_1.10/textures/items/shared.tga", new byte[] {10});
         files.put("library/vanilla/textures/items/shared.png", new byte[] {1});
         files.put("library/vanilla_1.9/textures/items/shared.png", new byte[] {9});
         files.put("library/vanilla_base/textures/items/CaseSensitive.jpg", new byte[] {2});
         files.put("library/vanilla/textures/item_texture.json", new byte[] {'{', '}'});
+        files.put("library/vanilla/textures/terrain_texture.json", new byte[] {'{', '}'});
+        files.put("library/vanilla/textures/unrelated.json", new byte[] {'{', '}'});
         files.put("library/vanilla/ui/ui_common.json", new byte[] {3});
         files.put("library/vanilla/textures/items/shared.json", new byte[] {4});
         files.put("library/vanilla/entity/player.entity.json", new byte[] {'{', '}'});
@@ -69,16 +71,17 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
         assertNull(packs.get(1).content().get("textures/items/casesensitive.jpg"));
         assertArrayEquals(new byte[] {9}, packs.get(2).content().get("textures/items/shared.png"));
         assertArrayEquals(new byte[] {10}, packs.get(3).content().get("textures/items/shared.tga"));
+        assertSame(files.get("library/vanilla/textures/item_texture.json"), packs.getFirst().content().get("textures/item_texture.json"));
+        assertSame(files.get("library/vanilla/textures/terrain_texture.json"), packs.getFirst().content().get("textures/terrain_texture.json"));
         for (final ResourcePack pack : packs) {
-            assertFalse(pack.content().contains("textures/item_texture.json"));
+            assertFalse(pack.content().contains("textures/unrelated.json"));
             assertFalse(pack.content().contains("entity/player.entity.json"));
         }
         assertEquals(4, packs.stream().map(ResourcePack::key).distinct().count());
         assertEquals(packs.stream().map(ResourcePack::key).toList(),
                 library.resourcePacks().stream().map(ResourcePack::key).toList());
-        packs.getFirst().content().get("textures/items/shared.png")[0] = 99;
-        assertArrayEquals(new byte[] {1}, files.get("library/vanilla/textures/items/shared.png"));
-        assertArrayEquals(new byte[] {1}, library.resourcePacks().getFirst().content().get("textures/items/shared.png"));
+        assertSame(packs, library.resourcePacks());
+        assertSame(files.get("library/vanilla/textures/items/shared.png"), packs.getFirst().content().get("textures/items/shared.png"));
     }
 
     @Test

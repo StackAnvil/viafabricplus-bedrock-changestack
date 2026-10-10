@@ -40,6 +40,42 @@ final class BedrockWorldActorAppearanceTest {
     }
 
     @Test
+    void keepsTheNativeCrystalRateAcrossFrameRatesAndAnimationLoops() throws Exception {
+        final var definition = appearance(null);
+        for (final int framesPerSecond : List.of(20, 60, 144)) {
+            final var actor = definition.playback();
+            BedrockWorldActorAppearance.Frame sampled = null;
+            for (int frame = 0; frame <= framesPerSecond * 3; frame++) {
+                final float seconds = (float) frame / framesPerSecond;
+                sampled = actor.sample(seconds, new BedrockActorAnimation.Frame(
+                        Map.of("show_bottom", true, "life_time", seconds), Map.of("time_offset", 0F)));
+            }
+            assertNotNull(sampled);
+            // Target 1.26.51.1 animation.ender_crystal.move rotates each nested bone
+            // by -60 degrees per second and bobs at 230 degrees per second.
+            for (final String bone : List.of("outerglass", "innerglass", "crystal")) {
+                assertEquals(14.5F - 3F * 60F, sampled.pose().get(bone).rotation().y(), .001F);
+            }
+            assertEquals(16F + (float) Math.sin(Math.toRadians(3F * 230F)) * 8F,
+                    sampled.pose().get("outerglass").position().y(), .001F);
+        }
+    }
+
+    @Test
+    void keepsTheCrystalRandomPhaseForItsPlaybackLifetime() throws Exception {
+        final var actor = appearance(null).playback();
+        final var first = actor.sample(0, new BedrockActorAnimation.Frame(
+                Map.of("show_bottom", true, "life_time", 0F), Map.of()));
+        final var next = actor.sample(1, new BedrockActorAnimation.Frame(
+                Map.of("show_bottom", true, "life_time", 1F), Map.of()));
+        assertNotNull(first);
+        assertNotNull(next);
+        for (final String bone : List.of("outerglass", "innerglass", "crystal")) {
+            assertEquals(-60F, next.pose().get(bone).rotation().y() - first.pose().get(bone).rotation().y(), .02F);
+        }
+    }
+
+    @Test
     void keepsJavaFallbackWhenAnOverrideNeedsAnUnsupportedQueryOrMaterial() throws Exception {
         for (final String unsupported : List.of("query.unsupported", "Material.unsupported")) {
             final var actor = appearance("{\"render_controllers\":{\"controller.render.ender_crystal\":{\"geometry\":\"Geometry.default\",\"materials\":[{\"*\":\""
