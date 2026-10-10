@@ -105,9 +105,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                 throw new IllegalArgumentException("Missing native entity property");
             return snapshot.properties().get(String.valueOf(args.getFirst()));
         });
-        queries.put("position_delta", (BedrockActorAnimation.Query) args -> args.size() != 1 ? 0F : switch (((Number) args.getFirst()).intValue()) {
-            case 0 -> entity.getX() - entity.xo; case 1 -> entity.getY() - entity.yo; case 2 -> entity.getZ() - entity.zo; default -> 0F;
-        });
+        queries.put("position_delta", positionDeltaQuery(entity));
         if (entity instanceof LivingEntity living) {
             queries.put("target_x_rotation", Mth.rotLerp(partial, entity.xRotO, entity.getXRot()));
             queries.put("target_y_rotation", Mth.rotLerp(partial, living.yHeadRotO, living.yHeadRot) - yaw);
@@ -130,6 +128,15 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         } catch (IOException | RuntimeException unsupported) {
             actor.failed = true; actor.frame = null; return false;
         }
+    }
+
+    static BedrockActorAnimation.Query positionDeltaQuery(final Entity entity) {
+        final double dx = entity.getX() - entity.xo;
+        final double dy = entity.getY() - entity.yo;
+        final double dz = entity.getZ() - entity.zo;
+        return args -> args.size() != 1 ? 0F : switch (((Number) args.getFirst()).intValue()) {
+            case 0 -> dx; case 1 -> dy; case 2 -> dz; default -> 0F;
+        };
     }
 
     @Override

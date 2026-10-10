@@ -89,7 +89,11 @@ final class BedrockResourceLibrary {
         models.replaceAll((name, documents) -> List.copyOf(documents));
         this.models = Map.copyOf(models);
         this.sounds = this.readSounds();
-        this.translations = new net.raphimc.viabedrock.api.resourcepack.SoundTranslations(packs.stream().map(Pack::files).toList());
+        final var languagePacks = packs.subList(builtin == null ? 0 : builtin.packs.size(), packs.size())
+                .stream().map(Pack::files).toList();
+        this.translations = builtin == null
+                ? new net.raphimc.viabedrock.api.resourcepack.SoundTranslations(languagePacks)
+                : builtin.translations.withOverrides(languagePacks);
         final Map<String, BedrockLevelSounds.Configured> levelSounds = new LinkedHashMap<>();
         for (final Pack pack : this.packs) {
             final byte[] bytes = pack.files.get("sounds.json");

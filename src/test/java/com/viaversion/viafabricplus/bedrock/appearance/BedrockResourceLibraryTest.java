@@ -26,6 +26,25 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void actorLibrariesShareBundledCaptionTablesAndOverlayOnlyServerLocales() throws Exception {
+        final var builtin = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/texts/de_DE.lang", "caption=localized\n".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                "library/vanilla/texts/en_US.lang", "caption=english\nfallback=base\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        final var captions = BedrockResourceLibrary.class.getDeclaredField("translations");
+        captions.setAccessible(true);
+        for (int actor = 0; actor < 32; actor++) {
+            final var selected = BedrockResourceLibrary.withServerPacks(builtin,
+                    List.of(Map.of("textures/entity/fixture.png", new byte[]{(byte) actor})));
+            assertSame(captions.get(builtin), captions.get(selected));
+        }
+        final var server = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
+                "texts/en_US.lang", "caption=server\nfallback=server\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        assertEquals("localized", server.translate("caption", "de_de"));
+        assertEquals("server", server.translate("caption", "unknown"));
+        assertEquals("server", server.translate("fallback", "de_de"));
+    }
+
+    @Test
     void selectsTheHighestTexturePackBeforeSelectingAnImageFormat() throws Exception {
         final var png = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         png.setRGB(0, 0, 0xFFFF0000);
