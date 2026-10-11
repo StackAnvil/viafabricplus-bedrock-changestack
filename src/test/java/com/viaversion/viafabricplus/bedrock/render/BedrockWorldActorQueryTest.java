@@ -9,7 +9,9 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Shulker;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,4 +46,17 @@ final class BedrockWorldActorQueryTest {
             assertFalse(field.get(delta) instanceof Entity);
         }
     }
+    @Test
+    void bindsShulkerVariablesToInterpolatedPeekAndAttachmentMetadata() {
+        final var shulker = mock(Shulker.class);
+        when(shulker.getClientPeekAmount(.25F)).thenReturn(.375F);
+        for (final var face : Direction.values()) {
+            when(shulker.getAttachFace()).thenReturn(face);
+            final var variables = BedrockWorldActorRenderer.actorVariables(shulker, .25F);
+            assertEquals(.375F, variables.get("shulker.peekamount"));
+            assertEquals((float) face.get3DDataValue(), variables.get("shulker.facingdirection"));
+        }
+        assertTrue(BedrockWorldActorRenderer.actorVariables(mock(Entity.class), 0).isEmpty());
+    }
+
 }

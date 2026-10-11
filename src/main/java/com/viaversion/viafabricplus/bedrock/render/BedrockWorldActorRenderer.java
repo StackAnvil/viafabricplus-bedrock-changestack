@@ -38,6 +38,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.monster.Shulker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /** Keeps Java gameplay entities while using supported native definitions for their appearance. */
@@ -119,7 +120,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         try {
             actor.playback.commands(BedrockActorState.animations(entity.getUUID()));
             actor.shadowRadius = original.createRenderState(entity, partial).shadowRadius;
-            actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, Map.of()));
+            actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, actorVariables(entity, partial)));
             actor.yaw = yaw; actor.scale = snapshot.scale();
             if (actor.frame == null) { actor.failed = true; return false; }
             // Complete texture registration before selecting the renderer, so missing images keep Java visible.
@@ -128,6 +129,14 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         } catch (IOException | RuntimeException unsupported) {
             actor.failed = true; actor.frame = null; return false;
         }
+    }
+
+    static Map<String, Float> actorVariables(final Entity entity, final float partial) {
+        if (entity instanceof Shulker shulker) {
+            return Map.of("shulker.peekamount", shulker.getClientPeekAmount(partial),
+                    "shulker.facingdirection", (float) shulker.getAttachFace().get3DDataValue());
+        }
+        return Map.of();
     }
 
     static BedrockActorAnimation.Query positionDeltaQuery(final Entity entity) {

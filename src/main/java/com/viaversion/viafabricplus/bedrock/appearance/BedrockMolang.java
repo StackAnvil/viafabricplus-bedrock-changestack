@@ -140,7 +140,7 @@ final class BedrockMolang {
     }
 
     void variables(final Map<String, Float> values) {
-        values.forEach((name, value) -> this.variables.set(name, NumberValue.of(value)));
+        values.forEach((name, value) -> this.variables.setPath(name, NumberValue.of(value)));
     }
 
     void variables(final MolangVariables values) {

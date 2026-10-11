@@ -83,4 +83,35 @@ final class BedrockWorldActorAppearanceTest {
             assertNull(actor.sample(0, new BedrockActorAnimation.Frame(Map.of("show_bottom", true), Map.of())));
         }
     }
+    @Test
+    void bundledShulkerUsesAttachmentAndPeekVariablesForEveryFace() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var packs = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:shulker");
+        final var definition = new BedrockWorldActorAppearance(packs, "minecraft:shulker");
+        final var queries = Map.<String, Object>of("variant", 0, "life_time", 0F,
+                "modified_distance_moved", 0F, "target_x_rotation", 0F, "target_y_rotation", 0F);
+        final float[][] positions = {{0, 0, 0}, {0, 16, 0}, {0, 7.99F, 7.99F},
+                {0, 7.99F, -7.99F}, {-7.99F, 7.99F, 0}, {7.99F, 7.99F, 0}};
+        final float[][] rotations = {{0, 0, 0}, {180, 0, 0}, {90, 0, 180},
+                {-90, 0, 0}, {0, 0, 90}, {0, 0, -90}};
+        for (int face = 0; face < 6; face++) {
+            final var actor = definition.playback();
+            final var closed = actor.sample(0, new BedrockActorAnimation.Frame(queries,
+                    Map.of("shulker.facingdirection", (float) face, "shulker.peekamount", 0F)));
+            final var opened = actor.sample(.05F, new BedrockActorAnimation.Frame(queries,
+                    Map.of("shulker.facingdirection", (float) face, "shulker.peekamount", 1F)));
+            assertNotNull(closed);
+            assertNotNull(opened);
+            assertEquals(1, opened.draws().size());
+            final var base = opened.pose().get("base");
+            assertEquals(positions[face][0], base.position().x(), .001F);
+            assertEquals(positions[face][1], base.position().y(), .001F);
+            assertEquals(positions[face][2], base.position().z(), .001F);
+            assertEquals(rotations[face][0], base.rotation().x(), .001F);
+            assertEquals(rotations[face][1], base.rotation().y(), .001F);
+            assertEquals(rotations[face][2], base.rotation().z(), .001F);
+            assertNotEquals(closed.pose().get("lid"), opened.pose().get("lid"));
+        }
+    }
+
 }

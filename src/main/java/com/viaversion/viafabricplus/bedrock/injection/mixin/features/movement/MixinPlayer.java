@@ -25,6 +25,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockCollisionContacts;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import net.raphimc.viabedrock.api.model.FlightMovement;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -48,6 +49,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Player.class)
 public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion {
@@ -101,6 +103,13 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
     @ModifyReturnValue(method = "isSwimming", at = @At("RETURN"), require = 1, allow = 1)
     private boolean retainSwimmingWhileFlying(final boolean swimming) {
         return BedrockFlightPhysics.retainSwimming((Player) (Object) this, swimming, super.isSwimming());
+    }
+
+    @Inject(method = "canFallAtLeast", at = @At("HEAD"), cancellable = true)
+    private void useNativeEdgeContacts(final double x, final double z, final double distance, final CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()) {
+            cir.setReturnValue(BedrockCollisionContacts.canFallAtLeast((Player) (Object) this, x, z, distance));
+        }
     }
 
     @Shadow

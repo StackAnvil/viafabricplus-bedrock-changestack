@@ -70,6 +70,7 @@
     "features.creative.MixinCreativeModeTab_ItemDisplayBuilder",
     "features.creative.MixinCreativeModeTabs",
     "features.inventory.MixinNativeContainerGeometry",
+    "features.inventory.MixinBucketInteraction",
     "features.inventory.MixinCartographyTableMenu",
     "features.inventory.MixinCartographyPacketListener",
     "features.inventory.MixinBedrockCartographyScreen",

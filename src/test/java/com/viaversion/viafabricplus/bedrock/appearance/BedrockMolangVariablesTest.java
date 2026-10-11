@@ -58,4 +58,15 @@ final class BedrockMolangVariablesTest {
         environment.variable("SCALE", 4);
         assertEquals(4, evaluate(environment, "v.scale"));
     }
+    @Test
+    void bindsDottedActorInputsAsMutableStructMembers() throws IOException {
+        final var environment = new BedrockMolang();
+        environment.variables(Map.of("shulker.peekamount", .75F, "shulker.facingdirection", 4F));
+        assertEquals(.75F, evaluate(environment, "variable.Shulker.PeekAmount"));
+        assertEquals(4F, evaluate(environment, "variable.Shulker.FacingDirection"));
+        assertEquals(1F, evaluate(environment, "variable.Shulker.WestFacing = variable.Shulker.FacingDirection == 4; return variable.Shulker.WestFacing;"));
+        environment.variables(Map.of("shulker.peekamount", .25F));
+        assertEquals(4.25F, evaluate(environment, "variable.Shulker.PeekAmount + variable.Shulker.FacingDirection"));
+    }
+
 }

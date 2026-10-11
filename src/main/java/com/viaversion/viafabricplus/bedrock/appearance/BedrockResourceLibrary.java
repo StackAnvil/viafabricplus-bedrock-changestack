@@ -6,13 +6,17 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -410,11 +414,41 @@ final class BedrockResourceLibrary {
         }
     }
 
+    private int[] entityEngineVersion() throws IOException {
+        final int[] target = engineVersion(new JsonPrimitive(ProtocolConstants.BEDROCK_VERSION_NAME));
+        for (final Pack pack : this.packs.reversed()) {
+            final byte[] manifest = pack.files.get("manifest.json");
+            if (manifest == null) continue;
+            final JsonObject header = json(manifest).getAsJsonObject("header");
+            if (header == null || !header.has("min_engine_version")) continue;
+            final int[] version = engineVersion(header.get("min_engine_version"));
+            return Arrays.compare(version, target) <= 0 ? version : target;
+        }
+        return target;
+    }
+
+    private static int[] engineVersion(final JsonElement element) throws IOException {
+        if (element == null) return new int[3];
+        final String[] parts = element.isJsonArray()
+                ? element.getAsJsonArray().asList().stream().map(JsonElement::getAsString).toArray(String[]::new)
+                : element.getAsString().split("\\.", -1);
+        if (parts.length < 1 || parts.length > 3) throw new IOException("Invalid entity engine version");
+        final int[] version = new int[3];
+        for (int index = 0; index < parts.length; index++) {
+            if (!parts[index].matches("[0-9]{1,9}")) throw new IOException("Invalid entity engine version");
+            version[index] = Integer.parseInt(parts[index]);
+        }
+        return version;
+    }
+
     JsonObject entity(final String identifier) throws IOException {
         try {
             JsonObject resolved = null;
+            final int[] engineVersion = this.entityEngineVersion();
             for (final Pack pack : this.packs) {
                 JsonObject local = null;
+                int[] localVersion = null;
+                boolean conflictingVersion = false;
                 for (final var entry : pack.files.entrySet()) {
                     if (!entry.getKey().startsWith("entity/") || !entry.getKey().endsWith(".json"))
                         continue;
@@ -425,10 +459,19 @@ final class BedrockResourceLibrary {
                                     entity.getAsJsonObject("description")
                                             .get("identifier")
                                             .getAsString())) continue;
-                    if (local != null && !local.equals(entity))
-                        throw new IOException("Ambiguous client entity identifier in " + pack.name);
+                    final int[] version = engineVersion(entity.getAsJsonObject("description").get("min_engine_version"));
+                    if (Arrays.compare(version, engineVersion) > 0) continue;
+                    final int comparison = localVersion == null ? 1 : Arrays.compare(version, localVersion);
+                    if (comparison < 0) continue;
+                    if (comparison == 0) {
+                        conflictingVersion |= !local.equals(entity);
+                        continue;
+                    }
                     local = entity;
+                    localVersion = version;
+                    conflictingVersion = false;
                 }
+                if (conflictingVersion) throw new IOException("Ambiguous client entity version in " + pack.name);
                 if (local != null) {
                     // Cross the Gson boundary once per layer and share core's description inheritance.
                     final var lower = resolved == null ? null : com.viaversion.viaversion.libs.gson.JsonParser

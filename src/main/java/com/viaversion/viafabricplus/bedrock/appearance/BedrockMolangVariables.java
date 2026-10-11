@@ -33,6 +33,19 @@ final class BedrockMolangVariables extends MutableObjectBinding {
         return true;
     }
 
+    void setPath(final String name, final Value value) {
+        final String[] parts = name.split("\\.", -1);
+        MutableObjectBinding target = this;
+        for (int index = 0; index < parts.length - 1; index++) {
+            final ObjectProperty property = target.getProperty(parts[index]);
+            if (property == null || !(property.value() instanceof MutableObjectBinding)) {
+                target.set(parts[index], new Members());
+            }
+            target = (MutableObjectBinding) target.getProperty(parts[index]).value();
+        }
+        target.set(parts[parts.length - 1], value);
+    }
+
     private void set(final long hash, final Value value) {
         if (value == null) this.properties.remove(hash);
         else this.properties.put(hash, ObjectProperty.property(copy(value), false));

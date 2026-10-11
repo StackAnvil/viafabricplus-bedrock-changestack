@@ -6,12 +6,16 @@
 package com.viaversion.viafabricplus.bedrock.movement;
 
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.raphimc.viabedrock.api.model.CollisionContact;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 public final class BedrockCollisionContacts {
+
+    private static final double CONTACT_EPSILON = 0.000001F;
 
     private BedrockCollisionContacts() {
     }
@@ -20,31 +24,79 @@ public final class BedrockCollisionContacts {
         if (distance == 0 || shape.isEmpty()) {
             return distance;
         }
-        final CollisionContact.Box moving = nativeBox(box);
-        double result = distance;
-        for (final AABB obstacle : shape.toAabbs()) {
-            final Position3f requested = switch (axis) {
-                case X -> new Position3f((float) result, 0F, 0F);
-                case Y -> new Position3f(0F, (float) result, 0F);
-                case Z -> new Position3f(0F, 0F, (float) result);
-            };
-            final Position3f clipped = CollisionContact.clip(nativeBox(obstacle), moving, requested);
-            if (clipped != requested) {
-                result = switch (axis) {
-                    case X -> clipped.x();
-                    case Y -> clipped.y();
-                    case Z -> clipped.z();
-                };
-                if (result == 0) {
-                    break;
-                }
+        final AxisCollision collision = new AxisCollision(axis, box, distance);
+        shape.forAllBoxes(collision);
+        return collision.distance;
+    }
+
+    public static boolean canFallAtLeast(final Player player, final double x, final double z, final double distance) {
+        final AABB body = player.getBoundingBox().move(x, 0, z);
+        final AABB probe = new AABB(body.minX, body.minY - distance - Shapes.EPSILON, body.minZ,
+                body.maxX, body.minY, body.maxZ);
+        return canFallAtLeast(player.level().getCollisions(player, probe), body, distance);
+    }
+
+    static boolean canFallAtLeast(final Iterable<VoxelShape> shapes, final AABB body, final double distance) {
+        final double requested = -distance;
+        for (final VoxelShape shape : shapes) {
+            if (collide(shape, Direction.Axis.Y, body, requested) != requested) {
+                return false;
             }
         }
-        return result;
+        return true;
     }
 
     private static CollisionContact.Box nativeBox(final AABB box) {
         return new CollisionContact.Box((float) box.minX, (float) box.minY, (float) box.minZ, (float) box.maxX, (float) box.maxY, (float) box.maxZ);
     }
 
+    private static final class AxisCollision implements Shapes.DoubleLineConsumer {
+
+        private final Direction.Axis axis;
+        private final AABB box;
+        private final CollisionContact.Box moving;
+        private final Position3f probe;
+        private double distance;
+
+        private AxisCollision(final Direction.Axis axis, final AABB box, final double distance) {
+            this.axis = axis;
+            this.box = box;
+            this.moving = nativeBox(box);
+            this.distance = distance;
+            // Find the native contact face independently of rounding the Java request to float.
+            final float direction = distance > 0 ? Float.MAX_VALUE : -Float.MAX_VALUE;
+            this.probe = switch (axis) {
+                case X -> new Position3f(direction, 0F, 0F);
+                case Y -> new Position3f(0F, direction, 0F);
+                case Z -> new Position3f(0F, 0F, direction);
+            };
+        }
+
+        @Override
+        public void consume(final double minX, final double minY, final double minZ,
+                            final double maxX, final double maxY, final double maxZ) {
+            if (this.distance == 0) {
+                return;
+            }
+            final Position3f clipped = CollisionContact.clip(new CollisionContact.Box((float) minX, (float) minY, (float) minZ,
+                    (float) maxX, (float) maxY, (float) maxZ), this.moving, this.probe);
+            if (clipped == this.probe) {
+                return;
+            }
+            final double gap = this.distance > 0 ? switch (this.axis) {
+                case X -> minX - this.box.maxX;
+                case Y -> minY - this.box.maxY;
+                case Z -> minZ - this.box.maxZ;
+            } : switch (this.axis) {
+                case X -> maxX - this.box.minX;
+                case Y -> maxY - this.box.minY;
+                case Z -> maxZ - this.box.minZ;
+            };
+            // Native stores a rounded box after clipping. Java retains double bounds, so
+            // applying the native float gap can put it through the contact face.
+            final double contact = Math.abs(gap) <= CONTACT_EPSILON ? 0 : gap;
+            this.distance = this.distance > 0 ? Math.min(this.distance, Math.max(0, contact))
+                    : Math.max(this.distance, Math.min(0, contact));
+        }
+    }
 }

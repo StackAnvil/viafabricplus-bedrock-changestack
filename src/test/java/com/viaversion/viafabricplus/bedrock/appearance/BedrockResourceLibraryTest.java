@@ -500,4 +500,69 @@ final class BedrockResourceLibraryTest {
         assertEquals(.875F, empty.scale().y());
     }
 
+    @Test
+    void selectsClosestEntityVersionForTheTopPackAndRetainsLayerPrecedence() throws Exception {
+        final var files = new LinkedHashMap<String, byte[]>();
+        put(files, "vanilla", "entity/current.json", entityVersion("1.20.0", 3));
+        put(files, "vanilla", "entity/legacy.json", entityVersion("1.8.0", 2));
+        put(files, "vanilla", "entity/old.json", entityVersion(null, 1));
+        final var builtin = BedrockResourceLibrary.read(files);
+        assertEquals(3, selectedEntityScale(builtin));
+        final var oldTop = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
+                "manifest.json", "{\"header\":{\"min_engine_version\":[1,15,0]}}".getBytes(StandardCharsets.UTF_8))));
+        assertEquals(2, selectedEntityScale(oldTop));
+        final var override = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
+                "manifest.json", "{\"header\":{\"min_engine_version\":[1,20,0]}}".getBytes(StandardCharsets.UTF_8),
+                "entity/override.json", entityVersion("1.8.0", 7).getBytes(StandardCharsets.UTF_8))));
+        assertEquals(7, selectedEntityScale(override));
+    }
+
+    @Test
+    void ignoresConflictsAmongUnselectedOldVersionsRegardlessOfCandidateOrder() throws Exception {
+        final int[][] orders = {{1, 2, 3}, {1, 3, 2}, {2, 1, 3}, {2, 3, 1}, {3, 1, 2}, {3, 2, 1}};
+        for (final int[] order : orders) {
+            final var files = new LinkedHashMap<String, byte[]>();
+            for (int index = 0; index < order.length; index++) {
+                final int scale = order[index];
+                put(files, "vanilla", "entity/candidate-" + index + ".json",
+                        entityVersion(scale == 3 ? "1.20.0" : "1.8.0", scale));
+            }
+            assertEquals(3, selectedEntityScale(BedrockResourceLibrary.read(files)));
+        }
+    }
+
+    @Test
+    void rejectsConflictingEqualVersionsAndGatesDefinitionsAboveTheTarget() throws Exception {
+        final var files = new LinkedHashMap<String, byte[]>();
+        put(files, "vanilla", "entity/current.json", entityVersion("1.20.0", 3));
+        put(files, "vanilla", "entity/future.json", entityVersion("1.26.60", 9));
+        final var builtin = BedrockResourceLibrary.read(files);
+        final var futureTop = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
+                "manifest.json", "{\"header\":{\"min_engine_version\":[99,0,0]}}".getBytes(StandardCharsets.UTF_8))));
+        assertEquals(3, selectedEntityScale(futureTop));
+        put(files, "vanilla", "entity/conflicting.json", entityVersion("1.20.0", 4));
+        final var conflict = BedrockResourceLibrary.read(files);
+        assertThrows(IOException.class, () -> conflict.entity("test:versioned"));
+    }
+
+    private static String entityVersion(final String version, final int scale) {
+        final var description = new JsonObject();
+        description.addProperty("identifier", "test:versioned");
+        if (version != null) description.addProperty("min_engine_version", version);
+        final var scripts = new JsonObject();
+        scripts.addProperty("scale", scale);
+        description.add("scripts", scripts);
+        final var entity = new JsonObject();
+        entity.add("description", description);
+        final var document = new JsonObject();
+        document.addProperty("format_version", "1.8.0");
+        document.add("minecraft:client_entity", entity);
+        return document.toString();
+    }
+
+    private static int selectedEntityScale(final BedrockResourceLibrary library) throws Exception {
+        return library.entity("test:versioned").getAsJsonObject("description")
+                .getAsJsonObject("scripts").get("scale").getAsInt();
+    }
+
 }
