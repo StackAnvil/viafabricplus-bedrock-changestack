@@ -52,7 +52,7 @@ final class BedrockPersonaBody {
         final var skinColor = BedrockPersonaTint.skinColor(slot, packs);
         final List<Piece> pieces = new ArrayList<>();
         for (final var pack : packs.values()) {
-            final var recipes = BedrockPersonaSources.recipes(pack, slot);
+            final var recipes = BedrockPersonaProfile.recipes(pack, slot);
             if (recipes.isEmpty()) throw new IOException("A persona pack has no equipped recipe");
             for (final var metadata : BedrockPersonaSources.metadata(pack)) {
                 if ("persona_capes".equals(metadata.get("piece_type").getAsString())) continue;
@@ -85,7 +85,7 @@ final class BedrockPersonaBody {
                     BedrockPersonaSources.read(
                             piece.pack(),
                             source ->
-                                    BedrockPersonaSources.matches(source, slot)
+                                    BedrockPersonaProfile.matches(source, slot)
                                             && piece.recipes().stream()
                                                     .anyMatch(
                                                             recipe ->
@@ -120,7 +120,7 @@ final class BedrockPersonaBody {
             final var geometries = BedrockPersonaSources.geometries(piece.pack());
             for (final var element : piece.metadata().getAsJsonArray("geometry_sources")) {
                 final JsonObject source = element.getAsJsonObject();
-                if (!BedrockPersonaSources.matches(source, slot)
+                if (!BedrockPersonaProfile.matches(source, slot)
                         || source.has("is_face") && source.get("is_face").getAsBoolean()) continue;
                 final JsonObject geometry = geometries.get(source.get("geometry").getAsString());
                 if (geometry == null)

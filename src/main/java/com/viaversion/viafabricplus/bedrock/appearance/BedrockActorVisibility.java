@@ -45,12 +45,29 @@ final class BedrockActorVisibility {
                 final List<Rule> rules = new ArrayList<>();
                 final var visibility = definition.getAsJsonArray("part_visibility");
                 if (visibility != null) {
+                    final com.google.gson.JsonArray normalized = new com.google.gson.JsonArray();
+                    int count = 0;
                     for (final var group : visibility) {
+                        final JsonObject values = new JsonObject();
                         for (final var entry : group.getAsJsonObject().entrySet()) {
-                            if (entry.getKey().length() > 512 || rules.size() >= 4096)
+                            if (entry.getKey().length() > 512 || ++count > 4096)
                                 throw new IOException("Too many actor part visibility rules");
-                            rules.add(new Rule(BedrockBonePattern.wildcard(entry.getKey()), expression(entry.getValue())));
+                            final JsonElement value = entry.getValue();
+                            if (!value.isJsonNull() && !value.isJsonPrimitive())
+                                throw new IOException("Invalid actor part visibility expression");
+                            values.add(entry.getKey(), value.isJsonNull()
+                                    ? new com.google.gson.JsonPrimitive(1)
+                                    : value.getAsJsonPrimitive().isBoolean()
+                                            ? new com.google.gson.JsonPrimitive(value.getAsBoolean() ? 1 : 0)
+                                            : value);
                         }
+                        normalized.add(values);
+                    }
+                    final var declarations = org.cube.converter.parser.bedrock.controller.BedrockControllerParser.partVisibility(
+                            com.viaversion.viaversion.libs.gson.JsonParser.parseString(normalized.toString()));
+                    for (final var declaration : declarations) {
+                        rules.add(new Rule(BedrockBonePattern.wildcard(declaration.pattern()),
+                                expression(new com.google.gson.JsonPrimitive(declaration.expression()))));
                     }
                 }
                 controllers.add(new Controller(expression(condition),

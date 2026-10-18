@@ -27,7 +27,7 @@ final class BedrockPersonaTint {
             throws IOException {
         JsonObject skin = null;
         for (final var pack : packs.values()) {
-            if (BedrockPersonaSources.recipes(pack, slot).isEmpty()) continue;
+            if (BedrockPersonaProfile.recipes(pack, slot).isEmpty()) continue;
             for (final var metadata : BedrockPersonaSources.metadata(pack)) {
                 if (!metadata.has("piece_type")
                         || !"persona_skin".equals(metadata.get("piece_type").getAsString()))

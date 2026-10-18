@@ -181,4 +181,36 @@ public record BedrockPersonaProfile(List<PersonaPieceData> pieces, List<PersonaP
             throw new ExceptionInInitializerError(e);
         }
     }
+
+
+    static boolean matches(final JsonObject source, final BedrockCharacterProfiles.Slot slot) {
+        final String height =
+                BedrockCharacterProfiles.height(slot)
+                        .map(value -> value.name().toLowerCase(Locale.ROOT))
+                        .orElse("");
+        return matches(source, "arm_size", slot.arm()) && matches(source, "body_size", height);
+    }
+
+    static List<JsonObject> recipes(
+            final BedrockMarketplaceAssets.Pack pack, final BedrockCharacterProfiles.Slot slot) {
+        final List<JsonObject> result = new ArrayList<>();
+        for (final var entry :
+                slot.profile()
+                        .getAsJsonObject("personaCollection")
+                        .getAsJsonArray("universalApp")) {
+            final JsonObject recipe = entry.getAsJsonObject();
+            if (recipe.has("id")
+                    && recipe.get("id").getAsString().split("/", 2)[0].equalsIgnoreCase(pack.id()))
+                result.add(recipe);
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean matches(
+            final JsonObject source, final String property, final String expected) {
+        return !source.has(property)
+                || source.get(property).isJsonNull()
+                || source.get(property).getAsString().isEmpty()
+                || expected.equals(source.get(property).getAsString());
+    }
 }

@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.party;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.protocol.storage.AuthData;
+import java.util.Map;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -50,6 +53,25 @@ import java.util.concurrent.CompletionException;
 
 /** Minecraft Bedrock party REST operations. Chat uses the separate signaling connection. */
 public final class BedrockPartyService {
+
+    /** Adds party claims only for the authenticated account that owns this login. */
+    public static void appendLoginClaims(final UserConnection user, final Map<String, Object> claims) {
+        final var addon = ViaFabricPlusBedrock.impl();
+        if (addon == null || addon.account() == null) return;
+        final var account = addon.account().get();
+        final var party = BedrockPartyService.current(account);
+        final var auth = user.get(AuthData.class);
+        if (account == null
+                || party == null
+                || auth == null
+                || !account.getSessionKeyPair()
+                        .getPublic()
+                        .equals(auth.getSessionKeyPair().getPublic())) return;
+        final var profile = account.getXboxUserProfile().getCached();
+        if (profile == null) return;
+        claims.put("PartyId", party.id());
+        claims.put("IsPartyLeader", profile.getId().equals(party.leaderXuid()));
+    }
 
     private static final URI MULTIPLAYER =
             URI.create("https://secondary.multiplayer.minecraft-services.net/api/v1.0/");

@@ -40,6 +40,7 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
     @Override
     public Map<String, Object> getClientPlayerSkin(final UserConnection user) {
         final Map<String, Object> claims = super.getClientPlayerSkin(user);
+        com.viaversion.viafabricplus.bedrock.party.BedrockPartyService.appendLoginClaims(user, claims);
         try {
             final var addon = ViaFabricPlusBedrock.impl();
             final String accountId = BedrockAppearanceStore.accountId(addon.account().get());

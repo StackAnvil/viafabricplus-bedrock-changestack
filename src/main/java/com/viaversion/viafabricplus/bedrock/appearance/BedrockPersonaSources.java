@@ -56,40 +56,15 @@ final class BedrockPersonaSources {
         throw new IOException("A texture has an unknown persona piece type");
     }
 
-    static boolean matches(final JsonObject source, final BedrockCharacterProfiles.Slot slot) {
-        final String height =
-                BedrockCharacterProfiles.height(slot)
-                        .map(value -> value.name().toLowerCase(Locale.ROOT))
-                        .orElse("");
-        return matches(source, "arm_size", slot.arm()) && matches(source, "body_size", height);
-    }
 
-    private static boolean matches(
-            final JsonObject source, final String property, final String expected) {
-        return !source.has(property)
-                || source.get(property).isJsonNull()
-                || source.get(property).getAsString().isEmpty()
-                || expected.equals(source.get(property).getAsString());
-    }
+
+
 
     static List<Texture> read(final BedrockMarketplaceAssets.Pack pack) throws IOException {
         return read(pack, source -> true);
     }
 
-    static List<JsonObject> recipes(
-            final BedrockMarketplaceAssets.Pack pack, final BedrockCharacterProfiles.Slot slot) {
-        final List<JsonObject> result = new ArrayList<>();
-        for (final var entry :
-                slot.profile()
-                        .getAsJsonObject("personaCollection")
-                        .getAsJsonArray("universalApp")) {
-            final JsonObject recipe = entry.getAsJsonObject();
-            if (recipe.has("id")
-                    && recipe.get("id").getAsString().split("/", 2)[0].equalsIgnoreCase(pack.id()))
-                result.add(recipe);
-        }
-        return List.copyOf(result);
-    }
+
 
     static Map<String, JsonObject> geometries(final BedrockMarketplaceAssets.Pack pack)
             throws IOException {

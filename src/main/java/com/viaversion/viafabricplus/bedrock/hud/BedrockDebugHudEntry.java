@@ -22,7 +22,6 @@
 package com.viaversion.viafabricplus.bedrock.hud;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
-import com.viaversion.viafabricplus.bedrock.injection.access.IChunkTracker;
 import com.viaversion.viafabricplus.bedrock.injection.access.IRakSessionCodec;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.ArrayList;
@@ -53,10 +52,10 @@ public final class BedrockDebugHudEntry implements DebugScreenEntry {
 
         final ChunkTracker chunkTracker = connection.get(ChunkTracker.class);
         if (chunkTracker != null) {
-            final IChunkTracker mixinChunkTracker = (IChunkTracker) chunkTracker;
-            information.add("Chunk Tracker: R: " + mixinChunkTracker.viaFabricPlusBedrock$getSubChunkRequests()
-                + ", P: " + mixinChunkTracker.viaFabricPlusBedrock$getPendingSubChunks()
-                + ", C: " + mixinChunkTracker.viaFabricPlusBedrock$getChunks());
+            final ChunkTracker.Statistics statistics = chunkTracker.statistics();
+            information.add("Chunk Tracker: R: " + statistics.queuedRequests()
+                + ", P: " + statistics.pendingRequests()
+                + ", C: " + statistics.loadedChunks());
         }
         if (connection.getChannel() instanceof RakClientChannel rakClientChannel) {
             final RakSessionCodec rakSessionCodec = rakClientChannel.parent().pipeline().get(RakSessionCodec.class);

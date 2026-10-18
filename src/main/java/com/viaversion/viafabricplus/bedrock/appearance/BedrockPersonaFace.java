@@ -35,14 +35,14 @@ final class BedrockPersonaFace {
         final Map<String, JsonObject> meshes = new LinkedHashMap<>();
         int size = 32, frames = 1;
         for (final var pack : packs.values()) {
-            final var recipes = BedrockPersonaSources.recipes(pack, slot);
+            final var recipes = BedrockPersonaProfile.recipes(pack, slot);
             for (final var texture :
                     BedrockPersonaSources.read(
                             pack,
                             source ->
                                     source.has("use_face_uv")
                                             && source.get("use_face_uv").getAsBoolean()
-                                            && BedrockPersonaSources.matches(source, slot))) {
+                                            && BedrockPersonaProfile.matches(source, slot))) {
                 if (recipes.size() != 1)
                     throw new IOException("A face piece has an ambiguous recipe");
                 final int height = texture.image().getHeight() / texture.frames();
@@ -70,7 +70,7 @@ final class BedrockPersonaFace {
                     final JsonObject source = entry.getAsJsonObject();
                     if (!source.has("is_face")
                             || !source.get("is_face").getAsBoolean()
-                            || !BedrockPersonaSources.matches(source, slot)) continue;
+                            || !BedrockPersonaProfile.matches(source, slot)) continue;
                     final JsonObject model = geometries.get(source.get("geometry").getAsString());
                     if (model == null)
                         throw new IOException("The character is missing its face geometry");

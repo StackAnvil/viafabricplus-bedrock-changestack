@@ -64,7 +64,7 @@ record BedrockPersonaCape(
                 continue;
             final var textures =
                     BedrockPersonaSources.read(
-                                    pack, source -> BedrockPersonaSources.matches(source, slot))
+                                    pack, source -> BedrockPersonaProfile.matches(source, slot))
                             .stream()
                             .filter(
                                     texture ->
@@ -75,7 +75,7 @@ record BedrockPersonaCape(
                                                                     .getAsString()))
                             .toList();
             if (textures.isEmpty()) continue;
-            final var recipes = BedrockPersonaSources.recipes(pack, slot);
+            final var recipes = BedrockPersonaProfile.recipes(pack, slot);
             if (cape != null || recipes.size() != 1 || textures.size() != 1)
                 throw new IOException("The equipped cape assets are ambiguous");
             cape = new BedrockPersonaCape(pack.id(), textures.getFirst(), recipes.getFirst(), slot);

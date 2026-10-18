@@ -66,7 +66,7 @@ final class BedrockPersonaAssembler {
         }
         for (final var pack : packs.values()) {
             final var geometries = BedrockPersonaSources.geometries(pack);
-            final var equipped = BedrockPersonaSources.recipes(pack, slot);
+            final var equipped = BedrockPersonaProfile.recipes(pack, slot);
             final List<JsonObject> recipes =
                     equipped.isEmpty() ? List.of(new JsonObject()) : equipped;
             for (final var asset :
@@ -76,7 +76,7 @@ final class BedrockPersonaAssembler {
                                     source.has("geometry")
                                             && source.has("animated")
                                             && source.get("animated").getAsBoolean()
-                                            && BedrockPersonaSources.matches(source, slot)
+                                            && BedrockPersonaProfile.matches(source, slot)
                                             && recipes.stream()
                                                     .anyMatch(
                                                             recipe ->
