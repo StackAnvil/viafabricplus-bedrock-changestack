@@ -80,12 +80,17 @@ public final class BedrockAnimatedModel {
 
     Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position,
                           final float yaw, final float scale) {
+        return this.worldLocator(locator, position, yaw, scale, new BedrockBoneAnimation.Vector(1, 1, 1));
+    }
+
+    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position,
+                          final float yaw, final float scale, final BedrockBoneAnimation.Vector scriptScale) {
         final Matrix4f local = this.locatorTransform(locator);
         if (local == null) return null;
         // Bone translations are pixels; particle directions retain the bone's rotation and scale.
         local.m30(local.m30() / 16F).m31(local.m31() / 16F).m32(local.m32() / 16F);
         return new Matrix4f().translation((float) position.x, (float) position.y, (float) position.z)
-                .rotateY((float) Math.toRadians(180 - yaw)).scale(scale).translate(0, 1.5F, 0)
+                .rotateY((float) Math.toRadians(180 - yaw)).scale(scale).scale(scriptScale.x(), scriptScale.y(), scriptScale.z()).translate(0, 1.5F, 0)
                 .scale(-1, -1, 1).mul(local).scale(-1, -1, 1);
     }
 

@@ -52,12 +52,61 @@ final class BedrockNativeContainerScreenTest {
         final var ui = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(List.of()).getContainerUi();
         for (final var kind : ContainerUi.Kind.values()) {
             final var slots = java.util.stream.IntStream.range(0, kind.containerSlots() + 36)
-                    .mapToObj(index -> new ContainerUi.Slot(index, java.util.Map.of()))
+                    .mapToObj(index -> new ContainerUi.Slot(index, java.util.Map.of("#inventory_stack_count", new com.viaversion.viaversion.libs.gson.JsonPrimitive(0))))
                     .toList();
-            final var resolved = ui.resolve(new ContainerUi.MenuView(7, kind, "", slots, java.util.Map.of()));
+            final var resolved = ui.resolve(new ContainerUi.MenuView(7, kind, "", slots, java.util.Map.of(), kind.initialData()));
             assertNotNull(resolved, kind.name());
             final var scene = NativeUiScene.parse(resolved.toString(), BedrockNativeContainerScreen.RENDERERS);
             NativeUiScene.validateVisibleControls(scene.root(), BedrockNativeContainerScreen.RENDERERS);
+        }
+    }
+
+    @Test
+    void brewingUsesRealSlotsAndIgnoresRetiredCounterSnapshots() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var level = mock(net.minecraft.client.multiplayer.ClientLevel.class);
+        when(player.level()).thenReturn(level);
+        when(level.recipeAccess()).thenReturn(mock(net.minecraft.world.item.crafting.RecipeAccess.class));
+        final var menu = new net.minecraft.world.inventory.BrewingStandMenu(7, inventory);
+        assertTrue(BedrockNativeContainers.matches(menu, ContainerUi.Kind.BREWING_STAND));
+        final var listener = mock(ClientPacketListener.class);
+        final var ui = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(List.of()).getContainerUi();
+        final var game = mock(Minecraft.class);
+        game.player = player;
+        player.containerMenu = menu;
+        final var scene = BedrockNativeContainerScreen.class.getDeclaredField("scene");
+        scene.setAccessible(true);
+        try (var singleton = mockStatic(Minecraft.class); var containers = mockStatic(BedrockNativeContainers.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var ordinary = new net.minecraft.client.gui.screens.inventory.BrewingStandScreen(menu, inventory, Component.empty());
+            final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory, Component.empty(), ui,
+                    ContainerUi.Kind.BREWING_STAND, false, 3, List.of(400, 19, 20));
+            containers.when(() -> BedrockNativeContainers.current(listener, menu)).thenReturn(true);
+            screen.prepare(mock(Font.class), 427, 240);
+            final var before = scene.get(screen);
+            assertSame(menu, screen.getMenu());
+            assertEquals(41, menu.slots.size());
+            final var update = new net.raphimc.viabedrock.api.model.NativeContainerData(7, 3, ContainerUi.Kind.BREWING_STAND, List.of(200, 65536, Integer.MAX_VALUE));
+            assertFalse(screen.updateData(mock(ClientPacketListener.class), update));
+            screen.containerTick();
+            assertSame(before, scene.get(screen));
+            assertFalse(screen.updateData(listener, new net.raphimc.viabedrock.api.model.NativeContainerData(7, 2, ContainerUi.Kind.BREWING_STAND, update.data())));
+            screen.containerTick();
+            assertSame(before, scene.get(screen));
+            assertTrue(screen.updateData(listener, update));
+            screen.containerTick();
+            assertNotSame(before, scene.get(screen));
+            assertSame(menu, screen.getMenu());
+            containers.when(() -> BedrockNativeContainers.current(listener, menu)).thenReturn(false);
+            final var applied = scene.get(screen);
+            assertFalse(screen.updateData(listener, new net.raphimc.viabedrock.api.model.NativeContainerData(7, 3, ContainerUi.Kind.BREWING_STAND, List.of(0, 0, 0))));
+            screen.containerTick();
+            assertSame(applied, scene.get(screen));
+            screen.discard();
         }
     }
 
@@ -84,8 +133,10 @@ final class BedrockNativeContainerScreenTest {
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             for (final var kind : ContainerUi.Kind.values()) {
+                if (kind == ContainerUi.Kind.BREWING_STAND) continue;
                 final AbstractContainerMenu menu = switch (kind) {
                     case HOPPER -> new HopperMenu(7, inventory);
+                    case BREWING_STAND -> new net.minecraft.world.inventory.BrewingStandMenu(7, inventory);
                     case DISPENSER, DROPPER -> new DispenserMenu(7, inventory);
                     case SHULKER_BOX -> new ShulkerBoxMenu(7, inventory);
                     case CHEST_6_ROWS -> ChestMenu.sixRows(7, inventory);
@@ -96,6 +147,7 @@ final class BedrockNativeContainerScreenTest {
                 assertFalse(BedrockNativeContainers.matches(new HopperMenu(7, inventory),
                         kind == ContainerUi.Kind.HOPPER ? ContainerUi.Kind.DROPPER : kind));
                 final AbstractContainerScreen<?> ordinary = switch (menu) {
+                    case net.minecraft.world.inventory.BrewingStandMenu brewing -> new net.minecraft.client.gui.screens.inventory.BrewingStandScreen(brewing, inventory, Component.empty());
                     case HopperMenu hopper -> new HopperScreen(hopper, inventory, Component.empty());
                     case DispenserMenu dispenser -> new DispenserScreen(dispenser, inventory, Component.empty());
                     case ShulkerBoxMenu shulker -> new ShulkerBoxScreen(shulker, inventory, Component.empty());
@@ -107,7 +159,7 @@ final class BedrockNativeContainerScreenTest {
                 session.begin(listener);
                 assertTrue(session.claim(listener, menu, 7, 7, 1));
                 final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory,
-                        Component.empty(), program(), kind, false, 1);
+                        Component.empty(), program(), kind, false, 1, kind.initialData());
                 minecraft.set(screen, game);
                 screen.prepare(mock(Font.class), 640, 320);
                 assertSame(menu.slots.getFirst(), screen.nativeHoveredSlot(101, 51));
@@ -160,11 +212,11 @@ final class BedrockNativeContainerScreenTest {
                             program(),
                             ContainerUi.Kind.CHEST_3_ROWS,
                             false,
-                            1);
+                            1, List.of());
             screen.prepare(mock(Font.class), 640, 320);
             final var clock = new java.util.concurrent.atomic.AtomicLong();
             final var animated = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()), inventory, Component.empty(),
-                program(null, true), ContainerUi.Kind.CHEST_3_ROWS, false, 1, clock::get);
+                program(null, true), ContainerUi.Kind.CHEST_3_ROWS, false, 1, List.of(), clock::get);
             animated.prepare(mock(Font.class), 640, 320);
             final var refresh = BedrockNativeContainerScreen.class.getDeclaredMethod("refresh");
             refresh.setAccessible(true);
@@ -192,7 +244,7 @@ final class BedrockNativeContainerScreenTest {
                             program(false),
                             ContainerUi.Kind.CHEST_3_ROWS,
                             false,
-                            1);
+                            1, List.of());
             assertThrows(IllegalArgumentException.class, () -> unsupported.prepare(mock(Font.class), 640, 320));
             final var hiddenUnsupported =
                     new BedrockNativeContainerScreen(
@@ -203,7 +255,7 @@ final class BedrockNativeContainerScreenTest {
                             program(true),
                             ContainerUi.Kind.CHEST_3_ROWS,
                             false,
-                            1);
+                            1, List.of());
             assertDoesNotThrow(() -> hiddenUnsupported.prepare(mock(Font.class), 640, 320));
             final var minecraft = Screen.class.getDeclaredField("minecraft");
             minecraft.setAccessible(true);
@@ -304,7 +356,7 @@ final class BedrockNativeContainerScreenTest {
                             program(),
                             ContainerUi.Kind.CHEST_3_ROWS,
                             true,
-                            8);
+                            8, List.of());
             final var minecraft = Screen.class.getDeclaredField("minecraft");
             minecraft.setAccessible(true);
             minecraft.set(screen, game);

@@ -21,11 +21,12 @@ final class BedrockEntityResourcesTest {
                 {"format_version":"1.10.0","animations":{"animation.humanoid.base_pose":{
                  "loop":true,"bones":{"head":{"rotation":[17,0,0]}}}}}
                 """)));
-        final var packs = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(override), "minecraft:player");
+        final var definition = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(override), "minecraft:player");
+        final var packs = definition.packs();
         assertNotNull(packs.getEntities().get("minecraft:player"));
         assertFalse(packs.getRenderControllers().renderControllers().isEmpty());
         assertTrue(packs.getPackStackBottomToTop().stream().anyMatch(packs::isServerPack));
-        final var graph = BedrockActorAnimation.serverPlayer(packs).playback();
+        final var graph = definition.animation().playback();
         final var pose = graph.sample(0, new BedrockActorAnimation.Frame(Map.of("is_alive", true),
                 Map.of("is_first_person", 0F, "is_paperdoll", 0F, "map_face_icon", 0F)), false, null, null);
         assertEquals(17F, pose.get("head").rotation().x(), .001F);
@@ -41,7 +42,8 @@ final class BedrockEntityResourcesTest {
                  {"render_controllers":{"controller.render.ender_crystal":{
                    "geometry":"Geometry.default","materials":[{"*":"Material.default"}],"textures":["Texture.beam"]}}}
                  """)));
-        final var packs = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(lower, higher), "minecraft:ender_crystal");
+        final var definition = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(lower, higher), "minecraft:ender_crystal");
+        final var packs = definition.packs();
         assertEquals(1, packs.getModels().entityModels().size());
         assertNotNull(packs.getModels().entityModels().get("geometry.ender_crystal"));
         final var controller = packs.getRenderControllers().renderControllers().get("controller.render.ender_crystal");
@@ -49,6 +51,54 @@ final class BedrockEntityResourcesTest {
         final var first = packs.getPackStackTopToBottom().stream().filter(pack -> pack.content().contains("textures/entity/endercrystal/endercrystal.png")).findFirst().orElseThrow();
         assertArrayEquals(new byte[]{9}, first.content().get("textures/entity/endercrystal/endercrystal.png"));
     }
+    @Test
+    void keepsCompleteEffectDependenciesOutsideFilteredActorGeometry() throws Exception {
+        Assumptions.assumeTrue(getClass().getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var parent = BedrockParticleEffectTest.burst();
+        final var effect = parent.getAsJsonObject("particle_effect");
+        effect.add("events", com.google.gson.JsonParser.parseString("""
+                {"child":{"particle_effect":{"effect":"test:child","type":"particle"}}}
+                """));
+        final var child = BedrockParticleEffectTest.burst();
+        child.getAsJsonObject("particle_effect").getAsJsonObject("description").addProperty("identifier", "test:child");
+        final var lower = layer(Map.of(
+                "entity/player.json", bytes("""
+                {"minecraft:client_entity":{"description":{"identifier":"minecraft:player",
+                 "animations":{"effect":"animation.test.effect"},"scripts":{"animate":["effect"]},
+                 "particle_effects":{"cue":"test:burst"}}}}
+                """),
+                "animations/effect.json", bytes("""
+                {"animations":{"animation.test.effect":{"animation_length":1,
+                 "particle_effects":{"0.1":{"effect":"cue"}}}}}
+                """),
+                "particles/parent.json", bytes(parent.toString()), "particles/child.json", bytes(child.toString()),
+                "textures/particles/test.png", new byte[]{3}));
+        final var upper = layer(Map.of("textures/particles/test.tga", new byte[]{9}));
+        final var definition = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(lower, upper), "minecraft:player");
+        assertTrue(definition.packs().getPackStackBottomToTop().stream()
+                .noneMatch(pack -> pack.content().contains("particles/parent.json")));
+        final var cues = new java.util.ArrayList<BedrockActorAnimation.ParticleCue>();
+        final var actor = definition.animation().playback();
+        final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
+        actor.sample(0, frame, true, null, cues::add);
+        actor.sample(.2F, frame, true, null, cues::add);
+        assertEquals(1, cues.size());
+        final var resources = new java.util.concurrent.atomic.AtomicReference<BedrockResourceLibrary>();
+        try (final var playback = org.mockito.Mockito.mockStatic(BedrockParticlePlayback.class, invocation -> {
+            resources.set(invocation.getArgument(0));
+            return java.util.concurrent.CompletableFuture.completedFuture(true);
+        })) {
+            cues.getFirst().play(net.minecraft.world.phys.Vec3.ZERO, () -> null);
+        }
+        final var resolved = BedrockParticleEffect.read(resources.get().particle("test:burst"));
+        assertEquals(java.util.Set.of("test:child"), resolved.childEffects());
+        final var emitter = BedrockParticleEffect.read(resources.get().particle("test:child"))
+                .emitter(new BedrockMolang(), new java.util.Random(1), net.minecraft.world.phys.Vec3.ZERO);
+        emitter.advance(0, 10, null, (x, y, z) -> List.of());
+        assertEquals(2, emitter.size());
+        assertArrayEquals(new byte[]{9}, resources.get().particleTexture("textures/particles/test"));
+    }
+
     private static NativeActorLibrary.Layer layer(final Map<String, byte[]> resources) {
         final var files = new java.util.HashMap<>(resources);
         files.put("manifest.json", bytes("{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\"" + java.util.UUID.randomUUID()

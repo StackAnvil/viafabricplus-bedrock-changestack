@@ -113,7 +113,7 @@ final class NativeInventoryItemPresentation {
         if (snapshot == null) return 0;
         if (!(snapshot instanceof CompoundTag stack)
                 || !(stack.get("version") instanceof IntTag version)
-                || version.intValue() != 2)
+                || version.intValue() != NativeItemStackData.VERSION)
             throw new IllegalArgumentException("Invalid retained native inventory stack");
         final var userData = stack.get("user_data");
         if (!(userData instanceof CompoundTag tag)) return 0;

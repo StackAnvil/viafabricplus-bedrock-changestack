@@ -17,6 +17,100 @@ import java.util.List;
 import java.util.Map;
 
 final class BedrockResourceLibraryTest {
+
+    @Test
+    void registersAsciiFoldedAnimationNamesButKeepsReferenceSpelling() throws Exception {
+        final String canonical = "animation.native.ÉİΣ😀upper";
+        final String uppercase = "ANIMATION.Native.ÉİΣ😀UPPER";
+        final JsonObject first = JsonParser.parseString("""
+                {"format_version":"1.8.0","animations":{
+                  "ANIMATION.Native.ÉİΣ😀UPPER":{"loop":true,"bones":{
+                    "head":{"position":[1,0,0]},"body":{"position":[0,3,0]}}},
+                  "animation.retained":{"loop":true,"bones":{"arm":{"position":[0,0,2]}}}}}
+                """).getAsJsonObject();
+        final JsonObject second = JsonParser.parseString("""
+                {"format_version":"1.10.0","animations":{
+                  "AnImAtIoN.nAtIvE.ÉİΣ😀UpPeR":{"loop":true,"bones":{"head":{"position":[4,0,0]}}}}}
+                """).getAsJsonObject();
+        final JsonObject rawAnimations = first.getAsJsonObject("animations").deepCopy();
+        second.getAsJsonObject("animations").entrySet().forEach(entry -> rawAnimations.add(entry.getKey(), entry.getValue()));
+        for (final String reference : List.of(canonical, uppercase)) {
+            final JsonObject entity = JsonParser.parseString("""
+                    {"animations":{"pose":"","retained":"animation.retained"},
+                      "scripts":{"animate":["pose","retained"]}}
+                    """).getAsJsonObject();
+            entity.getAsJsonObject("animations").addProperty("pose", reference);
+            final JsonObject description = new JsonObject(), document = new JsonObject();
+            description.add("description", entity);
+            entity.addProperty("identifier", "minecraft:player");
+            document.add("minecraft:client_entity", description);
+            final Map<String, byte[]> files = new LinkedHashMap<>();
+            put(files, "vanilla", "entity/player.json", document.toString());
+            put(files, "vanilla", "animations/first.json", first.toString());
+            put(files, "vanilla", "animations/second.json", second.toString());
+            final Map<String, byte[]> accepted = new LinkedHashMap<>();
+            files.forEach((path, bytes) -> accepted.put(path.substring("library/vanilla/".length()), bytes));
+            final List<BedrockActorAnimation> actors = List.of(
+                    BedrockActorAnimation.read(BedrockResourceLibrary.read(files), BedrockClassicOptions.EMPTY),
+                    BedrockActorAnimation.read(BedrockResourceLibrary.withServerPacks(null, List.of(accepted)), BedrockClassicOptions.EMPTY),
+                    BedrockActorAnimation.read(entity, Map.of(), rawAnimations, new JsonObject(), "1.10.0"));
+            for (final var actor : actors) {
+                final var pose = actor.playback().sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+                if (reference.equals(canonical)) {
+                    assertEquals(4, pose.get("head").position().x());
+                } else {
+                    assertFalse(pose.containsKey("head"));
+                }
+                assertFalse(pose.containsKey("body"));
+                assertEquals(2, pose.get("arm").position().z());
+            }
+        }
+    }
+
+    @Test
+    void replacesRepeatedAnimationsInAdmissionOrderWithoutMergingTheirBones() throws Exception {
+        final String entity = """
+                {"minecraft:client_entity":{"description":{"identifier":"minecraft:player",
+                  "animations":{"pose":"animation.shared","retained":"animation.retained"},
+                  "scripts":{"animate":["pose","retained"]}}}}
+                """;
+        final String first = """
+                {"format_version":"1.8.0","animations":{
+                  "animation.shared":{"loop":true,"bones":{
+                    "head":{"position":[1,0,0]},"body":{"position":[0,3,0]}}},
+                  "animation.retained":{"loop":true,"bones":{"arm":{"position":[0,0,2]}}}}}
+                """;
+        final String second = """
+                {"format_version":"1.10.0","animations":{
+                  "animation.shared":{"loop":true,"bones":{"head":{"position":[4,0,0]}}}}}
+                """;
+        for (final boolean reversed : List.of(false, true)) {
+            final Map<String, byte[]> files = new LinkedHashMap<>();
+            put(files, "vanilla", "entity/player.json", entity);
+            // Admission order is independent of the filenames' lexical order.
+            put(files, "vanilla", "animations/z-first.json", reversed ? second : first);
+            put(files, "vanilla", "animations/a-last.json", reversed ? first : second);
+            final var builtin = BedrockResourceLibrary.read(files);
+            final Map<String, byte[]> server = new LinkedHashMap<>();
+            files.forEach((path, bytes) -> server.put(path.substring("library/vanilla/".length()), bytes));
+            final var accepted = BedrockResourceLibrary.withServerPacks(null, List.of(server));
+            for (final var library : List.of(builtin, accepted)) {
+                final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
+                final var pose = BedrockActorAnimation.read(library, BedrockClassicOptions.EMPTY).playback().sample(0, frame);
+                assertEquals(reversed ? 1 : 4, pose.get("head").position().x());
+                assertEquals(reversed, pose.containsKey("body"));
+                assertEquals(2, pose.get("arm").position().z());
+                // A later pack replaces the identifier while retaining unrelated lower-pack animations.
+                final var higher = BedrockResourceLibrary.withServerPacks(library, List.of(Map.of(
+                        "animations/higher.json", second.replace("[4,0,0]", "[7,0,0]").getBytes(StandardCharsets.UTF_8))));
+                final var overridden = BedrockActorAnimation.read(higher, BedrockClassicOptions.EMPTY).playback().sample(0, frame);
+                assertEquals(7, overridden.get("head").position().x());
+                assertFalse(overridden.containsKey("body"));
+                assertEquals(2, overridden.get("arm").position().z());
+            }
+        }
+    }
+
     private static void put(
             final Map<String, byte[]> files,
             final String pack,

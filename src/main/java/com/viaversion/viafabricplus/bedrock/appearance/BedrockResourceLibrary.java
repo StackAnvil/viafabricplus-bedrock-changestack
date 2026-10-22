@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -124,7 +125,7 @@ final class BedrockResourceLibrary {
             for (final String name : grouped.keySet().stream().sorted(PACK_ORDER).toList()) {
                 if (!packs.isEmpty() && PACK_ORDER.compare(packs.getLast().name, name) == 0)
                     throw new IOException("Ambiguous vanilla overlay version");
-                packs.add(new Pack(name, Map.copyOf(grouped.get(name))));
+                packs.add(new Pack(name, java.util.Collections.unmodifiableMap(grouped.get(name))));
             }
             return new BedrockResourceLibrary(packs);
         } catch (RuntimeException invalid) {
@@ -395,8 +396,10 @@ final class BedrockResourceLibrary {
                     for (final var definition : definitions.entrySet()) {
                         final Definition value =
                                 new Definition(definition.getValue().getAsJsonObject(), version);
-                        final Definition previous = local.putIfAbsent(definition.getKey(), value);
-                        if (previous != null && !previous.equals(value))
+                        final String name = field.equals("animations") ? Ascii.toLowerCase(definition.getKey()) : definition.getKey();
+                        final Definition previous = local.put(name, value);
+                        // Native animation registration replaces the complete definition on every load.
+                        if (previous != null && !previous.equals(value) && !field.equals("animations"))
                             throw new IOException("Ambiguous resource identifier in " + pack.name);
                     }
                     if (local.size() > 4096)

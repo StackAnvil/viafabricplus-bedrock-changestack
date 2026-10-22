@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -88,18 +89,20 @@ final class BedrockParticleBlocksTest {
     @Test
     void usesTransportedNativeNamesForExpirationAfterBlockUpdates() {
         final var view = new NativeBlockView();
-        view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384));
+        view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384, 0));
         view.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(
-                new NativeBlockIdentifiers.Name(17, "test:target"),
-                new NativeBlockIdentifiers.Name(41, "test:other"))));
-        view.accept(new NativeBlockIdentifiers.Section(0, -2, -4, -3,
+                new NativeBlockIdentifiers.Name(17, "test:target", Map.of()),
+                new NativeBlockIdentifiers.Name(41, "test:other", Map.of()))));
+        view.accept(new NativeBlockIdentifiers.Section(0, -2, -4, -3, 0,
                 NativeBlockSection.create(index -> 17)));
         final var filter = new BedrockParticleBlocks(List.of(new BedrockParticleBlocks.Filter(Set.of("test:target"), true)));
         final Vec3 origin = new Vec3(-31.75, -63.75, -47.75);
         final Vector3f offset = new Vector3f(.5F, .5F, .5F);
         assertTrue(filter.expires(offset, origin, view::block));
+        view.accept(new NativeBlockIdentifiers.Update(0, new BlockPosition(-32, -64, -48), 1, 41));
+        assertTrue(filter.expires(offset, origin, view::block));
         view.accept(new NativeBlockIdentifiers.Update(0,
-                new BlockPosition(-32, -64, -48), 41));
+                new BlockPosition(-32, -64, -48), 0, 41));
         assertFalse(filter.expires(offset, origin, view::block));
         assertTrue(filter.expires(new Vector3f(1.5F, .5F, .5F), origin, view::block));
     }

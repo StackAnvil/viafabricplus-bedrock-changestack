@@ -24,11 +24,11 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 /** Resolves one actor's native dependencies below accepted server overrides, off the render thread. */
 public final class BedrockEntityResources {
     private static ResourcePackStorage source;
-    private static final Map<String, CompletableFuture<ResourcePackStorage>> ACTORS = new HashMap<>();
+    private static final Map<String, CompletableFuture<Definition>> ACTORS = new HashMap<>();
 
     private BedrockEntityResources() {}
 
-    public static synchronized ResourcePackStorage get(final ResourcePackStorage accepted, final String identifier) {
+    public static synchronized Definition get(final ResourcePackStorage accepted, final String identifier) {
         if (accepted == null) return null;
         if (source != accepted) {
             ACTORS.values().forEach(result -> result.cancel(false));
@@ -44,12 +44,12 @@ public final class BedrockEntityResources {
         return result.isCompletedExceptionally() ? null : result.getNow(null);
     }
 
-    static ResourcePackStorage merge(final BedrockResourceLibrary builtin,
+    static Definition merge(final BedrockResourceLibrary builtin,
                                      final List<NativeActorLibrary.Layer> accepted, final String identifier) throws IOException {
         return merge(BedrockActorDependencies.merge(builtin, accepted), identifier);
     }
 
-    private static ResourcePackStorage merge(final BedrockActorDependencies.Resolved dependencies, final String identifier) throws IOException {
+    private static Definition merge(final BedrockActorDependencies.Resolved dependencies, final String identifier) throws IOException {
         final var library = dependencies.library();
         final var entity = library.entity(identifier);
         if (entity == null) return null;
@@ -98,7 +98,33 @@ public final class BedrockEntityResources {
         header.add("version", version); manifest.add("header", header);
         selected.add(new NativeActorLibrary.Layer(false, Map.of(
                 "manifest.json", bytes(manifest), "entity/resolved.json", bytes(definition), "models/entity/resolved.json", bytes(model))));
-        return ResourcePackStorage.nativeActors(selected);
+        return new Definition(ResourcePackStorage.nativeActors(selected), library, identifier);
+    }
+
+    /** Actor-local geometry storage paired with the complete shared animation and effect library. */
+    public static final class Definition {
+        private final ResourcePackStorage packs;
+        private final BedrockResourceLibrary library;
+        private final String identifier;
+
+        private Definition(final ResourcePackStorage packs, final BedrockResourceLibrary library, final String identifier) {
+            this.packs = packs;
+            this.library = library;
+            this.identifier = identifier;
+        }
+
+        public ResourcePackStorage packs() { return this.packs; }
+
+        public BedrockActorAnimation animation() throws IOException {
+            return this.animation(BedrockClassicOptions.EMPTY);
+        }
+
+        public BedrockActorAnimation animation(final BedrockClassicOptions options) throws IOException {
+            synchronized (this.library) {
+                return BedrockActorAnimation.read(this.library.entity(this.identifier).getAsJsonObject("description"),
+                        options.animations(), this.library);
+            }
+        }
     }
 
     private static byte[] bytes(final JsonObject json) { return json.toString().getBytes(StandardCharsets.UTF_8); }

@@ -131,6 +131,27 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void evaluatesEveryWeightedAnimationInGroupedRootAndControllerReferences() throws IOException {
+        final var graph = BedrockActorAnimation.read(json("""
+                {"animations":{"root":"controller.animation.root","a":"animation.a",
+                  "b":"animation.b","extra":"animation.extra"},
+                 "scripts":{"animate":[{"root":1,"extra":0.25}]}}
+                """), Map.of(), json("""
+                {"animation.a":{"loop":true,"bones":{"arm":{"position":[4,0,0]}}},
+                 "animation.b":{"loop":true,"bones":{"arm":{"position":[0,12,0]}}},
+                 "animation.extra":{"loop":true,"bones":{"arm":{"position":[0,0,8]}}}}
+                """), json("""
+                {"controller.animation.root":{"states":{"default":{"animations":[
+                  {"a":"query.is_baby ? 0 : 0.5","b":"query.is_baby ? 1 : 0.25"}]}}}}
+                """), "1.10.0");
+        final var actor = graph.playback();
+        final var adult = actor.sample(0, new BedrockActorAnimation.Frame(Map.of("is_baby", false), Map.of()));
+        final var baby = actor.sample(.05F, new BedrockActorAnimation.Frame(Map.of("is_baby", true), Map.of()));
+        assertEquals(new BedrockBoneAnimation.Vector(2, 3, 2), adult.get("arm").position());
+        assertEquals(new BedrockBoneAnimation.Vector(0, 12, 2), baby.get("arm").position());
+    }
+
+    @Test
     void evaluatesChannelThisAgainstEarlierWeightedTracksWithoutInheritingMissingChannels()
             throws IOException {
         final var actor =

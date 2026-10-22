@@ -245,7 +245,11 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             final ResourcePackStorage resourceGeneration = this.currentPacks;
             for (final var particle : particles) {
                 final String locator = particle.locator();
-                particle.play(this.effectPosition(actor, locator, origin, state.yaw), () -> {
+                if (!particle.attached()) {
+                    particle.play(this.effectPosition(actor, locator, origin, state.yaw), null);
+                    continue;
+                }
+                particle.play(Vec3.ZERO, () -> {
                     final Interaction entity = owner.get();
                     if (entity == null || entity.isRemoved() || this.currentPacks != resourceGeneration
                             || CustomEntityRenderStore.get(entity.getUUID()) == null

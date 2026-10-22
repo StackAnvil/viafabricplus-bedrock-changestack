@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.function.BooleanSupplier;
 
 /**
  * Real menu presentation; generic menus retain vanilla dispatch, scoped count-one controls use the
@@ -59,11 +60,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     "live_horse_renderer");
     private final ClientPacketListener owner;
     private final AbstractContainerScreen<?> ordinary;
-    private final ContainerUi program;
-    private final ContainerUi.Kind kind;
+    private final NativeInventoryPresentation presentation;
     private final boolean nativeActions;
     private final long sequence;
     private final LongSupplier clock;
+    private final BooleanSupplier currentOwner;
     private ContainerUi.ActionScope actionScope =
             new ContainerUi.ActionScope(false, Set.of(), Set.of());
     private boolean activated;
@@ -78,6 +79,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private NativeUiLayout.Box root;
     private NativeContainerGeometry geometry;
     private List<NativeUiPresentation.Draw> draws = List.of();
+    private long previousPresentationRevision = -1;
+    private Map<Integer, ItemStack> recipePreviews = Map.of();
     private List<ItemStack> previous = List.of();
     private ItemStack previousCarried = ItemStack.EMPTY;
     private boolean fallingBack;
@@ -99,21 +102,44 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final ContainerUi program,
             final ContainerUi.Kind kind,
             final boolean nativeActions,
-            final long sequence) {
-        this(owner, ordinary, inventory, title, program, kind, nativeActions, sequence, System::nanoTime);
+            final long sequence, final List<Integer> data) {
+        this(owner, ordinary, inventory, title, program, kind, nativeActions, sequence, data, System::nanoTime);
     }
 
     BedrockNativeContainerScreen(final ClientPacketListener owner, final AbstractContainerScreen<?> ordinary, final Inventory inventory,
                                 final Component title, final ContainerUi program, final ContainerUi.Kind kind,
+                                final boolean nativeActions, final long sequence, final List<Integer> data, final LongSupplier clock) {
+        this(owner, ordinary, inventory, title, new NativeContainerPresentation(program, kind, data), nativeActions, sequence, clock);
+    }
+
+    BedrockNativeContainerScreen(final ClientPacketListener owner, final AbstractContainerScreen<?> ordinary, final Inventory inventory,
+                                final Component title, final NativeInventoryPresentation presentation,
                                 final boolean nativeActions, final long sequence, final LongSupplier clock) {
+        this(owner, ordinary, inventory, title, presentation, nativeActions, sequence, clock,
+                () -> BedrockNativeContainers.current(owner, ordinary.getMenu()));
+    }
+
+    BedrockNativeContainerScreen(final ClientPacketListener owner, final AbstractContainerScreen<?> ordinary, final Inventory inventory,
+                                final Component title, final NativeInventoryPresentation presentation,
+                                final boolean nativeActions, final long sequence, final LongSupplier clock, final BooleanSupplier currentOwner) {
         super(ordinary.getMenu(), inventory, title);
         this.ordinary = ordinary;
         this.owner = owner;
-        this.program = program;
-        this.kind = kind;
+        this.presentation = presentation;
         this.nativeActions = nativeActions;
         this.sequence = sequence;
         this.clock = clock;
+        this.currentOwner = currentOwner;
+    }
+
+    boolean updateData(final ClientPacketListener owner, final net.raphimc.viabedrock.api.model.NativeContainerData update) {
+        if (owner == this.owner && this.current() && update.menuId() == this.menu.containerId
+                && update.sequence() == this.sequence && this.presentation instanceof NativeContainerPresentation container
+                && update.kind() == container.kind()) {
+            container.data(update.data());
+            return true;
+        }
+        return false;
     }
 
     void prepare(final Font font, final int width, final int height) {
@@ -135,7 +161,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private boolean current() {
-        return BedrockNativeContainers.current(this.owner, this.menu);
+        return this.currentOwner.getAsBoolean();
     }
 
     private void refresh() {
@@ -145,14 +171,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.showTags = this.showTags();
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (final Slot slot : this.menu.slots) slots.add(new ContainerUi.Slot(slot.index, NativeInventoryItemPresentation.values(slot.getItem(), false, this.showTags)));
-        final var view = new ContainerUi.MenuView(this.menu.containerId, this.kind, this.title.getString(),
-            slots, NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags));
-        final var resolved = this.program.resolve(view);
-        if (resolved == null)
-            throw new IllegalArgumentException("Unresolved native inventory presentation");
+        final var frame = this.presentation.resolve(this.menu.containerId, this.title.getString(), slots,
+                NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags), this.showTags);
+        final var resolved = frame.scene();
+        this.recipePreviews = frame.recipes();
         this.actionScope =
                 this.nativeActions
-                        ? ContainerUi.actionScope(resolved, this.kind.containerSlots())
+                        ? ContainerUi.actionScope(resolved, frame.containerSlots())
                         : new ContainerUi.ActionScope(false, Set.of(), Set.of());
         if (this.nativeActions) {
             for (final int slot : this.actionScope.referencedSlots()) {
@@ -181,6 +206,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (!this.previous.isEmpty()) this.flights.update(this.previous, current, this.anchors, this.clock.getAsLong());
         this.previous = this.menu.slots.stream().map(slot -> slot.getItem().copy()).toList();
         this.previousCarried = this.menu.getCarried().copy();
+        this.previousPresentationRevision = this.presentation.revision();
         this.imageRevision = this.images.revision();
         if (this.activated && !this.actionScope.subset())
             throw new IllegalArgumentException("Native inventory action scope changed");
@@ -297,7 +323,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.fallback(new IllegalStateException("Native inventory activation timed out"));
             return;
         }
-        boolean changed = this.previous.size() != this.menu.slots.size()
+        boolean changed = this.presentation.revision() != this.previousPresentationRevision || this.previous.size() != this.menu.slots.size()
             || !ItemStack.matches(this.previousCarried, this.menu.getCarried());
         for (int i = 0; !changed && i < this.previous.size(); i++)
             changed = !ItemStack.matches(this.previous.get(i), this.menu.slots.get(i).getItem());
@@ -373,6 +399,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             throw new IllegalArgumentException("Unsupported native inactive-item filter");
         if (box.node().flag("inventory_cursor", false))
             return; // Vanilla extractCarriedItem owns its actual quickcraft remainder.
+        if (box.node().properties().has("recipe_id")) {
+            final var stack = this.recipePreviews.get(box.node().properties().get("recipe_id").getAsInt());
+            if (stack == null) throw new IllegalArgumentException("Recipe item has no authoritative preview");
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(box.bounds().x(), box.bounds().y());
+                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
+                NativeInventoryItemOpacity.extract((IBedrockGuiItemOpacity) graphics, alpha, () -> graphics.item(stack, 0, 0));
+            } finally { graphics.pose().popMatrix(); }
+            return;
+        }
         if (!box.node().properties().has("inventory_slot"))
             throw new IllegalArgumentException("Inventory item has no actual slot");
         final Slot slot =

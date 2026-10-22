@@ -53,5 +53,12 @@ final class BedrockCustomActorModelTest {
         assertEquals((ordinary.m32()-30)*2+30,scaled.m32(),.00001F);
         final var normal = scaled.transformDirection(new Vector3f(1,0,0));
         assertEquals(2F,normal.length(),.00001F);
+        final var scriptScaled = model.worldLocator(locator, origin, 180, 2,
+                new BedrockBoneAnimation.Vector(3, 4, 5));
+        assertEquals((scaled.m30()-10)*3+10, scriptScaled.m30(), .00001F);
+        assertEquals((scaled.m31()-20)*4+20, scriptScaled.m31(), .00001F);
+        assertEquals((scaled.m32()-30)*5+30, scriptScaled.m32(), .00001F);
+        assertEquals(6F, scriptScaled.transformDirection(new Vector3f(1,0,0)).length(), .00001F);
+        assertEquals(8F, scriptScaled.transformDirection(new Vector3f(0,1,0)).length(), .00001F);
     }
 }

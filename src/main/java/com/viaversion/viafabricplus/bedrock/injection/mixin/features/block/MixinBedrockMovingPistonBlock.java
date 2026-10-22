@@ -5,11 +5,11 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
+import com.viaversion.viafabricplus.bedrock.block.BedrockMovingPistonBlockEntity;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
-import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,7 +24,7 @@ public abstract class MixinBedrockMovingPistonBlock {
         // Java normally creates this entity from a local piston block event.
         // Bedrock instead supplies the carried state through block entity data.
         if (cir.getReturnValue() == null && BedrockInputPermissions.isBedrockConnection()) {
-            cir.setReturnValue(new PistonMovingBlockEntity(position, state));
+            cir.setReturnValue(new BedrockMovingPistonBlockEntity(position, state));
         }
     }
 }

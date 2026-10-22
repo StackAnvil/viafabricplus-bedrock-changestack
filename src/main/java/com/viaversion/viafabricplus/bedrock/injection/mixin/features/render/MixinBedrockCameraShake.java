@@ -51,7 +51,8 @@ public abstract class MixinBedrockCameraShake {
             final var angles = pose.orientation().angles();
             this.setRotation(180F - angles.y() / CameraPose.DEGREES, -angles.x() / CameraPose.DEGREES);
             this.setPosition(new Vec3(pose.position().x(), pose.position().y(), pose.position().z()));
-            this.detached = pose.renderingMode() == CameraPositionState.Mode.FREE.ordinal()
+            this.detached = pose.renderingMode() == CameraPositionState.Mode.FOLLOW_ORBIT.ordinal()
+                    || pose.renderingMode() == CameraPositionState.Mode.FREE.ordinal()
                     || pose.renderingMode() == CameraPositionState.Mode.THIRD_PERSON.ordinal()
                     || pose.renderingMode() == CameraPositionState.Mode.THIRD_PERSON_FRONT.ordinal();
         }

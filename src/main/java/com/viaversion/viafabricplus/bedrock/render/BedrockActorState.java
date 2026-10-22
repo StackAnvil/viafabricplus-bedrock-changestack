@@ -29,15 +29,15 @@ public final class BedrockActorState {
         accept(connection, localPlayer -> apply(message, localPlayer));
     }
 
-    public static void accept(final Connection connection, final NativeAnimationMessage message) {
-        accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
-    }
-
     public static void accept(final Connection connection, final NativeActorBoundsMessage message) {
         accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
     }
 
     public static NativeActorBoundsMessage bounds(final UUID uuid) { return ACTORS.bounds(uuid); }
+
+    public static void accept(final Connection connection, final NativeAnimationMessage message) {
+        accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
+    }
 
     private static void accept(final Connection connection, final java.util.function.Consumer<UUID> update) {
         final long receivedGeneration = generation;

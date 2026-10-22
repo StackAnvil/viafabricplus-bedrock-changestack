@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.common.base.Ascii;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -54,7 +55,7 @@ public final class BedrockActorAnimation {
                     final boolean deferred = deferredEntry(document.has("format_version")
                             ? document.get("format_version").getAsString() : "1.10.0");
                     for (final var entry : definitions.entrySet()) {
-                        if (field.equals("animations")) animations.put(entry.getKey(), entry.getValue().getAsJsonObject());
+                        if (field.equals("animations")) animations.put(Ascii.toLowerCase(entry.getKey()), entry.getValue().getAsJsonObject());
                         else controllers.put(entry.getKey(), new ControllerResource(entry.getValue().getAsJsonObject(), deferred));
                     }
                     if (animations.size() > 4096 || controllers.size() > 4096)
@@ -290,7 +291,7 @@ public final class BedrockActorAnimation {
                 .forEach(
                         entry ->
                                 animationDefinitions.put(
-                                        entry.getKey(), entry.getValue().getAsJsonObject()));
+                                        Ascii.toLowerCase(entry.getKey()), entry.getValue().getAsJsonObject()));
         controllers
                 .entrySet()
                 .forEach(
@@ -1108,12 +1109,13 @@ public final class BedrockActorAnimation {
                 result.add(
                         new Reference(element.getAsString(), BedrockMolang.Program.parse(null, 1)));
             else {
-                if (element.getAsJsonObject().size() != 1)
+                if (element.getAsJsonObject().isEmpty())
                     throw new IOException("Invalid actor animation reference");
-                final var entry = element.getAsJsonObject().entrySet().iterator().next();
-                result.add(
-                        new Reference(
-                                entry.getKey(), BedrockMolang.Program.parse(entry.getValue(), 1)));
+                for (final var entry : element.getAsJsonObject().entrySet()) {
+                    result.add(
+                            new Reference(
+                                    entry.getKey(), BedrockMolang.Program.parse(entry.getValue(), 1)));
+                }
             }
         }
         if (result.size() > 256) throw new IOException("Too many actor animation references");

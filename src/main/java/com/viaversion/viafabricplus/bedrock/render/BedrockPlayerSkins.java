@@ -33,6 +33,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerAnimations;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicOptions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
@@ -269,8 +270,9 @@ public final class BedrockPlayerSkins {
 
     public static AvatarRenderer<?> renderer(final UUID playerUuid) {
         final Appearance appearance = APPEARANCES.get(playerUuid);
-        final ResourcePackStorage packs = serverPacks();
-        final ServerResources resources = serverResources(packs);
+        final var nativeDefinition = serverDefinition();
+        final ResourcePackStorage packs = nativeDefinition == null ? null : nativeDefinition.packs();
+        final ServerResources resources = serverResources(nativeDefinition);
         final boolean serverPlayer = resources != null && resources.override();
         final boolean graphActive = resources != null;
         if (appearance != null && (appearance.serverPacks != packs || appearance.serverGraphActive != graphActive)) {
@@ -288,7 +290,7 @@ public final class BedrockPlayerSkins {
             }
             if (graphActive && resources.graph() != null) {
                 try {
-                    appearance.serverActor = BedrockActorAnimation.serverPlayer(packs, appearance.options).playback();
+                    appearance.serverActor = nativeDefinition.animation(appearance.options).playback();
                 } catch (IOException invalid) { LOGGER.warn("Could not load native skin animation aliases", invalid); }
             }
         }
@@ -308,11 +310,12 @@ public final class BedrockPlayerSkins {
         return appearance.renderer;
     }
 
-    private static ResourcePackStorage serverPacks() {
-        return com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources.get(BedrockActorResources.get(), "minecraft:player");
+    private static BedrockEntityResources.Definition serverDefinition() {
+        return BedrockEntityResources.get(BedrockActorResources.get(), "minecraft:player");
     }
 
-    private static ServerResources serverResources(final ResourcePackStorage packs) {
+    private static ServerResources serverResources(final BedrockEntityResources.Definition definition) {
+        final ResourcePackStorage packs = definition == null ? null : definition.packs();
         if (cachedServerPacks == packs) return cachedServerResources;
         cachedServerPacks = packs;
         cachedServerResources = null;
@@ -331,7 +334,7 @@ public final class BedrockPlayerSkins {
 
         BedrockActorAnimation graph = null;
         try {
-            graph = BedrockActorAnimation.serverPlayer(packs);
+            graph = definition.animation();
         } catch (IOException e) {
             LOGGER.warn("Could not load the server's player animation graph", e);
         }
@@ -1202,11 +1205,15 @@ public final class BedrockPlayerSkins {
     }
 
     static Geometry classicGeometry(final String name, final String geometryData) {
-        if (geometryData == null || geometryData.isBlank() || "null".equalsIgnoreCase(geometryData)) {
+        if (geometryData == null || geometryData.isBlank()) {
             return null;
         }
         try {
-            final JsonObject data = JsonParser.parseString(geometryData).getAsJsonObject();
+            final var parsed = JsonParser.parseString(geometryData);
+            if (parsed.isJsonNull()) {
+                return null;
+            }
+            final JsonObject data = parsed.getAsJsonObject();
             final List<BedrockGeometryModel> models = BedrockGeometryModel.fromJson(data);
             final BedrockGeometryModel model = models.stream().filter(value -> value.getIdentifier().equals(name)).findFirst()
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());

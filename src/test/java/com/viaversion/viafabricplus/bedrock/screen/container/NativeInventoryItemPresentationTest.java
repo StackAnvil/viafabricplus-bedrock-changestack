@@ -10,6 +10,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -25,7 +26,7 @@ final class NativeInventoryItemPresentationTest {
         when(stack.isDamaged()).thenReturn(true);
         final var data = new CompoundTag();
         final var snapshot = new CompoundTag();
-        snapshot.putInt("version", 2);
+        snapshot.putInt("version", NativeItemStackData.VERSION);
         data.put(ItemDataRewriter.BEDROCK_STACK_TAG, snapshot);
         assertEquals(0, NativeInventoryItemPresentation.lock(data));
         final var userData = new CompoundTag();
@@ -58,7 +59,7 @@ final class NativeInventoryItemPresentationTest {
         assertEquals(0, NativeInventoryItemPresentation.lock(data));
         userData.putString("minecraft:item_lock", "2");
         assertEquals(0, NativeInventoryItemPresentation.lock(data));
-        snapshot.putInt("version", 3);
+        snapshot.putInt("version", NativeItemStackData.VERSION + 1);
         assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.lock(data));
         when(stack.has(DataComponents.BUNDLE_CONTENTS)).thenReturn(true);
         assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.values(stack, false, null));

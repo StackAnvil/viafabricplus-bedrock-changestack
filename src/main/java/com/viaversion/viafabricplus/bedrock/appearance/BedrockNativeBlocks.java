@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeBlockView;
 
@@ -14,22 +15,36 @@ import net.raphimc.viabedrock.api.model.NativeBlockView;
 public final class BedrockNativeBlocks {
     private static final NativeBlockView VIEW = new NativeBlockView();
     private static ClientLevel level;
+    private static volatile long generation;
 
     private BedrockNativeBlocks() {}
 
-    public static void accept(final NativeBlockIdentifiers message) {
+    public static void accept(final Connection connection, final NativeBlockIdentifiers message) {
         final Minecraft minecraft = Minecraft.getInstance();
-        if (!minecraft.isSameThread()) { minecraft.execute(() -> accept(message)); return; }
-        if (minecraft.level == null) return;
-        synchronizeLevel(minecraft);
-        VIEW.accept(message);
+        final long receivedGeneration = generation;
+        minecraft.execute(() -> {
+            final var listener = minecraft.getConnection();
+            if (receivedGeneration != generation || minecraft.level == null || !connection.isConnected()
+                    || listener == null || listener.getConnection() != connection) return;
+            synchronizeLevel(minecraft);
+            VIEW.accept(message);
+        });
     }
 
     public static void clear() {
         final Minecraft minecraft = Minecraft.getInstance();
-        if (!minecraft.isSameThread()) { minecraft.execute(BedrockNativeBlocks::clear); return; }
-        VIEW.clear();
-        level = null;
+        final long clearedGeneration = ++generation;
+        minecraft.execute(() -> {
+            if (generation != clearedGeneration) return;
+            VIEW.clear();
+            level = null;
+        });
+    }
+
+    /** Exact native runtime identity and properties for either block layer on the client thread. */
+    public static NativeBlockIdentifiers.Name state(final int x, final int y, final int z, final int layer) {
+        synchronizeLevel(Minecraft.getInstance());
+        return VIEW.state(x, y, z, layer);
     }
 
     static BedrockParticleBlocks.World world() {

@@ -31,6 +31,9 @@ public record BedrockActorFrame(float seconds, float bodyYaw, double cameraOffse
             queries.put("is_sneaking", actor.flags().contains(ActorFlags.SNEAKING));
             queries.put("is_riding", actor.flags().contains(ActorFlags.RIDING));
             queries.put("is_baby", actor.flags().contains(ActorFlags.BABY));
+            queries.put("is_sitting", actor.flags().contains(ActorFlags.SITTING));
+            queries.put("is_saddled", actor.flags().contains(ActorFlags.SADDLED));
+            queries.put("has_dash_cooldown", actor.flags().contains(ActorFlags.HAS_DASH_COOLDOWN));
             queries.put("spellcolor", actor.spellColor() == null ? BedrockMolangColor.ZERO
                     : BedrockMolangColor.fromArgb(actor.spellColor()));
         }

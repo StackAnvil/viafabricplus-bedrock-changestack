@@ -12,7 +12,10 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleQueries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockWorldActorAppearance;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +43,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Shulker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 
 /** Keeps Java gameplay entities while using supported native definitions for their appearance. */
 public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, BedrockWorldActorRenderer.State> {
@@ -47,6 +51,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private final Map<ResourcePackStorage, Optional<BedrockWorldActorAppearance>> appearances = new HashMap<>();
     private final Map<ModelKey, Model<EntityRenderState>> models = new HashMap<>();
     private final Map<TextureKey, Identifier> textures = new HashMap<>();
+    private final Map<ResourcePackStorage, BedrockModelLocatorIndex> locators = new HashMap<>();
+    private final Map<GeometryKey, BedrockAnimatedModel> effectModels = new HashMap<>();
     private final Map<MaterialKey, RenderType> renderTypes = new java.util.LinkedHashMap<>(16, .75F, true) {
         @Override protected boolean removeEldestEntry(final Map.Entry<MaterialKey, RenderType> entry) { return this.size() > 256; }
     };
@@ -60,6 +66,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     public void clear() {
         this.textures.values().forEach(Minecraft.getInstance().getTextureManager()::release);
         this.textures.clear(); this.models.clear(); this.renderTypes.clear(); this.actors.clear(); this.appearances.clear();
+        this.locators.clear(); this.effectModels.clear();
         this.accepted = null; this.level = null;
     }
 
@@ -69,6 +76,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (this.accepted != accepted || this.level != entity.level()) {
             this.clear(); this.accepted = accepted; this.level = entity.level();
         }
+        // An early fallback must also invalidate attachments that retained the previous frame.
+        final var previous = this.actors.get(entity);
+        if (previous != null) previous.active = false;
         final var snapshot = BedrockActorState.state(entity.getUUID());
         if (accepted == null || snapshot == null || !entity.isAlive() || entity.isInvisible()
                 || entity instanceof Avatar) return false;
@@ -77,10 +87,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             if (living.isPassenger() || living.isSleeping()) return false;
             for (final var slot : EquipmentSlot.values()) if (!living.getItemBySlot(slot).isEmpty()) return false;
         } else if (!(entity instanceof EndCrystal crystal) || crystal.getBeamTarget() != null) return false;
-        final var packs = BedrockEntityResources.get(accepted, snapshot.identifier());
-        if (packs == null) return false;
+        final var resources = BedrockEntityResources.get(accepted, snapshot.identifier());
+        if (resources == null) return false;
+        final var packs = resources.packs();
         final var appearance = this.appearances.computeIfAbsent(packs, _ -> {
-            try { return Optional.of(new BedrockWorldActorAppearance(packs, snapshot.identifier())); }
+            try { return Optional.of(new BedrockWorldActorAppearance(resources, snapshot.identifier())); }
             catch (IOException | RuntimeException unsupported) { return Optional.empty(); }
         }).orElse(null);
         if (appearance == null) return false;
@@ -92,14 +103,37 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (actor.failed) return false;
         final float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
         final float age = entity.tickCount + partial;
-        if (actor.age == age) return actor.frame != null;
+        if (actor.age == age) return actor.active = actor.frame != null;
         actor.age = age;
         final float yaw = entity instanceof LivingEntity living ? Mth.rotLerp(partial, living.yBodyRotO, living.yBodyRot)
                 : Mth.rotLerp(partial, entity.yRotO, entity.getYRot());
         final var camera = Minecraft.getInstance().gameRenderer.mainCamera().position().subtract(entity.getPosition(partial));
         final var input = new BedrockActorFrame(age / 20F, yaw, camera.x, camera.y, camera.z).input(snapshot);
-        final Map<String, Object> queries = new HashMap<>(input.queries());
+        final var queries = actorQueries(entity, snapshot, partial, yaw, input.queries());
+        try {
+            actor.playback.commands(BedrockActorState.animations(entity.getUUID()));
+            actor.shadowRadius = original.createRenderState(entity, partial).shadowRadius;
+            actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, actorVariables(entity, partial)),
+                    !Minecraft.getInstance().isPaused());
+            actor.yaw = yaw; actor.scale = snapshot.scale();
+            actor.queries = Map.copyOf(queries);
+            if (actor.frame == null) { actor.failed = true; return false; }
+            // Complete texture registration before selecting the renderer, so missing images keep Java visible.
+            for (final var draw : actor.frame.draws()) this.texture(packs, draw);
+            actor.active = true;
+            this.effects(entity, actor, entity.getPosition(partial));
+            return true;
+        } catch (IOException | RuntimeException unsupported) {
+            actor.failed = true; actor.frame = null; return false;
+        }
+    }
+
+    static Map<String, Object> actorQueries(final Entity entity, final NativeActorMessage.Snapshot snapshot,
+                                          final float partial, final float yaw, final Map<String, Object> input) {
+        final Map<String, Object> queries = new HashMap<>(input);
         queries.put("is_alive", true); queries.put("is_on_ground", entity.onGround()); queries.put("is_in_water", entity.isInWater());
+        queries.put("is_in_lava", entity.isInLava());
+        queries.put("vertical_speed", (float) entity.getDeltaMovement().y * 20F);
         queries.put("is_in_ui", false); queries.put("is_first_person", false);
         queries.put("property", (BedrockActorAnimation.Query) args -> {
             if (args.size() != 1 || !snapshot.properties().containsKey(String.valueOf(args.getFirst())))
@@ -117,18 +151,59 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             queries.put("get_equipped_item_name", (BedrockActorAnimation.Query) _ -> "");
             queries.put("is_item_name_any", (BedrockActorAnimation.Query) _ -> false);
         } else if (entity instanceof EndCrystal crystal) queries.put("show_bottom", crystal.showsBottom());
-        try {
-            actor.playback.commands(BedrockActorState.animations(entity.getUUID()));
-            actor.shadowRadius = original.createRenderState(entity, partial).shadowRadius;
-            actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, actorVariables(entity, partial)));
-            actor.yaw = yaw; actor.scale = snapshot.scale();
-            if (actor.frame == null) { actor.failed = true; return false; }
-            // Complete texture registration before selecting the renderer, so missing images keep Java visible.
-            for (final var draw : actor.frame.draws()) this.texture(packs, draw);
-            return true;
-        } catch (IOException | RuntimeException unsupported) {
-            actor.failed = true; actor.frame = null; return false;
+        return queries;
+    }
+
+    private void effects(final Entity entity, final Actor actor, final net.minecraft.world.phys.Vec3 origin) {
+        for (final var sound : actor.frame.sounds()) sound.play(this.effectPosition(actor, sound.locator(), origin));
+        final var owner = new WeakReference<>(entity);
+        final ResourcePackStorage generation = this.accepted;
+        for (final var particle : actor.frame.particles()) {
+            final String locator = particle.locator();
+            if (!particle.attached()) {
+                particle.play(this.effectPosition(actor, locator, origin), null);
+                continue;
+            }
+            // A bound emitter's locator already contains its world translation.
+            particle.play(net.minecraft.world.phys.Vec3.ZERO, () -> {
+                final Entity current = owner.get();
+                if (current == null || current.isRemoved() || current.level() != Minecraft.getInstance().level
+                        || !actor.active || actor.failed || actor.frame == null || BedrockActorResources.get() != generation || this.actors.get(current) != actor
+                        || !actor.lifetime.equals(BedrockActorState.lifetime(current.getUUID()))) return null;
+                return new BedrockParticleAttachment(current.position(), actor.yaw,
+                        this.effectLocator(actor, locator, current.position()), current.getBoundingBox(), actor.queries);
+            });
         }
+    }
+
+    private net.minecraft.world.phys.Vec3 effectPosition(final Actor actor, final String locator,
+                                                        final net.minecraft.world.phys.Vec3 origin) {
+        final var matrix = this.effectLocator(actor, locator, origin);
+        return matrix == null ? origin : new net.minecraft.world.phys.Vec3(matrix.m30(), matrix.m31(), matrix.m32());
+    }
+
+    private org.joml.Matrix4f effectLocator(final Actor actor, final String locator,
+                                          final net.minecraft.world.phys.Vec3 origin) {
+        if (locator == null || locator.isBlank()) return null;
+        final var index = this.locators.computeIfAbsent(actor.packs, packs -> new BedrockModelLocatorIndex(() -> {
+            final List<BedrockModelLocatorIndex.Document> documents = new ArrayList<>();
+            for (final var pack : packs.getPackStackBottomToTop()) {
+                for (final String file : pack.content().getFilesDeep("models/", ".json")) {
+                    documents.add(new BedrockModelLocatorIndex.Document(file, () -> pack.content().getJson(file)));
+                }
+            }
+            return documents;
+        }, (file, invalid) -> ViaFabricPlusBedrock.impl().logger().warn("Could not load actor locators from {}", file, invalid)));
+        for (final var draw : actor.frame.draws()) {
+            final String geometry = draw.surface().geometry();
+            final var declaration = index.get(geometry, locator);
+            if (declaration == null) continue;
+            final var model = this.effectModels.computeIfAbsent(new GeometryKey(actor.packs, geometry),
+                    _ -> BedrockGeometry.actorModel(draw.geometry()));
+            model.pose(actor.frame.pose());
+            return model.worldLocator(declaration, origin, actor.yaw, actor.scale, actor.frame.scale());
+        }
+        return null;
     }
 
     static Map<String, Float> actorVariables(final Entity entity, final float partial) {
@@ -218,8 +293,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private final UUID lifetime;
         private final BedrockWorldActorAppearance.Playback playback;
         private float age = Float.NaN, yaw, scale, shadowRadius;
-        private boolean failed;
+        private boolean failed, active;
         private BedrockWorldActorAppearance.Frame frame;
+        private Map<String, Object> queries = Map.of();
         private Actor(final ResourcePackStorage packs, final UUID lifetime, final BedrockWorldActorAppearance.Playback playback) {
             this.packs = packs; this.lifetime = lifetime; this.playback = playback;
         }
@@ -227,5 +303,6 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private record MaterialKey(Identifier texture, BedrockActorMaterialDefinitions.AlphaTest material, boolean ignoreLighting, float multiplier, BedrockActorUvTransform uv, boolean nether) {}
     private record ModelKey(ResourcePackStorage packs, String geometry, Set<String> bones) {}
     private record TextureKey(ResourcePackStorage packs, String path) {}
+    private record GeometryKey(ResourcePackStorage packs, String geometry) {}
     private record Draw(Model<EntityRenderState> model, RenderType type, boolean ignoreLighting) {}
 }

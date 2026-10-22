@@ -23,10 +23,11 @@ public final class BedrockWorldActorAppearance {
     private final org.cube.converter.data.bedrock.BedrockEntityData definition;
     private final BedrockActorMaterialDefinitions materials;
 
-    public BedrockWorldActorAppearance(final ResourcePackStorage packs, final String identifier) throws IOException {
+    public BedrockWorldActorAppearance(final BedrockEntityResources.Definition resources, final String identifier) throws IOException {
+        final var packs = resources.packs();
         this.packs = packs;
         this.definition = packs.getEntities().get(identifier).entityData();
-        this.graph = BedrockActorAnimation.serverEntity(packs, identifier);
+        this.graph = resources.animation();
         this.materials = BedrockActorMaterialDefinitions.load(packs);
     }
 
@@ -39,10 +40,10 @@ public final class BedrockWorldActorAppearance {
 
         public void commands(final net.raphimc.viabedrock.api.model.NativeAnimationControllers commands) { this.animation.commands(commands); }
 
-        public Frame sample(final float seconds, final BedrockActorAnimation.Frame input) throws IOException {
-            // Effect locators and special entity layers need their own world integration.
-            if (graph.hasEffects()) return null;
-            final var pose = this.animation.sample(seconds, input, false, null, null);
+        public Frame sample(final float seconds, final BedrockActorAnimation.Frame input, final boolean emit) throws IOException {
+            final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
+            final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
+            final var pose = this.animation.sample(seconds, input, emit, sounds::add, particles::add);
             final var selection = this.animation.renderControllers(this.controllers);
             final var scale = this.animation.scale();
             if (!this.animation.hasCompleteQueries() || selection.surfaces().isEmpty()) return null;
@@ -61,11 +62,13 @@ public final class BedrockWorldActorAppearance {
                 if (image == null) return null;
                 draws.add(new Draw(surface, geometry, image, material));
             }
-            return new Frame(pose, scale, List.copyOf(draws));
+            return new Frame(pose, scale, List.copyOf(draws), List.copyOf(sounds), List.copyOf(particles));
         }
     }
 
-    public record Frame(Map<String, BedrockBoneAnimation.Transform> pose, BedrockBoneAnimation.Vector scale, List<Draw> draws) {}
+    public record Frame(Map<String, BedrockBoneAnimation.Transform> pose, BedrockBoneAnimation.Vector scale,
+                        List<Draw> draws, List<BedrockActorAnimation.SoundCue> sounds,
+                        List<BedrockActorAnimation.ParticleCue> particles) {}
     public record Draw(BedrockPlayerControllers.Surface surface, BedrockGeometryModel geometry,
                        BufferedImage image, BedrockActorMaterialDefinitions.AlphaTest material) {}
 }

@@ -6,6 +6,14 @@
 package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.client.CameraType;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import net.raphimc.viabedrock.api.model.CameraTrackingState;
+import net.raphimc.viabedrock.api.model.CameraSplineState;
+import net.raphimc.viabedrock.api.model.CameraFollowState;
+import net.raphimc.viabedrock.api.model.CameraFollowRuntime;
+import net.raphimc.viabedrock.api.model.CameraTrackingRuntime;
+import net.raphimc.viabedrock.api.model.CameraTargetTracker;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.minecraft.client.Minecraft;
 import net.raphimc.viabedrock.api.model.CameraAudioListener;
 import net.raphimc.viabedrock.api.model.CameraPose;
@@ -18,6 +26,8 @@ import java.util.Deque;
 
 /** Supplies rendered frame inputs to core's command and blend rules. */
 public final class BedrockCameraPosition {
+    private static final CameraFollowRuntime FOLLOW = new CameraFollowRuntime();
+    private static final CameraTrackingRuntime TRACKING = new CameraTrackingRuntime();
     private static final CameraPoseTimeline TIMELINE = new CameraPoseTimeline();
     private static final Deque<CameraPositionState> PENDING = new ArrayDeque<>();
     private static CameraPositionState state = CameraPositionState.EMPTY;
@@ -36,7 +46,28 @@ public final class BedrockCameraPosition {
         PENDING.addLast(snapshot);
     }
 
+    public static void accept(final CameraTrackingState snapshot) {
+        TRACKING.accept(snapshot);
+    }
+
+    public static void accept(final CameraSplineState snapshot) {
+        TRACKING.accept(snapshot);
+    }
+
+    public static void accept(final CameraFollowState snapshot) {
+        FOLLOW.accept(snapshot);
+    }
+
+    public static void turn(final float pitchDelta, final float yawDelta) {
+        final var requested = PENDING.isEmpty() ? state : PENDING.getLast();
+        if (requested.mode() == Mode.FOLLOW_ORBIT && Float.isFinite(pitchDelta) && Float.isFinite(yawDelta)) {
+            FOLLOW.input(requested.sequence(), pitchDelta, yawDelta);
+        }
+    }
+
     public static void clear() {
+        FOLLOW.clear();
+        TRACKING.clear();
         PENDING.clear();
         state = CameraPositionState.EMPTY;
         rendered = null;
@@ -63,15 +94,15 @@ public final class BedrockCameraPosition {
         final Mode mode;
         if (preparingTarget) {
             final CameraPositionState requested = PENDING.isEmpty() ? state : PENDING.getLast();
-            // A free target has its own pose. Normal alignment remains available as a local input.
-            mode = requested.mode() == Mode.FREE ? Mode.LOCAL : requested.mode();
+            // Detached targets have their own poses. Normal alignment supplies the local blend input.
+            mode = requested.mode() == Mode.FREE || requested.mode() == Mode.FOLLOW_ORBIT ? Mode.LOCAL : requested.mode();
         } else {
             mode = state.mode() == Mode.LOCAL || rendered == null ? Mode.LOCAL : Mode.values()[rendered.renderingMode()];
         }
         return switch (mode) {
             case LOCAL -> local;
             case FIRST_PERSON -> CameraType.FIRST_PERSON;
-            case THIRD_PERSON, FREE -> CameraType.THIRD_PERSON_BACK;
+            case THIRD_PERSON, FREE, FOLLOW_ORBIT -> CameraType.THIRD_PERSON_BACK;
             case THIRD_PERSON_FRONT -> CameraType.THIRD_PERSON_FRONT;
         };
     }
@@ -94,14 +125,52 @@ public final class BedrockCameraPosition {
             appliedSequence = snapshot.sequence();
             changed = true;
         }
+        TRACKING.advance(delta, BedrockCameraPosition::targetActor);
+        FOLLOW.advance(delta, localFollowActor(), BedrockCameraPosition::followActor, new BedrockCameraWorld(Minecraft.getInstance().level));
         if (state.mode() == Mode.LOCAL) {
             rendered = normal;
             return null;
         }
-        final CameraPose target = state.mode() == Mode.FREE
-                ? CameraPose.fromDegrees(state.position(), state.pitch(), state.yaw(), normal.fov(), Mode.FREE.ordinal())
-                : new CameraPose(normal.position(), normal.orientation(), normal.fov(), state.mode().ordinal());
+        final CameraPose tracked = TRACKING.active(state.sequence(), normal.fov(), Mode.FREE.ordinal());
+        final CameraPose follow = FOLLOW.active(state.sequence(), normal.fov(), Mode.FOLLOW_ORBIT.ordinal());
+        final CameraPose target = switch (state.mode()) {
+            case FOLLOW_ORBIT -> follow != null ? follow : rendered != null ? rendered : normal;
+            case FREE -> tracked != null ? tracked : CameraPose.fromDegrees(state.position(), state.pitch(), state.yaw(), normal.fov(), Mode.FREE.ordinal());
+            default -> new CameraPose(normal.position(), normal.orientation(), normal.fov(), state.mode().ordinal());
+        };
         rendered = TIMELINE.advance(changed ? 0 : delta, target, null);
         return rendered;
+    }
+
+    private static CameraTrackingRuntime.Actor targetActor(final long uniqueId) {
+        final var actor = followActor(uniqueId);
+        return actor == null ? null : new CameraTrackingRuntime.Actor(actor.lifetime(), new CameraTargetTracker.Sample(actor.center(), actor.yaw()));
+    }
+
+    private static CameraFollowRuntime.Actor localFollowActor() {
+        final var player = Minecraft.getInstance().player;
+        if (player == null) return null;
+        final var snapshot = BedrockActorState.state(player.getUUID());
+        if (snapshot == null) return null;
+        final var position = player.getPosition(partialTick);
+        final var origin = new CameraPose.Vector((float) position.x, (float) position.y, (float) position.z);
+        return new CameraFollowRuntime.Actor(snapshot.lifetime(), origin, origin, player.getYRot(partialTick));
+    }
+
+    private static CameraFollowRuntime.Actor followActor(final long uniqueId) {
+        final var level = Minecraft.getInstance().level;
+        final var uuid = BedrockActorState.uuidByUniqueId(uniqueId);
+        if (level == null || uuid == null) return null;
+        final var snapshot = BedrockActorState.state(uuid);
+        final var bounds = BedrockActorState.bounds(uuid);
+        final var entity = level.getEntity(uuid);
+        if (entity == null || snapshot == null || bounds == null || !bounds.lifetime().equals(snapshot.lifetime()) || bounds.height() == null) return null;
+        if (!Float.isFinite(bounds.height()) || bounds.height() < 0 || !Float.isFinite(snapshot.scale()) || snapshot.scale() < 0
+                || !Float.isFinite(bounds.height() * snapshot.scale()) || bounds.height() * snapshot.scale() >= 1E9F) return null;
+        final float height = NativeActorBoundsMessage.scaledDimension(bounds.height(), snapshot.scale());
+        final var position = entity.getPosition(partialTick);
+        return new CameraFollowRuntime.Actor(snapshot.lifetime(),
+                new CameraPose.Vector((float) position.x, (float) position.y, (float) position.z),
+                new CameraPose.Vector((float) position.x, (float) position.y + height * .5F, (float) position.z), entity.getYRot(partialTick));
     }
 }

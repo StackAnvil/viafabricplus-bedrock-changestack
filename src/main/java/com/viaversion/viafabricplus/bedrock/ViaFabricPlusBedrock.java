@@ -25,6 +25,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeActorBoundsPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorIdentityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorBoundsPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPickingPayload;
@@ -58,6 +59,11 @@ import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFade;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFov;
 import com.viaversion.viafabricplus.bedrock.camera.CameraFovPayload;
 import com.viaversion.viafabricplus.bedrock.camera.CameraPositionPayload;
+import com.viaversion.viafabricplus.bedrock.camera.CameraTrackingPayload;
+import com.viaversion.viafabricplus.bedrock.camera.CameraSplinePayload;
+import com.viaversion.viafabricplus.bedrock.camera.CameraAimAssistPayload;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraAimAssist;
+import com.viaversion.viafabricplus.bedrock.camera.CameraFollowPayload;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viafabricplus.bedrock.camera.CameraShakePayload;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraShake;
@@ -154,8 +160,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(NativeAnimationPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         PayloadTypeRegistry.clientboundPlay().register(NativeBlockIdentifiersPayload.TYPE, NativeBlockIdentifiersPayload.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(NativeBlockIdentifiersPayload.TYPE,
-                (payload, context) -> BedrockNativeBlocks.accept(payload.message()));
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeBlockIdentifiersPayload.TYPE,
+                (payload, context) -> BedrockNativeBlocks.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockNativeBlocks.clear());
         PayloadTypeRegistry.clientboundPlay().register(SoundPlaybackPayload.TYPE, SoundPlaybackPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(SoundPlaybackPayload.TYPE,
@@ -197,6 +204,21 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraFov.clear());
         PayloadTypeRegistry.clientboundPlay().register(CameraPositionPayload.TYPE, CameraPositionPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraPositionPayload.TYPE,
+            (payload, context) -> BedrockCameraPosition.accept(payload.state()));
+        PayloadTypeRegistry.clientboundPlay().register(CameraTrackingPayload.TYPE, CameraTrackingPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(CameraTrackingPayload.TYPE,
+            (payload, context) -> BedrockCameraPosition.accept(payload.state()));
+        PayloadTypeRegistry.clientboundPlay().register(CameraSplinePayload.TYPE, CameraSplinePayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(CameraSplinePayload.TYPE,
+            (payload, context) -> BedrockCameraPosition.accept(payload.state()));
+        BedrockCameraAimAssist.register();
+        PayloadTypeRegistry.clientboundPlay().register(CameraAimAssistPayload.TYPE, CameraAimAssistPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(CameraAimAssistPayload.TYPE,
+                (payload, context) -> BedrockCameraAimAssist.accept(listener.getConnection(), payload.message())));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraAimAssist.clear());
+        PayloadTypeRegistry.clientboundPlay().register(CameraFollowPayload.TYPE, CameraFollowPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(CameraFollowPayload.TYPE,
             (payload, context) -> BedrockCameraPosition.accept(payload.state()));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraPosition.clear());
         this.settings = new BedrockSettings();

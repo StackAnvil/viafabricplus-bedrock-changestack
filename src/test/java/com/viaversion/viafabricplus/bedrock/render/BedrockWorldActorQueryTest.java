@@ -5,15 +5,25 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.google.gson.JsonParser;
 import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Shulker;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -22,6 +32,55 @@ final class BedrockWorldActorQueryTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void capturesMotionAndFluidQueriesWithoutRetainingMutableEntityInputs() {
+        final var entity = mock(Entity.class);
+        when(entity.getDeltaMovement()).thenReturn(new Vec3(2, -0D, -3));
+        when(entity.isInLava()).thenReturn(true);
+        final var actor = actor(EnumSet.of(ActorFlags.SITTING, ActorFlags.HAS_DASH_COOLDOWN, ActorFlags.SADDLED));
+        final var input = new BedrockActorFrame(0, 0, 0, 0, 0).input(actor);
+        final var queries = BedrockWorldActorRenderer.actorQueries(entity, actor, 0, 0, input.queries());
+        when(entity.getDeltaMovement()).thenReturn(new Vec3(0, 1, 0));
+        when(entity.isInLava()).thenReturn(false);
+        assertEquals(0x80000000, Float.floatToRawIntBits((Float) queries.get("vertical_speed")));
+        assertEquals(true, queries.get("is_in_lava"));
+        assertEquals(true, queries.get("is_sitting"));
+        assertEquals(true, queries.get("has_dash_cooldown"));
+        assertEquals(true, queries.get("is_saddled"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_ACTOR_QUERIES", matches = ".+")
+    void matchesNativeMotionAndStatusQueriesForLiveActorContexts() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_ACTOR_QUERIES"))))
+                .getAsJsonObject();
+        final var entity = mock(Entity.class);
+        for (final var value : fixture.getAsJsonArray("cases")) {
+            final var row = value.getAsJsonObject();
+            if (!row.get("bound").getAsBoolean() || row.get("generation").getAsString().equals("stale")) continue;
+            final var flags = EnumSet.noneOf(ActorFlags.class);
+            if (row.get("sitting").getAsBoolean()) flags.add(ActorFlags.SITTING);
+            if (row.get("dashCooldown").getAsBoolean()) flags.add(ActorFlags.HAS_DASH_COOLDOWN);
+            if (row.get("saddled").getAsBoolean()) flags.add(ActorFlags.SADDLED);
+            final var actor = actor(flags);
+            final var motion = row.getAsJsonArray("motion");
+            when(entity.getDeltaMovement()).thenReturn(new Vec3(motion.get(0).getAsFloat(), motion.get(1).getAsFloat(), motion.get(2).getAsFloat()));
+            when(entity.isInLava()).thenReturn(row.get("inLava").getAsBoolean());
+            final var input = new BedrockActorFrame(0, 0, 0, 0, 0).input(actor);
+            final var queries = BedrockWorldActorRenderer.actorQueries(entity, actor, 0, 0, input.queries());
+            for (final var expected : row.getAsJsonObject("queries").entrySet()) {
+                final Object result = queries.get(expected.getKey());
+                final float actual = result instanceof Boolean state ? state ? 1F : 0F : ((Number) result).floatValue();
+                assertEquals(Float.floatToRawIntBits(expected.getValue().getAsFloat()), Float.floatToRawIntBits(actual));
+            }
+        }
+    }
+
+    private static NativeActorMessage.Snapshot actor(final java.util.Set<ActorFlags> flags) {
+        return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:camel", "", 1, flags, 0, 0, null, Map.of());
     }
 
     @Test

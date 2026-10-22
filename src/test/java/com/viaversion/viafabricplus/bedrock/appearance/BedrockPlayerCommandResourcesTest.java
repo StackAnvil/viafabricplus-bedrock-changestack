@@ -3,16 +3,15 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.render;
+package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.protocol.model.ActorAnimationCommand;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,7 +36,7 @@ final class BedrockPlayerCommandResourcesTest {
         assertEquals(false, value(resources(packs(false)), "override"));
     }
 
-    private static ResourcePackStorage packs(final boolean server) throws Exception {
+    private static BedrockEntityResources.Definition packs(final boolean server) throws Exception {
         final var files = Map.of(
                 "manifest.json", """
                         {"format_version":2,"header":{"name":"fixture","description":"fixture",
@@ -50,11 +49,14 @@ final class BedrockPlayerCommandResourcesTest {
                 "animations/player.json", """
                         {"animations":{"animation.pose":{"loop":true,"bones":{"arm":{"rotation":[17,0,0]}}}}}
                         """.getBytes(StandardCharsets.UTF_8));
-        return ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(server, files)));
+        final Map<String, byte[]> builtinFiles = new java.util.LinkedHashMap<>();
+        files.forEach((path, bytes) -> builtinFiles.put("library/vanilla/" + path, bytes));
+        return BedrockEntityResources.merge(BedrockResourceLibrary.read(builtinFiles),
+                server ? List.of(new NativeActorLibrary.Layer(true, files)) : List.of(), "minecraft:player");
     }
 
-    private static Object resources(final ResourcePackStorage packs) throws Exception {
-        final var method = BedrockPlayerSkins.class.getDeclaredMethod("serverResources", ResourcePackStorage.class);
+    private static Object resources(final BedrockEntityResources.Definition packs) throws Exception {
+        final var method = BedrockPlayerSkins.class.getDeclaredMethod("serverResources", BedrockEntityResources.Definition.class);
         method.setAccessible(true);
         return method.invoke(null, packs);
     }

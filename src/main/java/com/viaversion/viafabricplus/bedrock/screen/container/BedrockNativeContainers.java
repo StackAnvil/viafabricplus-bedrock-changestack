@@ -17,6 +17,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
@@ -41,6 +42,7 @@ public final class BedrockNativeContainers {
     private BedrockNativeContainers() {}
 
     public static void register() {
+        BedrockNativeCooking.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeContainerPayload.TYPE, NativeContainerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay()
                 .register(NativeContainerCurrentPayload.TYPE, NativeContainerCurrentPayload.CODEC);
@@ -48,6 +50,14 @@ public final class BedrockNativeContainers {
                 .register(NativeContainerFamiliesPayload.TYPE, NativeContainerFamiliesPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay()
                 .register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeContainerDataPayload.TYPE, NativeContainerDataPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+            ClientPlayNetworking.registerReceiver(NativeContainerWorkstationsPayload.TYPE, (payload, context) -> accept(listener, payload.message(), 4));
+            ClientPlayNetworking.registerReceiver(NativeContainerDataPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (client.gui.screen() instanceof BedrockNativeContainerScreen screen) screen.updateData(listener, payload.data());
+            }));
+        });
         PayloadTypeRegistry.serverboundPlay()
                 .register(NativeContainerActionPayload.TYPE, NativeContainerActionPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register(
@@ -186,7 +196,7 @@ public final class BedrockNativeContainers {
                         presentation.program,
                         presentation.message.kind(),
                         presentation.nativeActions,
-                        presentation.message.sequence());
+                        presentation.message.sequence(), presentation.message.data());
         try {
             screen.prepare(
                     client.font,
@@ -221,6 +231,7 @@ public final class BedrockNativeContainers {
             case SHULKER_BOX -> menu instanceof ShulkerBoxMenu
                     || menu instanceof ChestMenu chest && chest.getRowCount() == 3;
             case HOPPER -> menu instanceof HopperMenu;
+            case BREWING_STAND -> menu instanceof BrewingStandMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
         };
     }
