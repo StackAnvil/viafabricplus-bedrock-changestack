@@ -19,11 +19,10 @@ final class BedrockParticleFrames {
 
     static <T> void advance(final List<T> emitters, final BedrockParticleCounts counts,
                             final Function<T, String> effect, final Predicate<T> alive,
-                            final Consumer<T> update, final ToIntFunction<T> population) {
-        final var batch = batch(emitters, emitter -> {
-            if (alive.test(emitter)) return true;
+                            final Consumer<T> retire, final Consumer<T> update, final ToIntFunction<T> population) {
+        final var batch = batch(emitters, alive, emitter -> {
             counts.removed(effect.apply(emitter));
-            return false;
+            retire.accept(emitter);
         });
         final Map<String, Long> particles = new HashMap<>();
         for (final T emitter : batch) {
@@ -34,14 +33,16 @@ final class BedrockParticleFrames {
         counts.publish(particles);
     }
 
-    static <T> List<T> batch(final List<T> emitters, final Predicate<T> alive) {
+    static <T> List<T> batch(final List<T> emitters, final Predicate<T> alive, final Consumer<T> retire) {
         int index = 0;
         while (index < emitters.size()) {
             if (alive.test(emitters.get(index))) {
                 index++;
             } else {
+                final T retired = emitters.get(index);
                 final T last = emitters.removeLast();
                 if (index < emitters.size()) emitters.set(index, last);
+                retire.accept(retired);
             }
         }
         return List.copyOf(emitters);

@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -40,10 +41,7 @@ public record NativeUiScene(Node root) {
                              final Set<String> renderers) {
         if (depth > 64 || ++count[0] > 8192) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
         final String type = string(value, "type", "panel");
-        final JsonElement visibility = value.get("visible");
-        final boolean visible = inheritedVisible && !(visibility != null && visibility.isJsonPrimitive()
-            && visibility.getAsJsonPrimitive().isBoolean() && !visibility.getAsBoolean()) && !(value.has("ignored") && value.get("ignored").isJsonPrimitive()
-            && value.get("ignored").getAsJsonPrimitive().isBoolean() && value.get("ignored").getAsBoolean());
+        final boolean visible = inheritedVisible && flag(value, "visible", true) && !flag(value, "ignored", false);
         if (visible && (!TYPES.contains(type) || type.equals("custom") && !renderers.contains(string(value, "renderer", ""))))
             throw new IllegalArgumentException("Unsupported native UI control: " + type);
         final List<Node> children = new ArrayList<>();
@@ -61,6 +59,24 @@ public record NativeUiScene(Node root) {
         return value == null || !value.isJsonPrimitive() ? fallback : value.getAsString();
     }
 
+    static boolean flag(final JsonObject properties, final String key, final boolean fallback) {
+        final JsonElement value = properties.get(key);
+        if (value == null || !value.isJsonPrimitive()) return fallback;
+        final var primitive = value.getAsJsonPrimitive();
+        if (primitive.isBoolean()) return primitive.getAsBoolean();
+        if (!primitive.isNumber()) return fallback;
+        // Native component readers accept JsonCpp signed/unsigned integers, but not real values.
+        final String encoded = primitive.getAsString();
+        if (encoded.indexOf('.') >= 0 || encoded.indexOf('e') >= 0 || encoded.indexOf('E') >= 0) return fallback;
+        try {
+            final BigInteger integer = new BigInteger(encoded);
+            if (integer.bitLength() > (integer.signum() < 0 ? 63 : 64)) return fallback;
+            return integer.signum() != 0;
+        } catch (final NumberFormatException invalid) {
+            return fallback;
+        }
+    }
+
     public record Node(String name, String type, JsonObject properties, List<Node> children, int action) {
         public String string(final String key, final String fallback) {
             return NativeUiScene.string(this.properties, key, fallback);
@@ -75,14 +91,12 @@ public record NativeUiScene(Node root) {
         }
 
         public boolean flag(final String key, final boolean fallback) {
-            final JsonElement value = this.properties.get(key);
-            return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()
-                ? value.getAsBoolean() : fallback;
+            return NativeUiScene.flag(this.properties, key, fallback);
         }
 
         public boolean interactive() {
-            return this.action != Integer.MIN_VALUE || this.properties.has("input") || this.properties.has("command")
-                || this.properties.has("inventory_actions") || this.properties.has("inventory_command") || this.properties.has("url");
+            return this.type.equals("toggle") || this.action != Integer.MIN_VALUE || this.properties.has("input") || this.properties.has("command")
+                || this.properties.has("recipe_actions") || this.properties.has("inventory_actions") || this.properties.has("inventory_command") || this.properties.has("url");
         }
 
         public boolean scroll() {

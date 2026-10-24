@@ -71,6 +71,44 @@ final class NativeContainerScroll {
         return true;
     }
 
+    boolean reveal(final NativeUiLayout.Box box, final NativeUiScene.Node selected) {
+        this.animationTarget = null;
+        this.revealPath(box, selected);
+        return this.animationTarget != null;
+    }
+
+    private boolean revealPath(final NativeUiLayout.Box box, final NativeUiScene.Node selected) {
+        if (box.node() == selected) return true;
+        for (final var child : box.children()) {
+            if (!this.revealPath(child, selected)) continue;
+            if (box.node().scroll()) {
+                final var control = findNode(box, selected);
+                final var viewport = box.scrollViewport().intersect(box.clip());
+                final boolean horizontal = NativeUiScroll.horizontal(box);
+                final float start = horizontal ? control.bounds().x() : control.bounds().y();
+                final float extent = horizontal ? control.bounds().width() : control.bounds().height();
+                final float viewportStart = horizontal ? viewport.x() : viewport.y();
+                final float viewportExtent = horizontal ? viewport.width() : viewport.height();
+                final float delta = start < viewportStart ? start - viewportStart : Math.max(0, start + extent - viewportStart - viewportExtent);
+                if (delta != 0) {
+                    this.animationTarget = box.node();
+                    this.set(box, this.offset(box) + delta);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static NativeUiLayout.Box findNode(final NativeUiLayout.Box box, final NativeUiScene.Node node) {
+        if (box.node() == node) return box;
+        for (final var child : box.children()) {
+            final var result = findNode(child, node);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
     boolean release() {
         if (this.dragging == null) return false;
         this.dragging = null;

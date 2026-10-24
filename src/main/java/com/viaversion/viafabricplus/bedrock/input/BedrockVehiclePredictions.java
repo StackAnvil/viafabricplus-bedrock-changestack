@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.player.LocalPlayer;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
+import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import org.jetbrains.annotations.Nullable;
 
 public final class BedrockVehiclePredictions {
@@ -25,11 +26,15 @@ public final class BedrockVehiclePredictions {
             SESSION.begin(listener);
             ClientPlayNetworking.registerReceiver(VehiclePredictionContextPayload.TYPE, (payload, context) -> {
                 if (context.client().getConnection() == listener) {
-                    SESSION.accept(listener, payload.context());
+                    if (SESSION.accept(listener, payload.context())) BedrockPhysicalReplay.controlChanged();
                 }
             });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> SESSION.end(listener));
+    }
+
+    static @Nullable VehiclePredictionContext context(final LocalPlayer player) {
+        return SESSION.context(player.connection);
     }
 
     public static @Nullable VehiclePrediction capture(final LocalPlayer player, final long frame) {

@@ -6,10 +6,15 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.Connection;
+import java.lang.ref.WeakReference;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.raphimc.viabedrock.api.model.MovementEffectTimeline;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,6 +24,8 @@ import java.util.function.IntPredicate;
 
 public final class BedrockMovementEffects {
     private static final MovementEffectTimeline TIMELINE = new MovementEffectTimeline();
+    private static WeakReference<Connection> clockOwner = new WeakReference<>(null);
+    private static ClientPacketListener listenerOwner;
     private static final Map<Integer, Float> UNDERWATER_SPEEDS = new HashMap<>();
     private static final Map<Integer, FlightMovementContext> FLIGHT_CONTEXTS = new HashMap<>();
 
@@ -28,6 +35,22 @@ public final class BedrockMovementEffects {
         PayloadTypeRegistry.clientboundPlay().register(MovementEffectPayload.TYPE, MovementEffectPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(UnderwaterMovementPayload.TYPE, UnderwaterMovementPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(FlightMovementPayload.TYPE, FlightMovementPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+            if (clockOwner.get() == listener.getConnection()) TIMELINE.resetHistory();
+            else TIMELINE.clear();
+            clockOwner = new WeakReference<>(listener.getConnection());
+            listenerOwner = listener;
+            BedrockPhysicalReplay.clear();
+            UNDERWATER_SPEEDS.clear();
+            FLIGHT_CONTEXTS.clear();
+        });
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            if (client.player != null && client.player.connection.hasClientLoaded()
+                    && BedrockInputPermissions.isBedrockConnection()) {
+                TIMELINE.beginFrame();
+                BedrockPhysicalReplay.begin(client.player, TIMELINE.frameId());
+            }
+        });
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(MovementEffectPayload.TYPE,
                 (payload, context) -> {
@@ -50,7 +73,10 @@ public final class BedrockMovementEffects {
                     }
                 }));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
-            TIMELINE.clear();
+            if (listenerOwner != listener) return;
+            listenerOwner = null;
+            BedrockPhysicalReplay.clear();
+            TIMELINE.resetHistory();
             UNDERWATER_SPEEDS.clear();
             FLIGHT_CONTEXTS.clear();
         });
@@ -66,24 +92,63 @@ public final class BedrockMovementEffects {
         });
     }
 
+    public static long frameId() {
+        return TIMELINE.frameId();
+    }
+
+    public static long pendingPhysicalFrame(final IntPredicate predictedActor) {
+        return TIMELINE.pendingPhysicalFrame(predictedActor);
+    }
+
+    public static void applyPhysicalCommands(final long frame, final IntPredicate predictedActor) {
+        TIMELINE.applyPhysicalCommands(frame, predictedActor);
+    }
+
+    public static void finishPhysicalReplay(final IntPredicate predictedActor) {
+        TIMELINE.finishPhysicalReplay(predictedActor);
+    }
+
+    public static void capturePhysicalValues(final int entityId, final PhysicalState.Builder state) {
+        state.snapshot(PhysicalField.EFFECTS, TIMELINE.captureValues(entityId), value -> TIMELINE.restoreValues(entityId, value));
+        state.capture(PhysicalField.UNDERWATER_SPEED, UNDERWATER_SPEEDS.get(entityId), value -> {
+            if (value == null) UNDERWATER_SPEEDS.remove(entityId);
+            else UNDERWATER_SPEEDS.put(entityId, value);
+        });
+        state.capture(PhysicalField.FLIGHT, FLIGHT_CONTEXTS.get(entityId), value -> {
+            if (value == null) FLIGHT_CONTEXTS.remove(entityId);
+            else FLIGHT_CONTEXTS.put(entityId, value);
+        });
+    }
+
+    private enum PhysicalField { EFFECTS, UNDERWATER_SPEED, FLIGHT }
+
     public static long completeFrame() {
+        BedrockPhysicalReplay.complete(TIMELINE.frameId());
         return TIMELINE.completeFrame();
     }
 
+    static void replayValuesWithoutRetainedPhysics() {
+        TIMELINE.replayCorrections();
+    }
+
+    public static void replayCorrections() {
+        if (!PhysicalReplayContext.replaying() && !BedrockPhysicalReplay.active()) TIMELINE.replayCorrections();
+    }
+
     public static boolean hasGlideBoost(final int entityId) {
-        return TIMELINE.hasGlideBoost(entityId);
+        return TIMELINE.hasGlideBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1));
     }
 
     public static boolean hasDolphinBoost(final int entityId) {
-        return TIMELINE.hasDolphinBoost(entityId);
+        return TIMELINE.hasDolphinBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1));
     }
 
     public static boolean hasGeyserBoost(final int entityId) {
-        return TIMELINE.hasGeyserBoost(entityId);
+        return TIMELINE.hasGeyserBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1));
     }
 
     public static void predictGeyserBoost(final int entityId) {
-        TIMELINE.predictGeyserBoost(entityId);
+        TIMELINE.predictGeyserBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1) + 1);
     }
 
     public static @Nullable Float underwaterSpeed(final int entityId) {

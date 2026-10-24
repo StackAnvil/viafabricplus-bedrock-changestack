@@ -6,9 +6,14 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
+import net.raphimc.viabedrock.api.model.NativeMovementSources;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorStates;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
@@ -30,7 +35,31 @@ public final class BedrockActorState {
     }
 
     public static void accept(final Connection connection, final NativeActorBoundsMessage message) {
-        accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
+        accept(connection, localPlayer -> apply(message, localPlayer));
+    }
+
+    public static void accept(final Connection connection, final ActorSpatialCommand message) {
+        accept(connection, localPlayer -> apply(message, localPlayer));
+    }
+
+    static void apply(final ActorSpatialCommand message, final UUID localPlayer) {
+        ACTORS.apply(message, localPlayer);
+    }
+
+    static void apply(final NativeActorBoundsMessage message, final UUID localPlayer) {
+        ACTORS.apply(message, localPlayer);
+    }
+
+    public static NativeMovementSources movement(final UUID uuid) { return ACTORS.movement(uuid); }
+
+    public static void beforePhysics(final ClientLevel level) {
+        if (PhysicalReplayContext.replaying()) return;
+        ACTORS.forEachMovement((uuid, sources) -> {
+            final var actor = level.getEntity(sources.command().entityId());
+            if (actor != null && !actor.isRemoved() && actor.getUUID().equals(uuid)) {
+                sources.beforePhysics(new Position3f((float) actor.getX(), (float) actor.getY() + sources.command().originOffset(), (float) actor.getZ()));
+            }
+        });
     }
 
     public static NativeActorBoundsMessage bounds(final UUID uuid) { return ACTORS.bounds(uuid); }
@@ -56,7 +85,7 @@ public final class BedrockActorState {
     }
 
     public static NativeActorMessage.Snapshot state(final UUID uuid) {
-        return ACTORS.get(uuid);
+        return PhysicalReplayContext.actor(uuid, () -> ACTORS.get(uuid));
     }
 
     public static NativeActorMessage.Snapshot stateByRuntimeId(final long runtimeId) {
@@ -71,6 +100,12 @@ public final class BedrockActorState {
 
     public static UUID lifetime(final UUID uuid) {
         final var state = state(uuid);
+        return state == null ? null : state.lifetime();
+    }
+
+    /** Ownership checks use the current registry even while physics reads restored metadata. */
+    public static UUID liveLifetime(final UUID uuid) {
+        final var state = ACTORS.get(uuid);
         return state == null ? null : state.lifetime();
     }
 

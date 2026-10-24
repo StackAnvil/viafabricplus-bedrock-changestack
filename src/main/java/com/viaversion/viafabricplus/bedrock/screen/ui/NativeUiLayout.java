@@ -7,7 +7,6 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonElement;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -273,7 +272,6 @@ public final class NativeUiLayout {
                     children.set(i, scrollContent(children.get(i), contentBox.node, horizontal ? -amount : 0, horizontal ? 0 : -amount, contentClip));
             }
         }
-        children.sort(Comparator.comparingDouble(Box::layer));
         Box result = new Box(node, bounds, clip, content, viewport, layer, List.copyOf(children));
         if (node.scroll()) {
             final var model = NativeUiScroll.model(result, scroll.getOrDefault(node, 0F));
@@ -288,7 +286,6 @@ public final class NativeUiLayout {
         final List<Box> children = new ArrayList<>();
         for (int i = 0; i < sizes.size(); i++)
             children.add(this.place(box.node.children().get(i), bounds, sizes.get(i), box.layer, box.clip, scroll, box.node));
-        children.sort(Comparator.comparingDouble(Box::layer));
         return new Box(box.node, bounds, box.clip, this.content(box.node, sizes, bounds.width, bounds.height),
             bounds, box.layer, List.copyOf(children));
     }

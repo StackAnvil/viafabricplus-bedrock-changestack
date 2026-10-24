@@ -39,7 +39,8 @@ final class BedrockParticleEffect {
     final String identifier, texture, material;
     final boolean lighting;
     private final BedrockMolang.Program creation, update, particleCreation, particleUpdate, particleRender;
-    private final BedrockMolang.Program count, rate, capacity, lifetime, expiration;
+    private final BedrockMolang.Program lifetime, expiration;
+    private final List<Rate> rates;
     private final BedrockParticleLifetime emitterLifetime;
     private final BedrockMolang.Program rotation, rotationRate;
     private final BedrockParticleShape shape;
@@ -52,7 +53,6 @@ final class BedrockParticleEffect {
     private final Tint tint;
     private final BedrockParticleSpace space;
     private final BedrockParticleCurves curves;
-    private final boolean manual;
     private final BedrockParticleEvents events;
     private final BedrockParticleLifetimeEvents particleEvents;
     private final BedrockEmitterEvents emitterEvents;
@@ -71,10 +71,23 @@ final class BedrockParticleEffect {
         for (final String component : components.keySet())
             if (!COMPONENTS.contains(component)) throw new IOException("Unsupported particle component: " + component);
         this.blocks = BedrockParticleBlocks.read(components);
-        this.manual = components.has("minecraft:emitter_rate_manual");
-        if ((components.has("minecraft:emitter_rate_instant") ? 1 : 0)
-                + (components.has("minecraft:emitter_rate_steady") ? 1 : 0) + (this.manual ? 1 : 0) != 1)
-            throw new IOException("The particle effect needs one emission rate");
+        final List<Rate> rates = new ArrayList<>();
+        for (final var component : components.entrySet()) {
+            final RateKind kind = switch (component.getKey()) {
+                case "minecraft:emitter_rate_instant" -> RateKind.INSTANT;
+                case "minecraft:emitter_rate_steady" -> RateKind.STEADY;
+                case "minecraft:emitter_rate_manual" -> RateKind.MANUAL;
+                default -> null;
+            };
+            if (kind == null) continue;
+            final JsonObject rate = component.getValue().getAsJsonObject();
+            rates.add(new Rate(kind, switch (kind) {
+                case INSTANT -> program(rate, "num_particles", 10);
+                case STEADY -> program(rate, "spawn_rate", 1);
+                case MANUAL -> program(rate, "max_particles", 50);
+            }, kind == RateKind.STEADY ? program(rate, "max_particles", 50) : null));
+        }
+        this.rates = List.copyOf(rates);
         this.particleEvents = BedrockParticleLifetimeEvents.read(object(components, "particle_lifetime_events"));
         this.emitterEvents = BedrockEmitterEvents.read(object(components, "emitter_lifetime_events"));
         final JsonObject emitterInit = object(components, "emitter_initialization");
@@ -86,11 +99,6 @@ final class BedrockParticleEffect {
         this.particleRender = program(particleInit, "per_render_expression", 0);
         this.emitterLifetime = BedrockParticleLifetime.read(components);
         this.space = BedrockParticleSpace.read(components);
-        this.count = components.has("minecraft:emitter_rate_instant")
-                ? program(object(components, "emitter_rate_instant"), "num_particles", 10) : null;
-        final JsonObject steady = object(components, "emitter_rate_steady");
-        this.rate = program(steady, "spawn_rate", 1);
-        this.capacity = program(this.manual ? object(components, "emitter_rate_manual") : steady, "max_particles", 50);
         this.shape = BedrockParticleShape.read(components);
         final JsonElement speed = components.get("minecraft:particle_initial_speed");
         this.speed = InitialSpeed.read(speed);
@@ -107,7 +115,6 @@ final class BedrockParticleEffect {
         final JsonObject parameter = components.getAsJsonObject("minecraft:particle_motion_parametric");
         this.parametric = parameter == null ? null : ParametricMotion.read(parameter);
         this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
-        if (this.renderable() && !this.texture.startsWith("textures/")) throw new IOException("Invalid particle texture");
         if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material))
             throw new IOException("Unsupported particle material: " + this.material);
         this.tint = Tint.read(object(components, "particle_appearance_tinting").get("color"));
@@ -119,7 +126,6 @@ final class BedrockParticleEffect {
         catch (RuntimeException invalid) { throw new IOException("Invalid particle effect", invalid); }
     }
 
-    boolean manual() { return this.manual; }
 
     boolean renderable() { return this.billboard.hasArea(); }
 
@@ -169,8 +175,7 @@ final class BedrockParticleEffect {
                         final BedrockParticleBlocks.World world, final Map<String, Object> countQueries) {
             this.world = world;
             this.countQueries = Map.copyOf(countQueries);
-            environment.addQueries(BedrockParticleCounts.UNBOUND);
-            environment.addQueries(Map.of("spellcolor", BedrockMolangColor.ZERO));
+            environment.resetQueries(BedrockParticleQueries.sample(null, new Vector3f(), net.minecraft.world.phys.Vec3.ZERO));
             this.environment = environment;
             this.random = random;
             this.baseOrigin = transform.origin();
@@ -182,13 +187,14 @@ final class BedrockParticleEffect {
         }
 
         private void restart() {
-            this.maximum = 0;
+            this.maximum = this.manualLimit();
             this.emitted = 0;
             randomVariables(this.environment, this.random, "emitter");
             this.environment.evaluate(creation, 0);
         }
 
         boolean alive() { return !this.clock.expired() || !this.particles.isEmpty(); }
+        void expire() { this.clock.expire(() -> this.emitterEvent(emitterEvents.lifetime().expiration())); }
         int size() { return this.particles.size(); }
         void dispatcher(final Consumer<BedrockParticleEvents.Action> dispatcher) { this.dispatcher = java.util.Objects.requireNonNull(dispatcher); }
         net.minecraft.world.phys.Vec3 baseOrigin() { return this.baseOrigin; }
@@ -213,27 +219,7 @@ final class BedrockParticleEffect {
                         if (!this.contextValid && space.position()) this.particles.clear();
                     });
             final float seconds = (float) frame.nanos() / 1_000_000_000F;
-            int requested = 0;
-            if (frame.emitting()) {
-                if (count != null) {
-                    if (this.emitted == 0) {
-                        this.maximum = 1000;
-                        requested = boundedCount(this.environment.evaluate(count, 10), 1000);
-                    }
-                } else if (!manual) {
-                    if (this.maximum == 0) {
-                        this.maximum = boundedCount(this.environment.evaluate(capacity, 50), 1000);
-                        this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
-                    }
-                    this.remainder += seconds;
-                    final float interval = 1F / this.cachedRate;
-                    if (this.remainder >= interval) {
-                        requested = boundedCount((float) Math.floor(this.remainder / interval), 1000);
-                        this.remainder %= interval;
-                        this.cachedRate = Math.max(0, this.environment.evaluate(rate, 1));
-                    }
-                }
-            }
+            final int requested = frame.emitting() ? this.automaticRequests(seconds) : 0;
             final int room = Math.min(Math.max(0, available.getAsInt()), this.maximum - this.particles.size());
             for (int index = 0; index < Math.min(requested, room); index++) {
                 if (available.getAsInt() <= 0) break;
@@ -298,13 +284,51 @@ final class BedrockParticleEffect {
             for (final Particle particle : this.particles) particle.environment.queries(queries);
         }
 
+        private int automaticRequests(final float seconds) {
+            int requested = 0;
+            // Native components share emitter capacity and rate state, and sum requests in resource order.
+            for (final Rate rate : rates) {
+                switch (rate.kind) {
+                    case INSTANT -> {
+                        if (this.emitted == 0) {
+                            requested += boundedCount(this.environment.evaluate(rate.expression, 10), 1000);
+                            this.maximum = 1000;
+                        }
+                    }
+                    case STEADY -> {
+                        if (this.maximum == 0) {
+                            this.maximum = boundedCount(this.environment.evaluate(rate.capacity, 50), 1000);
+                            this.cachedRate = Math.max(0, this.environment.evaluate(rate.expression, 1));
+                        }
+                        this.remainder += seconds;
+                        final float interval = 1F / this.cachedRate;
+                        if (this.remainder >= interval) {
+                            requested += boundedCount((float) Math.floor(this.remainder / interval), 1000);
+                            this.remainder %= interval;
+                            this.cachedRate = Math.max(0, this.environment.evaluate(rate.expression, 1));
+                        }
+                    }
+                    case MANUAL -> { }
+                }
+            }
+            return requested;
+        }
+
+        private int manualLimit() {
+            int limit = 0;
+            for (final Rate rate : rates)
+                if (rate.kind == RateKind.MANUAL)
+                    limit = Math.max(limit, manualCapacity(this.environment.evaluate(rate.expression, 50)));
+            return limit;
+        }
+
         boolean emit(final Vector3f position, final Vector3f velocity, final int available) {
-            if (!manual || this.clock.expired() || available <= 0 || !position.isFinite() || !velocity.isFinite()) return false;
-            final int limit = manualCapacity(this.environment.evaluate(capacity, 50));
-            if (this.particles.size() >= limit) return false;
+            if (this.clock.expired() || available <= 0 || !position.isFinite() || !velocity.isFinite()) return false;
+            if (this.particles.size() >= this.manualLimit()) return false;
             final Particle particle = new Particle(this.environment.copy(), this.random, null, new Vector3f(), position, velocity);
             this.particles.add(particle);
             this.event(particleEvents.creation(), particle);
+            this.emitted++;
             return true;
         }
 
@@ -834,6 +858,10 @@ final class BedrockParticleEffect {
             return List.copyOf(result);
         }
     }
+
+    private enum RateKind { INSTANT, STEADY, MANUAL }
+
+    private record Rate(RateKind kind, BedrockMolang.Program expression, BedrockMolang.Program capacity) {}
 
     static int manualCapacity(final float value) {
         // Native converts through unsigned 64-bit before applying the 2,000-particle cap.

@@ -91,8 +91,8 @@ final class BedrockParticleBlocksTest {
         final var view = new NativeBlockView();
         view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384, 0));
         view.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(
-                new NativeBlockIdentifiers.Name(17, "test:target", Map.of()),
-                new NativeBlockIdentifiers.Name(41, "test:other", Map.of()))));
+                new NativeBlockIdentifiers.Name(17, "test:target", Map.of(), -1),
+                new NativeBlockIdentifiers.Name(41, "test:other", Map.of(), -1))));
         view.accept(new NativeBlockIdentifiers.Section(0, -2, -4, -3, 0,
                 NativeBlockSection.create(index -> 17)));
         final var filter = new BedrockParticleBlocks(List.of(new BedrockParticleBlocks.Filter(Set.of("test:target"), true)));

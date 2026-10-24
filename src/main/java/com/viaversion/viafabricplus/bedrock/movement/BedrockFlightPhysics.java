@@ -21,7 +21,7 @@ public final class BedrockFlightPhysics {
 
     public static boolean applies(final LocalPlayer player) {
         return BedrockInputPermissions.isBedrockConnection() && player.getAbilities().flying
-                && Minecraft.getInstance().getCameraEntity() == player && !player.isPassenger()
+                && com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player && !player.isPassenger()
                 && BedrockMovementEffects.flightContext(player.getId()) != null;
     }
 

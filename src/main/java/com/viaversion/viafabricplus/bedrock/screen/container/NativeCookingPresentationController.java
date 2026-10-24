@@ -8,23 +8,34 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import net.minecraft.world.item.ItemStack;
+import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 
 /** Never retains a presentation for a menu that has not opened or has already closed. */
 final class NativeCookingPresentationController<C, M> {
     private final NativeContainerSession<C, M> session = new NativeContainerSession<>();
+    private final LongSupplier clock;
     private C owner;
     private NativeCookingPresentation presentation;
+    private boolean capabilityAvailable;
+
+    NativeCookingPresentationController() { this(System::nanoTime); }
+
+    NativeCookingPresentationController(final LongSupplier clock) { this.clock = java.util.Objects.requireNonNull(clock); }
 
     void begin(final C owner) {
         if (owner == null) throw new IllegalArgumentException("Cooking play session is required");
         if (this.owner == owner) return;
+        this.retirePresentation();
         this.session.clear();
-        this.presentation = null;
         this.owner = owner;
+        this.capabilityAvailable = false;
     }
 
     boolean accept(final C owner, final M menu, final int currentMenuId,
@@ -41,15 +52,15 @@ final class NativeCookingPresentationController<C, M> {
             final Map<Integer, ItemStack> items = new HashMap<>();
             message.recipeItems().forEach((id, item) -> items.put(id, decode.apply(item.copy())));
             if (update) return this.presentation.update(message, items);
-            final var next = new NativeCookingPresentation(message, items);
+            final var next = new NativeCookingPresentation(message, items, this.clock);
             if (!this.session.accept(owner, menu, currentMenuId, message.menuId(), message.sequence())) return false;
+            if (this.presentation != null) this.presentation.retire();
             this.presentation = next;
             return true;
         } catch (final RuntimeException unsupported) {
             // An invalid newer frame cannot leave the older item authority actionable.
             if (update || this.session.accept(owner, menu, currentMenuId, message.menuId(), message.sequence())) {
-                this.session.close();
-                this.presentation = null;
+                this.retirePresentation();
             }
             throw unsupported;
         }
@@ -64,18 +75,45 @@ final class NativeCookingPresentationController<C, M> {
         return this.owner == owner && this.session.current(owner, menu, menuId) ? this.presentation : null;
     }
 
+    boolean action(final C owner, final M menu, final int menuId, final int recipe, final NativeCookingAction.Mode mode,
+                   final int controllerMode, final int phase, final Consumer<NativeCookingAction> sender) {
+        final var current = this.current(owner, menu, menuId);
+        return current != null && current.action(recipe, mode, controllerMode, phase, sender);
+    }
+
+    boolean result(final C owner, final M menu, final int menuId, final NativeCookingActionResult result) {
+        final var current = this.current(owner, menu, menuId);
+        return current != null && current.result(result);
+    }
+
+    void retire(final C owner, final M menu, final int menuId) {
+        if (this.current(owner, menu, menuId) != null) this.retirePresentation();
+    }
+
+    void capability(final C owner, final boolean available) {
+        if (this.owner != owner) return;
+        if (this.capabilityAvailable && !available) this.retirePresentation();
+        this.capabilityAvailable = available;
+    }
+
     void tick(final C owner, final M menu, final int menuId) {
-        if (this.owner == owner && this.current(owner, menu, menuId) == null) {
-            this.session.close();
-            this.presentation = null;
+        if (this.owner == owner && (this.current(owner, menu, menuId) == null || this.presentation.expired())) {
+            this.retirePresentation();
         }
     }
 
     void clear(final C owner) {
         if (this.owner != owner) return;
+        this.retirePresentation();
         this.session.clear();
-        this.presentation = null;
         this.owner = null;
+        this.capabilityAvailable = false;
+    }
+
+    private void retirePresentation() {
+        if (this.presentation != null) this.presentation.retire();
+        this.presentation = null;
+        this.session.close();
     }
 }
 

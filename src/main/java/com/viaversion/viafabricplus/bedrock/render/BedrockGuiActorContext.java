@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
@@ -16,6 +17,8 @@ import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 
 /** One retained GUI perspective. World playback and world effect dispatch remain separate. */
 public final class BedrockGuiActorContext implements AutoCloseable {
@@ -30,6 +33,8 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     private BedrockActorAnimation.Playback source, playback;
     private BedrockPlayerControllers.Selection selection;
     private float pitch, yaw;
+    private float bodyYaw, headYaw;
+    private Matrix4f modelTransform;
     private long started = System.nanoTime();
 
     public BedrockGuiActorContext(final UUID actor, final UUID lifetime) {
@@ -37,7 +42,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
         this.lifetime = lifetime;
     }
 
-    public static void correctPose(final com.mojang.blaze3d.vertex.PoseStack pose, final float width, final int guiScale) {
+    public static void correctPose(final PoseStack pose, final float width, final int guiScale) {
         if (!(width > 0) || !Float.isFinite(width) || guiScale < 1)
             throw new IllegalArgumentException("Invalid native GUI actor scale");
         pose.scale(1, -1, -1F / (width * guiScale));
@@ -56,6 +61,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
         this.source = null;
         this.playback = null;
         this.selection = null;
+        this.modelTransform = null;
         this.sounds.clear();
         this.particles.clear();
     }
@@ -79,11 +85,23 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     }
 
     public void camera(final float pitch, final float yaw) {
+        this.pose(pitch, yaw, yaw, yaw, null);
+    }
+
+    public void pose(final float pitch, final float yaw, final float bodyYaw, final float headYaw,
+                     final Matrix4fc modelTransform) {
         this.pitch = pitch;
         this.yaw = yaw;
+        this.bodyYaw = bodyYaw;
+        this.headYaw = headYaw;
+        this.modelTransform = modelTransform == null ? null : new Matrix4f(modelTransform);
         this.selection = null;
         this.sounds.clear();
         this.particles.clear();
+    }
+
+    public void transform(final PoseStack pose) {
+        if (this.modelTransform != null) pose.mulPose(this.modelTransform);
     }
 
     public static void extracted(final AvatarRenderState state) {
@@ -91,8 +109,8 @@ public final class BedrockGuiActorContext implements AutoCloseable {
         final var current = current();
         if (current != null) {
             state.xRot = current.pitch;
-            state.yRot = 0;
-            state.bodyRot = current.yaw;
+            state.yRot = current.headYaw - current.bodyYaw;
+            state.bodyRot = current.bodyYaw;
         }
     }
 

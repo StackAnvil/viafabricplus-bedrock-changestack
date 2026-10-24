@@ -1,0 +1,79 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
+
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+
+@Mixin(AbstractBoat.class)
+public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat {
+    @Shadow private float outOfControlTicks;
+    @Shadow private float deltaRotation;
+    @Shadow private boolean inputLeft;
+    @Shadow private boolean inputRight;
+    @Shadow private boolean inputUp;
+    @Shadow private boolean inputDown;
+    @Shadow private double waterLevel;
+    @Shadow private float landFriction;
+    @Shadow private AbstractBoat.Status status;
+    @Shadow private AbstractBoat.Status oldStatus;
+    @Shadow private double lastYd;
+    @Shadow private boolean isAboveBubbleColumn;
+    @Shadow private boolean bubbleColumnDirectionIsDown;
+    @Shadow private float bubbleMultiplier;
+    @Shadow private float bubbleAngle;
+    @Shadow private float bubbleAngleO;
+    @Shadow @Final private float[] paddlePositions;
+    @Shadow @Final private static EntityDataAccessor<Boolean> DATA_ID_PADDLE_LEFT;
+    @Shadow @Final private static EntityDataAccessor<Boolean> DATA_ID_PADDLE_RIGHT;
+    @Shadow @Final private static EntityDataAccessor<Integer> DATA_ID_BUBBLE_TIME;
+
+    @Override
+    public void captureBoatPhysics(final PhysicalState.Builder state) {
+        final var data = ((AbstractBoat) (Object) this).getEntityData();
+        state.capture(Field.PADDLE_LEFT, data.get(DATA_ID_PADDLE_LEFT), value -> data.set(DATA_ID_PADDLE_LEFT, value));
+        state.capture(Field.PADDLE_RIGHT, data.get(DATA_ID_PADDLE_RIGHT), value -> data.set(DATA_ID_PADDLE_RIGHT, value));
+        state.capture(Field.BUBBLE_TIME, data.get(DATA_ID_BUBBLE_TIME), value -> data.set(DATA_ID_BUBBLE_TIME, value));
+        state.capture(Field.PADDLE_POSITION_LEFT, this.paddlePositions[0], value -> this.paddlePositions[0] = value);
+        state.capture(Field.PADDLE_POSITION_RIGHT, this.paddlePositions[1], value -> this.paddlePositions[1] = value);
+        state.capture(Field.OUT_OF_CONTROL_TICKS, this.outOfControlTicks, value -> this.outOfControlTicks = value);
+        state.capture(Field.DELTA_ROTATION, this.deltaRotation, value -> this.deltaRotation = value);
+        state.capture(Field.INPUT_LEFT, this.inputLeft, value -> this.inputLeft = value);
+        state.capture(Field.INPUT_RIGHT, this.inputRight, value -> this.inputRight = value);
+        state.capture(Field.INPUT_UP, this.inputUp, value -> this.inputUp = value);
+        state.capture(Field.INPUT_DOWN, this.inputDown, value -> this.inputDown = value);
+        state.capture(Field.WATER_LEVEL, this.waterLevel, value -> this.waterLevel = value);
+        state.capture(Field.LAND_FRICTION, this.landFriction, value -> this.landFriction = value);
+        state.capture(Field.STATUS, this.status, value -> this.status = value);
+        state.capture(Field.OLD_STATUS, this.oldStatus, value -> this.oldStatus = value);
+        state.capture(Field.LAST_YD, this.lastYd, value -> this.lastYd = value);
+        state.capture(Field.IS_ABOVE_BUBBLE_COLUMN, this.isAboveBubbleColumn, value -> this.isAboveBubbleColumn = value);
+        state.capture(Field.BUBBLE_COLUMN_DIRECTION_IS_DOWN, this.bubbleColumnDirectionIsDown, value -> this.bubbleColumnDirectionIsDown = value);
+        state.capture(Field.BUBBLE_MULTIPLIER, this.bubbleMultiplier, value -> this.bubbleMultiplier = value);
+        state.capture(Field.BUBBLE_ANGLE, this.bubbleAngle, value -> this.bubbleAngle = value);
+        state.capture(Field.BUBBLE_ANGLE_O, this.bubbleAngleO, value -> this.bubbleAngleO = value);
+    }
+
+    @Override
+    public float angularVelocity() {
+        return this.deltaRotation;
+    }
+
+    @Override
+    public void correctAngularVelocity(final float value) {
+        this.deltaRotation = value;
+    }
+
+    private enum Field {
+        PADDLE_LEFT, PADDLE_RIGHT, BUBBLE_TIME, PADDLE_POSITION_LEFT, PADDLE_POSITION_RIGHT,
+        OUT_OF_CONTROL_TICKS, DELTA_ROTATION, INPUT_LEFT, INPUT_RIGHT, INPUT_UP, INPUT_DOWN, WATER_LEVEL, LAND_FRICTION, STATUS, OLD_STATUS, LAST_YD, IS_ABOVE_BUBBLE_COLUMN, BUBBLE_COLUMN_DIRECTION_IS_DOWN, BUBBLE_MULTIPLIER, BUBBLE_ANGLE, BUBBLE_ANGLE_O
+    }
+}

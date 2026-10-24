@@ -3,8 +3,13 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.nio.file.Files;
@@ -13,10 +18,166 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 final class BedrockParticleQueriesTest {
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void refreshesExistingParticlesFromActorChangesWithoutAnotherActorRender() throws Exception {
+        final var actor = mock(Entity.class);
+        when(actor.isAlive()).thenReturn(true);
+        when(actor.onGround()).thenReturn(true);
+        when(actor.isInWater()).thenReturn(true);
+        when(actor.getDeltaMovement()).thenReturn(new Vec3(.15, 0, 0));
+        final var first = snapshot(2, 3, 0xff204060, Map.of("growth", 4F, "enabled", true, "style", "wide"));
+        final Map<String, Object> rendered = Map.of("ground_speed", 99F, "is_in_water", false,
+                "variant", 99F, "mark_variant", 99F, "geometry_scale", 2F,
+                "property", (BedrockActorAnimation.Query) _ -> 99F, "spellcolor", BedrockMolangColor.ZERO);
+        final var document = BedrockParticleEffectTest.burst();
+        final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
+        components.add("minecraft:particle_initialization", JsonParser.parseString("{\"creation_expression\":\"v.local=7;\"}"));
+        components.add("minecraft:particle_appearance_billboard", JsonParser.parseString("""
+                {"size":["v.local+q.ground_speed+q.property('growth')+q.geometry_scale",
+                         "q.is_in_water+q.variant+q.mark_variant"]}
+                """));
+        components.add("minecraft:particle_appearance_tinting", JsonParser.parseString("""
+                {"color":["q.spellcolor.r","q.spellcolor.g","q.spellcolor.b","q.spellcolor.a"]}
+                """));
+        final var environment = new BedrockMolang();
+        final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
+        final var sampled = attachment(BedrockParticleQueries.actor(actor, first, rendered));
+        emitter.queryContext(sampled, Vec3.ZERO);
+        emitter.advance(0, 10, sampled, (x, y, z) -> List.of());
+        assertEquals(16, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(6, BedrockParticleEffectTest.sample(emitter).getFirst().height());
+        assertEquals(0xff204060, BedrockParticleEffectTest.sample(emitter).getFirst().color());
+        assertEquals(1, evaluate(environment, "q.has_property('growth')&&q.property('enabled')&&q.property('style')=='wide'"));
+        when(actor.isAlive()).thenReturn(false);
+        when(actor.onGround()).thenReturn(false);
+        when(actor.isInWater()).thenReturn(false);
+        when(actor.getDeltaMovement()).thenReturn(new Vec3(0, -.25, 0));
+        final var second = snapshot(4, 5, 0xff806040, Map.of("growth", 1F));
+        emitter.queryContext(attachment(BedrockParticleQueries.actor(actor, second, rendered)), Vec3.ZERO);
+        assertEquals(15, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(9, BedrockParticleEffectTest.sample(emitter).getFirst().height());
+        assertEquals(0xff806040, BedrockParticleEffectTest.sample(emitter).getFirst().color());
+        assertEquals(0, evaluate(environment, "q.is_alive+q.is_on_ground+q.has_property('enabled')+q.property('missing')"));
+        final var captured = new BedrockMolang();
+        captured.queries(BedrockParticleQueries.sample(sampled, new Vector3f(), Vec3.ZERO));
+        assertEquals(3, evaluate(captured, "q.ground_speed"));
+        assertEquals(4, evaluate(captured, "q.property('growth')"));
+        assertEquals(99F, rendered.get("ground_speed"));
+        assertThrows(UnsupportedOperationException.class, () -> sampled.queries().put("ground_speed", 0F));
+    }
+
+    @Test
+    void clearsStaleNativeMetadataWhenTheCurrentActorHasNoSnapshot() throws Exception {
+        final var actor = mock(Entity.class);
+        when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var old = BedrockParticleQueries.actor(actor, snapshot(3, 4, 0xff123456, Map.of("growth", 7)), Map.of());
+        final var current = new BedrockMolang();
+        current.queries(BedrockParticleQueries.actor(actor, null, old));
+        assertEquals(0, evaluate(current, "q.property('growth')+q.has_property('growth')+q.variant+q.mark_variant"
+                + "+q.spellcolor.r+q.spellcolor.g+q.spellcolor.b+q.spellcolor.a"));
+        assertTrue(current.hasCompleteQueries());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_PARTICLE_ACTOR_QUERIES", matches = ".+")
+    void matchesNativeCallbacksAfterActorMotionAndWaterChangeWithoutRendering() throws Exception {
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_PARTICLE_ACTOR_QUERIES")))).getAsJsonObject();
+        final var actor = mock(Entity.class);
+        for (final var element : fixture.getAsJsonArray("rows")) {
+            final var row = element.getAsJsonObject();
+            when(actor.getDeltaMovement()).thenReturn(vector(row.getAsJsonArray("motion")));
+            when(actor.isInWater()).thenReturn(row.get("water").getAsBoolean());
+            final var environment = new BedrockMolang();
+            environment.queries(BedrockParticleQueries.actor(actor, null, Map.of("ground_speed", 99F, "is_in_water", false)));
+            assertEquals(row.get("ground_speed").getAsFloat(), evaluate(environment, "q.ground_speed"));
+            assertEquals(row.get("is_in_water").getAsFloat(), evaluate(environment, "q.is_in_water"));
+        }
+        assertEquals(8, fixture.getAsJsonArray("rows").size());
+    }
+
+    private static NativeActorMessage.Snapshot snapshot(final int variant, final int markVariant,
+                                                       final Integer color, final Map<String, Object> properties) {
+        return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "test:actor", "", 1, Set.of(), variant, markVariant, color, properties);
+    }
+
+    @Test
+    void createsAnUnboundContextWithoutLosingPreEffectVariablesOrChangingTheActor() throws Exception {
+        final var queries = List.of("ground_speed", "is_in_water", "anim_time", "delta_time", "frame_alpha",
+                "life_time", "distance_from_camera", "effect_emitter_count", "effect_particle_count",
+                "total_emitter_count", "total_particle_count");
+        final Map<String, Object> actorQueries = new HashMap<>();
+        queries.forEach(name -> actorQueries.put(name, 7F));
+        final int[] propertyCalls = {0};
+        actorQueries.put("property", (BedrockActorAnimation.Query) _ -> { propertyCalls[0]++; return 9F; });
+        final var actor = new BedrockMolang();
+        actor.queries(actorQueries, 11, 12, 13);
+        evaluate(actor, "v.parameter=q.ground_speed+q.property('growth');");
+        final var captured = actor.copy();
+        final var document = BedrockParticleEffectTest.burst();
+        final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
+        final var initialization = new com.google.gson.JsonObject();
+        initialization.addProperty("creation_expression", String.join(";", queries.stream()
+                .map(name -> "v." + name + "=q." + name).toList()) + ";v.property=q.property('growth');");
+        components.add("minecraft:emitter_initialization", initialization);
+        components.add("minecraft:emitter_lifetime_once", JsonParser.parseString("""
+                {"active_time":"v.duration=q.ground_speed+q.anim_time+q.delta_time;return v.parameter;"}
+                """));
+        final var emitter = BedrockParticleEffect.read(document).emitter(captured, new Random(1), new Vec3(3, 4, 12));
+        for (final String query : queries) assertEquals(0, evaluate(captured, "v." + query), query);
+        assertEquals(0, evaluate(captured, "v.duration+v.property"));
+        assertEquals(16, evaluate(captured, "v.parameter"));
+        assertEquals(1, propertyCalls[0]);
+        assertFalse(captured.hasCompleteQueries());
+        assertTrue(actor.hasCompleteQueries());
+        assertEquals(11, evaluate(actor, "q.anim_time"));
+        assertEquals(7, evaluate(actor, "q.ground_speed"));
+        emitter.queryContext(attachment(actorQueries), Vec3.ZERO);
+        emitter.initialize(BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive(
+                "v.initialized=v.parameter+q.ground_speed+q.property('growth');"), 0));
+        assertEquals(32, evaluate(captured, "v.initialized"));
+        assertEquals(2, propertyCalls[0]);
+    }
+
+    @Test
+    void keepsRefreshedQueriesAndVariablesWhenAnEmitterRestarts() throws Exception {
+        final var document = BedrockParticleEffectTest.burst();
+        final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
+        components.remove("minecraft:emitter_lifetime_once");
+        components.add("minecraft:emitter_lifetime_looping", JsonParser.parseString("{\"active_time\":0.05,\"sleep_time\":0}"));
+        components.add("minecraft:emitter_initialization", JsonParser.parseString("""
+                {"creation_expression":"v.creations=(v.creations??0)+1;v.speed=q.ground_speed;v.generic=q.anim_time+q.delta_time+q.life_time;"}
+                """));
+        final var environment = new BedrockMolang();
+        environment.variable("parameter", 8);
+        environment.queries(Map.of("ground_speed", 99F), 91, 92, 93);
+        final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
+        assertEquals(1, evaluate(environment, "v.creations"));
+        assertEquals(0, evaluate(environment, "v.speed+v.generic"));
+        final var actor = attachment(Map.of("ground_speed", 4F));
+        emitter.queryContext(actor, Vec3.ZERO);
+        emitter.advance(0, 0, actor, (x, y, z) -> List.of());
+        emitter.advance(50_000_001, 0, actor, (x, y, z) -> List.of());
+        assertEquals(2, evaluate(environment, "v.creations"));
+        assertEquals(4, evaluate(environment, "v.speed"));
+        assertEquals(0, evaluate(environment, "v.generic"));
+        assertEquals(8, evaluate(environment, "v.parameter"));
+        assertTrue(emitter.alive());
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
     void matchesNativeActorQueriesCameraDistanceAndSeparateClocks() throws Exception {

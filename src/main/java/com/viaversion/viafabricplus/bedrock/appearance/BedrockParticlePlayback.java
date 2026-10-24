@@ -28,6 +28,8 @@ import org.joml.Vector3f;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import net.raphimc.viabedrock.api.util.Fnv1;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -111,25 +113,15 @@ public final class BedrockParticlePlayback {
         try {
             final var sampledAttachment = attachment == null ? null : attachment.get();
             if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return false;
-            Playing playing = manual == null ? null : parent.manualChildren.get(key);
-            if (playing != null && !playing.emitter.alive()) {
-                parent.manualChildren.remove(key);
-                playing = null;
+            final Playing playing;
+            if (manual == null) playing = created = create(key, loaded, environment, initialization, transform, attachment, depth, parent);
+            else {
+                final var result = parent.manualChildren.acquire(key, EMITTERS::contains,
+                        () -> create(key, loaded, environment, initialization, transform, attachment, depth, parent));
+                playing = result.child();
+                if (result.created()) created = playing;
             }
-            if (playing == null) {
-                if (EMITTERS.size() >= 512 || manual != null && !loaded.effect.manual()) return false;
-                // Animation roots supply their initial variables before creation; event children own fresh variables.
-                if (parent == null) environment.evaluate(initialization, 0);
-                final BedrockParticleBlocks.World world = BedrockNativeBlocks.world();
-                final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform, world, COUNTS.queries(loaded.effect.identifier));
-                playing = new Playing(key, loaded, emitter, attachment, depth);
-                final Playing source = playing;
-                emitter.dispatcher(action -> dispatch(source, action));
-                EMITTERS.add(playing);
-                created = playing;
-                COUNTS.created(loaded.effect.identifier);
-                if (manual != null) parent.manualChildren.put(key, playing);
-            }
+            if (playing == null) return false;
             playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
             if (parent != null) playing.emitter.initialize(initialization);
             if (manual != null) playing.emitter.emit(manual.position(), manual.velocity(), available());
@@ -138,11 +130,31 @@ public final class BedrockParticlePlayback {
             if (created != null) {
                 EMITTERS.remove(created);
                 COUNTS.removed(loaded.effect.identifier);
-                if (manual != null) parent.manualChildren.remove(key);
+                retire(created);
+                if (manual != null) parent.manualChildren.discard(key, created);
             }
             ViaFabricPlusBedrock.impl().logger().warn("Could not initialize Bedrock particle {}", key.event, invalid);
             return false;
         }
+    }
+
+    private static Playing create(final Key key, final Loaded loaded, final BedrockMolang environment,
+                                  final BedrockMolang.Program initialization, final BedrockParticleAttachment.Matrix transform,
+                                  final Supplier<BedrockParticleAttachment> attachment, final int depth, final Playing parent) {
+        if (loaded == null || EMITTERS.size() >= 512) return null;
+        // Animation roots supply their initial variables before creation; event children own fresh variables.
+        if (parent == null) environment.evaluate(initialization, 0);
+        final var emitter = loaded.effect.emitter(environment, ThreadLocalRandom.current(), transform,
+                BedrockNativeBlocks.world(), COUNTS.queries(loaded.effect.identifier));
+        final var playing = new Playing(key, loaded, emitter, attachment, depth);
+        emitter.dispatcher(action -> dispatch(playing, action));
+        EMITTERS.add(playing);
+        COUNTS.created(loaded.effect.identifier);
+        return playing;
+    }
+
+    private static void retire(final Playing playing) {
+        playing.manualChildren.retire(EMITTERS::contains, child -> child.emitter.expire());
     }
 
     private static int available() {
@@ -175,7 +187,7 @@ public final class BedrockParticlePlayback {
         } : null;
         final Key key = new Key(parent.key.resources, spawn.effect());
         final Loaded loaded = loaded(key);
-        if (loaded != null) start(key, loaded, new BedrockMolang(), spawn.initialization(), transform,
+        start(key, loaded, new BedrockMolang(), spawn.initialization(), transform,
                 attachment, parent.depth + 1, manual ? request : null, parent);
     }
 
@@ -282,7 +294,7 @@ public final class BedrockParticlePlayback {
                 new Matrix4f().rotation(camera.rotation()).get(new float[16]));
         // Prune before capturing the batch. Children appended during updates wait for the next batch.
         BedrockParticleFrames.advance(EMITTERS, COUNTS, playing -> playing.loaded.effect.identifier,
-                playing -> playing.emitter.alive(), playing -> {
+                playing -> playing.emitter.alive(), BedrockParticlePlayback::retire, playing -> {
             final var attachment = playing.attachment == null ? null : playing.attachment.get();
             final var update = playing.interpolation.update(elapsed);
             if (update.isPresent()) {
@@ -353,7 +365,9 @@ public final class BedrockParticlePlayback {
         } catch (RuntimeException invalid) { pixels.close(); throw invalid; }
     }
 
-    private record Key(BedrockResourceLibrary resources, String event) {}
+    private record Key(BedrockResourceLibrary resources, String event) {
+        private long nativeHash() { return Fnv1.fnv1_64(this.event.getBytes(StandardCharsets.UTF_8)); }
+    }
     private record Rendering(Identifier texture, RenderType type, long bytes) {}
     private record Loaded(BedrockParticleEffect effect, Optional<Rendering> rendering) {}
     private static final class Playing {
@@ -363,7 +377,7 @@ public final class BedrockParticlePlayback {
         final Supplier<BedrockParticleAttachment> attachment;
         final int depth;
         final BedrockParticleInterpolation interpolation = new BedrockParticleInterpolation(BedrockParticleInterpolation.PC_FRAMES);
-        final Map<Key, Playing> manualChildren = new HashMap<>();
+        final BedrockParticleChildren<Key, Playing> manualChildren = new BedrockParticleChildren<>(Key::nativeHash);
 
         Playing(final Key key, final Loaded loaded, final BedrockParticleEffect.Emitter emitter,
                 final Supplier<BedrockParticleAttachment> attachment, final int depth) {

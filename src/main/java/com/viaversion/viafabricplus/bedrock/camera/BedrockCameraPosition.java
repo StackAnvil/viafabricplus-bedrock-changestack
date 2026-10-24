@@ -60,7 +60,7 @@ public final class BedrockCameraPosition {
 
     public static void turn(final float pitchDelta, final float yawDelta) {
         final var requested = PENDING.isEmpty() ? state : PENDING.getLast();
-        if (requested.mode() == Mode.FOLLOW_ORBIT && Float.isFinite(pitchDelta) && Float.isFinite(yawDelta)) {
+        if (requested.mode() == Mode.BOOM && Float.isFinite(pitchDelta) && Float.isFinite(yawDelta)) {
             FOLLOW.input(requested.sequence(), pitchDelta, yawDelta);
         }
     }
@@ -95,14 +95,14 @@ public final class BedrockCameraPosition {
         if (preparingTarget) {
             final CameraPositionState requested = PENDING.isEmpty() ? state : PENDING.getLast();
             // Detached targets have their own poses. Normal alignment supplies the local blend input.
-            mode = requested.mode() == Mode.FREE || requested.mode() == Mode.FOLLOW_ORBIT ? Mode.LOCAL : requested.mode();
+            mode = requested.mode() == Mode.FREE || requested.mode() == Mode.BOOM ? Mode.LOCAL : requested.mode();
         } else {
             mode = state.mode() == Mode.LOCAL || rendered == null ? Mode.LOCAL : Mode.values()[rendered.renderingMode()];
         }
         return switch (mode) {
             case LOCAL -> local;
             case FIRST_PERSON -> CameraType.FIRST_PERSON;
-            case THIRD_PERSON, FREE, FOLLOW_ORBIT -> CameraType.THIRD_PERSON_BACK;
+            case THIRD_PERSON, FREE, BOOM -> CameraType.THIRD_PERSON_BACK;
             case THIRD_PERSON_FRONT -> CameraType.THIRD_PERSON_FRONT;
         };
     }
@@ -132,9 +132,9 @@ public final class BedrockCameraPosition {
             return null;
         }
         final CameraPose tracked = TRACKING.active(state.sequence(), normal.fov(), Mode.FREE.ordinal());
-        final CameraPose follow = FOLLOW.active(state.sequence(), normal.fov(), Mode.FOLLOW_ORBIT.ordinal());
+        final CameraPose follow = FOLLOW.active(state.sequence(), normal.fov(), Mode.BOOM.ordinal());
         final CameraPose target = switch (state.mode()) {
-            case FOLLOW_ORBIT -> follow != null ? follow : rendered != null ? rendered : normal;
+            case BOOM -> follow != null ? follow : rendered != null ? rendered : normal;
             case FREE -> tracked != null ? tracked : CameraPose.fromDegrees(state.position(), state.pitch(), state.yaw(), normal.fov(), Mode.FREE.ordinal());
             default -> new CameraPose(normal.position(), normal.orientation(), normal.fov(), state.mode().ordinal());
         };
@@ -144,7 +144,8 @@ public final class BedrockCameraPosition {
 
     private static CameraTrackingRuntime.Actor targetActor(final long uniqueId) {
         final var actor = followActor(uniqueId);
-        return actor == null ? null : new CameraTrackingRuntime.Actor(actor.lifetime(), new CameraTargetTracker.Sample(actor.center(), actor.yaw()));
+        return actor == null || actor.sample() == null ? null
+                : new CameraTrackingRuntime.Actor(actor.lifetime(), new CameraTargetTracker.Sample(actor.sample().center(), actor.sample().yaw()));
     }
 
     private static CameraFollowRuntime.Actor localFollowActor() {
@@ -154,7 +155,7 @@ public final class BedrockCameraPosition {
         if (snapshot == null) return null;
         final var position = player.getPosition(partialTick);
         final var origin = new CameraPose.Vector((float) position.x, (float) position.y, (float) position.z);
-        return new CameraFollowRuntime.Actor(snapshot.lifetime(), origin, origin, player.getYRot(partialTick));
+        return new CameraFollowRuntime.Actor(snapshot.lifetime(), new CameraFollowRuntime.Sample(origin, origin, player.getYRot(partialTick)));
     }
 
     private static CameraFollowRuntime.Actor followActor(final long uniqueId) {
@@ -162,15 +163,18 @@ public final class BedrockCameraPosition {
         final var uuid = BedrockActorState.uuidByUniqueId(uniqueId);
         if (level == null || uuid == null) return null;
         final var snapshot = BedrockActorState.state(uuid);
-        final var bounds = BedrockActorState.bounds(uuid);
+        if (snapshot == null) return null;
         final var entity = level.getEntity(uuid);
-        if (entity == null || snapshot == null || bounds == null || !bounds.lifetime().equals(snapshot.lifetime()) || bounds.height() == null) return null;
+        final var bounds = BedrockActorState.bounds(uuid);
+        if (entity == null || entity.isRemoved() || bounds == null || !bounds.lifetime().equals(snapshot.lifetime()) || bounds.height() == null)
+            return new CameraFollowRuntime.Actor(snapshot.lifetime(), null);
         if (!Float.isFinite(bounds.height()) || bounds.height() < 0 || !Float.isFinite(snapshot.scale()) || snapshot.scale() < 0
-                || !Float.isFinite(bounds.height() * snapshot.scale()) || bounds.height() * snapshot.scale() >= 1E9F) return null;
+                || !Float.isFinite(bounds.height() * snapshot.scale()) || bounds.height() * snapshot.scale() >= 1E9F)
+            return new CameraFollowRuntime.Actor(snapshot.lifetime(), null);
         final float height = NativeActorBoundsMessage.scaledDimension(bounds.height(), snapshot.scale());
         final var position = entity.getPosition(partialTick);
-        return new CameraFollowRuntime.Actor(snapshot.lifetime(),
+        return new CameraFollowRuntime.Actor(snapshot.lifetime(), new CameraFollowRuntime.Sample(
                 new CameraPose.Vector((float) position.x, (float) position.y, (float) position.z),
-                new CameraPose.Vector((float) position.x, (float) position.y + height * .5F, (float) position.z), entity.getYRot(partialTick));
+                new CameraPose.Vector((float) position.x, (float) position.y + height * .5F, (float) position.z), entity.getYRot(partialTick)));
     }
 }

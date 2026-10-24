@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -75,15 +76,26 @@ public final class NativeUiPresentation {
 
     public static List<Draw> draws(final NativeUiLayout.Box root, final Predicate<NativeUiLayout.Box> hovered,
                            final Function<NativeUiScene.Node, Opacity> opacity) {
+        return draws(root, hovered, opacity, _ -> false);
+    }
+
+    /** Retained Button components apply their named setters before layout. */
+    public static List<Draw> draws(final NativeUiLayout.Box root, final Predicate<NativeUiLayout.Box> hovered,
+                           final Function<NativeUiScene.Node, Opacity> opacity,
+                           final Predicate<NativeUiScene.Node> retainedButtons) {
         final List<Draw> result = new ArrayList<>();
-        collect(root, new Opacity(1, 1), true, hovered, opacity,
+        collect(root, new Opacity(1, 1), true, hovered, opacity, retainedButtons,
             Collections.newSetFromMap(new IdentityHashMap<>()), result);
+        // Native traversal retains authored child order. Sort the complete draw list
+        // so equal cumulative layers keep that order across different subtrees.
+        result.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
         return result;
     }
 
     private static void collect(final NativeUiLayout.Box box, final Opacity inheritedAlpha,
                                 final boolean inheritedEnabled, final Predicate<NativeUiLayout.Box> hovered,
                                 final Function<NativeUiScene.Node, Opacity> opacity,
+                                final Predicate<NativeUiScene.Node> retainedButtons,
                                 final Set<NativeUiScene.Node> hidden, final List<Draw> result) {
         final var node = box.node();
         if (hidden.contains(node) || !node.flag("visible", true) || node.flag("ignored", false)) return;
@@ -108,7 +120,7 @@ public final class NativeUiPresentation {
         if (childAlpha.potential == 0) return;
         final boolean isHovered = node.interactive() && hovered.test(box);
         final Set<String> excluded = new HashSet<>();
-        if (!node.type().equals("slider") && !node.type().equals("slider_box")) {
+        if (!node.type().equals("slider") && !node.type().equals("slider_box") && !retainedButtons.test(node)) {
             select(node, excluded, !enabled ? "locked_control" : isHovered ? "hover_control" : "default_control", "default_control",
                 "default_control", "hover_control", "pressed_control", "locked_control");
         }
@@ -130,7 +142,7 @@ public final class NativeUiPresentation {
         }
         for (final var child : box.children()) {
             if (excluded.contains(child.node().name())) continue;
-            collect(child, childAlpha, enabled, hovered, opacity, hidden, result);
+            collect(child, childAlpha, enabled, hovered, opacity, retainedButtons, hidden, result);
         }
     }
 

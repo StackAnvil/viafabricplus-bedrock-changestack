@@ -19,6 +19,8 @@ final class BedrockShaderPipelinesTest {
                             : unlit ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
                             : cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
                         assertSame(expected, BedrockShaderPipelines.equivalent(actor));
+                        if (emissive) assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(actor)));
+                        else assertEquals(0.5F, BedrockShaderPipelines.alphaReference(actor));
                         assertEquals(expected.getVertexFormatBindings(), actor.getVertexFormatBindings());
                         assertEquals(cull, actor.isCull());
                         assertSame(actor, BedrockActorRenderTypes.selectPipeline(cull, unlit, emissive, nether));
@@ -60,6 +62,7 @@ final class BedrockShaderPipelinesTest {
         final var custom = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath("test", "shader_equivalent")).build();
         assertSame(custom, BedrockShaderPipelines.equivalent(custom));
+        assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(custom)));
         assertSame(custom, BedrockShaderPipelines.register(custom, RenderPipelines.EYES));
         assertSame(RenderPipelines.EYES, BedrockShaderPipelines.equivalent(custom));
     }

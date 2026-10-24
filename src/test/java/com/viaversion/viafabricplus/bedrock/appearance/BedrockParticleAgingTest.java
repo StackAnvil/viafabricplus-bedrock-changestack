@@ -50,6 +50,7 @@ final class BedrockParticleAgingTest {
             final List<Callback> observed = new ArrayList<>();
             final int[] born = {0};
             final var environment = new BedrockMolang();
+            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
             environment.queries(Map.of(
                     "birth_position", (BedrockActorAnimation.Query) _ -> born[0] + 1,
                     "born", (BedrockActorAnimation.Query) _ -> { observed.add(new Callback("birth", 0)); return ++born[0]; },
@@ -58,7 +59,6 @@ final class BedrockParticleAgingTest {
                         observed.add(new Callback("expiration", ((Number) args.getFirst()).floatValue()));
                         return config.get("expire").getAsBoolean() ? 1 : 0;
                     }), 0, 0, 0);
-            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
             for (final var item : row.getAsJsonArray("steps")) {
                 final var step = item.getAsJsonObject();
                 observed.clear();

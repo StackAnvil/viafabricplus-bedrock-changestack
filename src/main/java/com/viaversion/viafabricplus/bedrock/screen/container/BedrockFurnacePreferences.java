@@ -41,11 +41,16 @@ public final class BedrockFurnacePreferences {
 
     public static boolean change(final Connection owner, final FurnaceOptions options) {
         final var listener = currentListener(owner);
-        if (listener == null || STATE.revision(listener) < 0
-                || !ClientPlayNetworking.canSend(NativeFurnaceOptionsPayload.TYPE)) return false;
+        if (!available(owner)) return false;
         ClientPlayNetworking.send(new NativeFurnaceOptionsPayload(options));
         STATE.accept(listener, options);
         return true;
+    }
+
+    static boolean available(final Connection owner) {
+        final var listener = currentListener(owner);
+        return listener != null && STATE.revision(listener) >= 0
+                && ClientPlayNetworking.canSend(NativeFurnaceOptionsPayload.TYPE);
     }
 
     private static ClientPacketListener currentListener(final Connection owner) {

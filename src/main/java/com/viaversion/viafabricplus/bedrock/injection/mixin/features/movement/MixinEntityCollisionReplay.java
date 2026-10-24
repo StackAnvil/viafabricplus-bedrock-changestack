@@ -1,0 +1,54 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
+
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalCollisions;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import java.util.List;
+
+@Mixin(Entity.class)
+public abstract class MixinEntityCollisionReplay {
+    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"))
+    private Vec3 recordCollisionInputs(final Entity actor, final Vec3 motion, final Operation<Vec3> original,
+                                       @Local(argsOnly = true) final LocalRef<Vec3> requested) {
+        return PhysicalCollisions.collide(actor, motion, effective -> {
+            requested.set(effective);
+            return original.call(actor, effective);
+        });
+    }
+
+    @WrapOperation(method = "collide", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntityCollisions(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
+    private List<VoxelShape> gatherActorsWithTheRecordedQuery(final Level level, final Entity actor, final AABB bounds,
+                                                            final Operation<List<VoxelShape>> original) {
+        return PhysicalCollisions.active(actor) ? List.of() : original.call(level, actor, bounds);
+    }
+
+    @WrapMethod(method = "collectCollidersIgnoringWorldBorder(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/level/Level;Ljava/util/List;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;")
+    private static List<VoxelShape> recordedActorColliders(final Entity actor, final Level level, final List<VoxelShape> entities,
+                                                         final AABB bounds, final Operation<List<VoxelShape>> original) {
+        final var captured = PhysicalCollisions.active(actor) ? PhysicalCollisions.collect(level) : null;
+        return captured != null ? captured : original.call(actor, level, entities, bounds);
+    }
+
+    @WrapMethod(method = "collectCollidersIgnoringWorldBorder(Lnet/minecraft/world/phys/shapes/CollisionContext;Lnet/minecraft/world/level/Level;Ljava/util/List;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;")
+    private static List<VoxelShape> recordedContextColliders(final CollisionContext context, final Level level, final List<VoxelShape> entities,
+                                                           final AABB bounds, final Operation<List<VoxelShape>> original) {
+        final var captured = PhysicalCollisions.collect(level);
+        return captured != null ? captured : original.call(context, level, entities, bounds);
+    }
+}

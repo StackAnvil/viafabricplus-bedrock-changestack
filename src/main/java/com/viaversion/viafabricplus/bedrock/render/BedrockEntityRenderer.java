@@ -22,6 +22,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleQueries;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.Optional;
@@ -256,7 +257,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                             || this.actors.get(entity) != actor
                             || !java.util.Objects.equals(actor.lifetime, BedrockActorState.lifetime(entity.getUUID()))) return null;
                     final var matrix = this.effectLocator(actor, locator, entity.position(), entity.getYRot());
-                    return new BedrockParticleAttachment(entity.position(), entity.getYRot(), matrix, entity.getBoundingBox(), actor.queries);
+                    return new BedrockParticleAttachment(entity.position(), entity.getYRot(), matrix, entity.getBoundingBox(),
+                            BedrockParticleQueries.actor(entity, BedrockActorState.state(entity.getUUID()), actor.queries));
                 });
             }
         }

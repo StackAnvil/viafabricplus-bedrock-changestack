@@ -6,10 +6,15 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.ArrayList;
+import java.util.Map;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
+import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -20,6 +25,106 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeCookingPresentationControllerTest {
     @BeforeAll
     static void bootstrap() throws Exception { NativeCookingPresentationTest.bootstrap(); }
+
+    @Test
+    void actionsAndRepliesStayWithThePresentedFrameAndCapabilityWithdrawalRetiresItsGesture() {
+        final var controller = new NativeCookingPresentationController<Object, Object>();
+        final var owner = new Object();
+        final var menu = new Object();
+        final var first = message(CookingUi.Family.FURNACE, 1);
+        final var sent = new ArrayList<NativeCookingAction>();
+        controller.begin(owner);
+        assertTrue(controller.accept(owner, menu, 5, first, item -> new ItemStack(Items.IRON_INGOT, 3)));
+        final var presentation = controller.current(owner, menu, 5);
+        // A delayed initial advertisement must not retire a passive presentation.
+        controller.capability(owner, false);
+        assertSame(presentation, controller.current(owner, menu, 5));
+        assertFalse(controller.action(owner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        present(presentation);
+        controller.capability(owner, true);
+        assertFalse(controller.action(new Object(), menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertFalse(controller.action(owner, new Object(), 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertFalse(controller.action(owner, menu, 6, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertTrue(sent.isEmpty());
+        assertTrue(controller.action(owner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertTrue(controller.accept(owner, menu, 5, message(CookingUi.Family.FURNACE, 2), item -> new ItemStack(Items.IRON_INGOT, 3)));
+        assertTrue(controller.action(owner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 2, sent::add));
+        assertEquals(first.updateSequence(), sent.getLast().updateSequence());
+        final var result = new NativeCookingActionResult(sent.getFirst(), true, false);
+        assertFalse(controller.result(new Object(), menu, 5, result));
+        assertFalse(controller.result(owner, new Object(), 5, result));
+        assertTrue(controller.result(owner, menu, 5, result));
+        assertFalse(controller.result(owner, menu, 5, result));
+        controller.capability(new Object(), false);
+        assertSame(presentation, controller.current(owner, menu, 5));
+        controller.capability(owner, false);
+        assertNull(controller.current(owner, menu, 5));
+        assertFalse(presentation.action(7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertFalse(controller.result(owner, menu, 5, new NativeCookingActionResult(sent.getLast(), true, false)));
+        controller.capability(owner, true);
+        assertFalse(controller.accept(owner, menu, 5, message(CookingUi.Family.FURNACE, 3), item -> new ItemStack(Items.IRON_INGOT, 3)));
+        assertTrue(controller.accept(owner, menu, 5, sequence(first, 4), item -> new ItemStack(Items.IRON_INGOT, 3)));
+        present(controller.current(owner, menu, 5));
+        assertTrue(controller.action(owner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertEquals(1, sent.getLast().requestSequence());
+        assertEquals(4, sent.getLast().sequence());
+        assertFalse(controller.result(owner, menu, 5, result));
+    }
+
+    @Test
+    void invalidUpdatesAndMenuReuseCannotRevivePendingInput() {
+        final var controller = new NativeCookingPresentationController<Object, Object>();
+        final var owner = new Object();
+        final var menu = new Object();
+        final var first = message(CookingUi.Family.FURNACE, 1);
+        final var sent = new ArrayList<NativeCookingAction>();
+        controller.begin(owner);
+        assertTrue(controller.accept(owner, menu, 5, first, item -> new ItemStack(Items.IRON_INGOT, 3)));
+        final var old = controller.current(owner, menu, 5);
+        present(old);
+        assertTrue(controller.action(owner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertThrows(IllegalArgumentException.class, () -> controller.accept(owner, menu, 5, message(CookingUi.Family.FURNACE, 2), item -> ItemStack.EMPTY));
+        assertFalse(old.result(new NativeCookingActionResult(sent.getFirst(), true, true)));
+        assertTrue(controller.accept(owner, menu, 5, sequence(first, 4), item -> new ItemStack(Items.IRON_INGOT, 3)));
+        final var next = controller.current(owner, menu, 5);
+        present(next);
+        assertTrue(controller.action(owner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        controller.tick(owner, new Object(), 5);
+        assertFalse(next.result(new NativeCookingActionResult(sent.getLast(), true, true)));
+        assertFalse(controller.accept(owner, menu, 5, sequence(first, 4), item -> new ItemStack(Items.IRON_INGOT, 3)));
+        final var nextOwner = new Object();
+        controller.begin(nextOwner);
+        assertTrue(controller.accept(nextOwner, menu, 5, first, item -> new ItemStack(Items.IRON_INGOT, 3)));
+        present(controller.current(nextOwner, menu, 5));
+        assertTrue(controller.action(nextOwner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertFalse(controller.result(owner, menu, 5, new NativeCookingActionResult(sent.getFirst(), true, true)));
+    }
+
+    @Test
+    void responseTimeoutRetiresTheOpeningWithoutResettingItsSequenceFloor() {
+        final var clock = new AtomicLong();
+        final var controller = new NativeCookingPresentationController<Object, Object>(clock::get);
+        final var owner = new Object();
+        final var menu = new Object();
+        final var first = message(CookingUi.Family.FURNACE, 1);
+        final var sent = new ArrayList<NativeCookingAction>();
+        controller.begin(owner);
+        assertTrue(controller.accept(owner, menu, 5, first, item -> new ItemStack(Items.IRON_INGOT, 3)));
+        present(controller.current(owner, menu, 5));
+        assertTrue(controller.action(owner, menu, 5, 7, NativeCookingAction.Mode.PRIMARY, 1, 0, sent::add));
+        assertTrue(controller.accept(owner, menu, 5, message(CookingUi.Family.FURNACE, 2), item -> new ItemStack(Items.IRON_INGOT, 3)));
+        clock.set(10_000_000_000L);
+        controller.tick(owner, menu, 5);
+        assertNull(controller.current(owner, menu, 5));
+        controller.begin(owner);
+        assertFalse(controller.accept(owner, menu, 5, message(CookingUi.Family.FURNACE, 3), item -> new ItemStack(Items.IRON_INGOT, 3)));
+        assertFalse(controller.result(owner, menu, 5, new NativeCookingActionResult(sent.getFirst(), true, true)));
+    }
+
+    private static void present(final NativeCookingPresentation presentation) {
+        final var message = presentation.message();
+        presentation.resolve(message.menuId(), "", message.view().slots(), Map.of(), false);
+    }
 
     @Test
     void snapshotsAndProgressStayWithTheirConnectionAndExactMenuLifetime() {

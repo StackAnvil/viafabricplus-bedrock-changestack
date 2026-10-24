@@ -6,7 +6,6 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.EnumMap;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -96,7 +95,6 @@ public final class BedrockHudOverlays {
             state.animations().advance(state.scene().root(), now);
             final var layout = state.layout(renderer, viewport.width(), viewport.height(), images.revision());
             final var draws = NativeUiPresentation.draws(layout, _ -> false, node -> state.animations().opacityAt(node, now));
-            draws.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().scale(viewport.renderScale(), viewport.renderScale());

@@ -64,12 +64,12 @@ final class BedrockEmitterEventsTest {
             definition.add("events", graph);
             final List<Integer> observed = new ArrayList<>();
             final var environment = new BedrockMolang();
+            final var base = vector(row, "base");
+            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(4), new Vec3(base.x, base.y, base.z));
             environment.queries(Map.of("trace", (BedrockActorAnimation.Query) arguments -> {
                 observed.add(((Number) arguments.getFirst()).intValue());
                 return 0;
             }), 0, 0, 0);
-            final var base = vector(row, "base");
-            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(4), new Vec3(base.x, base.y, base.z));
             final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
             emitter.dispatcher(emitterActions::add);
             for (final var update : row.getAsJsonArray("steps")) {

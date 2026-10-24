@@ -41,11 +41,18 @@ final class VehiclePredictionSession {
         }
     }
 
-    void accept(final ClientPacketListener listener, final VehiclePredictionContext value) {
+    boolean accept(final ClientPacketListener listener, final VehiclePredictionContext value) {
         if (this.owner == listener && (this.context == null || value.epoch() > this.context.epoch()
                 || value.equals(this.context))) {
+            final boolean changed = !java.util.Objects.equals(this.context == null ? null : this.context.vehicle(), value.vehicle());
             this.context = value;
+            return changed;
         }
+        return false;
+    }
+
+    @Nullable VehiclePredictionContext context(final ClientPacketListener listener) {
+        return this.owner == listener ? this.context : null;
     }
 
     @Nullable VehiclePrediction sample(final ClientPacketListener listener, final LocalPlayer player, final NativeActorMessage.Snapshot actor, final long frame) {

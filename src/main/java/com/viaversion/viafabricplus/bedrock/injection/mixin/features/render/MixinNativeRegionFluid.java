@@ -1,0 +1,35 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
+
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeFluidView;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.material.FluidState;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(RenderSectionRegion.class)
+public abstract class MixinNativeRegionFluid implements IBedrockNativeFluidView {
+    @Shadow @Final private ClientLevel level;
+
+    @Inject(method = "getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;", at = @At("HEAD"), cancellable = true)
+    private void nativeFluid(final BlockPos position, final CallbackInfoReturnable<FluidState> cir) {
+        final var fluid = this.bedrock$fluidState(position.getX(), position.getY(), position.getZ());
+        if (fluid != null) cir.setReturnValue(fluid);
+    }
+
+    @Override
+    public FluidState bedrock$fluidState(final int x, final int y, final int z) {
+        return BedrockNativeBlocks.fluidState(this.level, x, y, z);
+    }
+}

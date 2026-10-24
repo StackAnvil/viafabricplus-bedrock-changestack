@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.PackResources;
@@ -56,6 +57,40 @@ final class NativeUiImagesTest {
             assertEquals(16, replacement.width());
             assertEquals(12, replacement.height());
             verify(resource, times(259)).open();
+        }
+    }
+
+    @Test
+    void rejectsUnavailablePackImagesAndRecoversWhenTheirSourceChanges() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var resources = mock(ResourceManager.class);
+        when(game.getResourceManager()).thenReturn(resources);
+        when(resources.getResource(any())).thenReturn(Optional.empty());
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var decoder = mockStatic(NativeImage.class);
+             final var images = new NativeUiImages()) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
+            assertTrue(images.failed());
+
+            final var resource = mock(Resource.class);
+            when(resources.getResource(any())).thenReturn(Optional.of(resource));
+            when(resource.source()).thenReturn(mock(PackResources.class));
+            when(resource.open()).thenThrow(new IOException());
+            assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
+            assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
+            verify(resource).open();
+
+            final var pixels = mock(NativeImage.class);
+            when(pixels.getWidth()).thenReturn(16);
+            when(pixels.getHeight()).thenReturn(12);
+            when(resource.source()).thenReturn(mock(PackResources.class));
+            doAnswer(_ -> new ByteArrayInputStream(new byte[0])).when(resource).open();
+            decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
+            final var restored = images.image(texture(0));
+            assertNotNull(restored);
+            assertEquals(16, restored.width());
+            assertEquals(12, restored.height());
         }
     }
 

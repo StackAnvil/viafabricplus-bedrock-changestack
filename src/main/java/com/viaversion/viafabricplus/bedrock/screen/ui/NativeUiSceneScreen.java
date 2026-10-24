@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,8 +22,10 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
+import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.InputWithModifiers;
@@ -31,7 +34,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 
-/** Draws the authored scene, with ordinary Java event, focus, narration and response handling. */
+/** Draws authored scenes with native directional focus geometry and Java input, narration and domain responses. */
 public final class NativeUiSceneScreen extends Screen implements NativeUiScreen {
     private final NativeUiController controller;
     private NativeUiScene.Node scene;
@@ -40,8 +43,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private NativeUiAnimations animations;
     private long animationStarted;
     private final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
+    private final NativeUiFocus.History focusHistory = new NativeUiFocus.History();
     private final Map<NativeUiScene.Node, Action> actions = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, NativeInput> inputs = new IdentityHashMap<>();
+    private final Set<NativeUiScene.Node> eligibleInputs = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<NativeUiScene.Node, NativeUiLayout.Box> geometry = new IdentityHashMap<>();
     private final Map<String, Action> actionWidgets = new HashMap<>();
     private final Map<String, NativeInput> inputWidgets = new HashMap<>();
@@ -98,6 +103,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         this.inputs.clear();
         final List<ControlBox> boxes = new ArrayList<>();
         controls(this.root, "", 0, boxes);
+        Collections.reverse(boxes);
         boxes.sort(Comparator.comparingDouble((ControlBox control) -> control.box.layer()).reversed());
         final Set<String> retainedActions = new HashSet<>(), retainedInputs = new HashSet<>();
         for (final var control : boxes) {
@@ -161,6 +167,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         this.indexGeometry(this.root);
         this.positionActions(this.root);
         this.layoutRevision = this.animations.layoutRevision();
+        // Reflow can reveal an editable control before the next render pass.
+        this.synchronize(this.currentDraws((int) this.pointerX, (int) this.pointerY, this.animationTime()));
     }
 
     private void indexGeometry(final NativeUiLayout.Box box) {
@@ -201,7 +209,6 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                 this.layout();
             final List<NativeUiPresentation.Draw> draws = this.draws(mouseX, mouseY);
             this.synchronize(draws);
-            draws.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
             NativeUiScene.Node tooltip = null;
             for (final NativeUiPresentation.Draw draw : draws) {
                 final var box = draw.box();
@@ -216,7 +223,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                     final var node = box.node();
                     this.renderer().draw(graphics, draw, this.animations);
                     if (node.type().equals("custom") && (node.string("renderer", "").equals(NativeUiActorPortraits.RENDERER)
-                        || node.string("renderer", "").equals(NativeUiActorPortraits.ACTOR_RENDERER)))
+                        || node.string("renderer", "").equals(NativeUiActorPortraits.ACTOR_RENDERER)
+                        || node.string("renderer", "").equals(NativeUiActorPortraits.PLAYER_RENDERER)))
                         this.renderer().portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     final Action action = this.actions.get(node);
                     if (action != null) action.extractRenderState(graphics, mouseX, mouseY, delta);
@@ -246,6 +254,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         final long now = this.animationTime();
         this.lifecycle.advance(now);
         if (this.animations.layoutRevision() != this.layoutRevision) this.layout();
+        return this.currentDraws(mouseX, mouseY, now);
+    }
+
+    private List<NativeUiPresentation.Draw> currentDraws(final int mouseX, final int mouseY, final long now) {
         return NativeUiPresentation.draws(this.root, box -> {
             final Action action = this.actions.get(box.node());
             return box.node().type().equals("slider") || box.node().type().equals("slider_box")
@@ -255,6 +267,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     }
 
     private void synchronize(final List<NativeUiPresentation.Draw> draws) {
+        this.eligibleInputs.clear();
         for (final Action action : this.actions.values()) action.visible = false;
         for (final NativeInput input : this.inputs.values()) input.widget().visible = false;
         for (final NativeUiPresentation.Draw draw : draws) {
@@ -267,6 +280,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             }
             final NativeInput input = this.inputs.get(draw.box().node());
             if (input != null) {
+                if (draw.enabled() && draw.box().bounds().width() > 0 && draw.box().bounds().height() > 0)
+                    this.eligibleInputs.add(draw.box().node());
                 input.widget().visible = draw.box().visibleBounds().width() > 0 && draw.box().visibleBounds().height() > 0;
                 input.widget().active = draw.enabled() && draw.alpha() > 0;
                 input.setEditable(input.widget().active);
@@ -404,6 +419,43 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     }
 
     @Override
+    public ComponentPath nextFocusPath(final FocusNavigationEvent event) {
+        if (!(event instanceof FocusNavigationEvent.ArrowNavigation arrow)) return super.nextFocusPath(event);
+        final NativeUiFocus.Direction direction = switch (arrow.direction()) {
+            case UP -> NativeUiFocus.Direction.UP;
+            case DOWN -> NativeUiFocus.Direction.DOWN;
+            case LEFT -> NativeUiFocus.Direction.LEFT;
+            case RIGHT -> NativeUiFocus.Direction.RIGHT;
+        };
+        final NativeUiScene.Node selected = this.getFocused() instanceof Action action ? action.node
+            : this.getFocused() instanceof NativeInput input ? input.node() : null;
+        final var targets = this.focusTargets();
+        final var target = NativeUiFocus.next(targets, selected, direction, this.width, this.height, this.focusHistory);
+        if (target == null) return null;
+        final var node = target.box().node();
+        final GuiEventListener widget = this.actions.containsKey(node) ? this.actions.get(node) : this.inputs.get(node).widget();
+        return ComponentPath.path(this, ComponentPath.leaf(widget));
+    }
+
+    private List<NativeUiFocus.Target> focusTargets() {
+        return NativeUiFocus.targets(this.root, node -> {
+            final Action action = this.actions.get(node);
+            if (action != null) return action.visible && action.eligible;
+            final NativeInput input = this.inputs.get(node);
+            return input != null && this.eligibleInputs.contains(node);
+        });
+    }
+
+    @Override
+    public void setFocused(final GuiEventListener listener) {
+        super.setFocused(listener);
+        if (this.root == null) return;
+        final NativeUiScene.Node selected = listener instanceof Action action ? action.node
+            : listener instanceof NativeInput input ? input.node() : null;
+        this.focusHistory.select(this.focusTargets().stream().filter(target -> target.box().node() == selected).findFirst().orElse(null));
+    }
+
+    @Override
     public boolean keyPressed(final KeyEvent event) {
         if (this.controller.inputs() != null && this.getFocused() instanceof Action action && action.node.properties().has("input")
             && (event.key() == InputConstants.KEY_LEFT || event.key() == InputConstants.KEY_RIGHT)) {
@@ -433,18 +485,42 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                 return true;
             }
         }
+        final var direction = switch (event.key()) {
+            case InputConstants.KEY_UP -> ScreenDirection.UP;
+            case InputConstants.KEY_DOWN -> ScreenDirection.DOWN;
+            case InputConstants.KEY_LEFT -> ScreenDirection.LEFT;
+            case InputConstants.KEY_RIGHT -> ScreenDirection.RIGHT;
+            default -> null;
+        };
+        if (direction != null) {
+            // Screen invokes its superclass focus path directly. Route arrows here after editable controls get their input.
+            if (this.getFocused() != null && this.getFocused().keyPressed(event)) {
+                this.refreshFocusedControl();
+                return true;
+            }
+            final var path = this.nextFocusPath(new FocusNavigationEvent.ArrowNavigation(direction));
+            if (path == null) return false;
+            if (path.leafComponent() != this.getFocused()) {
+                this.changeFocus(path);
+                this.refreshFocusedControl();
+            }
+            return true;
+        }
         final boolean result = super.keyPressed(event);
+        this.refreshFocusedControl();
+        return result;
+    }
+
+    private void refreshFocusedControl() {
         this.refreshPendingScene();
         if (this.getFocused() instanceof Action action) this.reveal(this.root, action.node);
         else if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node());
-        return result;
     }
 
     @Override
     public boolean charTyped(final CharacterEvent event) {
         final boolean result = super.charTyped(event);
-        this.refreshPendingScene();
-        if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node());
+        this.refreshFocusedControl();
         return result;
     }
 
@@ -555,6 +631,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private void refreshScene() {
         this.refreshPending = false;
         try {
+            final List<ControlBox> previousControls = new ArrayList<>();
+            controls(this.root, "", 0, previousControls);
+            final Map<String, NativeUiScene.Node> previousNodes = new HashMap<>();
+            for (final var control : previousControls) previousNodes.put(control.key, control.box.node());
             final Map<String, Float> offsets = new HashMap<>();
             this.scrollOffsets(this.scene, "", offsets, false);
             this.controller.refresh();
@@ -565,6 +645,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             this.scrollOffsets(this.scene, "", offsets, true);
             this.layout();
             this.reconcileWidgets();
+            final List<ControlBox> currentControls = new ArrayList<>();
+            controls(this.root, "", 0, currentControls);
+            final Map<NativeUiScene.Node, NativeUiScene.Node> replacements = new IdentityHashMap<>();
+            for (final var control : currentControls) {
+                final var previous = previousNodes.get(control.key);
+                if (previous != null) replacements.put(previous, control.box.node());
+            }
+            this.focusHistory.remap(replacements, this.focusTargets());
         } catch (final RuntimeException error) {
             this.controller.failed(error);
         }
@@ -709,7 +797,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
         @Override
         public ComponentPath nextFocusPath(final FocusNavigationEvent event) {
-            return this.node.flag("focus_enabled", true) ? super.nextFocusPath(event) : null;
+            return this.node.flag("focus_enabled", false) ? super.nextFocusPath(event) : null;
         }
 
         @Override

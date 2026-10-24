@@ -959,8 +959,8 @@ public final class BedrockPlayerSkins {
         for (final var particle : particles) {
             if (particle.attached()) {
                 particle.play(net.minecraft.world.phys.Vec3.ZERO,
-                        () -> Minecraft.getInstance().level != world || entity.isRemoved()
-                                && (registryOwner == null || !registryOwner.equals(BedrockActorState.lifetime(entity.getUUID())))
+                        () -> Minecraft.getInstance().level != world || entity.isRemoved() && registryOwner == null
+                                || registryOwner != null && !registryOwner.equals(BedrockActorState.lifetime(entity.getUUID()))
                                 ? null : particleAttachment(appearance, geometry, entity, particle.locator()));
             } else {
                 final var position = effectPosition(appearance, geometry, entity, state.bodyRot, particle.locator());
@@ -980,7 +980,8 @@ public final class BedrockPlayerSkins {
         if (entity.isRemoved())
             return BedrockParticleAttachment.registry(new net.minecraft.world.phys.Vec3(entity.xo, entity.yo, entity.zo),
                     entity.position(), entity.yBodyRotO, entity.yBodyRot, partialTick, world);
-        return new BedrockParticleAttachment(position, yaw, world, entity.getBoundingBox(), appearance.particleQueries);
+        return new BedrockParticleAttachment(position, yaw, world, entity.getBoundingBox(),
+                BedrockParticleQueries.actor(entity, BedrockActorState.state(entity.getUUID()), appearance.particleQueries));
     }
 
     private static net.minecraft.world.phys.Vec3 effectPosition(

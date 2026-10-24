@@ -23,6 +23,12 @@ tasks.withType<Jar>().configureEach {
 
 dependencies {
     implementation(viaFabricPlusDependency)
+    // Optional integration only. Iris supplies these classes when installed.
+    compileOnly("maven.modrinth:iris:vTN4NRGW")
+    compileOnly("io.github.douira:glsl-transformer:3.0.0-pre3")
+    testImplementation("maven.modrinth:iris:vTN4NRGW")
+    testImplementation("io.github.douira:glsl-transformer:3.0.0-pre3")
+    testImplementation("org.lwjgl:lwjgl-egl:3.4.3")
     testImplementation("org.mockito:mockito-core:5.24.0")
 
     jarInJar("org.redlance.mochafloats:runtime:6.1.0") {

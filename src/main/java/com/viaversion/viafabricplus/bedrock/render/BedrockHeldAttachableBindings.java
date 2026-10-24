@@ -51,6 +51,11 @@ final class BedrockHeldAttachableBindings {
         this.ancestry = List.copyOf(ancestry);
     }
 
+    boolean hasBindingPath(final Set<String> declarations) {
+        return this.ancestry != null && !this.ancestry.isEmpty() && this.ancestry.stream()
+                .allMatch(chain -> chain.stream().anyMatch(bone -> bone.copiedItem() || declarations.contains(bone.name())));
+    }
+
     Optional<Set<String>> ownerBones(final Map<String, String> bindings) {
         if (this.ancestry == null) return Optional.empty();
         final Set<String> owners = new HashSet<>();

@@ -501,12 +501,12 @@ final class BedrockParticleEffectTest {
                 {"creation_expression":"v.phase=0;", "per_render_expression":"v.phase=v.phase+1;"}
                 """));
         components.add("minecraft:particle_appearance_billboard", json("""
-                {"size":["v.phase+q.scale",0.25],"facing_camera_mode":"rotate_xyz"}
+                {"size":["v.phase+q.ground_speed",0.25],"facing_camera_mode":"rotate_xyz"}
                 """));
         final var environment = new BedrockMolang();
         environment.variable("phase", 9);
-        environment.queries(Map.of("scale", 2), 0, 0, 0);
         final var emitter = BedrockParticleEffect.read(document).emitter(environment.copy(), new Random(1), Vec3.ZERO);
+        emitter.queryContext(new BedrockParticleAttachment(Vec3.ZERO, 180, null, null, Map.of("ground_speed", 2F)), Vec3.ZERO);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         final var first = BedrockParticleEffectTest.sample(emitter);
         assertEquals(2, first.size());
@@ -563,9 +563,6 @@ final class BedrockParticleEffectTest {
     @Test
     void rejectsComponentsThatNeedAnotherRuntime() throws Exception {
         final var document = burst();
-        components(document).add("minecraft:emitter_rate_manual", new JsonObject());
-        assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
-        components(document).remove("minecraft:emitter_rate_manual");
         components(document).add("minecraft:particle_appearance_billboard", json("{\"facing_camera_mode\":\"invalid\"}"));
         assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
     }

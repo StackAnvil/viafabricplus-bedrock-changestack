@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -43,6 +44,7 @@ public final class BedrockNativeContainers {
 
     public static void register() {
         BedrockNativeCooking.register();
+        BedrockPlayerInventory.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeContainerPayload.TYPE, NativeContainerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay()
                 .register(NativeContainerCurrentPayload.TYPE, NativeContainerCurrentPayload.CODEC);
@@ -255,6 +257,19 @@ public final class BedrockNativeContainers {
         replacing = screen.getMenu();
         try { client.setScreenAndShow(screen); }
         finally { replacing = null; }
+    }
+
+    public static void playerScreenInstalled() { BedrockPlayerInventory.installed(); }
+
+    /** Called after Java resynchronizes the pointer and before the first frame. */
+    public static void screenInstalled(final Screen screen) {
+        if (!(screen instanceof BedrockNativeContainerScreen nativeScreen)) return;
+        final var client = Minecraft.getInstance();
+        if (client.gui.screen() != screen) return;
+        final var window = client.getWindow();
+        final var viewport = nativeScreen.nativeViewport();
+        nativeScreen.mouseMoved(viewport.pointer(client.mouseHandler.getScaledXPos(window)),
+                viewport.pointer(client.mouseHandler.getScaledYPos(window)));
     }
 
     /** Suppress menu teardown only during a presentation swap of the same live menu object. */

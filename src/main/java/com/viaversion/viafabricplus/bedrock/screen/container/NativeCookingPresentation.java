@@ -10,7 +10,11 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import net.minecraft.world.item.ItemStack;
+import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -18,16 +22,23 @@ import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 
 /** Authority and progress stay server-owned; genuine client stacks supply rendering and hover data. */
 final class NativeCookingPresentation implements NativeInventoryPresentation {
+    private final NativeCookingActions actions;
     private NativeCookingMessage message;
     private CookingUi program;
     private CookingUi.MenuView view;
     private Map<Integer, ItemStack> recipes;
     private CookingUi.Progress progress;
+    private CookingUi.Selection selection;
     private long dataRevision = -1;
     private long revision;
 
     NativeCookingPresentation(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes) {
+        this(message, recipes, System::nanoTime);
+    }
+
+    NativeCookingPresentation(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes, final LongSupplier clock) {
         this.replace(message, recipes);
+        this.actions = new NativeCookingActions(message, clock);
     }
 
     boolean update(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes) {
@@ -35,6 +46,7 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
                 || message.updateSequence() <= this.message.updateSequence()
                 || message.view().family() != this.view.family()) return false;
         this.replace(message, recipes);
+        this.actions.update(message);
         return true;
     }
 
@@ -45,6 +57,8 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
         final var view = message.view();
         final Map<Integer, ItemStack> copies = new HashMap<>();
         recipes.forEach((id, item) -> copies.put(id, item.copy()));
+        if (this.view == null || !this.view.book().selection().equals(view.book().selection()))
+            this.selection = view.book().selection();
         this.message = message;
         this.program = program;
         this.view = view;
@@ -65,6 +79,40 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
 
     NativeCookingMessage message() { return this.message; }
 
+    boolean select(final String collection, final int index) {
+        final var selected = new CookingUi.Selection(collection, index);
+        if (selected.equals(this.selection)) return false;
+        this.selection = selected;
+        this.revision++;
+        return true;
+    }
+
+    boolean deselect(final String collection, final int index) {
+        if (!this.selection.equals(new CookingUi.Selection(collection, index))) return false;
+        return this.select("", -1);
+    }
+
+    void tabChanged() {
+        this.selection = new CookingUi.Selection("", -1);
+        this.revision++;
+    }
+
+    boolean idle() { return this.actions.idle(); }
+
+    boolean forcedRecipeBookLayout() { return this.view.book().forcedRecipeBookLayout(); }
+
+    boolean action(final int recipe, final NativeCookingAction.Mode mode, final int controllerMode, final int phase, final Consumer<NativeCookingAction> sender) {
+        return this.actions.send(recipe, mode, controllerMode, phase, sender);
+    }
+
+    boolean result(final NativeCookingActionResult result) { return this.actions.result(result); }
+
+    boolean expired() { return this.actions.expired(); }
+
+    void retire() { this.actions.retire(); }
+
+    boolean cancel(final Consumer<NativeCookingAction> sender) { return this.actions.cancel(sender); }
+
     @Override public long revision() { return this.revision; }
 
     @Override
@@ -78,9 +126,10 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
             return new CookingUi.Recipe(recipe.id(), recipe.uniqueId(), recipe.priority(), recipe.unlocked(), recipe.outputName(), recipe.evaluation(), values);
         }).toList();
         final var book = new CookingUi.Book(source.layout(), source.forcedRecipeBookLayout(), source.tab(), source.filtering(),
-                source.foodCount(), source.itemCount(), source.blockCount(), source.tabLabel(), source.searchText(), source.selection(), catalog, source.visibleRecipes());
+                source.foodCount(), source.itemCount(), source.blockCount(), source.tabLabel(), source.searchText(), this.selection, catalog, source.visibleRecipes());
         final var scene = this.program.resolve(new CookingUi.MenuView(menuId, this.view.family(), this.view.title(), slots, cursor, this.progress, book));
-        CookingUi.actionScope(scene, book);
-        return new Frame(scene, 3, this.recipes);
+        final var scope = CookingUi.actionScope(scene, book);
+        this.actions.presented(this.message, scope);
+        return new Frame(scene, 3, this.recipes, scope);
     }
 }

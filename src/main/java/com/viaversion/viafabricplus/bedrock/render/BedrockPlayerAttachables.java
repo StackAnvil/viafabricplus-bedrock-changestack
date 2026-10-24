@@ -104,7 +104,7 @@ public final class BedrockPlayerAttachables {
                 : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final List<BedrockActorAnimation.ParentSetup> result = new ArrayList<>();
         final Map<String, Object> queries = new HashMap<>(input.queries());
-        queries.putAll(BedrockAttachableBindings.queries(entity.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT));
+        queries.putAll(BedrockAttachableBindings.queries());
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
@@ -119,7 +119,7 @@ public final class BedrockPlayerAttachables {
                 final var resource = RESOURCES.computeIfAbsent(identity.identifier(), _ -> load(identity.identifier(), packs)).orElse(null);
                 if (resource == null) continue;
                 if ((slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND)
-                        && !hasHeldGeometry(resource, packs, new BedrockActorAnimation.Frame(queries, input.variables(), context))) continue;
+                        && !hasHeldGeometry(resource, packs)) continue;
                 final String key = slotName(slot) + firstPerson;
                 var setup = resource.parentSetup.get(key);
                 if (setup == null) {
@@ -149,7 +149,7 @@ public final class BedrockPlayerAttachables {
         final Map<String, Object> queries = new HashMap<>(input == null ? BedrockPlayerSkins.actorQueries(entity, state, partialTick) : input.queries());
         queries.putAll(BedrockPlayerSkins.geometryQueries(state));
         queries.put("is_invisible", state.isInvisible);
-        queries.putAll(BedrockAttachableBindings.queries(entity.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT));
+        queries.putAll(BedrockAttachableBindings.queries());
         if (gui != null) queries.put("is_in_ui", true);
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
@@ -186,7 +186,9 @@ public final class BedrockPlayerAttachables {
                 final float elapsed = entry.elapsed(state.ageInTicks);
                 final Map<String, BedrockBoneAnimation.Transform> pose = equipped.playback == null ? Map.of()
                         : equipped.playback.sample(elapsed, new BedrockActorAnimation.Frame(itemQueries, variables, context), false, null);
-                final var selection = equipped.controllers.select(elapsed, properties, itemQueries, variables, context);
+                final var selection = equipped.playback == null
+                        ? equipped.controllers.select(elapsed, properties, itemQueries, variables, context)
+                        : equipped.playback.renderControllers(equipped.controllers);
                 final List<Surface> slotSurfaces = new ArrayList<>();
                 boolean supported = true;
                 for (final var selected : selection.surfaces()) {
@@ -212,7 +214,8 @@ public final class BedrockPlayerAttachables {
                             && geometry.getParents().stream().allMatch(parent -> parent.getCubes().isEmpty())
                             || texture == null || material == null) { supported = false; break; }
                     final var binding = BINDINGS.get(selected.geometry());
-                    final Map<String, String> bindings = binding == null ? Map.of() : binding.evaluate(new BedrockActorAnimation.Frame(itemQueries, variables, context));
+                    final Map<String, String> bindings = binding == null ? Map.of() : equipped.playback == null
+                            ? equipped.controllers.bindings(binding) : equipped.playback.bindings(binding);
                     if (hand) {
                         var heldBindings = equipped.resource.heldBindings.get(modelKey);
                         if (heldBindings == null) {
@@ -254,14 +257,12 @@ public final class BedrockPlayerAttachables {
         return List.copyOf(result);
     }
 
-    private static boolean hasHeldGeometry(final Resource resource, final ResourcePackStorage packs,
-                                           final BedrockActorAnimation.Frame frame) throws IOException {
+    private static boolean hasHeldGeometry(final Resource resource, final ResourcePackStorage packs) {
         for (final String identifier : resource.definition.getGeometries().values()) {
             final var binding = BINDINGS.get(identifier);
-            final var bindings = binding == null ? Map.<String, String>of() : binding.evaluate(frame);
             final var geometry = resource.heldBindings.computeIfAbsent(identifier,
                     _ -> new BedrockHeldAttachableBindings(packs.getModels().entityModels().get(identifier), textureMeshBones(identifier)));
-            if (geometry.ownerBones(bindings).isPresent()) return true;
+            if (geometry.hasBindingPath(binding == null ? Set.of() : binding.bones())) return true;
         }
         return false;
     }

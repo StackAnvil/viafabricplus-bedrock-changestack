@@ -9,8 +9,10 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 
 /** Different native menu controllers share one renderer and the genuine Java inventory event path. */
 sealed interface NativeInventoryPresentation permits NativeContainerPresentation, NativeCookingPresentation {
@@ -18,10 +20,11 @@ sealed interface NativeInventoryPresentation permits NativeContainerPresentation
 
     long revision();
 
-    record Frame(JsonObject scene, int containerSlots, Map<Integer, ItemStack> recipes) {
+    record Frame(JsonObject scene, int containerSlots, Map<Integer, ItemStack> recipes, CookingUi.RecipeActionScope recipeActions) {
         public Frame {
             if (scene == null || containerSlots < 0) throw new IllegalArgumentException("Invalid native inventory frame");
             recipes = Map.copyOf(recipes);
+            Objects.requireNonNull(recipeActions);
         }
     }
 }

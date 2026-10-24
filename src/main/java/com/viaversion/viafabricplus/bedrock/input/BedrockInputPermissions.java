@@ -23,7 +23,7 @@ public final class BedrockInputPermissions {
     private BedrockInputPermissions() {}
 
     public static PlayerInputPermissions current() {
-        return permissions;
+        return com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext.permissions(permissions);
     }
 
     public static boolean active() {
@@ -64,7 +64,7 @@ public final class BedrockInputPermissions {
     }
 
     public static Input filter(final Input input, final boolean passenger) {
-        final int filtered = permissions.filterInput(sample(input).flags(), passenger);
+        final int filtered = current().filterInput(sample(input).flags(), passenger);
         return new Input((filtered & 1) != 0, (filtered & 2) != 0, (filtered & 4) != 0,
             (filtered & 8) != 0, (filtered & 16) != 0, (filtered & 32) != 0, (filtered & 64) != 0);
     }

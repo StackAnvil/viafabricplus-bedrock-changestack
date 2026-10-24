@@ -88,6 +88,11 @@ public final class BedrockPlayerControllers {
         return this.select(this.molang, false);
     }
 
+    /** Resolves bindings after standalone selection when no animation graph is available. */
+    public Map<String, String> bindings(final BedrockAttachableBindings bindings) throws IOException {
+        return bindings.evaluate(this.molang);
+    }
+
     /** Selects draws in a sampled actor scope without rerunning its scripts. */
     Selection select(final BedrockMolang molang, final boolean includeBody) throws IOException {
         molang.binding("geometry", this.entity.getGeometries());

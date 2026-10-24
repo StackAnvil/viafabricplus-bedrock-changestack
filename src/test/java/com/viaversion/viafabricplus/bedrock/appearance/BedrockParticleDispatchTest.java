@@ -39,11 +39,6 @@ final class BedrockParticleDispatchTest {
                 if (step.has("child_initialization")) expected.add(1);
                 if (step.has("source_expression")) expected.add(2);
             }
-            source.queries(Map.of("trace", (BedrockActorAnimation.Query) _ -> {
-                assertEquals(expected.contains(1) ? 7 : 0, childEnvironment.evaluate(initialized, 0));
-                actual.add(2);
-                return 0;
-            }));
             final var parentDocument = BedrockParticleEffectTest.burst();
             final var definition = parentDocument.getAsJsonObject("particle_effect");
             definition.add("events", JsonParser.parseString("""
@@ -56,6 +51,11 @@ final class BedrockParticleDispatchTest {
             components.getAsJsonObject("minecraft:emitter_rate_instant").addProperty("num_particles", 0);
             components.add("minecraft:emitter_lifetime_events", JsonParser.parseString("{\"creation_event\":\"run\"}"));
             final var parent = BedrockParticleEffect.read(parentDocument).emitter(source, new Random(1), Vec3.ZERO);
+            source.queries(Map.of("trace", (BedrockActorAnimation.Query) _ -> {
+                assertEquals(expected.contains(1) ? 7 : 0, childEnvironment.evaluate(initialized, 0));
+                actual.add(2);
+                return 0;
+            }));
             final String binding = row.get("binding").getAsString();
             final BedrockParticleAttachment attachment = binding.equals("none") ? null : binding.equals("actor")
                     ? new BedrockParticleAttachment(Vec3.ZERO, 180, null, null, Map.of())

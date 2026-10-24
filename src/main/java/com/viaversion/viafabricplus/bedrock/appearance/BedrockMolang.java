@@ -126,6 +126,12 @@ final class BedrockMolang {
 
     void queries(final Map<String, ?> queries) { this.queries = queries; }
 
+    /** Starts an independent query context without discarding pre-effect variables. */
+    void resetQueries(final Map<String, ?> queries) {
+        this.queries(queries, 0, 0, 0);
+        this.missingQueries = new java.util.HashSet<>();
+    }
+
     void addQueries(final Map<String, ?> queries) {
         final Map<String, Object> merged = new HashMap<>(this.queries);
         merged.putAll(queries);

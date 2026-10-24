@@ -30,7 +30,7 @@ public abstract class MixinPotentSulfurBlockEntity {
     @Inject(method = "lambda$static$5", at = @At("HEAD"))
     private static void admitNativeLocalTravel(final Level level, final BlockPos position, final BlockState state,
                                                final PotentSulfurBlockEntity blockEntity, final CallbackInfo ci) {
-        BedrockGeyserPhysics.admit(level, position);
+        com.viaversion.viafabricplus.bedrock.input.BedrockPhysicalReplay.worldPhysics(level, () -> BedrockGeyserPhysics.admit(level, position));
     }
 
     @WrapOperation(method = "lambda$static$5", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"))

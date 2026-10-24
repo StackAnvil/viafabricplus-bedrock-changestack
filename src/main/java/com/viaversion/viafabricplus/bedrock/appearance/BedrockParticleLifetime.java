@@ -83,7 +83,7 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
             return new Frame(elapsed, age, lifetime, emitting, previous, this.age, first);
         }
 
-        private void expire(final Runnable event) {
+        void expire(final Runnable event) {
             if (this.expired) return;
             event.run();
             this.expired = true;

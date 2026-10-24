@@ -122,8 +122,12 @@ public final class NativeUiImages implements AutoCloseable {
         if (id == null || !id.getNamespace().equals("viabedrock") || !id.getPath().startsWith("textures/"))
             throw new IllegalArgumentException("Invalid native UI texture");
         final var resource = Minecraft.getInstance().getResourceManager().getResource(id).orElse(null);
-        if (resource == null) { this.failed = true; return null; }
-        if (this.failedImages.get(id) == resource.source()) return null;
+        if (resource == null) {
+            this.failed = true;
+            throw new IllegalArgumentException("Missing native UI texture: " + id);
+        }
+        if (this.failedImages.get(id) == resource.source())
+            throw new IllegalArgumentException("Invalid native UI texture: " + id);
         final Image cached = this.images.get(id);
         if (cached != null && cached.source == resource.source()) return cached;
         try (final var input = resource.open(); final NativeImage pixels = NativeImage.read(input)) {
@@ -138,7 +142,7 @@ public final class NativeUiImages implements AutoCloseable {
             this.failedImages.put(id, resource.source());
             if (this.failedImages.size() > MAX_PACK_IMAGES) this.failedImages.pollFirstEntry();
             this.failed = true;
-            return null;
+            throw new IllegalArgumentException("Invalid native UI texture: " + id, error);
         }
     }
 

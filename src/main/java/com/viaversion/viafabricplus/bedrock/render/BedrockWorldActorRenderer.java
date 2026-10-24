@@ -171,7 +171,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                         || !actor.active || actor.failed || actor.frame == null || BedrockActorResources.get() != generation || this.actors.get(current) != actor
                         || !actor.lifetime.equals(BedrockActorState.lifetime(current.getUUID()))) return null;
                 return new BedrockParticleAttachment(current.position(), actor.yaw,
-                        this.effectLocator(actor, locator, current.position()), current.getBoundingBox(), actor.queries);
+                        this.effectLocator(actor, locator, current.position()), current.getBoundingBox(),
+                        BedrockParticleQueries.actor(current, BedrockActorState.state(current.getUUID()), actor.queries));
             });
         }
     }

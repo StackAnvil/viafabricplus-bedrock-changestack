@@ -22,6 +22,9 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.movement.replay.FluidPhysicsState;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
+import org.spongepowered.asm.mixin.Shadow;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityFluidInteraction;
 import net.minecraft.world.phys.Vec3;
@@ -34,7 +37,24 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityFluidInteraction.CurrentAccumulator.class)
-public abstract class MixinEntityFluidInteraction_CurrentAccumulator {
+public abstract class MixinEntityFluidInteraction_CurrentAccumulator implements PhysicalStateAccess.FluidAccumulator {
+    @Shadow private double height;
+    @Shadow private Vec3 accumulatedCurrent;
+    @Shadow private int currentCount;
+
+    @Override
+    public FluidPhysicsState.Current captureFluidCurrent() {
+        return new FluidPhysicsState.Current(this.height, this.accumulatedCurrent, this.currentCount, this.bedrockCurrent.snapshot());
+    }
+
+    @Override
+    public void restoreFluidCurrent(final FluidPhysicsState.Current state) {
+        this.height = state.height();
+        this.accumulatedCurrent = state.current();
+        this.currentCount = state.count();
+        this.bedrockCurrent.restore(state.nativeCurrent());
+    }
+
 
     @Unique
     private final FluidCurrent bedrockCurrent = new FluidCurrent();

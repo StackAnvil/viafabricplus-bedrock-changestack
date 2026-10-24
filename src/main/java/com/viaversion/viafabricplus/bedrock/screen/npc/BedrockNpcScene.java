@@ -16,7 +16,7 @@ record BedrockNpcScene(String identifier, String title, NativeUiScene.Node root,
     BedrockNpcScene(final String identifier, final String title, final NativeUiScene.Node root) {
         this(identifier, title, root, null);
     }
-    static final Set<String> RENDERERS = Set.of("hover_text_renderer", "actor_portrait_renderer", "live_horse_renderer");
+    static final Set<String> RENDERERS = Set.of("hover_text_renderer", "actor_portrait_renderer", "live_horse_renderer", "live_player_renderer");
 
     static BedrockNpcScene parse(final NativeNpcDialogueMessage message) {
         final var document = JsonParser.parseString(message.scene()).getAsJsonObject();

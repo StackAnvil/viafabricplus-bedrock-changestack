@@ -1,5 +1,10 @@
 accessWidener v1 official
 
+accessible class net/minecraft/world/entity/Entity$Movement
+accessible field net/minecraft/world/entity/ai/attributes/AttributeMap attributes Ljava/util/Map;
+
+accessible class net/minecraft/world/entity/EntityFluidInteraction$Tracker
+accessible method net/minecraft/world/entity/EntityFluidInteraction$CurrentAccumulator <init> ()V
 accessible class net/minecraft/world/entity/EntityFluidInteraction$CurrentAccumulator
 
 accessible field net/minecraft/client/renderer/RenderPipelines ENTITY_SNIPPET Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Snippet;

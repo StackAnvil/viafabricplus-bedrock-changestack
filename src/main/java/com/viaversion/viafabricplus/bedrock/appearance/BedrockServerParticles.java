@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.NativeParticleRange;
 import net.raphimc.viabedrock.api.model.MolangVariables;
@@ -140,12 +142,15 @@ public final class BedrockServerParticles {
             final Entity actor = level.getEntity(message.actor().javaId());
             if (actor == null || !actor.getUUID().equals(message.actor().javaUuid()) || actor.isRemoved()) return;
             final Vec3 offset = position(message.effect().position());
+            final var owner = BedrockActorState.lifetime(actor.getUUID());
             origin = Vec3.ZERO;
             attachment = () -> {
                 if (minecraft.level != level || actor.isRemoved() || level.getEntity(actor.getId()) != actor) return null;
+                final var current = BedrockActorState.state(actor.getUUID());
+                if (owner != null && (current == null || !owner.equals(current.lifetime()))) return null;
                 final float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
                 return new BedrockParticleAttachment(actor.getPosition(partialTick), actor.getYRot(partialTick), null,
-                        actor.getInterpolatedBoundingBox(partialTick), queries(actor)).withOffset(offset);
+                        actor.getInterpolatedBoundingBox(partialTick), queries(actor, current)).withOffset(offset);
             };
         }
         try {
@@ -165,11 +170,10 @@ public final class BedrockServerParticles {
         return new Vec3(position.x(), position.y(), position.z());
     }
 
-    private static Map<String, Object> queries(final Entity actor) {
-        return Map.of("is_alive", actor.isAlive(), "is_on_ground", actor.onGround(), "is_in_water", actor.isInWater(),
-                "ground_speed", BedrockParticleQueries.groundSpeed(actor.getDeltaMovement()), "is_sneaking", actor.isShiftKeyDown(),
+    private static Map<String, Object> queries(final Entity actor, final NativeActorMessage.Snapshot state) {
+        return BedrockParticleQueries.actor(actor, state, Map.of("is_sneaking", actor.isShiftKeyDown(),
                 "is_riding", actor.isPassenger(), "is_swimming", actor.isSwimming(),
-                "is_gliding", actor instanceof LivingEntity living && living.isFallFlying());
+                "is_gliding", actor instanceof LivingEntity living && living.isFallFlying()));
     }
 
     private static void fallback(final NativeParticlePlaybackMessage message, final ClientLevel level) {

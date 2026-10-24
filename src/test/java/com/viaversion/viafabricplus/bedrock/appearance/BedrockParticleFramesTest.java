@@ -43,10 +43,8 @@ final class BedrockParticleFramesTest {
                 final List<Receipt> actual = new ArrayList<>();
                 // Native initialization and skip gates select whether a batch runs. This test compares batch semantics.
                 if (step.get("index").getAsInt() > 0 && !step.get("skip").getAsBoolean()) {
-                    final var batch = BedrockParticleFrames.batch(emitters, node -> {
-                        if (!node.alive) actual.add(new Receipt("destroyed", node.id));
-                        return node.alive;
-                    });
+                    final var batch = BedrockParticleFrames.batch(emitters, node -> node.alive,
+                            node -> actual.add(new Receipt("destroyed", node.id)));
                     for (final Node node : batch) {
                         actual.add(new Receipt("update", node.id));
                         node.updates++;
@@ -91,12 +89,12 @@ final class BedrockParticleFramesTest {
         components.getAsJsonObject("minecraft:emitter_lifetime_once").addProperty("active_time", 0);
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         final var emitters = new ArrayList<>(List.of(emitter));
-        final var first = BedrockParticleFrames.batch(emitters, BedrockParticleEffect.Emitter::alive);
+        final var first = BedrockParticleFrames.batch(emitters, BedrockParticleEffect.Emitter::alive, _ -> {});
         assertEquals(1, first.size());
         emitter.advance(1, 0, null, (x, y, z) -> List.of());
         assertFalse(emitter.alive());
         assertEquals(1, emitters.size());
-        assertTrue(BedrockParticleFrames.batch(emitters, BedrockParticleEffect.Emitter::alive).isEmpty());
+        assertTrue(BedrockParticleFrames.batch(emitters, BedrockParticleEffect.Emitter::alive, _ -> {}).isEmpty());
         assertTrue(emitters.isEmpty());
         assertEquals(1, first.size());
     }

@@ -71,7 +71,7 @@ final class BedrockParticleCountsTest {
             final int[] index = {0};
             // The fixture chooses the native initialization gate. Only batch publication is compared here.
             if (frame.get("index").getAsInt() > 0) {
-                BedrockParticleFrames.advance(registered, counts, node -> node.effect, node -> node.alive, node -> {
+                BedrockParticleFrames.advance(registered, counts, node -> node.effect, node -> node.alive, _ -> {}, node -> {
                     sample(samples.get(index[0]++).getAsJsonObject(), "before_update", node);
                     node.updates++;
                     node.size++;
@@ -111,7 +111,7 @@ final class BedrockParticleCountsTest {
         final var document = BedrockParticleEffectTest.burst();
         final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
         components.add("minecraft:emitter_initialization", JsonParser.parseString("""
-                {"creation_expression":"v.prior=q.effect_emitter_count;v.actor=q.scale;"}
+                {"creation_expression":"v.prior=q.effect_emitter_count;v.actor=q.ground_speed;"}
                 """));
         components.add("minecraft:particle_appearance_billboard", JsonParser.parseString("""
                 {"size":["q.effect_particle_count", "q.total_emitter_count"]}
@@ -119,11 +119,11 @@ final class BedrockParticleCountsTest {
         final var counts = new BedrockParticleCounts();
         counts.created("test:burst");
         final var environment = new BedrockMolang();
-        environment.queries(Map.of("scale", 7F));
+        environment.queries(Map.of("ground_speed", 7F));
         final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1),
                 BedrockParticleAttachment.Matrix.IDENTITY, null, counts.queries("test:burst"));
         assertEquals(0, evaluate(environment, "v.prior"));
-        assertEquals(7, evaluate(environment, "v.actor"));
+        assertEquals(0, evaluate(environment, "v.actor"));
         counts.created("test:burst");
         emitter.queryContext(null, Vec3.ZERO);
         emitter.initialize(program("v.registered=q.effect_emitter_count;"));

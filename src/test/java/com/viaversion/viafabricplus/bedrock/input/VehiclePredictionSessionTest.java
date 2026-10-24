@@ -37,6 +37,21 @@ final class VehiclePredictionSessionTest {
     }
 
     @Test
+    void fencesEveryAcceptedControlTransferButKeepsTheLeaseForSameActorRevisions() {
+        final Fixture f = new Fixture(false);
+        final var identity = f.context.vehicle();
+        final long epoch = f.context.epoch();
+        assertFalse(f.session.accept(f.listener, new VehiclePredictionContext(epoch + 1, identity)));
+        assertFalse(f.session.accept(f.listener, new VehiclePredictionContext(epoch, null)));
+        assertTrue(f.session.accept(f.listener, new VehiclePredictionContext(epoch + 2, null)));
+        assertTrue(f.session.accept(f.listener, new VehiclePredictionContext(epoch + 3, identity)));
+        assertFalse(f.session.accept(f.listener, new VehiclePredictionContext(epoch + 3, identity)));
+        final var replacement = new VehiclePredictionContext.Identity(identity.javaId(), identity.javaUuid(), UUID.randomUUID(), identity.runtimeId(), identity.uniqueId());
+        assertTrue(f.session.accept(f.listener, new VehiclePredictionContext(epoch + 4, replacement)));
+        assertFalse(f.session.accept(mock(ClientPacketListener.class), new VehiclePredictionContext(epoch + 5, null)));
+    }
+
+    @Test
     void samplesActualRootMotionSeparatelyFromCurrentPositionAndPlayerMotion() {
         final Fixture f = new Fixture(false);
         final var result = f.sample(7);
@@ -80,10 +95,13 @@ final class VehiclePredictionSessionTest {
         assertNotNull(f.sample(50));
         final ClientPacketListener next = mock(ClientPacketListener.class);
         f.session.begin(next);
+        assertNull(f.session.context(f.listener));
+        assertNull(f.session.context(next));
         f.session.accept(f.listener, f.context);
         f.session.end(f.listener);
         assertNull(f.session.sample(next, f.player, f.actor, 1));
         f.session.accept(next, f.context);
+        assertSame(f.context, f.session.context(next));
         assertNull(f.sample(51));
         assertNotNull(f.session.sample(next, f.player, f.actor, 1));
         f.session.end(next);

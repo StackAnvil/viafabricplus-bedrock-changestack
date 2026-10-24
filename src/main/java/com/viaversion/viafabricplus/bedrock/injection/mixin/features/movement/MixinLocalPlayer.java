@@ -34,6 +34,16 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockVehiclePredictions;
 import com.viaversion.viafabricplus.bedrock.input.VehiclePredictionPayload;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import net.minecraft.client.tutorial.Tutorial;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalInput;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalItemUse;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.MoverType;
+import com.viaversion.viafabricplus.bedrock.input.BedrockPhysicalReplay;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
@@ -67,7 +77,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
-public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture {
+public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture, PhysicalStateAccess.Local {
 
     @WrapWithCondition(method = "onSyncedDataUpdated", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;startUsingItem(Lnet/minecraft/world/InteractionHand;)V"))
     private boolean retainNativeLocalUseStart(final LocalPlayer player, final InteractionHand hand) {
@@ -131,6 +141,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @Inject(method = "aiStep", at = @At("HEAD"))
     private void rememberPreviousSwimming(final CallbackInfo ci) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
+            BedrockMovementEffects.replayCorrections();
+        }
         this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
         this.viaFabricPlusBedrock$inputInWater = this.isInWater();
         this.viaFabricPlusBedrock$groundJump = false;
@@ -237,12 +250,12 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Inject(method = "sendChanges", at = @At("RETURN"))
     private void sendBedrockPrediction(final CallbackInfo ci) {
         final LocalPlayer player = (LocalPlayer) (Object) this;
-        if (!BedrockInputPermissions.isBedrockConnection() || !player.connection.hasClientLoaded()
-                || !ClientPlayNetworking.canSend(PlayerPredictionPayload.TYPE)) {
+        if (!BedrockInputPermissions.isBedrockConnection() || !player.connection.hasClientLoaded()) {
             return;
         }
         final long frame = BedrockMovementEffects.completeFrame();
-        if (frame < 0) {
+        BedrockPhysicalReplay.synchronizeCorrectedPosition(player);
+        if (frame < 0 || !ClientPlayNetworking.canSend(PlayerPredictionPayload.TYPE)) {
             return;
         }
         final Vec3 motion = player.getDeltaMovement();
@@ -263,6 +276,124 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Redirect(method = {"shouldStopRunSprinting", "canStartSprinting"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isSprintingPossible(Z)Z"))
     private boolean allowNonSwimWaterSprinting(final LocalPlayer instance, final boolean allowedInShallowWater) {
         return this.isSprintingPossible(allowedInShallowWater || BedrockInputPermissions.isBedrockConnection());
+    }
+
+    @Shadow private boolean crouching;
+    @Shadow private int sprintTriggerTime;
+    @Shadow private int jumpRidingTicks;
+    @Shadow private float jumpRidingScale;
+    @Shadow private boolean autoJumpEnabled;
+    @Shadow private int autoJumpTime;
+    @Shadow private boolean wasFallFlying;
+
+    @Shadow private boolean startedUsingItem;
+    @Shadow private InteractionHand usingItemHand;
+
+    @WrapMethod(method = "move")
+    private void retainCompleteLocalWorldMovement(final MoverType type, final Vec3 motion, final Operation<Void> original) {
+        BedrockPhysicalReplay.motion((LocalPlayer) (Object) this, () -> original.call(type, motion));
+    }
+
+    @WrapMethod(method = "aiStep")
+    private void useRecordedItemMovementState(final Operation<Void> original) {
+        if (!PhysicalReplayContext.replaying()) {
+            if (PhysicalReplayContext.recording()) PhysicalReplayContext.recordItemUse((LocalPlayer) (Object) this,
+                    new PhysicalItemUse(this.startedUsingItem, this.usingItemHand, this.useItemRemaining,
+                            (byte) (this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & 3), this.useItem));
+            original.call();
+            return;
+        }
+        final PhysicalItemUse historical = PhysicalReplayContext.itemUse((LocalPlayer) (Object) this);
+        final boolean active = this.startedUsingItem;
+        final InteractionHand hand = this.usingItemHand;
+        final int remaining = this.useItemRemaining;
+        final ItemStack item = this.useItem;
+        final byte flags = (byte) (this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & 3);
+        this.startedUsingItem = historical.active();
+        this.usingItemHand = historical.hand();
+        this.useItemRemaining = historical.remaining();
+        this.useItem = historical.item();
+        this.entityData.set(DATA_LIVING_ENTITY_FLAGS, (byte) ((this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & ~3) | historical.flags()));
+        try {
+            original.call();
+        } finally {
+            this.startedUsingItem = active;
+            this.usingItemHand = hand;
+            this.useItemRemaining = remaining;
+            this.useItem = item;
+            this.entityData.set(DATA_LIVING_ENTITY_FLAGS, (byte) ((this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & ~3) | flags));
+        }
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
+    private void replayOnlyPlayerPhysics(final CallbackInfo ci) {
+        if (PhysicalReplayContext.replaying()) {
+            ((PhysicalStateAccess.Player) this).replayPlayerTick();
+            ci.cancel();
+        }
+    }
+
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
+    private void retainPhysicalAiWithoutInventoryOrPickup(final LocalPlayer player, final Operation<Void> original) {
+        if (PhysicalReplayContext.replaying()) ((PhysicalStateAccess.Player) player).replayPlayerAiStep();
+        else original.call(player);
+    }
+
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V"))
+    private void pollRecordedPhysicalInput(final ClientInput input, final Operation<Void> original) {
+        PhysicalReplayContext.poll(input, () -> original.call(input));
+    }
+
+    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;handlePortalTransitionEffect(Z)V"))
+    private boolean avoidReplayingPortalUi(final LocalPlayer player, final boolean active) {
+        return !PhysicalReplayContext.replaying();
+    }
+
+    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;processPortalCooldown()V"))
+    private boolean retainSinglePortalCooldownTick(final LocalPlayer player) {
+        return !PhysicalReplayContext.replaying();
+    }
+
+    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;tickSpinningEffect()V"))
+    private boolean avoidReplayingScreenRotation(final LocalPlayer player) {
+        return !PhysicalReplayContext.replaying();
+    }
+
+    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/tutorial/Tutorial;onInput(Lnet/minecraft/client/player/ClientInput;)V"))
+    private boolean avoidReplayingTutorialInput(final Tutorial tutorial, final ClientInput input) {
+        return !PhysicalReplayContext.replaying();
+    }
+
+    @ModifyReturnValue(method = "isControlledCamera", at = @At("RETURN"))
+    private boolean useHistoricalCameraOwnership(final boolean original) {
+        return PhysicalReplayContext.replaying()
+                ? PhysicalReplayContext.camera(net.minecraft.client.Minecraft.getInstance().getCameraEntity()) == (Object) this : original;
+    }
+
+    @Override
+    public void captureLocalPhysics(final PhysicalState.Builder state) {
+        state.capture(PhysicsField.PERMISSIONS, BedrockInputPermissions.current(), PhysicalReplayContext::restorePermissions);
+        state.capture(PhysicsField.GAME_MODE, net.minecraft.client.Minecraft.getInstance().gameMode.getPlayerMode(), PhysicalReplayContext::restoreGameMode);
+        state.capture(PhysicsField.INPUT, PhysicalInput.capture(this.input), value -> value.restore(this.input));
+        state.capture(PhysicsField.POSTURE, this.viaFabricPlusBedrock$posture, value -> this.viaFabricPlusBedrock$posture = value);
+        state.capture(PhysicsField.WAS_SWIMMING, this.viaFabricPlusBedrock$wasSwimming, value -> this.viaFabricPlusBedrock$wasSwimming = value);
+        state.capture(PhysicsField.INPUT_IN_WATER, this.viaFabricPlusBedrock$inputInWater, value -> this.viaFabricPlusBedrock$inputInWater = value);
+        state.capture(PhysicsField.GROUND_JUMP, this.viaFabricPlusBedrock$groundJump, value -> this.viaFabricPlusBedrock$groundJump = value);
+        state.capture(PhysicsField.SNEAKING_INPUT, this.viaFabricPlusBedrock$sneakingInput.snapshot(), this.viaFabricPlusBedrock$sneakingInput::restore);
+        state.capture(PhysicsField.SNEAKING_SCALE, this.viaFabricPlusBedrock$sneakingScale, value -> this.viaFabricPlusBedrock$sneakingScale = value);
+        state.capture(PhysicsField.ITEM_USE_SCALE, this.viaFabricPlusBedrock$itemUseScale, value -> this.viaFabricPlusBedrock$itemUseScale = value);
+        state.capture(PhysicsField.CROUCHING, this.crouching, value -> this.crouching = value);
+        state.capture(PhysicsField.SPRINT_TRIGGER_TIME, this.sprintTriggerTime, value -> this.sprintTriggerTime = value);
+        state.capture(PhysicsField.JUMP_RIDING_TICKS, this.jumpRidingTicks, value -> this.jumpRidingTicks = value);
+        state.capture(PhysicsField.JUMP_RIDING_SCALE, this.jumpRidingScale, value -> this.jumpRidingScale = value);
+        state.capture(PhysicsField.AUTO_JUMP_ENABLED, this.autoJumpEnabled, value -> this.autoJumpEnabled = value);
+        state.capture(PhysicsField.AUTO_JUMP_TIME, this.autoJumpTime, value -> this.autoJumpTime = value);
+        state.capture(PhysicsField.WAS_FALL_FLYING, this.wasFallFlying, value -> this.wasFallFlying = value);
+    }
+
+    private enum PhysicsField {
+        PERMISSIONS, GAME_MODE, INPUT, POSTURE, WAS_SWIMMING, INPUT_IN_WATER, GROUND_JUMP, SNEAKING_INPUT, SNEAKING_SCALE, ITEM_USE_SCALE,
+        CROUCHING, SPRINT_TRIGGER_TIME, JUMP_RIDING_TICKS, JUMP_RIDING_SCALE, AUTO_JUMP_ENABLED, AUTO_JUMP_TIME, WAS_FALL_FLYING
     }
 
 }

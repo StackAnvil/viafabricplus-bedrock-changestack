@@ -695,6 +695,11 @@ public final class BedrockActorAnimation {
             return controllers.select(this.molang, true);
         }
 
+        /** Resolves bone bindings in the equipped item's sampled variable scope. */
+        public Map<String, String> bindings(final BedrockAttachableBindings bindings) throws IOException {
+            return bindings.evaluate(this.molang);
+        }
+
         /** Evaluates draw-time scale after the sampled graph, without rerunning animation scripts. */
         public BedrockBoneAnimation.Vector scale() {
             return BedrockActorAnimation.this.scale.sample(this.molang);

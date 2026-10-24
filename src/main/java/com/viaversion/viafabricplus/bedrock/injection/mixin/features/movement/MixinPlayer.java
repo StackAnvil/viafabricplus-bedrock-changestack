@@ -26,6 +26,10 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockCollisionContacts;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.util.Mth;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import net.raphimc.viabedrock.api.model.FlightMovement;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -52,7 +56,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Player.class)
-public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion {
+public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion, PhysicalStateAccess.Player {
 
     @Unique
     private Vec3 viaFabricPlusBedrock$flightMotion;
@@ -187,6 +191,60 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
             instance.setDeltaMovement(movement);
         }
         this.viaFabricPlusBedrock$flightInputPrepared = false;
+    }
+
+    @Shadow protected int jumpTriggerTime;
+    @Shadow protected boolean wasUnderwater;
+
+    @Shadow protected abstract boolean updateIsUnderwater();
+    @Shadow protected abstract void updatePlayerPose();
+
+    @Override
+    public void replayPlayerTick() {
+        final Player player = (Player) (Object) this;
+        this.noPhysics = player.isSpectator();
+        if (player.isSpectator() || this.isPassenger()) this.setOnGround(false);
+        this.updateIsUnderwater();
+        super.tick();
+        final double x = Mth.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
+        final double z = Mth.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
+        if (x != this.getX() || z != this.getZ()) this.setPos(x, this.getY(), z);
+        this.updatePlayerPose();
+    }
+
+    @Override
+    public void replayPlayerAiStep() {
+        if (this.jumpTriggerTime > 0) this.jumpTriggerTime--;
+        if (((Player) (Object) this).getAbilities().flying && !this.isPassenger()) this.resetFallDistance();
+        super.aiStep();
+        this.yHeadRot = this.getYRot();
+        this.setSpeed((float) this.getAttributeValue(Attributes.MOVEMENT_SPEED));
+    }
+
+    @Override
+    public void capturePlayerPhysics(final PhysicalState.Builder state) {
+        final Player player = (Player) (Object) this;
+        final var abilities = player.getAbilities();
+        state.capture(PhysicsField.FLYING, abilities.flying, value -> abilities.flying = value);
+        state.capture(PhysicsField.MAY_FLY, abilities.mayfly, value -> abilities.mayfly = value);
+        state.capture(PhysicsField.INVULNERABLE, abilities.invulnerable, value -> abilities.invulnerable = value);
+        state.capture(PhysicsField.INSTANT_BUILD, abilities.instabuild, value -> abilities.instabuild = value);
+        state.capture(PhysicsField.MAY_BUILD, abilities.mayBuild, value -> abilities.mayBuild = value);
+        state.capture(PhysicsField.FLYING_SPEED, abilities.getFlyingSpeed(), abilities::setFlyingSpeed);
+        state.capture(PhysicsField.WALKING_SPEED, abilities.getWalkingSpeed(), abilities::setWalkingSpeed);
+        state.capture(PhysicsField.JUMP_TRIGGER, this.jumpTriggerTime, value -> this.jumpTriggerTime = value);
+        state.capture(PhysicsField.WAS_UNDERWATER, this.wasUnderwater, value -> this.wasUnderwater = value);
+        state.capture(PhysicsField.FOOD, player.getFoodData().getFoodLevel(), player.getFoodData()::setFoodLevel);
+        state.capture(PhysicsField.FLIGHT_MOTION, this.viaFabricPlusBedrock$flightMotion, value -> this.viaFabricPlusBedrock$flightMotion = value);
+        state.capture(PhysicsField.FLIGHT_FRICTION, this.viaFabricPlusBedrock$flightFriction, value -> this.viaFabricPlusBedrock$flightFriction = value);
+        state.capture(PhysicsField.FLIGHT_INPUT_X, this.viaFabricPlusBedrock$flightInputX, value -> this.viaFabricPlusBedrock$flightInputX = value);
+        state.capture(PhysicsField.FLIGHT_INPUT_Z, this.viaFabricPlusBedrock$flightInputZ, value -> this.viaFabricPlusBedrock$flightInputZ = value);
+        state.capture(PhysicsField.FLIGHT_PREPARED, this.viaFabricPlusBedrock$flightInputPrepared, value -> this.viaFabricPlusBedrock$flightInputPrepared = value);
+    }
+
+    private enum PhysicsField {
+        FLYING, MAY_FLY, INVULNERABLE, INSTANT_BUILD, MAY_BUILD, FLYING_SPEED, WALKING_SPEED,
+        JUMP_TRIGGER, WAS_UNDERWATER, FOOD, FLIGHT_MOTION, FLIGHT_FRICTION, FLIGHT_INPUT_X, FLIGHT_INPUT_Z, FLIGHT_PREPARED
     }
 
 }

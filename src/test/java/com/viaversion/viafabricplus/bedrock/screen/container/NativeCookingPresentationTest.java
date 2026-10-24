@@ -51,6 +51,25 @@ class NativeCookingPresentationTest {
     }
 
     @Test
+    void anOlderCellExitCannotEraseNewSelectionOrAdvanceItsRevision() {
+        for (final var family : CookingUi.Family.values()) {
+            final var presentation = new NativeCookingPresentation(message(family, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)));
+            assertTrue(presentation.select("recipe_book", 0));
+            assertTrue(presentation.select("inventory_items", 3));
+            final long revision = presentation.revision();
+            assertFalse(presentation.deselect("recipe_book", 0));
+            assertFalse(presentation.deselect("inventory_items", 2));
+            assertEquals(revision, presentation.revision());
+            assertTrue(presentation.deselect("inventory_items", 3));
+            assertEquals(revision + 1, presentation.revision());
+            assertFalse(presentation.deselect("", -1));
+            assertTrue(presentation.select("recipe_book", 0));
+            assertTrue(presentation.update(message(family, 2), Map.of(7, new ItemStack(Items.IRON_INGOT))));
+            assertTrue(presentation.deselect("recipe_book", 0));
+        }
+    }
+
+    @Test
     void realRecipesAndProgressResolveWithoutChangingItemAuthority() {
         for (final var family : CookingUi.Family.values()) {
             final var message = message(family, 1);

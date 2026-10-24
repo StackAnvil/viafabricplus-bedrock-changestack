@@ -69,7 +69,7 @@ public final class BedrockActorRenderTypes {
         final var shaderPipeline = gui ? RenderPipelines.ENTITY_TRANSLUCENT : emissive ? RenderPipelines.EYES
             : ignoreLighting ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
             : cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
-        return BedrockShaderPipelines.register(builder.build(), shaderPipeline);
+        return BedrockShaderPipelines.register(builder.build(), shaderPipeline, emissive ? Float.NaN : 0.5F);
     }
 
     public static int lightCoords(final int light, final boolean ignoreLighting) {

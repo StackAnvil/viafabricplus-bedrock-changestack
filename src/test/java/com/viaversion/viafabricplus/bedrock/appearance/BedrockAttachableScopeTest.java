@@ -1,0 +1,150 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+final class BedrockAttachableScopeTest {
+    @Test
+    void sharesOrderedBindingWritesWithTheSampledGraphAndRenderControllers() throws Exception {
+        final var packs = resources();
+        final var playback = BedrockActorAnimation.serverAttachable(packs, "test:item").playback();
+        final var controllers = controllers(packs);
+        final var bindings = bindings();
+        playback.sample(0, frame(false, "main_hand"));
+        assertEquals(10F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
+        assertEquals(Map.of("z", "rightitem", "a", "head"), playback.bindings(bindings));
+        assertEquals(11F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
+        assertEquals(1F, playback.expression("v.binding_count", -1));
+        // Rendering twice at one sample time must not repeat initialization or pre-animation.
+        playback.sample(0, frame(false, "main_hand"));
+        assertEquals(11F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
+        playback.sample(1, frame(false, "off_hand"));
+        assertEquals(21F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
+        assertEquals(Map.of("z", "leftitem", "a", "head"), playback.bindings(bindings));
+        assertEquals(22F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
+    }
+
+    @Test
+    void keepsOwnersPerspectivesAndReplacementLifetimesIndependent() throws Exception {
+        final var packs = resources();
+        final var graph = BedrockActorAnimation.serverAttachable(packs, "test:item");
+        final var body = graph.playback();
+        final var hands = body.fork();
+        final var otherOwner = graph.playback();
+        final var controllers = controllers(packs);
+        final var bindings = bindings();
+        for (int time = 0; time < 3; time++) {
+            body.sample(time, frame(false, "main_hand"));
+            assertEquals("geometry.body", body.renderControllers(controllers).surfaces().getFirst().geometry());
+            assertEquals(Map.of("z", "rightitem", "a", "head"), body.bindings(bindings));
+        }
+        hands.sample(0, frame(true, "off_hand"));
+        assertEquals("geometry.hands", hands.renderControllers(controllers).surfaces().getFirst().geometry());
+        assertEquals(Map.of("z", "leftitem", "a", "head"), hands.bindings(bindings));
+        otherOwner.sample(0, frame(false, "custom_anchor"));
+        otherOwner.renderControllers(controllers);
+        assertEquals(Map.of("z", "custom_anchor", "a", "head"), otherOwner.bindings(bindings));
+        assertEquals(3F, body.expression("v.binding_count", -1));
+        assertEquals(1F, hands.expression("v.binding_count", -1));
+        assertEquals(1F, otherOwner.expression("v.binding_count", -1));
+
+        body.sample(0, frame(false, "head"));
+        assertEquals(10F, body.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
+        assertEquals(Map.of("z", "head", "a", "head"), body.bindings(bindings));
+        final var replacement = graph.playback();
+        replacement.sample(0, frame(false, "waist"));
+        assertEquals(10F, replacement.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
+        assertEquals(Map.of("z", "waist", "a", "head"), replacement.bindings(bindings));
+    }
+
+    @Test
+    void usesTheStandaloneControllerScopeWhenTheRawGraphIsUnavailable() throws Exception {
+        final var packs = resources();
+        final var first = controllers(packs);
+        final var second = controllers(packs);
+        final var bindings = new BedrockAttachableBindings(JsonParser.parseString("""
+            {"bones":[{"name":"grip","binding":"v.bound=(v.bound ?? 0)+1;return v.samples == v.bound && v.initialized == 1 ? q.item_slot_to_bone_name(c.item_slot) : 'head';"}]}
+            """).getAsJsonObject());
+        for (int time = 0; time < 2; time++) {
+            final var frame = frame(false, "main_hand");
+            first.select(time, Map.of(), frame.queries(), frame.variables(), frame.context());
+            assertEquals(Map.of("grip", "rightitem"), first.bindings(bindings));
+        }
+        final var frame = frame(true, "off_hand");
+        second.select(0, Map.of(), frame.queries(), frame.variables(), frame.context());
+        assertEquals(Map.of("grip", "leftitem"), second.bindings(bindings));
+    }
+
+    @Test
+    void inspectsDeclarationsWithoutExecutingBindingsAndRequiresNativeStringResults() throws Exception {
+        final var packs = resources();
+        final var playback = BedrockActorAnimation.serverAttachable(packs, "test:item").playback();
+        final var bindings = bindings();
+        assertEquals(Set.of("z", "a"), bindings.bones());
+        assertThrows(UnsupportedOperationException.class, () -> bindings.bones().clear());
+        playback.sample(0, frame(false, "main_hand"));
+        playback.renderControllers(controllers(packs));
+        assertEquals(Map.of("z", "rightitem", "a", "head"), playback.bindings(bindings));
+        for (final String expression : List.of("19", "''")) {
+            final var geometry = JsonParser.parseString("{\"bones\":[{\"name\":\"grip\",\"binding\":\"" + expression + "\"}]}").getAsJsonObject();
+            assertThrows(IOException.class, () -> playback.bindings(new BedrockAttachableBindings(geometry)));
+        }
+    }
+
+    private static BedrockAttachableBindings bindings() throws IOException {
+        return new BedrockAttachableBindings(JsonParser.parseString("""
+            {"bones":[
+             {"name":"z","binding":"v.binding_count=(v.binding_count ?? 0)+1;return q.item_slot_to_bone_name(c.item_slot);"},
+             {"name":"a","binding":"return v.binding_count == v.samples && v.initialized == 1 && v.entered == 7 && v.selected == v.samples+7 ? 'head' : 'waist';"}]}
+            """).getAsJsonObject());
+    }
+
+    private static BedrockActorAnimation.Frame frame(final boolean firstPerson, final String slot) {
+        return new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(), Map.of(),
+                Map.of("item_slot", slot, "is_first_person", firstPerson ? 1 : 0));
+    }
+
+    private static BedrockPlayerControllers controllers(final ResourcePackStorage packs) throws IOException {
+        return new BedrockPlayerControllers(packs.getAttachables().attachables().get("test:item").attachableData(),
+                packs.getRenderControllers().renderControllers());
+    }
+
+    private static ResourcePackStorage resources() throws IOException {
+        return ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, Map.of(
+            "manifest.json", ("{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID()
+                + "\",\"version\":\"1.0.0\",\"name\":\"fixture\"}}").getBytes(StandardCharsets.UTF_8),
+            "attachables/test.json", """
+                {"format_version":"1.10.0","minecraft:attachable":{"description":{
+                 "identifier":"test:item","animations":{"pose":"controller.animation.pose"},
+                 "scripts":{"initialize":["v.initialized=(v.initialized ?? 0)+1;v.samples=0;"],
+                  "pre_animation":["v.samples=v.samples+1;"],"animate":["pose"]},
+                 "render_controllers":["controller.render.item"],
+                 "geometry":{"default":"geometry.body","hands":"geometry.hands"},
+                 "textures":{"default":"textures/item"},"materials":{"default":"entity_alphatest"}}}}
+                """.getBytes(StandardCharsets.UTF_8),
+            "animation_controllers/pose.json", """
+                {"format_version":"1.10.0","animation_controllers":{"controller.animation.pose":{
+                 "states":{"default":{"on_entry":["v.entered=7;"]}}}}}
+                """.getBytes(StandardCharsets.UTF_8),
+            "render_controllers/item.json", """
+                {"format_version":"1.8.0","render_controllers":{"controller.render.item":{
+                 "geometry":"v.selected=v.samples+(v.entered ?? 0);return c.is_first_person ? Geometry.hands : Geometry.default;",
+                 "textures":["Texture.default"],"materials":[{"*":"Material.default"}],
+                 "light_color_multiplier":"v.samples*10+(v.binding_count ?? 0)"}}}
+                """.getBytes(StandardCharsets.UTF_8)))));
+    }
+}
