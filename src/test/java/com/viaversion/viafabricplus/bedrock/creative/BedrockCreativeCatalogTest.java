@@ -12,6 +12,7 @@ import com.viaversion.viaversion.api.type.types.item.ItemType1_20_5;
 import com.viaversion.viaversion.api.type.types.item.StructuredDataType;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
@@ -27,6 +28,9 @@ import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -91,7 +95,7 @@ class BedrockCreativeCatalogTest {
         bindMappings(data);
         final var item = new StructuredItem(BuiltInRegistries.ITEM.getId(Items.PAPER), 1, data);
         final var catalog = new CreativeCatalog(List.of(), List.of(
-            new CreativeCatalog.Entry(42, 0, nativeItem, item, true, false)));
+            new CreativeCatalog.Entry(42, 0, nativeItem, item, true, false)), registry(5001));
         final var result = BedrockCreativeCatalog.toNative(catalog.entries().getFirst().javaItem(),
             RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
         assertEquals(1, result.getMaxStackSize());
@@ -120,12 +124,20 @@ class BedrockCreativeCatalogTest {
     void anchorsNativeGroupsToTheirIconsAndKeepsUnknownGroupsInTheirJavaLocation() throws Exception {
         final var icon = mappedItem(3);
         final var catalog = new CreativeCatalog(List.of(
-            new CreativeCatalog.Group(2, "flower", icon)), List.of(
-            entry(41, 0, 3), entry(42, 0, 7), entry(43, 5, 9)));
+            new CreativeCatalog.Group(2, "flower", new BedrockItem(41), icon)), List.of(
+            entry(41, 0, 3), entry(42, 0, 7), entry(43, 5, 9)), registry(41, 42, 43));
         assertEquals(List.of(41, 42), BedrockCreativeCatalog.entriesForDisplay(catalog, 3).stream()
             .map(CreativeCatalog.Entry::netId).toList());
         assertTrue(BedrockCreativeCatalog.entriesForDisplay(catalog, 7).isEmpty());
         assertEquals(43, BedrockCreativeCatalog.entriesForDisplay(catalog, 9).getFirst().netId());
+    }
+
+    private static ItemRegistry registry(final int... identifiers) {
+        final var entries = new ArrayList<ItemEntry>();
+        for (final int identifier : identifiers) {
+            entries.add(new ItemEntry("test:item" + identifier, identifier, false, ItemVersion.Legacy, null));
+        }
+        return new ItemRegistry(entries.toArray(ItemEntry[]::new));
     }
 
     private static CreativeCatalog.Entry entry(final int netId, final int group,
