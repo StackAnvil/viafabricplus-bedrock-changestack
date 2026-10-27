@@ -19,6 +19,7 @@ public final class BedrockPlayerCorrections {
     private BedrockPlayerCorrections() {}
 
     public static void register() {
+        BedrockPlayerModes.register();
         PayloadTypeRegistry.clientboundPlay().register(PlayerCorrectionPayload.TYPE, PlayerCorrectionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ActorMotionPayload.TYPE, ActorMotionPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {

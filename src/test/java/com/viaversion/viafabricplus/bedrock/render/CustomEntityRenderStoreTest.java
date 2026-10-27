@@ -18,6 +18,28 @@ import java.util.List;
 final class CustomEntityRenderStoreTest {
 
     @Test
+    void retainsOrderedSamplerBindingsWhenOnlyTheSecondaryTextureChanges() {
+        final UUID uuid = UUID.randomUUID();
+        final var textures = new ArrayList<>(List.of("textures/body", "textures/mask"));
+        final var first = new CustomEntity.EvaluatedModel("body", "geometry.body", textures, java.util.Map.of(), false, 1F, null);
+        final var second = new CustomEntity.EvaluatedModel("body", "geometry.body", List.of("textures/body", "textures/other"),
+                java.util.Map.of(), false, 1F, null);
+        try {
+            CustomEntityRenderStore.apply(new NativeCustomEntityMessage.Snapshot(uuid, "test:actor", 1F, List.of(first)));
+            final var before = CustomEntityRenderStore.get(uuid);
+            textures.clear();
+            CustomEntityRenderStore.apply(new NativeCustomEntityMessage.Snapshot(uuid, "test:actor", 1F, List.of(second)));
+            assertEquals(1, before.models().size());
+            assertEquals(2, before.models().getFirst().textureValues().size());
+            assertEquals(first, before.models().getFirst());
+            assertEquals(second, CustomEntityRenderStore.get(uuid).models().getFirst());
+            assertThrows(UnsupportedOperationException.class, () -> before.models().getFirst().textureValues().clear());
+        } finally {
+            CustomEntityRenderStore.clear();
+        }
+    }
+
+    @Test
     void scaleUpdatesPublishIndependentImmutableSnapshots() {
         final UUID uuid = UUID.randomUUID();
         final var models = new ArrayList<CustomEntity.EvaluatedModel>();
@@ -39,7 +61,7 @@ final class CustomEntityRenderStoreTest {
     void clearsSelectionsRemovesActorsAndSeparatesReusedIdentities() {
         final UUID first = UUID.randomUUID();
         final UUID second = UUID.randomUUID();
-        final var model = new CustomEntity.EvaluatedModel("body", "geometry.body", "textures/body", java.util.Map.of(), false, 1F, null);
+        final var model = new CustomEntity.EvaluatedModel("body", "geometry.body", List.of("textures/body"), java.util.Map.of(), false, 1F, null);
         try {
             CustomEntityRenderStore.apply(new NativeCustomEntityMessage.Snapshot(first, "test:actor", 2F, List.of(model)));
             CustomEntityRenderStore.apply(new NativeCustomEntityMessage.Snapshot(second, "test:actor", 3F, List.of(model)));

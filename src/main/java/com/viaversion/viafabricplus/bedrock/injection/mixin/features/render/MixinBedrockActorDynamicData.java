@@ -1,0 +1,46 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
+
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorDynamicData;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorGlint;
+import net.minecraft.client.renderer.DynamicGpuData;
+import net.minecraft.client.renderer.DynamicGpuDataStorageMapped;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(DynamicGpuData.class)
+public abstract class MixinBedrockActorDynamicData implements IBedrockActorDynamicData {
+    @Unique
+    private DynamicGpuDataStorageMapped<BedrockActorGlint> bedrock$glint;
+
+    @Override
+    public GpuBufferSlice bedrock$writeGlint(final BedrockActorGlint glint) {
+        if (this.bedrock$glint == null) {
+            this.bedrock$glint = new DynamicGpuDataStorageMapped<>("Bedrock actor glint", BedrockActorGlint.UNIFORM_SIZE,
+                    GpuBuffer.USAGE_UNIFORM, 2);
+        }
+        return this.bedrock$glint.writeData(glint);
+    }
+
+    @Inject(method = "reset", at = @At("RETURN"))
+    private void bedrock$endFrame(final CallbackInfo ci) {
+        if (this.bedrock$glint != null) this.bedrock$glint.endFrame();
+    }
+
+    @Inject(method = "close", at = @At("RETURN"))
+    private void bedrock$close(final CallbackInfo ci) {
+        if (this.bedrock$glint != null) {
+            this.bedrock$glint.close();
+            this.bedrock$glint = null;
+        }
+    }
+}

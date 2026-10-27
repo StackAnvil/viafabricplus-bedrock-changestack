@@ -12,6 +12,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Set;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -25,7 +27,7 @@ final class BedrockAnimatedModelTest {
         final var item = BedrockGeometry.animatedModel(geometry, Map.of());
         final var owner = new org.joml.Matrix4f().translation(5, 9, 1).rotateZ((float) Math.PI / 2);
         item.pose(Map.of());
-        item.bind(Map.of(), Map.of("rightitem", owner), Map.of("item", "rightItem"));
+        item.bind(Map.of(), Map.of("rightitem", owner), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "rightItem")), Map.of());
         final var matrix = item.drawingMatrices().get(item.model().root().getChild("item"));
         final var position = matrix.transformPosition(new Vector3f());
         assertEquals(5F / 16F, position.x, .00001F);
@@ -35,7 +37,7 @@ final class BedrockAnimatedModelTest {
         assertEquals(0, direction.x, .00001F);
         assertEquals(1, direction.y, .00001F);
         item.pose(Map.of());
-        item.bind(Map.of(), Map.of("leftitem", new org.joml.Matrix4f().translation(-5,9,1)), Map.of("item", "leftItem"));
+        item.bind(Map.of(), Map.of("leftitem", new org.joml.Matrix4f().translation(-5,9,1)), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "leftItem")), Map.of());
         assertEquals(-5F / 16F, item.drawingMatrices().get(item.model().root().getChild("item")).m30(), .00001F);
     }
 

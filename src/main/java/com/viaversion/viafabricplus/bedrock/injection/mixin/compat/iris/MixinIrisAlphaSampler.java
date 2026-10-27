@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.iris;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisAlpha;
+import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisSamplers;
 import net.irisshaders.iris.gl.sampler.SamplerHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -24,6 +25,9 @@ public abstract class MixinIrisAlphaSampler {
         if (unit == 0) {
             // Register separately: a gtexture override must not replace the native source as well.
             samplers.addExternalSampler(0, BedrockIrisAlpha.SAMPLER);
+            BedrockIrisSamplers.EXTERNAL.forEach((name, external) -> {
+                if (samplers.hasSampler(name)) samplers.addExternalSampler(external, name);
+            });
         }
     }
 }

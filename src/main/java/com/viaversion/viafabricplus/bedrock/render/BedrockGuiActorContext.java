@@ -23,6 +23,7 @@ import org.joml.Matrix4fc;
 /** One retained GUI perspective. World playback and world effect dispatch remain separate. */
 public final class BedrockGuiActorContext implements AutoCloseable {
     private static final ThreadLocal<BedrockGuiActorContext> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> PICTURE = ThreadLocal.withInitial(() -> false);
     private static final Map<EntityRenderState, BedrockGuiActorContext> FRAMES = new WeakHashMap<>();
     private final UUID actor, lifetime;
     private final Map<String, Object> resources = new java.util.HashMap<>();
@@ -69,6 +70,20 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     public boolean owns(final UUID actor, final UUID lifetime) {
         return this.actor.equals(actor) && java.util.Objects.equals(this.lifetime, lifetime);
     }
+
+    /** Marks texture-backed GUI submission independently of native camera and actor playback. */
+    public static <T> T picture(final Supplier<T> operation) {
+        final boolean previous = PICTURE.get();
+        try {
+            PICTURE.set(true);
+            return operation.get();
+        } finally {
+            if (previous) PICTURE.set(true);
+            else PICTURE.remove();
+        }
+    }
+
+    public static boolean inPicture() { return PICTURE.get(); }
 
     public static BedrockGuiActorContext current() { return CURRENT.get(); }
     public static BedrockGuiActorContext frame(final EntityRenderState state) { return FRAMES.get(state); }

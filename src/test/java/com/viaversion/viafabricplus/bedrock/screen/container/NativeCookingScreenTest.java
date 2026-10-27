@@ -963,6 +963,13 @@ class NativeCookingScreenTest {
                         .when(this.game)
                         .setScreenAndShow(any());
                 final var implementation = mock(ViaFabricPlusBedrock.class);
+                final var settings = mock(com.viaversion.viafabricplus.bedrock.settings.BedrockSettings.class);
+                @SuppressWarnings("unchecked")
+                final com.viaversion.viafabricplus.api.settings.base.EnumSetting<com.viaversion.viafabricplus.bedrock.settings.NativeUiScale> uiScale =
+                        mock(com.viaversion.viafabricplus.api.settings.base.EnumSetting.class);
+                when(implementation.settings()).thenReturn(settings);
+                when(settings.nativeUiScale()).thenReturn(uiScale);
+                when(uiScale.value()).thenReturn(com.viaversion.viafabricplus.bedrock.settings.NativeUiScale.DEFAULT);
                 when(implementation.logger())
                         .thenReturn(mock(org.apache.logging.log4j.Logger.class));
                 this.entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);

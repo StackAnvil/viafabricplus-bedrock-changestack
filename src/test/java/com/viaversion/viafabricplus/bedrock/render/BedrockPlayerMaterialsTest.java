@@ -26,17 +26,17 @@ final class BedrockPlayerMaterialsTest {
 
     @Test
     void selectsNativeOpaqueNocullSkinPipelinesWithImmutableDimensionLighting() {
-        final var overworld = BedrockActorRenderTypes.selectPipeline(false, false, false, false);
-        final var nether = BedrockActorRenderTypes.selectPipeline(false, false, false, true);
+        final var overworld = BedrockActorRenderTypes.selectPipeline(BedrockActorMaterialDefinitions.Material.CUTOUT, false, false);
+        final var nether = BedrockActorRenderTypes.selectPipeline(BedrockActorMaterialDefinitions.Material.CUTOUT, false, true);
         assertNotSame(overworld, nether);
-        assertSame(overworld, BedrockActorRenderTypes.selectPipeline(false, false, false, false));
+        assertSame(overworld, BedrockActorRenderTypes.selectPipeline(BedrockActorMaterialDefinitions.Material.CUTOUT, false, false));
         for (final var pipeline : List.of(overworld, nether)) {
             assertFalse(pipeline.isCull());
             assertTrue(pipeline.getDepthStencilState().writeDepth());
             assertEquals(1, pipeline.getColorTargetStates().size());
             assertTrue(pipeline.getColorTargetStates().getFirst().blendFunction().isEmpty());
         }
-        assertSame(BedrockActorRenderTypes.selectPipeline(false, true, false, false),
-            BedrockActorRenderTypes.selectPipeline(false, true, false, true));
+        assertSame(BedrockActorRenderTypes.selectPipeline(BedrockActorMaterialDefinitions.Material.CUTOUT, true, false),
+            BedrockActorRenderTypes.selectPipeline(BedrockActorMaterialDefinitions.Material.CUTOUT, true, true));
     }
 }

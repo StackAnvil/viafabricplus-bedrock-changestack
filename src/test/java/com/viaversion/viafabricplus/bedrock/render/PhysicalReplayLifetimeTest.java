@@ -145,7 +145,7 @@ final class PhysicalReplayLifetimeTest {
         }
 
         private PhysicalActorState physical() {
-            return new PhysicalActorState(this.actor, this.level, 7, this.uuid, this.lifetime, this.original, true, null, null);
+            return new PhysicalActorState(this.actor, this.level, 7, this.uuid, this.lifetime, this.original, true, null, null, null);
         }
     }
 }

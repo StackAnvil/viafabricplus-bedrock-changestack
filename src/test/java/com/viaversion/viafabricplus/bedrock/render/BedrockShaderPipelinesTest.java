@@ -9,43 +9,82 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockShaderPipelinesTest {
     @Test
+    void requiresExplicitFrameOwnershipForGlintInsteadOfCreatingABaseOnlyPipeline() {
+        final var definitions = BedrockActorMaterialDefinitions.read(java.util.List.of());
+        final var material = definitions.heldItemMaterial("entity_alphatest_glint").orElseThrow();
+        assertThrows(IllegalArgumentException.class, () -> BedrockActorRenderTypes.selectPipeline(material, false, false));
+        assertThrows(IllegalArgumentException.class, () -> BedrockActorRenderTypes.selectGuiPipeline(material, false));
+        assertDoesNotThrow(() -> BedrockActorRenderTypes.selectGlintPipeline(material, false, false,
+                BedrockActorRenderTypes.GlintLighting.LIGHTMAP));
+    }
+
+    @Test
     void mapsEveryActorMaterialToTheMatchingShaderFamilyWithoutChangingNativeState() {
-        for (final boolean cull : new boolean[] {false, true}) {
-            for (final boolean unlit : new boolean[] {false, true}) {
-                for (final boolean emissive : new boolean[] {false, true}) {
-                    for (final boolean nether : new boolean[] {false, true}) {
-                        final var actor = BedrockActorRenderTypes.selectPipeline(cull, unlit, emissive, nether);
-                        final var expected = emissive ? RenderPipelines.EYES
-                            : unlit ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
-                            : cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
-                        assertSame(expected, BedrockShaderPipelines.equivalent(actor));
-                        if (emissive) assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(actor)));
-                        else assertEquals(0.5F, BedrockShaderPipelines.alphaReference(actor));
-                        assertEquals(expected.getVertexFormatBindings(), actor.getVertexFormatBindings());
-                        assertEquals(cull, actor.isCull());
-                        assertSame(actor, BedrockActorRenderTypes.selectPipeline(cull, unlit, emissive, nether));
-                    }
-                }
-            }
+        for (final boolean alphaTest : new boolean[] {false, true})
+            for (final boolean cull : new boolean[] {false, true})
+                for (final boolean unlit : new boolean[] {false, true})
+                    for (final boolean emissive : new boolean[] {false, true})
+                        for (final boolean nether : new boolean[] {false, true}) {
+                            final var material = new BedrockActorMaterialDefinitions.Material(alphaTest, cull, emissive, false, false, false, BedrockActorDepth.DEFAULT);
+                            final var actor = BedrockActorRenderTypes.selectPipeline(material, unlit, nether);
+                            final var expected = emissive ? RenderPipelines.EYES
+                                : !alphaTest ? RenderPipelines.ENTITY_SOLID
+                                : unlit ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
+                                : cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
+                            assertSame(expected, BedrockShaderPipelines.equivalent(actor));
+                            if (!alphaTest) assertEquals(BedrockShaderAlpha.OPAQUE_REFERENCE, BedrockShaderPipelines.alphaReference(actor));
+                            else if (emissive) assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(actor)));
+                            else assertEquals(0.5F, BedrockShaderPipelines.alphaReference(actor));
+                            assertEquals(expected.getVertexFormatBindings(), actor.getVertexFormatBindings());
+                            assertEquals(cull, actor.isCull());
+                            assertTrue(actor.getDepthStencilState().writeDepth());
+                            assertEquals(RenderPipelines.ENTITY_SOLID.getDepthStencilState().depthTest(), actor.getDepthStencilState().depthTest());
+                            assertTrue(actor.getColorTargetStates().getFirst().blendFunction().isEmpty());
+                            assertSame(actor, BedrockActorRenderTypes.selectPipeline(material, unlit, nether));
+                        }
+    }
+
+    @Test
+    void keepsDynamicEmissionDepthStateAndShaderFamilyPairedWithItsBody() {
+        for (String function : java.util.List.of("Always", "Equal", "LessEqual", "GreaterEqual", "Less", "NotEqual")) {
+            final var depth = BedrockActorDepth.read(function, java.util.Set.of("DisableDepthWrite")).orElseThrow();
+            final var material = new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, depth);
+            final var body = BedrockActorRenderTypes.selectPipeline(material.withoutEmission(), false, false);
+            final var emission = BedrockShaderEmission.emissionPipeline(body);
+            assertEquals(depth.state().orElseThrow(), body.getDepthStencilState());
+            assertEquals(body.getDepthStencilState().depthTest(), emission.getDepthStencilState().depthTest());
+            assertFalse(emission.getDepthStencilState().writeDepth());
+            assertSame(RenderPipelines.EYES, BedrockShaderPipelines.equivalent(emission));
+            assertSame(body, BedrockShaderEmission.bodyPipeline(emission));
+            assertSame(emission, BedrockShaderEmission.emissionPipeline(body));
         }
+        final var disabled = new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, BedrockActorDepth.DISABLED);
+        final var body = BedrockActorRenderTypes.selectPipeline(disabled.withoutEmission(), false, false);
+        assertNull(body.getDepthStencilState());
+        assertNull(BedrockShaderEmission.emissionPipeline(body).getDepthStencilState());
     }
 
     @Test
     void guiPortraitsBlendWithoutChangingWorldMaterialPipelines() {
-        for (final boolean cull : new boolean[] {false, true}) {
-            for (final boolean unlit : new boolean[] {false, true}) {
-                for (final boolean emissive : new boolean[] {false, true}) {
-                    final var gui = BedrockActorRenderTypes.selectGuiPipeline(cull, unlit, emissive);
-                    final var world = BedrockActorRenderTypes.selectPipeline(cull, unlit, emissive, false);
-                    assertSame(RenderPipelines.ENTITY_TRANSLUCENT, BedrockShaderPipelines.equivalent(gui));
-                    assertEquals(cull, gui.isCull());
-                    assertEquals(world.getVertexFormatBindings(), gui.getVertexFormatBindings());
-                    assertNotEquals(world.getColorTargetStates(), gui.getColorTargetStates());
-                    assertTrue(BedrockActorRenderTypes.PIPELINES.contains(gui));
-                    assertNotSame(gui, world);
-                }
-            }
-        }
+        for (final boolean alphaTest : new boolean[] {false, true})
+            for (final boolean cull : new boolean[] {false, true})
+                for (final boolean unlit : new boolean[] {false, true})
+                    for (final boolean emissive : new boolean[] {false, true})
+                        for (final var depth : java.util.List.of(BedrockActorDepth.DEFAULT, BedrockActorDepth.DISABLED,
+                                BedrockActorDepth.read("Equal", java.util.Set.of("DisableDepthWrite")).orElseThrow())) {
+                            final var material = new BedrockActorMaterialDefinitions.Material(alphaTest, cull, emissive, false, false, false, depth);
+                            final var gui = BedrockActorRenderTypes.selectGuiPipeline(material, unlit);
+                            final var world = BedrockActorRenderTypes.selectPipeline(material, unlit, false);
+                            assertSame(alphaTest ? RenderPipelines.ENTITY_TRANSLUCENT : RenderPipelines.ENTITY_SOLID,
+                                    BedrockShaderPipelines.equivalent(gui));
+                            assertEquals(cull, gui.isCull());
+                            assertEquals(depth.state().orElse(null), gui.getDepthStencilState());
+                            assertEquals(world.getDepthStencilState(), gui.getDepthStencilState());
+                            assertEquals(world.getVertexFormatBindings(), gui.getVertexFormatBindings());
+                            assertNotEquals(world.getColorTargetStates(), gui.getColorTargetStates());
+                            assertEquals(depth.equals(BedrockActorDepth.DEFAULT), BedrockActorRenderTypes.PIPELINES.contains(gui));
+                            assertNotSame(gui, world);
+                    }
     }
 
     @Test
@@ -54,6 +93,41 @@ final class BedrockShaderPipelinesTest {
             assertEquals(light, BedrockActorRenderTypes.lightCoords(light, false));
             assertEquals(net.minecraft.util.LightCoordsUtil.FULL_BRIGHT, BedrockActorRenderTypes.lightCoords(light, true));
         }
+    }
+
+    @Test
+    void associatesEveryWorldEmissionPipelineWithItsExactBody() {
+        final var bodies = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<RenderPipeline, Boolean>());
+        for (final var emission : BedrockShaderEmission.PIPELINES) {
+            final var body = BedrockShaderEmission.bodyPipeline(emission);
+            assertNotNull(body);
+            assertTrue(bodies.add(body));
+            assertFalse(body.getShaderDefines().flags().contains("USE_EMISSIVE"));
+            assertFalse(body.getShaderDefines().flags().contains("GUI_PORTRAIT"));
+            assertEquals(body.isCull(), emission.isCull());
+            assertFalse(emission.getDepthStencilState().writeDepth());
+            assertTrue(emission.getColorTargetStates().getFirst().blendFunction().isPresent());
+            assertNull(BedrockShaderEmission.bodyPipeline(body));
+        }
+        assertEquals(12, bodies.size());
+        assertNull(BedrockShaderEmission.bodyPipeline(null));
+    }
+
+    @Test
+    void restoresCompilationContextAfterNestedLookupsAndFailures() {
+        assertNull(BedrockShaderPipelines.compiling());
+        final var body = BedrockActorRenderTypes.PIPELINES.getFirst();
+        final var emission = BedrockShaderEmission.PIPELINES.getFirst();
+        BedrockShaderPipelines.compiling(body, () -> {
+            assertSame(body, BedrockShaderPipelines.compiling());
+            assertThrows(IllegalStateException.class, () -> BedrockShaderPipelines.compiling(emission, () -> {
+                assertSame(emission, BedrockShaderPipelines.compiling());
+                throw new IllegalStateException();
+            }));
+            assertSame(body, BedrockShaderPipelines.compiling());
+            return null;
+        });
+        assertNull(BedrockShaderPipelines.compiling());
     }
 
     @Test

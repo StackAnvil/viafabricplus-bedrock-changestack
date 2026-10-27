@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/** Pack-local announcement translations and the target client's repeat rules. */
+/** Pack-local emote translations and the target client's announcement repeat rules. */
 public final class BedrockEmoteMessages {
     private final Map<String, Map<String, String>> languages;
 
@@ -38,11 +38,12 @@ public final class BedrockEmoteMessages {
                 final int equals = line.indexOf('=');
                 if (equals < 0) continue;
                 final String key = line.substring(0, equals).strip();
-                if (!key.equals("persona.emote.chat_message")
+                if (!key.equals("persona.offer.title")
+                        && !key.equals("persona.emote.chat_message")
                         && !key.equals("persona.emote.easter_egg")) continue;
                 final String value = line.substring(equals + 1).strip();
                 if (value.length() > 4096)
-                    throw new IOException("The emote announcement is too long");
+                    throw new IOException("The emote translation is too long");
                 messages.put(key, value);
             }
             final var previous = languages.putIfAbsent(language, Map.copyOf(messages));
@@ -54,13 +55,16 @@ public final class BedrockEmoteMessages {
 
     String message(final String language, final boolean alternate, final String player) {
         final String key = alternate ? "persona.emote.easter_egg" : "persona.emote.chat_message";
-        final String template =
-                languages
-                        .getOrDefault(language.toLowerCase(Locale.ROOT), Map.of())
-                        .getOrDefault(
-                                key,
-                                languages.getOrDefault("en_us", Map.of()).getOrDefault(key, ""));
-        return format(template, player);
+        return format(translation(language, key), player);
+    }
+
+    String title(final String language) {
+        return translation(language, "persona.offer.title");
+    }
+
+    private String translation(final String language, final String key) {
+        return languages.getOrDefault(language.toLowerCase(Locale.ROOT), Map.of()).getOrDefault(
+                key, languages.getOrDefault("en_us", Map.of()).getOrDefault(key, ""));
     }
 
     static String format(final String template, final String player) {

@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.Connection;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import net.minecraft.world.level.Level;
@@ -70,6 +71,17 @@ public final class PhysicalReplayContext {
 
     public static void restoreGameMode(final GameType value) {
         CURRENT.get().gameMode = value;
+    }
+
+    public static PlayerModeMessage.State playerMode(final PlayerModeMessage.State live) {
+        final State state = CURRENT.get();
+        return state != null && state.playerModeSet ? state.playerMode : live;
+    }
+
+    public static void restorePlayerMode(final PlayerModeMessage.State value) {
+        final State state = CURRENT.get();
+        state.playerMode = value;
+        state.playerModeSet = true;
     }
 
     public static Entity camera(final Entity liveCamera) {
@@ -220,6 +232,8 @@ public final class PhysicalReplayContext {
         private final Map<UUID, NativeActorMessage.Snapshot> metadata = new HashMap<>();
         private PlayerInputPermissions permissions;
         private GameType gameMode;
+        private PlayerModeMessage.State playerMode;
+        private boolean playerModeSet;
         private long frame = -1;
         private PhysicalStep step;
         private final Map<Entity, PhysicalCollisionCache> collisions = new IdentityHashMap<>();

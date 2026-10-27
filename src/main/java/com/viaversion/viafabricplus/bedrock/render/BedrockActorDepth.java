@@ -1,0 +1,52 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render;
+
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+
+/** Material depth uses native near-zero depth; Java pipelines use reversed depth. */
+public record BedrockActorDepth(CompareOp comparison, boolean write) {
+    public static final BedrockActorDepth DEFAULT = new BedrockActorDepth(CompareOp.GREATER_THAN_OR_EQUAL, true);
+    public static final BedrockActorDepth DISABLED = new BedrockActorDepth(null, false);
+
+    public BedrockActorDepth {
+        if (comparison == null && write) throw new IllegalArgumentException("Disabled depth testing cannot write depth");
+    }
+
+    public static Optional<BedrockActorDepth> read(final String function, final Set<String> states) {
+        final CompareOp comparison = switch (function) {
+            case "Always" -> CompareOp.ALWAYS_PASS;
+            case "Equal" -> CompareOp.EQUAL;
+            case "NotEqual" -> CompareOp.NOT_EQUAL;
+            case "Less" -> CompareOp.GREATER_THAN;
+            case "LessEqual" -> CompareOp.GREATER_THAN_OR_EQUAL;
+            case "Greater" -> CompareOp.LESS_THAN;
+            case "GreaterEqual" -> CompareOp.LESS_THAN_OR_EQUAL;
+            default -> null;
+        };
+        if (comparison == null) return Optional.empty();
+        return Optional.of(states.contains("DisableDepthTest") ? DISABLED : new BedrockActorDepth(comparison, !states.contains("DisableDepthWrite")));
+    }
+
+    public Optional<DepthStencilState> state() {
+        return this.comparison == null ? Optional.empty() : Optional.of(new DepthStencilState(this.comparison, this.write));
+    }
+
+    public String suffix() {
+        return this.comparison == null ? "disabled" : this.comparison.name().toLowerCase(Locale.ROOT) + "_" + this.write;
+    }
+
+    /** A split emission pass sees the buffer after its body has written depth. */
+    public boolean repeatable() {
+        return !this.write || this.comparison == CompareOp.ALWAYS_PASS || this.comparison == CompareOp.EQUAL
+                || this.comparison == CompareOp.GREATER_THAN_OR_EQUAL || this.comparison == CompareOp.LESS_THAN_OR_EQUAL;
+    }
+}

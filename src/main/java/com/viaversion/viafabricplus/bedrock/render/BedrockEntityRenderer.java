@@ -22,7 +22,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleQueries;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.Optional;
@@ -183,24 +183,27 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity geometry {} for {}", evaluated.geometryValue(), renderData.identifier());
                 continue;
             }
-            final String path = "textures/item/entities/" + StringUtil.makeIdentifierValueSafe(evaluated.textureValue().replace("textures/", "")) + ".png";
-            final Identifier texture = Identifier.fromNamespaceAndPath("viabedrock", path);
+            final List<Identifier> textures = evaluated.textureValues().stream().map(value -> Identifier.fromNamespaceAndPath("viabedrock",
+                    "textures/item/entities/" + StringUtil.makeIdentifierValueSafe(value.replace("textures/", "")) + ".png")).toList();
+            final Identifier texture = textures.getFirst();
             if (Minecraft.getInstance().getResourceManager().getResource(texture).isEmpty()) {
-                ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity texture {} for {}", evaluated.textureValue(), renderData.identifier());
+                ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity texture {} for {}", evaluated.textureValues().getFirst(), renderData.identifier());
                 continue;
             }
             final var materials = BedrockActorMaterials.partition(geometry.getParents().stream().map(parent -> parent.getName()).toList(), evaluated.materials());
             for (var material : materials.entrySet()) {
                 final ModelKey modelKey = new ModelKey(evaluated.geometryValue(), material.getValue());
                 final Model<EntityRenderState> model = this.models.computeIfAbsent(modelKey, _ -> BedrockGeometry.entityModel(geometry, material.getValue()));
-                final var alphaTest = this.materialDefinitions.alphaTest(material.getKey());
+                final var resolvedMaterial = this.materialDefinitions.material(material.getKey()).filter(value ->
+                        textures.size() >= value.textureCount() && textures.stream().limit(value.textureCount())
+                                .allMatch(id -> Minecraft.getInstance().getResourceManager().getResource(id).isPresent()));
                 final RenderType type;
                 final MaterialKey key;
                 final BedrockActorUvAnimation uv;
-                if (alphaTest.isPresent()) {
-                    key = new MaterialKey(texture, alphaTest.get().cull(), evaluated.ignoreLighting(), alphaTest.get().emissive(), evaluated.lightColorMultiplier(), netherLighting, BedrockActorUvTransform.IDENTITY);
+                if (resolvedMaterial.isPresent()) {
+                    key = new MaterialKey(textures, resolvedMaterial.get(), evaluated.ignoreLighting(), evaluated.lightColorMultiplier(), netherLighting, BedrockActorUvTransform.IDENTITY);
                     type = this.renderType(key);
-                    uv = alphaTest.get().uvAnimation() ? this.uvAnimations.computeIfAbsent(evaluated.uvAnimation(), BedrockActorUvAnimation::compile) : null;
+                    uv = resolvedMaterial.get().uvAnimation() ? this.uvAnimations.computeIfAbsent(evaluated.uvAnimation(), BedrockActorUvAnimation::compile) : null;
                 } else {
                     key = null;
                     uv = null;
@@ -213,8 +216,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     }
 
     private RenderType renderType(final MaterialKey key) {
-        return this.renderTypes.computeIfAbsent(key, _ -> BedrockActorRenderTypes.create(key.texture(), key.cull(),
-            key.ignoreLighting(), key.emissive(), key.multiplier(), key.uv(), key.netherLighting()));
+        return this.renderTypes.computeIfAbsent(key, _ -> BedrockActorRenderTypes.create(key.textures(), key.material(),
+            key.ignoreLighting(), key.multiplier(), key.uv(), key.netherLighting()));
     }
 
     @Override
@@ -226,6 +229,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             final var input = new BedrockActorFrame(state.ageInTicks / 20F, state.yaw,
                     camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z).input(state.nativeState);
             final Map<String, Object> queries = new HashMap<>(input.queries());
+            queries.putAll(BedrockActorQueries.equipmentAndVehicle(state.actor));
             queries.put("is_alive", state.actor.isAlive());
             queries.put("is_on_ground", state.actor.onGround());
             queries.put("is_in_water", state.actor.isInWater());
@@ -258,7 +262,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                             || !java.util.Objects.equals(actor.lifetime, BedrockActorState.lifetime(entity.getUUID()))) return null;
                     final var matrix = this.effectLocator(actor, locator, entity.position(), entity.getYRot());
                     return new BedrockParticleAttachment(entity.position(), entity.getYRot(), matrix, entity.getBoundingBox(),
-                            BedrockParticleQueries.actor(entity, BedrockActorState.state(entity.getUUID()), actor.queries));
+                            BedrockActorQueries.sample(entity, BedrockActorState.state(entity.getUUID()), actor.queries));
                 });
             }
         }
@@ -268,7 +272,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             final RenderType type;
             if (rendered.uv != null && state.playback != null) {
                 final MaterialKey key = rendered.material;
-                type = this.renderType(new MaterialKey(key.texture(), key.cull(), key.ignoreLighting(), key.emissive(),
+                type = this.renderType(new MaterialKey(key.textures(), key.material(), key.ignoreLighting(),
                     key.multiplier(), key.netherLighting(), rendered.uv.evaluate(state.playback.playback)));
             } else {
                 type = rendered.renderType;
@@ -350,7 +354,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private record ModelKey(String geometry, Set<String> bones) {
     }
 
-    private record MaterialKey(Identifier texture, boolean cull, boolean ignoreLighting, boolean emissive, float multiplier, boolean netherLighting, BedrockActorUvTransform uv) {
+    private record MaterialKey(List<Identifier> textures, BedrockActorMaterialDefinitions.Material material, boolean ignoreLighting, float multiplier, boolean netherLighting, BedrockActorUvTransform uv) {
     }
 
     private record RenderedModel(Model<EntityRenderState> model, RenderType renderType, MaterialKey material, BedrockActorUvAnimation uv, String geometry) {

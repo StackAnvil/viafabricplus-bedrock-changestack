@@ -13,14 +13,9 @@ import net.irisshaders.iris.pipeline.transform.PatchShaderType;
 import net.irisshaders.iris.pipeline.transform.parameter.VanillaParameters;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.lwjgl.egl.EGL;
-import org.lwjgl.opengl.GL;
 import org.lwjgl.system.MemoryStack;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.lwjgl.egl.EGL10.*;
-import static org.lwjgl.egl.EGL14.*;
-import static org.lwjgl.egl.KHRCreateContext.*;
 import static org.lwjgl.opengl.GL33C.*;
 
 /** Real driver coverage checks. Enable with EGL_PLATFORM=surfaceless on Mesa machines. */
@@ -28,39 +23,149 @@ import static org.lwjgl.opengl.GL33C.*;
 final class BedrockIrisAlphaGpuTest {
     @Test
     void testsSourceCoverageAndRestoresEveryJavaComparisonInSharedPrograms() {
-        final long display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-        assertNotEquals(EGL_NO_DISPLAY, display);
-        long surface = EGL_NO_SURFACE;
-        long context = EGL_NO_CONTEXT;
-        try (var stack = MemoryStack.stackPush()) {
-            final var major = stack.mallocInt(1);
-            final var minor = stack.mallocInt(1);
-            assertTrue(eglInitialize(display, major, minor));
-            EGL.createDisplayCapabilities(display, major.get(0), minor.get(0));
-            assertTrue(eglBindAPI(EGL_OPENGL_API));
-            final var configs = stack.mallocPointer(1);
-            final var count = stack.mallocInt(1);
-            assertTrue(eglChooseConfig(display, stack.ints(EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
-                EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
-                EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE), configs, count));
-            assertTrue(count.get(0) > 0);
-            surface = eglCreatePbufferSurface(display, configs.get(0), stack.ints(EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE));
-            assertNotEquals(EGL_NO_SURFACE, surface);
-            context = eglCreateContext(display, configs.get(0), EGL_NO_CONTEXT,
-                stack.ints(EGL_CONTEXT_MAJOR_VERSION_KHR, 3, EGL_CONTEXT_MINOR_VERSION_KHR, 3,
-                    EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR, EGL_NONE));
-            assertNotEquals(EGL_NO_CONTEXT, context);
-            assertTrue(eglMakeCurrent(display, surface, surface, context));
-            GL.createCapabilities();
-            verifyPrograms();
-            assertEquals(GL_NO_ERROR, glGetError());
-        } finally {
-            GL.setCapabilities(null);
-            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-            if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
-            if (surface != EGL_NO_SURFACE) eglDestroySurface(display, surface);
-            eglTerminate(display);
-        }
+        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(BedrockIrisAlphaGpuTest::verifyPrograms);
+    }
+
+    @Test
+    void composesColorAndCoverageThroughSamplerHelpersWithoutChangingOtherImagesOrJavaDraws() {
+        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+            final int vao = glGenVertexArrays();
+            final int source = glGenTextures(), override = glGenTextures(), mask = glGenTextures();
+            glBindVertexArray(vao);
+            glVertexAttrib2f(0, 0.25F, 0.5F);
+            glViewport(0, 0, 1, 1);
+            glDisable(GL_BLEND);
+            glDisable(GL_DEPTH_TEST);
+            // Black/transparent overwrites and discards; opaque blue overwrites;
+            // a tiny nonzero RGB with partial alpha keeps the base (ceil, not round).
+            final float[][] masks = {{0, 0, 0, 0}, {0, 0, 1, 1}, {0, 0, 0.001F, 0.75F}};
+            try {
+                for (boolean fallback : new boolean[] {false, true}) {
+                    final String attribute = fallback ? "UV0" : "iris_UV0";
+                    final String vertex = "#version 330 core\nlayout(location=0) in vec2 " + attribute + ";"
+                            + "void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2-1,0,1);}";
+                    final String fragment = """
+                            #version 330 core
+                            uniform sampler2D gtexture, otherImage;
+                            uniform int method;
+                            out vec4 fragColor;
+                            vec4 readImage(sampler2D image, vec2 uv);
+                            vec4 readImage(float value, vec2 uv) { return vec4(value); }
+                            vec4 readImage(sampler2D image, vec2 uv) {
+                                if(method==1) return textureLod(image,uv,0.0);
+                                if(method==2) return textureGrad(image,uv,vec2(0),vec2(0));
+                                return texture(image,uv);
+                            }
+                            vec4 forwardImage(sampler2D image, vec2 uv) { return readImage(image,uv); }
+                            void main() {
+                                fragColor = forwardImage(gtexture, vec2(0.25,0.5));
+                                fragColor.rgb += forwardImage(otherImage, vec2(0.25,0.5)).rgb * 0.1;
+                                fragColor += readImage(0.0,vec2(0));
+                            }
+                            """;
+                    final int vs = shader(GL_VERTEX_SHADER, transformed(vertex, PatchShaderType.VERTEX, fallback));
+                    final int fs = shader(GL_FRAGMENT_SHADER, transformed(fragment, PatchShaderType.FRAGMENT, fallback));
+                    final int program = glCreateProgram();
+                    try {
+                        glAttachShader(program,vs); glAttachShader(program,fs); glLinkProgram(program);
+                        assertEquals(GL_TRUE,glGetProgrami(program,GL_LINK_STATUS),glGetProgramInfoLog(program));
+                        glUseProgram(program);
+                        glUniform1i(glGetUniformLocation(program,"gtexture"),1);
+                        glUniform1i(glGetUniformLocation(program,"otherImage"),1);
+                        final var uniforms = new BedrockIrisAlphaUniforms(program);
+                        for (int method=0; method<3; method++) {
+                            glUniform1i(glGetUniformLocation(program,"method"),method);
+                            for (float alpha : new float[] {0.25F,0.5F,0.75F,1F}) {
+                                texture(0,source,alpha,1-alpha);
+                                pixel(1,override,new float[] {1,0,0,1});
+                                for (int index=0; index<masks.length; index++) {
+                                    pixel(BedrockIrisMaskedTexture.UNIT,mask,masks[index]);
+                                    for (int mode : new int[] {2,1,0,2,0}) {
+                                        final boolean nativeDraw = mode!=0, masked=mode==2;
+                                        BedrockShaderAlpha.bind(nativeDraw?0.5F:Float.NaN,masked,uniforms::bind);
+                                        glClearColor(1,1,0,1); glClear(GL_COLOR_BUFFER_BIT); glDrawArrays(GL_TRIANGLES,0,3);
+                                        final boolean keepBase = !masked || index==2;
+                                        final boolean kept = !nativeDraw || (keepBase ? alpha>0.5F : index==1);
+                                        final float[] expected = !kept ? new float[] {1,1,0,1} : !masked ? new float[] {1,0,0,1}
+                                                : !keepBase ? new float[] {0.1F,0,1,1} : new float[] {0.1F,1,0,alpha};
+                                        try(var stack=MemoryStack.stackPush()) {
+                                            final var value=stack.malloc(4); glReadPixels(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,value);
+                                            for(int channel=0;channel<4;channel++) assertEquals(Math.round(expected[channel]*255),
+                                                    Byte.toUnsignedInt(value.get(channel)),1,"mode="+mode+" mask="+index+" channel="+channel);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } finally { glUseProgram(0); glDeleteProgram(program); glDeleteShader(vs); glDeleteShader(fs); }
+                }
+            } finally { glDeleteTextures(source);glDeleteTextures(override);glDeleteTextures(mask);glDeleteVertexArrays(vao); }
+        });
+    }
+
+    private static void pixel(final int unit, final int texture, final float[] value) {
+        glActiveTexture(GL_TEXTURE0+unit); glBindTexture(GL_TEXTURE_2D,texture);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        try(var stack=MemoryStack.stackPush()) { glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA32F,1,1,0,GL_RGBA,GL_FLOAT,stack.floats(value)); }
+    }
+
+    @Test
+    void keepsOpaqueSamplesInsideShaderPackHandBranchesAndRestoresOrdinaryAlpha() {
+        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+            final int vao = glGenVertexArrays(), source = glGenTextures();
+            try {
+                glBindVertexArray(vao);
+                glVertexAttrib2f(0, .5F, .5F);
+                glViewport(0, 0, 1, 1);
+                glDisable(GL_BLEND);
+                glDisable(GL_DEPTH_TEST);
+                for (final boolean fallback : new boolean[] {false, true}) {
+                    final String attribute = fallback ? "UV0" : "iris_UV0";
+                    final int vertex = shader(GL_VERTEX_SHADER, transformed("""
+                        #version 330 core
+                        layout(location=0) in vec2 %s;
+                        void main() {
+                            vec2 pos=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+                            gl_Position=vec4(pos*2.0-1.0,0.0,1.0);
+                        }
+                        """.formatted(attribute), PatchShaderType.VERTEX, fallback));
+                    final int fragment = shader(GL_FRAGMENT_SHADER, transformed("""
+                        #version 330 core
+                        uniform sampler2D gtexture;
+                        out vec4 fragColor;
+                        vec4 sampleColor(sampler2D image, vec2 uv) { return texture(image,uv); }
+                        void main() {
+                            vec4 color=sampleColor(gtexture,vec2(.5));
+                            if(color.a<=.001) discard;
+                            fragColor=color;
+                        }
+                        """, PatchShaderType.FRAGMENT, fallback));
+                    final int program = glCreateProgram();
+                    try {
+                        glAttachShader(program, vertex); glAttachShader(program, fragment); glLinkProgram(program);
+                        assertEquals(GL_TRUE, glGetProgrami(program, GL_LINK_STATUS), glGetProgramInfoLog(program));
+                        glUseProgram(program); glUniform1i(glGetUniformLocation(program,"gtexture"),0);
+                        final var uniforms = new BedrockIrisAlphaUniforms(program);
+                        for (final float alpha : new float[] {0F,.25F,.5F,.75F,1F}) {
+                            texture(0,source,alpha,alpha);
+                            for (final float reference : new float[] {Float.NaN,-1F,.5F,-1F,Float.NaN}) {
+                                BedrockShaderAlpha.bind(reference,uniforms::bind);
+                                glClearColor(1,0,0,1); glClear(GL_COLOR_BUFFER_BIT); glDrawArrays(GL_TRIANGLES,0,3);
+                                final boolean opaque=reference<0;
+                                final boolean kept=opaque||alpha>.001F&&(Float.isNaN(reference)||alpha>reference);
+                                try (var stack=MemoryStack.stackPush()) {
+                                    final var pixel=stack.malloc(4);glReadPixels(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+                                    assertEquals(kept?0:255,Byte.toUnsignedInt(pixel.get(0)));
+                                    assertEquals(kept?255:0,Byte.toUnsignedInt(pixel.get(1)));
+                                    if(kept)assertEquals(Math.round((opaque?1F:alpha)*255),Byte.toUnsignedInt(pixel.get(3)),1);
+                                }
+                            }
+                        }
+                    } finally { glUseProgram(0);glDeleteProgram(program);glDeleteShader(vertex);glDeleteShader(fragment); }
+                }
+            } finally { glDeleteTextures(source);glDeleteVertexArrays(vao); }
+        });
     }
 
     private static void verifyPrograms() {

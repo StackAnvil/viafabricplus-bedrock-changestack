@@ -85,20 +85,52 @@ public final class BedrockGeometry {
 
     public static PlayerModel playerModel(final BedrockGeometryModel geometry, final boolean slim,
                                           final Map<String, JsonObject> meshes) {
+        return playerModel(geometry, slim, meshes, _ -> true);
+    }
+
+    public static PlayerModel playerModel(final BedrockGeometryModel geometry, final boolean slim,
+                                          final Map<String, JsonObject> meshes, final Set<String> bones) {
+        return playerModel(geometry, slim, meshes, bones::contains);
+    }
+
+    private static PlayerModel playerModel(final BedrockGeometryModel geometry, final boolean slim,
+                                           final Map<String, JsonObject> meshes, final Predicate<String> selected) {
         final Map<String, ModelPart> roots = new HashMap<>();
-        final ModelPart root = root(geometry, true, meshes, null, roots, _ -> true);
-        return new BedrockPlayerModel(root, slim, roots, animatedModel(geometry, meshes));
+        final ModelPart root = root(geometry, true, meshes, null, roots, selected);
+        return new BedrockPlayerModel(root, slim, roots, animatedModel(geometry, meshes, selected, true));
     }
 
     public static BedrockAnimatedModel animatedModel(final BedrockGeometryModel geometry,
                                                      final Map<String, JsonObject> meshes) {
-        final Map<String, ModelPart> parts = new HashMap<>();
-        return new BedrockAnimatedModel(root(geometry, false, meshes, parts, null, _ -> true), parts, geometry);
+        return animatedModel(geometry, meshes, _ -> true, true);
+    }
+
+    public static BedrockAnimatedModel animatedModel(final BedrockGeometryModel geometry,
+                                                     final Map<String, JsonObject> meshes, final Set<String> bones) {
+        return animatedModel(geometry, meshes, bones::contains, true);
     }
 
     static BedrockAnimatedModel actorModel(final BedrockGeometryModel geometry) {
+        return animatedModel(geometry, Map.of(), _ -> true, false);
+    }
+
+    static BedrockAnimatedModel actorModel(final BedrockGeometryModel geometry, final Set<String> bones) {
+        return animatedModel(geometry, Map.of(), bones::contains, false);
+    }
+
+    private static BedrockAnimatedModel animatedModel(final BedrockGeometryModel geometry,
+                                                      final Map<String, JsonObject> meshes,
+                                                      final Predicate<String> selected, final boolean humanoid) {
         final Map<String, ModelPart> parts = new HashMap<>();
-        return new BedrockAnimatedModel(root(geometry, false, Map.of(), parts, null, _ -> true), parts, geometry, false);
+        return new BedrockAnimatedModel(root(geometry, false, meshes, parts, null, selected), parts, geometry, humanoid);
+    }
+
+    /** Only surfaces need materials; empty ancestors remain in every model for transforms and bindings. */
+    public static Map<String, Set<String>> partitionMaterials(final BedrockGeometryModel geometry,
+            final Map<String, JsonObject> meshes, final Map<String, String> materials) {
+        return BedrockActorMaterials.partition(geometry.getParents().stream()
+                .filter(parent -> !parent.getCubes().isEmpty() || meshes.containsKey(parent.getName()))
+                .map(parent -> parent.getName()).toList(), materials);
     }
 
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
@@ -304,10 +336,22 @@ public final class BedrockGeometry {
                 }
                 final Float[] face = uv.getUvMap().get(sourceFace(direction));
                 final boolean rotate = uv.getUvType() == UVType.BOX && (direction == Direction.DOWN || direction == Direction.UP);
-                cube.polygons[index++] = new ModelPart.Polygon(vertices,
+                final ModelPart.Polygon polygon = new ModelPart.Polygon(vertices,
                     rotate ? face[2] : face[0], rotate ? face[3] : face[1],
                     rotate ? face[0] : face[2], rotate ? face[1] : face[3],
                     width, height, mirror, direction);
+                final int turns = (int) (uv.getUvRotation().getOrDefault(sourceFace(direction), 0F) / 90);
+                if (turns == 0) {
+                    cube.polygons[index++] = polygon;
+                    continue;
+                }
+                final ModelPart.Vertex[] corners = polygon.vertices();
+                final ModelPart.Vertex[] rotated = corners.clone();
+                for (int i = 0; i < corners.length; i++) {
+                    final var sample = corners[Math.floorMod(i + (mirror ? -turns : turns), corners.length)];
+                    rotated[i] = corners[i].remap(sample.u(), sample.v());
+                }
+                cube.polygons[index++] = new ModelPart.Polygon(rotated, polygon.normal());
             }
         }
     }

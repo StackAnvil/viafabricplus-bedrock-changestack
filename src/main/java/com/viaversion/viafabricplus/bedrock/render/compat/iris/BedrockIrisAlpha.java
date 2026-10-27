@@ -57,12 +57,13 @@ public final class BedrockIrisAlpha {
     }
 
     private static void fragment(final ASTParser parser, final TranslationUnit tree) {
+        BedrockIrisMaskedTexture.transform(parser, tree);
         tree.parseAndInjectNodes(parser, ASTInjectionPoint.BEFORE_DECLARATIONS,
             "in vec2 " + UV + ";",
             "uniform int " + ENABLED + ";",
             "uniform float " + REFERENCE + ";",
             "uniform sampler2D " + SAMPLER + ";");
-        tree.prependMainFunctionBody(parser, "if (" + ENABLED + " != 0 && !(texture("
-            + SAMPLER + ", " + UV + ").a > " + REFERENCE + ")) { discard; }");
+        tree.prependMainFunctionBody(parser, "if (" + ENABLED + " != 0 && !(iris_bedrock_Compose(texture("
+            + SAMPLER + ", " + UV + "), texture(" + BedrockIrisMaskedTexture.SAMPLER + ", " + UV + ")).a > " + REFERENCE + ")) { discard; }");
     }
 }

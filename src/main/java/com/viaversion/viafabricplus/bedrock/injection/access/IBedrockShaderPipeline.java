@@ -6,5 +6,5 @@
 package com.viaversion.viafabricplus.bedrock.injection.access;
 
 public interface IBedrockShaderPipeline {
-    void bedrock$alphaReference(float reference);
+    void bedrock$material(float reference, boolean masked);
 }

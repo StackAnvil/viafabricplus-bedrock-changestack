@@ -11,7 +11,6 @@ import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 
 final class BedrockPlayerCostumeLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
@@ -23,10 +22,11 @@ final class BedrockPlayerCostumeLayer extends RenderLayer<AvatarRenderState, Pla
     public void submit(final PoseStack poses, final SubmitNodeCollector collector, final int light,
                        final AvatarRenderState state, final float yaw, final float pitch) {
         for (final var surface : BedrockPlayerSkins.costumes(state)) {
-            surface.model().setupAnim(state);
-            collector.order(1).submitModel(surface.model(), state, poses,
-                    surface.cutout() ? RenderTypes.entityCutout(surface.texture()) : RenderTypes.entityTranslucent(surface.texture()),
-                    light, OverlayTexture.NO_OVERLAY, state.outlineColor);
+            final var draw = new BedrockPlayerCostumeModel.Draw(state, surface.visibility());
+            surface.model().setupAnim(draw);
+            collector.order(1).submitModel(surface.model(), draw, poses,
+                    surface.renderType(),
+                    BedrockActorRenderTypes.lightCoords(light, surface.ignoreLighting()), OverlayTexture.NO_OVERLAY, state.outlineColor);
         }
     }
 }

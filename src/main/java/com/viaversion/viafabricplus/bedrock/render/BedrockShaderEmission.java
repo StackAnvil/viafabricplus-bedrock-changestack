@@ -32,9 +32,10 @@ import net.minecraft.resources.Identifier;
 
 /** Retains the native inverse-alpha mask when a shader pack replaces the actor shader. */
 public final class BedrockShaderEmission {
-    public static final List<RenderPipeline> PIPELINES = List.of(emissionPipeline(false), emissionPipeline(true));
+    private static final Map<RenderPipeline, RenderPipeline> EMISSION_PIPELINES = emissionPipelines();
+    public static final List<RenderPipeline> PIPELINES = List.copyOf(EMISSION_PIPELINES.values());
     private static final BooleanSupplier SHADERS = shaderState();
-    private static final Map<RenderType, Material> MATERIALS = new WeakHashMap<>();
+    private static final Map<RenderType, EmissionKey> MATERIALS = new WeakHashMap<>();
     private static final Map<Identifier, Textures> TEXTURES = new HashMap<>();
     private static final Set<Identifier> FAILED = new HashSet<>();
     private static final List<Textures> RETIRED = new java.util.ArrayList<>();
@@ -42,29 +43,53 @@ public final class BedrockShaderEmission {
 
     private BedrockShaderEmission() {}
 
-    private static RenderPipeline emissionPipeline(final boolean cull) {
-        return BedrockShaderPipelines.register(RenderPipeline.builder(RenderPipelines.ENTITY_NO_LIGHTMAP_SNIPPET, RenderPipelines.EYES_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/emission_" + cull))
-                .withCull(cull).withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
-                .withDepthStencilState(RenderPipelines.EYES.getDepthStencilState()).build(), RenderPipelines.EYES);
+    private static Map<RenderPipeline, RenderPipeline> emissionPipelines() {
+        final Map<RenderPipeline, RenderPipeline> result = new java.util.concurrent.ConcurrentHashMap<>();
+        for (final var body : BedrockActorRenderTypes.PIPELINES) {
+            final var flags = body.getShaderDefines().flags();
+            if (flags.contains("USE_EMISSIVE") || flags.contains("GUI_PORTRAIT") || flags.contains("MASKED_MULTITEXTURE")) continue;
+            result.put(body, createEmissionPipeline(body));
+        }
+        return result;
     }
 
-    static void register(final RenderType type, final Identifier texture, final boolean cull,
+    static RenderPipeline emissionPipeline(final RenderPipeline body) {
+        return EMISSION_PIPELINES.computeIfAbsent(body, BedrockShaderEmission::createEmissionPipeline);
+    }
+
+    private static RenderPipeline createEmissionPipeline(final RenderPipeline body) {
+        final var depth = body.getDepthStencilState();
+        return BedrockShaderPipelines.register(RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET, RenderPipelines.EYES_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", body.getLocation().getPath() + "_emission"))
+                    .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER1)
+                    .withCull(body.isCull()).withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
+                    .withDepthStencilState(depth == null ? java.util.Optional.empty()
+                            : java.util.Optional.of(new com.mojang.renderpearl.api.pipeline.DepthStencilState(depth.depthTest(), false)))
+                    .build(), RenderPipelines.EYES);
+    }
+
+    /** The additive draw must use the same pack vertex stages as its depth-writing body. */
+    public static RenderPipeline bodyPipeline(final RenderPipeline emission) {
+        if (emission == null) return null;
+        for (final var entry : EMISSION_PIPELINES.entrySet()) if (entry.getValue() == emission) return entry.getKey();
+        return null;
+    }
+
+    static void register(final RenderType type, final Identifier texture, final BedrockActorMaterialDefinitions.Material material,
                          final boolean unlit, final float multiplier, final BedrockActorUvTransform uv,
                          final boolean nether) {
-        MATERIALS.put(type, new Material(texture, cull, unlit, multiplier, uv, nether));
+        MATERIALS.put(type, new EmissionKey(texture, material, unlit, multiplier, uv, nether));
     }
 
     public static List<Pass> passes(final RenderType type) {
-        final Material material = MATERIALS.get(type);
+        final EmissionKey material = MATERIALS.get(type);
         if (material == null || !SHADERS.getAsBoolean()) return List.of(new Pass(type, false));
         try {
             final Textures textures = textures(material.texture());
             return textures.passes.computeIfAbsent(material, key -> {
-                final RenderType lit = BedrockActorRenderTypes.create(textures.litId, key.cull(), key.unlit(),
-                        false, key.multiplier(), key.uv(), key.nether());
-                final RenderType emission = RenderType.create("bedrock_emission", RenderSetup.builder(PIPELINES.get(key.cull() ? 1 : 0))
-                        .withTexture("Sampler0", textures.emissionId).createRenderSetup());
+                final RenderType lit = BedrockActorRenderTypes.create(List.of(textures.litId), key.material().withoutEmission(), key.unlit(), key.multiplier(), key.uv(), key.nether());
+                final RenderType emission = RenderType.create("bedrock_emission", RenderSetup.builder(emissionPipeline(lit.pipeline()))
+                        .withTexture("Sampler0", textures.emissionId).useLightmap().useOverlay().createRenderSetup());
                 // Radiance bypasses the native lighting multiplier but shares its texture coordinates.
                 ((IBedrockActorRenderType) emission).bedrock$uvTransform(key.uv());
                 return List.of(new Pass(lit, false), new Pass(emission, true));
@@ -146,7 +171,7 @@ public final class BedrockShaderEmission {
     }
 
     public record Pass(RenderType type, boolean emission) {}
-    private record Material(Identifier texture, boolean cull, boolean unlit, float multiplier,
+    private record EmissionKey(Identifier texture, BedrockActorMaterialDefinitions.Material material, boolean unlit, float multiplier,
                             BedrockActorUvTransform uv, boolean nether) {}
 
     private static final class Textures {
@@ -155,9 +180,9 @@ public final class BedrockShaderEmission {
         private final int width, height;
         private final Identifier litId, emissionId;
         private final DynamicTexture lit, emission;
-        private final Map<Material, List<Pass>> passes = new java.util.LinkedHashMap<>(16, .75F, true) {
+        private final Map<EmissionKey, List<Pass>> passes = new java.util.LinkedHashMap<>(16, .75F, true) {
             @Override
-            protected boolean removeEldestEntry(final Map.Entry<Material, List<Pass>> eldest) {
+            protected boolean removeEldestEntry(final Map.Entry<EmissionKey, List<Pass>> eldest) {
                 return this.size() > 256;
             }
         };

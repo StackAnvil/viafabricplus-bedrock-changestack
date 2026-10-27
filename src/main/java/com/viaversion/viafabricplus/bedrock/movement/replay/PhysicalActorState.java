@@ -6,6 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -24,7 +26,7 @@ import java.util.Objects;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import java.util.UUID;
 
-public record PhysicalActorState(Entity actor, ClientLevel level, int id, UUID uuid, UUID nativeLifetime, NativeActorMessage.Snapshot metadata, boolean physical, CorrectionValues correction, PhysicalState state) {
+public record PhysicalActorState(Entity actor, ClientLevel level, int id, UUID uuid, UUID nativeLifetime, NativeActorMessage.Snapshot metadata, boolean physical, CorrectionValues correction, PlayerModeMessage.State mode, PhysicalState state) {
     public static PhysicalActorState capture(final Entity actor) {
         final var builder = PhysicalState.builder(actor);
         com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects.capturePhysicalValues(actor.getId(), builder);
@@ -36,14 +38,14 @@ public record PhysicalActorState(Entity actor, ClientLevel level, int id, UUID u
         if (actor instanceof AbstractBoat) ((PhysicalStateAccess.Boat) actor).captureBoatPhysics(builder);
         if (actor instanceof AbstractHorse) ((PhysicalStateAccess.Horse) actor).captureHorsePhysics(builder);
         return new PhysicalActorState(actor, (ClientLevel) actor.level(), actor.getId(), actor.getUUID(),
-                BedrockActorState.lifetime(actor.getUUID()), BedrockActorState.state(actor.getUUID()), true, CorrectionValues.capture(actor), builder.build());
+                BedrockActorState.lifetime(actor.getUUID()), BedrockActorState.state(actor.getUUID()), true, CorrectionValues.capture(actor), actor instanceof LocalPlayer player ? BedrockPlayerModes.current(player) : null, builder.build());
     }
 
     public static PhysicalActorState relationships(final Entity actor) {
         final var builder = PhysicalState.builder(actor);
         ((PhysicalStateAccess.Base) actor).captureRelationships(builder);
         return new PhysicalActorState(actor, (ClientLevel) actor.level(), actor.getId(), actor.getUUID(),
-                BedrockActorState.lifetime(actor.getUUID()), BedrockActorState.state(actor.getUUID()), false, null, builder.build());
+                BedrockActorState.lifetime(actor.getUUID()), BedrockActorState.state(actor.getUUID()), false, null, null, builder.build());
     }
 
     public boolean accepts(final PlayerCorrection command, final LocalPlayer player) {

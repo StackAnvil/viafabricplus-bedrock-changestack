@@ -99,6 +99,21 @@ final class BedrockEntityResourcesTest {
         assertArrayEquals(new byte[]{9}, resources.get().particleTexture("textures/particles/test"));
     }
 
+    @Test
+    void resolvesOcclusionFromTheAcceptedMaterialGenerationBeforeAnyDraw() throws Exception {
+        Assumptions.assumeTrue(getClass().getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var builtin = BedrockBuiltinAssets.load().library();
+        final var ordinary = BedrockEntityResources.merge(builtin, List.of(), "minecraft:ender_crystal");
+        assertFalse(ordinary.ignoresOcclusion());
+        final var overlay = layer(Map.of("materials/overlay.material", bytes("""
+                {"materials":{"entity_alphatest:entity_nocull":{"defines":["USE_OVERLAY","ALPHA_TEST"],
+                  "depthFunc":"Always"}}}
+                """)));
+        final var accepted = BedrockEntityResources.merge(builtin, List.of(overlay), "minecraft:ender_crystal");
+        assertTrue(accepted.ignoresOcclusion());
+        assertFalse(BedrockEntityResources.merge(builtin, List.of(), "minecraft:ender_crystal").ignoresOcclusion());
+    }
+
     private static NativeActorLibrary.Layer layer(final Map<String, byte[]> resources) {
         final var files = new java.util.HashMap<>(resources);
         files.put("manifest.json", bytes("{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\"" + java.util.UUID.randomUUID()

@@ -29,7 +29,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
-import java.util.UUID;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.primitive.ImageType;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
@@ -84,10 +83,5 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
         return claims;
     }
 
-    @Override
-    public void setSkin(final UserConnection user, final UUID playerUuid, final SkinData skin) {
-        BedrockSkinChange.acknowledge(user, playerUuid, skin);
-        super.setSkin(user, playerUuid, skin);
-    }
 
 }

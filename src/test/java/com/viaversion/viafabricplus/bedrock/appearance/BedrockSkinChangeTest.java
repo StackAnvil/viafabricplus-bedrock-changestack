@@ -12,7 +12,6 @@ import io.netty.buffer.Unpooled;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.UUID;
-import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.types.model.SkinType;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +31,7 @@ final class BedrockSkinChangeTest {
         capeImage.setRGB(3, 4, 0xFF4D5E6F);
         final Appearance appearance = new Appearance(Selection.CUSTOM, true, skinImage, capeImage, "skin", "cape", null, new BedrockClassicOptions(java.util.Map.of("move.arms", "animation.player.move.arms.zombie"), java.util.Map.of("hide_armor", true)), null);
 
-        final var skin = BedrockSkinChange.skinData(appearance, "{}");
+        final var skin = appearance.skinData("{}");
         final var bytes = Unpooled.buffer();
         try {
             new SkinType().write(bytes, skin);
@@ -55,7 +54,7 @@ final class BedrockSkinChangeTest {
         final Appearance appearance = new Appearance(Selection.STEVE, false,
             new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), null, "skin", "", null, BedrockClassicOptions.EMPTY, null);
 
-        final var skin = BedrockSkinChange.skinData(appearance, "{}");
+        final var skin = appearance.skinData("{}");
         assertFalse(skin.capeOnClassic());
         assertNull(skin.capeData());
         assertFalse(skin.persona());
@@ -74,7 +73,7 @@ final class BedrockSkinChangeTest {
                         new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB), 1, 2, 1)));
         final Appearance appearance = new Appearance(Selection.PERSONA, true, atlas, null, "account-skin", "", null, BedrockClassicOptions.EMPTY, persona);
 
-        final var skin = BedrockSkinChange.skinData(appearance, "");
+        final var skin = appearance.skinData("");
         final var bytes = Unpooled.buffer();
         try {
             new SkinType().write(bytes, skin);
@@ -99,13 +98,13 @@ final class BedrockSkinChangeTest {
     }
 
     @Test
-    void usesBedrockPlayerListUuidForTheLocalActor() {
-        final PlayerListStorage players = new PlayerListStorage();
-        final UUID local = UUID.randomUUID();
-        players.addPlayer(UUID.randomUUID(), 12L, "");
-        players.addPlayer(local, 34L, "");
-
-        assertEquals(local, BedrockSkinChange.bedrockPlayerUuid(players, 34L));
-        assertNull(BedrockSkinChange.bedrockPlayerUuid(players, 56L));
+    void loadsUsableNativeGeometryWithoutALocalTranslator() throws Exception {
+        final String geometry = BedrockVanillaSkins.geometry().toString();
+        for (final String identifier : List.of("geometry.humanoid.custom", "geometry.humanoid.customSlim")) {
+            final var model = BedrockClassicModel.read(geometry, identifier);
+            final var decoded = org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(model.geometry()).getFirst();
+            assertFalse(decoded.getParents().isEmpty());
+        }
     }
+
 }

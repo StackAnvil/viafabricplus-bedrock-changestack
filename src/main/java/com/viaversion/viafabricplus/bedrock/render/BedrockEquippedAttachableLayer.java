@@ -23,10 +23,11 @@ public final class BedrockEquippedAttachableLayer extends RenderLayer<AvatarRend
     public void submit(final PoseStack poses, final SubmitNodeCollector collector, final int light,
                        final AvatarRenderState state, final float yaw, final float pitch) {
         if (!(state instanceof BedrockPlayerAttachables.State nativeState) || state.isSpectator) return;
-        final var deformations = BedrockAnimatedModel.deformations(this.getParentModel());
+        final var owner = BedrockPlayerSkins.equipmentOwner(state, this.getParentModel());
+        final var deformations = BedrockAnimatedModel.deformations(owner);
         for (final var surface : nativeState.bedrockAttachables()) {
             collector.order(1).submitModel(surface.model(),
-                    new BedrockPlayerAttachables.Draw(deformations, BedrockAnimatedModel.boneMatrices(this.getParentModel()),
+                    new BedrockPlayerAttachables.Draw(deformations, BedrockAnimatedModel.boneMatrices(owner),
                             surface.bindings(), surface.selection(), surface.pose()), poses,
                     surface.renderType(), BedrockActorRenderTypes.lightCoords(light, surface.selection().ignoreLighting()),
                     OverlayTexture.NO_OVERLAY, state.outlineColor);

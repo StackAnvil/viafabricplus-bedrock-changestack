@@ -13,6 +13,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockGuiActorContextTest {
     @Test
+    void restoresPictureSubmissionAfterNestedFailureWithoutCreatingAnActorPerspective() {
+        assertFalse(BedrockGuiActorContext.inPicture());
+        assertNull(BedrockGuiActorContext.current());
+        assertThrows(IllegalArgumentException.class, () -> BedrockGuiActorContext.picture(() -> {
+            assertTrue(BedrockGuiActorContext.inPicture());
+            assertThrows(IllegalStateException.class, () -> BedrockGuiActorContext.picture(() -> {
+                assertTrue(BedrockGuiActorContext.inPicture());
+                throw new IllegalStateException();
+            }));
+            assertTrue(BedrockGuiActorContext.inPicture());
+            assertNull(BedrockGuiActorContext.current());
+            throw new IllegalArgumentException();
+        }));
+        assertFalse(BedrockGuiActorContext.inPicture());
+        assertNull(BedrockGuiActorContext.current());
+    }
+
+    @Test
     void keepsGuiClockAndScriptVariablesSeparateFromWorldAndOtherPortraits() throws Exception {
         final var graph = BedrockActorAnimation.read(JsonParser.parseString("""
             {"animations":{"idle":"animation.idle"},"scripts":{

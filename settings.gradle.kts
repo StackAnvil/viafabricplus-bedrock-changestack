@@ -15,7 +15,10 @@ plugins {
 dependencyResolutionManagement {
     repositories {
         maven("https://api.modrinth.com/maven") {
-            content { includeModule("maven.modrinth", "iris") }
+            content {
+                includeModule("maven.modrinth", "iris")
+                includeModule("maven.modrinth", "entityculling")
+            }
         }
         val stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
         if (stackAnvilMavenRepo.isPresent) {

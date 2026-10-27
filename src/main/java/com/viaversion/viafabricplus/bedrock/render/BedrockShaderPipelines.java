@@ -14,6 +14,8 @@ import java.util.Map;
 public final class BedrockShaderPipelines {
     private static final Map<RenderPipeline, Material> MATERIALS = Collections.synchronizedMap(new IdentityHashMap<>());
 
+    private static final ThreadLocal<RenderPipeline> COMPILING = new ThreadLocal<>();
+
     private BedrockShaderPipelines() {
     }
 
@@ -25,6 +27,19 @@ public final class BedrockShaderPipelines {
         MATERIALS.put(nativePipeline, new Material(shaderPipeline, alphaReference));
         return nativePipeline;
     }
+
+    /** Scope nested program lookups to their actual native pipeline, including cached Iris overrides. */
+    public static <T> T compiling(final RenderPipeline pipeline, final java.util.function.Supplier<T> action) {
+        final RenderPipeline previous = COMPILING.get();
+        COMPILING.set(pipeline);
+        try { return action.get(); }
+        finally {
+            if (previous == null) COMPILING.remove();
+            else COMPILING.set(previous);
+        }
+    }
+
+    public static RenderPipeline compiling() { return COMPILING.get(); }
 
     public static RenderPipeline equivalent(final RenderPipeline pipeline) {
         final Material material = MATERIALS.get(pipeline);

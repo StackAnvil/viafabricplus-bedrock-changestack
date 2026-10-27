@@ -210,6 +210,22 @@ final class BedrockAppearanceStoreTest {
         assertNull(this.store().load("123").persona());
     }
 
+    @Test
+    void loadsDefaultSkinsWithoutLocalProtocolMappings() throws IOException {
+        assertNull(net.raphimc.viabedrock.protocol.BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
+        final var store = new BedrockAppearanceStore(this.directory.resolve("native-presets"));
+        final var steve = store.load("offline");
+        final var alex = store.select("offline", Selection.ALEX);
+        assertEquals(64, steve.skin().getWidth());
+        assertEquals(64, steve.skin().getHeight());
+        assertFalse(steve.effectiveSlim());
+        assertTrue(alex.effectiveSlim());
+        assertFalse(java.util.Arrays.equals(
+                steve.skin().getRGB(0, 0, 64, 64, null, 0, 64),
+                alex.skin().getRGB(0, 0, 64, 64, null, 0, 64)));
+        assertNull(net.raphimc.viabedrock.protocol.BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
+    }
+
     private BedrockAppearanceStore store() {
         return new BedrockAppearanceStore(this.directory.resolve("appearances"),
             _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));

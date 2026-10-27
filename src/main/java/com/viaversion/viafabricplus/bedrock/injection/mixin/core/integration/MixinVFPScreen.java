@@ -23,9 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockFriendsScreen;
-import com.viaversion.viafabricplus.bedrock.screen.BedrockLanScreen;
-import com.viaversion.viafabricplus.bedrock.screen.BedrockRealmsScreen;
-import com.viaversion.viafabricplus.bedrock.screen.BedrockServersScreen;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockServerList;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.impl.ViaFabricPlusScreen;
 import java.util.Arrays;
@@ -47,27 +45,19 @@ public abstract class MixinVFPScreen {
             return buttons;
         }
 
-        final Button.Builder builder = Button.builder(BedrockRealmsScreen.TITLE, _ -> new BedrockRealmsScreen().open((Screen) (Object) this));
-        final boolean missingAccount = ViaFabricPlusBedrock.impl().account().get() == null; // Only check for presence, later validate
-        if (missingAccount) {
-            builder.tooltip(Tooltip.create(Component.translatable("bedrock_realms.viafabricplus.warning")));
-        }
+        final Screen parent = (Screen) (Object) this;
+        final boolean accountPresent = ViaFabricPlusBedrock.impl().account().get() != null; // Only check for presence, later validate
+        final boolean connected = Minecraft.getInstance().getConnection() != null;
+        final Button realms = BedrockServerList.REALMS.createButton(parent, accountPresent, connected);
+        final Button lan = BedrockServerList.LAN.createButton(parent, accountPresent, connected);
+        final Button servers = BedrockServerList.FEATURED.createButton(parent, accountPresent, connected);
 
-        final Button realms = builder.build();
-        final Button.Builder friendsBuilder = Button.builder(BedrockFriendsScreen.TITLE, _ -> new BedrockFriendsScreen().open((Screen) (Object) this));
-        if (missingAccount) {
+        final Button.Builder friendsBuilder = Button.builder(BedrockFriendsScreen.TITLE, _ -> new BedrockFriendsScreen().open(parent));
+        if (!accountPresent) {
             friendsBuilder.tooltip(Tooltip.create(Component.translatable("bedrock_realms.viafabricplus.warning")));
         }
         final Button friends = friendsBuilder.build();
-        final Button lan = Button.builder(Component.translatable("bedrock_lan.viafabricplus.button"),
-            _ -> new BedrockLanScreen().open((Screen) (Object) this)).build();
-        final Button servers = Button.builder(Component.translatable("bedrock_servers.viafabricplus.button"),
-            _ -> new BedrockServersScreen().open((Screen) (Object) this)).build();
-        // The realms screen connects to a server, which is not possible while already being connected to one
-        realms.active = !missingAccount && Minecraft.getInstance().getConnection() == null;
-        friends.active = !missingAccount;
-        lan.active = Minecraft.getInstance().getConnection() == null;
-        servers.active = Minecraft.getInstance().getConnection() == null;
+        friends.active = accountPresent;
 
         final Button[] result = Arrays.copyOf(buttons, buttons.length + 4);
         result[buttons.length] = realms;

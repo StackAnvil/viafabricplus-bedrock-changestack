@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import net.minecraft.client.Minecraft;
 
 /** Desktop GuiData units, independent of Java's HUD scale. */
@@ -22,7 +23,8 @@ public record NativeUiViewport(int width, int height, int scale, float renderSca
 
     public static NativeUiViewport current() {
         final var window = Minecraft.getInstance().getWindow();
-        return desktop(window.getWidth(), window.getHeight(), 0, window.getGuiScale());
+        return desktop(window.getWidth(), window.getHeight(),
+            ViaFabricPlusBedrock.impl().settings().nativeUiScale().value().offset(), window.getGuiScale());
     }
 
     public double pointer(final double javaCoordinate) { return javaCoordinate / this.renderScale; }

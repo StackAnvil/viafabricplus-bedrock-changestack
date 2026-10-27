@@ -27,7 +27,7 @@ class BedrockPlayerControllersTest {
         final var visible = controllers.select(1, Map.of("example:hat", 1, "example:animated", true), Map.of(), Map.of());
         assertEquals(1, visible.surfaces().size());
         assertEquals("geometry.hat.second", visible.surfaces().getFirst().geometry());
-        assertEquals("textures/hat_second", visible.surfaces().getFirst().texture());
+        assertEquals("textures/hat_second", visible.surfaces().getFirst().textures().getFirst());
         assertEquals(0.5F, visible.surfaces().getFirst().uv().offsetY());
         assertEquals(0.5F, visible.surfaces().getFirst().uv().scaleY());
 
@@ -42,6 +42,12 @@ class BedrockPlayerControllersTest {
         final var invisible = controllers(false).select(0, Map.of("example:hat", 1), Map.of("mark_variant", 255), Map.of());
         assertFalse(invisible.bodyVisible());
         assertTrue(invisible.surfaces().isEmpty());
+
+        final var complete = controllers(false).select(1, Map.of("example:hat", 1), Map.of(), Map.of(), Map.of(), true);
+        assertTrue(complete.bodyVisible());
+        assertEquals(2, complete.surfaces().size());
+        assertTrue(complete.surfaces().getFirst().nativeBody());
+        assertFalse(complete.surfaces().getLast().nativeBody());
     }
 
     @Test
@@ -63,7 +69,7 @@ class BedrockPlayerControllersTest {
                 List.of("v.first_person=c.is_first_person;"), new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
                 List.of(new BedrockEntityData.RenderController("test:controller", "")), Map.of("default", "entity_alphatest"), Map.of(),
                 Map.of("default", "textures/worn"), Map.of("default", "geometry.worn"));
-        final var controller = new BedrockRenderController("test:controller", Map.of("*", "Material.default"), "Geometry.default",
+        final var controller = new BedrockRenderController("test:controller", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")), "Geometry.default",
                 List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1", BedrockRenderController.UvAnimation.IDENTITY,
                 List.of(new BedrockRenderController.BoneVisibility("*", "!v.first_person && !q.is_invisible"),
                         new BedrockRenderController.BoneVisibility("detail", "v.parent_value == 7")));
@@ -86,7 +92,7 @@ class BedrockPlayerControllersTest {
                 List.of(new BedrockEntityData.RenderController("test:used", "")),
                 Map.of("default", "entity_alphatest"), Map.of(),
                 Map.of("default", "textures/item"), Map.of("default", "geometry.item"));
-        final var controller = new BedrockRenderController("test:used", Map.of("*", "Material.default"),
+        final var controller = new BedrockRenderController("test:used", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
                 "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1",
                 BedrockRenderController.UvAnimation.IDENTITY,
                 List.of(new BedrockRenderController.BoneVisibility("root", "1")));
@@ -137,9 +143,9 @@ class BedrockPlayerControllersTest {
         ), Map.of("default", "entity_alphatest"), Map.of(),
                 Map.of("default", "textures/entity/steve", "first", "textures/hat_first", "second", "textures/hat_second"),
                 Map.of("default", "geometry.humanoid.custom", "first", "geometry.hat.first", "second", "geometry.hat.second"));
-        final var body = new BedrockRenderController("controller.render.body", Map.of("*", "Material.default"),
+        final var body = new BedrockRenderController("controller.render.body", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
                 "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1.0", BedrockRenderController.UvAnimation.IDENTITY);
-        final var hat = new BedrockRenderController("controller.render.hat", Map.of("*", "Material.default"),
+        final var hat = new BedrockRenderController("controller.render.hat", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
                 "Array.models[v.hat]", List.of("Array.textures[v.hat]"), List.of(),
                 List.of(new BedrockRenderController.Array("Array.textures", List.of("Texture.first", "Texture.second"))),
                 List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.first", "Geometry.second"))), false, "1.0", BedrockRenderController.UvAnimation.IDENTITY);

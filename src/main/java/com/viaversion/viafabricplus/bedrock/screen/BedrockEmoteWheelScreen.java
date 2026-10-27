@@ -71,7 +71,7 @@ public final class BedrockEmoteWheelScreen extends Screen {
                                     ? Component.translatable(
                                             "bedrock_emote.viafabricplus.unassigned")
                                     : Component.literal(names.get(index))));
-            this.slots[index].active = BedrockEmotePlayback.ready(index);
+            this.slots[index].active = BedrockEmotePlayback.enabled() && BedrockEmotePlayback.ready(index);
             this.slots[index].setTooltip(
                     BedrockEmotePlayback.unavailable(index)
                             ? Tooltip.create(

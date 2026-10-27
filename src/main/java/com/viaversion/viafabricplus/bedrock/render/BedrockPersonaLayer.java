@@ -66,8 +66,7 @@ final class BedrockPersonaLayer extends RenderLayer<AvatarRenderState, PlayerMod
 
     private RenderType nativeMaterial() {
         final boolean netherLighting = BedrockActorRenderTypes.usesNetherLighting();
-        return this.nativeMaterials.computeIfAbsent(netherLighting, _ -> BedrockActorRenderTypes.create(
-            this.surfaceTexture, false, false, false, 1F, BedrockActorUvTransform.IDENTITY, netherLighting));
+        return this.nativeMaterials.computeIfAbsent(netherLighting, _ -> BedrockActorRenderTypes.create(java.util.List.of(this.surfaceTexture), BedrockActorMaterialDefinitions.Material.CUTOUT, false, 1F, BedrockActorUvTransform.IDENTITY, netherLighting));
     }
 
 }

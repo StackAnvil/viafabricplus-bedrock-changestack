@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -63,20 +65,28 @@ public final class BedrockGuiActorRenderer extends EntityRenderer<Entity, Bedroc
         state.color = (Math.round(opacity * 255) << 24) | 0xFFFFFF;
         state.lightCoords = 0xF000F0;
         final List<Draw> draws = new ArrayList<>();
+        final Set<ModelKey> activeModels = new HashSet<>();
         for (final var surface : frame.draws().surfaces()) {
             final var geometry = appearance.model(surface.geometry());
-            final var key = new ModelKey(surface.geometry(), surface.visibility());
-            final var model = this.models.computeIfAbsent(key, _ -> BedrockGeometry.entityModel(geometry,
-                geometry.getParents().stream().map(parent -> parent.getName())
-                    .filter(name -> visible(surface.visibility(), name)).collect(java.util.stream.Collectors.toSet())));
-            final var material = appearance.materials().alphaTest(surface.material())
-                .orElseThrow(() -> new IOException("Unsupported native GUI actor material " + surface.material()));
-            final var uv = surface.uv();
-            final var type = BedrockActorRenderTypes.createGui(this.texture(appearance, surface.texture()), material.cull(),
-                surface.ignoreLighting(), material.emissive(), surface.lightMultiplier(),
-                new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()));
-            draws.add(new Draw(model, type));
+            for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
+                final Set<String> bones = group.getValue().stream().filter(name -> visible(surface.visibility(), name))
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                final var key = new ModelKey(surface.geometry(), bones);
+                activeModels.add(key);
+                final var model = this.models.computeIfAbsent(key, _ -> BedrockGeometry.entityModel(geometry, bones));
+                final var material = appearance.materials().material(group.getKey())
+                        .orElseThrow(() -> new IOException("Unsupported native GUI actor material " + group.getKey()));
+                final var uv = surface.uv();
+                if (surface.textures().size() < material.textureCount()) throw new IOException("Missing native GUI actor sampler binding");
+                final List<Identifier> textures = new ArrayList<>();
+                for (int slot = 0; slot < material.textureCount(); slot++) textures.add(this.texture(appearance, surface.textures().get(slot)));
+                final var type = BedrockActorRenderTypes.createGui(textures, material,
+                        surface.ignoreLighting(), surface.lightMultiplier(),
+                        new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()));
+                draws.add(new Draw(model, type));
+            }
         }
+        this.models.keySet().retainAll(activeModels);
         state.draws = List.copyOf(draws);
         BedrockGuiActorContext.extracted(state);
         return state;
@@ -125,6 +135,6 @@ public final class BedrockGuiActorRenderer extends EntityRenderer<Entity, Bedroc
         @Override public BedrockActorAnimation.Visibility visibility() { return this.visibility; }
     }
 
-    private record ModelKey(String geometry, List<com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers.Visibility> visibility) {}
+    private record ModelKey(String geometry, Set<String> bones) {}
     private record Draw(Model<EntityRenderState> model, RenderType type) {}
 }

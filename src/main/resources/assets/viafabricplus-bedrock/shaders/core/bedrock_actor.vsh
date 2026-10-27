@@ -9,6 +9,14 @@ uniform sampler2D Sampler2;
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>
 
+#ifdef GLINT
+#include <viafabricplus-bedrock:bedrock_glint.glsl>
+layout(location = 7) out vec4 glintTexCoords;
+#ifdef GLINT_LIGHTMAP
+layout(location = 8) out vec3 glintTileLight;
+#endif
+#endif
+
 uniform sampler2D Sampler1;
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec4 Color;
@@ -43,5 +51,19 @@ void main() {
 #ifndef IGNORE_LIGHTING
     lightMapColor = sample_lightmap(Sampler2, UV2);
 #endif
+#ifdef GLINT
+    // Glint animates its two secondary UV pairs without moving the base texture.
+    texCoord0 = UV0;
+#ifdef GLINT_LIGHTMAP
+    // The same texture sample as the base actor, before face shading or vertex tint.
+    glintTileLight = ColorModulator.rgb;
+#ifndef IGNORE_LIGHTING
+    glintTileLight *= lightMapColor.rgb;
+#endif
+#endif
+    glintTexCoords = vec4(bedrock_glint_uv(UV0, BedrockGlintAnimation.x, BedrockGlintAnimation.z),
+                          bedrock_glint_uv(UV0, BedrockGlintAnimation.y, BedrockGlintAnimation.w));
+#else
     texCoord0 = (TextureMat * vec4(UV0, 0.0, 1.0)).xy;
+#endif
 }

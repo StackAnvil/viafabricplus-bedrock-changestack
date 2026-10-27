@@ -128,7 +128,12 @@ final class BedrockMolang {
 
     /** Starts an independent query context without discarding pre-effect variables. */
     void resetQueries(final Map<String, ?> queries) {
-        this.queries(queries, 0, 0, 0);
+        this.resetQueries(queries, 0, 0, 0);
+    }
+
+    /** A new actor frame owns its admission errors while retaining animation variables and clocks. */
+    void resetQueries(final Map<String, ?> queries, final float time, final float elapsed, final float delta) {
+        this.queries(queries, time, elapsed, delta);
         this.missingQueries = new java.util.HashSet<>();
     }
 

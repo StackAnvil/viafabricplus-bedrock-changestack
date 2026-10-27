@@ -85,6 +85,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private boolean editFailed;
     private boolean modelFailed;
     private boolean liveFailed;
+    private int liveRequestGeneration;
     private boolean characterSelected;
     private boolean confirmDelete;
     private final Button[] slotButtons = new Button[5];
@@ -1303,6 +1304,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.saving = true;
         this.modelFailed = false;
         this.liveFailed = false;
+        this.liveRequestGeneration++;
         this.updateControls();
         final BedrockAppearanceStore store = ViaFabricPlusBedrock.impl().appearances();
         final String accountId = BedrockAppearanceStore.accountId(account);
@@ -1319,10 +1321,12 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 try {
                     final var appearance = prepared.importInto(store, accountId);
                     this.characterSelected = true;
+                    final int liveGeneration = this.liveRequestGeneration;
                     final var confirmation = BedrockSkinChange.request(appearance);
                     if (confirmation != null) {
                         confirmation.whenComplete((confirmed, liveError) -> this.minecraft.execute(() -> {
-                            if (this.minecraft.gui.screen() == this && (liveError != null || !Boolean.TRUE.equals(confirmed))) {
+                            if (this.minecraft.gui.screen() == this && this.liveRequestGeneration == liveGeneration
+                                    && (liveError != null || !Boolean.TRUE.equals(confirmed))) {
                                 this.liveFailed = true;
                             }
                         }));
@@ -1356,6 +1360,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.modelFailed = false;
         this.confirmDelete = false;
         this.liveFailed = false;
+        this.liveRequestGeneration++;
         BedrockMarketplaceTransactions.redeemXbox(account).whenComplete((result, error) -> this.minecraft.execute(() -> {
             if (ViaFabricPlusBedrock.impl().account().get() != account || this.minecraft.gui.screen() != this) {
                 this.loading = false;

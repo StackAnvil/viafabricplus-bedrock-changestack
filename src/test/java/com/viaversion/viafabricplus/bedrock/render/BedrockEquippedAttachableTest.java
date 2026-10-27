@@ -2,17 +2,56 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.entity.BannerPattern;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 
 final class BedrockEquippedAttachableTest {
+    @Test
+    void reservesTheBannerAtlasForVisiblePatternsOrBaseColor() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var shield = Items.SHIELD;
+        if (!shield.builtInRegistryHolder().areComponentsBound()) {
+            shield.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        }
+        final var stack = new ItemStack(shield);
+        stack.remove(DataComponents.BANNER_PATTERNS);
+        stack.remove(DataComponents.BASE_COLOR);
+        assertFalse(BedrockPlayerAttachables.requiresBannerAtlas(stack));
+
+        stack.set(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
+        assertFalse(BedrockPlayerAttachables.requiresBannerAtlas(stack));
+        stack.set(DataComponents.BASE_COLOR, DyeColor.RED);
+        assertTrue(BedrockPlayerAttachables.requiresBannerAtlas(stack));
+        stack.remove(DataComponents.BASE_COLOR);
+
+        final var pattern = Holder.direct(new BannerPattern(
+                Identifier.withDefaultNamespace("stripe_center"), "block.minecraft.banner.stripe_center"));
+        stack.set(DataComponents.BANNER_PATTERNS,
+                new BannerPatternLayers(List.of(
+                        new BannerPatternLayers.Layer(pattern, DyeColor.WHITE))));
+        assertTrue(BedrockPlayerAttachables.requiresBannerAtlas(stack));
+        stack.set(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
+        assertFalse(BedrockPlayerAttachables.requiresBannerAtlas(stack));
+    }
+
     @Test
     void resolvesCanonicalPackIdentityAndRetainsTheSelectedVariant() {
         final var model = Identifier.fromNamespaceAndPath("viabedrock", "attachables/test/wearable");

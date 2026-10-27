@@ -9,12 +9,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,8 @@ final class BedrockActorQuerySnapshotTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        if (!Items.DIAMOND_HELMET.builtInRegistryHolder().areComponentsBound())
+            Items.DIAMOND_HELMET.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
     }
 
     @Test
@@ -38,6 +42,7 @@ final class BedrockActorQuerySnapshotTest {
         when(avatar.getOffhandItem()).thenReturn(ItemStack.EMPTY);
         when(avatar.getUseItem()).thenReturn(ItemStack.EMPTY);
         when(avatar.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
+        when(avatar.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(new ItemStack(Items.DIAMOND_HELMET));
         when(avatar.isInWater()).thenReturn(true);
         when(avatar.getDeltaMovement()).thenReturn(new Vec3(.3, -.4, 0));
         when(avatar.getX()).thenReturn(11.25);
@@ -52,6 +57,7 @@ final class BedrockActorQuerySnapshotTest {
         state.ageInTicks = 40;
         final var queries = BedrockPlayerSkins.actorQueries(avatar, state, .25F);
         when(avatar.isInWater()).thenReturn(false);
+        when(avatar.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(ItemStack.EMPTY);
         when(avatar.getDeltaMovement()).thenReturn(Vec3.ZERO);
         when(avatar.getX()).thenReturn(300D);
         avatar.xo = 0;
@@ -59,6 +65,9 @@ final class BedrockActorQuerySnapshotTest {
         assertEquals(10F, queries.get("ground_speed"));
         assertEquals(2F, queries.get("life_time"));
         assertEquals(.25F, queries.get("frame_alpha"));
+        assertEquals(true, queries.get("has_head_gear"));
+        assertEquals(false, ((BedrockActorAnimation.Query) queries.get("is_riding_any_entity_of_type"))
+                .evaluate(List.of("minecraft:horse")));
         final var delta = (BedrockActorAnimation.Query) queries.get("position_delta");
         assertEquals(1.25, delta.evaluate(List.of()));
         assertEquals(1.25, delta.evaluate(List.of(0)));

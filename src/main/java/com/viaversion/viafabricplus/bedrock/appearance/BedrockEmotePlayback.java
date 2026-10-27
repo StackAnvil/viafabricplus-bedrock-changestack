@@ -12,21 +12,22 @@ import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockEmoteWheelScreen;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.Connection;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.Identifier;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.viabedrock.api.util.TextUtil;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
-import net.raphimc.viabedrock.protocol.model.EmoteData;
-import net.raphimc.viabedrock.protocol.storage.AuthData;
-import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.api.model.EmoteAction;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
-import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -46,37 +47,102 @@ public final class BedrockEmotePlayback {
     private static final Map<UUID, BedrockCharacterProfiles.WardrobeItem> ITEMS = new HashMap<>();
     private static final Map<UUID, CompletableFuture<BedrockEmotes.Emote>> ASSETS = new LinkedHashMap<>();
     private static final Map<UUID, List<UUID>> AVAILABLE = new HashMap<>();
+    private static final Map<UUID, String> NATIVE_NAMES = new HashMap<>();
     private static final Map<UUID, Long> REQUESTS = new HashMap<>();
     private static final Map<UUID, BedrockEmoteMessages.Repeat> ANNOUNCEMENTS = new HashMap<>();
     private static final int MUTE_EMOTE_CHAT = 2;
     private static List<String> names = List.of("", "", "", "");
-    private static List<String> wheel = List.of("", "", "", "");
+    private static List<String> wheel = BedrockCharacterProfiles.defaultEmoteIds();
     private static BedrockAuthManager account;
     private static volatile UserConnection connection;
+    private static Connection networkConnection;
     private static long generation;
     private static boolean loading;
     private static boolean failed;
     private static volatile boolean localEmoting;
     private static UUID[] lastAdvertised;
+    private static boolean sentLocalEmote;
+    private static boolean policyReceived;
+    private static boolean worldEmoteChatMuted = true;
     private static final java.util.ArrayDeque<Pending> PENDING = new java.util.ArrayDeque<>();
 
     private BedrockEmotePlayback() {}
 
+    public static void register() {
+        PayloadTypeRegistry.serverboundPlay().register(NativeEmoteActionPayload.TYPE, NativeEmoteActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeEmotePayload.TYPE, NativeEmotePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeEmotePolicyPayload.TYPE, NativeEmotePolicyPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+            ClientPlayNetworking.registerReceiver(NativeEmotePolicyPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (client.getConnection() != listener) return;
+                synchronizeConnection();
+                worldEmoteChatMuted = payload.policy().muteChat();
+                if (!payload.policy().name().isBlank()) NATIVE_NAMES.put(payload.policy().player(), payload.policy().name());
+                policyReceived = true;
+            }));
+            ClientPlayNetworking.registerReceiver(NativeEmotePayload.TYPE, (payload, context) -> client.execute(() -> {
+                    if (client.getConnection() != listener) return;
+                    synchronizeConnection();
+                    switch (payload.message()) {
+                        case NativeEmotePayload.Play play -> queue(new Pending(listener.getConnection(), null,
+                                play.player(), play.emote(), System.nanoTime(), play.ticks(), play.flags()));
+                        case NativeEmotePayload.Available available -> AVAILABLE.put(available.player(), available.emotes());
+                    }
+                }));
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            if (networkConnection == listener.getConnection()) clearConnection(null, null);
+        });
+        ServerboundPlayChannelEvents.REGISTER.register((listener, sender, client, channels) ->
+                channelsChanged(client, listener, channels, true));
+        ServerboundPlayChannelEvents.UNREGISTER.register((listener, sender, client, channels) ->
+                channelsChanged(client, listener, channels, false));
+    }
+
+    static void channelsChanged(final Minecraft client, final ClientPacketListener listener,
+                                final List<Identifier> channels, final boolean registered) {
+        if (client.getConnection() != listener || !channels.contains(NativeEmoteActionPayload.TYPE.id())) return;
+        lastAdvertised = null;
+        if (!registered) {
+            if (client.player != null) PLAYING.remove(client.player.getUUID());
+            localEmoting = false;
+            sentLocalEmote = false;
+            // A later REGISTER can already be in Fabric's registry when this queued event runs.
+            if (!ClientPlayNetworking.canSend(NativeEmoteActionPayload.TYPE)) {
+                policyReceived = false;
+                worldEmoteChatMuted = true;
+            }
+        }
+    }
+
+    private static void synchronizeConnection() {
+        final var listener = Minecraft.getInstance().getConnection();
+        final Connection network = listener == null ? null : listener.getConnection();
+        final UserConnection current = ViaFabricPlus.api().userConnection();
+        if (network != networkConnection || current != connection) clearConnection(network, current);
+    }
+
+    private static void clearConnection(final Connection network, final UserConnection current) {
+        BedrockSoundPlayback.stop();
+        BedrockParticlePlayback.stop();
+        PLAYING.clear();
+        AVAILABLE.clear();
+        NATIVE_NAMES.clear();
+        REQUESTS.clear();
+        ANNOUNCEMENTS.clear();
+        connection = current;
+        networkConnection = network;
+        PENDING.clear();
+        lastAdvertised = null;
+        localEmoting = false;
+        sentLocalEmote = false;
+        policyReceived = false;
+        worldEmoteChatMuted = true;
+    }
+
     public static void tick() {
         final Minecraft minecraft = Minecraft.getInstance();
-        final UserConnection current = ViaFabricPlus.api().userConnection();
-        if (current != connection) {
-            BedrockSoundPlayback.stop();
-            BedrockParticlePlayback.stop();
-            PLAYING.clear();
-            AVAILABLE.clear();
-            REQUESTS.clear();
-            ANNOUNCEMENTS.clear();
-            connection = current;
-            PENDING.clear();
-            lastAdvertised = null;
-            localEmoting = false;
-        }
+        synchronizeConnection();
         final BedrockAuthManager selected = ViaFabricPlusBedrock.impl().account().get();
         if (selected != account) {
             BedrockSoundPlayback.stop();
@@ -86,7 +152,7 @@ public final class BedrockEmotePlayback {
             ITEMS.clear();
             ASSETS.clear();
             PLAYING.clear();
-            wheel = List.of("", "", "", "");
+            wheel = BedrockCharacterProfiles.defaultEmoteIds();
             names = List.of("", "", "", "");
             REQUESTS.clear();
             ANNOUNCEMENTS.clear();
@@ -94,17 +160,16 @@ public final class BedrockEmotePlayback {
             failed = false;
             if (account != null) refresh();
         }
+        if (enabled()) prepareWheelAssets();
         while (KEY.consumeClick()) {
-            if (current != null
-                    && current.has(EntityTracker.class)
-                    && minecraft.player != null
-                    && minecraft.gui.screen() == null)
+            if (enabled() && minecraft.gui.screen() == null)
                 minecraft.gui.setScreen(new BedrockEmoteWheelScreen());
         }
         PLAYING.entrySet().removeIf(entry -> entry.getValue().expired(System.nanoTime()));
         if (minecraft.player != null) {
             final var input = minecraft.player.input.keyPresses;
-            if (input.forward()
+            if (!enabled()
+                    || input.forward()
                     || input.backward()
                     || input.left()
                     || input.right()
@@ -115,6 +180,10 @@ public final class BedrockEmotePlayback {
                 PLAYING.remove(minecraft.player.getUUID());
             localEmoting = PLAYING.containsKey(minecraft.player.getUUID());
         } else localEmoting = false;
+        if (sentLocalEmote && !localEmoting) {
+            if (enabled()) ClientPlayNetworking.send(new NativeEmoteActionPayload(new EmoteAction.Stop()));
+            sentLocalEmote = false;
+        }
         advertise();
     }
 
@@ -127,13 +196,7 @@ public final class BedrockEmotePlayback {
                 .thenCombine(
                         BedrockCharacterProfiles.loadItems(
                                 account, BedrockCharacterProfiles.Category.EMOTES),
-                        (wardrobe, items) -> {
-                            if (wardrobe.activeSlot() < 1)
-                                return new AccountEmotes(items, List.of("", "", "", ""));
-                            final var slot = wardrobe.slots().get(wardrobe.activeSlot() - 1);
-                            return new AccountEmotes(
-                                    items, BedrockCharacterProfiles.emoteIds(slot, items));
-                        })
+                        (wardrobe, items) -> new AccountEmotes(items, BedrockCharacterProfiles.emoteIds(wardrobe, items)))
                 .whenComplete(
                         (result, error) ->
                                 Minecraft.getInstance()
@@ -188,11 +251,7 @@ public final class BedrockEmotePlayback {
                                                                     entry ->
                                                                             entry.getValue()
                                                                                     .isCompletedExceptionally());
-                                                    for (int index = 0; index < 4; index++) {
-                                                        final UUID id = wheelId(index);
-                                                        if (id != null)
-                                                            ASSETS.putIfAbsent(id, asset(id));
-                                                    }
+                                                    prepareWheelAssets();
                                                     while (!PENDING.isEmpty()) {
                                                         receive(PENDING.removeFirst());
                                                     }
@@ -236,10 +295,15 @@ public final class BedrockEmotePlayback {
         return user == connection && localEmoting;
     }
 
+    public static boolean enabled() {
+        final var minecraft = Minecraft.getInstance();
+        final var listener = minecraft.getConnection();
+        return policyReceived && minecraft.player != null && listener != null && listener.getConnection() == networkConnection
+                && ClientPlayNetworking.canSend(NativeEmoteActionPayload.TYPE);
+    }
+
     private static void advertise() {
-        if (connection == null
-                || !connection.has(EntityTracker.class)
-                || connection.get(EntityTracker.class).getClientPlayer() == null) return;
+        if (!enabled()) return;
         final UUID[] ids =
                 java.util.stream.IntStream.range(0, 4)
                         .filter(BedrockEmotePlayback::ready)
@@ -248,12 +312,7 @@ public final class BedrockEmotePlayback {
                         .toArray(UUID[]::new);
         if (java.util.Arrays.equals(lastAdvertised, ids)
                 || lastAdvertised == null && ids.length == 0) return;
-        final var list = PacketWrapper.create(ServerboundBedrockPackets.EMOTE_LIST, connection);
-        list.write(
-                BedrockTypes.UNSIGNED_VAR_LONG,
-                connection.get(EntityTracker.class).getClientPlayer().runtimeId());
-        list.write(BedrockTypes.UUID_ARRAY, ids);
-        list.sendToServer(BedrockProtocol.class);
+        ClientPlayNetworking.send(new NativeEmoteActionPayload(new EmoteAction.Available(List.of(ids))));
         lastAdvertised = ids;
     }
 
@@ -263,11 +322,28 @@ public final class BedrockEmotePlayback {
     }
 
     public static List<String> wheelNames() {
-        return names;
+        final String language = Minecraft.getInstance().options.languageCode;
+        return java.util.stream.IntStream.range(0, 4).mapToObj(slot -> {
+            if (!names.get(slot).isBlank()) return names.get(slot);
+            final var future = ASSETS.get(wheelId(slot));
+            final var emote = future == null || future.isCompletedExceptionally() ? null : future.getNow(null);
+            return emote == null ? "" : emote.messages().title(language);
+        }).toList();
     }
 
     public static boolean loading() {
-        return loading;
+        return loading || java.util.stream.IntStream.range(0, 4).anyMatch(slot -> {
+            final UUID id = wheelId(slot);
+            final var future = ASSETS.get(id);
+            return id != null && (future == null || !future.isDone());
+        });
+    }
+
+    private static void prepareWheelAssets() {
+        for (int slot = 0; slot < 4; slot++) {
+            final UUID id = wheelId(slot);
+            if (id != null && !ASSETS.containsKey(id)) asset(id);
+        }
     }
 
     public static boolean failed() {
@@ -290,20 +366,16 @@ public final class BedrockEmotePlayback {
 
     public static void play(final int slot) {
         final var minecraft = Minecraft.getInstance();
-        final var user = ViaFabricPlus.api().userConnection();
-        if (user == null || user != connection || minecraft.player == null || !ready(slot)) return;
+        synchronizeConnection();
+        if (!enabled() || !ready(slot)) return;
         final BedrockEmotes.Emote emote = ASSETS.get(wheelId(slot)).join();
         final long ticks = (long) Math.ceil(emote.animation().length() * 20D);
-        final long runtimeId = user.get(EntityTracker.class).getClientPlayer().runtimeId();
+        if (ticks < 0 || ticks > EmoteAction.MAX_TICKS) return;
         advertise();
-        final var packet = PacketWrapper.create(ServerboundBedrockPackets.EMOTE, user);
-        packet.write(
-                BedrockTypes.EMOTE,
-                new EmoteData(
-                        runtimeId, emote.id(), ticks, user.get(AuthData.class).getXuid(), "", 0));
-        packet.sendToServer(BedrockProtocol.class);
+        ClientPlayNetworking.send(new NativeEmoteActionPayload(new EmoteAction.Play(emote.id(), ticks)));
+        sentLocalEmote = true;
         start(minecraft.player.getUUID(), emote, System.nanoTime(), ticks);
-        announce(user, minecraft.player.getUUID(), emote, 0);
+        announce(null, minecraft.player.getUUID(), emote, worldEmoteChatMuted ? MUTE_EMOTE_CHAT : 0);
         localEmoting = true;
         minecraft.gui.setScreen(null);
     }
@@ -314,7 +386,12 @@ public final class BedrockEmotePlayback {
             final UUID emote,
             final long ticks,
             final int flags) {
-        final Pending pending = new Pending(user, player, emote, System.nanoTime(), ticks, flags);
+        synchronizeConnection();
+        if (user != connection || networkConnection == null) return;
+        queue(new Pending(networkConnection, user, player, emote, System.nanoTime(), ticks, flags));
+    }
+
+    private static void queue(final Pending pending) {
         if (loading) {
             if (PENDING.size() == 32) PENDING.removeFirst();
             PENDING.addLast(pending);
@@ -322,7 +399,7 @@ public final class BedrockEmotePlayback {
     }
 
     private static void receive(final Pending pending) {
-        if (pending.user() != connection) return;
+        if (pending.owner() != networkConnection || pending.user() != null && pending.user() != connection) return;
         final var advertised = AVAILABLE.get(pending.player());
         if (advertised != null && !advertised.contains(pending.emote())) return;
         final var local = Minecraft.getInstance().player;
@@ -337,7 +414,8 @@ public final class BedrockEmotePlayback {
                                         .execute(
                                                 () -> {
                                                     if (request != generation
-                                                            || pending.user() != connection
+                                                            || pending.owner() != networkConnection
+                                                            || pending.user() != null && pending.user() != connection
                                                             || !java.util.Objects.equals(
                                                                     REQUESTS.get(pending.player()),
                                                                     pending.received())) return;
@@ -362,16 +440,22 @@ public final class BedrockEmotePlayback {
             final BedrockEmotes.Emote emote,
             final int flags) {
         final Minecraft minecraft = Minecraft.getInstance();
+        final var session = user == null ? null : user.get(GameSessionStorage.class);
         if ((flags & MUTE_EMOTE_CHAT) != 0
-                || user.get(GameSessionStorage.class).isEmoteChatMuted()
+                || session != null && session.isEmoteChatMuted()
                 || ViaFabricPlusBedrock.impl().settings().muteEmoteChat().isActive()
                 || !minecraft.computeChatAbilities().canReceivePlayerMessages()
                 || minecraft.isBlocked(player)) return;
-        final var listed = user.get(PlayerListStorage.class).getPlayer(player);
+        final var players = user == null ? null : user.get(PlayerListStorage.class);
+        final var listed = players == null ? null : players.getPlayer(player);
+        final var listener = minecraft.getConnection();
+        final var javaPlayer = listener == null ? null : listener.getPlayerInfo(player);
         final String name;
         if (listed != null) name = listed.value();
+        else if (NATIVE_NAMES.containsKey(player)) name = NATIVE_NAMES.get(player);
+        else if (javaPlayer != null && !javaPlayer.getProfile().name().isBlank()) name = javaPlayer.getProfile().name();
         else if (minecraft.player != null && minecraft.player.getUUID().equals(player))
-            name = minecraft.player.getName().getString();
+            name = minecraft.getUser().getName();
         else return;
         final Boolean alternate =
                 ANNOUNCEMENTS
@@ -392,7 +476,8 @@ public final class BedrockEmotePlayback {
 
     public static void available(
             final UserConnection user, final UUID player, final UUID[] emotes) {
-        if (user != connection) return;
+        synchronizeConnection();
+        if (user != connection || networkConnection == null) return;
         AVAILABLE.put(player, List.of(emotes));
     }
 
@@ -409,7 +494,8 @@ public final class BedrockEmotePlayback {
     }
 
     public static boolean playing(final UUID player) {
-        return PLAYING.containsKey(player);
+        final Playing playing = PLAYING.get(player);
+        return playing != null && !playing.expired(System.nanoTime());
     }
 
     public static Map<String, BedrockBoneAnimation.Transform> sample(
@@ -464,7 +550,7 @@ public final class BedrockEmotePlayback {
             List<BedrockCharacterProfiles.WardrobeItem> items, List<String> wheel) {}
 
     private record Pending(
-            UserConnection user, UUID player, UUID emote, long received, long ticks, int flags) {}
+            Connection owner, UserConnection user, UUID player, UUID emote, long received, long ticks, int flags) {}
 
     private record Playing(
             UUID id,

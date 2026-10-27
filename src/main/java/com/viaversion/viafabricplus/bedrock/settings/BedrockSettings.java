@@ -40,6 +40,7 @@ public final class BedrockSettings {
     private final BooleanSetting muteEmoteChat;
     private final BooleanSetting alwaysUseJavaHand;
     private final BooleanSetting allowCameraShake;
+    private final EnumSetting<NativeUiScale> nativeUiScale;
     private final ParticleViewDistanceSetting particleViewDistance;
     private final BooleanSetting captions;
     private final BooleanSetting hideOwnCaptions;
@@ -57,6 +58,7 @@ public final class BedrockSettings {
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
         this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
+        this.nativeUiScale = group.registerEnum("native_ui_scale", NativeUiScale.DEFAULT);
         this.particleViewDistance = new ParticleViewDistanceSetting();
         group.register("particle_view_distance", this.particleViewDistance);
         this.captions = group.registerBoolean("captions", false);
@@ -84,6 +86,8 @@ public final class BedrockSettings {
     }
 
     public BooleanSetting allowCameraShake() { return this.allowCameraShake; }
+
+    public EnumSetting<NativeUiScale> nativeUiScale() { return this.nativeUiScale; }
 
     public ParticleViewDistanceSetting particleViewDistance() { return this.particleViewDistance; }
 

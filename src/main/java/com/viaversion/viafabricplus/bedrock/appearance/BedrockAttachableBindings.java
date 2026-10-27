@@ -32,16 +32,25 @@ public final class BedrockAttachableBindings {
         return this.programs.keySet();
     }
 
-    Map<String, String> evaluate(final BedrockMolang molang) throws IOException {
-        final Map<String, String> result = new LinkedHashMap<>();
+    Resolved evaluate(final BedrockMolang molang) throws IOException {
+        final Map<String, String> targets = new LinkedHashMap<>();
         for (final var entry : this.programs.entrySet()) {
             final var value = molang.value(entry.getValue());
-            if (!value.isString()) throw new IOException("Attachable binding did not return an owner bone name");
-            final String bone = value.getAsString();
-            if (bone.isBlank()) throw new IOException("Attachable binding did not resolve an owner bone");
-            result.put(entry.getKey(), bone);
+            if (value.isString()) targets.put(entry.getKey(), value.getAsString());
         }
-        return Map.copyOf(result);
+        if (!molang.hasCompleteQueries()) throw new IOException("Attachable binding requires unsupported queries");
+        return new Resolved(this.programs.keySet(), targets);
+    }
+
+    /** A declared expression suppresses implicit same-name binding even when it produces no owner name. */
+    public record Resolved(Set<String> declared, Map<String, String> targets) {
+        public static final Resolved EMPTY = new Resolved(Set.of(), Map.of());
+
+        public Resolved {
+            declared = Set.copyOf(declared);
+            targets = Map.copyOf(targets);
+            if (!declared.containsAll(targets.keySet())) throw new IllegalArgumentException("Undeclared attachable binding target");
+        }
     }
 
     public static Map<String, Object> queries() {

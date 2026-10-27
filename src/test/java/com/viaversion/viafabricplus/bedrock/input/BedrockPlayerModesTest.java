@@ -1,0 +1,168 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.input;
+
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.player.Abilities;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import net.raphimc.viabedrock.api.model.PlayerModeTiming;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class BedrockPlayerModesTest {
+    @BeforeAll
+    static void initializeGame() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void replaysModeEventsBeforeTheirFollowingInputsAndPreservesHistoricalOwners() {
+        final var actor = new Actor();
+        for (int i = 0; i < 6; i++) actor.tick(i);
+        assertEquals(12, actor.position);
+        // Live delivery has already changed today's state. It must not overwrite old layers.
+        actor.mode = BedrockPlayerModes.transition(actor.mode, 1);
+        actor.mode = BedrockPlayerModes.transition(actor.mode, 0);
+        final var survival = new PlayerModeTiming(101, 105, 5, 100, 1, 2).locate(0, 5);
+        final var creative = new PlayerModeTiming(103, 105, 5, 100, 3, 4).locate(0, 5);
+        actor.history.schedule(survival.frame(), ignored -> true, () -> actor.mode = BedrockPlayerModes.transition(actor.mode, 0), survival.dirty());
+        actor.history.schedule(creative.frame(), ignored -> true, () -> actor.mode = BedrockPlayerModes.transition(actor.mode, 1), creative.dirty());
+        assertTrue(actor.history.replay());
+        assertEquals(8, actor.position);
+        assertFalse(actor.mode.abilities().getBooleanValue(AbilitiesIndex.Flying));
+        assertFalse(actor.mode.abilities().getBooleanValue(AbilitiesIndex.Invulnerable));
+        assertEquals(0, actor.mode.portalDuration());
+        actor.history.schedule(1, ignored -> true, () -> actor.position = 0, true);
+        assertTrue(actor.history.replay());
+        assertEquals(6, actor.position);
+        assertFalse(actor.history.replay());
+    }
+
+    @Test
+    void keepsReplayOverridesPrivateAndDoesNotAdmitAbilityStateTwice() {
+        final var live = state();
+        final var changed = BedrockPlayerModes.transition(live, 6);
+        try (var ignored = PhysicalReplayContext.enter(null, null, Set.of())) {
+            PhysicalReplayContext.restorePlayerMode(changed);
+            assertSame(changed, PhysicalReplayContext.playerMode(live));
+            PhysicalReplayContext.restorePlayerMode(null);
+            assertNull(PhysicalReplayContext.playerMode(live));
+        }
+        assertSame(live, PhysicalReplayContext.playerMode(live));
+        assertTrue(live.abilities().getBooleanValue(AbilitiesIndex.Flying));
+        assertFalse(live.abilities().abilityLayers().containsKey(SerializedAbilitiesData_SerializedAbilitiesLayer.Spectator));
+    }
+
+    @Test
+    void rejectsStaleIdentityAndSequenceAndCapturesLocalBaseFlightWithoutFlatteningPolicy() {
+        BedrockPlayerModes.clear();
+        BedrockPhysicalReplay.clear();
+        final var player = mock(LocalPlayer.class);
+        final var client = mock(Minecraft.class);
+        client.player = player;
+        final var abilities = new Abilities();
+        final UUID uuid = UUID.randomUUID(), lifetime = UUID.randomUUID();
+        when(player.getId()).thenReturn(10);
+        when(player.getUUID()).thenReturn(uuid);
+        when(player.getAbilities()).thenReturn(abilities);
+        when(player.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        try (var game = mockStatic(Minecraft.class); var nativeState = mockStatic(BedrockActorState.class)) {
+            game.when(Minecraft::getInstance).thenReturn(client);
+            nativeState.when(() -> BedrockActorState.liveLifetime(uuid)).thenReturn(lifetime);
+            final var message = new PlayerModeMessage(10, uuid, lifetime, 1, state(), false, null);
+            BedrockPlayerModes.receive(player, message);
+            assertTrue(abilities.flying);
+            final var before = PhysicalState.builder(player);
+            BedrockPlayerModes.capture(player, before);
+            BedrockPlayerModes.captureAbility(player, before, Field.FLYING, abilities.flying, value -> abilities.flying = value);
+            abilities.flying = false; // A local key toggle has not reached the proxy yet.
+            final var capture = PhysicalState.builder(player);
+            BedrockPlayerModes.capture(player, capture);
+            BedrockPlayerModes.captureAbility(player, capture, Field.FLYING, abilities.flying, value -> abilities.flying = value);
+            final var after = capture.build();
+            assertTrue(after.changesSince(before.build()).isEmpty());
+            try (var ignored = PhysicalReplayContext.enter(null, null, Set.of())) {
+                after.restore();
+                assertFalse(BedrockPlayerModes.current(player).abilities().getBooleanValue(AbilitiesIndex.Flying));
+            }
+            BedrockPlayerModes.receive(player, message); // Duplicate delivery cannot undo that toggle.
+            assertFalse(abilities.flying);
+            final var spectator = BedrockPlayerModes.transition(state(), 6);
+            BedrockPlayerModes.receive(player, new PlayerModeMessage(10, uuid, UUID.randomUUID(), 2, spectator, true, null));
+            assertFalse(abilities.flying);
+            BedrockPlayerModes.receive(player, new PlayerModeMessage(10, uuid, lifetime, 2, spectator, true, null));
+            assertTrue(abilities.flying);
+            assertFalse(abilities.mayfly);
+            assertTrue(player.noPhysics);
+            nativeState.when(() -> BedrockActorState.liveLifetime(uuid)).thenReturn(UUID.randomUUID());
+            assertNull(BedrockPlayerModes.current(player));
+        } finally {
+            BedrockPlayerModes.clear();
+        }
+    }
+
+    @Test
+    void spectatorClearsCollisionFlagsAndOnlyClampsSmallNegativeVerticalMotion() {
+        final var player = mock(LocalPlayer.class);
+        for (double y : new double[]{-.2, -.0801F, Math.nextUp((double) -.0801F), -.01, -0.0, .01}) {
+            reset(player);
+            player.horizontalCollision = player.verticalCollision = player.verticalCollisionBelow = player.minorHorizontalCollision = true;
+            when(player.getDeltaMovement()).thenReturn(new Vec3(.4, y, .7));
+            BedrockPlayerModes.applyModeEffects(player, 6);
+            verify(player).setOnGround(false);
+            assertFalse(player.horizontalCollision || player.verticalCollision || player.verticalCollisionBelow || player.minorHorizontalCollision);
+            if (y < 0 && y > -.0801F) verify(player).setDeltaMovement(.4, 0, .7);
+            else verify(player, never()).setDeltaMovement(anyDouble(), anyDouble(), anyDouble());
+        }
+    }
+
+    private static PlayerModeMessage.State state() {
+        final var abilities = new PlayerAbilities(10, (byte) 0, (byte) 0);
+        abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, true);
+        abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Commands).setAbility(AbilitiesIndex.Invulnerable, false);
+        return PlayerModeMessage.State.capture(1, 0, 0, abilities);
+    }
+
+    private enum Field { FLYING }
+
+    private record State(int position, PlayerModeMessage.State mode) {}
+
+    private static final class Actor {
+        private int position;
+        private PlayerModeMessage.State mode = state();
+        private final PhysicalReplayHistory<State> history = new PhysicalReplayHistory<>(20,
+                this::capture, ignored -> this.capture(), value -> { this.position = value.position; this.mode = value.mode; },
+                (previous, next) -> () -> {}, ignored -> true, frame -> {}, frame -> {});
+
+        private State capture() { return new State(this.position, this.mode); }
+
+        private void tick(final long frame) {
+            this.history.begin(frame);
+            final Runnable physics = () -> this.position += this.mode.abilities().getBooleanValue(AbilitiesIndex.Flying) ? 2 : 1;
+            this.history.record(physics);
+            physics.run();
+            this.history.complete(frame);
+        }
+    }
+}

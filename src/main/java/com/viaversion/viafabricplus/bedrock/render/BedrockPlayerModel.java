@@ -5,6 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -31,13 +34,19 @@ final class BedrockPlayerModel extends PlayerModel {
 
     @Override
     public void setupAnim(final AvatarRenderState state) {
+        this.setupAnim(state, state instanceof BedrockPlayerAnimationState nativeState
+                ? nativeState.bedrockBodyVisibility() : BedrockActorAnimation.Visibility.UNSPECIFIED);
+    }
+
+    void setupAnim(final AvatarRenderState state, final BedrockActorAnimation.Visibility visibility) {
         this.children.clear();
         this.children.putAll(this.ordinary);
         super.setupAnim(state);
-        if (!(state instanceof BedrockPlayerAnimationState emote) || emote.bedrockAnimationPose().isEmpty())
-            return;
-        this.animated.pose(emote.bedrockAnimationPose());
-        this.animated.visibility(emote.bedrockBodyVisibility());
+        final Map<String, BedrockBoneAnimation.Transform> pose = state instanceof BedrockPlayerAnimationState nativeState
+                ? nativeState.bedrockAnimationPose() : Map.of();
+        if (pose.isEmpty() && !visibility.specified()) return;
+        this.animated.pose(pose);
+        this.animated.visibility(visibility);
         this.animated.copyHumanoidPose(this);
         this.children.clear();
         this.children.put("animated", this.animated.model().root());

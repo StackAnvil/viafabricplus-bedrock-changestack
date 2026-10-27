@@ -15,16 +15,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-/** Resolves pack material inheritance before selecting the verified native actor shader. */
+/** Resolves pack material inheritance before selecting the verified native actor shader family. */
 public final class BedrockActorMaterialDefinitions {
     private final Map<String, Definition> definitions = new HashMap<>();
-    private final Map<String, Optional<AlphaTest>> resolved = new HashMap<>();
+    private final Map<String, Optional<Material>> resolved = new HashMap<>();
 
     private BedrockActorMaterialDefinitions(final List<JsonObject> documents) {
-        // Authored metadata for the target's already supported ENTITY alpha-test variants.
+        // Authored metadata for the target's verified ENTITY material families.
         this.add(JsonParser.parseString("""
             {"materials":{
                 "entity":{"vertexShader":"shaders/entity.vertex","fragmentShader":"shaders/entity.fragment",
@@ -32,6 +33,11 @@ public final class BedrockActorMaterialDefinitions {
                 "entity_nocull:entity":{"+states":["DisableCulling"]},
                 "entity_alphatest:entity_nocull":{"+defines":["ALPHA_TEST"]},
                 "entity_alphatest_one_sided:entity":{"+defines":["ALPHA_TEST"]},
+                "entity_glint:entity":{"+defines":["GLINT"]},
+                "entity_alphatest_glint:entity_alphatest":{"+defines":["GLINT"]},
+                "entity_alphatest_glint_item:entity_alphatest":{"+defines":["GLINT"]},
+                "entity_multitexture_masked:entity_alphatest":{"+defines":["MASKED_MULTITEXTURE"]},
+                "entity_emissive:entity":{"+defines":["USE_EMISSIVE"]},
                 "entity_emissive_alpha:entity_nocull":{"+defines":["ALPHA_TEST","USE_EMISSIVE"]},
                 "entity_emissive_alpha_one_sided:entity":{"+defines":["ALPHA_TEST","USE_EMISSIVE"]}
             }}
@@ -72,7 +78,17 @@ public final class BedrockActorMaterialDefinitions {
         return compiled;
     }
 
-    public Optional<AlphaTest> alphaTest(final String name) {
+    /** Ordinary actors do not supply the verified held-item glint scale and frame inputs. */
+    public Optional<Material> material(final String name) {
+        return this.classify(name).filter(material -> !material.glint());
+    }
+
+    /** Held-item callers provide their extraction frame and native item UV scale. */
+    public Optional<Material> heldItemMaterial(final String name) {
+        return this.classify(name);
+    }
+
+    private Optional<Material> classify(final String name) {
         if (!this.definitions.containsKey(name)) return Optional.empty();
         return this.resolved.computeIfAbsent(name, identifier -> {
             final Effective effective = this.resolve(identifier, new HashSet<>());
@@ -83,12 +99,20 @@ public final class BedrockActorMaterialDefinitions {
             if (effective == null || !effective.verifiedFields
                 || !"shaders/entity.vertex".equals(effective.vertexShader)
                 || !"shaders/entity.fragment".equals(effective.fragmentShader)
-                || !(shaderDefines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST"))
-                    || shaderDefines.equals(Set.of("USE_OVERLAY", "ALPHA_TEST", "USE_EMISSIVE")))
-                || !Set.of("DisableCulling").containsAll(effective.states)) {
+                || !shaderDefines.contains("USE_OVERLAY")
+                || !Set.of("USE_OVERLAY", "ALPHA_TEST", "USE_EMISSIVE", "MASKED_MULTITEXTURE", "GLINT").containsAll(shaderDefines)
+                || !Set.of("DisableCulling", "DisableDepthTest", "DisableDepthWrite").containsAll(effective.states)) {
                 return Optional.empty();
             }
-            return Optional.of(new AlphaTest(!effective.states.contains("DisableCulling"), effective.defines.contains("USE_EMISSIVE"), effective.defines.contains("USE_UV_ANIM")));
+            final var depth = BedrockActorDepth.read(effective.depthFunction, effective.states);
+            if (depth.isEmpty() || effective.defines.contains("USE_EMISSIVE") && !depth.get().repeatable()) return Optional.empty();
+            final boolean masked = effective.defines.contains("MASKED_MULTITEXTURE");
+            final boolean glint = effective.defines.contains("GLINT");
+            if (glint && (masked || effective.defines.contains("USE_EMISSIVE"))) return Optional.empty();
+            if (masked && (!effective.defines.contains("ALPHA_TEST") || effective.defines.contains("USE_EMISSIVE"))) {
+                return Optional.empty();
+            }
+            return Optional.of(new Material(effective.defines.contains("ALPHA_TEST"), !effective.states.contains("DisableCulling"), effective.defines.contains("USE_EMISSIVE"), effective.defines.contains("USE_UV_ANIM"), masked, glint, depth.get()));
         });
     }
 
@@ -108,7 +132,7 @@ public final class BedrockActorMaterialDefinitions {
     private Effective resolve(final String name, final Set<String> ancestors) {
         final Definition definition = this.definitions.get(name);
         if (definition == null || ancestors.size() >= 128 || !ancestors.add(name)) return null;
-        final Effective parent = definition.parent == null ? new Effective(null, null, Set.of(), Set.of(), true)
+        final Effective parent = definition.parent == null ? new Effective(null, null, "LessEqual", Set.of(), Set.of(), true)
             : this.resolve(definition.parent, ancestors);
         ancestors.remove(name);
         if (parent == null) return null;
@@ -117,10 +141,11 @@ public final class BedrockActorMaterialDefinitions {
             boolean verified = parent.verifiedFields;
             for (String key : fields.keySet()) {
                 if (!Set.of("vertexShader", "fragmentShader", "defines", "+defines", "-defines",
-                    "states", "+states", "-states", "msaaSupport").contains(key)) verified = false;
+                    "states", "+states", "-states", "msaaSupport", "depthFunc").contains(key)) verified = false;
             }
             return new Effective(string(fields, "vertexShader", parent.vertexShader),
                 string(fields, "fragmentShader", parent.fragmentShader),
+                string(fields, "depthFunc", parent.depthFunction),
                 flags(fields, "defines", parent.defines), flags(fields, "states", parent.states), verified);
         } catch (RuntimeException invalid) {
             return null;
@@ -128,7 +153,12 @@ public final class BedrockActorMaterialDefinitions {
     }
 
     private static String string(final JsonObject fields, final String key, final String inherited) {
-        return fields.has(key) ? fields.get(key).getAsString() : inherited;
+        if (!fields.has(key)) return inherited;
+        final JsonElement value = fields.get(key);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("Invalid actor material string field");
+        }
+        return value.getAsString();
     }
 
     private static Set<String> flags(final JsonObject fields, final String key, final Set<String> inherited) {
@@ -144,8 +174,20 @@ public final class BedrockActorMaterialDefinitions {
         return result;
     }
 
-    public record AlphaTest(boolean cull, boolean emissive, boolean uvAnimation) {}
+    public record Material(boolean alphaTest, boolean cull, boolean emissive, boolean uvAnimation, boolean masked, boolean glint, BedrockActorDepth depth) {
+        public static final Material CUTOUT = new Material(true, false, false, false, false, false, BedrockActorDepth.DEFAULT);
+
+        public Material {
+            Objects.requireNonNull(depth);
+            if (emissive && !depth.repeatable()) throw new IllegalArgumentException("Unsupported split-emission depth predicate");
+            if (glint && (emissive || masked)) throw new IllegalArgumentException("Unsupported native glint material family");
+            if (masked && (!alphaTest || emissive)) throw new IllegalArgumentException("Unsupported masked material family");
+        }
+
+        public int textureCount() { return this.masked || this.glint ? 2 : 1; }
+        public Material withoutEmission() { return new Material(this.alphaTest, this.cull, false, this.uvAnimation, this.masked, this.glint, this.depth); }
+    }
     private record Definition(String parent, JsonObject fields) {}
-    private record Effective(String vertexShader, String fragmentShader, Set<String> defines,
+    private record Effective(String vertexShader, String fragmentShader, String depthFunction, Set<String> defines,
                              Set<String> states, boolean verifiedFields) {}
 }

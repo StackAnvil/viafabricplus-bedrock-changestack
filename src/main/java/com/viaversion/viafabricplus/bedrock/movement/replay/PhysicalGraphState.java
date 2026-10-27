@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 
 import net.minecraft.client.player.LocalPlayer;
@@ -45,6 +46,13 @@ public final class PhysicalGraphState {
     public boolean acceptsMotion(final Entity actor, final LocalPlayer player, final ActorMotionCommand command, final long currentLease) {
         final PhysicalActorState state = this.actors.get(actor);
         return state != null && state.accepts(command, player) && (!command.vehicle() || this.controlLease == currentLease);
+    }
+
+    public boolean acceptsMode(final LocalPlayer player, final PlayerModeMessage message) {
+        final PhysicalActorState state = this.actors.get(player);
+        return state != null && state.physical() && state.valid(player) && state.mode() != null
+                && state.id() == message.entityId() && state.uuid().equals(message.uuid())
+                && java.util.Objects.equals(state.nativeLifetime(), message.lifetime());
     }
 
     public boolean valid(final LocalPlayer player) {

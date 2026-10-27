@@ -9,6 +9,8 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderEmission;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorRenderTypes;
+import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollection;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -24,6 +26,10 @@ public abstract class MixinBedrockActorSubmission {
                                         final RenderType type, final int light, final int overlay,
                                         final int color, final UvMapping uv, final int outline,
                                         final Operation<Void> original) {
+        if (BedrockGuiActorContext.inPicture()) {
+            original.call(model, state, poses, BedrockActorRenderTypes.forGui(type), light, overlay, color, uv, outline);
+            return;
+        }
         for (final var pass : BedrockShaderEmission.passes(type)) {
             original.call(model, state, poses, pass.type(), pass.emission() ? LightCoordsUtil.FULL_BRIGHT : light,
                     pass.emission() ? OverlayTexture.NO_OVERLAY : overlay, pass.emission() ? -1 : color,

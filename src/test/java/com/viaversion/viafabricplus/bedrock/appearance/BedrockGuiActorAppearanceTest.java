@@ -51,10 +51,10 @@ final class BedrockGuiActorAppearanceTest {
             assertEquals(1, c.pose().get("head").position().x());
             assertEquals(12, b.pose().get("head").rotation().x());
             assertEquals(-8, b.pose().get("head").rotation().y());
-            assertNotEquals(a.draws().surfaces().getFirst().texture(), b.draws().surfaces().getFirst().texture());
+            assertNotEquals(a.draws().surfaces().getFirst().textures().getFirst(), b.draws().surfaces().getFirst().textures().getFirst());
             assertEquals(b.draws(), c.draws());
             assertTrue(b.draws().surfaces().getFirst().visibility().getFirst().visible());
-            assertTrue(first.materials().alphaTest(b.draws().surfaces().getFirst().material()).isPresent());
+            assertTrue(b.draws().surfaces().getFirst().materials().values().stream().allMatch(name -> first.materials().material(name).isPresent()));
         }
         assertThrows(IllegalStateException.class, () -> first.sample(2, null, 0, 0, 0));
     }
@@ -70,10 +70,10 @@ final class BedrockGuiActorAppearanceTest {
                 final var frame = sample(context, appearance, variant / 60F, variant);
                 assertEquals(1, frame.draws().surfaces().size());
                 final var draw = frame.draws().surfaces().getFirst();
-                assertTrue(selected.add(draw.texture()));
+                assertTrue(selected.add(draw.textures().getFirst()));
                 assertFalse(appearance.model(draw.geometry()).getParents().isEmpty());
-                assertNotNull(appearance.image(draw.texture()));
-                assertTrue(appearance.materials().alphaTest(draw.material()).isPresent());
+                assertNotNull(appearance.image(draw.textures().getFirst()));
+                assertTrue(draw.materials().values().stream().allMatch(name -> appearance.materials().material(name).isPresent()));
                 assertFalse(frame.pose().isEmpty());
             }
         }

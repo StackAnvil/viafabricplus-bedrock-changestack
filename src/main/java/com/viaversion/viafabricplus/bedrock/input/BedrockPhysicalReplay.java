@@ -13,6 +13,7 @@ import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalMovementCorr
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
@@ -83,6 +84,26 @@ public final class BedrockPhysicalReplay {
         if (session != null && client.player == session.player && client.level == session.level
                 && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
             session.receiveMotion(command);
+        }
+    }
+
+    public static void mode(final PlayerModeMessage message) {
+        final Minecraft client = Minecraft.getInstance();
+        if (session != null && client.player == session.player && client.level == session.level
+                && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
+            if (message.timing() == null) modeSnapshot(message);
+            else session.commands.add(new Mode(message));
+        }
+    }
+
+    public static void modeSnapshot(final PlayerModeMessage message) {
+        final Minecraft client = Minecraft.getInstance();
+        if (session != null && client.player == session.player && client.level == session.level
+                && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
+            final LocalPlayer player = session.player;
+            final Runnable restore = () -> BedrockPlayerModes.restoreUpdate(player, message);
+            if (session.openFrame && session.prepared) session.history.record(restore);
+            else session.external.add(restore);
         }
     }
 
@@ -200,9 +221,10 @@ public final class BedrockPhysicalReplay {
         else action.run();
     }
 
-    private sealed interface Command permits Correction, Motion {}
+    private sealed interface Command permits Correction, Motion, Mode {}
     private record Correction(PlayerCorrection value) implements Command {}
     private record Motion(ActorMotionCommand value) implements Command {}
+    private record Mode(PlayerModeMessage value) implements Command {}
 
     private static final class Session {
         private final LocalPlayer player;
@@ -323,6 +345,7 @@ public final class BedrockPhysicalReplay {
                 switch (command) {
                     case Correction correction -> this.scheduleCorrection(correction.value);
                     case Motion motion -> this.scheduleMotion(motion.value);
+                    case Mode mode -> this.scheduleMode(mode.value);
                 }
             }
             this.commands.clear();
@@ -350,6 +373,17 @@ public final class BedrockPhysicalReplay {
                         PhysicalMovementCorrection.apply(actor, correction);
                         this.positionSync = true;
                     }, placement.pending() || placement.dirty() && target.correction().differs(correction));
+        }
+
+        private void scheduleMode(final PlayerModeMessage message) {
+            if (!BedrockPlayerModes.matches(this.player, message)) return;
+            final var placement = message.timing().locate(this.history.oldestFrame(), this.history.completedFrame());
+            if (placement == null) return;
+            this.history.schedule(placement.frame(), state -> state.acceptsMode(this.player, message),
+                    () -> {
+                        BedrockPlayerModes.applyEvent(this.player, message);
+                        this.positionSync = true;
+                    }, placement.dirty() || placement.pending());
         }
 
         private Entity motionActor(final ActorMotionCommand command) {

@@ -35,6 +35,7 @@ public final class BedrockActorResources {
     }
 
     public static void clear() {
+        BedrockActorOcclusion.clear();
         BedrockEquipmentResources.clear();
         com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources.clear();
         BedrockShaderEmission.clear();

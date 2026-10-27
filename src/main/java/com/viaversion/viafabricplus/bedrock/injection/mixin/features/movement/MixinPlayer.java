@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
@@ -35,6 +38,7 @@ import net.raphimc.viabedrock.api.model.FlightMovement;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.spongepowered.asm.mixin.Unique;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
@@ -193,6 +197,16 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         this.viaFabricPlusBedrock$flightInputPrepared = false;
     }
 
+    @ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isSpectator()Z", ordinal = 0))
+    private boolean nativeNoClip(final boolean spectator) {
+        return BedrockPlayerModes.noClip((Player) (Object) this, spectator);
+    }
+
+    @ModifyReturnValue(method = "getDimensionChangingDelay", at = @At("RETURN"))
+    private int nativePortalDuration(final int delay) {
+        return BedrockPlayerModes.portalDuration((Player) (Object) this, delay);
+    }
+
     @Shadow protected int jumpTriggerTime;
     @Shadow protected boolean wasUnderwater;
 
@@ -202,7 +216,7 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
     @Override
     public void replayPlayerTick() {
         final Player player = (Player) (Object) this;
-        this.noPhysics = player.isSpectator();
+        this.noPhysics = BedrockPlayerModes.noClip(player, player.isSpectator());
         if (player.isSpectator() || this.isPassenger()) this.setOnGround(false);
         this.updateIsUnderwater();
         super.tick();
@@ -225,13 +239,13 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
     public void capturePlayerPhysics(final PhysicalState.Builder state) {
         final Player player = (Player) (Object) this;
         final var abilities = player.getAbilities();
-        state.capture(PhysicsField.FLYING, abilities.flying, value -> abilities.flying = value);
-        state.capture(PhysicsField.MAY_FLY, abilities.mayfly, value -> abilities.mayfly = value);
-        state.capture(PhysicsField.INVULNERABLE, abilities.invulnerable, value -> abilities.invulnerable = value);
-        state.capture(PhysicsField.INSTANT_BUILD, abilities.instabuild, value -> abilities.instabuild = value);
-        state.capture(PhysicsField.MAY_BUILD, abilities.mayBuild, value -> abilities.mayBuild = value);
-        state.capture(PhysicsField.FLYING_SPEED, abilities.getFlyingSpeed(), abilities::setFlyingSpeed);
-        state.capture(PhysicsField.WALKING_SPEED, abilities.getWalkingSpeed(), abilities::setWalkingSpeed);
+        BedrockPlayerModes.captureAbility(player, state, PhysicsField.FLYING, abilities.flying, value -> abilities.flying = value);
+        BedrockPlayerModes.captureAbility(player, state, PhysicsField.MAY_FLY, abilities.mayfly, value -> abilities.mayfly = value);
+        BedrockPlayerModes.captureAbility(player, state, PhysicsField.INVULNERABLE, abilities.invulnerable, value -> abilities.invulnerable = value);
+        BedrockPlayerModes.captureAbility(player, state, PhysicsField.INSTANT_BUILD, abilities.instabuild, value -> abilities.instabuild = value);
+        BedrockPlayerModes.captureAbility(player, state, PhysicsField.MAY_BUILD, abilities.mayBuild, value -> abilities.mayBuild = value);
+        BedrockPlayerModes.captureAbility(player, state, PhysicsField.FLYING_SPEED, abilities.getFlyingSpeed(), abilities::setFlyingSpeed);
+        BedrockPlayerModes.captureAbility(player, state, PhysicsField.WALKING_SPEED, abilities.getWalkingSpeed(), abilities::setWalkingSpeed);
         state.capture(PhysicsField.JUMP_TRIGGER, this.jumpTriggerTime, value -> this.jumpTriggerTime = value);
         state.capture(PhysicsField.WAS_UNDERWATER, this.wasUnderwater, value -> this.wasUnderwater = value);
         state.capture(PhysicsField.FOOD, player.getFoodData().getFoodLevel(), player.getFoodData()::setFoodLevel);

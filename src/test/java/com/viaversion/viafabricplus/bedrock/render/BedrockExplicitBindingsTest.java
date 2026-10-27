@@ -10,6 +10,7 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -39,7 +40,7 @@ final class BedrockExplicitBindingsTest {
             model.pose(pose);
             final var owner = new Matrix4f().translation(6, 22, 2).rotateY(.4F).scale(2 * reflection, 1, .5F)
                     .rotateZ(.3F);
-            model.bind(Map.of(), Map.of("rightitem", owner), Map.of("socket", "rightitem"));
+            model.bind(Map.of(), Map.of("rightitem", owner), resolved(Map.of("socket", "rightitem")), Map.of());
             assertTrue(owner.equals(model.boneMatrices().get("socket"), .000002F));
             final var expectedTip = new Matrix4f(owner).translate(4, -7, -4)
                     .rotateZYX(radians(30), radians(20), radians(10));
@@ -65,14 +66,14 @@ final class BedrockExplicitBindingsTest {
         for (final var order : List.of(List.of("root", "socket", "tip"), List.of("tip", "socket", "root"))) {
             final Map<String, String> bindings = new LinkedHashMap<>();
             order.forEach(name -> bindings.put(name, name + "_anchor"));
-            model.bind(Map.of(), owners, bindings);
+            model.bind(Map.of(), owners, resolved(bindings), Map.of());
             assertTrue(root.equals(model.boneMatrices().get("root"), .000002F));
             assertTrue(socket.equals(model.boneMatrices().get("socket"), .000002F));
             assertTrue(tip.equals(model.boneMatrices().get("tip"), .000002F));
         }
-        model.bind(Map.of(), Map.of(), Map.of());
+        model.bind(Map.of(), Map.of(), BedrockAttachableBindings.Resolved.EMPTY, Map.of());
         unbound.forEach((name, matrix) -> assertTrue(matrix.equals(model.boneMatrices().get(name), .000002F)));
-        model.bind(Map.of("root", new Matrix4f().scale(0)), owners, Map.of("socket", "socket_anchor"));
+        model.bind(Map.of("root", new Matrix4f().scale(0)), owners, resolved(Map.of("socket", "socket_anchor")), Map.of());
         assertEquals(0, model.boneMatrices().get("root").determinant());
         final var selected = new Matrix4f(socket);
         socket.identity();
@@ -88,7 +89,7 @@ final class BedrockExplicitBindingsTest {
                 new Matrix4f().translation(2, -3, 4).rotateZYX(.5F, -.2F, .7F).scale(-2, 3, .5F),
                 new Matrix4f().translation(-5, 9, 3).scale(0))) {
             model.pose(Map.of("socket", transform(true)));
-            model.bind(Map.of(), Map.of("rightitem", owner), Map.of("socket", "rightitem"));
+            model.bind(Map.of(), Map.of("rightitem", owner), resolved(Map.of("socket", "rightitem")), Map.of());
             final var expected = new Matrix4f().translation(owner.getTranslation(new Vector3f()));
             assertTrue(expected.equals(model.boneMatrices().get("socket"), .000002F));
         }
@@ -114,7 +115,7 @@ final class BedrockExplicitBindingsTest {
             final Map<String, String> bindings = new HashMap<>();
             row.getAsJsonObject("bindings").entrySet().forEach(entry -> bindings.put(entry.getKey(), entry.getValue().getAsString()));
             model.pose(poses);
-            model.bind(Map.of(), owners, bindings);
+            model.bind(Map.of(), owners, resolved(bindings), Map.of());
             for (final var entry : row.getAsJsonObject("matrices").entrySet()) {
                 final float[] expected = floats(entry.getValue().getAsJsonArray());
                 assertArrayEquals(expected, model.boneMatrices().get(entry.getKey()).get(new float[16]), .00006F, row.toString());
@@ -123,6 +124,78 @@ final class BedrockExplicitBindingsTest {
             }
         }
         assertEquals(96, reference.getAsJsonArray("rows").size());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_MISSING_BINDINGS", matches = ".+")
+    void matchesNativeMissingAndNonStringNamesWithoutBorrowingImplicitOwnerTransforms() throws Exception {
+        final var reference = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_MISSING_BINDINGS")))).getAsJsonObject();
+        final var collision = new Matrix4f().set(floats(reference.getAsJsonObject("collisionOwner").getAsJsonArray("matrix")));
+        for (final var value : reference.getAsJsonArray("rows")) {
+            final var row = value.getAsJsonObject();
+            final var model = BedrockGeometry.animatedModel(BedrockGeometryModel.fromJson(reference.get("geometry").toString()).getFirst(), Map.of());
+            final var sameName = new Matrix4f(collision).mul(new Matrix4f(model.boneMatrices().get("socket")).invert());
+            final Map<String, BedrockBoneAnimation.Transform> poses = new HashMap<>();
+            row.getAsJsonObject("poses").entrySet().forEach(entry -> {
+                final var pose = entry.getValue().getAsJsonObject();
+                poses.put(entry.getKey(), new BedrockBoneAnimation.Transform(vector(pose.getAsJsonArray("position")),
+                        vector(pose.getAsJsonArray("rotation")), vector(pose.getAsJsonArray("scale")), pose.get("relative").getAsBoolean()));
+            });
+            final Map<String, Matrix4f> owners = new HashMap<>();
+            row.getAsJsonObject("owners").entrySet().forEach(entry -> owners.put(entry.getKey(), new Matrix4f().set(floats(entry.getValue().getAsJsonArray()))));
+            owners.put("socket", collision);
+            final Map<String, String> targets = new HashMap<>();
+            row.getAsJsonObject("bindings").entrySet().forEach(entry -> targets.put(entry.getKey(), entry.getValue().getAsString()));
+            final var declarations = java.util.Set.copyOf(targets.keySet());
+            if (java.util.Set.of("number", "unknown").contains(row.get("resultType").getAsString())) targets.remove("socket");
+            model.pose(poses);
+            model.bind(Map.of("socket", sameName), owners, new BedrockAttachableBindings.Resolved(declarations, targets), Map.of());
+            for (final var entry : row.getAsJsonObject("matrices").entrySet()) {
+                final float[] expected = floats(entry.getValue().getAsJsonArray());
+                assertArrayEquals(expected, model.boneMatrices().get(entry.getKey()).get(new float[16]), .00006F, row.toString());
+                final var locator = new BedrockModelLocators.Locator(entry.getKey(), 0, 0, 0, 0, 0, 0, false);
+                assertArrayEquals(expected, model.locatorTransform(locator).get(new float[16]), .00006F, row.toString());
+            }
+        }
+        assertEquals(96, reference.getAsJsonArray("rows").size());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_BOUND_ANIMATION", matches = ".+")
+    void matchesNativeChannelsAppliedToBoundBonesWithoutLosingIndependentChildren() throws Exception {
+        final var reference = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_BOUND_ANIMATION")))).getAsJsonObject();
+        final var collision = new Matrix4f().set(floats(reference.getAsJsonObject("collisionOwner").getAsJsonArray("matrix")));
+        for (final var value : reference.getAsJsonArray("rows")) {
+            final var row = value.getAsJsonObject();
+            final var model = BedrockGeometry.animatedModel(BedrockGeometryModel.fromJson(reference.get("geometry").toString()).getFirst(), Map.of());
+            final var sameName = new Matrix4f(collision).mul(new Matrix4f(model.boneMatrices().get("socket")).invert());
+            final Map<String, BedrockBoneAnimation.Transform> poses = new HashMap<>();
+            row.getAsJsonObject("poses").entrySet().forEach(entry -> {
+                final var pose = entry.getValue().getAsJsonObject();
+                poses.put(entry.getKey(), new BedrockBoneAnimation.Transform(vector(pose.getAsJsonArray("position")),
+                        vector(pose.getAsJsonArray("rotation")), vector(pose.getAsJsonArray("scale")), pose.get("relative").getAsBoolean()));
+            });
+            final Map<String, Matrix4f> owners = new HashMap<>();
+            row.getAsJsonObject("owners").entrySet().forEach(entry -> owners.put(entry.getKey(), new Matrix4f().set(floats(entry.getValue().getAsJsonArray()))));
+            owners.put("socket", collision);
+            final Map<String, String> targets = new HashMap<>();
+            row.getAsJsonObject("bindings").entrySet().forEach(entry -> targets.put(entry.getKey(), entry.getValue().getAsString()));
+            final var declarations = java.util.Set.copyOf(targets.keySet());
+            if (java.util.Set.of("number", "unknown").contains(row.get("resultType").getAsString())) targets.remove("socket");
+            model.pose(poses);
+            model.bind(Map.of("socket", sameName), owners, new BedrockAttachableBindings.Resolved(declarations, targets), poses);
+            for (final var entry : row.getAsJsonObject("matrices").entrySet()) {
+                final float[] expected = floats(entry.getValue().getAsJsonArray());
+                assertArrayEquals(expected, model.boneMatrices().get(entry.getKey()).get(new float[16]), .00006F, row.toString());
+                final var locator = new BedrockModelLocators.Locator(entry.getKey(), 0, 0, 0, 0, 0, 0, false);
+                assertArrayEquals(expected, model.locatorTransform(locator).get(new float[16]), .00006F, row.toString());
+            }
+        }
+        assertEquals(96, reference.getAsJsonArray("rows").size());
+    }
+
+    private static BedrockAttachableBindings.Resolved resolved(final Map<String, String> targets) {
+        return new BedrockAttachableBindings.Resolved(targets.keySet(), targets);
     }
 
     private static void assertVertices(final BedrockAnimatedModel model, final List<ModelPart> path,

@@ -4,7 +4,19 @@
 #include <minecraft:fog.glsl>
 #include <minecraft:dynamictransforms.glsl>
 
+#ifdef GLINT
+#include <viafabricplus-bedrock:bedrock_glint.glsl>
+uniform sampler2D BedrockGlintTexture;
+layout(location = 7) in vec4 glintTexCoords;
+#ifdef GLINT_LIGHTMAP
+layout(location = 8) in vec3 glintTileLight;
+#endif
+#endif
+
 uniform sampler2D Sampler0;
+#ifdef MASKED_MULTITEXTURE
+uniform sampler2D BedrockMaskTexture;
+#endif
 layout(location = 0) in float sphericalVertexDistance;
 layout(location = 1) in float cylindricalVertexDistance;
 layout(location = 2) in vec4 vertexColor;
@@ -17,12 +29,19 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec4 color = texture(Sampler0, texCoord0);
+#ifdef MASKED_MULTITEXTURE
+    vec4 mask = texture(BedrockMaskTexture, texCoord0);
+    float keepBase = clamp(ceil((mask.r + mask.g + mask.b) * (1.0 - mask.a)), 0.0, 1.0);
+    color = mix(mask, color, keepBase);
+#endif
 #ifdef USE_EMISSIVE
     // Native AlphaTestEmissive uses inverse alpha as the emissive mask and
     // discards only entirely empty texels, including their RGB channels.
+#ifdef ALPHA_TEST
     if (dot(color, vec4(1.0)) <= 0.0) {
         discard;
     }
+#endif
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     vec3 lighting = vertexColor.rgb * ColorModulator.rgb;
 #ifndef IGNORE_LIGHTING
@@ -31,9 +50,11 @@ void main() {
     color.rgb *= mix(vec3(1.0), lighting, color.a);
 #else
     // Native ENTITY survives only when alpha is strictly above DiscardValue.x.
+#ifdef ALPHA_TEST
     if (color.a <= 0.5) {
         discard;
     }
+#endif
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     color.rgb *= vertexColor.rgb * ColorModulator.rgb;
 #ifndef IGNORE_LIGHTING
@@ -41,9 +62,25 @@ void main() {
 #endif
 #endif
 #ifdef GUI_PORTRAIT
-    color.a *= vertexColor.a * ColorModulator.a;
+    // Source alpha controls cutout and emission above. Surviving GUI fragments
+    // carry material coverage, with control opacity independent of that sample.
+    color.a = vertexColor.a * ColorModulator.a;
 #endif
     fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,
         FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart,
         FogRenderDistanceEnd, FogColor);
+#ifdef GLINT
+    vec3 firstGlint = texture(BedrockGlintTexture, fract(glintTexCoords.xy)).rgb;
+    vec3 secondGlint = texture(BedrockGlintTexture, fract(glintTexCoords.zw)).rgb;
+    vec3 tileLight = BedrockGlintTileLight.rgb;
+#ifdef GLINT_LIGHTMAP
+    tileLight *= glintTileLight;
+#endif
+    vec3 glint = (firstGlint + secondGlint) * BedrockGlintColor.rgb * tileLight;
+    fragColor.rgb += glint * glint;
+    fragColor.a = abs((firstGlint.r + secondGlint.r) * BedrockGlintColor.a * BedrockGlintTileLight.a);
+#ifdef GUI_PORTRAIT
+    fragColor.a = vertexColor.a * ColorModulator.a;
+#endif
+#endif
 }

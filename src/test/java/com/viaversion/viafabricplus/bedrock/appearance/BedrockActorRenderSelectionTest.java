@@ -16,6 +16,61 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorRenderSelectionTest {
     @Test
+    void evaluatesEveryMaterialDeclarationBeforeLaterDrawExpressions() throws Exception {
+        final var entity = new BedrockEntityData("minecraft:player",
+                new BedrockEntityData.Scripts(List.of(), List.of("v.trace=0;"),
+                        new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
+                List.of(new BedrockEntityData.RenderController("controller.render.actor", "")),
+                Map.of("base", "entity_alphatest", "glow", "entity_emissive_alpha"), Map.of(),
+                Map.of("default", "textures/custom"), Map.of("default", "geometry.custom"));
+        final var controller = org.cube.converter.parser.bedrock.controller.BedrockControllerParser.parse("""
+                {"render_controllers":{"controller.render.actor":{
+                    "geometry":"Geometry.default","textures":["Texture.default"],
+                    "materials":[
+                        {"*":"v.trace=v.trace*10+1;return Material.base;"},
+                        {"Arm*":"v.trace=v.trace*10+2;return Material.glow;"},
+                        {"*":"v.trace=v.trace*10+3;return Material.base;"}],
+                    "light_color_multiplier":"v.trace"}}}
+                """).getFirst();
+        final var selection = new BedrockPlayerControllers(entity, Map.of(controller.identifier(), controller));
+        final var surface = selection.select(0, Map.of(), Map.of(), Map.of()).surfaces().getFirst();
+        assertEquals(123F, surface.lightMultiplier());
+        assertEquals(List.of("Arm*", "*"), List.copyOf(surface.materials().keySet()));
+        assertEquals("entity_emissive_alpha", surface.materials().get("Arm*"));
+        assertThrows(UnsupportedOperationException.class, () -> surface.materials().clear());
+        assertEquals("entity_alphatest", surface.materials().get("*"));
+    }
+
+    @Test
+    void secondarySamplersPreserveExpressionsWithoutDrawingOrChangingBodyVisibility() throws Exception {
+        final var entity = new BedrockEntityData("minecraft:player",
+                new BedrockEntityData.Scripts(List.of(), List.of("v.counter=0;"),
+                        new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
+                List.of(new BedrockEntityData.RenderController("first", ""),
+                        new BedrockEntityData.RenderController("second", "v.counter==1")),
+                Map.of("default", "entity_alphatest"), Map.of(),
+                Map.of("default", "textures/entity/steve", "custom", "textures/custom"),
+                Map.of("default", "geometry.humanoid.custom"));
+        final var first = new BedrockRenderController("first", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
+                "Geometry.default", List.of("q.property('body') ? Texture.default : Texture.custom",
+                        "v.counter=v.counter+1;return Texture.default;"), List.of(), List.of(), List.of(),
+                false, "1", BedrockRenderController.UvAnimation.IDENTITY);
+        final var second = new BedrockRenderController("second", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
+                "Geometry.default", List.of("Texture.custom"), List.of(), List.of(), List.of(),
+                false, "v.counter", BedrockRenderController.UvAnimation.IDENTITY);
+        final var selection = new BedrockPlayerControllers(entity, Map.of("first", first, "second", second));
+        final var custom = selection.select(0, Map.of("body", false), Map.of(), Map.of());
+        assertFalse(custom.bodyVisible());
+        assertEquals(2, custom.surfaces().size());
+        assertTrue(custom.surfaces().stream().noneMatch(BedrockPlayerControllers.Surface::nativeBody));
+        assertEquals(1F, custom.surfaces().getLast().lightMultiplier());
+        final var body = selection.select(1, Map.of("body", true), Map.of(), Map.of());
+        assertTrue(body.bodyVisible());
+        assertEquals(1, body.surfaces().size());
+        assertEquals(1F, body.surfaces().getFirst().lightMultiplier());
+    }
+
+    @Test
     void selectsAllSurfacesAfterAnimationAndScaleInAnIndependentPerspective() throws Exception {
         final var definition = JsonParser.parseString("""
                 {"minecraft:client_entity":{"description":{"identifier":"minecraft:player",
@@ -38,12 +93,12 @@ final class BedrockActorRenderSelectionTest {
                         new BedrockEntityData.RenderController("controller.body", "!v.view")),
                 Map.of("default", "entity_alphatest"), Map.of(), Map.of("default", "textures/entity/steve"),
                 Map.of("default", "geometry.humanoid.custom", "hands", "geometry.hands"));
-        final var handsController = new BedrockRenderController("controller.hands", Map.of("*", "Material.default"),
+        final var handsController = new BedrockRenderController("controller.hands", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
                 "Array.models[v.pick]", List.of("Texture.default", "Texture.default"), List.of(), List.of(),
                 List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.default", "Geometry.hands"))),
                 true, "v.counter/11", new BedrockRenderController.UvAnimation("v.pick/4", "0", "0.5", "1"),
                 List.of(new BedrockRenderController.BoneVisibility("*", "0"), new BedrockRenderController.BoneVisibility("right*", "v.view")));
-        final var bodyController = new BedrockRenderController("controller.body", Map.of("*", "Material.default"),
+        final var bodyController = new BedrockRenderController("controller.body", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
                 "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1", BedrockRenderController.UvAnimation.IDENTITY);
         final var selection = new BedrockPlayerControllers(entity, Map.of("controller.hands", handsController, "controller.body", bodyController));
         final var body = graph.playback();
@@ -53,8 +108,10 @@ final class BedrockActorRenderSelectionTest {
         hands.scale();
         final var draws = hands.renderControllers(selection);
         assertFalse(draws.bodyVisible());
-        assertEquals(2, draws.surfaces().size());
+        assertEquals(1, draws.surfaces().size());
         final var surface = draws.surfaces().getFirst();
+        assertEquals(2, surface.textures().size());
+        assertThrows(UnsupportedOperationException.class, () -> surface.textures().clear());
         assertEquals("geometry.hands", surface.geometry());
         assertTrue(surface.ignoreLighting());
         assertEquals(1F, surface.lightMultiplier());

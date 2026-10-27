@@ -1,0 +1,77 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.iris;
+
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.backend.opengl.GlProgram;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisGlint;
+import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisGlintPrograms;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import net.irisshaders.iris.gl.blending.AlphaTest;
+import net.irisshaders.iris.gl.state.FogMode;
+import net.irisshaders.iris.pipeline.programs.ShaderKey;
+import net.irisshaders.iris.pipeline.programs.ShaderSupplier;
+import net.irisshaders.iris.pipeline.transform.Patch;
+import net.irisshaders.iris.shaderpack.loading.ProgramId;
+import net.irisshaders.iris.shaderpack.programs.ProgramFallbackResolver;
+import net.irisshaders.iris.shaderpack.programs.ProgramSource;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+
+@Pseudo
+@Mixin(targets = "net.irisshaders.iris.pipeline.IrisRenderingPipeline", remap = false)
+public abstract class MixinIrisGlintPrograms implements BedrockIrisGlintPrograms {
+    @Shadow @Final private ProgramFallbackResolver resolver;
+    @Shadow @Final private Set<GlProgram> loadedShaders;
+    @Unique private final Map<BedrockIrisGlintPrograms.Key, GlProgram> bedrock$glintPrograms = new HashMap<>();
+    @Unique private final Set<BedrockIrisGlintPrograms.Key> bedrock$unsupportedGlint = new HashSet<>();
+
+    @Shadow
+    protected abstract ShaderSupplier createShader(String name, ShaderKey key, ProgramSource source, ProgramId program,
+            AlphaTest alpha, VertexFormat format, FogMode fog, boolean intensity, boolean ignoreLightmap,
+            boolean glint, boolean text, boolean fullbright, Patch patch) throws IOException;
+
+    @Override
+    public GlProgram bedrock$glintProgram(final ShaderKey body, final BedrockIrisGlint.Lighting lighting) {
+        final var selection = new BedrockIrisGlintPrograms.Key(body, lighting);
+        if (this.bedrock$unsupportedGlint.contains(selection)) return null;
+        final GlProgram cached = this.bedrock$glintPrograms.get(selection);
+        if (cached != null) return cached;
+        final var original = this.resolver.resolveNullable(body.getProgram());
+        if (original == null) {
+            this.bedrock$unsupportedGlint.add(selection);
+            return null;
+        }
+        try {
+            final String name = "bedrock_glint_" + body.getName() + "_" + lighting;
+            final var source = IrisProgramSourceConstructor.bedrock$create(name,
+                    BedrockIrisGlint.specialize(original.getVertexSource().orElse(null), lighting),
+                    BedrockIrisGlint.specialize(original.getGeometrySource().orElse(null), lighting),
+                    BedrockIrisGlint.specialize(original.getTessControlSource().orElse(null), lighting),
+                    BedrockIrisGlint.specialize(original.getTessEvalSource().orElse(null), lighting),
+                    BedrockIrisGlint.specialize(original.getFragmentSource().orElse(null), lighting),
+                    original.getDirectives(), original.getParent());
+            final GlProgram program = this.createShader(name, body, source, body.getProgram(), body.getAlphaTest(),
+                    body.getVertexFormat(), body.getFogMode(), body.isIntensity(), body.shouldIgnoreLightmap(),
+                    true, body.isText(), false, body.patch).shader().get();
+            this.loadedShaders.add(program);
+            this.bedrock$glintPrograms.put(selection, program);
+            return program;
+        } catch (IOException | RuntimeException incompatible) {
+            this.bedrock$unsupportedGlint.add(selection);
+            ViaFabricPlusBedrock.impl().logger().warn("Could not integrate native glint with shader body {}", body, incompatible);
+            return null;
+        }
+    }
+}

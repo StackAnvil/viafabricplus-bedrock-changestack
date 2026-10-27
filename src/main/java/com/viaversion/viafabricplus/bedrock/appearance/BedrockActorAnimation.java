@@ -632,7 +632,7 @@ public final class BedrockActorAnimation {
             queries.put(
                     "any_animation_finished",
                     (Query) _ -> this.queryState != null && this.queryState.anyFinished());
-            this.molang.queries(queries, 0, time, this.delta);
+            this.molang.resetQueries(queries, 0, time, this.delta);
             this.molang.context(input.context());
             if (this.active == null) {
                 this.active = this.create(roots);
@@ -696,7 +696,7 @@ public final class BedrockActorAnimation {
         }
 
         /** Resolves bone bindings in the equipped item's sampled variable scope. */
-        public Map<String, String> bindings(final BedrockAttachableBindings bindings) throws IOException {
+        public BedrockAttachableBindings.Resolved bindings(final BedrockAttachableBindings bindings) throws IOException {
             return bindings.evaluate(this.molang);
         }
 

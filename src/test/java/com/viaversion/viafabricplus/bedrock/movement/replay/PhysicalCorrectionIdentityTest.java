@@ -15,6 +15,9 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -110,12 +113,17 @@ final class PhysicalCorrectionIdentityTest {
         when(player.getUUID()).thenReturn(uuid);
         when(player.getDeltaMovement()).thenReturn(Vec3.ZERO);
         when(player.isPassenger()).thenReturn(true);
-        try (var nativeState = mockStatic(BedrockActorState.class)) {
+        try (var nativeState = mockStatic(BedrockActorState.class); var modes = mockStatic(BedrockPlayerModes.class)) {
             nativeState.when(() -> BedrockActorState.lifetime(uuid)).thenReturn(lifetime);
             nativeState.when(() -> BedrockActorState.liveLifetime(uuid)).thenReturn(lifetime);
+            final var modeState = PlayerModeMessage.State.capture(6, 0, 80, new PlayerAbilities(10, (byte) 0, (byte) 0));
+            modes.when(() -> BedrockPlayerModes.current(player)).thenReturn(modeState);
+            final var mode = new PlayerModeMessage(1, uuid, lifetime, 1, modeState, true, null);
             final var graph = PhysicalGraphState.capture(List.of(player), List.of(), 7);
             final var timing = new MovementCorrectionTiming(100, 105, 25, 100, -1);
             assertTrue(graph.acceptsMotion(player, player, new ActorMotionCommand(1, uuid, lifetime, -1, timing, Position3f.ZERO), 7));
+            assertTrue(graph.acceptsMode(player, mode));
+            assertFalse(graph.acceptsMode(player, new PlayerModeMessage(1, uuid, UUID.randomUUID(), 2, modeState, true, null)));
             assertNull(graph.correctionTarget(player, player, new PlayerCorrection(1, uuid, lifetime, 1, -1, timing,
                     Position3f.ZERO, Position3f.ZERO, new Position2f(0, 0), null, 1.62001F, 0, false), 7));
         }

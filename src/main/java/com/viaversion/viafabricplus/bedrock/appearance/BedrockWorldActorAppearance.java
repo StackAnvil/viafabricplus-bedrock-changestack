@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.viaversion.viafabricplus.bedrock.render.BedrockGeometry;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
@@ -49,18 +50,24 @@ public final class BedrockWorldActorAppearance {
             if (!this.animation.hasCompleteQueries() || selection.surfaces().isEmpty()) return null;
             final List<Draw> draws = new ArrayList<>();
             for (final var surface : selection.surfaces()) {
-                final var controller = packs.getRenderControllers().renderControllers().get(surface.controller());
-                if (controller == null || !controller.materialsMap().keySet().equals(Set.of("*"))) return null;
                 final var geometry = packs.getModels().entityModels().get(surface.geometry());
-                final var material = materials.alphaTest(surface.material()).orElse(null);
-                if (geometry == null || material == null) return null;
-                BufferedImage image = images.get(surface.texture());
-                if (image == null) for (final var pack : packs.getPackStackTopToBottom()) {
-                    final var found = pack.content().getShortnameImage(surface.texture());
-                    if (found != null) { image = found.getImage(); images.put(surface.texture(), image); break; }
+                if (geometry == null) return null;
+                for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
+                    final var material = materials.material(group.getKey()).orElse(null);
+                    if (material == null || surface.textures().size() < material.textureCount()) return null;
+                    final List<BufferedImage> textures = new ArrayList<>();
+                    for (int slot = 0; slot < material.textureCount(); slot++) {
+                        final String path = surface.textures().get(slot);
+                        BufferedImage image = images.get(path);
+                        if (image == null) for (final var pack : packs.getPackStackTopToBottom()) {
+                            final var found = pack.content().getShortnameImage(path);
+                            if (found != null) { image = found.getImage(); images.put(path, image); break; }
+                        }
+                        if (image == null) return null;
+                        textures.add(image);
+                    }
+                    draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue()));
                 }
-                if (image == null) return null;
-                draws.add(new Draw(surface, geometry, image, material));
             }
             return new Frame(pose, scale, List.copyOf(draws), List.copyOf(sounds), List.copyOf(particles));
         }
@@ -70,5 +77,5 @@ public final class BedrockWorldActorAppearance {
                         List<Draw> draws, List<BedrockActorAnimation.SoundCue> sounds,
                         List<BedrockActorAnimation.ParticleCue> particles) {}
     public record Draw(BedrockPlayerControllers.Surface surface, BedrockGeometryModel geometry,
-                       BufferedImage image, BedrockActorMaterialDefinitions.AlphaTest material) {}
+                       List<BufferedImage> images, BedrockActorMaterialDefinitions.Material material, Set<String> bones) {}
 }

@@ -155,7 +155,7 @@ public final class BedrockMovementEffects {
         return UNDERWATER_SPEEDS.get(entityId);
     }
     public static @Nullable FlightMovementContext flightContext(final int entityId) {
-        return FLIGHT_CONTEXTS.get(entityId);
+        return BedrockPlayerModes.flightContext(FLIGHT_CONTEXTS.get(entityId));
     }
 
 }

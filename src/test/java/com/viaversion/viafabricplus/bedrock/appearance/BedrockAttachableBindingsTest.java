@@ -17,6 +17,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockAttachableBindingsTest {
     @Test
+    void distinguishesNonNamesFromEmptyStringsWithoutDiscardingOtherBoneBindings() throws Exception {
+        for (final var expression : java.util.List.of("19", "''", "' '", "'missing'")) {
+            final var binding = new BedrockAttachableBindings(JsonParser.parseString("{\"bones\":[{\"name\":\"grip\",\"binding\":\""
+                    + expression + "\"},{\"name\":\"tip\",\"binding\":\"'head'\"}]}").getAsJsonObject());
+            final var empty = new com.google.gson.JsonObject();
+            final var playback = BedrockActorAnimation.read(empty, Map.of(), empty, empty, "1.10.0").playback();
+            playback.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+            final var resolved = playback.bindings(binding);
+            assertEquals(java.util.Set.of("grip", "tip"), resolved.declared());
+            assertEquals("head", resolved.targets().get("tip"));
+            assertEquals(!expression.equals("19"), resolved.targets().containsKey("grip"));
+            assertThrows(UnsupportedOperationException.class, () -> resolved.declared().clear());
+            assertThrows(UnsupportedOperationException.class, () -> resolved.targets().clear());
+        }
+        final var unavailable = new BedrockAttachableBindings(JsonParser.parseString("""
+            {"bones":[{"name":"grip","binding":"q.unavailable"}]}
+            """).getAsJsonObject());
+        assertThrows(IOException.class, () -> evaluate(unavailable, new BedrockActorAnimation.Frame(Map.of(), Map.of())));
+    }
+
+    @Test
     void resolvesNativeSlotsAndMovesTheUsingSpyglassWithoutSwappingTheOwnerSkeleton() throws Exception {
         final var binding = new BedrockAttachableBindings(JsonParser.parseString("""
             {"bones":[{"name":"scope","binding":"q.item_slot_to_bone_name(q.main_hand_item_use_duration > 0 ? 'head' : c.item_slot)"}]}
@@ -37,7 +58,7 @@ final class BedrockAttachableBindingsTest {
     }
 
     @Test
-    void usesTheFirstNativeStringArgumentAndRejectsMissingOrNumericBindings() throws Exception {
+    void usesTheFirstNativeStringArgumentAndRetainsEmptyNamesForLocalResolution() throws Exception {
         final var binding = new BedrockAttachableBindings(JsonParser.parseString("""
             {"bones":[{"name":"grip","binding":"q.item_slot_to_bone_name(c.item_slot, 17)"}]}
             """).getAsJsonObject());
@@ -45,7 +66,7 @@ final class BedrockAttachableBindingsTest {
         final var ownerOffsets = Map.of("custom_anchor", 19F);
         assertEquals(19F, ownerOffsets.get(evaluate(binding, new BedrockActorAnimation.Frame(queries, Map.of(),
             Map.of("item_slot", "custom_anchor"))).get("grip")));
-        assertThrows(IOException.class, () -> evaluate(binding, new BedrockActorAnimation.Frame(queries, Map.of(), Map.of("item_slot", 19))));
+        assertEquals("", evaluate(binding, new BedrockActorAnimation.Frame(queries, Map.of(), Map.of("item_slot", 19))).get("grip"));
         final var query = (BedrockActorAnimation.Query) queries.get("item_slot_to_bone_name");
         assertEquals("", query.evaluate(java.util.List.of()));
     }
@@ -78,7 +99,7 @@ final class BedrockAttachableBindingsTest {
         final var empty = new com.google.gson.JsonObject();
         final var playback = BedrockActorAnimation.read(empty, Map.of(), empty, empty, "1.10.0").playback();
         playback.sample(0, frame);
-        return playback.bindings(bindings);
+        return playback.bindings(bindings).targets();
     }
 
 }

@@ -25,6 +25,27 @@ final class BedrockItemAnimationTest {
     }
 
     @Test
+    void matchesEquipmentNamesWithoutLosingNamespacesOrEmptySlots() {
+        final var shield = BedrockItemAnimation.Item.fromIdentifiers("minecraft:shield", "paper", 72000, false, ItemAnimationData.EMPTY);
+        final var custom = BedrockItemAnimation.Item.fromIdentifiers("probe:shield", "paper", 72000, false, ItemAnimationData.EMPTY);
+        final var slots = new java.util.HashMap<String, BedrockItemAnimation.Item>();
+        slots.put("slot.weapon.offhand", shield);
+        slots.put("slot.weapon.mainhand", custom);
+        slots.put("slot.armor.head", BedrockItemAnimation.Item.EMPTY);
+        final var queries = BedrockItemAnimation.equipmentQueries(slots);
+        slots.clear();
+        assertEquals("shield", shield.name());
+        assertEquals("shield", custom.name());
+        assertEquals(true, query(queries, "is_item_name_any", List.of("slot.weapon.offhand", "probe:missing", "minecraft:shield")));
+        assertEquals(false, query(queries, "is_item_name_any", List.of("slot.weapon.offhand", "probe:shield")));
+        assertEquals(true, query(queries, "is_item_name_any", List.of("slot.weapon.mainhand", 0, "probe:shield")));
+        assertEquals(false, query(queries, "is_item_name_any", List.of("slot.weapon.mainhand", 1, "probe:shield")));
+        assertEquals(false, query(queries, "is_item_name_any", List.of("slot.weapon.offhand", "shield")));
+        assertEquals(true, query(queries, "is_item_name_any", List.of("slot.armor.head", "")));
+        assertEquals(false, query(queries, "is_item_name_any", List.of("unknown", "")));
+    }
+
+    @Test
     void preservesElapsedTicksAcrossDifferentNativeAndJavaUseClocks() {
         final int nativeMax = 1440000;
         final int javaMax = 72000;

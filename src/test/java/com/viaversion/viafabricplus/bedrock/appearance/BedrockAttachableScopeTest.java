@@ -26,7 +26,7 @@ final class BedrockAttachableScopeTest {
         final var bindings = bindings();
         playback.sample(0, frame(false, "main_hand"));
         assertEquals(10F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
-        assertEquals(Map.of("z", "rightitem", "a", "head"), playback.bindings(bindings));
+        assertEquals(Map.of("z", "rightitem", "a", "head"), playback.bindings(bindings).targets());
         assertEquals(11F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
         assertEquals(1F, playback.expression("v.binding_count", -1));
         // Rendering twice at one sample time must not repeat initialization or pre-animation.
@@ -34,7 +34,7 @@ final class BedrockAttachableScopeTest {
         assertEquals(11F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
         playback.sample(1, frame(false, "off_hand"));
         assertEquals(21F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
-        assertEquals(Map.of("z", "leftitem", "a", "head"), playback.bindings(bindings));
+        assertEquals(Map.of("z", "leftitem", "a", "head"), playback.bindings(bindings).targets());
         assertEquals(22F, playback.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
     }
 
@@ -50,25 +50,25 @@ final class BedrockAttachableScopeTest {
         for (int time = 0; time < 3; time++) {
             body.sample(time, frame(false, "main_hand"));
             assertEquals("geometry.body", body.renderControllers(controllers).surfaces().getFirst().geometry());
-            assertEquals(Map.of("z", "rightitem", "a", "head"), body.bindings(bindings));
+            assertEquals(Map.of("z", "rightitem", "a", "head"), body.bindings(bindings).targets());
         }
         hands.sample(0, frame(true, "off_hand"));
         assertEquals("geometry.hands", hands.renderControllers(controllers).surfaces().getFirst().geometry());
-        assertEquals(Map.of("z", "leftitem", "a", "head"), hands.bindings(bindings));
+        assertEquals(Map.of("z", "leftitem", "a", "head"), hands.bindings(bindings).targets());
         otherOwner.sample(0, frame(false, "custom_anchor"));
         otherOwner.renderControllers(controllers);
-        assertEquals(Map.of("z", "custom_anchor", "a", "head"), otherOwner.bindings(bindings));
+        assertEquals(Map.of("z", "custom_anchor", "a", "head"), otherOwner.bindings(bindings).targets());
         assertEquals(3F, body.expression("v.binding_count", -1));
         assertEquals(1F, hands.expression("v.binding_count", -1));
         assertEquals(1F, otherOwner.expression("v.binding_count", -1));
 
         body.sample(0, frame(false, "head"));
         assertEquals(10F, body.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
-        assertEquals(Map.of("z", "head", "a", "head"), body.bindings(bindings));
+        assertEquals(Map.of("z", "head", "a", "head"), body.bindings(bindings).targets());
         final var replacement = graph.playback();
         replacement.sample(0, frame(false, "waist"));
         assertEquals(10F, replacement.renderControllers(controllers).surfaces().getFirst().lightMultiplier());
-        assertEquals(Map.of("z", "waist", "a", "head"), replacement.bindings(bindings));
+        assertEquals(Map.of("z", "waist", "a", "head"), replacement.bindings(bindings).targets());
     }
 
     @Test
@@ -82,15 +82,15 @@ final class BedrockAttachableScopeTest {
         for (int time = 0; time < 2; time++) {
             final var frame = frame(false, "main_hand");
             first.select(time, Map.of(), frame.queries(), frame.variables(), frame.context());
-            assertEquals(Map.of("grip", "rightitem"), first.bindings(bindings));
+            assertEquals(Map.of("grip", "rightitem"), first.bindings(bindings).targets());
         }
         final var frame = frame(true, "off_hand");
         second.select(0, Map.of(), frame.queries(), frame.variables(), frame.context());
-        assertEquals(Map.of("grip", "leftitem"), second.bindings(bindings));
+        assertEquals(Map.of("grip", "leftitem"), second.bindings(bindings).targets());
     }
 
     @Test
-    void inspectsDeclarationsWithoutExecutingBindingsAndRequiresNativeStringResults() throws Exception {
+    void inspectsDeclarationsWithoutExecutingBindingsAndSeparatesAbsentNames() throws Exception {
         final var packs = resources();
         final var playback = BedrockActorAnimation.serverAttachable(packs, "test:item").playback();
         final var bindings = bindings();
@@ -98,10 +98,12 @@ final class BedrockAttachableScopeTest {
         assertThrows(UnsupportedOperationException.class, () -> bindings.bones().clear());
         playback.sample(0, frame(false, "main_hand"));
         playback.renderControllers(controllers(packs));
-        assertEquals(Map.of("z", "rightitem", "a", "head"), playback.bindings(bindings));
+        assertEquals(Map.of("z", "rightitem", "a", "head"), playback.bindings(bindings).targets());
         for (final String expression : List.of("19", "''")) {
             final var geometry = JsonParser.parseString("{\"bones\":[{\"name\":\"grip\",\"binding\":\"" + expression + "\"}]}").getAsJsonObject();
-            assertThrows(IOException.class, () -> playback.bindings(new BedrockAttachableBindings(geometry)));
+            final var resolved = playback.bindings(new BedrockAttachableBindings(geometry));
+            assertEquals(Set.of("grip"), resolved.declared());
+            assertEquals(expression.equals("19") ? Map.of() : Map.of("grip", ""), resolved.targets());
         }
     }
 

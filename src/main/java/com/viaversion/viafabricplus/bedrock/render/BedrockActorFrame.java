@@ -7,11 +7,10 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import java.util.HashMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 /** Immutable camera and authoritative actor inputs for one submitted frame. */
 public record BedrockActorFrame(float seconds, float bodyYaw, double cameraOffsetX,
@@ -22,21 +21,7 @@ public record BedrockActorFrame(float seconds, float bodyYaw, double cameraOffse
         queries.put("life_time", this.seconds);
         queries.put("rotation_to_camera", (BedrockActorAnimation.Query) args ->
                 args.size() == 1 && args.getFirst() instanceof Number axis ? this.rotationToCamera(axis.intValue()) : 0F);
-        if (actor != null) {
-            queries.put("variant", actor.variant());
-            queries.put("mark_variant", actor.markVariant());
-            queries.put("property", (BedrockActorAnimation.Query) args -> args.isEmpty() ? 0F : actor.properties().getOrDefault(String.valueOf(args.getFirst()), 0F));
-            queries.put("has_property", (BedrockActorAnimation.Query) args -> !args.isEmpty() && actor.properties().containsKey(String.valueOf(args.getFirst())));
-            queries.put("is_charging", actor.flags().contains(ActorFlags.CHARGING));
-            queries.put("is_sneaking", actor.flags().contains(ActorFlags.SNEAKING));
-            queries.put("is_riding", actor.flags().contains(ActorFlags.RIDING));
-            queries.put("is_baby", actor.flags().contains(ActorFlags.BABY));
-            queries.put("is_sitting", actor.flags().contains(ActorFlags.SITTING));
-            queries.put("is_saddled", actor.flags().contains(ActorFlags.SADDLED));
-            queries.put("has_dash_cooldown", actor.flags().contains(ActorFlags.HAS_DASH_COOLDOWN));
-            queries.put("spellcolor", actor.spellColor() == null ? BedrockMolangColor.ZERO
-                    : BedrockMolangColor.fromArgb(actor.spellColor()));
-        }
+        if (actor != null) queries.putAll(BedrockActorQueries.nativeState(actor));
         return new BedrockActorAnimation.Frame(queries, Map.of());
     }
 

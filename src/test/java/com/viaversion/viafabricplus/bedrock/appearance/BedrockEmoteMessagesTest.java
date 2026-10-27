@@ -31,10 +31,15 @@ final class BedrockEmoteMessagesTest {
         files.put(
                 "en_US.lang",
                 bytes(
-                        "\uFEFFpersona.emote.chat_message=@ &hello&.\r\n"
+                        "\uFEFFpersona.offer.title=Title @&=literal\r\n"
+                                + "persona.emote.chat_message=@ &hello&.\r\n"
                                 + "persona.emote.easter_egg=@ again.\t###{LOCKED}\r\n"));
         files.put("texts/de_DE.lang", bytes("persona.emote.chat_message=@ hallo=ja.\n"));
         var messages = BedrockEmoteMessages.read(files);
+        assertEquals("Title @&=literal", messages.title("de_de"));
+        files.put("texts/de_DE.lang", bytes("persona.offer.title=\n"));
+        assertEquals("", BedrockEmoteMessages.read(files).title("de_de"));
+        files.put("texts/de_DE.lang", bytes("persona.emote.chat_message=@ hallo=ja.\n"));
         assertEquals("§bPlayer§r hallo=ja.", messages.message("de_de", false, "Player"));
         assertEquals("§bPlayer§r again.", messages.message("de_de", true, "Player"));
         assertEquals("§bPlayer§r §ahello§r.", messages.message("fr_fr", false, "Player"));

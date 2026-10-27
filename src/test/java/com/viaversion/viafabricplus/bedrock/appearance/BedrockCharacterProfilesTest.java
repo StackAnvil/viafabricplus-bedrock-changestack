@@ -327,6 +327,29 @@ final class BedrockCharacterProfilesTest {
     }
 
     @Test
+    void usesNativeDefaultsWithoutAnActiveCharacterAndPreservesExplicitWheelOverrides() throws Exception {
+        final var defaults = BedrockCharacterProfiles.defaultEmoteIds();
+        assertEquals(4, defaults.stream().distinct().count());
+        assertTrue(defaults.stream().allMatch(id -> BedrockEmotes.isBuiltin(id.split("/", 2)[0])));
+        for (final var preset : BedrockCharacterProfiles.Starter.values()) {
+            final var slot = BedrockPersonaProfileTest.starterSlot(preset);
+            assertEquals(defaults, BedrockCharacterProfiles.emoteIds(slot, List.of()));
+            final var wardrobe = new BedrockCharacterProfiles.AccountWardrobe(List.of(slot), 0, 1, new JsonObject());
+            assertEquals(defaults, BedrockCharacterProfiles.emoteIds(wardrobe, List.of()));
+            final var active = new BedrockCharacterProfiles.AccountWardrobe(List.of(slot), 1, 1, new JsonObject());
+            final var entries = slot.profile().getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+            final var selected = List.of(defaults.get(3), "/e", defaults.get(2), defaults.get(0));
+            for (int index = 0; index < 4; index++)
+                entries.get(entries.size() - 4 + index).getAsJsonObject().addProperty("id", selected.get(index));
+            assertEquals(selected, BedrockCharacterProfiles.emoteIds(active, List.of()));
+            for (int index = 0; index < 4; index++)
+                entries.get(entries.size() - 4 + index).getAsJsonObject().addProperty("id", "/e");
+            assertTrue(BedrockCharacterProfiles.emoteIds(active, List.of()).stream().allMatch("/e"::equals));
+            assertEquals(defaults, BedrockCharacterProfiles.emoteIds(wardrobe, List.of()));
+        }
+    }
+
+    @Test
     void fillsAndReordersTheFourEmoteWheelPositions() throws Exception {
         final JsonObject profiles = JsonParser.parseString("""
             {"result":[

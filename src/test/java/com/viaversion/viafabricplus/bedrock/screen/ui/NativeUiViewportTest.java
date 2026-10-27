@@ -1,10 +1,50 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.mojang.blaze3d.platform.Window;
+import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.settings.BedrockSettings;
+import com.viaversion.viafabricplus.bedrock.settings.NativeUiScale;
+import net.minecraft.client.Minecraft;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 final class NativeUiViewportTest {
+    @Test
+    void appliesTheSelectedPreferenceToTheCurrentViewportWithoutChangingJavaScale() {
+        final var game = mock(Minecraft.class);
+        final var window = mock(Window.class);
+        final var addon = mock(ViaFabricPlusBedrock.class);
+        final var settings = mock(BedrockSettings.class);
+        @SuppressWarnings("unchecked")
+        final EnumSetting<NativeUiScale> preference =
+                mock(EnumSetting.class);
+        when(game.getWindow()).thenReturn(window);
+        when(addon.settings()).thenReturn(settings);
+        when(settings.nativeUiScale()).thenReturn(preference);
+        try (final var client = mockStatic(Minecraft.class);
+             final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
+            client.when(Minecraft::getInstance).thenReturn(game);
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(addon);
+            for (final var dimensions : new int[][] {{854, 480}, {1920, 1013}, {3840, 2134}}) {
+                when(window.getWidth()).thenReturn(dimensions[0]);
+                when(window.getHeight()).thenReturn(dimensions[1]);
+                for (final int javaScale : new int[] {1, 2, 3, 4, 8}) {
+                    when(window.getGuiScale()).thenReturn(javaScale);
+                    for (final var value : NativeUiScale.values()) {
+                        when(preference.value()).thenReturn(value);
+                        final var current = NativeUiViewport.current();
+                        assertEquals(NativeUiViewport.desktop(dimensions[0], dimensions[1], value.offset(), javaScale), current);
+                        assertEquals(37.25, current.pointer(37.25 * current.renderScale()), .0001);
+                        assertEquals(javaScale, window.getGuiScale());
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void matchesExecutedTargetDesktopScaleAndOffsetBounds() {
         // Original 1.26.51.1 GuiData 141566fd0, AppPlatform desktop type 0.

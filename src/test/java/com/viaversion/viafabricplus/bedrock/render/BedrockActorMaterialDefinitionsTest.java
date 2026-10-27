@@ -14,6 +14,122 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorMaterialDefinitionsTest {
     @Test
+    void admitsHeldGlintWithoutChangingOrdinaryActorCapabilitiesOrPoisoningTheCache() {
+        final var materials = read("""
+            {"enchanted:entity_alphatest_glint":{"+defines":["USE_UV_ANIM"],"+states":["DisableDepthWrite"]},
+             "one_sided:enchanted":{"-states":["DisableCulling"],"depthFunc":"Less"},
+             "plain:enchanted":{"-defines":["GLINT"]},
+             "masked:enchanted":{"+defines":["MASKED_MULTITEXTURE"]},
+             "emissive:enchanted":{"+defines":["USE_EMISSIVE"]}}
+            """);
+        assertTrue(materials.material("enchanted").isEmpty());
+        final var enchanted = materials.heldItemMaterial("enchanted").orElseThrow();
+        assertTrue(enchanted.glint());
+        assertTrue(enchanted.alphaTest());
+        assertTrue(enchanted.uvAnimation());
+        assertFalse(enchanted.cull());
+        assertFalse(enchanted.depth().write());
+        assertEquals(2, enchanted.textureCount());
+        assertEquals(enchanted, enchanted.withoutEmission());
+        assertTrue(materials.material("enchanted").isEmpty());
+        final var oneSided = materials.heldItemMaterial("one_sided").orElseThrow();
+        assertTrue(oneSided.cull());
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN, oneSided.depth().comparison());
+        assertFalse(materials.material("plain").orElseThrow().glint());
+        assertEquals(1, materials.material("plain").orElseThrow().textureCount());
+        assertTrue(materials.heldItemMaterial("masked").isEmpty());
+        assertTrue(materials.heldItemMaterial("emissive").isEmpty());
+    }
+
+    @Test
+    void retainsMaskedSamplingAcrossInheritanceAndRejectsUnverifiedFamilyCombinations() {
+        final var materials = read("""
+            {"masked:entity_multitexture_masked":{"+defines":["USE_UV_ANIM"]},
+             "single:masked":{"-defines":["MASKED_MULTITEXTURE"]},
+             "opaque:masked":{"-defines":["ALPHA_TEST"]},
+             "emissive:masked":{"+defines":["USE_EMISSIVE"]}}
+            """);
+        final var masked = materials.material("masked").orElseThrow();
+        assertTrue(masked.masked());
+        assertTrue(masked.alphaTest());
+        assertTrue(masked.uvAnimation());
+        assertEquals(2, masked.textureCount());
+        assertEquals(masked, masked.withoutEmission());
+        assertFalse(materials.material("single").orElseThrow().masked());
+        assertEquals(1, materials.material("single").orElseThrow().textureCount());
+        assertTrue(materials.material("opaque").isEmpty());
+        assertTrue(materials.material("emissive").isEmpty());
+    }
+
+    @Test
+    void retainsOpaqueCoverageAcrossInheritanceAndEmissionChanges() {
+        final var materials = read("""
+            {"opaque:entity":{}, "two_sided:entity_nocull":{},
+             "emission:entity_emissive":{"+defines":["USE_UV_ANIM"]},
+             "cutout:emission":{"+defines":["ALPHA_TEST"]},
+             "removed:cutout":{"-defines":["ALPHA_TEST"]}}
+            """);
+        final var opaque = materials.material("opaque").orElseThrow();
+        assertFalse(opaque.alphaTest());
+        assertTrue(opaque.cull());
+        assertFalse(opaque.emissive());
+        assertFalse(materials.material("two_sided").orElseThrow().cull());
+        final var emission = materials.material("emission").orElseThrow();
+        assertFalse(emission.alphaTest());
+        assertTrue(emission.emissive());
+        assertTrue(emission.uvAnimation());
+        assertTrue(materials.material("cutout").orElseThrow().alphaTest());
+        assertEquals(emission, materials.material("removed").orElseThrow());
+        assertEquals(new BedrockActorMaterialDefinitions.Material(false, true, false, true, false, false, BedrockActorDepth.DEFAULT), emission.withoutEmission());
+    }
+
+    @Test
+    void inheritsSupportedDepthComparisonAndAllowsAnExplicitOverrideToRecoverIt() {
+        final var materials = read("""
+            {"declared:entity_alphatest":{"depthFunc":"LessEqual"},
+             "inherited:declared":{},
+             "always:declared":{"depthFunc":"Always"},
+             "unsupported:always":{"depthFunc":"Unknown"},
+             "restored:always":{"depthFunc":"LessEqual"}}
+            """);
+        final var expected = materials.material("entity_alphatest").orElseThrow();
+        assertEquals(expected, materials.material("declared").orElseThrow());
+        assertEquals(expected, materials.material("inherited").orElseThrow());
+        assertEquals(expected, materials.material("restored").orElseThrow());
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.ALWAYS_PASS, materials.material("always").orElseThrow().depth().comparison());
+        assertTrue(materials.material("unsupported").isEmpty());
+        for (final String value : List.of("null", "true", "4", "[\"LessEqual\"]", "{}", "\"lessEqual\"")) {
+            final var malformed = read("{\"invalid:entity_alphatest\":{\"depthFunc\":" + value + "}}");
+            assertTrue(malformed.material("invalid").isEmpty());
+        }
+    }
+
+    @Test
+    void inheritsDepthStateAndRestoresTheDeclaredComparisonAfterRemovingDisableFlags() {
+        final var materials = read("""
+            {"equal:entity_emissive_alpha":{"depthFunc":"Equal"},
+             "read_only:equal":{"+states":["DisableDepthWrite"]},
+             "disabled:read_only":{"+states":["DisableDepthTest"]},
+             "restore_test:disabled":{"-states":["DisableDepthTest"]},
+             "restore_write:restore_test":{"-states":["DisableDepthWrite"]},
+             "strict:entity_emissive":{"depthFunc":"Less"},
+             "strict_read_only:strict":{"+states":["DisableDepthWrite"]},
+             "strict_opaque:strict":{"-defines":["USE_EMISSIVE"]}}
+            """);
+        final var equal = materials.material("equal").orElseThrow();
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.EQUAL, equal.depth().comparison());
+        assertEquals(equal, materials.material("restore_write").orElseThrow());
+        final var readOnly = materials.material("read_only").orElseThrow();
+        assertFalse(readOnly.depth().write());
+        assertEquals(readOnly, materials.material("restore_test").orElseThrow());
+        assertEquals(BedrockActorDepth.DISABLED, materials.material("disabled").orElseThrow().depth());
+        assertEquals(readOnly.depth(), readOnly.withoutEmission().depth());
+        assertTrue(materials.material("strict").isEmpty());
+        assertTrue(materials.material("strict_read_only").orElseThrow().emissive());
+        assertTrue(materials.material("strict_opaque").orElseThrow().depth().write());
+    }
+
+    @Test
     void resolvesNativeGpuMetadataWithCpuSkinnedBuffersWithoutBroadeningServerShaders() {
         final var source = document("""
             {"entity_static":{"vertexShader":"shaders/entity.vertex","fragmentShader":"shaders/entity.fragment",
@@ -22,12 +138,12 @@ final class BedrockActorMaterialDefinitionsTest {
                 "+samplerStates":[{"samplerIndex":0,"textureFilter":"Point"}]},
              "entity:entity_static":{"+defines":["USE_OVERLAY"]},
              "entity_alphatest:entity":{"+defines":["ALPHA_TEST"],"+states":["DisableCulling"]},
-             "custom:entity_alphatest":{},"unsafe:custom":{"depthFunc":"Always"}}
+             "custom:entity_alphatest":{},"unsafe:custom":{"depthFunc":"Unknown"}}
             """);
         final var compiled = BedrockActorMaterialDefinitions.read(List.of(BedrockActorMaterialDefinitions.nativeDefinitions(source)));
-        assertFalse(compiled.alphaTest("custom").orElseThrow().cull());
-        assertTrue(compiled.alphaTest("unsafe").isEmpty());
-        assertTrue(BedrockActorMaterialDefinitions.read(List.of(source)).alphaTest("custom").isEmpty());
+        assertFalse(compiled.material("custom").orElseThrow().cull());
+        assertTrue(compiled.material("unsafe").isEmpty());
+        assertTrue(BedrockActorMaterialDefinitions.read(List.of(source)).material("custom").isEmpty());
         assertTrue(source.getAsJsonObject("materials").getAsJsonObject("entity_static").has("variants"));
     }
 
@@ -38,11 +154,11 @@ final class BedrockActorMaterialDefinitionsTest {
              "double_sided:banner":{"+states":["DisableCulling"]},
              "single_sided:double_sided":{"-states":["DisableCulling"]}}
             """);
-        assertTrue(materials.alphaTest("banner").orElseThrow().cull());
-        assertFalse(materials.alphaTest("double_sided").orElseThrow().cull());
-        assertTrue(materials.alphaTest("single_sided").orElseThrow().cull());
-        assertFalse(materials.alphaTest("entity_alphatest").orElseThrow().cull());
-        assertTrue(materials.alphaTest("entity_alphatest_one_sided").orElseThrow().cull());
+        assertTrue(materials.material("banner").orElseThrow().cull());
+        assertFalse(materials.material("double_sided").orElseThrow().cull());
+        assertTrue(materials.material("single_sided").orElseThrow().cull());
+        assertFalse(materials.material("entity_alphatest").orElseThrow().cull());
+        assertTrue(materials.material("entity_alphatest_one_sided").orElseThrow().cull());
     }
 
     @Test
@@ -52,12 +168,12 @@ final class BedrockActorMaterialDefinitionsTest {
              "double_sided:cube":{"+states":["DisableCulling"]},
              "unsupported:cube":{"+defines":["USE_ONLY_EMISSIVE"]}}
             """);
-        assertTrue(materials.alphaTest("cube").orElseThrow().cull());
-        assertTrue(materials.alphaTest("cube").orElseThrow().emissive());
-        assertFalse(materials.alphaTest("double_sided").orElseThrow().cull());
-        assertTrue(materials.alphaTest("double_sided").orElseThrow().emissive());
-        assertTrue(materials.alphaTest("entity_emissive_alpha").orElseThrow().emissive());
-        assertTrue(materials.alphaTest("unsupported").isEmpty());
+        assertTrue(materials.material("cube").orElseThrow().cull());
+        assertTrue(materials.material("cube").orElseThrow().emissive());
+        assertFalse(materials.material("double_sided").orElseThrow().cull());
+        assertTrue(materials.material("double_sided").orElseThrow().emissive());
+        assertTrue(materials.material("entity_emissive_alpha").orElseThrow().emissive());
+        assertTrue(materials.material("unsupported").isEmpty());
     }
 
     @Test
@@ -68,11 +184,11 @@ final class BedrockActorMaterialDefinitionsTest {
             """), document("""
             {"banner:entity_alphatest_one_sided":{}}
             """)));
-        assertTrue(materials.alphaTest("dependent").orElseThrow().cull());
+        assertTrue(materials.material("dependent").orElseThrow().cull());
         final var separatePack = read("""
             {"banner:entity_alphatest":{}}
             """);
-        assertFalse(separatePack.alphaTest("banner").orElseThrow().cull());
+        assertFalse(separatePack.material("banner").orElseThrow().cull());
     }
 
     @Test
@@ -83,12 +199,12 @@ final class BedrockActorMaterialDefinitionsTest {
              "replacement:emission":{"defines":["USE_OVERLAY","ALPHA_TEST"],"states":[]},
              "opaque:entity_alphatest":{"-defines":["ALPHA_TEST"]}}
             """);
-        assertTrue(materials.alphaTest("emission").orElseThrow().emissive());
-        assertFalse(materials.alphaTest("removed").orElseThrow().emissive());
-        assertFalse(materials.alphaTest("replacement").orElseThrow().emissive());
-        assertFalse(materials.alphaTest("removed").orElseThrow().cull());
-        assertTrue(materials.alphaTest("replacement").orElseThrow().cull());
-        assertTrue(materials.alphaTest("opaque").isEmpty());
+        assertTrue(materials.material("emission").orElseThrow().emissive());
+        assertFalse(materials.material("removed").orElseThrow().emissive());
+        assertFalse(materials.material("replacement").orElseThrow().emissive());
+        assertFalse(materials.material("removed").orElseThrow().cull());
+        assertTrue(materials.material("replacement").orElseThrow().cull());
+        assertFalse(materials.material("opaque").orElseThrow().alphaTest());
     }
 
     @Test
@@ -96,12 +212,12 @@ final class BedrockActorMaterialDefinitionsTest {
         final var materials = read("""
             {"shader:entity_alphatest":{"fragmentShader":"shaders/other.fragment"},
              "blend:entity_alphatest":{"+states":["Blending"]},
-             "depth:entity_alphatest":{"depthFunc":"Always"},
+             "depth:entity_alphatest":{"depthFunc":"Unknown"},
              "uv:entity_alphatest":{"+defines":["USE_UV_ANIM"]},
              "malformed:entity_alphatest":{"defines":false}}
             """);
         for (String name : List.of("shader", "blend", "depth", "malformed", "missing")) {
-            assertTrue(materials.alphaTest(name).isEmpty());
+            assertTrue(materials.material(name).isEmpty());
         }
     }
 
@@ -112,11 +228,11 @@ final class BedrockActorMaterialDefinitionsTest {
              "emissive:entity_emissive_alpha_one_sided":{"+defines":["USE_UV_ANIM"]},
              "unsupported:moving":{"+defines":["USE_COLOR_MASK"]}}
             """);
-        assertTrue(materials.alphaTest("moving").orElseThrow().uvAnimation());
-        assertTrue(materials.alphaTest("emissive").orElseThrow().uvAnimation());
-        assertTrue(materials.alphaTest("emissive").orElseThrow().emissive());
-        assertFalse(materials.alphaTest("entity_alphatest").orElseThrow().uvAnimation());
-        assertTrue(materials.alphaTest("unsupported").isEmpty());
+        assertTrue(materials.material("moving").orElseThrow().uvAnimation());
+        assertTrue(materials.material("emissive").orElseThrow().uvAnimation());
+        assertTrue(materials.material("emissive").orElseThrow().emissive());
+        assertFalse(materials.material("entity_alphatest").orElseThrow().uvAnimation());
+        assertTrue(materials.material("unsupported").isEmpty());
     }
 
     @Test
@@ -129,11 +245,11 @@ final class BedrockActorMaterialDefinitionsTest {
              "unknown:compatibility":{"+defines":["FUTURE_SHADER_EFFECT"]},
              "blend_state:compatibility":{"+states":["Blending"]}}
             """);
-        assertEquals(new BedrockActorMaterialDefinitions.AlphaTest(true, false, true), materials.alphaTest("compatibility").orElseThrow());
-        assertEquals(new BedrockActorMaterialDefinitions.AlphaTest(false, true, true), materials.alphaTest("inherited").orElseThrow());
-        assertEquals(new BedrockActorMaterialDefinitions.AlphaTest(false, true, false), materials.alphaTest("stationary").orElseThrow());
+        assertEquals(new BedrockActorMaterialDefinitions.Material(true, true, false, true, false, false, BedrockActorDepth.DEFAULT), materials.material("compatibility").orElseThrow());
+        assertEquals(new BedrockActorMaterialDefinitions.Material(true, false, true, true, false, false, BedrockActorDepth.DEFAULT), materials.material("inherited").orElseThrow());
+        assertEquals(new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, BedrockActorDepth.DEFAULT), materials.material("stationary").orElseThrow());
         for (String name : List.of("color_mask", "unknown", "blend_state")) {
-            assertTrue(materials.alphaTest(name).isEmpty());
+            assertTrue(materials.material(name).isEmpty());
         }
     }
 
@@ -143,7 +259,7 @@ final class BedrockActorMaterialDefinitionsTest {
             {"a:b":{},"b:a":{},"self:self":{},"missing_parent:absent":{}}
             """);
         for (String name : List.of("a", "b", "self", "missing_parent")) {
-            assertTrue(materials.alphaTest(name).isEmpty());
+            assertTrue(materials.material(name).isEmpty());
         }
     }
 
@@ -152,7 +268,7 @@ final class BedrockActorMaterialDefinitionsTest {
         final var materials = BedrockActorMaterialDefinitions.read(List.of(
             document("null"), document("[]"), document("false"), document("\"invalid\""),
             document("{\"banner:entity_alphatest_one_sided\":{}}")));
-        assertTrue(materials.alphaTest("banner").orElseThrow().cull());
+        assertTrue(materials.material("banner").orElseThrow().cull());
     }
 
     private static BedrockActorMaterialDefinitions read(final String materials) {

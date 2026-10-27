@@ -54,7 +54,7 @@ final class BedrockParticleQueriesTest {
                 """));
         final var environment = new BedrockMolang();
         final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
-        final var sampled = attachment(BedrockParticleQueries.actor(actor, first, rendered));
+        final var sampled = attachment(BedrockActorQueries.sample(actor, first, rendered));
         emitter.queryContext(sampled, Vec3.ZERO);
         emitter.advance(0, 10, sampled, (x, y, z) -> List.of());
         assertEquals(16, BedrockParticleEffectTest.sample(emitter).getFirst().width());
@@ -66,7 +66,7 @@ final class BedrockParticleQueriesTest {
         when(actor.isInWater()).thenReturn(false);
         when(actor.getDeltaMovement()).thenReturn(new Vec3(0, -.25, 0));
         final var second = snapshot(4, 5, 0xff806040, Map.of("growth", 1F));
-        emitter.queryContext(attachment(BedrockParticleQueries.actor(actor, second, rendered)), Vec3.ZERO);
+        emitter.queryContext(attachment(BedrockActorQueries.sample(actor, second, rendered)), Vec3.ZERO);
         assertEquals(15, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         assertEquals(9, BedrockParticleEffectTest.sample(emitter).getFirst().height());
         assertEquals(0xff806040, BedrockParticleEffectTest.sample(emitter).getFirst().color());
@@ -83,9 +83,9 @@ final class BedrockParticleQueriesTest {
     void clearsStaleNativeMetadataWhenTheCurrentActorHasNoSnapshot() throws Exception {
         final var actor = mock(Entity.class);
         when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
-        final var old = BedrockParticleQueries.actor(actor, snapshot(3, 4, 0xff123456, Map.of("growth", 7)), Map.of());
+        final var old = BedrockActorQueries.sample(actor, snapshot(3, 4, 0xff123456, Map.of("growth", 7)), Map.of());
         final var current = new BedrockMolang();
-        current.queries(BedrockParticleQueries.actor(actor, null, old));
+        current.queries(BedrockActorQueries.sample(actor, null, old));
         assertEquals(0, evaluate(current, "q.property('growth')+q.has_property('growth')+q.variant+q.mark_variant"
                 + "+q.spellcolor.r+q.spellcolor.g+q.spellcolor.b+q.spellcolor.a"));
         assertTrue(current.hasCompleteQueries());
@@ -101,7 +101,7 @@ final class BedrockParticleQueriesTest {
             when(actor.getDeltaMovement()).thenReturn(vector(row.getAsJsonArray("motion")));
             when(actor.isInWater()).thenReturn(row.get("water").getAsBoolean());
             final var environment = new BedrockMolang();
-            environment.queries(BedrockParticleQueries.actor(actor, null, Map.of("ground_speed", 99F, "is_in_water", false)));
+            environment.queries(BedrockActorQueries.sample(actor, null, Map.of("ground_speed", 99F, "is_in_water", false)));
             assertEquals(row.get("ground_speed").getAsFloat(), evaluate(environment, "q.ground_speed"));
             assertEquals(row.get("is_in_water").getAsFloat(), evaluate(environment, "q.is_in_water"));
         }
@@ -187,7 +187,7 @@ final class BedrockParticleQueriesTest {
             final var row = element.getAsJsonObject();
             final var actor = row.get("actor_bound").getAsBoolean()
                     ? attachment(Map.of("is_in_water", row.get("water").getAsBoolean(),
-                        "ground_speed", BedrockParticleQueries.groundSpeed(vector(row.getAsJsonArray("motion"))),
+                        "ground_speed", BedrockActorQueries.groundSpeed(vector(row.getAsJsonArray("motion"))),
                         "anim_time", 91F, "delta_time", 92F, "frame_alpha", 93F, "life_time", 94F)) : null;
             final var environment = new BedrockMolang();
             environment.clock(95, 96, 97);

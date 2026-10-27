@@ -18,13 +18,20 @@ public record BedrockItemAnimation(
         Item renderedMainHand,
         Item renderedOffHand,
         int remainingTicks) {
-    public record Item(String name, int maxUseTicks, boolean charged, ItemAnimationData animation) {
+    public record Item(String identifier, int maxUseTicks, boolean charged, ItemAnimationData animation) {
+        public Item {
+            if (!identifier.isEmpty() && identifier.indexOf(':') < 0) identifier = "minecraft:" + identifier;
+        }
+
+        /** The deprecated equipped-name query returns the path, while name matching retains the namespace. */
+        public String name() { return this.identifier.substring(this.identifier.indexOf(':') + 1); }
+
         public static final Item EMPTY = new Item("", 0, false, ItemAnimationData.EMPTY);
 
         public static Item fromIdentifiers(final String bedrockIdentifier, final String javaName,
                                            final int maxUseTicks, final boolean charged, final ItemAnimationData animation) {
             final String name = bedrockIdentifier == null || bedrockIdentifier.isEmpty()
-                    ? javaName : bedrockIdentifier.substring(bedrockIdentifier.indexOf(':') + 1);
+                    ? javaName : bedrockIdentifier;
             return new Item(name, animation.useDurationTicks() == null ? maxUseTicks : animation.useDurationTicks(), charged, animation);
         }
     }
@@ -114,7 +121,20 @@ public record BedrockItemAnimation(
 
     public static Map<String, Object> equipmentQueries(final Map<String, Item> equipment) {
         final Map<String, Item> snapshot = Map.copyOf(equipment);
-        return Map.of("equipped_item_any_tag", (BedrockActorAnimation.Query) arguments -> {
+        return Map.of("is_item_name_any", (BedrockActorAnimation.Query) arguments -> {
+            if (arguments.size() < 2 || !(arguments.getFirst() instanceof String slot)) return false;
+            final Item item = snapshot.get(slot);
+            if (item == null) return false;
+            int firstName = 1;
+            if (arguments.get(1) instanceof Number index) {
+                if (index.floatValue() != 0) return false;
+                firstName++;
+            }
+            for (final Object name : arguments.subList(firstName, arguments.size())) {
+                if (item.identifier().equals(name)) return true;
+            }
+            return false;
+        }, "equipped_item_any_tag", (BedrockActorAnimation.Query) arguments -> {
             if (arguments.size() < 2 || !(arguments.getFirst() instanceof String slot)) return false;
             final Item item = snapshot.get(slot);
             if (item == null) return false;

@@ -17,12 +17,10 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
-import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.NativeParticleRange;
 import net.raphimc.viabedrock.api.model.MolangVariables;
@@ -150,7 +148,7 @@ public final class BedrockServerParticles {
                 if (owner != null && (current == null || !owner.equals(current.lifetime()))) return null;
                 final float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
                 return new BedrockParticleAttachment(actor.getPosition(partialTick), actor.getYRot(partialTick), null,
-                        actor.getInterpolatedBoundingBox(partialTick), queries(actor, current)).withOffset(offset);
+                        actor.getInterpolatedBoundingBox(partialTick), BedrockActorQueries.sample(actor, current, Map.of())).withOffset(offset);
             };
         }
         try {
@@ -168,12 +166,6 @@ public final class BedrockServerParticles {
 
     private static Vec3 position(final Position3f position) {
         return new Vec3(position.x(), position.y(), position.z());
-    }
-
-    private static Map<String, Object> queries(final Entity actor, final NativeActorMessage.Snapshot state) {
-        return BedrockParticleQueries.actor(actor, state, Map.of("is_sneaking", actor.isShiftKeyDown(),
-                "is_riding", actor.isPassenger(), "is_swimming", actor.isSwimming(),
-                "is_gliding", actor instanceof LivingEntity living && living.isFallFlying()));
     }
 
     private static void fallback(final NativeParticlePlaybackMessage message, final ClientLevel level) {

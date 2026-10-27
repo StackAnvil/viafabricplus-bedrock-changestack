@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockHeldAttachableBindingsTest {
     @Test
-    void routesAuthoredSlotQueriesThroughTheOwnerMatricesWithoutKeepingThePreviousAnchor() throws Exception {
+    void routesSlotQueriesAndLeavesUnresolvedDeclarationsInTheirLocalHierarchy() throws Exception {
         final String bones = """
             {"name":"socket","pivot":[0,0,0],"binding":"q.item_slot_to_bone_name(c.item_slot)"},
             {"name":"blade","parent":"socket","pivot":[2,3,4],
@@ -46,13 +46,23 @@ final class BedrockHeldAttachableBindingsTest {
             playback.sample(frame++, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(),
                 Map.of(), Map.of("item_slot", slot.getKey())));
             final var bindings = playback.bindings(resolver);
-            assertEquals(1, ancestry.ownerBones(bindings).orElseThrow().size());
+            assertTrue(ancestry.hasBindingPath(bindings.declared()));
             model.pose(Map.of());
-            model.bind(Map.of(), owners, bindings);
+            model.bind(Map.of(), owners, bindings, Map.of());
             assertTrue(slot.getValue().equals(model.boneMatrices().get("socket"), .000002F));
             final var expected = new Matrix4f(slot.getValue()).translate(2, -3, 4);
             expected.m30(expected.m30() / 16F).m31(expected.m31() / 16F).m32(expected.m32() / 16F);
-            assertTrue(expected.equals(model.drawingMatrices().get(blade), .000002F));
+            assertArrayEquals(expected.get(new float[16]), model.drawingMatrices().get(blade).get(new float[16]), .000002F);
+        }
+        for (final var slot : List.of("missing", "", " ")) {
+            playback.sample(frame++, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(), Map.of(), Map.of("item_slot", slot)));
+            final var bindings = playback.bindings(resolver);
+            assertTrue(ancestry.hasBindingPath(bindings.declared()));
+            model.pose(Map.of());
+            model.bind(Map.of("socket", new Matrix4f().translation(101, 202, 303)), owners, bindings, Map.of());
+            assertArrayEquals(new Matrix4f().translation(0, 24, 0).get(new float[16]), model.boneMatrices().get("socket").get(new float[16]), .000002F, slot + bindings);
+            final var expected = new Matrix4f().translation(2F / 16F, 21F / 16F, 4F / 16F);
+            assertArrayEquals(expected.get(new float[16]), model.drawingMatrices().get(blade).get(new float[16]), .000002F);
         }
     }
 
@@ -65,25 +75,21 @@ final class BedrockHeldAttachableBindingsTest {
         assertFalse(new BedrockHeldAttachableBindings(harness).hasBindingPath(Set.of()));
         assertTrue(new BedrockHeldAttachableBindings(harness).hasBindingPath(Set.of("body")));
         assertFalse(new BedrockHeldAttachableBindings(harness).hasBindingPath(Set.of("goggles")));
-        assertTrue(new BedrockHeldAttachableBindings(harness).ownerBones(Map.of()).isEmpty());
-        // A server can deliberately replace this wearable with a handheld model through an authored binding.
-        assertEquals(Set.of("rightItem"), new BedrockHeldAttachableBindings(harness).ownerBones(Map.of("body", "rightItem")).orElseThrow());
         final var bow = geometry("""
                 {"name":"rightitem","pivot":[-6,22,2],"cubes":[{"origin":[-7,16,2],"size":[2,12,1],"uv":[0,0]}]}
                 """);
-        assertEquals(Set.of("rightitem"), new BedrockHeldAttachableBindings(bow).ownerBones(Map.of()).orElseThrow());
+        assertTrue(new BedrockHeldAttachableBindings(bow).hasBindingPath(Set.of()));
         final var customLegacy = geometry("""
                 {"name":"left_item","pivot":[0,0,0],"cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}
                 """);
-        assertEquals(Set.of("left_item"), new BedrockHeldAttachableBindings(customLegacy).ownerBones(Map.of()).orElseThrow());
+        assertTrue(new BedrockHeldAttachableBindings(customLegacy).hasBindingPath(Set.of()));
         final var shield = geometry("""
                 {"name":"shield","pivot":[0,0,0]},
                 {"name":"plate","parent":"shield","pivot":[0,0,0],"cubes":[{"origin":[-6,-11,-2],"size":[12,22,1],"uv":[0,0]}]}
                 """);
         final var prepared = new BedrockHeldAttachableBindings(shield);
-        assertEquals(Set.of("leftItem"), prepared.ownerBones(Map.of("shield", "leftItem")).orElseThrow());
-        assertEquals(Set.of("head"), prepared.ownerBones(Map.of("shield", "head")).orElseThrow());
-        assertTrue(prepared.ownerBones(Map.of()).isEmpty());
+        assertTrue(prepared.hasBindingPath(Set.of("shield")));
+        assertFalse(prepared.hasBindingPath(Set.of()));
     }
 
     @Test
@@ -95,9 +101,7 @@ final class BedrockHeldAttachableBindingsTest {
         assertTrue(bow.getParents().getFirst().getCubes().isEmpty());
         final var prepared = new BedrockHeldAttachableBindings(bow, Set.of("rightitem"));
         assertTrue(prepared.hasBindingPath(Set.of()));
-        assertEquals(Set.of("rightitem"), prepared.ownerBones(Map.of()).orElseThrow());
-        assertEquals(Set.of("leftItem"), prepared.ownerBones(Map.of("rightitem", "leftItem")).orElseThrow());
-        assertTrue(new BedrockHeldAttachableBindings(bow).ownerBones(Map.of()).isEmpty());
+        assertFalse(new BedrockHeldAttachableBindings(bow).hasBindingPath(Set.of()));
     }
 
     @Test
@@ -108,14 +112,11 @@ final class BedrockHeldAttachableBindingsTest {
                 """);
         assertFalse(new BedrockHeldAttachableBindings(mixed).hasBindingPath(Set.of("grip")));
         assertTrue(new BedrockHeldAttachableBindings(mixed).hasBindingPath(Set.of("grip", "body")));
-        assertTrue(new BedrockHeldAttachableBindings(mixed).ownerBones(Map.of("grip", "rightItem")).isEmpty());
         final var cycle = geometry("""
                 {"name":"one","parent":"two","pivot":[0,0,0],"cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]},
                 {"name":"two","parent":"one","pivot":[0,0,0]}
                 """);
         assertFalse(new BedrockHeldAttachableBindings(cycle).hasBindingPath(Set.of("one", "two")));
-        assertTrue(new BedrockHeldAttachableBindings(cycle).ownerBones(Map.of()).isEmpty());
-        assertTrue(new BedrockHeldAttachableBindings(mixed).ownerBones(Map.of("grip", "")).isEmpty());
     }
 
     private static BedrockGeometryModel geometry(final String bones) throws Exception {

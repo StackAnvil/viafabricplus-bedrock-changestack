@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern;
 
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 
@@ -11,8 +13,47 @@ import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.List;
 
 final class BedrockPlayerModelTest {
+    @Test
+    void appliesControllerVisibilityWithoutBoneTransformsAndRestoresTheJavaTree() {
+        final var geometry = BedrockGeometryModel.fromJson("""
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.visibility","texture_width":64,"texture_height":64},
+                "bones":[{"name":"root","pivot":[0,0,0]},
+                {"name":"body","parent":"root","pivot":[0,24,0],"cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[0,0]}]},
+                {"name":"head","parent":"root","pivot":[0,24,0],"cubes":[{"origin":[-4,24,-4],"size":[8,8,8],"uv":[0,0]}]},
+                {"name":"badge","parent":"head","pivot":[0,24,0],"cubes":[{"origin":[0,24,-5],"size":[1,1,1],"uv":[0,0]}]}]}]}
+                """).getFirst();
+        final var model = BedrockGeometry.playerModel(geometry, false);
+        final State state = new State();
+        state.visibility = visibility(true);
+        model.setupAnim(state);
+        assertTrue(model.root().hasChild("animated"));
+        final var root = model.root().getChild("animated").getChild("root");
+        assertFalse(root.getChild("body").getChild("cube_0").visible);
+        assertTrue(root.getChild("head").getChild("cube_0").visible);
+        assertTrue(root.getChild("head").getChild("badge").getChild("cube_0").visible);
+
+        state.visibility = visibility(false);
+        model.setupAnim(state);
+        assertFalse(root.getChild("head").getChild("cube_0").visible);
+        assertTrue(root.getChild("head").getChild("badge").getChild("cube_0").visible);
+
+        state.visibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
+        model.setupAnim(state);
+        assertFalse(model.root().hasChild("animated"));
+        assertTrue(model.body.getChild("cube_0").visible);
+        assertTrue(model.head.getChild("cube_0").visible);
+    }
+
+    private static BedrockActorAnimation.Visibility visibility(final boolean head) {
+        return new BedrockActorAnimation.Visibility(true, List.of(List.of(
+                new BedrockActorAnimation.PartVisibility(BedrockBonePattern.wildcard("*"), false),
+                new BedrockActorAnimation.PartVisibility(BedrockBonePattern.wildcard("head"), head),
+                new BedrockActorAnimation.PartVisibility(BedrockBonePattern.wildcard("badge"), true))));
+    }
+
     @Test
     void switchesTreesForAnEmoteAndRestoresTheOrdinaryPlayer() throws Exception {
         final var geometry =
@@ -142,12 +183,13 @@ final class BedrockPlayerModelTest {
         assertEquals(6, BedrockAnimatedModel.deformations(owner).size());
     }
 
+
     private static final class State extends AvatarRenderState implements BedrockPlayerAnimationState {
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
-        private com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility =
-                com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility.UNSPECIFIED;
-        @Override public com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility bedrockBodyVisibility() { return this.visibility; }
-        @Override public void bedrockBodyVisibility(final com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility) { this.visibility = visibility; }
+        private BedrockActorAnimation.Visibility visibility =
+                BedrockActorAnimation.Visibility.UNSPECIFIED;
+        @Override public BedrockActorAnimation.Visibility bedrockBodyVisibility() { return this.visibility; }
+        @Override public void bedrockBodyVisibility(final BedrockActorAnimation.Visibility visibility) { this.visibility = visibility; }
 
         @Override
         public Map<String, BedrockBoneAnimation.Transform> bedrockAnimationPose() {

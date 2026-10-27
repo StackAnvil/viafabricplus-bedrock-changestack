@@ -1,0 +1,176 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.input;
+
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
+
+import java.util.Objects;
+import java.util.function.Consumer;
+
+/** Live native owners stay separate from the historical copies used during physical replay. */
+public final class BedrockPlayerModes {
+    private static PlayerModeMessage latest;
+
+    private BedrockPlayerModes() {}
+
+    public static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(PlayerModePayload.TYPE, PlayerModePayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+            clear();
+            ClientPlayNetworking.registerReceiver(PlayerModePayload.TYPE, (payload, context) -> {
+                final var message = payload.message();
+                final LocalPlayer player = context.player();
+                if (context.client().getConnection() == listener && BedrockInputPermissions.isBedrockConnection()) receive(player, message);
+            });
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            if (client.getConnection() == null || client.getConnection() == listener) clear();
+        });
+    }
+
+    static void clear() {
+        latest = null;
+    }
+
+    static void receive(final LocalPlayer player, final PlayerModeMessage message) {
+        if (!matches(player, message) || latest != null && message.sequence() <= latest.sequence()) return;
+        latest = message;
+        applyAbilities(player, message.state());
+        if (message.change()) {
+            applyModeEffects(player, message.state().eventMode());
+            BedrockPhysicalReplay.mode(message);
+        } else {
+            BedrockPhysicalReplay.modeSnapshot(message);
+        }
+    }
+
+    public static boolean matches(final LocalPlayer player, final PlayerModeMessage message) {
+        return player != null && !player.isRemoved() && player.getId() == message.entityId()
+                && player.getUUID().equals(message.uuid())
+                && Objects.equals(BedrockActorState.liveLifetime(player.getUUID()), message.lifetime());
+    }
+
+    public static PlayerModeMessage.State current(final Player player) {
+        if (latest == null) return null;
+        final Minecraft client = Minecraft.getInstance();
+        final LocalPlayer local = client == null ? null : client.player;
+        if (player != local || !matches(local, latest)) return null;
+        return PhysicalReplayContext.playerMode(latest.state());
+    }
+
+    public static void capture(final LocalPlayer player, final PhysicalState.Builder builder) {
+        PlayerModeMessage.State state = current(player);
+        if (state != null) {
+            // Native flight toggles write Base. Preserve the captured toggle without flattening policy layers.
+            final var abilities = state.abilities();
+            final boolean policy = state.layers().stream().anyMatch(layer -> layer.id() > 1 && (layer.declared() & 1 << AbilitiesIndex.Flying.getValue()) != 0);
+            if (!policy) {
+                abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, player.getAbilities().flying);
+                state = PlayerModeMessage.State.capture(state.gameType(), state.levelGameType(), state.portalDuration(), abilities);
+            }
+        }
+        builder.snapshot(Field.NATIVE_MODE, state, PhysicalReplayContext::restorePlayerMode);
+    }
+
+    public static <T> void captureAbility(final Player player, final PhysicalState.Builder state, final Enum<?> key, final T value, final Consumer<T> setter) {
+        if (current(player) == null) state.capture(key, value, setter);
+        else state.snapshot(key, value, setter);
+    }
+
+    public static void restoreSnapshot(final LocalPlayer player, final PlayerModeMessage.State state) {
+        PhysicalReplayContext.restorePlayerMode(state);
+        PhysicalReplayContext.restoreGameMode(javaMode(state));
+        applyAbilities(player, state);
+    }
+
+    public static void restoreUpdate(final LocalPlayer player, final PlayerModeMessage message) {
+        restoreSnapshot(player, message.state());
+        if (message.change()) applyModeEffects(player, message.state().eventMode());
+    }
+
+    public static void applyEvent(final LocalPlayer player, final PlayerModeMessage message) {
+        final PlayerModeMessage.State previous = current(player);
+        if (previous == null) return;
+        final int mode = message.state().eventMode();
+        restoreSnapshot(player, transition(previous, mode));
+        applyModeEffects(player, mode);
+    }
+
+    static PlayerModeMessage.State transition(final PlayerModeMessage.State previous, final int mode) {
+        final var abilities = previous.abilities();
+        final var gameType = net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.getByValue(mode,
+                net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.Undefined);
+        abilities.applyGameType(gameType, gameType);
+        return PlayerModeMessage.State.capture(mode, mode,
+                PlayerModeMessage.State.portalDuration(mode, previous.portalDuration()), abilities);
+    }
+
+    public static boolean noClip(final Player player, final boolean fallback) {
+        final var state = current(player);
+        return state == null ? fallback : state.abilities().getBooleanValue(AbilitiesIndex.NoClip);
+    }
+
+    public static int portalDuration(final Player player, final int fallback) {
+        final var state = current(player);
+        return state == null ? fallback : state.portalDuration();
+    }
+
+    public static FlightMovementContext flightContext(final FlightMovementContext live) {
+        final var player = Minecraft.getInstance().player;
+        final var state = current(player);
+        return live == null || state == null || live.entityId() != player.getId() ? live
+                : new FlightMovementContext(live.entityId(), state.gameType(), state.levelGameType(),
+                    state.abilities().getFloatValue(AbilitiesIndex.VerticalFlySpeed), live.legacyFriction(), live.frictionModifier(), live.dragModifier());
+    }
+
+    private static GameType javaMode(final PlayerModeMessage.State state) {
+        final var raw = net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.getByValue(state.gameType());
+        final var world = net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType.getByValue(state.levelGameType());
+        return GameType.byId(GameTypeRewriter.getEffectiveGameMode(raw, world).ordinal());
+    }
+
+    private static void applyAbilities(final LocalPlayer player, final PlayerModeMessage.State state) {
+        final PlayerAbilities nativeAbilities = state.abilities();
+        final var abilities = player.getAbilities();
+        abilities.flying = nativeAbilities.getBooleanValue(AbilitiesIndex.Flying);
+        abilities.mayfly = nativeAbilities.getBooleanValue(AbilitiesIndex.MayFly);
+        abilities.invulnerable = nativeAbilities.getBooleanValue(AbilitiesIndex.Invulnerable);
+        abilities.instabuild = nativeAbilities.getBooleanValue(AbilitiesIndex.Instabuild);
+        abilities.mayBuild = nativeAbilities.getBooleanValue(AbilitiesIndex.Build);
+        abilities.setFlyingSpeed(nativeAbilities.getFloatValue(AbilitiesIndex.FlySpeed));
+        abilities.setWalkingSpeed(nativeAbilities.getFloatValue(AbilitiesIndex.WalkSpeed));
+        player.noPhysics = nativeAbilities.getBooleanValue(AbilitiesIndex.NoClip);
+    }
+
+    static void applyModeEffects(final LocalPlayer player, final int mode) {
+        if (mode != 6) return;
+        player.setOnGround(false);
+        player.horizontalCollision = false;
+        player.verticalCollision = false;
+        player.verticalCollisionBelow = false;
+        player.minorHorizontalCollision = false;
+        final Vec3 motion = player.getDeltaMovement();
+        if (motion.y < 0 && motion.y > -.0801F) player.setDeltaMovement(motion.x, 0, motion.z);
+    }
+
+    private enum Field { NATIVE_MODE }
+}

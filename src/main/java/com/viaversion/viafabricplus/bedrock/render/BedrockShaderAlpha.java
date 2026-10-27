@@ -7,23 +7,37 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 /** The material of the GPU pipeline being bound, rather than the shared shader program. */
 public final class BedrockShaderAlpha {
-    private static final ThreadLocal<float[]> REFERENCE = ThreadLocal.withInitial(() -> new float[] {Float.NaN});
+    public static final float OPAQUE_REFERENCE = -1F;
+    private static final ThreadLocal<State> REFERENCE = ThreadLocal.withInitial(State::new);
 
     private BedrockShaderAlpha() {}
 
     public static float reference(final float fallback) {
-        final float value = REFERENCE.get()[0];
+        final float value = REFERENCE.get().reference;
         return Float.isNaN(value) ? fallback : value;
     }
 
     public static void bind(final float reference, final Runnable action) {
-        final float[] current = REFERENCE.get();
-        final float previous = current[0];
-        current[0] = reference;
+        bind(reference, false, action);
+    }
+
+    public static boolean masked() { return REFERENCE.get().masked; }
+
+    public static void bind(final float reference, final boolean masked, final Runnable action) {
+        final State current = REFERENCE.get();
+        final float previous = current.reference;
+        final boolean previousMask = current.masked;
+        current.reference = reference;
+        current.masked = masked;
         try {
             action.run();
         } finally {
-            current[0] = previous;
+            current.reference = previous;
+            current.masked = previousMask;
         }
+    }
+    private static final class State {
+        private float reference = Float.NaN;
+        private boolean masked;
     }
 }

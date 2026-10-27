@@ -106,14 +106,20 @@ public final class BedrockEntityResources {
         private final ResourcePackStorage packs;
         private final BedrockResourceLibrary library;
         private final String identifier;
+        private final boolean ignoresOcclusion;
 
         private Definition(final ResourcePackStorage packs, final BedrockResourceLibrary library, final String identifier) {
             this.packs = packs;
             this.library = library;
             this.identifier = identifier;
+            this.ignoresOcclusion = com.viaversion.viafabricplus.bedrock.render.BedrockActorOcclusion.ignoresOcclusion(
+                    packs.getEntities().get(identifier).entityData().getMaterials().values(),
+                    com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.load(packs));
         }
 
         public ResourcePackStorage packs() { return this.packs; }
+
+        public boolean ignoresOcclusion() { return this.ignoresOcclusion; }
 
         public BedrockActorAnimation animation() throws IOException {
             return this.animation(BedrockClassicOptions.EMPTY);

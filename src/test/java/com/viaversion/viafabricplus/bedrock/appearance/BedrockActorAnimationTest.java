@@ -35,11 +35,11 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
-    void reportsUnsupportedQueriesFromNestedBonePlaybackWithoutChangingMolangZeroDefaults() throws IOException {
+    void recoversMissingBoneQueriesWithoutResettingPlaybackOrMolangDefaults() throws IOException {
         final var graph = BedrockActorAnimation.read(json("""
             {"animations":{"pose":"animation.pose"},"scripts":{"animate":["pose"]}}
             """), Map.of(), json("""
-            {"animation.pose":{"bones":{"head":{"position":["q.unavailable",0,0]}}}}
+            {"animation.pose":{"animation_length":2,"loop":true,"bones":{"head":{"position":["q.unavailable",0,0],"rotation":[0,0,"q.anim_time*10"]}}}}
             """), new JsonObject(), "1.10.0");
         final var supported = graph.playback();
         assertEquals(8F, supported.sample(0, new BedrockActorAnimation.Frame(Map.of("unavailable", 8F), Map.of())).get("head").position().x());
@@ -49,6 +49,12 @@ final class BedrockActorAnimationTest {
         assertFalse(unsupported.hasCompleteQueries());
         assertTrue(supported.hasCompleteQueries());
         assertTrue(unsupported.fork().hasCompleteQueries());
+        unsupported.sample(.5F, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+        assertFalse(unsupported.hasCompleteQueries());
+        final var resumed = unsupported.sample(1.25F, new BedrockActorAnimation.Frame(Map.of("unavailable", 14F), Map.of()));
+        assertTrue(unsupported.hasCompleteQueries());
+        assertEquals(14F, resumed.get("head").position().x());
+        assertEquals(12.5F, resumed.get("head").rotation().z());
     }
 
     @Test

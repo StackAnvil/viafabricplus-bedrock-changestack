@@ -1,0 +1,222 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+final class BedrockActorQueriesTest {
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        for (final var item : java.util.List.of(Items.DIAMOND_HELMET, Items.CARVED_PUMPKIN))
+            if (!item.builtInRegistryHolder().areComponentsBound())
+                item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+    }
+
+    @Test
+    void samplesHeadEquipmentWithoutRetainingStacksOrStaleCarrierValues() throws Exception {
+        final var actor = mock(LivingEntity.class);
+        when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var environment = new BedrockMolang();
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString("\"q.has_head_gear ? 7 : 3\""), 0);
+        Map<String, Object> captured = Map.of("geometry_scale", 2F);
+        Map<String, Object> helmet = null;
+        for (final ItemStack head : java.util.List.of(ItemStack.EMPTY, new ItemStack(Items.DIAMOND_HELMET),
+                new ItemStack(Items.CARVED_PUMPKIN), ItemStack.EMPTY)) {
+            when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(head);
+            captured = BedrockActorQueries.sample(actor, state(Set.of()), captured);
+            environment.resetQueries(captured);
+            assertEquals(head.isEmpty() ? 3 : 7, environment.evaluate(expression, 0));
+            assertTrue(environment.hasCompleteQueries());
+            assertEquals(2F, captured.get("geometry_scale"));
+            if (!head.isEmpty()) helmet = captured;
+        }
+        environment.resetQueries(helmet);
+        assertEquals(7, environment.evaluate(expression, 0));
+        final var carrier = mock(Entity.class);
+        when(carrier.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var unknown = BedrockActorQueries.sample(carrier, state(Set.of()), helmet);
+        assertFalse(unknown.containsKey("has_head_gear"));
+        assertEquals(true, helmet.get("has_head_gear"));
+    }
+
+    @Test
+    void samplesNativeVehicleTypesAndClearsUnavailableOrDismountedBindings() throws Exception {
+        final var actor = mock(Entity.class);
+        when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var vehicle = mock(Entity.class);
+        final UUID vehicleId = UUID.randomUUID();
+        when(vehicle.getUUID()).thenReturn(vehicleId);
+        final var known = new java.util.HashMap<UUID, NativeActorMessage.Snapshot>();
+        final var environment = new BedrockMolang();
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
+                "\"q.is_riding_any_entity_of_type('minecraft:horse','test:boat') ? 9 : 4\""), 0);
+        Map<String, Object> captured = Map.of();
+        Map<String, Object> mounted = null;
+        try (final var states = mockStatic(BedrockActorState.class)) {
+            states.when(() -> BedrockActorState.state(vehicleId)).thenAnswer(_ -> known.get(vehicleId));
+            for (final String identifier : java.util.List.of("", "minecraft:boat", "minecraft:horse", "test:boat")) {
+                when(actor.getVehicle()).thenReturn(identifier.isEmpty() ? null : vehicle);
+                final var source = state(Set.of());
+                known.put(vehicleId, new NativeActorMessage.Snapshot(vehicleId, UUID.randomUUID(), false, 1,
+                        identifier, "", 1F, Set.of(), 0, 0, null, Map.of()));
+                captured = BedrockActorQueries.sample(actor, source, captured);
+                environment.resetQueries(captured);
+                assertEquals(identifier.equals("minecraft:horse") || identifier.equals("test:boat") ? 9 : 4,
+                        environment.evaluate(expression, 0));
+                assertTrue(environment.hasCompleteQueries());
+                mounted = captured;
+            }
+            known.clear();
+            final var unavailable = BedrockActorQueries.sample(actor, state(Set.of()), captured);
+            assertFalse(unavailable.containsKey("is_riding_any_entity_of_type"));
+            environment.resetQueries(unavailable);
+            environment.evaluate(expression, 0);
+            assertFalse(environment.hasCompleteQueries());
+            when(actor.getVehicle()).thenReturn(null);
+            final var dismounted = BedrockActorQueries.sample(actor, state(Set.of()), unavailable);
+            environment.resetQueries(dismounted);
+            assertEquals(4, environment.evaluate(expression, 0));
+            assertTrue(environment.hasCompleteQueries());
+            environment.resetQueries(mounted);
+            assertEquals(9, environment.evaluate(expression, 0));
+        }
+    }
+
+    @Test
+    void evaluatesNativeIntegerQueriesAcrossUpdatesAndClearsUnavailableVersions() throws Exception {
+        final var carrier = mock(Entity.class);
+        when(carrier.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var legacy = state(Set.of());
+        final var environment = new BedrockMolang();
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString("\"q.skin_id + 10 * q.trade_tier\""), 0);
+        Map<String, Object> captured = Map.of("geometry_scale", 2F);
+        Map<String, Object> first = null;
+        for (final var metadata : java.util.List.of(Map.of(ActorDataIds.SKIN_ID, 2, ActorDataIds.TRADE_TIER, 3),
+                Map.of(ActorDataIds.SKIN_ID, -1), Map.<ActorDataIds, Integer>of())) {
+            final var current = new NativeActorMessage.Snapshot(legacy.uuid(), legacy.lifetime(), false, legacy.runtimeId(),
+                    legacy.identifier(), legacy.name(), 1F, Set.of(), 0, 0, null, Map.of(), -7L, 0L, metadata);
+            captured = BedrockActorQueries.sample(carrier, current, captured);
+            environment.queries(captured);
+            assertEquals(metadata.getOrDefault(ActorDataIds.SKIN_ID, 0) + 10 * metadata.getOrDefault(ActorDataIds.TRADE_TIER, 0),
+                    environment.evaluate(expression, 0));
+            assertEquals(2F, captured.get("geometry_scale"));
+            if (first == null) first = captured;
+        }
+        environment.queries(first);
+        assertEquals(32, environment.evaluate(expression, 0));
+        for (final var retired : java.util.Arrays.asList(legacy, null)) {
+            final var unavailable = BedrockActorQueries.sample(carrier, retired, first);
+            assertFalse(unavailable.containsKey("skin_id"));
+            assertFalse(unavailable.containsKey("trade_tier"));
+            assertEquals(2F, unavailable.get("geometry_scale"));
+        }
+        assertThrows(UnsupportedOperationException.class, () -> BedrockActorQueries.sample(carrier, legacy, Map.of()).clear());
+    }
+
+    @Test
+    void evaluatesTargetMetadataWithoutTrackedTargetAndClearsUnknownLegacyState() throws Exception {
+        final var carrier = mock(Entity.class);
+        when(carrier.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var legacy = state(Set.of());
+        final var environment = new BedrockMolang();
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString("\"q.has_target ? 9 : 4\""), 0);
+        Map<String, Object> captured = Map.of();
+        for (long target : new long[]{0, 1, -1, Long.MIN_VALUE, Long.MAX_VALUE}) {
+            final var current = new NativeActorMessage.Snapshot(legacy.uuid(), legacy.lifetime(), false, legacy.runtimeId(),
+                    legacy.identifier(), legacy.name(), 1F, Set.of(), 0, 0, null, Map.of(), -7L, target);
+            captured = BedrockActorQueries.sample(carrier, current, captured);
+            environment.queries(captured);
+            assertEquals(target == 0 ? 4 : 9, environment.evaluate(expression, 0));
+        }
+        assertEquals(true, captured.get("has_target"));
+        assertFalse(BedrockActorQueries.sample(carrier, legacy, captured).containsKey("has_target"));
+        assertFalse(BedrockActorQueries.sample(carrier, null, captured).containsKey("has_target"));
+        assertEquals(true, captured.get("has_target"));
+    }
+
+    @Test
+    void refreshesLivingStatusWithoutAnotherAnimationFrameOrSharedMutableQueries() throws Exception {
+        final var actor = mock(LivingEntity.class);
+        when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(ItemStack.EMPTY);
+        final var nativeState = state(Set.of(ActorFlags.SNEAKING, ActorFlags.RIDING, ActorFlags.SWIMMING,
+                ActorFlags.GLIDING, ActorFlags.SLEEPING, ActorFlags.USINGITEM));
+        final Map<String, Object> stale = Map.of("is_sneaking", false, "is_riding", false, "is_swimming", false,
+                "is_gliding", false, "is_sleeping", false, "is_using_item", false, "geometry_scale", 2F);
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
+                "\"q.is_sneaking+2*q.is_riding+4*q.is_swimming+8*q.is_gliding+16*q.is_sleeping+32*q.is_using_item\""), 0);
+        final var environment = new BedrockMolang();
+        Map<String, Object> first = null;
+        for (int bits = 0; bits < 64; bits++) {
+            when(actor.isShiftKeyDown()).thenReturn((bits & 1) != 0);
+            when(actor.isPassenger()).thenReturn((bits & 2) != 0);
+            when(actor.isSwimming()).thenReturn((bits & 4) != 0);
+            when(actor.isFallFlying()).thenReturn((bits & 8) != 0);
+            when(actor.isSleeping()).thenReturn((bits & 16) != 0);
+            when(actor.isUsingItem()).thenReturn((bits & 32) != 0);
+            final var queries = BedrockActorQueries.sample(actor, nativeState, stale);
+            environment.queries(queries);
+            assertEquals(bits, environment.evaluate(expression, 0));
+            assertEquals(2F, queries.get("geometry_scale"));
+            if (first == null) first = queries;
+        }
+        assertEquals(false, first.get("is_riding"));
+        assertEquals(false, stale.get("is_riding"));
+        assertThrows(UnsupportedOperationException.class, () -> BedrockActorQueries.sample(actor, nativeState, stale).clear());
+    }
+
+    @Test
+    void retainsNativeCarrierStatusAndReplacesRetiredMetadataWithoutARender() throws Exception {
+        final var carrier = mock(Entity.class);
+        when(carrier.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        when(carrier.isPassenger()).thenReturn(true);
+        final var current = BedrockActorQueries.sample(carrier, state(Set.of(ActorFlags.SNEAKING, ActorFlags.SWIMMING,
+                ActorFlags.GLIDING, ActorFlags.SLEEPING, ActorFlags.USINGITEM, ActorFlags.CRAWLING,
+                ActorFlags.BABY, ActorFlags.SITTING, ActorFlags.SADDLED, ActorFlags.CHARGING,
+                ActorFlags.HAS_DASH_COOLDOWN)), Map.of());
+        final var environment = new BedrockMolang();
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
+                "\"q.is_sneaking+q.is_riding+q.is_swimming+q.is_gliding+q.is_sleeping+q.is_using_item"
+                        + "+q.is_crawling+q.is_baby+q.is_sitting+q.is_saddled+q.is_charging+q.has_dash_cooldown\""), 0);
+        environment.queries(current);
+        assertEquals(12, environment.evaluate(expression, 0));
+        when(carrier.isPassenger()).thenReturn(false);
+        environment.queries(BedrockActorQueries.sample(carrier, state(Set.of()), current));
+        assertEquals(0, environment.evaluate(expression, 0));
+        environment.queries(current);
+        assertEquals(12, environment.evaluate(expression, 0));
+        environment.queries(BedrockActorQueries.sample(carrier, null, current));
+        assertEquals(0, environment.evaluate(expression, 0));
+    }
+
+    private static NativeActorMessage.Snapshot state(final Set<ActorFlags> flags) {
+        return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "test:carrier", "", 1, flags, 0, 0, null, Map.of());
+    }
+}

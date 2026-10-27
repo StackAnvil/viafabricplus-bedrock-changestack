@@ -5,104 +5,57 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
-import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.Connection;
+import net.raphimc.viabedrock.api.model.NativeSkinChange;
+import net.raphimc.viabedrock.api.model.NativeSkinFragment;
+
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
-import net.raphimc.viabedrock.api.BedrockProtocolVersion;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
-import net.raphimc.viabedrock.protocol.data.DataValues;
-import net.raphimc.viabedrock.protocol.model.SkinData;
-import net.raphimc.viabedrock.protocol.storage.EntityTracker;
-import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
-import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-/** Requests a selected-skin change in an already connected Bedrock world. */
+/** Uses the same negotiated Java transport for direct translation and ViaProxy. */
 public final class BedrockSkinChange {
+    private static final SkinChangeSession<Connection> SESSION = new SkinChangeSession<>();
 
-    private static final ConcurrentHashMap<UserConnection, Pending> PENDING = new ConcurrentHashMap<>();
+    private BedrockSkinChange() {}
 
-    private BedrockSkinChange() {
+    public static void register() {
+        PayloadTypeRegistry.serverboundPlay().register(NativeSkinChangePayload.TYPE, NativeSkinChangePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeSkinChangeResultPayload.TYPE, NativeSkinChangeResultPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+                ClientPlayNetworking.registerReceiver(NativeSkinChangeResultPayload.TYPE, (payload, context) -> client.execute(() -> {
+                    if (client.getConnection() == listener) {
+                        SESSION.complete(listener.getConnection(), payload.result().request(), payload.result().confirmed());
+                    }
+                })));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> SESSION.disconnect(listener.getConnection()));
     }
 
-    /** Returns a future for the server's matching skin packet, or null when no world is connected. */
+    /** A local preview is immediate. Only a matching native server echo confirms synchronization. */
     public static CompletableFuture<Boolean> request(final Appearance appearance) {
-        if (!BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())) {
-            return null;
-        }
-        final UserConnection connection = ViaFabricPlus.api().userConnection();
-        if (connection == null) {
-            return null;
-        }
-        final EntityTracker entities = connection.get(EntityTracker.class);
-        if (entities == null || entities.getClientPlayer() == null || !entities.getClientPlayer().isInitiallySpawned()) {
-            return null;
-        }
-        final UUID bedrockUuid = bedrockPlayerUuid(connection.get(PlayerListStorage.class),
-            entities.getClientPlayer().uniqueId());
-        if (bedrockUuid == null) {
-            return null;
-        }
-
-        final String geometryData = appearance.persona() == null
-            ? BedrockProtocol.MAPPINGS.getBedrockSkinPacks().get(DataValues.VANILLA_SKIN_PACK_KEY)
-                .content().getSortedJson("geometry.json").toString() : "";
-        final SkinData skin = skinData(appearance, geometryData);
-        final CompletableFuture<Boolean> confirmation = new CompletableFuture<>();
-        final Pending pending = new Pending(bedrockUuid, skin.skinId(), confirmation);
-        final Pending previous = PENDING.put(connection, pending);
-        if (previous != null) {
-            previous.confirmation().complete(false);
-        }
-        confirmation.completeOnTimeout(false, 10, TimeUnit.SECONDS);
-        confirmation.whenComplete((_, _) -> PENDING.remove(connection, pending));
-        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.PLAYER_SKIN, connection);
-        packet.write(BedrockTypes.UUID, bedrockUuid);
-        packet.write(BedrockTypes.SKIN, skin);
-        packet.write(BedrockTypes.STRING, ""); // localized new skin name
-        packet.write(BedrockTypes.STRING, ""); // localized old skin name
+        final Minecraft client = Minecraft.getInstance();
+        final var listener = client.getConnection();
+        if (listener == null || client.player == null || !ClientPlayNetworking.canSend(NativeSkinChangePayload.TYPE)) return null;
+        final Connection owner = listener.getConnection();
+        final UUID request = UUID.randomUUID();
+        final CompletableFuture<Boolean> confirmation = SESSION.begin(owner, request);
         try {
-            packet.sendToServer(BedrockProtocol.class);
-        } catch (RuntimeException e) {
-            PENDING.remove(connection, pending);
-            confirmation.complete(false);
-            throw e;
-        }
-        final var listener = Minecraft.getInstance().getConnection();
-        if (listener != null && ViaFabricPlus.api().userConnection() == connection) {
-            BedrockPlayerSkins.accept(listener.getConnection(), entities.getClientPlayer().javaUuid(), skin);
+            // Read the real bundled native geometry without initializing a local translator on proxy connections.
+            final var skin = appearance.skinData(appearance.persona() == null ? BedrockVanillaSkins.geometry().toString() : "");
+            final byte[] encoded = NativeSkinFragment.encode(skin);
+            BedrockPlayerSkins.accept(owner, listener.getLocalGameProfile().id(), skin);
+            NativeSkinChange.split(request, encoded, fragment -> ClientPlayNetworking.send(new NativeSkinChangePayload(fragment)));
+        } catch (final RuntimeException failure) {
+            SESSION.complete(owner, request, false);
+            ViaFabricPlusBedrock.impl().logger().warn("Could not request live Bedrock skin", failure);
         }
         return confirmation;
     }
-
-    public static void acknowledge(final UserConnection connection, final UUID playerUuid, final SkinData skin) {
-        final Pending pending = PENDING.get(connection);
-        if (pending != null && pending.playerUuid().equals(playerUuid) && pending.skinId().equals(skin.skinId())) {
-            pending.confirmation().complete(true);
-        }
-    }
-
-    private record Pending(UUID playerUuid, String skinId, CompletableFuture<Boolean> confirmation) {
-    }
-
-    static UUID bedrockPlayerUuid(final PlayerListStorage players, final long actorUniqueId) {
-        if (players == null) {
-            return null;
-        }
-        final var player = players.getPlayer(actorUniqueId);
-        return player == null ? null : player.key();
-    }
-
-    static SkinData skinData(final Appearance appearance, final String geometryData) {
-        return appearance.skinData(geometryData);
-    }
-
 
 }

@@ -29,6 +29,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
 import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockVehiclePredictions;
@@ -193,8 +194,11 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         }
         // Core translates the squared native modifier into USE_EFFECTS.
         // Native applies it after posture input and clears it after the frame.
-        this.viaFabricPlusBedrock$itemUseScale = this.isUsingItem() && !this.isPassenger()
-                ? this.getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).speedMultiplier() : 1F;
+        final ItemStack item = this.getUseItem();
+        // A completion event can arrive after the local consumable counter expires.
+        final boolean expiredConsumable = item.has(DataComponents.CONSUMABLE) && !item.useOnRelease() && this.getUseItemRemainingTicks() <= 0;
+        this.viaFabricPlusBedrock$itemUseScale = this.isUsingItem() && !this.isPassenger() && !expiredConsumable
+                ? item.getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).speedMultiplier() : 1F;
         return input.scale(this.viaFabricPlusBedrock$itemUseScale);
     }
 
@@ -373,7 +377,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Override
     public void captureLocalPhysics(final PhysicalState.Builder state) {
         state.capture(PhysicsField.PERMISSIONS, BedrockInputPermissions.current(), PhysicalReplayContext::restorePermissions);
-        state.capture(PhysicsField.GAME_MODE, net.minecraft.client.Minecraft.getInstance().gameMode.getPlayerMode(), PhysicalReplayContext::restoreGameMode);
+        BedrockPlayerModes.capture((LocalPlayer) (Object) this, state);
+        BedrockPlayerModes.captureAbility((LocalPlayer) (Object) this, state, PhysicsField.GAME_MODE,
+                net.minecraft.client.Minecraft.getInstance().gameMode.getPlayerMode(), PhysicalReplayContext::restoreGameMode);
         state.capture(PhysicsField.INPUT, PhysicalInput.capture(this.input), value -> value.restore(this.input));
         state.capture(PhysicsField.POSTURE, this.viaFabricPlusBedrock$posture, value -> this.viaFabricPlusBedrock$posture = value);
         state.capture(PhysicsField.WAS_SWIMMING, this.viaFabricPlusBedrock$wasSwimming, value -> this.viaFabricPlusBedrock$wasSwimming = value);

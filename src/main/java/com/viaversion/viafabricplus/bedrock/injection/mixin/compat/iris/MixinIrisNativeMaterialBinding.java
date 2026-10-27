@@ -1,0 +1,44 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.iris;
+
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.backend.opengl.GlProgram;
+import com.mojang.renderpearl.backend.opengl.Uniform;
+import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisSamplers;
+import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisGlint;
+import java.util.List;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(value = GlProgram.class, priority = 900, remap = false)
+public abstract class MixinIrisNativeMaterialBinding {
+    @Shadow @Final
+    private List<Uniform> uniforms;
+
+    @Unique private int bedrock$glintBinding = -1;
+
+    @Inject(method = "iris$setupBindings", at = @At("RETURN"))
+    private void bedrock$nativeMaterial(final List<BindGroupLayout.UniformDescription> descriptions, final int pushConstants,
+                              final CallbackInfo ci) {
+        for (int index = 0; index < descriptions.size(); index++) {
+            final Integer unit = BedrockIrisSamplers.EXTERNAL.get(descriptions.get(index).name());
+            if (unit != null) this.uniforms.set(index, new Uniform.Sampler(unit));
+            if (descriptions.get(index).name().equals(BedrockIrisGlint.UNIFORM)) {
+                if (this.bedrock$glintBinding == -1) {
+                    this.bedrock$glintBinding = BedrockIrisGlint.bindUniform(((GlProgram) (Object) this).getProgramId());
+                    if (this.bedrock$glintBinding < 0) this.bedrock$glintBinding = -2;
+                }
+                if (this.bedrock$glintBinding >= 0) this.uniforms.set(index, new Uniform.Ubo(this.bedrock$glintBinding));
+            }
+        }
+    }
+}

@@ -951,8 +951,21 @@ public final class BedrockCharacterProfiles {
         return personaEditRequest(wardrobe, slotNumber, edited);
     }
 
+    public static List<String> emoteIds(final AccountWardrobe wardrobe, final List<WardrobeItem> categoryItems) {
+        return wardrobe.activeSlot() < 1 ? defaultEmoteIds()
+                : emoteIds(wardrobe.slots().get(wardrobe.activeSlot() - 1), categoryItems);
+    }
+
     public static List<String> emoteIds(final Slot slot, final List<WardrobeItem> categoryItems) {
-        final JsonArray entries = array(object(slot.profile(), "personaCollection"), "universalApp");
+        return emoteIds(slot.profile(), categoryItems);
+    }
+
+    static List<String> defaultEmoteIds() {
+        return emoteIds(STARTER_CHARACTERS.get(Starter.STEVE), List.of());
+    }
+
+    private static List<String> emoteIds(final JsonObject profile, final List<WardrobeItem> categoryItems) {
+        final JsonArray entries = array(object(profile, "personaCollection"), "universalApp");
         final int start = emoteStart(entries, categoryItems);
         final List<String> ids = new ArrayList<>(4);
         for (int index = 0; index < 4; index++) {

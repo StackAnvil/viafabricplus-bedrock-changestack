@@ -21,7 +21,7 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
     }
 
     @Test
-    void resolvesActualBundledNativeAlphaTestFamilies() throws Exception {
+    void resolvesActualBundledNativeMaterialFamilies() throws Exception {
         final ResourcePackStorage stack;
         try (final var viaBedrock = org.mockito.Mockito.mockStatic(net.raphimc.viabedrock.ViaBedrock.class)) {
             final var platform = org.mockito.Mockito.mock(net.raphimc.viabedrock.platform.ViaBedrockPlatform.class);
@@ -31,10 +31,11 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
         }
         assertNotNull(stack.getModels().getEntityModel("geometry.shield"));
         final var materials = com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.load(stack);
-        for (final String family : List.of("entity_alphatest", "entity_alphatest_one_sided",
+        for (final String family : List.of("entity", "entity_nocull", "entity_emissive", "entity_alphatest", "entity_alphatest_one_sided",
                 "entity_emissive_alpha", "entity_emissive_alpha_one_sided")) {
-            final var material = materials.alphaTest(family).orElseThrow();
-            assertEquals(family.endsWith("one_sided"), material.cull());
+            final var material = materials.material(family).orElseThrow();
+            assertEquals(!java.util.Set.of("entity_nocull", "entity_alphatest", "entity_emissive_alpha").contains(family), material.cull());
+            assertEquals(family.contains("alpha"), material.alphaTest());
             assertEquals(family.startsWith("entity_emissive"), material.emissive());
         }
         assertTrue(stack.getPackStackTopToBottom().stream()

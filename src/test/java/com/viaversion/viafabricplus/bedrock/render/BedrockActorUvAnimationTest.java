@@ -35,7 +35,7 @@ final class BedrockActorUvAnimationTest {
               "offset":["(-query.rotation_to_camera(1) + 180) / 360 + query.life_time * 0.125",
                         "query.rotation_to_camera(0) / 180"],"scale":[-2,0.5]}}}}
             """).getFirst();
-        final var snapshot = new CustomEntity.EvaluatedModel("actor", "geometry", "texture", Map.of(), false, 1F, controller.uvAnimation());
+        final var snapshot = new CustomEntity.EvaluatedModel("actor", "geometry", java.util.List.of("texture"), Map.of(), false, 1F, controller.uvAnimation());
         final var animation = BedrockActorUvAnimation.compile(snapshot.uvAnimation());
         final var first = animation.evaluate(frame(2F, 0F, 0D, 1D, 1D));
         assertEquals(0.75F, first.offsetU());

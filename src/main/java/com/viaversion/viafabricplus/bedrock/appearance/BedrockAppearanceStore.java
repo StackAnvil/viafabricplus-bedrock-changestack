@@ -36,8 +36,6 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.model.SkinData.AnimationData;
 
@@ -57,8 +55,7 @@ public final class BedrockAppearanceStore {
     private final Function<Selection, BufferedImage> presets;
 
     public BedrockAppearanceStore(final Path root) {
-        this(root, selection -> BedrockProtocol.MAPPINGS.getBedrockSkinPacks().get(DataValues.VANILLA_SKIN_PACK_KEY)
-            .content().getImage(selection == Selection.STEVE ? "steve.png" : "alex.png").getImage());
+        this(root, selection -> BedrockVanillaSkins.image(selection == Selection.ALEX));
     }
 
     BedrockAppearanceStore(final Path root, final Function<Selection, BufferedImage> presets) {

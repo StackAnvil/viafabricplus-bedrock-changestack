@@ -6,9 +6,17 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.nio.charset.StandardCharsets;
+import java.awt.image.BufferedImage;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,6 +35,116 @@ final class BedrockWorldActorAppearanceTest {
         final var packs = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(),
                 List.of(new NativeActorLibrary.Layer(true, files)), "minecraft:ender_crystal");
         return new BedrockWorldActorAppearance(packs, "minecraft:ender_crystal");
+    }
+
+    @Test
+    void bundledVillagerRetainsNativeDrawsAcrossBiomeAndAgeChanges() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:villager_v2");
+        final var actor = new BedrockWorldActorAppearance(resources, "minecraft:villager_v2").playback();
+        final Set<BufferedImage> adultBiomes = new HashSet<>();
+        final Set<BufferedImage> babyBiomes = new HashSet<>();
+        for (int biome = 0; biome < 7; biome++) {
+            final var adult = actor.sample(biome, villagerInput(0, biome, false), false);
+            final var baby = actor.sample(biome + .25F, villagerInput(0, biome, true), false);
+            assertNotNull(adult);
+            assertNotNull(baby);
+            assertEquals(3, adult.draws().size());
+            assertEquals(3, baby.draws().size());
+            assertEquals(.9375F, adult.scale().x());
+            assertEquals(2F, baby.scale().x());
+            assertNotSame(adult.draws().getFirst().geometry(), baby.draws().getFirst().geometry());
+            adultBiomes.add(adult.draws().get(1).images().getFirst());
+            babyBiomes.add(baby.draws().get(1).images().getFirst());
+        }
+        assertEquals(7, adultBiomes.size());
+        assertEquals(7, babyBiomes.size());
+        final var profession = actor.sample(7, villagerInput(1, 0, false), false);
+        assertNotNull(profession);
+        assertEquals(3, profession.draws().size());
+        assertTrue(profession.draws().get(1).material().masked());
+        assertEquals(2, profession.draws().get(1).images().size());
+        assertNotSame(profession.draws().get(1).images().getFirst(), profession.draws().get(1).images().getLast());
+        assertNotNull(actor.sample(7.25F, villagerInput(0, 0, false), false));
+    }
+
+    private static BedrockActorAnimation.Frame villagerInput(final int profession, final int biome, final boolean baby) {
+        final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:villager_v2", "", 1F, baby ? Set.of(ActorFlags.BABY) : Set.of(), profession, biome,
+                null, Map.of(), 1L, 0L, Map.of(ActorDataIds.SKIN_ID, 1, ActorDataIds.TRADE_TIER, 0));
+        final Map<String, Object> queries = new HashMap<>(BedrockActorQueries.nativeState(state));
+        for (final String query : List.of("life_time", "body_y_rotation", "vertical_speed", "target_x_rotation",
+                "target_y_rotation", "modified_distance_moved", "modified_move_speed", "ground_speed")) {
+            queries.put(query, 0F);
+        }
+        queries.put("is_alive", true);
+        queries.put("is_on_ground", true);
+        queries.put("is_in_water", false);
+        queries.put("is_in_lava", false);
+        queries.put("is_in_ui", false);
+        queries.put("is_first_person", false);
+        queries.put("get_equipped_item_name", (BedrockActorAnimation.Query) _ -> "");
+        queries.put("is_item_name_any", (BedrockActorAnimation.Query) _ -> false);
+        queries.put("position_delta", (BedrockActorAnimation.Query) _ -> 0F);
+        return new BedrockActorAnimation.Frame(queries, Map.of());
+    }
+
+    @Test
+    void partitionsBoneMaterialsWithoutDroppingAncestorsAndRejectsIncompleteGroups() throws Exception {
+        final var actor = appearanceWithOverrides(Map.of(
+                "entity/ender_crystal.entity.json", """
+                    {"format_version":"1.10.0","minecraft:client_entity":{"description":{
+                      "identifier":"minecraft:ender_crystal","materials":{"default":"entity","cutout":"entity_alphatest"},
+                      "textures":{"default":"textures/entity/endercrystal/endercrystal"},
+                      "geometry":{"default":"geometry.material_test"},
+                      "scripts":{"initialize":[],"pre_animation":[],"animate":["pose"]},
+                      "animations":{"pose":"animation.material.pose"},"render_controllers":["controller.render.material"]}}}
+                    """,
+                "models/entity/material.json", """
+                    {"minecraft:geometry":[{"description":{"identifier":"geometry.material_test","texture_width":64,"texture_height":64},
+                    "bones":[{"name":"anchor","pivot":[0,0,0]},
+                    {"name":"body","parent":"anchor","pivot":[0,12,0],"cubes":[{"origin":[0,0,0],"size":[2,2,2],"uv":[0,0]}]},
+                    {"name":"GlowChild","parent":"body","pivot":[3,10,0],"cubes":[{"origin":[3,2,0],"size":[2,2,2],"uv":[0,0]}]}]}]}
+                    """,
+                "animations/material.json", """
+                    {"animations":{"animation.material.pose":{"loop":true,"bones":{"body":{"position":[3,4,5]}}}}}
+                    """,
+                "render_controllers/material.json", """
+                    {"render_controllers":{"controller.render.material":{"geometry":"Geometry.default","textures":["Texture.default"],
+                    "materials":[{"body":"Material.default"},{"Glow*":"Material.cutout"},
+                    {"*Child":"q.has_target ? (q.is_invisible ? Material.unsupported : Material.default) : Material.cutout"}]}}}
+                    """
+        )).playback();
+        final var split = actor.sample(0, new BedrockActorAnimation.Frame(Map.of("has_target", false, "is_invisible", false), Map.of()), false);
+        assertNotNull(split);
+        assertEquals(2, split.draws().size());
+        assertEquals(Set.of("body"), split.draws().getFirst().bones());
+        assertEquals(Set.of("GlowChild"), split.draws().getLast().bones());
+        assertFalse(split.draws().getFirst().material().alphaTest());
+        assertTrue(split.draws().getLast().material().alphaTest());
+        assertEquals(3F, split.pose().get("body").position().x());
+        final var merged = actor.sample(.25F, new BedrockActorAnimation.Frame(Map.of("has_target", true, "is_invisible", false), Map.of()), false);
+        assertNotNull(merged);
+        assertEquals(1, merged.draws().size());
+        assertEquals(Set.of("body", "GlowChild"), merged.draws().getFirst().bones());
+        assertNull(actor.sample(.5F, new BedrockActorAnimation.Frame(Map.of("has_target", true, "is_invisible", true), Map.of()), false));
+        assertNotNull(actor.sample(.75F, new BedrockActorAnimation.Frame(Map.of("has_target", false, "is_invisible", false), Map.of()), false));
+    }
+
+    @Test
+    void restoresQueryAdmissionWithoutReplacingWorldPlaybackOrItsNativeClock() throws Exception {
+        final var actor = appearance("""
+            {"render_controllers":{"controller.render.ender_crystal":{
+              "geometry":"q.has_target ? Geometry.default : Geometry.default",
+              "materials":[{"*":"Material.default"}],"textures":["Texture.default"]}}}
+            """).playback();
+        final var supported = new BedrockActorAnimation.Frame(Map.of("show_bottom", true, "has_target", false), Map.of("time_offset", 0F));
+        assertNotNull(actor.sample(0, supported, false));
+        assertNull(actor.sample(.5F, new BedrockActorAnimation.Frame(Map.of("show_bottom", true), Map.of("time_offset", 0F)), false));
+        final var resumed = actor.sample(1.25F, supported, false);
+        assertNotNull(resumed);
+        assertEquals(1, resumed.draws().size());
+        assertEquals(14.5F - 1.25F * 60F, resumed.pose().get("outerglass").rotation().y(), .001F);
     }
 
     @Test
@@ -74,7 +192,7 @@ final class BedrockWorldActorAppearanceTest {
         final var first = actor.sample(0, new BedrockActorAnimation.Frame(Map.of("show_bottom", true, "rotation_to_camera", 0F), Map.of("time_offset", 0F)), false);
         assertNotNull(first);
         assertEquals(1, first.draws().size());
-        assertNotNull(first.draws().getFirst().image());
+        assertNotNull(first.draws().getFirst().images().getFirst());
         assertFalse(first.pose().isEmpty());
         final var turned = appearance(null).playback().sample(0, new BedrockActorAnimation.Frame(Map.of("show_bottom", false, "rotation_to_camera", 180F), Map.of("time_offset", 0F)), false);
         assertEquals(first.pose(), turned.pose());

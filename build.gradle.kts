@@ -22,6 +22,8 @@ tasks.withType<Jar>().configureEach {
 }
 
 dependencies {
+    // Optional integration only. EntityCulling supplies the public whitelist API.
+    compileOnly("maven.modrinth:entityculling:YuGJTeFm")
     implementation(viaFabricPlusDependency)
     // Optional integration only. Iris supplies these classes when installed.
     compileOnly("maven.modrinth:iris:vTN4NRGW")

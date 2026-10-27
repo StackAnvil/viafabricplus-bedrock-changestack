@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 
@@ -190,16 +191,25 @@ public final class BedrockAnimatedModel {
         });
     }
 
-    /** Explicit bindings replace local bone animation with the selected owner's complete matrix. */
+    /** Explicit bindings replace the bind pose; the current item channels follow the owner matrix. */
     void bind(final Map<String, Matrix4f> deformations, final Map<String, Matrix4f> ownerBones,
-              final Map<String, String> bindings) {
+              final BedrockAttachableBindings.Resolved bindings, final Map<String, BedrockBoneAnimation.Transform> animation) {
         this.bind(deformations);
-        bindings.forEach((name, owner) -> {
+        bindings.declared().forEach(name -> {
+            final var part = this.parts.get(normalize(name));
+            if (part != null) this.boundMatrices.remove(part);
+        });
+        bindings.targets().forEach((name, owner) -> {
             final var part = this.parts.get(normalize(name));
             final var parent = ownerBones.get(normalize(owner));
             if (part != null && parent != null) {
                 final var matrix = new Matrix4f(parent);
+                final var transform = animation.get(name);
+                if (transform != null) matrix.translate(transform.position().x(), -transform.position().y(), transform.position().z());
                 if (this.entityRelative.contains(part)) BedrockBoneTransform.resetBasis(matrix);
+                if (transform != null) matrix.rotateZYX((float) Math.toRadians(transform.rotation().z()),
+                        (float) Math.toRadians(transform.rotation().y()), (float) Math.toRadians(transform.rotation().x()))
+                        .scale(transform.scale().x(), transform.scale().y(), transform.scale().z());
                 this.boundMatrices.put(part, matrix);
             }
         });

@@ -10,7 +10,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.cube.converter.model.element.Parent;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
@@ -56,23 +55,5 @@ final class BedrockHeldAttachableBindings {
                 .allMatch(chain -> chain.stream().anyMatch(bone -> bone.copiedItem() || declarations.contains(bone.name())));
     }
 
-    Optional<Set<String>> ownerBones(final Map<String, String> bindings) {
-        if (this.ancestry == null) return Optional.empty();
-        final Set<String> owners = new HashSet<>();
-        for (final List<Bone> chain : this.ancestry) {
-            String owner = null;
-            for (final Bone bone : chain) {
-                owner = bindings.get(bone.name());
-                if (owner != null) break;
-                if (bone.copiedItem()) {
-                    owner = bone.name();
-                    break;
-                }
-            }
-            if (owner == null || owner.isBlank()) return Optional.empty();
-            owners.add(owner);
-        }
-        return owners.isEmpty() ? Optional.empty() : Optional.of(Set.copyOf(owners));
-    }
     private record Bone(String name, boolean copiedItem) {}
 }

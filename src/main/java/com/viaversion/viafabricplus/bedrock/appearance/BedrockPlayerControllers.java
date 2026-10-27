@@ -9,6 +9,8 @@ import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.cube.converter.data.bedrock.BedrockEntityData;
@@ -71,6 +73,12 @@ public final class BedrockPlayerControllers {
     public Selection select(final float time, final Map<String, Object> properties,
                             final Map<String, Object> queries, final Map<String, Float> variables,
                             final Map<String, Object> context) throws IOException {
+        return this.select(time, properties, queries, variables, context, false);
+    }
+
+    public Selection select(final float time, final Map<String, Object> properties,
+                            final Map<String, Object> queries, final Map<String, Float> variables,
+                            final Map<String, Object> context, final boolean includeBody) throws IOException {
         this.molang.context(context);
         final Map<String, Object> frame = new HashMap<>(queries);
         frame.put("life_time", time);
@@ -85,11 +93,11 @@ public final class BedrockPlayerControllers {
         this.molang.variables(variables);
         this.run(this.entity.getScripts().pre_animation());
 
-        return this.select(this.molang, false);
+        return this.select(this.molang, includeBody);
     }
 
     /** Resolves bindings after standalone selection when no animation graph is available. */
-    public Map<String, String> bindings(final BedrockAttachableBindings bindings) throws IOException {
+    public BedrockAttachableBindings.Resolved bindings(final BedrockAttachableBindings bindings) throws IOException {
         return bindings.evaluate(this.molang);
     }
 
@@ -115,7 +123,13 @@ public final class BedrockPlayerControllers {
             }
             molang.binding("array", arrays);
             final String geometry = this.value(molang, controller.geometryExpression()).getAsString();
-            final String material = controller.materialsMap().containsKey("*") ? this.value(molang, controller.materialsMap().get("*")).getAsString() : "entity_alphatest";
+            final Map<String, String> materials = new LinkedHashMap<>();
+            for (final var assignment : controller.materialAssignments()) {
+                final String selected = this.value(molang, assignment.expression()).getAsString();
+                materials.remove(assignment.pattern());
+                materials.put(assignment.pattern(), selected);
+            }
+            if (materials.isEmpty()) materials.put("*", "entity_alphatest");
             final UvAnimation animation = this.uvAnimations.get(reference.identifier());
             final Uv uv = new Uv(
                     (float) this.value(molang, animation.offsetX()).getAsNumber(), (float) this.value(molang, animation.offsetY()).getAsNumber(),
@@ -126,16 +140,20 @@ public final class BedrockPlayerControllers {
                         this.visibilityPatterns.get(rule.pattern())));
             }
             final float lightMultiplier = (float) this.value(molang, controller.lightColorMultiplierExpression()).getAsNumber();
+            // Texture entries bind ordered sampler slots in one draw.
+            final List<String> textures = new ArrayList<>();
             for (final String expression : controller.textureExpressions()) {
-                final String texture = this.value(molang, expression).getAsString();
-                if ((geometry.equals("geometry.humanoid.custom") || geometry.equals("geometry.humanoid.customSlim"))
-                        && (texture.equals("textures/entity/steve") || texture.equals("textures/entity/alex"))) {
-                    body = true;
-                    if (!includeBody) continue;
-                }
-                if (!geometry.isBlank() && !texture.isBlank()) {
-                    surfaces.add(new Surface(reference.identifier(), geometry, texture, material, uv, List.copyOf(visibility), controller.ignoreLighting(), lightMultiplier));
-                }
+                textures.add(this.value(molang, expression).getAsString());
+            }
+            if (textures.isEmpty()) continue;
+            final String texture = textures.getFirst();
+            if ((geometry.equals("geometry.humanoid.custom") || geometry.equals("geometry.humanoid.customSlim"))
+                    && (texture.equals("textures/entity/steve") || texture.equals("textures/entity/alex"))) {
+                body = true;
+                if (!includeBody) continue;
+            }
+            if (!geometry.isBlank() && !texture.isBlank()) {
+                surfaces.add(new Surface(reference.identifier(), geometry, textures, materials, uv, List.copyOf(visibility), controller.ignoreLighting(), lightMultiplier));
             }
         }
         return new Selection(body, List.copyOf(surfaces));
@@ -221,11 +239,17 @@ public final class BedrockPlayerControllers {
     public record Uv(float offsetX, float offsetY, float scaleX, float scaleY) {
         public static final Uv IDENTITY = new Uv(0, 0, 1, 1);
     }
-    public record Surface(String controller, String geometry, String texture, String material, Uv uv,
+    public record Surface(String controller, String geometry, List<String> textures, Map<String, String> materials, Uv uv,
                           List<Visibility> visibility, boolean ignoreLighting, float lightMultiplier) {
+        public Surface {
+            textures = List.copyOf(textures);
+            materials = Collections.unmodifiableMap(new LinkedHashMap<>(materials));
+            if (textures.isEmpty()) throw new IllegalArgumentException("Empty controller texture bindings");
+        }
+
         public boolean nativeBody() {
             return (this.geometry.equals("geometry.humanoid.custom") || this.geometry.equals("geometry.humanoid.customSlim"))
-                    && (this.texture.equals("textures/entity/steve") || this.texture.equals("textures/entity/alex"));
+                    && (this.textures.getFirst().equals("textures/entity/steve") || this.textures.getFirst().equals("textures/entity/alex"));
         }
     }
     public record Selection(boolean bodyVisible, List<Surface> surfaces) {}
