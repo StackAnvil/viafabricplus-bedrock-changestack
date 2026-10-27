@@ -27,6 +27,8 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
@@ -78,7 +80,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
-public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture, PhysicalStateAccess.Local {
+public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture, IBedrockTeleportTravel, PhysicalStateAccess.Local {
 
     @WrapWithCondition(method = "onSyncedDataUpdated", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;startUsingItem(Lnet/minecraft/world/InteractionHand;)V"))
     private boolean retainNativeLocalUseStart(final LocalPlayer player, final InteractionHand hand) {
@@ -93,6 +95,14 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @Shadow
     public ClientInput input;
+
+    @Unique
+    private final BedrockTeleportTravel viaFabricPlusBedrock$teleportTravel = new BedrockTeleportTravel();
+
+    @Override
+    public BedrockTeleportTravel viaFabricPlusBedrock$teleportTravel() {
+        return this.viaFabricPlusBedrock$teleportTravel;
+    }
 
     @Unique
     private boolean viaFabricPlusBedrock$wasSwimming;
@@ -329,12 +339,12 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         }
     }
 
-    @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
-    private void replayOnlyPlayerPhysics(final CallbackInfo ci) {
-        if (PhysicalReplayContext.replaying()) {
-            ((PhysicalStateAccess.Player) this).replayPlayerTick();
-            ci.cancel();
-        }
+    @WrapMethod(method = "tick")
+    private void replayOnlyPlayerPhysics(final Operation<Void> original) {
+        this.viaFabricPlusBedrock$teleportTravel.runTick(() -> {
+            if (PhysicalReplayContext.replaying()) ((PhysicalStateAccess.Player) this).replayPlayerTick();
+            else original.call();
+        });
     }
 
     @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
@@ -376,6 +386,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @Override
     public void captureLocalPhysics(final PhysicalState.Builder state) {
+        this.viaFabricPlusBedrock$teleportTravel.capture(state);
         state.capture(PhysicsField.PERMISSIONS, BedrockInputPermissions.current(), PhysicalReplayContext::restorePermissions);
         BedrockPlayerModes.capture((LocalPlayer) (Object) this, state);
         BedrockPlayerModes.captureAbility((LocalPlayer) (Object) this, state, PhysicsField.GAME_MODE,

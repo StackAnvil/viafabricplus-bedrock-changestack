@@ -6,6 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -50,9 +53,40 @@ final class BedrockPhysicalMotionLifecycleTest {
             BedrockPhysicalReplay.begin(f.player, 40);
             BedrockPhysicalReplay.motion(f.command(new Position3f(.25F, .5F, -.75F)));
             verify(f.player).lerpMotion(new Vec3(.25, .5, -.75));
-            BedrockPhysicalReplay.clear();
+            BedrockPhysicalReplay.teleport(21);
+            assertTrue(f.travel.skipsTravel());
             BedrockPhysicalReplay.motion(f.command(new Position3f(-.5F, 1.25F, .125F)));
             verify(f.player).lerpMotion(new Vec3(-.5, 1.25, .125));
+            assertFalse(BedrockPhysicalReplay.active());
+        }
+    }
+
+    @Test
+    void marksOnlyAuthoritativeTeleportsWithoutRetiringAnExistingNativeMarkerOnLocalSync() throws Exception {
+        final var f = new Fixture();
+        try (var game = mockStatic(Minecraft.class)) {
+            game.when(Minecraft::getInstance).thenReturn(f.client);
+            BedrockPhysicalReplay.teleport(-1);
+            BedrockPhysicalReplay.teleport(0);
+            assertFalse(f.travel.skipsTravel());
+            BedrockPhysicalReplay.teleport(21);
+            BedrockPhysicalReplay.teleport(-2);
+            assertTrue(f.travel.skipsTravel());
+            f.travel.runTick(() -> {});
+            f.client.level = mock(ClientLevel.class);
+            BedrockPhysicalReplay.teleport(22);
+            assertFalse(f.travel.skipsTravel());
+            f.client.level = f.level;
+            when(f.client.getConnection()).thenReturn(mock(ClientPacketListener.class));
+            BedrockPhysicalReplay.teleport(23);
+            assertFalse(f.travel.skipsTravel());
+            when(f.client.getConnection()).thenReturn(f.listener);
+            when(f.connection.isConnected()).thenReturn(false);
+            BedrockPhysicalReplay.teleport(24);
+            assertFalse(f.travel.skipsTravel());
+            when(f.connection.isConnected()).thenReturn(true);
+            BedrockPhysicalReplay.teleport(25);
+            assertTrue(f.travel.skipsTravel());
             assertFalse(BedrockPhysicalReplay.active());
         }
     }
@@ -127,12 +161,14 @@ final class BedrockPhysicalMotionLifecycleTest {
     private static final class Fixture {
         private final Minecraft client = mock(Minecraft.class);
         private final ClientLevel level = mock(ClientLevel.class);
-        private final LocalPlayer player = mock(LocalPlayer.class);
+        private final LocalPlayer player = mock(LocalPlayer.class, withSettings().extraInterfaces(IBedrockTeleportTravel.class));
+        private final BedrockTeleportTravel travel = new BedrockTeleportTravel();
         private final ClientPacketListener listener = mock(ClientPacketListener.class);
         private final Connection connection = mock(Connection.class);
         private final UUID uuid = UUID.randomUUID(), lifetime = UUID.randomUUID();
 
         private Fixture() throws Exception {
+            when(((IBedrockTeleportTravel) this.player).viaFabricPlusBedrock$teleportTravel()).thenReturn(this.travel);
             this.client.player = this.player;
             this.client.level = this.level;
             final var field = LocalPlayer.class.getField("connection");

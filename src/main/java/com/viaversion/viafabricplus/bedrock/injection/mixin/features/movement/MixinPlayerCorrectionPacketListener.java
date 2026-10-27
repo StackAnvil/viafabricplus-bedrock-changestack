@@ -43,7 +43,7 @@ public abstract class MixinPlayerCorrectionPacketListener {
         } finally {
             this.viaFabricPlusBedrock$playerCorrection = previous;
         }
-        if (!paired && client.getConnection() == (Object) this && BedrockInputPermissions.isBedrockConnection()) BedrockPhysicalReplay.clear();
+        if (!paired && client.getConnection() == (Object) this && BedrockInputPermissions.isBedrockConnection()) BedrockPhysicalReplay.teleport(packet.id());
     }
 
     @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;setValuesFromPositionPacket(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;Lnet/minecraft/world/entity/Entity;Z)Z"))

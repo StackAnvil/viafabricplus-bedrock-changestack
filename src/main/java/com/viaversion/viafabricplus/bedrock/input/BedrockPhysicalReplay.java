@@ -11,6 +11,7 @@ import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContex
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalMovementCorrection;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
@@ -48,14 +49,27 @@ public final class BedrockPhysicalReplay {
     }
 
     private static Session sessionFor(final Minecraft client, final LocalPlayer player) {
-        if (player == null || client.player != player || client.getConnection() != player.connection
-                || client.level != player.level() || !player.connection.getConnection().isConnected()) {
+        if (!currentPlayer(client, player)) {
             clear();
             return null;
         }
         if (session == null || session.player != player || session.level != player.level()
                 || session.player.connection != player.connection) session = new Session(player);
         return session;
+    }
+
+    private static boolean currentPlayer(final Minecraft client, final LocalPlayer player) {
+        return player != null && client.player == player && client.getConnection() == player.connection
+                && client.level == player.level() && player.connection.getConnection().isConnected();
+    }
+
+    /** Unpaired positive position IDs represent native teleports; negative IDs are local synchronization. */
+    public static void teleport(final int teleportId) {
+        clear();
+        final Minecraft client = Minecraft.getInstance();
+        if (teleportId > 0 && currentPlayer(client, client.player)) {
+            ((IBedrockTeleportTravel) client.player).viaFabricPlusBedrock$teleportTravel().markTeleported();
+        }
     }
 
     public static void preparePhysics(final ClientLevel level) {
