@@ -456,13 +456,13 @@ public final class BedrockAppearanceStore {
 
         public SkinData skinData(final String standardGeometry) {
             if (this.persona != null) {
-                return new SkinData(this.skinId, "", this.persona.resourcePatch(), this.skin,
+                return new SkinData(this.skinId, this.persona.resourcePatch(), this.skin,
                     this.persona.animations(), this.cape, this.persona.geometry(), "1.14.0", "", false, true, false, false,
                     this.cape == null ? "" : this.capeId, "", this.persona.armSize(), this.persona.skinColor(),
                     this.persona.profile().pieces(), this.persona.profile().tints(), false, "False", this.persona.profileHash());
             }
             final String patch = this.classicModel == null ? "{\"geometry\":{\"default\":\"geometry.humanoid.custom" + (this.effectiveSlim() ? "Slim" : "") + "\"}}" : this.classicModel.resourcePatch();
-            return new SkinData(this.skinId, "", this.classicOptions.resourcePatch(patch), this.skin, List.of(),
+            return new SkinData(this.skinId, this.classicOptions.resourcePatch(patch), this.skin, List.of(),
                 this.cape, this.classicModel == null ? standardGeometry : this.classicModel.geometry(), this.classicModel == null ? "0.0.0" : "1.14.0",
                 "", false, false, this.cape != null, false, this.cape == null ? "" : this.capeId, "", this.effectiveSlim() ? "slim" : "wide", "#0",
                 List.of(), List.of(), false, "False", "");
