@@ -375,7 +375,7 @@ public final class BedrockPlayerAttachables {
             @Override
             public void setupAnim(final Draw draw) {
                 animated.pose(draw.pose());
-                animated.bind(draw.deformations(), draw.ownerBones(), draw.bindings(), draw.pose());
+                animated.bind(draw.deformations(), draw.ownerBones(), draw.bindings());
                 animated.visibility(draw.selection().visibility());
             }
         };

@@ -191,9 +191,9 @@ public final class BedrockAnimatedModel {
         });
     }
 
-    /** Explicit bindings replace the bind pose; the current item channels follow the owner matrix. */
+    /** Explicit bindings reparent the complete current local pose to the selected owner bone. */
     void bind(final Map<String, Matrix4f> deformations, final Map<String, Matrix4f> ownerBones,
-              final BedrockAttachableBindings.Resolved bindings, final Map<String, BedrockBoneAnimation.Transform> animation) {
+              final BedrockAttachableBindings.Resolved bindings) {
         this.bind(deformations);
         bindings.declared().forEach(name -> {
             final var part = this.parts.get(normalize(name));
@@ -203,13 +203,7 @@ public final class BedrockAnimatedModel {
             final var part = this.parts.get(normalize(name));
             final var parent = ownerBones.get(normalize(owner));
             if (part != null && parent != null) {
-                final var matrix = new Matrix4f(parent);
-                final var transform = animation.get(name);
-                if (transform != null) matrix.translate(transform.position().x(), -transform.position().y(), transform.position().z());
-                if (this.entityRelative.contains(part)) BedrockBoneTransform.resetBasis(matrix);
-                if (transform != null) matrix.rotateZYX((float) Math.toRadians(transform.rotation().z()),
-                        (float) Math.toRadians(transform.rotation().y()), (float) Math.toRadians(transform.rotation().x()))
-                        .scale(transform.scale().x(), transform.scale().y(), transform.scale().z());
+                final var matrix = BedrockBoneTransform.compose(new Matrix4f(parent), part, this.entityRelative.contains(part));
                 this.boundMatrices.put(part, matrix);
             }
         });

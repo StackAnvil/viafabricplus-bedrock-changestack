@@ -48,9 +48,9 @@ final class BedrockHeldAttachableBindingsTest {
             final var bindings = playback.bindings(resolver);
             assertTrue(ancestry.hasBindingPath(bindings.declared()));
             model.pose(Map.of());
-            model.bind(Map.of(), owners, bindings, Map.of());
-            assertTrue(slot.getValue().equals(model.boneMatrices().get("socket"), .000002F));
-            final var expected = new Matrix4f(slot.getValue()).translate(2, -3, 4);
+            model.bind(Map.of(), owners, bindings);
+            assertTrue(new Matrix4f(slot.getValue()).translate(0, 24, 0).equals(model.boneMatrices().get("socket"), .000002F));
+            final var expected = new Matrix4f(slot.getValue()).translate(2, 21, 4);
             expected.m30(expected.m30() / 16F).m31(expected.m31() / 16F).m32(expected.m32() / 16F);
             assertArrayEquals(expected.get(new float[16]), model.drawingMatrices().get(blade).get(new float[16]), .000002F);
         }
@@ -59,7 +59,7 @@ final class BedrockHeldAttachableBindingsTest {
             final var bindings = playback.bindings(resolver);
             assertTrue(ancestry.hasBindingPath(bindings.declared()));
             model.pose(Map.of());
-            model.bind(Map.of("socket", new Matrix4f().translation(101, 202, 303)), owners, bindings, Map.of());
+            model.bind(Map.of("socket", new Matrix4f().translation(101, 202, 303)), owners, bindings);
             assertArrayEquals(new Matrix4f().translation(0, 24, 0).get(new float[16]), model.boneMatrices().get("socket").get(new float[16]), .000002F, slot + bindings);
             final var expected = new Matrix4f().translation(2F / 16F, 21F / 16F, 4F / 16F);
             assertArrayEquals(expected.get(new float[16]), model.drawingMatrices().get(blade).get(new float[16]), .000002F);

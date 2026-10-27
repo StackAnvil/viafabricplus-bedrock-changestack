@@ -43,14 +43,19 @@ public final class BedrockPhysicalReplay {
     private BedrockPhysicalReplay() {}
 
     public static void begin(final LocalPlayer player, final long frame) {
-        final Minecraft client = Minecraft.getInstance();
-        if (client.getConnection() != player.connection || client.level != player.level() || !player.connection.getConnection().isConnected()) {
+        final Session current = sessionFor(Minecraft.getInstance(), player);
+        if (current != null) current.begin(frame);
+    }
+
+    private static Session sessionFor(final Minecraft client, final LocalPlayer player) {
+        if (player == null || client.player != player || client.getConnection() != player.connection
+                || client.level != player.level() || !player.connection.getConnection().isConnected()) {
             clear();
-            return;
+            return null;
         }
         if (session == null || session.player != player || session.level != player.level()
                 || session.player.connection != player.connection) session = new Session(player);
-        session.begin(frame);
+        return session;
     }
 
     public static void preparePhysics(final ClientLevel level) {
@@ -81,10 +86,9 @@ public final class BedrockPhysicalReplay {
 
     public static void motion(final ActorMotionCommand command) {
         final Minecraft client = Minecraft.getInstance();
-        if (session != null && client.player == session.player && client.level == session.level
-                && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
-            session.receiveMotion(command);
-        }
+        // Teleports retire old history, but the next packet must still update live velocity.
+        final Session current = sessionFor(client, client.player);
+        if (current != null) current.receiveMotion(command);
     }
 
     public static void mode(final PlayerModeMessage message) {

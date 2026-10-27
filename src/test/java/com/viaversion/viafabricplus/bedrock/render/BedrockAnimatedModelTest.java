@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 
 final class BedrockAnimatedModelTest {
     @Test
-    void parentsExplicitBindingsToTheCurrentItemBoneWithoutDuplicatingTheModelOrigin() {
+    void retainsTheAuthoredLocalOriginWhenReparentingAnExplicitBinding() {
         final var geometry = BedrockGeometryModel.fromJson("""
             {"minecraft:geometry":[{"description":{"identifier":"geometry.item","texture_width":16,"texture_height":16},
               "bones":[{"name":"item","pivot":[0,0,0],"cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}]}
@@ -27,17 +27,17 @@ final class BedrockAnimatedModelTest {
         final var item = BedrockGeometry.animatedModel(geometry, Map.of());
         final var owner = new org.joml.Matrix4f().translation(5, 9, 1).rotateZ((float) Math.PI / 2);
         item.pose(Map.of());
-        item.bind(Map.of(), Map.of("rightitem", owner), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "rightItem")), Map.of());
+        item.bind(Map.of(), Map.of("rightitem", owner), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "rightItem")));
         final var matrix = item.drawingMatrices().get(item.model().root().getChild("item"));
         final var position = matrix.transformPosition(new Vector3f());
-        assertEquals(5F / 16F, position.x, .00001F);
+        assertEquals(-19F / 16F, position.x, .00001F);
         assertEquals(9F / 16F, position.y, .00001F);
         assertEquals(1F / 16F, position.z, .00001F);
         final var direction = matrix.transformDirection(new Vector3f(1,0,0));
         assertEquals(0, direction.x, .00001F);
         assertEquals(1, direction.y, .00001F);
         item.pose(Map.of());
-        item.bind(Map.of(), Map.of("leftitem", new org.joml.Matrix4f().translation(-5,9,1)), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "leftItem")), Map.of());
+        item.bind(Map.of(), Map.of("leftitem", new org.joml.Matrix4f().translation(-5,9,1)), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "leftItem")));
         assertEquals(-5F / 16F, item.drawingMatrices().get(item.model().root().getChild("item")).m30(), .00001F);
     }
 
