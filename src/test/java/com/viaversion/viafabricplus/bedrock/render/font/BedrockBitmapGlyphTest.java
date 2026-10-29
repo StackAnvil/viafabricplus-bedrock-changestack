@@ -1,0 +1,71 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render.font;
+
+import com.mojang.blaze3d.font.GlyphInfo;
+import com.mojang.blaze3d.platform.Window;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.font.GlyphRenderTypes;
+import net.minecraft.client.gui.font.TextRenderable;
+import net.minecraft.client.gui.font.glyphs.BakedSheetGlyph;
+import net.minecraft.network.chat.Style;
+import org.joml.Matrix4f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+final class BedrockBitmapGlyphTest {
+    @Test
+    void packsGuiLocalVerticesBeforeThePoseAndPreservesWorldTextAndLight() {
+        final var cell = new BedrockBitmapFont.Cell(16, 64, 16, 16, 256, 256, .5F, 0, 0, .01F);
+        final var source = new BakedSheetGlyph(GlyphInfo.simple(4), mock(GlyphRenderTypes.class), mock(GpuTextureView.class),
+                cell.u0(), cell.u1(), cell.v0(), cell.v1(), cell.left(), cell.right(), cell.top(), cell.bottom());
+        final var bitmap = new BedrockBitmapGlyph(source, cell, false);
+        final var unicode = new BedrockBitmapGlyph(source, cell, true);
+        final TextRenderable.Styled glyph;
+        try (final var viewport = mockStatic(NativeUiViewport.class)) {
+            viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(1280, 720, 1, 1));
+            glyph = unicode.createGlyph(109.01F, 0, -1, 0, Style.EMPTY, 0, 0);
+            assertTrue(BedrockBitmapPipeline.isSmoothed(glyph.guiPipeline()));
+            assertFalse(BedrockBitmapPipeline.isSmoothed(bitmap.createGlyph(0, 0, -1, 0, Style.EMPTY, 0, 0).guiPipeline()));
+            viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(640, 360, 2, 2));
+            assertFalse(BedrockBitmapPipeline.isSmoothed(unicode.createGlyph(0, 0, -1, 0, Style.EMPTY, 0, 0).guiPipeline()));
+        }
+        final var vertices = mock(VertexConsumer.class, RETURNS_SELF);
+        final var pose = new Matrix4f().translate(20, 30, 0).scale(2);
+        final var client = mock(Minecraft.class);
+        final var window = mock(Window.class);
+        when(client.getWindow()).thenReturn(window);
+        when(window.getGuiScale()).thenReturn(2);
+        try (final var minecraft = mockStatic(Minecraft.class)) {
+            minecraft.when(Minecraft::getInstance).thenReturn(client);
+            glyph.render(pose, vertices, 0x00A00050, true);
+        }
+        verify(vertices).addVertex(238F, 30F - 1F / 512, 0F);
+        verify(vertices).addVertex(238F, 46F - 1F / 512, 0F);
+        verify(vertices, times(2)).addVertex(eq(254F), anyFloat(), eq(0F));
+        verify(vertices, times(4)).setUv1(16, 64);
+        verify(vertices, times(4)).setUv3(16, 16);
+        verify(vertices).setUv(cell.u0(), cell.v0());
+        verify(vertices).setUv(cell.u1(), cell.v1());
+        verify(vertices, times(4)).setUv2(80, 160);
+        assertEquals(109.01F, glyph.activeLeft());
+        assertEquals(113.01F, glyph.activeRight());
+        assertTrue(BedrockBitmapPipeline.isSmoothed(glyph.guiPipeline()));
+
+        final var world = mock(VertexConsumer.class, RETURNS_SELF);
+        glyph.render(pose, world, 0x00A00050, false);
+        verify(world, times(2)).addVertex(same(pose), eq(109.01F), anyFloat(), anyFloat());
+        verify(world, never()).setUv1(anyInt(), anyInt());
+        verify(world).setUv(cell.u0(), cell.v0());
+        verify(world, times(4)).setLight(0x00A00050);
+    }
+}

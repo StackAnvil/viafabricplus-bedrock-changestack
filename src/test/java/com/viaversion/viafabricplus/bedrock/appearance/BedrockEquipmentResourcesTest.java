@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,7 +20,8 @@ final class BedrockEquipmentResourcesTest {
         final var builtin = BedrockResourceLibrary.read(Map.of(
                 "library/vanilla/attachables/generic.json", definition(item, null),
                 "library/vanilla/attachables/player.json", definition(player, "q.owner_identifier == 'minecraft:player'")));
-        final var inherited = BedrockEquipmentResources.merge(builtin, List.of());
+        final var inherited = BedrockEquipmentResources.merge(builtin.forVersion(BaseGameVersion.parse("1.20.0")), List.of());
+        assertEquals(BaseGameVersion.parse("1.20.0"), inherited.getBaseGameVersion());
         final var selector = new BedrockAttachableSelection();
         final var owner = new BedrockActorAnimation.Frame(Map.of("owner_identifier", "minecraft:player"), Map.of());
         assertEquals(player, selector.select(inherited.getAttachables(), item, Map.of(), owner).identifier());

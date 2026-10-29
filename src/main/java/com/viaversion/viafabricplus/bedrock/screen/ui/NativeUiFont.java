@@ -21,13 +21,24 @@ public final class NativeUiFont {
         return scale;
     }
 
+    /** Snap the label origin in physical pixels before applying its font-size transform. */
+    public static Origin origin(final float x, final float y, final float fontScale, final int uiScale) {
+        return new Origin(snap(x, fontScale, uiScale), snap(y + 1, fontScale, uiScale));
+    }
+
+    private static float snap(final float coordinate, final float fontScale, final int uiScale) {
+        return (float) (Math.floor(coordinate * (double) uiScale / fontScale) * fontScale) / uiScale;
+    }
+
+    public record Origin(float x, float y) { }
+
     public static int wrapWidth(final NativeUiScene.Node node, final float width) {
         final float scale = scale(node);
         return scale == 0 ? Integer.MAX_VALUE : Math.max(1, (int) (width / scale));
     }
 
-    public static float lineHeight(final NativeUiScene.Node node, final int fallback) {
-        final float height = node.number("font_line_height", fallback);
+    public static float lineHeight(final NativeUiScene.Node node) {
+        final float height = node.number("font_line_height", 10);
         if (!Float.isFinite(height) || height <= 0 || height > 4096) {
             throw new IllegalArgumentException("Unsupported native UI font line height");
         }
@@ -35,13 +46,13 @@ public final class NativeUiFont {
     }
 
     public static NativeUiLayout.Size intrinsic(final NativeUiScene.Node node, final float width,
-                                             final int lines, final int lineHeight) {
+                                             final int lines) {
         final float scale = scale(node);
-        return new NativeUiLayout.Size(width * scale, lines * lineHeight(node, lineHeight) * scale);
+        return new NativeUiLayout.Size(width * scale, lines * lineHeight(node) * scale);
     }
 
     public static NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width,
-                                               final int lines, final int lineHeight) {
-        return new NativeUiLayout.Size(width, lines * lineHeight(node, lineHeight) * scale(node));
+                                               final int lines) {
+        return new NativeUiLayout.Size(width, lines * lineHeight(node) * scale(node));
     }
 }

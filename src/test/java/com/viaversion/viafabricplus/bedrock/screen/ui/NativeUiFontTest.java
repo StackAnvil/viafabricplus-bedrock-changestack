@@ -2,7 +2,6 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.screen.form.BedrockFormScene;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -12,14 +11,35 @@ final class NativeUiFontTest {
     private static final NativeUiLayout.Metrics METRICS = new NativeUiLayout.Metrics() {
         @Override
         public NativeUiLayout.Size intrinsic(final NativeUiScene.Node node) {
-            return NativeUiFont.intrinsic(node, 60, 1, 9);
+            return NativeUiFont.intrinsic(node, 60, 1);
         }
 
         @Override
         public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
-            return NativeUiFont.constrained(node, width, Math.ceilDiv(60, NativeUiFont.wrapWidth(node, width)), 9);
+            return NativeUiFont.constrained(node, width, Math.ceilDiv(60, NativeUiFont.wrapWidth(node, width)));
         }
     };
+
+    @Test
+    void snapsBitmapLabelOriginsToTheNativeFontPixelGrid() {
+        // Native 1.26.60.5 submitted model matrices, four font sizes and quarter-unit offsets.
+        final float[][] cases = {
+            {45, 35, .5F, 45, 36}, {190.25F, 35.25F, .5F, 190.25F, 36.25F},
+            {335.5F, 35.5F, .5F, 335.5F, 36.5F}, {480.75F, 35.75F, .5F, 480.75F, 36.75F},
+            {45, 95, 1, 45, 96}, {190.25F, 95.25F, 1, 190, 96},
+            {335.5F, 95.5F, 1, 335.5F, 96.5F}, {480.75F, 95.75F, 1, 480.5F, 96.5F},
+            {45, 160, 2, 45, 161}, {190.25F, 160.25F, 2, 190, 161},
+            {335.5F, 160.5F, 2, 335, 161}, {480.75F, 160.75F, 2, 480, 161},
+            {45, 240, 4, 44, 240}, {190.25F, 240.25F, 4, 190, 240},
+            {335.5F, 240.5F, 4, 334, 240}, {480.75F, 240.75F, 4, 480, 240}
+        };
+        for (final float[] sample : cases) {
+            assertEquals(new NativeUiFont.Origin(sample[3], sample[4]),
+                NativeUiFont.origin(sample[0], sample[1], sample[2], 2));
+        }
+        assertEquals(new NativeUiFont.Origin(335.5F, 36.5F), NativeUiFont.origin(335.5F, 35.5F, .5F, 1));
+        assertEquals(new NativeUiFont.Origin(480.5F, 36.5F), NativeUiFont.origin(480.75F, 35.75F, .5F, 1));
+    }
 
     @Test
     void measuresNativeFontSizesAndAuthoredFactorsThroughWrappedStackLayout() {
@@ -32,7 +52,7 @@ final class NativeUiFontTest {
         }
         root.add("children", children);
         final var box = layout(root);
-        final float[] heights = {4.5F, 18, 72, 324};
+        final float[] heights = {5, 20, 80, 360};
         float position = 0;
         for (int i = 0; i < heights.length; i++) {
             assertEquals(heights[i], box.children().get(i).bounds().height());
@@ -44,8 +64,8 @@ final class NativeUiFontTest {
         children.get(3).getAsJsonObject().addProperty("font_scale_factor", .4F);
         children.get(0).getAsJsonObject().addProperty("font_scale_factor", .64F);
         final var scaled = layout(root);
-        assertEquals(2.88F, scaled.children().getFirst().bounds().height(), .0001F);
-        assertEquals(57.6F, scaled.children().get(3).bounds().height(), .0001F);
+        assertEquals(3.2F, scaled.children().getFirst().bounds().height(), .0001F);
+        assertEquals(64F, scaled.children().get(3).bounds().height(), .0001F);
     }
 
     @Test
@@ -77,11 +97,11 @@ final class NativeUiFontTest {
     @Test
     void usesNativeNormalFallbackAndPreservesSmallFactorsWithoutClamping() {
         final JsonObject label = node("label", "default", "default");
-        assertEquals(new NativeUiLayout.Rect(0, 0, 60, 9), layout(label).bounds());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 60, 10), layout(label).bounds());
         label.addProperty("font_size", "unknown");
-        assertEquals(new NativeUiLayout.Rect(0, 0, 60, 9), layout(label).bounds());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 60, 10), layout(label).bounds());
         label.addProperty("font_scale_factor", .0625F);
-        assertEquals(new NativeUiLayout.Rect(0, 0, 3.75F, .5625F), layout(label).bounds());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 3.75F, .625F), layout(label).bounds());
     }
 
     @Test
@@ -98,9 +118,9 @@ final class NativeUiFontTest {
         final var box = layout(root);
         assertEquals(94.5F, box.children().getFirst().bounds().height());
         assertEquals(94.5F, box.children().get(1).bounds().y());
-        assertEquals(112.5F, box.bounds().height());
-        assertEquals(11.8125F, NativeUiFont.lineHeight(box.children().getFirst().node(), 9));
-        assertEquals(9, NativeUiFont.lineHeight(box.children().get(1).node(), 9));
+        assertEquals(114.5F, box.bounds().height());
+        assertEquals(11.8125F, NativeUiFont.lineHeight(box.children().getFirst().node()));
+        assertEquals(10, NativeUiFont.lineHeight(box.children().get(1).node()));
         title.addProperty("font_line_height", -1);
         assertThrows(IllegalArgumentException.class, () -> layout(root));
     }
@@ -111,12 +131,7 @@ final class NativeUiFontTest {
         final JsonObject scene = new JsonObject();
         scene.addProperty("format", 1);
         scene.add("root", root);
-        final JsonObject fallback = new JsonObject();
-        final JsonArray buttons = new JsonArray();
-        buttons.add(new JsonObject());
-        fallback.add("buttons", buttons);
-        scene.add("fallback", fallback);
-        return new NativeUiLayout(METRICS).layout(BedrockFormScene.parse(scene.toString()).root(), 200, 500, Map.of());
+        return new NativeUiLayout(METRICS).layout(NativeUiScene.parse(scene.toString(), java.util.Set.of()).root(), 200, 500, Map.of());
     }
 
     private static JsonObject node(final String type, final Object width, final Object height) {

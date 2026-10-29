@@ -9,11 +9,13 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockCatAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockWorldActorAppearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockCatAnimation;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -38,10 +40,14 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.feline.Cat;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Shulker;
+import net.minecraft.world.phys.AABB;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 
@@ -101,11 +107,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             this.actors.put(entity, actor);
         }
         if (actor.failed && snapshot.equals(actor.inputs)) return false;
+        final boolean changed = !snapshot.equals(actor.inputs);
         actor.failed = false;
         actor.inputs = snapshot;
         final float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
         final float age = entity.tickCount + partial;
-        if (actor.age == age) return actor.active = actor.frame != null;
+        if (actor.age == age && !changed) return actor.active = actor.frame != null;
         actor.age = age;
         final float yaw = entity instanceof LivingEntity living ? Mth.rotLerp(partial, living.yBodyRotO, living.yBodyRot)
                 : Mth.rotLerp(partial, entity.yRotO, entity.getYRot());
@@ -114,8 +121,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final var queries = actorQueries(entity, snapshot, partial, yaw, input.queries());
         try {
             actor.playback.commands(BedrockActorState.animations(entity.getUUID()));
+            actor.playback.colors(snapshot.colors());
             actor.shadowRadius = original.createRenderState(entity, partial).shadowRadius;
-            actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, actorVariables(entity, partial)),
+            actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, actorVariables(entity, snapshot, partial)),
                     !Minecraft.getInstance().isPaused());
             actor.yaw = yaw; actor.scale = snapshot.scale();
             actor.queries = Map.copyOf(queries);
@@ -210,7 +218,18 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         return null;
     }
 
-    static Map<String, Float> actorVariables(final Entity entity, final float partial) {
+    static Map<String, Float> actorVariables(final Entity entity, final NativeActorMessage.Snapshot snapshot, final float partial) {
+        if (entity instanceof Cat cat) {
+            final var animation = ((IBedrockCatAnimation) cat).bedrock$catAnimation();
+            if (snapshot == null) return animation.variables(null, partial, false);
+            final var bounds = BedrockCatAnimation.playerSearchBounds(
+                    new Position3f((float) cat.getX(), (float) cat.getY(), (float) cat.getZ()),
+                    snapshot, BedrockActorState.bounds(cat.getUUID()));
+            final boolean lieOnPlayer = cat.level().getEntitiesOfClass(Player.class,
+                    new AABB(bounds.minX(), bounds.minY(), bounds.minZ(), bounds.maxX(), bounds.maxY(), bounds.maxZ()))
+                    .stream().anyMatch(Player::isSleeping);
+            return animation.variables(snapshot, partial, lieOnPlayer);
+        }
         if (entity instanceof Shulker shulker) {
             return Map.of("shulker.peekamount", shulker.getClientPeekAmount(partial),
                     "shulker.facingdirection", (float) shulker.getAttachFace().get3DDataValue());
@@ -249,9 +268,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     .map(path -> this.textures.get(new TextureKey(actor.packs, path))).toList();
             final var material = new MaterialKey(bindings, draw.material(),
                     surface.ignoreLighting(), surface.lightMultiplier(), new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()),
-                    BedrockActorRenderTypes.usesNetherLighting());
+                    BedrockActorRenderTypes.usesNetherLighting(), draw.tint());
             final var type = this.renderTypes.computeIfAbsent(material, key -> BedrockActorRenderTypes.create(key.textures(),
-                    key.material(), key.ignoreLighting(), key.multiplier(), key.uv(), key.nether()));
+                    key.material(), key.ignoreLighting(), key.multiplier(), key.uv(), key.nether(), key.tint()));
             draws.add(new Draw(model, type, surface.ignoreLighting()));
         }
         state.draws = List.copyOf(draws);
@@ -309,7 +328,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             this.packs = packs; this.lifetime = lifetime; this.playback = playback;
         }
     }
-    private record MaterialKey(List<Identifier> textures, BedrockActorMaterialDefinitions.Material material, boolean ignoreLighting, float multiplier, BedrockActorUvTransform uv, boolean nether) {}
+    private record MaterialKey(List<Identifier> textures, BedrockActorMaterialDefinitions.Material material, boolean ignoreLighting, float multiplier, BedrockActorUvTransform uv, boolean nether, BedrockActorTint tint) {}
     private record ModelKey(ResourcePackStorage packs, String geometry, Set<String> bones) {}
     private record TextureKey(ResourcePackStorage packs, String path) {}
     private record GeometryKey(ResourcePackStorage packs, String geometry) {}

@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.access;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorGlint;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorUvTransform;
 
 public interface IBedrockActorRenderType {
@@ -14,4 +15,6 @@ public interface IBedrockActorRenderType {
     void bedrock$uvTransform(BedrockActorUvTransform transform);
 
     void bedrock$glint(BedrockActorGlint glint);
+
+    void bedrock$tint(BedrockActorTint tint);
 }

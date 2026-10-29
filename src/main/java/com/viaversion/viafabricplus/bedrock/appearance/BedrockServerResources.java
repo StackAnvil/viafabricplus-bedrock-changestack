@@ -32,17 +32,20 @@ final class BedrockServerResources {
 
     static synchronized BedrockResourceLibrary library(final ResourceManager resources, final BedrockBuiltinAssets.Contents builtin) throws IOException {
         final long generation = GENERATION.get();
-        final var layers = BedrockAcceptedResources.layers(resources);
+        final var archive = BedrockAcceptedResources.archive(resources)
+                .orElseThrow(() -> new IOException("No accepted native world resource context"));
+        final var layers = archive.layers();
         final var cached = snapshot;
-        if (cached != null && cached.generation == generation && cached.layers == layers && cached.builtin == builtin) return cached.library;
+        if (cached != null && cached.generation == generation && cached.archive == archive && cached.builtin == builtin) return cached.library;
         final List<Map<String, byte[]>> packs;
-        if (cached != null && cached.generation == generation && cached.layers == layers) packs = cached.packs;
+        if (cached != null && cached.generation == generation && cached.archive == archive) packs = cached.packs;
         else packs = NativeActorLibrary.effects(layers);
-        final var library = BedrockResourceLibrary.withServerPacks(builtin == null ? null : builtin.library(), packs);
-        if (GENERATION.get() == generation) snapshot = new Snapshot(generation, layers, builtin, packs, library);
+        final var vanilla = builtin == null ? BedrockResourceLibrary.empty(archive.version()) : builtin.library().forVersion(archive.version());
+        final var library = BedrockResourceLibrary.withServerPacks(vanilla, packs);
+        if (GENERATION.get() == generation) snapshot = new Snapshot(generation, archive, builtin, packs, library);
         return library;
     }
 
-    private record Snapshot(long generation, List<NativeActorLibrary.Layer> layers, BedrockBuiltinAssets.Contents builtin,
+    private record Snapshot(long generation, NativeActorLibrary.Archive archive, BedrockBuiltinAssets.Contents builtin,
                             List<Map<String, byte[]>> packs, BedrockResourceLibrary library) {}
 }

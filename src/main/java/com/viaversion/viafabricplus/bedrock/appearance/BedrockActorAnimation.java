@@ -40,7 +40,7 @@ public final class BedrockActorAnimation {
             final ServerResources cached = SERVER_RESOURCES.get(packs);
             if (cached != null) return cached;
         }
-        final BedrockResourceLibrary builtin = BedrockBuiltinAssets.load().library();
+        final BedrockResourceLibrary builtin = BedrockBuiltinAssets.load().library().forVersion(packs.getBaseGameVersion());
         final ServerResources inherited = resources(builtin);
         final Map<String, JsonObject> animations = new LinkedHashMap<>(inherited.animations());
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>(inherited.controllers());

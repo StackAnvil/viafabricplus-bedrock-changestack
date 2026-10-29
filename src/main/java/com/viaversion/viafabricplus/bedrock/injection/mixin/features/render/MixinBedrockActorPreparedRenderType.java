@@ -5,10 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorPreparedRenderType;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderTint;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,14 +26,33 @@ public abstract class MixinBedrockActorPreparedRenderType implements IBedrockAct
     @Unique
     private GpuBufferSlice bedrock$glint;
 
+    @Unique
+    private GpuBufferSlice bedrock$tint;
+
+    @Unique
+    private BedrockActorTint bedrock$sampledTint;
+
+    @Override
+    public void bedrock$tint(final GpuBufferSlice slice, final BedrockActorTint tint) {
+        this.bedrock$tint = slice;
+        this.bedrock$sampledTint = tint;
+    }
+
+    @WrapMethod(method = "draw")
+    private void bedrock$scopeTint(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
+                                  final RenderPipeline pipeline, final Operation<Void> original) {
+        BedrockShaderTint.bind(this.bedrock$sampledTint, () -> original.call(info, pass, pipeline));
+    }
+
     @Override
     public void bedrock$glint(final GpuBufferSlice slice) {
         this.bedrock$glint = slice;
     }
 
     @Inject(method = "draw", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;bindDefaultUniforms(Lcom/mojang/renderpearl/api/commands/RenderPass;)V", shift = At.Shift.AFTER))
-    private void bedrock$bindGlint(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
+    private void bedrock$bindMaterialUniforms(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
                                   final RenderPipeline pipeline, final CallbackInfo ci) {
         if (this.bedrock$glint != null) pass.setUniform("BedrockGlintInfo", this.bedrock$glint);
+        if (this.bedrock$tint != null) pass.setUniform("BedrockTintInfo", this.bedrock$tint);
     }
 }

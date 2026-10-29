@@ -58,7 +58,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
         if (!node.type().equals("label")) return this.intrinsic(node);
         final int lines = this.lines(node, this.text(node), NativeUiFont.wrapWidth(node, width)).size();
-        return NativeUiFont.constrained(node, width, lines, this.font.lineHeight);
+        return NativeUiFont.constrained(node, width, lines);
     }
 
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw, final NativeUiAnimations animations) {
@@ -73,7 +73,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
             case "label" -> {
                 final var paragraphs = NativeUiText.paragraphs(this.text(node));
                 final int width = paragraphs.stream().mapToInt(this.font::width).max().orElse(0);
-                yield NativeUiFont.intrinsic(node, width, paragraphs.size(), this.font.lineHeight);
+                yield NativeUiFont.intrinsic(node, width, paragraphs.size());
             }
             case "image" -> {
                 if (node.string("texture", "").isEmpty()) yield new NativeUiLayout.Size(0, 0);
@@ -96,19 +96,21 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         final int width = NativeUiFont.wrapWidth(node, box.bounds().width());
         final var lines = this.lines(node, text, width);
         final String alignment = node.string("text_alignment", "left");
-        graphics.pose().pushMatrix();
-        try {
-            graphics.pose().translate(box.bounds().x(), box.bounds().y());
-            graphics.pose().scale(scale, scale);
-            final float lineHeight = NativeUiFont.lineHeight(node, this.font.lineHeight);
-            for (final var line : lines) {
-                final int lineWidth = this.font.width(line);
-                final int x = alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0;
-                graphics.text(this.font, line, x, 0, color(node, alpha), node.flag("shadow", false));
-                graphics.pose().translate(0, lineHeight);
+        final int uiScale = NativeUiViewport.current().scale();
+        float y = box.bounds().y();
+        for (final var line : lines) {
+            final int lineWidth = this.font.width(line);
+            final int x = alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0;
+            final var origin = NativeUiFont.origin(box.bounds().x() + x * scale, y, scale, uiScale);
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(origin.x(), origin.y());
+                graphics.pose().scale(scale, scale);
+                graphics.text(this.font, line, 0, 0, color(node, alpha), node.flag("shadow", false));
+            } finally {
+                graphics.pose().popMatrix();
             }
-        } finally {
-            graphics.pose().popMatrix();
+            y += NativeUiFont.lineHeight(node) * scale;
         }
     }
 

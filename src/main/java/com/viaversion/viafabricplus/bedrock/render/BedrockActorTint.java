@@ -1,0 +1,34 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render;
+
+import com.mojang.blaze3d.buffers.Std140Builder;
+import java.nio.ByteBuffer;
+import java.util.Optional;
+import net.minecraft.client.renderer.DynamicGpuDataStorage;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+
+/** Immutable native color-mask input for one prepared actor draw. */
+public record BedrockActorTint(float red, float green, float blue, float alpha)
+        implements DynamicGpuDataStorage.DynamicGpuData {
+    public static final int UNIFORM_SIZE = 16;
+    private static final int[] PALETTE = {
+        0xFFFFFF, 0xF9801D, 0xC74EBD, 0x3AB3DA, 0xFED83D, 0x80C71F, 0xF38BAA, 0x474F52,
+        0x9D9D97, 0x169C9C, 0x8932B8, 0x3C44AA, 0x835432, 0x5E7C16, 0xB02E26, 0x1D1D21
+    };
+
+    public static Optional<BedrockActorTint> palette(final NativeActorMessage.Colors colors) {
+        if (colors == null || colors.primary() >= PALETTE.length) return Optional.empty();
+        final int rgb = PALETTE[colors.primary()];
+        return Optional.of(new BedrockActorTint(((rgb >>> 16) & 255) / 255F,
+                ((rgb >>> 8) & 255) / 255F, (rgb & 255) / 255F, 1F));
+    }
+
+    @Override
+    public void write(final ByteBuffer buffer) {
+        Std140Builder.intoBuffer(buffer).putVec4(this.red, this.green, this.blue, this.alpha);
+    }
+}

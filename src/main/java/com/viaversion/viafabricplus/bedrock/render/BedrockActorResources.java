@@ -26,8 +26,8 @@ public final class BedrockActorResources {
         if (loaded) return packs;
         loaded = true;
         try {
-            final var layers = BedrockAcceptedResources.layers(Minecraft.getInstance().getResourceManager());
-            if (!layers.isEmpty()) packs = ResourcePackStorage.nativeActors(layers);
+            final var archive = BedrockAcceptedResources.archive(Minecraft.getInstance().getResourceManager());
+            if (archive.isPresent()) packs = ResourcePackStorage.nativeActors(archive.get().layers(), archive.get().version());
         } catch (IOException | RuntimeException invalid) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not read accepted native actor resources", invalid);
         }

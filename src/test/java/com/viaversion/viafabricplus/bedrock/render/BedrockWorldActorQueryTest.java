@@ -35,6 +35,42 @@ final class BedrockWorldActorQueryTest {
     }
 
     @Test
+    void capturesCatVariablesFromNativeFlagsAndSleepingPlayersWithinNativeBounds() {
+        final var cat = mock(net.minecraft.world.entity.animal.feline.Cat.class,
+                withSettings().extraInterfaces(com.viaversion.viafabricplus.bedrock.injection.access.IBedrockCatAnimation.class));
+        final var level = mock(net.minecraft.world.level.Level.class);
+        final var player = mock(net.minecraft.world.entity.player.Player.class);
+        final var bounds = new net.minecraft.world.phys.AABB(-2, 5, 7, -1, 6, 8);
+        final var animation = new com.viaversion.viafabricplus.bedrock.appearance.BedrockCatAnimation();
+        when(((com.viaversion.viafabricplus.bedrock.injection.access.IBedrockCatAnimation) cat).bedrock$catAnimation()).thenReturn(animation);
+        when(cat.level()).thenReturn(level);
+        when(cat.getBoundingBox()).thenThrow(new AssertionError("Picking dimensions must not supply cat variables"));
+        when(cat.getX()).thenReturn(-1.5D);
+        when(cat.getY()).thenReturn(5D);
+        when(cat.getZ()).thenReturn(7.5D);
+        when(level.getEntitiesOfClass(net.minecraft.world.entity.player.Player.class, bounds.inflate(2))).thenReturn(List.of(player));
+        when(player.isSleeping()).thenReturn(true);
+        final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:cat", "", 1F, java.util.Set.of(ActorFlags.RESTING), 0, 0, null, Map.of());
+        when(cat.getUUID()).thenReturn(state.uuid());
+        animation.tick(state);
+        try (final var actors = mockStatic(BedrockActorState.class)) {
+            actors.when(() -> BedrockActorState.bounds(state.uuid())).thenReturn(new net.raphimc.viabedrock.api.model.NativeActorBoundsMessage(
+                    state.uuid(), state.lifetime(), false, 1F, 1F));
+            final var variables = BedrockWorldActorRenderer.actorVariables(cat, state, .5F);
+            assertEquals(4F, variables.get("state"));
+            assertEquals(.075F, variables.get("liedownamount"));
+            assertEquals(1F, variables.get("lieonplayer"));
+            when(player.isSleeping()).thenReturn(false);
+            assertEquals(0F, BedrockWorldActorRenderer.actorVariables(cat, state, .5F).get("lieonplayer"));
+            assertTrue(BedrockWorldActorRenderer.actorVariables(cat, null, .5F).isEmpty());
+            assertEquals(1F, variables.get("lieonplayer"));
+            actors.when(() -> BedrockActorState.bounds(state.uuid())).thenReturn(null);
+            assertThrows(IllegalArgumentException.class, () -> BedrockWorldActorRenderer.actorVariables(cat, state, .5F));
+        }
+    }
+
+    @Test
     void capturesMotionAndFluidQueriesWithoutRetainingMutableEntityInputs() {
         final var entity = mock(Entity.class);
         when(entity.getDeltaMovement()).thenReturn(new Vec3(2, -0D, -3));
@@ -111,11 +147,11 @@ final class BedrockWorldActorQueryTest {
         when(shulker.getClientPeekAmount(.25F)).thenReturn(.375F);
         for (final var face : Direction.values()) {
             when(shulker.getAttachFace()).thenReturn(face);
-            final var variables = BedrockWorldActorRenderer.actorVariables(shulker, .25F);
+            final var variables = BedrockWorldActorRenderer.actorVariables(shulker, null, .25F);
             assertEquals(.375F, variables.get("shulker.peekamount"));
             assertEquals((float) face.get3DDataValue(), variables.get("shulker.facingdirection"));
         }
-        assertTrue(BedrockWorldActorRenderer.actorVariables(mock(Entity.class), 0).isEmpty());
+        assertTrue(BedrockWorldActorRenderer.actorVariables(mock(Entity.class), null, 0).isEmpty());
     }
 
 }

@@ -1,0 +1,220 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render.font;
+
+import com.viaversion.viafabricplus.bedrock.render.EglTestContext;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.lwjgl.system.MemoryStack;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.opengl.GL33C.*;
+
+@EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_FONT_GPU_TESTS", matches = "1")
+final class BedrockBitmapShaderGpuTest {
+    @Test
+    void reproducesPackedOriginsAndClampBoundsFromTheNativeGpuDraw() {
+        EglTestContext.run(() -> {
+            final int program = program(false, true), vao = glGenVertexArrays();
+            final int texture = glGenTextures(), output = glGenBuffers();
+            try {
+                glBindVertexArray(vao);
+                glBindTexture(GL_TEXTURE_2D, texture);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glUseProgram(program);
+                glUniform1i(glGetUniformLocation(program, "Sampler0"), 0);
+                glVertexAttrib3f(0, 12, 9, 0);
+                glVertexAttrib4f(1, 1, 0, 0, 1);
+                glVertexAttrib2f(2, .5625F, .5624921917915344F);
+                glVertexAttribI2i(3, 72, 60);
+                glVertexAttrib2f(4, 8, 12);
+                glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, output);
+                glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 6L * Float.BYTES, GL_STREAM_READ);
+                glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, output);
+                glEnable(GL_RASTERIZER_DISCARD);
+                glBeginTransformFeedback(GL_POINTS);
+                glDrawArrays(GL_POINTS, 0, 1);
+                glEndTransformFeedback();
+                glDisable(GL_RASTERIZER_DISCARD);
+                final float[] actual = new float[6];
+                glGetBufferSubData(GL_TRANSFORM_FEEDBACK_BUFFER, 0, actual);
+                // Original 1.26.60.5 UI/Text vertex outputs, including a source origin above 0.5.
+                assertArrayEquals(new float[] {.5625085830688477F, .562507152557373F,
+                    .5664148330688477F, .47266340255737305F, .6211023330688477F, .558600902557373F}, actual, 1E-7F);
+            } finally {
+                glDisable(GL_RASTERIZER_DISCARD);
+                glUseProgram(0);
+                glDeleteBuffers(output);
+                glDeleteTextures(texture);
+                glDeleteVertexArrays(vao);
+                glDeleteProgram(program);
+            }
+        });
+    }
+
+    @Test
+    void appliesNativeUnicodeSmoothingToEachSampledColorChannel() {
+        EglTestContext.run(() -> {
+            final int program = program(true, false), vao = glGenVertexArrays();
+            final int buffer = glGenBuffers(), texture = glGenTextures();
+            try (var stack = MemoryStack.stackPush()) {
+                glBindVertexArray(vao);
+                glBindBuffer(GL_ARRAY_BUFFER, buffer);
+                glBufferData(GL_ARRAY_BUFFER, stack.floats(-1, -1, 0, 0, 1, 1, -1, 0, 1, 1,
+                    -1, 1, 0, 0, 0, 1, 1, 0, 1, 0), GL_STATIC_DRAW);
+                glEnableVertexAttribArray(0);
+                glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0L);
+                glEnableVertexAttribArray(2);
+                glVertexAttribPointer(2, 2, GL_FLOAT, false, 20, 12L);
+                glVertexAttrib4f(1, 1, 1, 1, 1);
+                glVertexAttribI2i(3, 0, 0);
+                glVertexAttrib2f(4, 1, 1);
+                glBindTexture(GL_TEXTURE_2D, texture);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                    stack.bytes((byte) 102, (byte) 102, (byte) 102, (byte) 102));
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glUseProgram(program);
+                final var identity = stack.floats(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+                glUniformMatrix4fv(glGetUniformLocation(program, "ModelViewMat"), false, identity);
+                glUniformMatrix4fv(glGetUniformLocation(program, "ProjMat"), false, identity);
+                glUniform4f(glGetUniformLocation(program, "ColorModulator"), 1, 1, 1, 1);
+                glUniform1i(glGetUniformLocation(program, "Sampler0"), 0);
+                glViewport(0, 0, 1, 1);
+                glDisable(GL_BLEND);
+                glDisable(GL_DEPTH_TEST);
+                glDisable(GL_CULL_FACE);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                final var pixel = stack.malloc(4);
+                glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+                for (int channel = 0; channel < 4; channel++) assertEquals(128, Byte.toUnsignedInt(pixel.get(channel)), 1);
+            } finally {
+                glUseProgram(0);
+                glDeleteTextures(texture);
+                glDeleteBuffers(buffer);
+                glDeleteVertexArrays(vao);
+                glDeleteProgram(program);
+            }
+        });
+    }
+
+    @Test
+    void retainsNativeTopEdgeAndUnshiftedSamplesInAnOffscreenTarget() {
+        EglTestContext.run(() -> {
+            final int program = program(false, false), vao = glGenVertexArrays(), buffer = glGenBuffers();
+            final int atlas = glGenTextures(), target = glGenTextures(), framebuffer = glGenFramebuffers();
+            try (var stack = MemoryStack.stackPush()) {
+                glBindTexture(GL_TEXTURE_2D, target);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 16, 16, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+                assertEquals(GL_FRAMEBUFFER_COMPLETE, glCheckFramebufferStatus(GL_FRAMEBUFFER));
+                glBindTexture(GL_TEXTURE_2D, atlas);
+                final var texels = stack.malloc(8 * 8 * 4);
+                for (int y = 0; y < 8; y++) {
+                    for (int x = 0; x < 8; x++) {
+                        texels.put((byte) (y * 32)).put((byte) (x * 32)).put((byte) 0).put((byte) 255);
+                    }
+                }
+                texels.flip();
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 8, 8, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glBindVertexArray(vao);
+                glBindBuffer(GL_ARRAY_BUFFER, buffer);
+                glEnableVertexAttribArray(0);
+                glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0L);
+                glEnableVertexAttribArray(2);
+                glVertexAttribPointer(2, 2, GL_FLOAT, false, 20, 12L);
+                glVertexAttrib4f(1, 1, 1, 1, 1);
+                glVertexAttribI2i(3, 0, 0);
+                glVertexAttrib2f(4, 8, 8);
+                glUseProgram(program);
+                glUniformMatrix4fv(glGetUniformLocation(program, "ModelViewMat"), false,
+                    stack.floats(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+                glUniform4f(glGetUniformLocation(program, "ColorModulator"), 1, 1, 1, 1);
+                glUniform1i(glGetUniformLocation(program, "Sampler0"), 0);
+                glViewport(0, 0, 16, 16);
+                glDisable(GL_BLEND);
+                glDisable(GL_DEPTH_TEST);
+                glDisable(GL_CULL_FACE);
+                for (int guiScale = 1; guiScale <= 2; guiScale++) {
+                    final float unit = 1F / guiScale;
+                    glUniformMatrix4fv(glGetUniformLocation(program, "ProjMat"), false,
+                        stack.floats(guiScale / 8F, 0, 0, 0, 0, -guiScale / 8F, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1));
+                    for (final float phase : new float[] {0, .25F, .5F, .75F, .5F - 1F / 1024, .5F + 1F / 1024,
+                            .5F - 3F / 1024, .5F + 3F / 1024}) {
+                        final float left = 3 * unit;
+                        final float top = (3 + phase) * unit;
+                        final float shifted = BedrockBitmapGlyph.rasterSnap(top, guiScale) - unit / 256;
+                        glBufferData(GL_ARRAY_BUFFER, stack.floats(
+                            left, shifted, 0, 0, 0, left, shifted + 8 * unit, 0, 0, 1,
+                            left + 8 * unit, shifted, 0, 1, 0, left + 8 * unit, shifted + 8 * unit, 0, 1, 1), GL_STREAM_DRAW);
+                        glClearColor(0, 0, 0, 0);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                        final var pixels = stack.malloc(16 * 16 * 4);
+                        glReadPixels(0, 0, 16, 16, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                        for (int y = 0; y < 16; y++) {
+                            final float snappedTop = (float) Math.rint((3 + phase) * 256) / 256F;
+                            final boolean covered = y + .5F >= snappedTop && y + .5F < snappedTop + 8;
+                            final int index = ((15 - y) * 16 + 5) * 4;
+                            assertEquals(covered ? 255 : 0, Byte.toUnsignedInt(pixels.get(index + 3)),
+                                "GUI scale " + guiScale + ", phase " + phase + ", row " + y);
+                            if (covered) assertEquals((int) (y + .5F - snappedTop) * 32, Byte.toUnsignedInt(pixels.get(index)),
+                                "GUI scale " + guiScale + ", phase " + phase + ", sample row " + y);
+                        }
+                    }
+                }
+            } finally {
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                glUseProgram(0);
+                glDeleteFramebuffers(framebuffer);
+                glDeleteTextures(atlas);
+                glDeleteTextures(target);
+                glDeleteBuffers(buffer);
+                glDeleteVertexArrays(vao);
+                glDeleteProgram(program);
+            }
+        });
+    }
+
+    private static int program(final boolean smooth, final boolean feedback) {
+        final int program = glCreateProgram();
+        final int vertex = shader(GL_VERTEX_SHADER, resource("vsh", smooth));
+        final int fragment = shader(GL_FRAGMENT_SHADER, resource("fsh", smooth));
+        try {
+            glAttachShader(program, vertex);
+            glAttachShader(program, fragment);
+            if (feedback) glTransformFeedbackVaryings(program, new String[] {"glyphUv", "glyphBounds"}, GL_INTERLEAVED_ATTRIBS);
+            glLinkProgram(program);
+            assertEquals(GL_TRUE, glGetProgrami(program, GL_LINK_STATUS), glGetProgramInfoLog(program));
+            return program;
+        } finally { glDeleteShader(vertex); glDeleteShader(fragment); }
+    }
+
+    private static int shader(final int type, final String source) {
+        final int shader = glCreateShader(type);
+        glShaderSource(shader, source);
+        glCompileShader(shader);
+        assertEquals(GL_TRUE, glGetShaderi(shader, GL_COMPILE_STATUS), glGetShaderInfoLog(shader));
+        return shader;
+    }
+
+    private static String resource(final String extension, final boolean smooth) {
+        final String path = "/assets/viafabricplus-bedrock/shaders/core/bedrock_bitmap_font." + extension;
+        try (var input = BedrockBitmapShaderGpuTest.class.getResourceAsStream(path)) {
+            assertNotNull(input);
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8)
+                .replace("#version 330", "#version 330\n" + (smooth ? "#define BITMAP_SMOOTH\n" : ""))
+                .replace("#include <minecraft:dynamictransforms.glsl>", "uniform mat4 ModelViewMat; uniform vec4 ColorModulator;")
+                .replace("#include <minecraft:projection.glsl>", "uniform mat4 ProjMat;");
+        } catch (final IOException error) { throw new IllegalStateException(error); }
+    }
+}

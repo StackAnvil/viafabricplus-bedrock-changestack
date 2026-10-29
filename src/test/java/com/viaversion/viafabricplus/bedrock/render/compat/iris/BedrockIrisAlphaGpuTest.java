@@ -168,6 +168,91 @@ final class BedrockIrisAlphaGpuTest {
         });
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_TINT_MATERIALS", matches = ".+")
+    void matchesNativeColorMaskFragmentsThroughSharedPackAndFallbackPrograms() throws Exception {
+        final var controls = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(
+            java.nio.file.Path.of(System.getenv("STACKANVIL_NATIVE_TINT_MATERIALS")))).getAsJsonObject().getAsJsonArray("cases");
+        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+            final int vao = glGenVertexArrays(), source = glGenTextures(), override = glGenTextures();
+            glBindVertexArray(vao);
+            glVertexAttrib2f(0, .5F, .5F);
+            glViewport(0, 0, 1, 1);
+            glDisable(GL_BLEND);
+            glDisable(GL_DEPTH_TEST);
+            try {
+                for (final boolean fallback : new boolean[] {false, true}) {
+                    final String attribute = fallback ? "UV0" : "iris_UV0";
+                    final int vertex = shader(GL_VERTEX_SHADER, transformed("""
+                        #version 330 core
+                        layout(location=0) in vec2 %s;
+                        void main() {
+                            vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+                            gl_Position=vec4(p*2.0-1.0,0.0,1.0);
+                        }
+                        """.formatted(attribute), PatchShaderType.VERTEX, fallback));
+                    final int fragment = shader(GL_FRAGMENT_SHADER, transformed("""
+                        #version 330 core
+                        uniform sampler2D gtexture;
+                        uniform vec4 testOverlay, testVertex, testLightmap, testModulator, testFog;
+                        uniform int unlit;
+                        out vec4 fragColor;
+                        vec4 readImage(sampler2D image, vec2 uv) { return texture(image,uv); }
+                        void main() {
+                            vec4 color=readImage(gtexture,vec2(.5));
+                            color.rgb=mix(testOverlay.rgb,color.rgb,testOverlay.a);
+                            color.rgb*=testVertex.rgb*testModulator.rgb;
+                            if(unlit==0) color.rgb*=testLightmap.rgb;
+                            color.rgb=mix(color.rgb,testFog.rgb,testFog.a);
+                            fragColor=color;
+                        }
+                        """, PatchShaderType.FRAGMENT, fallback));
+                    final int program = glCreateProgram();
+                    try {
+                        glAttachShader(program, vertex); glAttachShader(program, fragment); glLinkProgram(program);
+                        assertEquals(GL_TRUE, glGetProgrami(program, GL_LINK_STATUS), glGetProgramInfoLog(program));
+                        glUseProgram(program);
+                        glUniform1i(glGetUniformLocation(program,"gtexture"),1);
+                        pixel(1,override,new float[] {1,0,1,1});
+                        final var uniforms = new BedrockIrisAlphaUniforms(program);
+                        int checked = 0;
+                        for (final var entry : controls) {
+                            final var control = entry.getAsJsonObject();
+                            if (!control.get("alphaTest").getAsBoolean()) continue;
+                            final float[] texture = array(control,"texture"), tint = array(control,"tint");
+                            pixel(0,source,texture);
+                            for (final String name : new String[] {"overlay","vertex","lightmap","modulator","fog"}) {
+                                final var value = array(control,name);
+                                glUniform4f(glGetUniformLocation(program,"test"+Character.toUpperCase(name.charAt(0))+name.substring(1)),
+                                    value[0],value[1],value[2],value[3]);
+                            }
+                            glUniform1i(glGetUniformLocation(program,"unlit"),control.get("ignoreLighting").getAsBoolean()?1:0);
+                            final var sampled = new com.viaversion.viafabricplus.bedrock.render.BedrockActorTint(tint[0],tint[1],tint[2],tint[3]);
+                            com.viaversion.viafabricplus.bedrock.render.BedrockShaderTint.bind(sampled,
+                                () -> BedrockShaderAlpha.bind(0F,uniforms::bind));
+                            glClearColor(1,1,0,1); glClear(GL_COLOR_BUFFER_BIT); glDrawArrays(GL_TRIANGLES,0,3);
+                            final float[] expected = control.get("discarded").getAsBoolean() ? new float[] {1,1,0,1} : array(control,"expected");
+                            try (var stack=MemoryStack.stackPush()) {
+                                final var value=stack.malloc(4); glReadPixels(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,value);
+                                for (int channel=0;channel<4;channel++) assertEquals(Math.round(Math.clamp(expected[channel],0F,1F)*255),
+                                    Byte.toUnsignedInt(value.get(channel)),1,"case="+checked+" channel="+channel);
+                            }
+                            checked++;
+                        }
+                        assertEquals(672,checked);
+                    } finally { glUseProgram(0); glDeleteProgram(program); glDeleteShader(vertex); glDeleteShader(fragment); }
+                }
+            } finally { glDeleteTextures(source); glDeleteTextures(override); glDeleteVertexArrays(vao); }
+        });
+    }
+
+    private static float[] array(final com.google.gson.JsonObject value, final String name) {
+        final var elements = value.getAsJsonArray(name);
+        final float[] result = new float[elements.size()];
+        for (int i=0;i<result.length;i++) result[i]=elements.get(i).getAsFloat();
+        return result;
+    }
+
     private static void verifyPrograms() {
         final int vao = glGenVertexArrays();
         final int source = glGenTextures();

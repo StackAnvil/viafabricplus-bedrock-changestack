@@ -31,6 +31,8 @@ import java.util.TreeSet;
 /** Compose native images and material coverage before a shader pack applies its shading. */
 public final class BedrockIrisMaskedTexture {
     public static final String ENABLED = "iris_bedrock_Masked";
+    public static final String TINT_ENABLED = "iris_bedrock_TintEnabled";
+    public static final String TINT = "iris_bedrock_Tint";
     public static final String OPAQUE = "iris_bedrock_OpaqueInput";
     public static final String SAMPLER = "BedrockMaskTexture";
     // Iris reserves 0/1/2 for the primary image, overlay and lightmap. Reserve this separately.
@@ -83,6 +85,8 @@ public final class BedrockIrisMaskedTexture {
         final List<String> declarations = new ArrayList<>();
         declarations.add("uniform int " + ENABLED + ";");
         declarations.add("uniform int " + OPAQUE + ";");
+        declarations.add("uniform int " + TINT_ENABLED + ";");
+        declarations.add("uniform vec4 " + TINT + ";");
         declarations.add("uniform sampler2D " + SAMPLER + ";");
         declarations.add("""
                 vec4 iris_bedrock_Compose(vec4 base, vec4 mask) {
@@ -135,9 +139,14 @@ public final class BedrockIrisMaskedTexture {
                     + "if (actor && " + ENABLED + " != 0) color = iris_bedrock_Compose("
                     + this.function + "(" + BedrockIrisAlpha.SAMPLER + ", uv" + this.arguments + "), "
                     + this.function + "(" + SAMPLER + ", uv" + this.arguments + "));\n"
+                    + "else if (actor && " + TINT_ENABLED + " != 0) color = " + this.function
+                    + "(" + BedrockIrisAlpha.SAMPLER + ", uv" + this.arguments + ");\n"
                     + "else color = " + this.function + "(image, uv" + this.arguments + ");\n"
+                    + "if (actor && " + TINT_ENABLED + " != 0) {\n"
+                    + "color.rgb = mix(color.rgb, color.rgb * " + TINT + ".rgb, color.a);\n"
+                    + "color.a *= " + TINT + ".a;\n}\n"
                     // Coverage is independent of source alpha for native opaque materials.
-                    + "if (actor && " + OPAQUE + " != 0) color.a = 1.0;\n"
+                    + "if (actor && " + OPAQUE + " != 0 && " + TINT_ENABLED + " == 0) color.a = 1.0;\n"
                     + "return color;\n}";
         }
     }

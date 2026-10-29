@@ -38,6 +38,50 @@ final class BedrockWorldActorAppearanceTest {
     }
 
     @Test
+    void bundledCatRestoresVersionedBabyModelsAndImmutablePaletteDraws() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var builtin = BedrockBuiltinAssets.load().library();
+        final var current = net.raphimc.viabedrock.api.resourcepack.BaseGameVersion.CURRENT;
+        final var older = net.raphimc.viabedrock.api.resourcepack.BaseGameVersion.parse("1.20.0");
+        final Map<String, Object> queries = new HashMap<>(villagerInput(0, 0, true).queries());
+        queries.put("is_tamed", true);
+        final var input = new BedrockActorAnimation.Frame(queries, Map.of("state", 3F, "liedownamount", 0F, "liedownamounttail", 0F, "lieonplayer", 0F));
+        String newerGeometry = null;
+        for (final var version : List.of(current, older, current)) {
+            final var resources = BedrockEntityResources.merge(builtin.forVersion(version), List.of(), "minecraft:cat");
+            final var actor = new BedrockWorldActorAppearance(resources, "minecraft:cat").playback();
+            assertNull(actor.sample(0, input, false));
+            actor.colors(new NativeActorMessage.Colors(14, 0));
+            final var red = actor.sample(0, input, false);
+            assertNotNull(red);
+            assertEquals(0F, red.pose().get("head").rotation().z());
+            final var draw = red.draws().getFirst();
+            assertTrue(draw.material().colorMask());
+            assertEquals(176 / 255F, draw.tint().red());
+            if (version.equals(current)) {
+                if (newerGeometry == null) newerGeometry = draw.surface().geometry();
+                assertEquals(newerGeometry, draw.surface().geometry());
+                assertEquals(2.5F, red.scale().x());
+            } else {
+                assertNotEquals(newerGeometry, draw.surface().geometry());
+                assertEquals(1F, red.scale().x());
+            }
+            actor.colors(new NativeActorMessage.Colors(0, 15));
+            final var white = actor.sample(.25F, input, false);
+            assertNotNull(white);
+            assertEquals(1F, white.draws().getFirst().tint().red());
+            assertEquals(draw.surface().geometry(), white.draws().getFirst().surface().geometry());
+            assertEquals(176 / 255F, draw.tint().red());
+            actor.colors(null);
+            assertNull(actor.sample(.5F, input, false));
+            actor.colors(new NativeActorMessage.Colors(255, 0));
+            assertNull(actor.sample(.75F, input, false));
+            actor.colors(new NativeActorMessage.Colors(14, 0));
+            assertNotNull(actor.sample(1, input, false));
+        }
+    }
+
+    @Test
     void bundledVillagerRetainsNativeDrawsAcrossBiomeAndAgeChanges() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:villager_v2");

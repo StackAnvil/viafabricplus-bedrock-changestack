@@ -1,0 +1,32 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
+
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEndSkyTexture;
+import com.viaversion.viafabricplus.bedrock.render.fog.BedrockEndSkyPipeline;
+import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
+import net.minecraft.client.renderer.SkyRenderer;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+
+@Mixin(SkyRenderer.class)
+public abstract class MixinBedrockEndSky {
+    @ModifyArg(method = "renderEndSky", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;getCompiledPipeline(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;)Lcom/mojang/renderpearl/api/pipeline/CompiledRenderPipeline;"))
+    private RenderPipeline nativeEndSky(final RenderPipeline original) {
+        return BedrockFog.endSky() && BedrockEndSkyTexture.get() != null ? BedrockEndSkyPipeline.PIPELINE : original;
+    }
+
+    @ModifyExpressionValue(method = "renderEndSky", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/SkyRenderer;endSkyTexture:Lnet/minecraft/client/renderer/texture/AbstractTexture;"))
+    private AbstractTexture nativeEndTexture(final AbstractTexture original) {
+        if (!BedrockFog.endSky()) return original;
+        final var texture = BedrockEndSkyTexture.get();
+        return texture == null ? original : texture;
+    }
+}

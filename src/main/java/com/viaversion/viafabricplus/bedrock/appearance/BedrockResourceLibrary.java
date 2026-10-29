@@ -11,9 +11,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -29,15 +29,19 @@ final class BedrockResourceLibrary {
     /** Actor references inherit the verified native library before accepted pack overrides. */
     static BedrockResourceLibrary serverActors(final BedrockResourceLibrary builtin,
             final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack) throws IOException {
-        return withServerPacks(builtin, net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary
+        return withServerPacks(builtin == null ? null : builtin.forVersion(stack.getBaseGameVersion()), net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary
                 .resources(stack.getPackStackBottomToTop(), stack::isServerPack).stream()
                 .map(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer::resources).toList());
     }
 
+    private static final int MAX_VERSION_VIEWS = 4;
     private static final Pattern VERSION_PACK =
             Pattern.compile("vanilla_(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:\\.(0|[1-9][0-9]*))?");
     private static final Pattern MODEL_IDENTIFIER =
             Pattern.compile("(?:[a-z0-9_.-]{1,64}:)?geometry\\.[a-zA-Z0-9_.'-]{1,128}");
+    private final BaseGameVersion baseGameVersion;
+    private final BedrockResourceLibrary vanillaSource;
+    private final Map<BaseGameVersion, BedrockResourceLibrary> versions = new LinkedHashMap<>(MAX_VERSION_VIEWS, .75F, true);
     private final List<Pack> packs;
     private final BedrockResourceLibrary inherited;
     private final Map<DefinitionKey, Map<String, Definition>> definitions = new java.util.HashMap<>();
@@ -55,6 +59,14 @@ final class BedrockResourceLibrary {
     }
 
     private BedrockResourceLibrary(final List<Pack> packs, final BedrockResourceLibrary builtin) throws IOException {
+        this(packs, builtin, builtin == null ? BaseGameVersion.CURRENT : builtin.baseGameVersion,
+                builtin == null ? null : builtin.vanillaSource);
+    }
+
+    private BedrockResourceLibrary(final List<Pack> packs, final BedrockResourceLibrary builtin,
+                                  final BaseGameVersion version, final BedrockResourceLibrary source) throws IOException {
+        this.baseGameVersion = version;
+        this.vanillaSource = source == null ? this : source;
         this.packs = List.copyOf(packs);
         this.inherited = builtin;
         final Map<String, List<JsonObject>> models = new LinkedHashMap<>();
@@ -133,6 +145,38 @@ final class BedrockResourceLibrary {
         }
     }
 
+    BaseGameVersion baseGameVersion() {
+        return this.baseGameVersion;
+    }
+
+    static BedrockResourceLibrary empty(final BaseGameVersion version) throws IOException {
+        return new BedrockResourceLibrary(List.of(), null, version, null);
+    }
+
+    /** Select before merging server packs, whose resources remain independent of the vanilla cutoff. */
+    synchronized BedrockResourceLibrary forVersion(final BaseGameVersion version) throws IOException {
+        if (this.inherited != null) {
+            throw new IllegalStateException("Select vanilla resources before server overrides");
+        }
+        if (this.vanillaSource != this) {
+            return this.vanillaSource.forVersion(version);
+        }
+        if (this.baseGameVersion.equals(version)) {
+            return this;
+        }
+        final var cached = this.versions.get(version);
+        if (cached != null) {
+            return cached;
+        }
+        final var selected = new BedrockResourceLibrary(this.packs.stream()
+                .filter(pack -> BaseGameVersion.vanillaLayer(pack.name).compareTo(version) <= 0).toList(), null, version, this);
+        if (this.versions.size() == MAX_VERSION_VIEWS) {
+            this.versions.remove(this.versions.keySet().iterator().next());
+        }
+        this.versions.put(version, selected);
+        return selected;
+    }
+
     static BedrockResourceLibrary withServerPacks(final BedrockResourceLibrary builtin, final List<Map<String, byte[]>> serverPacks) throws IOException {
         final List<Pack> packs = new ArrayList<>();
         if (builtin != null) packs.addAll(builtin.packs);
@@ -193,7 +237,7 @@ final class BedrockResourceLibrary {
                         || path.endsWith(".json") && List.of("attachables/", "models/", "animations/",
                             "animation_controllers/", "render_controllers/").stream().anyMatch(path::startsWith)
                         || path.startsWith("ui/") && path.endsWith(".json")
-                        || path.startsWith("font/") && (path.endsWith(".ttf") || path.equals("font/font_metadata.json"))
+                        || path.startsWith("font/") && (path.endsWith(".ttf") || path.endsWith(".png") || path.endsWith(".json"))
                         || path.startsWith("textures/")
                         && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
                             || path.endsWith(".json") && java.util.stream.Stream.of("png", "jpg", "tga")
@@ -211,6 +255,14 @@ final class BedrockResourceLibrary {
             version.add(0);
             version.add(0);
             header.add("version", version);
+            if (packName(pack.name)) {
+                final var cutoff = BaseGameVersion.vanillaLayer(pack.name);
+                final var minimum = new JsonArray();
+                minimum.add(cutoff.major());
+                minimum.add(cutoff.minor());
+                minimum.add(cutoff.patch());
+                header.add("min_engine_version", minimum);
+            }
             manifest.add("header", header);
             content.putString("manifest.json", manifest.toString());
             result.add(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content));

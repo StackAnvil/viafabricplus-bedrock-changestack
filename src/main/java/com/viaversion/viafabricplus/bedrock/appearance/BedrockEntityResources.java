@@ -98,7 +98,7 @@ public final class BedrockEntityResources {
         header.add("version", version); manifest.add("header", header);
         selected.add(new NativeActorLibrary.Layer(false, Map.of(
                 "manifest.json", bytes(manifest), "entity/resolved.json", bytes(definition), "models/entity/resolved.json", bytes(model))));
-        return new Definition(ResourcePackStorage.nativeActors(selected), library, identifier);
+        return new Definition(ResourcePackStorage.nativeActors(selected, library.baseGameVersion()), library, identifier);
     }
 
     /** Actor-local geometry storage paired with the complete shared animation and effect library. */

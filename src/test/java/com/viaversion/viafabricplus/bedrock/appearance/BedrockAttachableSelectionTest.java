@@ -1,5 +1,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +19,7 @@ class BedrockAttachableSelectionTest {
                 "manifest.json", ("{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"fixture\"}}").getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 "attachables/generic.json", definition(item, null),
                 "attachables/player.json", definition(player, "query.owner_identifier == 'minecraft:player' && query.property('test:enabled') && context.item_slot == 'chest'"));
-        final var packs = ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, resources)));
+        final var packs = ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, resources)), BaseGameVersion.CURRENT);
         final var selector = new BedrockAttachableSelection();
         final var wearer = new BedrockActorAnimation.Frame(Map.of("owner_identifier", "minecraft:player"), Map.of(), Map.of("item_slot", "chest"));
         assertEquals(player, selector.select(packs.getAttachables(), item, Map.of("test:enabled", true), wearer).identifier());

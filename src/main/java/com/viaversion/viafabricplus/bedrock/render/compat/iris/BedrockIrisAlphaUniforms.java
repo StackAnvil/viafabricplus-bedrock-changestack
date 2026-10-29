@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render.compat.iris;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderAlpha;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderTint;
 import org.lwjgl.opengl.GL46C;
 
 /** Locations belong to one program; values belong to each pipeline bind. */
@@ -16,6 +17,8 @@ public final class BedrockIrisAlphaUniforms {
     private final int opaque;
     private final int masked;
     private final int maskSampler;
+    private final int tintEnabled;
+    private final int tint;
 
     public BedrockIrisAlphaUniforms(final int program) {
         this.enabled = GL46C.glGetUniformLocation(program, BedrockIrisAlpha.ENABLED);
@@ -24,6 +27,8 @@ public final class BedrockIrisAlphaUniforms {
         this.opaque = GL46C.glGetUniformLocation(program, BedrockIrisMaskedTexture.OPAQUE);
         this.masked = GL46C.glGetUniformLocation(program, BedrockIrisMaskedTexture.ENABLED);
         this.maskSampler = GL46C.glGetUniformLocation(program, BedrockIrisMaskedTexture.SAMPLER);
+        this.tintEnabled = GL46C.glGetUniformLocation(program, BedrockIrisMaskedTexture.TINT_ENABLED);
+        this.tint = GL46C.glGetUniformLocation(program, BedrockIrisMaskedTexture.TINT);
     }
 
     /** Call after Iris updates uniforms and samplers, while this program is current. */
@@ -36,5 +41,8 @@ public final class BedrockIrisAlphaUniforms {
         GL46C.glUniform1i(this.sampler, 0);
         GL46C.glUniform1i(this.masked, BedrockShaderAlpha.masked() ? 1 : 0);
         GL46C.glUniform1i(this.maskSampler, BedrockIrisMaskedTexture.UNIT);
+        final var tint = BedrockShaderTint.current();
+        GL46C.glUniform1i(this.tintEnabled, tint == null ? 0 : 1);
+        if (tint != null) GL46C.glUniform4f(this.tint, tint.red(), tint.green(), tint.blue(), tint.alpha());
     }
 }

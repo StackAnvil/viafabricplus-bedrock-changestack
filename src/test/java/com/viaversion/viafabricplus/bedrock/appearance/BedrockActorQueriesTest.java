@@ -199,18 +199,18 @@ final class BedrockActorQueriesTest {
         final var current = BedrockActorQueries.sample(carrier, state(Set.of(ActorFlags.SNEAKING, ActorFlags.SWIMMING,
                 ActorFlags.GLIDING, ActorFlags.SLEEPING, ActorFlags.USINGITEM, ActorFlags.CRAWLING,
                 ActorFlags.BABY, ActorFlags.SITTING, ActorFlags.SADDLED, ActorFlags.CHARGING,
-                ActorFlags.HAS_DASH_COOLDOWN)), Map.of());
+                ActorFlags.HAS_DASH_COOLDOWN, ActorFlags.TAMED)), Map.of());
         final var environment = new BedrockMolang();
         final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
                 "\"q.is_sneaking+q.is_riding+q.is_swimming+q.is_gliding+q.is_sleeping+q.is_using_item"
-                        + "+q.is_crawling+q.is_baby+q.is_sitting+q.is_saddled+q.is_charging+q.has_dash_cooldown\""), 0);
+                        + "+q.is_crawling+q.is_baby+q.is_sitting+q.is_saddled+q.is_charging+q.has_dash_cooldown+q.is_tamed\""), 0);
         environment.queries(current);
-        assertEquals(12, environment.evaluate(expression, 0));
+        assertEquals(13, environment.evaluate(expression, 0));
         when(carrier.isPassenger()).thenReturn(false);
         environment.queries(BedrockActorQueries.sample(carrier, state(Set.of()), current));
         assertEquals(0, environment.evaluate(expression, 0));
         environment.queries(current);
-        assertEquals(12, environment.evaluate(expression, 0));
+        assertEquals(13, environment.evaluate(expression, 0));
         environment.queries(BedrockActorQueries.sample(carrier, null, current));
         assertEquals(0, environment.evaluate(expression, 0));
     }

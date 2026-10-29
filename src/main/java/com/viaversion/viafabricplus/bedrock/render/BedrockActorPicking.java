@@ -9,6 +9,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.raphimc.viabedrock.api.model.NativeActorAttack;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import java.util.UUID;
+import java.util.function.Function;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 
 import java.util.function.Predicate;
@@ -50,6 +57,36 @@ public final class BedrockActorPicking {
             final Entity owner = candidate.getUUID().equals(uuid) ? candidate : candidate.level().getEntity(uuid);
             return owner != null && !owner.isRemoved() && vanilla.test(owner);
         });
+    }
+
+    /** Replace the coordinate-free Java attack with one atomic, negotiated native attack. */
+    public static boolean attack(final Entity target) {
+        if (!ClientPlayNetworking.canSend(NativeActorAttackPayload.TYPE)) {
+            return false;
+        }
+        final var attack = attack(target, Minecraft.getInstance().hitResult, BedrockActorState::lifetime,
+                BedrockActorPicking::owner);
+        if (attack == null) {
+            return false;
+        }
+        ClientPlayNetworking.send(new NativeActorAttackPayload(attack));
+        return true;
+    }
+
+    static NativeActorAttack attack(final Entity target, final HitResult picked, final Function<UUID, UUID> lifetimes,
+                                    final Function<Entity, Entity> proxyOwner) {
+        if (!(picked instanceof EntityHitResult hit) || hit.getEntity() != target) {
+            return null;
+        }
+        final Entity owner = proxyOwner.apply(target);
+        final UUID uuid = owner == null ? target.getUUID() : owner.getUUID();
+        final UUID lifetime = lifetimes.apply(uuid);
+        if (lifetime == null) {
+            return null;
+        }
+        final var position = hit.getLocation();
+        return new NativeActorAttack(target.getId(), uuid, lifetime,
+                new Position3f((float) position.x, (float) position.y, (float) position.z));
     }
 
     public static void clear() {

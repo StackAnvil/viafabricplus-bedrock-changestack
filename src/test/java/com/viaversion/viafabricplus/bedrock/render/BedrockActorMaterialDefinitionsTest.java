@@ -14,6 +14,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorMaterialDefinitionsTest {
     @Test
+    void admitsColorMasksOnlyWithNativeTintAndWithoutUnsupportedMaterialCombinations() {
+        final var materials = read("""
+            {"tinted:entity_alphatest":{"+defines":["USE_COLOR_MASK"],"+states":["DisableAlphaWrite"]},
+             "masked:tinted":{"+defines":["MASKED_MULTITEXTURE"]},
+             "emissive:tinted":{"+defines":["USE_EMISSIVE"]},
+             "glint:tinted":{"+defines":["GLINT"]}}
+            """);
+        final var tint = new BedrockActorTint(.2F, .7F, .4F, .8F);
+        assertTrue(materials.material("tinted").isEmpty());
+        final var admitted = materials.material("tinted", tint).orElseThrow();
+        assertTrue(admitted.colorMask());
+        assertFalse(admitted.alphaWrite());
+        final var pipeline = BedrockActorRenderTypes.selectPipeline(admitted, true, false);
+        final var writes = pipeline.getColorTargetStates().getFirst();
+        assertTrue(writes.writeRed() && writes.writeGreen() && writes.writeBlue());
+        assertFalse(writes.writeAlpha());
+        assertEquals(1, admitted.textureCount());
+        assertEquals(admitted, admitted.withoutEmission());
+        assertTrue(materials.material("tinted").isEmpty());
+        assertTrue(materials.heldItemMaterial("tinted").isEmpty());
+        for (final String name : List.of("masked", "emissive", "glint")) {
+            assertTrue(materials.material(name, tint).isEmpty());
+        }
+    }
+
+    @Test
     void admitsHeldGlintWithoutChangingOrdinaryActorCapabilitiesOrPoisoningTheCache() {
         final var materials = read("""
             {"enchanted:entity_alphatest_glint":{"+defines":["USE_UV_ANIM"],"+states":["DisableDepthWrite"]},

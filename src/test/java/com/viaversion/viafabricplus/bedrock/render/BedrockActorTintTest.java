@@ -1,0 +1,32 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+final class BedrockActorTintTest {
+    @Test
+    void retainsNativePaletteInputsAndWritesPreparedDrawsInRgbaOrder() {
+        final var red = BedrockActorTint.palette(new NativeActorMessage.Colors(14, 0)).orElseThrow();
+        final var white = BedrockActorTint.palette(new NativeActorMessage.Colors(0, 15)).orElseThrow();
+        assertEquals(new BedrockActorTint(1, 1, 1, 1), white);
+        assertEquals(new BedrockActorTint(176 / 255F, 46 / 255F, 38 / 255F, 1), red);
+        assertTrue(BedrockActorTint.palette(null).isEmpty());
+        assertTrue(BedrockActorTint.palette(new NativeActorMessage.Colors(255, 0)).isEmpty());
+        final var buffer = ByteBuffer.allocate(BedrockActorTint.UNIFORM_SIZE).order(ByteOrder.nativeOrder());
+        for (final var tint : new BedrockActorTint[]{red, white, new BedrockActorTint(.2F, .7F, .4F, .8F), red}) {
+            tint.write(buffer.clear());
+            assertEquals(tint.red(), buffer.getFloat(0));
+            assertEquals(tint.green(), buffer.getFloat(4));
+            assertEquals(tint.blue(), buffer.getFloat(8));
+            assertEquals(tint.alpha(), buffer.getFloat(12));
+        }
+    }
+}

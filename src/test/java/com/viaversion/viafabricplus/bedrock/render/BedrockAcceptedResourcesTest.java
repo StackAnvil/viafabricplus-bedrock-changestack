@@ -11,6 +11,7 @@ import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -98,7 +99,7 @@ class BedrockAcceptedResourcesTest {
         }
         upper.put("textures/shared.png", new byte[]{texture});
         final var packs = List.of(new ResourcePack(lower), new ResourcePack(upper));
-        return new AtomicReference<>(NativeActorLibrary.encode(packs, pack -> pack == packs.getLast()));
+        return new AtomicReference<>(NativeActorLibrary.encode(BaseGameVersion.CURRENT, packs, pack -> pack == packs.getLast()));
     }
 
     private static Resource resource(final PackSource source, final AtomicReference<byte[]> bytes, final AtomicInteger opens) {

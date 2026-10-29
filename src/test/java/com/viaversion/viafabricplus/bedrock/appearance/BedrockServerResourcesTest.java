@@ -12,6 +12,7 @@ import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -53,12 +54,51 @@ class BedrockServerResourcesTest {
         assertArrayEquals(new byte[]{3}, replaced.file("textures/shared.png"));
     }
 
+    @Test
+    void refreshesTheWorldVersionWithoutLeakingThePreviousVanillaResources() throws Exception {
+        final var raw = BedrockResourceLibrary.read(java.util.Map.of(
+                "library/vanilla/textures/versioned.png", new byte[]{1},
+                "library/vanilla_1.26.60/textures/versioned.png", new byte[]{9}));
+        final var builtin = new BedrockBuiltinAssets.Contents("1.26.60.5", java.util.Map.of(), java.util.Map.of(), raw);
+        final var bytes = new AtomicReference<>(archive((byte) 7, BaseGameVersion.CURRENT));
+        final var manager = resources(bytes);
+        final var latest = BedrockServerResources.library(manager, builtin);
+        assertArrayEquals(new byte[]{9}, latest.file("textures/versioned.png"));
+        final var older = BaseGameVersion.parse("1.20.0");
+        bytes.set(archive((byte) 7, older));
+        BedrockAcceptedResources.clear();
+        final var previous = BedrockServerResources.library(manager, builtin);
+        assertEquals(older, previous.baseGameVersion());
+        assertArrayEquals(new byte[]{1}, previous.file("textures/versioned.png"));
+        assertArrayEquals(new byte[]{7}, previous.file("textures/shared.png"));
+        bytes.set(archive((byte) 8, BaseGameVersion.CURRENT));
+        BedrockAcceptedResources.clear();
+        final var returned = BedrockServerResources.library(manager, builtin);
+        assertArrayEquals(new byte[]{9}, returned.file("textures/versioned.png"));
+        assertArrayEquals(new byte[]{8}, returned.file("textures/shared.png"));
+        assertArrayEquals(new byte[]{1}, previous.file("textures/versioned.png"));
+        bytes.set(archive((byte) 7, older));
+        BedrockAcceptedResources.clear();
+        assertEquals(older, BedrockServerResources.library(manager, null).baseGameVersion());
+    }
+
+    @Test
+    void refusesToGuessLatestResourcesWhenTheWorldContextIsAbsent() {
+        final var manager = (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
+                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? List.of() : null);
+        assertThrows(IOException.class, () -> BedrockServerResources.library(manager, null));
+    }
+
     private static byte[] archive(final byte texture) throws IOException {
+        return archive(texture, BaseGameVersion.CURRENT);
+    }
+
+    private static byte[] archive(final byte texture, final BaseGameVersion version) throws IOException {
         final var content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
                 + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
         content.put("textures/shared.png", new byte[]{texture});
-        return NativeActorLibrary.encode(List.of(new ResourcePack(content)), ignored -> true);
+        return NativeActorLibrary.encode(version, List.of(new ResourcePack(content)), ignored -> true);
     }
 
     private static ResourceManager resources(final AtomicReference<byte[]> bytes) {

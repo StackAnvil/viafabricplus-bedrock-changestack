@@ -30,16 +30,16 @@ final class NativeUiRendererTest {
     @Test
     void measuresStyledParagraphsAndEmptyLinesInsteadOfLiteralEscapeSequences() {
         final var font = mock(Font.class);
-        when(font.width(any(FormattedText.class))).thenAnswer(call -> ((FormattedText) call.getArgument(0)).getString().length() * 6);
+        when(font.width(any(FormattedText.class))).thenAnswer(call -> (int) Math.ceil(((FormattedText) call.getArgument(0)).getString().length() * 6.5F));
         final var renderer = new NativeUiRenderer(font, mock(NativeUiImages.class));
-        final String first = UUID.randomUUID().toString(), second = UUID.randomUUID().toString().substring(0, 10);
+        final String first = UUID.randomUUID().toString().substring(0, 35), second = UUID.randomUUID().toString().substring(0, 10);
         final var node = label(first + "\n\n" + second);
         final var size = renderer.intrinsic(node);
-        assertEquals(first.length() * 6, size.width());
-        assertEquals(font.lineHeight * 3, size.height());
+        assertEquals(Math.ceil(first.length() * 6.5F), size.width());
+        assertEquals(30, size.height());
         final var escaped = label(first + "\\n" + second);
-        assertEquals((first.length() + second.length() + 2) * 6, renderer.intrinsic(escaped).width());
-        assertEquals(font.lineHeight, renderer.intrinsic(escaped).height());
+        assertEquals(Math.ceil((first.length() + second.length() + 2) * 6.5F), renderer.intrinsic(escaped).width());
+        assertEquals(10, renderer.intrinsic(escaped).height());
     }
 
     @Test

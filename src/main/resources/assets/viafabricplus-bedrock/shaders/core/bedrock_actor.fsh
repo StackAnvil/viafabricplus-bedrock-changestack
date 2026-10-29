@@ -13,6 +13,11 @@ layout(location = 8) in vec3 glintTileLight;
 #endif
 #endif
 
+#ifdef COLOR_MASK
+layout(std140) uniform BedrockTintInfo {
+    vec4 BedrockTint;
+};
+#endif
 uniform sampler2D Sampler0;
 #ifdef MASKED_MULTITEXTURE
 uniform sampler2D BedrockMaskTexture;
@@ -29,6 +34,15 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec4 color = texture(Sampler0, texCoord0);
+#ifdef COLOR_MASK
+#ifdef ALPHA_TEST
+    if (color.a <= 0.0) {
+        discard;
+    }
+#endif
+    color.rgb = mix(color.rgb, color.rgb * BedrockTint.rgb, color.a);
+    color.a *= BedrockTint.a;
+#endif
 #ifdef MASKED_MULTITEXTURE
     vec4 mask = texture(BedrockMaskTexture, texCoord0);
     float keepBase = clamp(ceil((mask.r + mask.g + mask.b) * (1.0 - mask.a)), 0.0, 1.0);
@@ -50,7 +64,7 @@ void main() {
     color.rgb *= mix(vec3(1.0), lighting, color.a);
 #else
     // Native ENTITY survives only when alpha is strictly above DiscardValue.x.
-#ifdef ALPHA_TEST
+#if defined(ALPHA_TEST) && !defined(COLOR_MASK)
     if (color.a <= 0.5) {
         discard;
     }

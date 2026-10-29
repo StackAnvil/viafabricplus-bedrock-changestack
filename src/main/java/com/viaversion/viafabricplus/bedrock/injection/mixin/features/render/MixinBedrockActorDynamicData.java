@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorDynamicData;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorGlint;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import net.minecraft.client.renderer.DynamicGpuData;
 import net.minecraft.client.renderer.DynamicGpuDataStorageMapped;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +23,18 @@ public abstract class MixinBedrockActorDynamicData implements IBedrockActorDynam
     @Unique
     private DynamicGpuDataStorageMapped<BedrockActorGlint> bedrock$glint;
 
+    @Unique
+    private DynamicGpuDataStorageMapped<BedrockActorTint> bedrock$tint;
+
+    @Override
+    public GpuBufferSlice bedrock$writeTint(final BedrockActorTint tint) {
+        if (this.bedrock$tint == null) {
+            this.bedrock$tint = new DynamicGpuDataStorageMapped<>("Bedrock actor tint", BedrockActorTint.UNIFORM_SIZE,
+                    GpuBuffer.USAGE_UNIFORM, 2);
+        }
+        return this.bedrock$tint.writeData(tint);
+    }
+
     @Override
     public GpuBufferSlice bedrock$writeGlint(final BedrockActorGlint glint) {
         if (this.bedrock$glint == null) {
@@ -34,10 +47,15 @@ public abstract class MixinBedrockActorDynamicData implements IBedrockActorDynam
     @Inject(method = "reset", at = @At("RETURN"))
     private void bedrock$endFrame(final CallbackInfo ci) {
         if (this.bedrock$glint != null) this.bedrock$glint.endFrame();
+        if (this.bedrock$tint != null) this.bedrock$tint.endFrame();
     }
 
     @Inject(method = "close", at = @At("RETURN"))
     private void bedrock$close(final CallbackInfo ci) {
+        if (this.bedrock$tint != null) {
+            this.bedrock$tint.close();
+            this.bedrock$tint = null;
+        }
         if (this.bedrock$glint != null) {
             this.bedrock$glint.close();
             this.bedrock$glint = null;

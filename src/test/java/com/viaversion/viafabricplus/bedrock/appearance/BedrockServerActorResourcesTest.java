@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
@@ -131,7 +132,7 @@ final class BedrockServerActorResourcesTest {
                     """.formatted(index + 1)));
             layers.add(new NativeActorLibrary.Layer(true, files));
         }
-        return ResourcePackStorage.nativeActors(layers);
+        return ResourcePackStorage.nativeActors(layers, BaseGameVersion.CURRENT);
     }
 
     private static byte[] bytes(final String json) {

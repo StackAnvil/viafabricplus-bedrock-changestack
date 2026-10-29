@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 
 import java.io.IOException;
@@ -25,8 +26,8 @@ public final class ViaFabricPlusBuiltinResourcePackProvider extends BuiltinResou
     }
 
     @Override
-    public List<ResourcePack> load(final UserConnection user) throws IOException {
-        return this.library.load().resourcePacks();
+    public List<ResourcePack> load(final UserConnection user, final BaseGameVersion version) throws IOException {
+        return this.library.load().forVersion(version).resourcePacks();
     }
 
     @FunctionalInterface

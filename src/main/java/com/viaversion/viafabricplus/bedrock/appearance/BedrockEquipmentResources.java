@@ -111,7 +111,7 @@ public final class BedrockEquipmentResources {
             }
             resolved.add(new NativeActorLibrary.Layer(layer.server(), resources));
         }
-        return ResourcePackStorage.nativeActors(resolved);
+        return ResourcePackStorage.nativeActors(resolved, library.baseGameVersion());
     }
 
     public static synchronized void clear() {

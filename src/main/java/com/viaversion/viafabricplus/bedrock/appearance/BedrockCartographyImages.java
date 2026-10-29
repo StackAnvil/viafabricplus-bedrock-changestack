@@ -30,7 +30,7 @@ public final class BedrockCartographyImages implements AutoCloseable {
         CompletableFuture.supplyAsync(() -> {
             final Map<String, byte[]> bytes = new LinkedHashMap<>();
             try {
-                final var library = BedrockBuiltinAssets.load().library();
+                final var library = BedrockServerResources.library();
                 for (final String name : CartographyUiResourceRewriter.IMAGES) {
                     final byte[] file = library.particleTexture("textures/ui/" + name);
                     if (file != null) {
@@ -42,7 +42,7 @@ public final class BedrockCartographyImages implements AutoCloseable {
                     }
                 }
             } catch (final Exception error) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not load bundled cartography images", error);
+                ViaFabricPlusBedrock.impl().logger().warn("Could not load native cartography images", error);
             }
             return bytes;
         }).thenAccept(bytes -> Minecraft.getInstance().execute(() -> {

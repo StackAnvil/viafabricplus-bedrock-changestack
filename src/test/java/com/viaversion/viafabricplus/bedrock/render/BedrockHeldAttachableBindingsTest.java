@@ -1,5 +1,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
@@ -31,7 +33,7 @@ final class BedrockHeldAttachableBindingsTest {
                 + "\",\"version\":\"1.0.0\",\"name\":\"fixture\"}}").getBytes(StandardCharsets.UTF_8),
             "attachables/test.json", """
                 {"format_version":"1.10.0","minecraft:attachable":{"description":{"identifier":"test:item"}}}
-                """.getBytes(StandardCharsets.UTF_8)))));
+                """.getBytes(StandardCharsets.UTF_8)))), BaseGameVersion.CURRENT);
         final var playback = BedrockActorAnimation.serverAttachable(packs, "test:item").playback();
         int frame = 0;
         final var model = BedrockGeometry.animatedModel(geometry, Map.of());

@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -147,6 +149,6 @@ final class BedrockAttachableScopeTest {
                  "geometry":"v.selected=v.samples+(v.entered ?? 0);return c.is_first_person ? Geometry.hands : Geometry.default;",
                  "textures":["Texture.default"],"materials":[{"*":"Material.default"}],
                  "light_color_multiplier":"v.samples*10+(v.binding_count ?? 0)"}}}
-                """.getBytes(StandardCharsets.UTF_8)))));
+                """.getBytes(StandardCharsets.UTF_8)))), BaseGameVersion.CURRENT);
     }
 }

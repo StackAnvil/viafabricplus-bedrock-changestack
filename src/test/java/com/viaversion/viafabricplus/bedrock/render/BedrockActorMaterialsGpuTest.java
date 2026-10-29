@@ -53,6 +53,23 @@ final class BedrockActorMaterialsGpuTest {
         EglTestContext.run(() -> verify(cases, true));
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_TINT_MATERIALS", matches = ".+")
+    void matchesNativeColorMaskAlphaTintLightingFogAndDepth() throws IOException {
+        final var reference = JsonParser.parseString(Files.readString(
+                Path.of(System.getenv("STACKANVIL_NATIVE_TINT_MATERIALS")))).getAsJsonObject();
+        final var cases = reference.getAsJsonArray("cases");
+        assertEquals(1344, cases.size());
+        final var writes = new com.google.gson.JsonArray();
+        for (final var sample : cases) {
+            writes.add(sample);
+            final var noAlpha = sample.getAsJsonObject().deepCopy();
+            noAlpha.addProperty("alphaWrite", false);
+            writes.add(noAlpha);
+        }
+        EglTestContext.run(() -> verify(writes));
+    }
+
     private static void verify(final com.google.gson.JsonArray cases) {
         verify(cases, false);
     }
@@ -60,7 +77,7 @@ final class BedrockActorMaterialsGpuTest {
     private static void verify(final com.google.gson.JsonArray cases, final boolean gui) {
         final int vao = glGenVertexArrays(), framebuffer = glGenFramebuffers();
         final int color = glGenTextures(), depth = glGenTextures(), source = glGenTextures(), secondary = glGenTextures();
-        final int fog = glGenBuffers(), dynamic = glGenBuffers();
+        final int fog = glGenBuffers(), dynamic = glGenBuffers(), tint = glGenBuffers();
         final var programs = new HashMap<com.mojang.renderpearl.api.pipeline.RenderPipeline, Integer>();
         try {
             glBindVertexArray(vao);
@@ -84,7 +101,8 @@ final class BedrockActorMaterialsGpuTest {
                 final var control = element.getAsJsonObject();
                 final boolean masked = control.has("secondary");
                 final var material = new BedrockActorMaterialDefinitions.Material(masked || control.get("alphaTest").getAsBoolean(),
-                        false, !masked && control.get("emissive").getAsBoolean(), false, masked, false, BedrockActorDepth.DEFAULT);
+                        false, !masked && control.get("emissive").getAsBoolean(), false, masked, false, BedrockActorDepth.DEFAULT, control.has("tint"),
+                        !control.has("alphaWrite") || control.get("alphaWrite").getAsBoolean());
                 final var pipeline = gui ? BedrockActorRenderTypes.selectGuiPipeline(material,
                         !masked && control.get("ignoreLighting").getAsBoolean()) : BedrockActorRenderTypes.selectPipeline(material,
                         !masked && control.get("ignoreLighting").getAsBoolean(), false);
@@ -103,6 +121,9 @@ final class BedrockActorMaterialsGpuTest {
                     final var dynamicBytes = stack.callocFloat(40);
                     for (int i = 0; i < 4; i++) dynamicBytes.put(32 + i, modulator[i]);
                     buffer(program, "DynamicTransforms", dynamic, 1, dynamicBytes);
+                    if (control.has("tint")) {
+                        buffer(program, "BedrockTintInfo", tint, 2, stack.floats(floats(control, "tint")));
+                    }
                     glActiveTexture(GL_TEXTURE0);
                     glBindTexture(GL_TEXTURE_2D, source);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -119,10 +140,13 @@ final class BedrockActorMaterialsGpuTest {
                                 stack.floats(floats(control, "secondary")));
                         glUniform1i(glGetUniformLocation(program, "BedrockMaskTexture"), 1);
                     }
+                    glColorMask(true, true, true, true);
                     if (gui) glClearColor(0, 0, 0, 0);
                     else glClearColor(.8F, .6F, .4F, 1F);
                     glClearDepth(1);
                     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                    final var writeMask = pipeline.getColorTargetStates().getFirst();
+                    glColorMask(writeMask.writeRed(), writeMask.writeGreen(), writeMask.writeBlue(), writeMask.writeAlpha());
                     glDrawArrays(GL_TRIANGLES, 0, 3);
                     final var pixel = stack.mallocFloat(4);
                     final var depthPixel = stack.mallocFloat(1);
@@ -135,17 +159,19 @@ final class BedrockActorMaterialsGpuTest {
                         for (int i = 0; i < 3; i++) expected[i] *= opacity;
                         expected[3] = opacity;
                     }
+                    if (!writeMask.writeAlpha()) expected[3] = 1F;
                     for (int i = 0; i < 4; i++) assertEquals(expected[i], pixel.get(i), .000001F, control::toString);
                     assertEquals(discarded ? 1F : .5F, depthPixel.get(0), .000001F, control::toString);
                 }
             }
         } finally {
+            glColorMask(true, true, true, true);
             glUseProgram(0);
             programs.values().forEach(program -> glDeleteProgram(program));
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glDeleteFramebuffers(framebuffer);
             glDeleteTextures(color); glDeleteTextures(depth); glDeleteTextures(source); glDeleteTextures(secondary);
-            glDeleteBuffers(fog); glDeleteBuffers(dynamic); glDeleteVertexArrays(vao);
+            glDeleteBuffers(fog); glDeleteBuffers(dynamic); glDeleteBuffers(tint); glDeleteVertexArrays(vao);
         }
     }
 

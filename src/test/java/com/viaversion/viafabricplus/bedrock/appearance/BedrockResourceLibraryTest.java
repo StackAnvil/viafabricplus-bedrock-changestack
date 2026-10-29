@@ -9,6 +9,7 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -36,8 +37,8 @@ final class BedrockResourceLibraryTest {
             content.putString("particles/probe.json", document.toString());
             content.put(path + ".png", encoded.toByteArray());
             final var pack = new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content);
-            final byte[] archive = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.encode(List.of(pack), ignored -> true);
-            final var layers = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.decode(new java.io.ByteArrayInputStream(archive));
+            final byte[] archive = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.encode(BaseGameVersion.CURRENT, List.of(pack), ignored -> true);
+            final var layers = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.decode(new java.io.ByteArrayInputStream(archive)).layers();
             final var resources = BedrockResourceLibrary.withServerPacks(null, layers.stream()
                     .map(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer::resources).toList());
             final var effect = BedrockParticleEffect.read(resources.particle("test:burst"));

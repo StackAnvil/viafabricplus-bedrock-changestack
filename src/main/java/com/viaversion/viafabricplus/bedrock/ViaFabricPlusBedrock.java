@@ -31,7 +31,9 @@ import com.viaversion.viafabricplus.bedrock.render.NativeActorBoundsPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorIdentityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorQueryPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorMetadataPayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeActorColorPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPickingPayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeActorAttackPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
 import com.viaversion.viafabricplus.bedrock.render.NativeProjectileOwnerPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeFishingEventPayload;
@@ -58,6 +60,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
 import com.viaversion.viafabricplus.bedrock.hud.HudVisibilityPayload;
 import com.viaversion.viafabricplus.bedrock.camera.CameraFadePayload;
+import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFade;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFov;
 import com.viaversion.viafabricplus.bedrock.camera.CameraFovPayload;
@@ -74,6 +77,7 @@ import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockLocatorBar;
 import com.viaversion.viafabricplus.bedrock.hud.LocatorBarPayload;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
+import com.viaversion.viafabricplus.bedrock.input.BedrockBlockUse;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerCorrections;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
@@ -139,6 +143,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
                 (payload, context) -> CustomEntityRenderStore.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> CustomEntityRenderStore.clear());
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> com.viaversion.viafabricplus.bedrock.render.BedrockActorGlintFrames.clear());
+        PayloadTypeRegistry.serverboundPlay().register(NativeActorAttackPayload.TYPE, NativeActorAttackPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativeProjectileOwnerPayload.TYPE, NativeProjectileOwnerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativeFishingEventPayload.TYPE, NativeFishingEventPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
@@ -169,6 +174,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeActorMetadataPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
+        PayloadTypeRegistry.clientboundPlay().register(NativeActorColorPayload.TYPE, NativeActorColorPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeActorColorPayload.TYPE,
+                (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockActorState.clear());
         PayloadTypeRegistry.clientboundPlay().register(NativeActorBoundsPayload.TYPE, NativeActorBoundsPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
@@ -195,6 +204,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayNetworking.registerGlobalReceiver(NativeParticlePlaybackPayload.TYPE,
                 (payload, context) -> BedrockServerParticles.accept(payload.message()));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
+        BedrockBlockUse.register();
         PayloadTypeRegistry.serverboundPlay().register(CommandBlockEditPayload.TYPE, CommandBlockEditPayload.CODEC);
         BedrockCommandBlockScreen.register();
         PayloadTypeRegistry.serverboundPlay().register(PlayerPredictionPayload.TYPE, PlayerPredictionPayload.CODEC);
@@ -214,6 +224,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(LocatorBarPayload.TYPE,
                 (payload, context) -> BedrockLocatorBar.accept(listener.getConnection(), payload.snapshot())));
+        BedrockFog.register();
         PayloadTypeRegistry.clientboundPlay().register(CameraFadePayload.TYPE, CameraFadePayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraFadePayload.TYPE,
             (payload, context) -> BedrockCameraFade.accept(payload.state()));

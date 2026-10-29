@@ -78,6 +78,7 @@ public final class BedrockActorQueries {
         queries.put("is_riding", flags.contains(ActorFlags.RIDING));
         queries.put("is_baby", flags.contains(ActorFlags.BABY));
         queries.put("is_sitting", flags.contains(ActorFlags.SITTING));
+        queries.put("is_tamed", flags.contains(ActorFlags.TAMED));
         queries.put("is_saddled", flags.contains(ActorFlags.SADDLED));
         queries.put("has_dash_cooldown", flags.contains(ActorFlags.HAS_DASH_COOLDOWN));
         queries.put("is_swimming", flags.contains(ActorFlags.SWIMMING));

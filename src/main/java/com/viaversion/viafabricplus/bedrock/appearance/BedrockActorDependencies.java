@@ -38,10 +38,11 @@ final class BedrockActorDependencies {
     static Resolved resolve(final BedrockResourceLibrary builtin, final ResourcePackStorage accepted) throws IOException {
         // Direct connections already include the very same bundled visual packs. Reuse them below
         // core metadata instead of selecting and parsing every licensed model a second time.
-        final var builtinPacks = builtin.resourcePacks();
+        final var selected = builtin.forVersion(accepted.getBaseGameVersion());
+        final var builtinPacks = selected.resourcePacks();
         final var acceptedPacks = accepted.getPackStackBottomToTop().stream()
                 .filter(pack -> !builtinPacks.contains(pack)).toList();
-        return merge(builtin, NativeActorLibrary.resources(acceptedPacks, accepted::isServerPack));
+        return merge(selected, NativeActorLibrary.resources(acceptedPacks, accepted::isServerPack));
     }
 
     static Resolved merge(final BedrockResourceLibrary builtin, final List<NativeActorLibrary.Layer> accepted) throws IOException {
