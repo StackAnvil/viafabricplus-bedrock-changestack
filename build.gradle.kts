@@ -12,7 +12,7 @@ val viaFabricPlusDependency = if (stackAnvilMavenRepo.isPresent) {
     libs.viafabricplus.get().toString()
 }
 val viaBedrockDependency = if (stackAnvilMavenRepo.isPresent) {
-    "net.raphimc:ViaBedrock:0.0.31-StackAnvil"
+    "net.raphimc:ViaBedrock:0.0.32-StackAnvil"
 } else {
     libs.viabedrock.get().toString()
 }
