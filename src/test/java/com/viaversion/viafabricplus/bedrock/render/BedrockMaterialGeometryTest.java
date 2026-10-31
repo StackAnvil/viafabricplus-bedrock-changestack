@@ -5,6 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern;
+
+
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;

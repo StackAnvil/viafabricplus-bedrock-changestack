@@ -3,7 +3,6 @@ package com.viaversion.viafabricplus.bedrock.block;
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;

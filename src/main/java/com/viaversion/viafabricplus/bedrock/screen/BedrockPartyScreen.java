@@ -22,9 +22,9 @@
 package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService.SocialUser;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockXboxError;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService.SocialUser;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyChat;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyInvites;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyInvites.Invite;
@@ -33,7 +33,6 @@ import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyService.Member;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyService.Party;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
-import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;
 import com.viaversion.viafabricplus.screen.base.list.VFPTextEntry;

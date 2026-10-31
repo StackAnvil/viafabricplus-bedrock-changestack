@@ -26,7 +26,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /** Activates an actionable list row like Minecraft's multiplayer server list. */
-abstract class ActionList extends VFPList {
+public abstract class ActionList extends VFPList {
 
     protected ActionList(final Minecraft minecraft, final int width, final int height, final int top,
                          final int bottom, final int entryHeight) {

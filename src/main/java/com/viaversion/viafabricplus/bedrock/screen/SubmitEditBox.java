@@ -24,11 +24,11 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** A text field that submits its screen action on Enter. */
-final class SubmitEditBox extends EditBox {
+public final class SubmitEditBox extends EditBox {
 
     private final Runnable submit;
 
-    SubmitEditBox(final Font font, final int x, final int y, final int width, final int height,
+    public SubmitEditBox(final Font font, final int x, final int y, final int width, final int height,
                   final Component message, final Runnable submit) {
         super(font, x, y, width, height, message);
         this.submit = submit;

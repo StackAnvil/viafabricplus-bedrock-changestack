@@ -5,6 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+
+
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;

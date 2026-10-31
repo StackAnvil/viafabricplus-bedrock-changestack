@@ -6,6 +6,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.screen.impl.realms.BedrockRealmsScreen;
+
+
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.components.Button;

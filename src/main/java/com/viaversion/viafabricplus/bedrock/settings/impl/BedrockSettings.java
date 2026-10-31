@@ -1,0 +1,121 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/florianreuth/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.settings.impl;
+
+import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
+
+
+import com.viaversion.viafabricplus.bedrock.settings.base.CaptionDuration;
+import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
+import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
+
+
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
+import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
+import com.viaversion.viafabricplus.api.settings.base.SettingGroup;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.settings.base.ActionSetting;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockDressingRoomScreen;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import java.util.Objects;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+
+public final class BedrockSettings {
+
+    private final BooleanSetting replaceDefaultPort;
+    private final BooleanSetting muteEmoteChat;
+    private final BooleanSetting alwaysUseJavaHand;
+    private final BooleanSetting allowCameraShake;
+    private final EnumSetting<NativeUiScale> nativeUiScale;
+    private final ParticleViewDistanceSetting particleViewDistance;
+    private final BooleanSetting captions;
+    private final BooleanSetting hideOwnCaptions;
+    private final BooleanSetting hideAmbientCaptions;
+    private final EnumSetting<CaptionDuration> captionDuration;
+    private final EnumSetting<CaptionPosition> captionPosition;
+
+    public BedrockSettings() {
+        final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
+        group.register("account", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.account"), BedrockSettings::accountName, () -> ViaFabricPlusBedrock.impl().account().login()));
+        group.register("dressing_room", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.dressing_room"),
+            () -> Component.translatable("bedrock_settings.viafabricplus.dressing_room.open"),
+            () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
+        this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
+        this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
+        this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
+        this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
+        this.nativeUiScale = group.registerEnum("native_ui_scale", NativeUiScale.DEFAULT);
+        this.particleViewDistance = new ParticleViewDistanceSetting();
+        group.register("particle_view_distance", this.particleViewDistance);
+        this.captions = group.registerBoolean("captions", false);
+        this.hideOwnCaptions = group.registerBoolean("hide_own_captions", false);
+        this.hideAmbientCaptions = group.registerBoolean("hide_ambient_captions", false);
+        this.captionDuration = group.registerEnum("caption_duration", CaptionDuration.ONE_AND_A_HALF_SECONDS);
+        this.captionPosition = group.registerEnum("caption_position", CaptionPosition.TOP_RIGHT);
+    }
+
+    private static Component accountName() {
+        final String displayName = ViaFabricPlusBedrock.impl().account().displayName();
+        return displayName != null ? Component.nullToEmpty(displayName) : Component.translatable("bedrock_settings.viafabricplus.account.login");
+    }
+
+    public String replaceDefaultPort(final String address, final ProtocolVersion version) {
+        // The vanilla default port can't simply be replaced because a Bedrock server might be running on it,
+        // so only addresses without an explicit port are changed
+        if (ViaFabricPlusBedrock.impl().settings().replaceDefaultPort().isActive()
+            && Objects.equals(version, BedrockProtocolVersion.BEDROCK_LATEST)
+            && !address.contains(":")) {
+            return address + ":" + ProtocolConstants.BEDROCK_DEFAULT_PORT;
+        } else {
+            return address;
+        }
+    }
+
+    public BooleanSetting allowCameraShake() { return this.allowCameraShake; }
+
+    public EnumSetting<NativeUiScale> nativeUiScale() { return this.nativeUiScale; }
+
+    public ParticleViewDistanceSetting particleViewDistance() { return this.particleViewDistance; }
+
+    public BooleanSetting captions() { return this.captions; }
+    public BooleanSetting hideOwnCaptions() { return this.hideOwnCaptions; }
+    public BooleanSetting hideAmbientCaptions() { return this.hideAmbientCaptions; }
+    public EnumSetting<CaptionDuration> captionDuration() { return this.captionDuration; }
+    public EnumSetting<CaptionPosition> captionPosition() { return this.captionPosition; }
+
+    public BooleanSetting replaceDefaultPort() {
+        return this.replaceDefaultPort;
+    }
+
+    public BooleanSetting alwaysUseJavaHand() {
+        return this.alwaysUseJavaHand;
+    }
+
+    public BooleanSetting muteEmoteChat() {
+        return this.muteEmoteChat;
+    }
+
+}

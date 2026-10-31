@@ -22,8 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmTransfer;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmTransfer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;

@@ -21,10 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData.*;
+import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmStories;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmStories;
 
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 

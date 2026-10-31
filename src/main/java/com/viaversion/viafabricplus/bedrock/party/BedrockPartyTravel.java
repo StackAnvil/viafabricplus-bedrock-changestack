@@ -23,8 +23,8 @@ package com.viaversion.viafabricplus.bedrock.party;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockFriendsService;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockXboxError;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetJsonRpcAddress;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;

@@ -27,7 +27,7 @@ import com.microsoft.signalr.HubConnection;
 import com.microsoft.signalr.HubConnectionBuilder;
 import com.microsoft.signalr.messagepack.MessagePackHubProtocol;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockXboxError;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;

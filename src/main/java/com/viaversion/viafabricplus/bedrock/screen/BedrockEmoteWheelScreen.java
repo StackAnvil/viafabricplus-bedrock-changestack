@@ -5,6 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles;
+
+
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 

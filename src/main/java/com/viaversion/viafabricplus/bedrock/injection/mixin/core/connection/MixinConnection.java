@@ -27,7 +27,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockFriendsService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsService;
 import com.viaversion.viafabricplus.bedrock.injection.access.IEventLoopGroupHolder;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanInetSocketAddress;

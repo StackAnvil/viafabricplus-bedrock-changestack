@@ -21,11 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData.*;
+import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
 
 import java.time.Instant;
 import java.util.ArrayList;

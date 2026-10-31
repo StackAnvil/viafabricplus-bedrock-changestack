@@ -3,8 +3,8 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.mojang.blaze3d.platform.Window;
 import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.settings.BedrockSettings;
-import com.viaversion.viafabricplus.bedrock.settings.NativeUiScale;
+import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
+import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
 import net.minecraft.client.Minecraft;
 import org.junit.jupiter.api.Test;
 

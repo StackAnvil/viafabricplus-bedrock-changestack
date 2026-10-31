@@ -21,11 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData.*;
+import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
 
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmsError;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmsError;
 
 import net.minecraft.client.Minecraft;
 

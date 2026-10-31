@@ -33,11 +33,6 @@ import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 
 public final class BedrockConnectionUtil {
 
-    /**
-     * Connects to a Bedrock world reachable via NetherNet.
-     *
-     * @param address the NetherNet address of the world
-     */
     public static void connectNetherNet(final SocketAddress address) {
         connect(address, "Bedrock NetherNet " + address);
     }

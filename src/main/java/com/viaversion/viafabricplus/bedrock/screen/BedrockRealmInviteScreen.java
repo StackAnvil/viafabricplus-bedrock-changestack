@@ -19,8 +19,8 @@
 package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;

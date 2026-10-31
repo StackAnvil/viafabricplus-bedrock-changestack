@@ -23,7 +23,7 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 
 /** Stores animation strips as PNGs while supplying the native RGBA client claims. */
-final class BedrockPersonaAnimations {
+public final class BedrockPersonaAnimations {
     private BedrockPersonaAnimations() {}
 
     static JsonArray write(final List<AnimationData> animations) throws IOException {
@@ -87,7 +87,7 @@ final class BedrockPersonaAnimations {
         }
     }
 
-    static List<Map<String, Object>> claims(final List<AnimationData> animations) {
+    public static List<Map<String, Object>> claims(final List<AnimationData> animations) {
         return animations.stream()
                 .map(
                         animation ->

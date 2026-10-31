@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;

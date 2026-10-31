@@ -21,13 +21,16 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.screen.impl.realms.BedrockRealmsScreen;
+
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmStories;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmsError;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmStories;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmsError;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;

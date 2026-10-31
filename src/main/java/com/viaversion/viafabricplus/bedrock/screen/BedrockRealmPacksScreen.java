@@ -21,14 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData.*;
+import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmPack;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmTransfer;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmPack;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmTransfer;
 
 import java.io.IOException;
 import java.nio.file.Files;

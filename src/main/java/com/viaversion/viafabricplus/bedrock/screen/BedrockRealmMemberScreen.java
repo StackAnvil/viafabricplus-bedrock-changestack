@@ -21,11 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.realms.BedrockRealmData.*;
+import com.viaversion.viafabricplus.bedrock.screen.impl.friends.BedrockFriendProfileScreen;
+
+
+import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.realms.BedrockRealmHubService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;

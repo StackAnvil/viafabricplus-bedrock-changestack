@@ -21,6 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
+
+
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
+
+
 import com.viaversion.viafabricplus.bedrock.movement.replay.ActorSpatialPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
@@ -53,7 +59,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.api.entrypoint.ViaFabricPlusEntrypoint;
-import com.viaversion.viafabricplus.bedrock.account.BedrockAccount;
+import com.viaversion.viafabricplus.bedrock.features.global.BedrockAccount;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.impl.platform.ViaFabricPlusViaBedrockPlatform;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.impl.provider.viabedrock.ViaFabricPlusNettyPipelineProvider;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.impl.provider.viabedrock.ViaFabricPlusSkinProvider;
+import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
 import com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
@@ -83,11 +93,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerCorrections;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockVehiclePredictions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
-import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusSkinProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusBuiltinResourcePackProvider;
-import com.viaversion.viafabricplus.bedrock.protocoltranslator.platform.ViaFabricPlusNettyPipelineProvider;
-import com.viaversion.viafabricplus.bedrock.protocoltranslator.platform.ViaFabricPlusViaBedrockPlatform;
-import com.viaversion.viafabricplus.bedrock.settings.BedrockSettings;
 import com.viaversion.viaversion.api.Via;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;

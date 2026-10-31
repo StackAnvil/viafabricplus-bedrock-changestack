@@ -111,7 +111,7 @@ public final class BedrockSoundCaptions {
             height += rowHeight;
         }
         final boolean bottom = settings.captionPosition().value()
-                == com.viaversion.viafabricplus.bedrock.settings.CaptionPosition.BOTTOM_RIGHT;
+                == com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition.BOTTOM_RIGHT;
         final int top = bottom ? graphics.guiHeight() - Math.min(height, maxHeight) - 50 : 50;
         graphics.enableScissor(left, top, left + width, top + maxHeight);
         int y = top;
