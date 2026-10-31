@@ -5,19 +5,25 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
+import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
+import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+
 import java.util.UUID;
 import java.util.function.Function;
-import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
-
 import java.util.function.Predicate;
 
 /** Negotiated picking targets on the current connection; actor physics stay untouched. */
@@ -52,11 +58,43 @@ public final class BedrockActorPicking {
         return snapshot == null ? null : proxy.level().getEntity(snapshot.owner());
     }
 
-    public static Predicate<Entity> filter(final Predicate<Entity> vanilla, final Entity camera) {
-        return candidate -> STATE.eligible(candidate.getUUID(), BedrockActorState::lifetime, camera.getUUID(), uuid -> {
-            final Entity owner = candidate.getUUID().equals(uuid) ? candidate : candidate.level().getEntity(uuid);
-            return owner != null && !owner.isRemoved() && vanilla.test(owner);
-        });
+    public static Predicate<Entity> filter(final Predicate<Entity> vanilla, final Entity camera, final Vec3 start, final Vec3 end) {
+        if (!nativeCamera(camera)) {
+            return vanilla;
+        }
+        return candidate -> {
+            if (!STATE.eligible(candidate.getUUID(), BedrockActorState::lifetime, camera.getUUID(), uuid -> {
+                final Entity owner = candidate.getUUID().equals(uuid) ? candidate : candidate.level().getEntity(uuid);
+                return owner != null && !owner.isRemoved() && vanilla.test(owner);
+            })) {
+                return false;
+            }
+            final var snapshot = STATE.proxyOwner(candidate.getUUID(), BedrockActorState::lifetime);
+            if (snapshot == null || snapshot.reachPadding() == 0F) {
+                return true;
+            }
+            final AABB bounds = bounds(candidate);
+            return bounds != null && withinReach(bounds, snapshot.reachPadding(), start, end);
+        };
+    }
+
+    static boolean withinReach(final AABB pickedBounds, final float padding, final Vec3 start, final Vec3 end) {
+        // Padding changes the reported surface, not the physical candidate's reach.
+        final AABB physical = pickedBounds.deflate(padding);
+        return physical.contains(start) || physical.clip(start, end).isPresent();
+    }
+
+    public static HitResult filterBlockHit(final HitResult hit, final Vec3 eye, final double reach) {
+        if (!(hit instanceof BlockHitResult block) || hit.getType() != HitResult.Type.BLOCK) {
+            return hit;
+        }
+        final var position = block.getBlockPos();
+        final float x = (float) eye.x - (position.getX() + .5F);
+        final float y = (float) eye.y - (position.getY() + .5F);
+        final float z = (float) eye.z - (position.getZ() + .5F);
+        final float range = (float) reach;
+        return x * x + y * y + z * z < range * range ? hit
+                : BlockHitResult.miss(hit.getLocation(), block.getDirection(), position);
     }
 
     /** Replace the coordinate-free Java attack with one atomic, negotiated native attack. */
@@ -87,6 +125,21 @@ public final class BedrockActorPicking {
         final var position = hit.getLocation();
         return new NativeActorAttack(target.getId(), uuid, lifetime,
                 new Position3f((float) position.x, (float) position.y, (float) position.z));
+    }
+
+    public static boolean nativeCamera(final Entity entity) {
+        return Minecraft.getInstance().getCameraEntity() == entity
+                && (BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())
+                || BedrockRenderingMetadata.active());
+    }
+
+    public static Vec3 viewDirection(final float pitch, final float yaw) {
+        // Native float lookup and angle reduction differ from Java's double-indexed table.
+        final float yawRadians = -yaw * .017453292F - (float) Math.PI;
+        final float pitchRadians = -pitch * .017453292F;
+        final float horizontal = -BedrockTrigonometry.cosine(pitchRadians);
+        return new Vec3(horizontal * BedrockTrigonometry.sine(yawRadians),
+                BedrockTrigonometry.sine(pitchRadians), horizontal * BedrockTrigonometry.cosine(yawRadians));
     }
 
     public static void clear() {

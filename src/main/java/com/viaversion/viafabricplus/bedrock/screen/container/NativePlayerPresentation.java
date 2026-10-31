@@ -1,0 +1,180 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import net.minecraft.world.item.ItemStack;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
+import net.raphimc.viabedrock.protocol.model.InventoryOptions;
+
+/** One installed menu retains its actual catalog and serializes edits against acknowledged snapshots. */
+final class NativePlayerPresentation implements NativeInventoryPresentation {
+    private final LongSupplier clock;
+    private NativePlayerInventoryMessage message;
+    private PlayerInventoryUi program;
+    private PlayerInventoryUi.State state;
+    private Map<Integer, ItemStack> previews;
+    private long revision;
+    private long sequence;
+    private NativePlayerInventoryAction pending;
+    private long sentAt;
+    private String queuedQuery;
+    private boolean retired;
+    private String selectedCollection = "";
+    private int selectedIndex = -1;
+    private int helpTopic = -1;
+    private boolean helpCreative;
+
+    NativePlayerPresentation(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews, final LongSupplier clock) {
+        this.clock = clock;
+        this.replace(message, previews);
+    }
+
+    private void replace(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews) {
+        if (!previews.keySet().equals(message.items().keySet()) || previews.values().stream().anyMatch(ItemStack::isEmpty))
+            throw new IllegalArgumentException("Player previews differ from the retained collection");
+        final Map<Integer, ItemStack> owned = new HashMap<>();
+        previews.forEach((id, item) -> owned.put(id, item.copy()));
+        this.program = PlayerInventoryUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
+        if (this.message != null && !this.message.state().cells().equals(message.state().cells())) this.select("", -1);
+        this.message = message;
+        this.state = message.state();
+        this.previews = Map.copyOf(owned);
+        this.revision++;
+    }
+
+    boolean update(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews) {
+        if (this.retired || message.menuId() != this.message.menuId() || message.opening() != this.message.opening()
+                || message.state().workbench() != this.message.state().workbench() || message.revision() <= this.message.revision()
+                || this.message.generation() != 0 && message.generation() != this.message.generation()) return false;
+        this.replace(message, previews);
+        return true;
+    }
+
+    NativePlayerInventoryMessage message() { return this.message; }
+    PlayerInventoryUi.State state() { return this.state; }
+    boolean idle() { return !this.retired && this.pending == null; }
+    boolean expired() { return this.pending != null && this.clock.getAsLong() - this.sentAt >= 10_000_000_000L; }
+    void retire() { this.retired = true; this.pending = null; this.queuedQuery = null; }
+    String query() { return this.queuedQuery != null ? this.queuedQuery : this.pending != null && this.pending.kind() == NativePlayerInventoryAction.Kind.SEARCH
+            ? this.pending.query() : this.state.query(); }
+
+    boolean helping() { return this.helpTopic >= 0; }
+
+    void openHelp() {
+        if (this.retired || this.helping()) return;
+        this.helpCreative = this.state.creative();
+        this.helpTopic = this.helpCreative ? 47 : 5;
+        this.revision++;
+    }
+
+    boolean closeHelp() {
+        if (!this.helping()) return false;
+        this.helpTopic = -1;
+        this.revision++;
+        return true;
+    }
+
+    void helpTopic(final int index) {
+        if (!this.helping() || this.retired || index == this.helpTopic) return;
+        this.program.help(this.helpCreative, index);
+        this.helpTopic = index;
+        this.revision++;
+    }
+
+    boolean select(final String collection, final int index) {
+        if (this.selectedCollection.equals(collection) && this.selectedIndex == index) return false;
+        this.selectedCollection = collection;
+        this.selectedIndex = index;
+        this.revision++;
+        return true;
+    }
+
+    boolean deselect(final String collection, final int index) {
+        return this.selectedCollection.equals(collection) && this.selectedIndex == index && this.select("", -1);
+    }
+
+    void query(final String value, final Consumer<NativePlayerInventoryAction> sender) {
+        if (this.retired) return;
+        if (!value.equals(this.query())) this.revision++;
+        this.queuedQuery = value;
+        this.flush(sender);
+    }
+
+    void flush(final Consumer<NativePlayerInventoryAction> sender) {
+        if (!this.idle() || this.queuedQuery == null) return;
+        final String query = this.queuedQuery;
+        this.queuedQuery = null;
+        if (!query.equals(this.state.query())) this.send(NativePlayerInventoryAction.Kind.SEARCH, -1, query, null, sender);
+    }
+
+    boolean send(final NativePlayerInventoryAction.Kind kind, final int cell, final String query,
+                 final InventoryOptions options, final Consumer<NativePlayerInventoryAction> sender) {
+        if (!this.idle()) return false;
+        final var message = this.message;
+        final var action = new NativePlayerInventoryAction(message.menuId(), message.opening(), message.generation(), message.revision(),
+                this.sequence = Math.incrementExact(this.sequence), kind, cell, query, options);
+        this.pending = action;
+        this.sentAt = this.clock.getAsLong();
+        sender.accept(action);
+        return true;
+    }
+
+    boolean result(final NativePlayerInventoryResult result) {
+        if (this.retired || this.pending == null || result.opening() != this.pending.opening()
+                || result.generation() != this.pending.generation() || result.request() != this.pending.request()) return false;
+        if (!result.accepted() && this.pending.kind() == NativePlayerInventoryAction.Kind.SEARCH && this.queuedQuery == null)
+            this.queuedQuery = this.pending.query();
+        this.pending = null;
+        this.revision++;
+        return true;
+    }
+
+    @Override public long revision() { return this.revision; }
+
+    @Override
+    public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
+                         final Map<String, JsonElement> cursor, final Boolean showTags) {
+        if (menuId != this.message.menuId() || this.retired) throw new IllegalArgumentException("Retired player menu");
+        if (this.helping()) return new Frame(this.program.help(this.helpCreative, this.helpTopic), 46, Map.of(), Map.of());
+        final var source = this.state;
+        final var cells = source.cells().stream().map(cell -> {
+            final Map<String, JsonElement> values = new HashMap<>(NativeInventoryItemPresentation.values(this.previews.get(cell.id()), false, showTags));
+            values.putAll(cell.presentation());
+            return new PlayerInventoryUi.Cell(cell.id(), cell.sourceId(), cell.groupIndex(), cell.modifier(), cell.availability(),
+                    cell.quantity(), cell.disabled(), cell.needsTable(), cell.groupName(), values);
+        }).toList();
+        final var state = new PlayerInventoryUi.State(source.workbench(), source.creative(), source.inventoryLayout(), source.craftingLayout(), source.leftTab(), source.rightTab(),
+                source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, this.selectedCollection, this.selectedIndex);
+        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, slots, cursor));
+        final Map<Integer, Set<String>> actions = new HashMap<>();
+        scope(scene.getAsJsonObject("root"), actions, state);
+        return new Frame(scene, 46, this.previews, actions);
+    }
+
+    private static void scope(final JsonObject node, final Map<Integer, Set<String>> actions, final PlayerInventoryUi.State state) {
+        if (node.has("recipe_actions")) {
+            final int id = node.get("recipe_id").getAsInt();
+            if (state.cells().stream().noneMatch(cell -> cell.id() == id)) throw new IllegalArgumentException("Unknown player cell");
+            final Set<String> values = actions.computeIfAbsent(id, ignored -> new HashSet<>());
+            for (final var action : node.getAsJsonArray("recipe_actions")) values.add(action.getAsJsonObject().get("to_button_id").getAsString());
+        }
+        if (node.has("children")) for (final var child : node.getAsJsonArray("children")) scope(child.getAsJsonObject(), actions, state);
+    }
+}

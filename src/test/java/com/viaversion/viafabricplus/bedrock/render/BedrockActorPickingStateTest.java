@@ -5,9 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
-import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import org.junit.jupiter.api.Test;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +23,65 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockActorPickingStateTest {
     @Test
+    void doesNotExtendEntityReachWithFallbackPadding() {
+        // Native 1.26.60.5, BDS 1.26.60.6: paired settled attacks and misses, hand and sword.
+        final AABB padded = new AABB(-497.85D, 63.9D, -113.85D, -497.15D, 66.075D, -113.15D);
+        final double[][] controls = {
+                {-116.73999786376953D, 3D, 1D},
+                {-116.76000213623047D, 3D, 0D},
+                {-119.44999694824219D, (double) 5.7F, 1D},
+                {-119.45999908447266D, (double) 5.7F, 0D}
+        };
+        for (final double[] control : controls) {
+            final Vec3 start = new Vec3(-497.5D, 65.62001037597656D, control[0]);
+            final Vec3 end = start.add(0D, 0D, control[1]);
+            assertTrue(padded.clip(start, end).isPresent());
+            assertEquals(control[2] == 1D, BedrockActorPicking.withinReach(padded, .1F, start, end));
+        }
+    }
+
+    @Test
+    void keepsNativeBlockReachIndependentOfTheHitSurface() {
+        // Stone and fence share the center boundary despite different faces. The diagonal pair isolates radial reach.
+        final BlockPos position = new BlockPos(-498, 65, -112);
+        final double[][] controls = {
+                {-497.5D, -117.19D, -112D, 1D},
+                {-497.5D, -117.21D, -112D, 0D},
+                {-497.5D, -117.19D, -111.625D, 1D},
+                {-497.5D, -117.21D, -111.625D, 0D},
+                {-499.9D, -116.66D, -112D, 1D},
+                {-499.9D, -116.68D, -112D, 0D}
+        };
+        for (final double[] control : controls) {
+            final Vec3 eye = new Vec3(control[0], 65.62001037597656D, control[1]);
+            final HitResult hit = new BlockHitResult(new Vec3(-497.5D, eye.y, control[2]), Direction.NORTH, position, false);
+            assertEquals(control[3] == 1D ? HitResult.Type.BLOCK : HitResult.Type.MISS,
+                    BedrockActorPicking.filterBlockHit(hit, eye, (double) 5.7F).getType());
+        }
+    }
+
+    @Test
+    void matchesNativeNonCardinalPickingRays() {
+        // Bedrock 1.26.60.5 observer journal, BDS 1.26.60.6. Use the recorded facing, not teleport inputs.
+        final AABB bounds = new AABB(-497.8500061035156D, 63.9D, -113.8499984741211D,
+                -497.1499938964844D, 66.075D, -113.1500015258789D);
+        final float[][] controls = {
+                {12.997085571289062F, -17.001373291015625F, -498.5F, 65.62001037597656F, -116.5F,
+                        -497.6894836425781F, 64.98037719726562F, -113.8499984741211F},
+                {9.997711181640625F, -68.0053939819336F, -499.5F, 65.62001037597656F, -114.5F,
+                        -497.8500061035156F, 65.30632019042969F, -113.83372497558594F}
+        };
+        for (final float[] control : controls) {
+            final Vec3 start = new Vec3(control[2], control[3], control[4]);
+            final Vec3 end = start.add(BedrockActorPicking.viewDirection(control[0], control[1]).scale(5D));
+            final Vec3 hit = bounds.clip(start, end).orElseThrow();
+            assertEquals(control[5], (float) hit.x, Math.ulp(control[5]));
+            assertEquals(control[6], (float) hit.y, Math.ulp(control[6]));
+            assertEquals(control[7], (float) hit.z, Math.ulp(control[7]));
+        }
+    }
+
+    @Test
     void keepsIndependentExactRectanglesRatherThanTheirEnvelopeOrUnion() {
         final var state = new BedrockActorPickingState();
         final UUID owner = UUID.randomUUID();
@@ -25,7 +89,7 @@ class BedrockActorPickingStateTest {
         final UUID proxy = UUID.randomUUID();
         final var part = new NativeActorPickingMessage.Part(proxy, 1F, 2F, .25F);
         final var second = new NativeActorPickingMessage.Part(UUID.randomUUID(), 1F, 2F, .25F);
-        assertTrue(state.apply(new NativeActorPickingMessage.Snapshot(owner, lifetime, List.of(part, second)), Map.of(owner, lifetime)::get, null));
+        assertTrue(state.apply(new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F, List.of(part, second)), Map.of(owner, lifetime)::get, null));
         final var box = BedrockActorPicking.bounds(10D, 20D, 30D, state.part(proxy, Map.of(owner, lifetime)::get));
         assertEquals(1D, box.getXsize());
         assertEquals(2D, box.getYsize());
@@ -47,7 +111,7 @@ class BedrockActorPickingStateTest {
         final UUID proxy = UUID.randomUUID();
         final UUID camera = UUID.randomUUID();
         final var lifetimes = new HashMap<>(Map.of(owner, lifetime));
-        state.apply(new NativeActorPickingMessage.Snapshot(owner, lifetime,
+        state.apply(new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F,
                 List.of(new NativeActorPickingMessage.Part(proxy, 1F, 2F, 1F))), lifetimes::get, camera);
         assertFalse(state.eligible(owner, lifetimes::get, camera, uuid -> true));
         assertTrue(state.eligible(proxy, lifetimes::get, camera, uuid -> uuid.equals(owner)));
@@ -58,7 +122,7 @@ class BedrockActorPickingStateTest {
         assertTrue(state.apply(new NativeActorPickingMessage.Remove(owner, lifetime), lifetimes::get, camera));
         assertNull(state.proxyOwner(proxy, lifetimes::get));
         lifetimes.put(owner, lifetime);
-        state.apply(new NativeActorPickingMessage.Snapshot(owner, lifetime, List.of()), lifetimes::get, camera);
+        state.apply(new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F, List.of()), lifetimes::get, camera);
         assertTrue(state.eligible(owner, lifetimes::get, camera, uuid -> true));
     }
 
@@ -71,17 +135,17 @@ class BedrockActorPickingStateTest {
         final UUID local = UUID.randomUUID();
         final var part = new NativeActorPickingMessage.Part(proxy, 1F, 2F, 1F);
         final var lifetimes = new HashMap<>(Map.of(owner, lifetime, local, UUID.randomUUID()));
-        final var snapshot = new NativeActorPickingMessage.Snapshot(owner, lifetime, List.of(part));
-        assertFalse(state.apply(new NativeActorPickingMessage.Snapshot(owner, UUID.randomUUID(), List.of(part)), lifetimes::get, local));
-        assertFalse(state.apply(new NativeActorPickingMessage.Snapshot(local, lifetimes.get(local), List.of(part)), lifetimes::get, local));
+        final var snapshot = new NativeActorPickingMessage.Snapshot(owner, lifetime, 0F, List.of(part));
+        assertFalse(state.apply(new NativeActorPickingMessage.Snapshot(owner, UUID.randomUUID(), 0F, List.of(part)), lifetimes::get, local));
+        assertFalse(state.apply(new NativeActorPickingMessage.Snapshot(local, lifetimes.get(local), 0F, List.of(part)), lifetimes::get, local));
         assertTrue(state.apply(snapshot, lifetimes::get, local));
         final UUID other = UUID.randomUUID();
         lifetimes.put(other, lifetime);
-        assertFalse(state.apply(new NativeActorPickingMessage.Snapshot(other, lifetime, List.of(part)), lifetimes::get, local));
+        assertFalse(state.apply(new NativeActorPickingMessage.Snapshot(other, lifetime, 0F, List.of(part)), lifetimes::get, local));
         final UUID nextLifetime = UUID.randomUUID();
         lifetimes.put(owner, nextLifetime);
         final UUID nextProxy = UUID.randomUUID();
-        assertTrue(state.apply(new NativeActorPickingMessage.Snapshot(owner, nextLifetime,
+        assertTrue(state.apply(new NativeActorPickingMessage.Snapshot(owner, nextLifetime, 0F,
                 List.of(new NativeActorPickingMessage.Part(nextProxy, 2F, 3F, 1F))), lifetimes::get, local));
         assertNull(state.proxyOwner(proxy, lifetimes::get));
         assertFalse(state.apply(new NativeActorPickingMessage.Remove(owner, lifetime), lifetimes::get, local));

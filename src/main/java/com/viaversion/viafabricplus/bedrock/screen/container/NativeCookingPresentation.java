@@ -130,6 +130,6 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
         final var scene = this.program.resolve(new CookingUi.MenuView(menuId, this.view.family(), this.view.title(), slots, cursor, this.progress, book));
         final var scope = CookingUi.actionScope(scene, book);
         this.actions.presented(this.message, scope);
-        return new Frame(scene, 3, this.recipes, scope);
+        return new Frame(scene, 3, this.recipes, scope.actions());
     }
 }

@@ -851,6 +851,24 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void manualArmorCellsUseTheirGridOriginsWhenNoAnchorIsAuthored() {
+        final JsonObject root = node("grid", 18, 72);
+        root.add("grid_dimensions", pair(1, 4));
+        final JsonObject[] armor = new JsonObject[4];
+        for (int row = 0; row < armor.length; row++) {
+            final JsonObject cell = node("panel", 18, 18);
+            cell.remove("anchor_from");
+            cell.remove("anchor_to");
+            cell.add("grid_position", pair(0, row));
+            armor[row] = cell;
+        }
+        children(root, armor);
+        final var boxes = layout(scene(root), 18, 72).children();
+        for (int row = 0; row < boxes.size(); row++)
+            assertEquals(new NativeUiLayout.Rect(0, row * 18, 18, 18), boxes.get(row).bounds());
+    }
+
+    @Test
     void manualGridRowsAnchorsOffsetsAndLimitsUseFullParentContext() {
         final JsonObject root = node("grid", 300, 100);
         root.add("grid_dimensions", pair(4, 2));

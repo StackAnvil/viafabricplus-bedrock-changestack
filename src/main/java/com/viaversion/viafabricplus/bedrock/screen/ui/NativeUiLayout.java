@@ -214,8 +214,10 @@ public final class NativeUiLayout {
             return new Box(node, bounds, parentClip, EMPTY, bounds, parentLayer,
                 node.children().stream().map(child -> this.place(child, bounds, EMPTY, parentLayer, parentClip, scroll, node)).toList());
         }
-        final float[] from = anchor(node.string("anchor_from", "center"));
-        final float[] to = anchor(node.string("anchor_to", "center"));
+        final String defaultAnchor = container != null && container.type().equals("grid")
+                && container.string("grid_item_template", "").isEmpty() ? "top_left" : "center";
+        final float[] from = anchor(node.string("anchor_from", defaultAnchor));
+        final float[] to = anchor(node.string("anchor_to", defaultAnchor));
         // Stack panels own child positions and only apply anchors when explicitly enabled.
         final boolean stacked = container != null && container.type().equals("stack_panel");
         final boolean anchored = !stacked || container.flag("use_child_anchors", false);

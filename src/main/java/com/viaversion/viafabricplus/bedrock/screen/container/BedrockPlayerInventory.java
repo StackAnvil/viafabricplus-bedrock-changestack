@@ -63,6 +63,10 @@ final class BedrockPlayerInventory {
                 request -> ClientPlayNetworking.send(new PlayerInventoryScreenRequestPayload(request)), BedrockPlayerInventory::legacyOpen);
     }
 
+    static long opening(final ClientPacketListener owner, final AbstractContainerMenu menu) {
+        return SCREENS.opening(owner, menu);
+    }
+
     private static boolean available() {
         return ClientPlayNetworking.canSend(PlayerInventoryScreenRequestPayload.TYPE);
     }

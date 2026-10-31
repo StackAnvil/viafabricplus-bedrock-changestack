@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEndSkyTexture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -16,11 +17,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.material.FogType;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 public final class BedrockFog {
     private static final FogSession SESSION = new FogSession();
@@ -74,6 +77,16 @@ public final class BedrockFog {
 
     static boolean supported(final @Nullable Dimension dimension, final FogType medium, final float rain, final float thunder) {
         return dimension != null && medium == FogType.NONE && rain <= 0 && thunder <= 0;
+    }
+
+    public static Vector3f color(final int color, final Dimension dimension, final long time) {
+        final Vector3f rgb = new Vector3f((color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F, (color & 255) / 255F);
+        if (dimension == Dimension.OVERWORLD) {
+            final float angle = BedrockLightmapMath.overworldAngle(time, 0F);
+            final float daylight = Mth.clamp((float) Math.cos(angle * ((float) Math.PI * 2F)) * 2F + 0.5F, 0F, 1F);
+            rgb.mul(daylight * 0.94F + 0.06F, daylight * 0.94F + 0.06F, daylight * 0.91F + 0.09F);
+        }
+        return rgb;
     }
 
     public static void applyDistance(final FogData fog, final Camera camera, final ClientLevel level, final float renderDistance) {

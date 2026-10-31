@@ -8,14 +8,15 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.fog.environment.AtmosphericFogEnvironment;
 import net.minecraft.client.renderer.fog.environment.FogEnvironment;
-import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,7 +30,7 @@ public abstract class MixinBedrockFog {
         final var air = BedrockFog.air(camera, level);
         if (air == null) return color;
         // Preserve the later void, blindness, darkness, night-vision and camera-effect modifiers.
-        return new Vector3f((air.color() >> 16 & 255) / 255F, (air.color() >> 8 & 255) / 255F, (air.color() & 255) / 255F);
+        return BedrockFog.color(air.color(), BedrockLightmapExtractor.dimension(Minecraft.getInstance()), level.getOverworldClockTime());
     }
 
     @WrapOperation(method = "setupFog", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/fog/environment/FogEnvironment;setupFog(Lnet/minecraft/client/renderer/fog/FogData;Lnet/minecraft/client/Camera;Lnet/minecraft/client/multiplayer/ClientLevel;FLnet/minecraft/client/DeltaTracker;)V"))

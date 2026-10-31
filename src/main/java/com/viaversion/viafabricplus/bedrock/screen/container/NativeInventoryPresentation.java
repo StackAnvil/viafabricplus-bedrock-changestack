@@ -12,19 +12,25 @@ import java.util.Map;
 import java.util.Objects;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
-import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
+import java.util.Set;
+import java.util.HashMap;
 
 /** Different native menu controllers share one renderer and the genuine Java inventory event path. */
-sealed interface NativeInventoryPresentation permits NativeContainerPresentation, NativeCookingPresentation {
+sealed interface NativeInventoryPresentation permits NativeContainerPresentation, NativeCookingPresentation, NativePlayerPresentation {
     Frame resolve(int menuId, String title, List<ContainerUi.Slot> slots, Map<String, JsonElement> cursor, Boolean showTags);
 
     long revision();
 
-    record Frame(JsonObject scene, int containerSlots, Map<Integer, ItemStack> recipes, CookingUi.RecipeActionScope recipeActions) {
+    record Frame(JsonObject scene, int containerSlots, Map<Integer, ItemStack> recipes, Map<Integer, Set<String>> recipeActions) {
         public Frame {
             if (scene == null || containerSlots < 0) throw new IllegalArgumentException("Invalid native inventory frame");
-            recipes = Map.copyOf(recipes);
+            final Map<Integer, ItemStack> stacks = new HashMap<>();
+            recipes.forEach((id, item) -> stacks.put(id, item.copy()));
+            recipes = Map.copyOf(stacks);
             Objects.requireNonNull(recipeActions);
+            final Map<Integer, Set<String>> actions = new HashMap<>();
+            recipeActions.forEach((id, values) -> actions.put(id, Set.copyOf(values)));
+            recipeActions = Map.copyOf(actions);
         }
     }
 }

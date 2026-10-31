@@ -8,8 +8,8 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemOpacity;
-import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventoryItemOpacity;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
+import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventoryItemStyle;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
@@ -22,10 +22,10 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MixinNativeGuiOversizedItem {
     @WrapOperation(method = "blitTexture", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/renderer/state/gui/GuiRenderState;addBlitToCurrentLayer(Lnet/minecraft/client/renderer/state/gui/BlitRenderState;)V"))
-    private void fadeOversizedItem(final GuiRenderState gui, final BlitRenderState blit, final Operation<Void> original,
+    private void styleOversizedItem(final GuiRenderState gui, final BlitRenderState blit, final Operation<Void> original,
                                    @Local(argsOnly = true) final PictureInPictureRenderState picture) {
         original.call(gui, picture instanceof OversizedItemRenderState oversized
-                ? NativeInventoryItemOpacity.apply(blit, ((IBedrockGuiItemOpacity) (Object) oversized.guiItemRenderState()).stackanvil$itemOpacity())
+                ? NativeInventoryItemStyle.apply(blit, ((IBedrockGuiItemStyle) (Object) oversized.guiItemRenderState()).stackanvil$itemStyle())
                 : blit);
     }
 }

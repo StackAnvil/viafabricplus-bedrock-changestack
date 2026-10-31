@@ -49,8 +49,6 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
 
     public void portrait(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
                          final float mouseX, final float mouseY, final float partialTick, final float alpha) {
-        if (alpha != 1 && !box.node().string("renderer", "").equals(NativeUiActorPortraits.ACTOR_RENDERER))
-            throw new IllegalArgumentException("Native player portrait opacity is not supported");
         this.portraits.draw(graphics, box, mouseX, mouseY, partialTick, alpha);
     }
 

@@ -45,6 +45,7 @@ public final class BedrockNativeContainers {
     public static void register() {
         BedrockNativeCooking.register();
         BedrockPlayerInventory.register();
+        BedrockNativePlayerInventory.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeContainerPayload.TYPE, NativeContainerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay()
                 .register(NativeContainerCurrentPayload.TYPE, NativeContainerCurrentPayload.CODEC);

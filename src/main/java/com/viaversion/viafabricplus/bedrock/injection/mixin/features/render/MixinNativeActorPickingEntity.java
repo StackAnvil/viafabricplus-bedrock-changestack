@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,6 +16,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Entity.class)
 public abstract class MixinNativeActorPickingEntity {
+    @Inject(method = "getViewVector", at = @At("HEAD"), cancellable = true)
+    private void nativeViewVector(final float partialTick, final CallbackInfoReturnable<Vec3> cir) {
+        final Entity entity = (Entity) (Object) this;
+        if (BedrockActorPicking.nativeCamera(entity)) {
+            cir.setReturnValue(BedrockActorPicking.viewDirection(entity.getViewXRot(partialTick), entity.getViewYRot(partialTick)));
+        }
+    }
+
+    @Inject(method = "getHeadLookAngle", at = @At("HEAD"), cancellable = true)
+    private void nativeHeadLookAngle(final CallbackInfoReturnable<Vec3> cir) {
+        final Entity entity = (Entity) (Object) this;
+        if (BedrockActorPicking.nativeCamera(entity)) {
+            cir.setReturnValue(BedrockActorPicking.viewDirection(entity.getXRot(), entity.getYHeadRot()));
+        }
+    }
+
     @Inject(method = "getBoundingBox", at = @At("HEAD"), cancellable = true)
     private void nativePickingBounds(final CallbackInfoReturnable<AABB> cir) {
         final AABB bounds = BedrockActorPicking.bounds((Entity) (Object) this);

@@ -13,6 +13,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockGuiActorContextTest {
     @Test
+    void portraitFadeModulatesTheFinishedPremultipliedTextureWithoutChangingAnotherPerspective() {
+        try (final var fading = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID());
+                final var ordinary = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID())) {
+            fading.opacity(.5F);
+            assertEquals(0x80808080, fading.compositeColor(0xFFFFFFFF));
+            assertEquals(0x40201008, fading.compositeColor(0x80402010));
+            assertEquals(0x80402010, ordinary.compositeColor(0x80402010));
+            fading.opacity(0);
+            assertEquals(0, fading.compositeColor(0xFFFFFFFF));
+            assertThrows(IllegalArgumentException.class, () -> fading.opacity(Float.NaN));
+        }
+    }
+
+    @Test
     void restoresPictureSubmissionAfterNestedFailureWithoutCreatingAnActorPerspective() {
         assertFalse(BedrockGuiActorContext.inPicture());
         assertNull(BedrockGuiActorContext.current());

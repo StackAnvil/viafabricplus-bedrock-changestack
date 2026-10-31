@@ -155,6 +155,7 @@ public final class NativeUiActorPortraits {
             context = new BedrockGuiActorContext(uuid, snapshot.lifetime());
             this.contexts.put(key, context);
         }
+        context.opacity(box.node().string("renderer", "").equals(ACTOR_RENDERER) ? 1 : opacity);
         if (box.node().string("renderer", "").equals(ACTOR_RENDERER)) {
             this.actor(graphics, box, entity, snapshot, context, opacity);
             return;

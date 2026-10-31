@@ -64,6 +64,10 @@ final class PlayerInventoryScreenLifecycle<O, S, M> {
         return !available && this.bridged ? this.close(owner, this.opening) : null;
     }
 
+    long opening(final O owner, final M menu) {
+        return owner == this.owner && menu == this.menu && this.bridged ? this.opening : 0;
+    }
+
     void clear(final O owner) {
         if (owner == this.owner) this.begin(null);
     }

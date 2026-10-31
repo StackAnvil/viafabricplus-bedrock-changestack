@@ -35,6 +35,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     private BedrockPlayerControllers.Selection selection;
     private float pitch, yaw;
     private float bodyYaw, headYaw;
+    private float opacity = 1;
     private Matrix4f modelTransform;
     private long started = System.nanoTime();
 
@@ -69,6 +70,20 @@ public final class BedrockGuiActorContext implements AutoCloseable {
 
     public boolean owns(final UUID actor, final UUID lifetime) {
         return this.actor.equals(actor) && java.util.Objects.equals(this.lifetime, lifetime);
+    }
+
+    public void opacity(final float opacity) {
+        if (!Float.isFinite(opacity) || opacity < 0 || opacity > 1)
+            throw new IllegalArgumentException("Invalid native portrait opacity");
+        this.opacity = opacity;
+    }
+
+    /** Java composites the finished GUI texture with premultiplied alpha. */
+    public int compositeColor(final int color) {
+        return Math.round((color >>> 24) * this.opacity) << 24
+                | Math.round((color >>> 16 & 255) * this.opacity) << 16
+                | Math.round((color >>> 8 & 255) * this.opacity) << 8
+                | Math.round((color & 255) * this.opacity);
     }
 
     /** Marks texture-backed GUI submission independently of native camera and actor playback. */

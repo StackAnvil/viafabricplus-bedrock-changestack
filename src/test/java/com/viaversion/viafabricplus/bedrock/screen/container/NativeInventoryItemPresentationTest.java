@@ -5,17 +5,44 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import java.util.Map;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.BundleContents;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
+import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class NativeInventoryItemPresentationTest {
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.BUNDLE.builtInRegistryHolder().areComponentsBound()) Items.BUNDLE.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+    }
+
+    @Test
+    void authoredLabelsCapNativeCountsWithoutChangingNumericBindingsOrQuickcraftText() {
+        final Map<Integer, String> reference = Map.of(
+                -1, "", 0, "", 1, "", 2, "2", 9, "9", 10, "10", 99, "99", 100, "99+", 255, "99+", Integer.MAX_VALUE, "99+");
+        reference.forEach((count, text) -> assertEquals(text, NativeInventoryItemPresentation.countText(count, null)));
+        final var stack = mock(ItemStack.class);
+        when(stack.getCount()).thenReturn(100);
+        assertEquals(100, NativeInventoryItemPresentation.values(stack, false, false).get("#inventory_stack_count").getAsInt());
+        assertEquals("§e64", NativeInventoryItemPresentation.countText(100, "§e64"));
+        assertEquals("", NativeInventoryItemPresentation.countText(100, ""));
+    }
+
     @Test
     void retainedTypedLockModesKeepSlotAndCursorScopesWithoutNumericCoercion() {
         final var stack = mock(ItemStack.class);
@@ -63,5 +90,37 @@ final class NativeInventoryItemPresentationTest {
         assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.lock(data));
         when(stack.has(DataComponents.BUNDLE_CONTENTS)).thenReturn(true);
         assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.values(stack, false, null));
+    }
+
+    @Test
+    void nativeStorageBindingsKeepTheirSnapshotInsteadOfReadingJavaBundleWeight() {
+        final var stack = new ItemStack(Items.BUNDLE);
+        stack.set(DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY);
+        final var data = new CompoundTag();
+        final var storage = new CompoundTag();
+        storage.putInt("version", NativeItemStorageData.VERSION);
+        storage.putInt("modifier", 4);
+        storage.putInt("weight", 22);
+        storage.putInt("capacity", 64);
+        data.put(NativeItemStorageData.TAG, storage);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+        final var slot = NativeInventoryItemPresentation.values(stack, false, false);
+        assertTrue(slot.get("#item_storage_visible").getAsBoolean());
+        assertEquals(22F, slot.get("#item_storage_current_amount").getAsFloat());
+        assertEquals(64F, slot.get("#item_storage_total_amount").getAsFloat());
+        assertFalse(slot.containsKey("#selected_item_storage_current_amount"));
+        assertEquals(22F, NativeInventoryItemPresentation.values(stack, true, false)
+                .get("#selected_item_storage_current_amount").getAsFloat());
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.requireTooltip(stack));
+        storage.putInt("weight", 0);
+        data.put(NativeItemStorageData.TAG, storage);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+        assertFalse(NativeInventoryItemPresentation.values(stack, false, false).get("#item_storage_visible").getAsBoolean());
+        storage.putInt("version", NativeItemStorageData.VERSION + 1);
+        data.put(NativeItemStorageData.TAG, storage);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.values(stack, false, false));
+        stack.remove(DataComponents.CUSTOM_DATA);
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.values(stack, false, false));
     }
 }

@@ -20,39 +20,41 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(FogRenderer.class)
 public abstract class MixinBedrockVisionFog {
 
     @WrapOperation(method = "computeFogColor", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/fog/environment/FogEnvironment;getModifiedDarkness(Lnet/minecraft/world/entity/LivingEntity;FF)F"))
-    private float deferBlindnessDimming(final FogEnvironment environment, final LivingEntity entity, final float voidDarkness,
-                                       final float partialTick, final Operation<Float> original,
-                                       @Local(argsOnly = true) final Camera camera,
-                                       @Share("blindnessVisibility") final LocalRef<Float> visibility) {
+    private float captureBlindnessVisibility(final FogEnvironment environment, final LivingEntity entity, final float voidDarkness,
+                                            final float partialTick, final Operation<Float> original,
+                                            @Local(argsOnly = true) final Camera camera,
+                                            @Share("blindnessVisibility") final LocalRef<Float> visibility) {
         final float darkness = original.call(environment, entity, voidDarkness, partialTick);
         if (environment instanceof BlindnessFogEnvironment && entity.hasEffect(MobEffects.NIGHT_VISION)
             && !entity.hasEffect(MobEffects.DARKNESS) && camera.getFluidInCamera() == FogType.NONE
             && BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == Dimension.OVERWORLD) {
-            // Normalizing already dimmed RGB cancels the fade as soon as a channel becomes nonzero.
-            visibility.set(1F - darkness);
-            return 0F;
+            // Native fades night-vision strength as well as the fog RGB, using the same tick-based visibility.
+            final float remaining = 1F - darkness;
+            visibility.set(remaining * remaining);
         }
         return darkness;
     }
 
-    @Inject(method = "computeFogColor", at = @At("TAIL"))
-    private void dimAfterNightVision(final CallbackInfo ci, @Local(argsOnly = true) final Vector4f color,
-                                    @Share("blindnessVisibility") final LocalRef<Float> visibility) {
-        final Float remaining = visibility.get();
-        if (remaining != null) {
-            final float factor = remaining * remaining;
-            color.mul(factor, factor, factor, 1F);
-        }
+    @WrapOperation(method = "computeFogColor", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;nightVisionScale(Lnet/minecraft/world/entity/LivingEntity;F)F"))
+    private float fadeNightVision(final LivingEntity entity, final float partialTick, final Operation<Float> original,
+                                 @Share("blindnessVisibility") final LocalRef<Float> visibility) {
+        final float strength = original.call(entity, partialTick);
+        return visibility.get() != null ? strength * visibility.get() : strength;
+    }
+
+    @WrapOperation(method = "computeFogColor", at = @At(value = "INVOKE", target = "Ljava/lang/Math;max(FF)F", ordinal = 1))
+    private float boundBlindnessNormalization(final float red, final float greenBlue, final Operation<Float> original,
+                                             @Share("blindnessVisibility") final LocalRef<Float> visibility) {
+        final float maximum = original.call(red, greenBlue);
+        // Current native controls cap reciprocal brightness at 255, including the first two daytime expiry steps.
+        return visibility.get() != null ? Math.max(maximum, 1F / 255F) : maximum;
     }
 
 }

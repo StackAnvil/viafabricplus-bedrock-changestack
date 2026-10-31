@@ -18,6 +18,8 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.model.NativeItemHoverText;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
+import net.raphimc.viabedrock.api.model.NativeItemStorageData;
+import net.raphimc.viabedrock.api.resourcepack.ui.InventoryStackCount;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 
 import java.io.ByteArrayInputStream;
@@ -32,15 +34,14 @@ import java.util.Map;
 final class NativeInventoryItemPresentation {
     private NativeInventoryItemPresentation() {}
 
+    static String countText(final int count, final String override) {
+        return override != null ? override : InventoryStackCount.format(count);
+    }
+
     static Map<String, JsonElement> values(final ItemStack stack, final boolean cursor, final Boolean showTags) {
         final var custom = stack.get(DataComponents.CUSTOM_DATA);
         final CompoundTag data = custom == null ? new CompoundTag() : custom.copyTag();
-        final String identifier = data.getStringOr(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, "");
-        if (stack.has(DataComponents.BUNDLE_CONTENTS)
-                || identifier.equals("minecraft:bundle")
-                || identifier.startsWith("minecraft:") && identifier.endsWith("_bundle"))
-            throw new IllegalArgumentException(
-                    "Native bundle storage presentation is not yet supported");
+        final var storage = storage(stack, data);
         final int lock = lock(data);
         if (lock != 0 && !stack.isEmpty() && showTags == null)
             throw new IllegalArgumentException("Native locked-item gamerule is unavailable");
@@ -63,8 +64,37 @@ final class NativeInventoryItemPresentation {
         result.put(selected + "lock", new JsonPrimitive(showLock && lock != 0));
         final String hover = hover(stack, data);
         if (hover != null) result.put("#hover_text", new JsonPrimitive(hover));
-        // Unknown storage components stay absent; native progress reads absent visibility as false.
+        if (storage != null) {
+            result.put(item + "storage_visible", new JsonPrimitive(storage.visible()));
+            result.put(item + "storage_total_amount", new JsonPrimitive((float) storage.capacity()));
+            result.put(item + "storage_current_amount", new JsonPrimitive((float) storage.weight()));
+        }
         return Map.copyOf(result);
+    }
+
+    private static NativeItemStorageData storage(final ItemStack stack, final CompoundTag data) {
+        if (data.get(NativeItemStorageData.TAG) instanceof CompoundTag tag
+                && tag.get("version") instanceof IntTag version && version.intValue() == NativeItemStorageData.VERSION
+                && tag.get("modifier") instanceof IntTag modifier && tag.get("weight") instanceof IntTag weight
+                && tag.get("capacity") instanceof IntTag capacity)
+            return new NativeItemStorageData(modifier.intValue(), weight.intValue(), capacity.intValue());
+        if (data.contains(NativeItemStorageData.TAG) || bundle(stack, data))
+            throw new IllegalArgumentException("Native storage item has no complete weight snapshot");
+        return null;
+    }
+
+    static void requireTooltip(final ItemStack stack) {
+        if (stack.isEmpty()) return;
+        final var custom = stack.get(DataComponents.CUSTOM_DATA);
+        final var data = custom == null ? new CompoundTag() : custom.copyTag();
+        if (data.contains(NativeItemStorageData.TAG) || bundle(stack, data))
+            throw new IllegalArgumentException("Native storage item tooltip contents are not yet supported");
+    }
+
+    private static boolean bundle(final ItemStack stack, final CompoundTag data) {
+        final String identifier = data.getStringOr(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, "");
+        return stack.has(DataComponents.BUNDLE_CONTENTS) || identifier.equals("minecraft:bundle")
+                || identifier.startsWith("minecraft:") && identifier.endsWith("_bundle");
     }
 
     static String hover(final ItemStack item, final CompoundTag custom) {

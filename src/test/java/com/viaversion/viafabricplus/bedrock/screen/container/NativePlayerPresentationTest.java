@@ -1,0 +1,153 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import com.viaversion.viaversion.util.GsonUtil;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.IntStream;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.gui.Font;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class NativePlayerPresentationTest {
+    @BeforeAll
+    static void bootstrap() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound()) Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        if (!Items.BUNDLE.builtInRegistryHolder().areComponentsBound()) Items.BUNDLE.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        Class.forName(StructuredDataKey.class.getName());
+    }
+
+    @Test
+    void typingSurvivesPendingCommandsAndAcknowledgementWithoutTransferringToAReopenedInventory() {
+        final var clock = new AtomicLong();
+        final var presentation = new NativePlayerPresentation(message(false, 1, 0, 1, "", false), Map.of(), clock::get);
+        final List<NativePlayerInventoryAction> sent = new ArrayList<>();
+        presentation.query("o", sent::add);
+        presentation.query("oak", sent::add);
+        assertEquals(1, sent.size());
+        assertEquals("oak", presentation.query());
+        assertTrue(presentation.update(message(false, 1, 8, 2, "o", false), Map.of()));
+        assertFalse(presentation.result(new NativePlayerInventoryResult(2, 0, 1, 2, true)));
+        assertFalse(presentation.idle());
+        assertTrue(presentation.result(new NativePlayerInventoryResult(1, 0, 1, 2, true)));
+        presentation.flush(sent::add);
+        assertEquals(2, sent.size());
+        assertEquals("oak", sent.getLast().query());
+        assertEquals(8, sent.getLast().generation());
+        assertEquals(2, sent.getLast().revision());
+        assertFalse(presentation.update(message(false, 2, 8, 3, "", false), Map.of()));
+        assertFalse(presentation.update(message(false, 1, 9, 3, "", false), Map.of()));
+        clock.set(10_000_000_001L);
+        assertTrue(presentation.expired());
+        presentation.retire();
+        assertFalse(presentation.result(new NativePlayerInventoryResult(1, 8, 2, 3, true)));
+        presentation.query("discarded", sent::add);
+        assertEquals(2, sent.size());
+    }
+
+    @Test
+    void aStaleHoverExitCannotClearTheNewlySelectedSlot() {
+        final var presentation = new NativePlayerPresentation(message(false, 1, 0, 1, "", false), Map.of(), () -> 0);
+        presentation.select("recipe_book", 0);
+        presentation.select("inventory_items", 2);
+        final long revision = presentation.revision();
+        assertFalse(presentation.deselect("recipe_book", 0));
+        assertEquals(revision, presentation.revision());
+        assertTrue(presentation.deselect("inventory_items", 2));
+    }
+
+    @Test
+    void defaultPlayerAndWorkbenchScenesBindAllRealSlotsAndRouteTheAuthoredHelpControl() {
+        for (final boolean table : new boolean[]{false, true}) {
+            final var presentation = new NativePlayerPresentation(message(table, table ? 0 : 1, 8, 1, "oak", true),
+                    Map.of(0, new ItemStack(Items.IRON_INGOT)), System::nanoTime);
+            final var slots = slots();
+            final var frame = presentation.resolve(table ? 7 : 0, "", slots, Map.of(), false);
+            assertEquals(Set.of(0), frame.recipes().keySet());
+            final var scene = NativeUiScene.parse(frame.scene().toString(), BedrockNativeContainerScreen.RENDERERS).root();
+            final var images = new NativeUiImages();
+            final var renderer = new NativeUiRenderer(mock(Font.class), images);
+            try {
+                renderer.prepare(scene);
+                final var layout = new NativeUiLayout(renderer, null).layout(scene, 640, 360, Map.of());
+                final var draws = NativeUiPresentation.draws(layout, box -> false);
+                final var geometry = new NativeContainerGeometry(draws, 46, frame.recipeActions(), false, true);
+                geometry.requireComplete(46);
+                final var input = new NativeContainerInput(node -> {});
+                input.prepare(scene);
+                input.layout(layout, draws, 640, 360);
+                assertTrue(draws.stream().anyMatch(draw -> geometry.help(draw.box().visibleBounds().x() + 1,
+                        draw.box().visibleBounds().y() + 1, "button.menu_select")));
+            } finally { renderer.close(); images.close(); }
+        }
+    }
+
+    @Test
+    void helpRetainsTheOpeningAndPendingSearchWhileSourceSnapshotsAdvance() {
+        final var source = message(false, 1, 8, 1, "", true);
+        final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), () -> 0);
+        final List<NativePlayerInventoryAction> sent = new ArrayList<>();
+        presentation.query("oak", sent::add);
+        presentation.openHelp();
+        assertTrue(presentation.helping());
+        final var guide = presentation.resolve(0, "", slots(), Map.of(), false);
+        assertFalse(guide.scene().equals(new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), () -> 0)
+                .resolve(0, "", slots(), Map.of(), false).scene()));
+        assertTrue(presentation.update(message(false, 1, 8, 2, "oak", true), Map.of(0, new ItemStack(Items.IRON_INGOT))));
+        assertTrue(presentation.result(new NativePlayerInventoryResult(1, 8, 1, 2, true)));
+        assertTrue(presentation.helping());
+        assertTrue(presentation.closeHelp());
+        final var restored = presentation.resolve(0, "", slots(), Map.of(), false);
+        assertEquals(Set.of(0), restored.recipes().keySet());
+        assertEquals(1, presentation.message().opening());
+        assertEquals(8, presentation.message().generation());
+        assertEquals("oak", presentation.query());
+        assertEquals(1, sent.size());
+    }
+
+    private static List<ContainerUi.Slot> slots() {
+        return IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id,
+                Map.of("#inventory_stack_count", new JsonPrimitive(0)))).toList();
+    }
+
+    private static NativePlayerInventoryMessage message(final boolean table, final long opening, final long generation,
+                                                         final long revision, final String query, final boolean cell) {
+        final var state = new PlayerInventoryUi.State(table, false, 2, 2, 5, 2, true, query, "Recipes", "Crafting",
+                List.of(1, 0, 0, 0), cell ? List.of(new PlayerInventoryUi.Cell(0, 1, -1, 0, 1, 44, false, false, "", Map.of())) : List.of(), "", -1);
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        return new NativePlayerInventoryMessage(table ? 7 : 0, opening, generation, revision, ui.exportProgram(table).toString(),
+                GsonUtil.getGson().toJson(state), cell ? Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())) : Map.of());
+    }
+}
