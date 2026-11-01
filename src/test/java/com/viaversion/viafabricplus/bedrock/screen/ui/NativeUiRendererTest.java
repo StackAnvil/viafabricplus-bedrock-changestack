@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
@@ -61,6 +62,19 @@ final class NativeUiRendererTest {
         renderer.reset();
         renderer.constrained(root, 50);
         verify(font, times(2)).split(any(FormattedText.class), eq(50));
+    }
+
+    @Test
+    void truncatesNativeTextChannelsAndClampsOpacityAtSubmission() {
+        final var node = label("A");
+        node.properties().add("color", JsonParser.parseString("[0.3,0.5,0.75]"));
+        // Bedrock 1.26.60.5 cached-glyph writes truncate each scaled RGBA channel.
+        assertEquals(0x7F4C7FBF, NativeUiRenderer.color(node, .5F));
+        node.properties().add("color", JsonParser.parseString("[0.25]"));
+        assertEquals(0xFF3FFFFF, NativeUiRenderer.color(node, 1));
+        node.properties().add("color", JsonParser.parseString("[-0.01,1.01,0.1]"));
+        assertEquals(0xFF00FF19, NativeUiRenderer.color(node, 1.2F));
+        assertEquals(0x0000FF19, NativeUiRenderer.color(node, -.1F));
     }
 
     private static NativeUiScene.Node label(final String value) {

@@ -320,12 +320,29 @@ final class BedrockBoneAnimationTest {
     }
 
     @Test
+    void retainsThePoseAndLaterTimelineScriptsAfterAnInvalidExpression() throws Exception {
+        final var playback =
+                animation(
+                                """
+                                {"animation_length":1,"loop":"hold_on_last_frame",
+                                 "timeline":{"0":["v.height=8;","mm:Pet_Step_SFX;","v.height=32;"],
+                                             "0.1":"v.height=48;"},
+                                 "bones":{"root":{"position":[0,"v.height??0",0]}}}
+                                """)
+                        .playback();
+        assertEquals(0, playback.sample(0, Map.of()).get("root").position().y());
+        assertEquals(32, playback.sample(0.1F, Map.of()).get("root").position().y());
+        assertEquals(48, playback.sample(0.2F, Map.of()).get("root").position().y());
+        assertEquals(48, playback.sample(2, Map.of()).get("root").position().y());
+    }
+
+    @Test
     void rejectsInvalidAndOversizedTimelinesBeforePlayback() {
         for (final String timeline :
                 new String[] {
                     "[]", "{\"NaN\":\"v.a=1;\"}", "{\"-1\":\"v.a=1;\"}",
                     "{\"601\":\"v.a=1;\"}", "{\"0\":null}", "{\"0\":[1]}",
-                    "{\"0\":{\"event\":\"attack\"}}", "{\"0\":\"v.a=);\"}"
+                    "{\"0\":{\"event\":\"attack\"}}"
                 })
             assertThrows(IOException.class, () -> animation("{\"timeline\":" + timeline + "}"));
         final var source = new JsonObject();
@@ -334,6 +351,8 @@ final class BedrockBoneAnimationTest {
         for (int i = 0; i < 4097; i++) scripts.add("v.a=1;");
         timeline.add("0", scripts);
         source.add("timeline", timeline);
+        assertThrows(IOException.class, () -> BedrockBoneAnimation.parse(source));
+        timeline.addProperty("0", "v.a=1;".repeat(600));
         assertThrows(IOException.class, () -> BedrockBoneAnimation.parse(source));
     }
 

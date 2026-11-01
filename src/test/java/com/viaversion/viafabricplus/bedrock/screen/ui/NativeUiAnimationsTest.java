@@ -8,11 +8,48 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class NativeUiAnimationsTest {
+    @Test
+    void advancingOneSubtreeDoesNotAdvanceAnotherRegisteredControl() {
+        final var first = animated(track("alpha", 1, 0, 1));
+        final var second = animated(track("alpha", 1, 0, 1));
+        final var animations = new NativeUiAnimations();
+        animations.opacityAt(second, 0);
+        animations.advance(first, 500_000_000);
+        assertEquals(.5F, animations.opacityAt(first, 500_000_000).current());
+        assertEquals(.25F, animations.opacityAt(second, 250_000_000).current());
+        animations.advance(second, 750_000_000);
+        animations.advance(first, 750_000_000);
+        assertEquals(.75F, animations.opacityAt(first, 750_000_000).current());
+        assertEquals(.75F, animations.opacityAt(second, 750_000_000).current());
+    }
+
+    @Test
+    void entranceFadeRetainsTheAuthoredBackdropOpacityAcrossSceneRefreshes() {
+        final var fade = track("alpha", 1, 0, 1);
+        fade.addProperty("scale_from_starting_alpha", true);
+        final var node = animated(fade);
+        node.properties().addProperty("alpha", .4F);
+        final var animations = new NativeUiAnimations();
+        assertEquals(0, animations.opacityAt(node, 0).current());
+        assertEquals(.4F, animations.opacityAt(node, 0).potential());
+        assertEquals(.2F, animations.opacityAt(node, 500_000_000).current(), .000001F);
+        final var replacement = new NativeUiScene.Node(node.name(), node.type(), node.properties().deepCopy(),
+                node.children(), node.action());
+        animations.reconcile(Map.of(node, replacement), 500_000_000);
+        assertEquals(.4F, animations.opacityAt(replacement, 1_000_000_000).current(), .000001F);
+
+        fade.addProperty("scale_from_starting_alpha", false);
+        final var absolute = animated(fade);
+        absolute.properties().addProperty("alpha", .4F);
+        assertEquals(.5F, new NativeUiAnimations().opacityAt(absolute, 500_000_000).current(), .000001F);
+    }
+
     @Test
     void treatsUnsetAnimationBindingsAsOmittedProperties() {
         final var explicit = track("alpha", 2, 1, 1);

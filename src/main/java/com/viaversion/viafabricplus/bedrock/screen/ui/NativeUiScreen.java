@@ -7,5 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 /** Screens whose layout and input use the target Bedrock GuiData viewport. */
 public interface NativeUiScreen {
+    default boolean closeOnPlayerHurt() { return false; }
+
     default NativeUiViewport nativeViewport() { return NativeUiViewport.current(); }
 }

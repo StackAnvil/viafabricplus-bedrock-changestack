@@ -24,6 +24,29 @@ import org.junit.jupiter.api.Test;
 
 final class NativeContainerGeometryTest {
     @Test
+    void retainedHitRegionsFollowVisibilityEnablementAndLayoutChanges() {
+        final var slot = draw(0, true, 1, 0, 0, 18, new NativeUiLayout.Rect(0, 0, 100, 100), 1);
+        var geometry = new NativeContainerGeometry(List.of(slot), 1);
+        assertEquals(0, geometry.hovered(1, 1));
+        final var fading = new NativeUiPresentation.Draw(slot.box(), .4F, 1, true);
+        assertTrue(geometry.reusableFor(List.of(fading)));
+        assertEquals(0, geometry.hovered(1, 1));
+        for (final var hidden : List.of(new NativeUiPresentation.Draw(slot.box(), 0, 1, true),
+                new NativeUiPresentation.Draw(slot.box(), 1, 1, false))) {
+            assertFalse(geometry.reusableFor(List.of(hidden)));
+            final var inactive = new NativeContainerGeometry(List.of(hidden), 1);
+            assertEquals(-1, inactive.hovered(1, 1));
+            assertFalse(inactive.reusableFor(List.of(slot)));
+        }
+        final var moved = draw(0, true, 1, 40, 0, 18, new NativeUiLayout.Rect(0, 0, 100, 100), 1);
+        assertFalse(geometry.reusableFor(List.of(moved)));
+        geometry = new NativeContainerGeometry(List.of(moved), 1);
+        assertEquals(-1, geometry.hovered(1, 1));
+        assertEquals(0, geometry.hovered(41, 1));
+        assertFalse(geometry.reusableFor(List.of()));
+    }
+
+    @Test
     void layoutPreferencesPreserveTheirNativeFamilyAndRejectForcedProfiles() {
         final var toggle = preference();
         toggle.box().node().properties().addProperty("toggle_name", "layout_toggle");

@@ -10,19 +10,27 @@ import static org.mockito.Mockito.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.DispenserScreen;
 import net.minecraft.client.gui.screens.inventory.HopperScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
@@ -42,6 +50,63 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import org.junit.jupiter.api.Test;
 
 final class BedrockNativeContainerScreenTest {
+    private enum ExitOwner { CURRENT, REPLACED_SCREEN, RETIRED_MENU }
+
+    @Test
+    void authoredPopExitBlocksInputAndClosesOnlyTheStillOwnedScreenOnce() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        for (final var state : ExitOwner.values()) {
+            final var player = mock(LocalPlayer.class);
+            final var inventory = new Inventory(player, new EntityEquipment());
+            final var menu = ChestMenu.threeRows(7, inventory);
+            player.containerMenu = menu;
+            final var game = mock(Minecraft.class);
+            game.player = player;
+            game.gameMode = mock(MultiPlayerGameMode.class);
+            final var gui = mock(Gui.class);
+            final var guiField = Minecraft.class.getField("gui");
+            guiField.setAccessible(true);
+            guiField.set(game, gui);
+            final var clock = new AtomicLong();
+            final var current = new AtomicBoolean(true);
+            try (final var singleton = mockStatic(Minecraft.class)) {
+                singleton.when(Minecraft::getInstance).thenReturn(game);
+                final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class),
+                    new ContainerScreen(menu, inventory, Component.empty()), inventory, Component.empty(),
+                    new NativeContainerPresentation(program(null, true), ContainerUi.Kind.CHEST_3_ROWS, List.of()),
+                    false, 1, clock::get, current::get);
+                final var minecraft = Screen.class.getDeclaredField("minecraft");
+                minecraft.setAccessible(true);
+                minecraft.set(screen, game);
+                when(gui.screen()).thenReturn(screen);
+                screen.prepare(mock(Font.class), 640, 320);
+                clock.set(2_000_000_000L);
+                screen.onClose();
+                assertTrue(screen.closing());
+                verify(player, never()).closeContainer();
+                final var mouse = new MouseButtonEvent(110, 60, new MouseButtonInfo(0, 0));
+                assertTrue(screen.mouseClicked(mouse, false));
+                assertTrue(screen.mouseDragged(mouse, 5, 5));
+                assertTrue(screen.mouseReleased(mouse));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                screen.slotClicked(menu.slots.getFirst(), 0, 0, ContainerInput.PICKUP);
+                verifyNoInteractions(game.gameMode);
+                clock.set(2_200_000_000L);
+                screen.onClose();
+                screen.containerTick();
+                verify(player, never()).closeContainer();
+                if (state == ExitOwner.REPLACED_SCREEN) when(gui.screen()).thenReturn(mock(Screen.class));
+                if (state == ExitOwner.RETIRED_MENU) current.set(false);
+                clock.set(2_401_000_000L);
+                screen.containerTick();
+                screen.containerTick();
+                verify(player, times(state == ExitOwner.CURRENT ? 1 : 0)).closeContainer();
+                screen.discard();
+            }
+        }
+    }
+
     @Test
     void inventoryPointerEventsDoNotDispatchTheirCancelBinding() throws Exception {
         SharedConstants.tryDetectVersion();
@@ -525,6 +590,13 @@ final class BedrockNativeContainerScreenTest {
             definitions.add("chest.move", animationDefinition);
             final var animations = new com.viaversion.viaversion.libs.gson.JsonArray();
             animations.add("@chest.move");
+            final var exitDefinition = animationDefinition.deepCopy();
+            final var exit = exitDefinition.getAsJsonObject("value");
+            exit.addProperty("duration", .4);
+            exit.addProperty("play_event", "screen.exit_pop");
+            exit.addProperty("end_event", "screen.exit_end");
+            definitions.add("chest.exit", exitDefinition);
+            animations.add("@chest.exit");
             root.add("anims", animations);
         }
         final var cell =
@@ -580,6 +652,10 @@ final class BedrockNativeContainerScreenTest {
         host.addProperty("parent", "");
         final var hostValue = new com.viaversion.viaversion.libs.gson.JsonObject();
         hostValue.addProperty("$screen_content", "chest.panel");
+        hostValue.addProperty("type", "screen");
+        hostValue.add("controls", JsonParser.parseString("""
+                [{"content@$screen_content":{}}]
+                """).getAsJsonArray());
         host.add("value", hostValue);
         for (final String name : List.of("chest.small_chest_screen", "chest.large_chest_screen",
                 "chest.ender_chest_screen", "chest.shulker_box_screen", "chest.barrel_screen",

@@ -20,6 +20,8 @@ public final class NativeUiLayout {
     private final NativeUiAnimations animations;
     private final Map<NativeUiScene.Node, Map<Measurement, Size>> measured = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, Boolean> visibleNodes = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, NativeUiCollectionWindow> windows = new IdentityHashMap<>();
+    private float verticalLimit;
     private int work;
 
     public NativeUiLayout(final Metrics metrics) {
@@ -43,6 +45,8 @@ public final class NativeUiLayout {
                       final Map<NativeUiScene.Node, Float> scroll) {
         this.measured.clear();
         this.visibleNodes.clear();
+        this.windows.clear();
+        this.verticalLimit = LIMIT;
         this.visibility(node, true);
         this.work = 0;
         final Size size = this.measure(node, width, height);
@@ -53,6 +57,11 @@ public final class NativeUiLayout {
     private void visibility(final NativeUiScene.Node node, final boolean inherited) {
         final boolean visible = inherited && node.flag("visible", true) && !node.flag("ignored", false);
         this.visibleNodes.put(node, visible);
+        final var window = NativeUiCollectionWindow.from(node);
+        if (window != null) {
+            this.windows.put(node, window);
+            this.verticalLimit += window.size() * window.cellHeight();
+        }
         for (final var child : node.children()) this.visibility(child, visible);
     }
 
@@ -163,8 +172,19 @@ public final class NativeUiLayout {
             }
             if (fills > 0) {
                 final float remainder = Math.max(0, (vertical ? height : width) - used) / fills;
-                for (int i = 0; i < result.size(); i++) if (this.visibleNodes.getOrDefault(node.children().get(i), true) && fill(node.children().get(i), axis))
-                    result.set(i, this.measure(node.children().get(i), vertical ? availableWidth : remainder, vertical ? remainder : availableHeight));
+                for (int i = 0; i < result.size(); i++) {
+                    final var child = node.children().get(i);
+                    if (!this.visibleNodes.getOrDefault(child, true) || !fill(child, axis)) continue;
+                    float siblingWidth = 0, siblingHeight = 0;
+                    if (siblingDimension(child)) for (int other = 0; other < result.size(); other++) if (other != i) {
+                        siblingWidth = Math.max(siblingWidth, result.get(other).width);
+                        siblingHeight = Math.max(siblingHeight, result.get(other).height);
+                    }
+                    final float fillWidth = vertical ? availableWidth : remainder;
+                    final float fillHeight = vertical ? remainder : availableHeight;
+                    result.set(i, this.measure(child, new Measurement(fillWidth, fillHeight,
+                        siblingWidth, siblingHeight, fillWidth, fillHeight)));
+                }
             }
         }
         return result;
@@ -188,8 +208,15 @@ public final class NativeUiLayout {
         final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
         if (node.type().equals("grid")) {
             final Grid grid = this.grid(node, parentWidth, parentHeight);
-            final Map<Integer, Float> widths = new java.util.HashMap<>();
-            final Map<Integer, Float> heights = new java.util.HashMap<>();
+            final var window = this.windows.get(node);
+            if (window != null) {
+                for (final var child : children)
+                    if (child.width != window.cellWidth() || child.height != window.cellHeight())
+                        throw new IllegalArgumentException("Native collection cell geometry changed");
+                return new Size(grid.columns * window.cellWidth(), grid.rows * window.cellHeight());
+            }
+            final Map<Integer, Float> widths = new HashMap<>();
+            final Map<Integer, Float> heights = new HashMap<>();
             for (int i = 0; i < children.size(); i++) {
                 final int[] position = grid.position(node.children().get(i), i);
                 final int column = position[0], row = position[1];
@@ -326,8 +353,9 @@ public final class NativeUiLayout {
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum) {
         final float minimum = dimension(node, "min_size", axis, environment, width, height, content, maximum, 0);
-        final float declaredUpper = dimension(node, "max_size", axis, environment, width, height, content, maximum, LIMIT);
-        final float upper = declaredUpper == 0 ? LIMIT : declaredUpper;
+        final float limit = axis == 1 ? this.verticalLimit : LIMIT;
+        final float declaredUpper = dimension(node, "max_size", axis, environment, width, height, content, maximum, limit);
+        final float upper = declaredUpper == 0 ? limit : declaredUpper;
         return Math.clamp(size, Math.min(minimum, upper), upper);
     }
 
@@ -335,13 +363,21 @@ public final class NativeUiLayout {
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum, final float fallback) {
         final NativeUiDimension dimension = this.dimensionValue(node, key, axis);
-        if (dimension == null) return bounded(fallback);
+        final float limit = axis == 1 ? this.verticalLimit : LIMIT;
+        if (dimension == null) {
+            if (!Float.isFinite(fallback) || Math.abs(fallback) > limit)
+                throw new IllegalArgumentException("Native UI dimension exceeds layout limits");
+            return Math.max(0, fallback);
+        }
         final float parent = axis == 0 ? environment.width : environment.height;
         final float sibling = axis == 0 ? environment.siblingWidth : environment.siblingHeight;
         try {
             final float value = dimension.resolve(parent, content, maximum, width, height, sibling, fallback);
             // A loose maximum does not request geometry beyond our supported layout range.
-            return bounded(key.equals("max_size") ? Math.min(value, LIMIT) : value);
+            final float bounded = key.equals("max_size") ? Math.min(value, limit) : value;
+            if (!Float.isFinite(bounded) || Math.abs(bounded) > limit)
+                throw new IllegalArgumentException("Native UI dimension exceeds layout limits");
+            return Math.max(0, bounded);
         } catch (final IllegalArgumentException error) {
             throw new IllegalArgumentException("Invalid native UI dimension: " + node.name() + "." + key + "[" + axis + "]", error);
         }
@@ -389,9 +425,10 @@ public final class NativeUiLayout {
     }
 
     private Grid grid(final NativeUiScene.Node node, final float width, final float height) {
-        if (!node.type().equals("grid")) return new Grid(1, 1, true, false, false);
+        if (!node.type().equals("grid")) return new Grid(1, 1, true, false, false, false);
         final boolean horizontal = !node.string("grid_fill_direction", "horizontal").equals("vertical");
-        final int count = node.children().size();
+        final var window = this.windows.get(node);
+        final int count = window == null ? node.children().size() : window.size();
         if (count > 8192) throw new IllegalArgumentException("Native grid exceeds child limits");
         final boolean explicit = node.properties().has("grid_dimensions");
         final String rescaling = node.string("grid_rescaling_type", "none");
@@ -418,11 +455,12 @@ public final class NativeUiLayout {
                 cellWidth = Math.max(cellWidth, size.width);
                 cellHeight = Math.max(cellHeight, size.height);
             }
+            // Percentage sizing can round an exact capacity down by one float ULP.
             if (rescaling.equals("horizontal")) {
-                columns = cellWidth > 0 ? Math.clamp((int) Math.floor(width / cellWidth), 1, 128) : 1;
+                columns = cellWidth > 0 ? Math.clamp((int) Math.floor(Math.nextUp(width / cellWidth)), 1, 128) : 1;
                 rows = Math.max(1, (int) Math.ceilDiv((long) count, columns));
             } else {
-                rows = cellHeight > 0 ? Math.clamp((int) Math.floor(height / cellHeight), 1, 4096) : 1;
+                rows = cellHeight > 0 ? Math.clamp((int) Math.floor(Math.nextUp(height / cellHeight)), 1, 4096) : 1;
                 columns = Math.max(1, (int) Math.ceilDiv((long) count, rows));
             }
         }
@@ -430,7 +468,7 @@ public final class NativeUiLayout {
             if (horizontal) rows = Math.max(rows, (int) Math.ceilDiv((long) count, columns));
             else columns = Math.max(columns, (int) Math.ceilDiv((long) count, rows));
         }
-        return new Grid(columns, rows, horizontal, rescaled, manual);
+        return new Grid(columns, rows, horizontal, rescaled, manual, window != null);
     }
 
     private static int gridCapacity(final NativeUiScene.Node node, final int axis, final boolean manual) {
@@ -470,11 +508,12 @@ public final class NativeUiLayout {
         return position;
     }
 
-    private record Grid(int columns, int rows, boolean horizontal, boolean rescaled, boolean manual) {
+    private record Grid(int columns, int rows, boolean horizontal, boolean rescaled, boolean manual, boolean windowed) {
         int[] position(final NativeUiScene.Node node, final int index) {
             if (this.manual) return gridPosition(node);
-            return this.horizontal ? new int[]{index % this.columns, index / this.columns}
-                : new int[]{index / this.rows, index % this.rows};
+            final int original = this.windowed ? node.properties().get("collection_index").getAsInt() : index;
+            return this.horizontal ? new int[]{original % this.columns, original / this.columns}
+                : new int[]{original / this.rows, original % this.rows};
         }
     }
 

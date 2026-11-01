@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiBindings;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 
 /** One installed menu retains its actual catalog and serializes edits against acknowledged snapshots. */
@@ -30,6 +31,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private PlayerInventoryUi program;
     private PlayerInventoryUi.State state;
     private Map<Integer, ItemStack> previews;
+    private Map<String, UiBindings.Window> windows = Map.of();
     private long revision;
     private long sequence;
     private NativePlayerInventoryAction pending;
@@ -74,6 +76,13 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     void retire() { this.retired = true; this.pending = null; this.queuedQuery = null; }
     String query() { return this.queuedQuery != null ? this.queuedQuery : this.pending != null && this.pending.kind() == NativePlayerInventoryAction.Kind.SEARCH
             ? this.pending.query() : this.state.query(); }
+
+    boolean windows(final Map<String, UiBindings.Window> windows) {
+        final var replacement = Map.copyOf(windows);
+        if (this.windows.equals(replacement)) return false;
+        this.windows = replacement;
+        return true;
+    }
 
     boolean helping() { return this.helpTopic >= 0; }
 
@@ -124,12 +133,12 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         if (!query.equals(this.state.query())) this.send(NativePlayerInventoryAction.Kind.SEARCH, -1, query, null, sender);
     }
 
-    boolean send(final NativePlayerInventoryAction.Kind kind, final int cell, final String query,
+    boolean send(final NativePlayerInventoryAction.Kind kind, final int target, final String query,
                  final InventoryOptions options, final Consumer<NativePlayerInventoryAction> sender) {
         if (!this.idle()) return false;
         final var message = this.message;
         final var action = new NativePlayerInventoryAction(message.menuId(), message.opening(), message.generation(), message.revision(),
-                this.sequence = Math.incrementExact(this.sequence), kind, cell, query, options);
+                this.sequence = Math.incrementExact(this.sequence), kind, target, query, options);
         this.pending = action;
         this.sentAt = this.clock.getAsLong();
         sender.accept(action);
@@ -162,19 +171,25 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         }).toList();
         final var state = new PlayerInventoryUi.State(source.workbench(), source.creative(), source.inventoryLayout(), source.craftingLayout(), source.leftTab(), source.rightTab(),
                 source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, this.selectedCollection, this.selectedIndex);
-        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, slots, cursor));
+        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, slots, cursor), this.windows);
         final Map<Integer, Set<String>> actions = new HashMap<>();
-        scope(scene.getAsJsonObject("root"), actions, state);
-        return new Frame(scene, 46, this.previews, actions);
+        final Map<Integer, ItemStack> visible = new HashMap<>();
+        this.scope(scene.getAsJsonObject("root"), actions, visible);
+        return new Frame(scene, 46, visible, actions);
     }
 
-    private static void scope(final JsonObject node, final Map<Integer, Set<String>> actions, final PlayerInventoryUi.State state) {
+    private void scope(final JsonObject node, final Map<Integer, Set<String>> actions, final Map<Integer, ItemStack> visible) {
+        if (node.has("recipe_id")) {
+            final int id = node.get("recipe_id").getAsInt();
+            final var item = this.previews.get(id);
+            if (item == null) throw new IllegalArgumentException("Unknown player cell");
+            visible.put(id, item);
+        }
         if (node.has("recipe_actions")) {
             final int id = node.get("recipe_id").getAsInt();
-            if (state.cells().stream().noneMatch(cell -> cell.id() == id)) throw new IllegalArgumentException("Unknown player cell");
             final Set<String> values = actions.computeIfAbsent(id, ignored -> new HashSet<>());
             for (final var action : node.getAsJsonArray("recipe_actions")) values.add(action.getAsJsonObject().get("to_button_id").getAsString());
         }
-        if (node.has("children")) for (final var child : node.getAsJsonArray("children")) scope(child.getAsJsonObject(), actions, state);
+        if (node.has("children")) for (final var child : node.getAsJsonArray("children")) this.scope(child.getAsJsonObject(), actions, visible);
     }
 }

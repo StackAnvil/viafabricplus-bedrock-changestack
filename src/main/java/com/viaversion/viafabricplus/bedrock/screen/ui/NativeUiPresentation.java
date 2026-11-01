@@ -117,7 +117,7 @@ public final class NativeUiPresentation {
         // Native image opacity is local unless the owner explicitly enables propagation.
         // Dialogs use transparent image owners whose labels and buttons remain opaque.
         final Opacity childAlpha = node.flag("propagate_alpha", false) ? alpha : inheritedAlpha;
-        if (childAlpha.potential == 0) return;
+        if (childAlpha.potential == 0 || box.children().isEmpty()) return;
         final boolean isHovered = node.interactive() && hovered.test(box);
         final Set<String> excluded = new HashSet<>();
         if (!node.type().equals("slider") && !node.type().equals("slider_box") && !retainedButtons.test(node)) {

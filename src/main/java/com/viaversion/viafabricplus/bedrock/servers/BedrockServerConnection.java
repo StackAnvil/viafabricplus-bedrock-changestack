@@ -16,7 +16,6 @@ import net.minecraft.client.Minecraft;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.extra.realms.model.RealmsJoinInformation;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
-import org.cloudburstmc.netty.channel.nethernet.config.NetherNetAddress;
 
 /** Resolves hosted experiences and connects through the transport requested by Gatherings. */
 public final class BedrockServerConnection {
@@ -25,18 +24,15 @@ public final class BedrockServerConnection {
     }
 
     public static CompletableFuture<Void> join(final BedrockAuthManager account, final Server server) {
-        final CompletableFuture<JoinAddress> destination = server.hasAddress()
-            ? CompletableFuture.completedFuture(new JoinAddress(server.host(), server.port(), RealmsJoinInformation.PROTOCOL_DEFAULT))
-            : BedrockServerCatalog.join(account, server);
+        final CompletableFuture<JoinAddress> destination = BedrockServerCatalog.join(account, server);
         return destination.thenCompose(address -> {
             final CompletableFuture<Void> result = new CompletableFuture<>();
             Minecraft.getInstance().execute(() -> {
                 try {
                     final String protocol = address.networkProtocol();
-                    if (protocol.isBlank() || protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_DEFAULT)) {
+                    if (protocol.isBlank() || protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_DEFAULT)
+                        || protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_NETHERNET)) {
                         ConnectionUtil.connect(address.address(), BedrockProtocolVersion.BEDROCK_LATEST);
-                    } else if (protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_NETHERNET)) {
-                        BedrockConnectionUtil.connectNetherNet(new NetherNetAddress(address.address()));
                     } else if (protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_NETHERNET_JSONRPC)) {
                         BedrockConnectionUtil.connectNetherNet(new NetherNetJsonRpcAddress(address.address()));
                     } else {

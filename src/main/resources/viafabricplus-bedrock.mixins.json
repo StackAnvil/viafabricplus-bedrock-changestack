@@ -15,6 +15,7 @@
     "features.render.MixinNativeRegionFluid",
     "compat.sodium.MixinSodiumNativeFluid",
     "features.render.MixinNativeContainerPresentation",
+    "features.render.MixinNativeContainerHud",
     "features.render.MixinNativeGuiItemState",
     "features.render.MixinNativeGuiItemExtraction",
     "features.render.MixinNativeGuiItemAtlas",

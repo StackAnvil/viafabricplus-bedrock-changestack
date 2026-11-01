@@ -40,6 +40,7 @@ final class BedrockNativePlayerInventory {
         PayloadTypeRegistry.clientboundPlay().register(NativePlayerInventoryPayload.TYPE, NativePlayerInventoryPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativePlayerInventoryResultPayload.TYPE, NativePlayerInventoryResultPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.TYPE, NativePlayerInventoryActionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE, NativePlayerInventoryActionPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             clear();
             owner = listener;
@@ -72,6 +73,7 @@ final class BedrockNativePlayerInventory {
     }
 
     private static void accept(final ClientPacketListener listener, final NativePlayerInventoryMessage message) {
+        if (!BedrockNativeContainers.enabled()) return;
         final var client = Minecraft.getInstance();
         if (owner != listener || client.getConnection() != listener || client.player == null
                 || !(client.gui.screen() instanceof AbstractContainerScreen<?> displayed)) return;
@@ -99,6 +101,7 @@ final class BedrockNativePlayerInventory {
     }
 
     private static void tick(final Minecraft client) {
+        if (!BedrockNativeContainers.enabled()) return;
         final var active = presentation;
         if (active == null) return;
         if (!current(owner, menu) || active.expired()) {
@@ -127,9 +130,14 @@ final class BedrockNativePlayerInventory {
         }
     }
 
-    static boolean action(final ClientPacketListener listener, final AbstractContainerMenu expected, final int cell, final NativePlayerInventoryAction.Kind kind) {
+    static boolean autoDestroyAvailable(final ClientPacketListener listener, final AbstractContainerMenu expected) {
+        return current(listener, expected) && presentation != null && ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE);
+    }
+
+    static boolean action(final ClientPacketListener listener, final AbstractContainerMenu expected, final int target, final NativePlayerInventoryAction.Kind kind) {
         return current(listener, expected) && presentation != null
-                && presentation.send(kind, cell, "", null, BedrockNativePlayerInventory::send);
+                && (kind != NativePlayerInventoryAction.Kind.AUTO_DESTROY || ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE))
+                && presentation.send(kind, target, "", null, BedrockNativePlayerInventory::send);
     }
 
     static boolean preferences(final ClientPacketListener listener, final AbstractContainerMenu expected, final InventoryOptions options) {

@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+import net.raphimc.minecraftauth.extra.realms.model.RealmsJoinInformation;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.jetbrains.annotations.Nullable;
 
@@ -99,17 +100,31 @@ public final class BedrockServerCatalog {
                     .timeout(Duration.ofSeconds(20))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build());
-                final JsonObject data = object(response, "result");
-                final String host = string(data, "ipV4Address");
-                final int port = data == null ? 0 : number(data, "port", 0);
-                if (host.isBlank() || port < 1 || port > 65535) {
-                    throw new IOException("Bedrock experience returned no usable server address");
-                }
-                return new JoinAddress(host, port, string(data, "networkProtocol"));
+                return parseJoin(response);
             } catch (Exception exception) {
                 throw new IllegalStateException("Could not join Bedrock experience", exception);
             }
         });
+    }
+
+    static JoinAddress parseJoin(final JsonObject response) throws IOException {
+        final JsonObject data = object(response, "result");
+        final String protocol = string(data, "networkProtocol");
+        if (protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_NETHERNET_JSONRPC)) {
+            final String id = string(data, "netherNetId");
+            if (id.isBlank()) throw new IOException("Bedrock experience returned no usable NetherNet ID");
+            return new JoinAddress(id, protocol);
+        }
+        final boolean http = protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_NETHERNET);
+        if (!protocol.isBlank() && !protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_DEFAULT) && !http) {
+            throw new IOException("Bedrock experience returned an unsupported transport");
+        }
+        final String host = string(data, "ipV4Address");
+        final int port = data == null ? 0 : number(data, "port", 0);
+        if (host.isBlank() || port < 1 || port > 65535) {
+            throw new IOException("Bedrock experience returned no usable server address");
+        }
+        return new JoinAddress((http ? "nethernet://" : "") + host + ':' + port, protocol);
     }
 
     private static URI service() throws IOException, InterruptedException {
@@ -251,11 +266,6 @@ public final class BedrockServerCatalog {
     public record Activity(String title, String subtitle, String description, String image) {
     }
 
-    public record JoinAddress(String host, int port, String networkProtocol) {
-
-        public String address() {
-            return this.host + ':' + this.port;
-        }
-    }
+    public record JoinAddress(String address, String networkProtocol) { }
 
 }

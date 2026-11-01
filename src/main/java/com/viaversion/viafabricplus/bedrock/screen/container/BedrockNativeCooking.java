@@ -96,6 +96,7 @@ final class BedrockNativeCooking {
     }
 
     private static void present(final Minecraft client) {
+        if (!BedrockNativeContainers.enabled()) return;
         final var owner = client.getConnection();
         if (!connected(owner) || client.player == null || !ClientPlayNetworking.canSend(NativeCookingActionPayload.TYPE)) return;
         final var menu = client.player.containerMenu;
@@ -117,6 +118,7 @@ final class BedrockNativeCooking {
     }
 
     private static void accept(final ClientPacketListener owner, final NativeCookingMessage message) {
+        if (!BedrockNativeContainers.enabled()) return;
         final var client = Minecraft.getInstance();
         if (!connected(owner) || client.player == null) return;
         final var menu = client.player.containerMenu;

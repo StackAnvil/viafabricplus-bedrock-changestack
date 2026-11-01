@@ -21,9 +21,11 @@ import net.raphimc.viabedrock.api.model.NativeCookingAction;
 
 /** Authored, clipped controls share one front-to-back policy for slot and command input. */
 final class NativeContainerGeometry {
+    static final Set<String> PLAYER_FALLBACK_ACTIONS = Set.of("button.container_reset_held", "button.destroy_selection");
     static final Set<String> RECIPE_AUXILIARY_ACTIONS = Set.of("button.drop_one", "button.drop_all", "button.shape_drawing");
     private static final Set<String> RECIPE_MAPPING_FIELDS = Set.of("from_button_id", "to_button_id", "mapping_type", "ignored", "consume_event");
     private final List<ControlRegion> controls;
+    private final List<NativeUiPresentation.Draw> draws;
     private final Set<Integer> registered = new HashSet<>();
     private boolean navigation;
 
@@ -43,6 +45,7 @@ final class NativeContainerGeometry {
 
     NativeContainerGeometry(final List<NativeUiPresentation.Draw> draws, final int slotCount,
                             final Map<Integer, Set<String>> recipeActions, final boolean cooking, final boolean player) {
+        this.draws = List.copyOf(draws);
         final Set<Integer> reinjected = new HashSet<>();
         if (cooking) for (final var draw : draws) {
             final var input = NativeUiInput.parse(draw.box().node().properties());
@@ -79,6 +82,18 @@ final class NativeContainerGeometry {
         final var frontToBack = new ArrayList<>(regions.reversed());
         frontToBack.sort(Comparator.comparingDouble(ControlRegion::layer).reversed());
         this.controls = List.copyOf(frontToBack);
+    }
+
+    /** Box identity retains bounds, clipping, layers and the prepared scene's action mappings. */
+    boolean reusableFor(final List<NativeUiPresentation.Draw> draws) {
+        if (this.draws.size() != draws.size()) return false;
+        for (int index = 0; index < draws.size(); index++) {
+            final var previous = this.draws.get(index);
+            final var current = draws.get(index);
+            if (previous.box() != current.box() || previous.enabled() != current.enabled()
+                    || (previous.alpha() > 0) != (current.alpha() > 0)) return false;
+        }
+        return true;
     }
 
     private static Set<String> closeInputs(final NativeUiScene.Node node) {
@@ -156,6 +171,8 @@ final class NativeContainerGeometry {
         if (recipe != null) recipe.inputs.values().forEach(mode -> supported.add(mode.button()));
         if (recipe != null) supported.add("button.container_slot_hovered");
         if (recipe != null && player) supported.addAll(RECIPE_AUXILIARY_ACTIONS);
+        if (player) supported.addAll(PLAYER_FALLBACK_ACTIONS);
+        if (player && node.properties().has("inventory_slot")) supported.add("button.container_auto_destroy");
         if (player) supported.addAll(Set.of("button.help", "button.search_bar_clear", "button.left_panel_tab_increment", "button.left_panel_tab_decrement"));
         if (node.properties().has("inventory_actions")) {
             for (final var action : node.properties().getAsJsonArray("inventory_actions"))

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeCookingPreferenceControl.Kind;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -103,22 +104,27 @@ class NativeCookingScreenTest {
     }
 
     @Test
-    void anUnsupportedPlayerHurtHostPolicyRetainsTheOrdinaryMenuBeforeInput() throws Exception {
-        try (final var f = new Fixture()) {
-            f.enablePreferences();
-            f.navigation(2, 1, 4, 2, false, NavigationHost.SCREEN);
-            final var before = f.presentation.message();
-            final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
-            exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
-                .addProperty("close_on_player_hurt", true);
-            final var changed = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 3,
-                before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
-            assertTrue(f.controller.accept(f.owner, f.menu, 5, changed, _ -> new ItemStack(Items.IRON_INGOT)));
-            f.screen.containerTick();
-            assertSame(f.ordinary, f.displayed.get());
-            assertTrue(f.preferences.isEmpty());
-            assertTrue(f.sent.isEmpty());
-            verifyNoInteractions(f.game.gameMode);
+    void playerHurtPolicyRequiresTheCoreContractBeforeInput() throws Exception {
+        for (final boolean available : List.of(false, true)) {
+            try (final var f = new Fixture()) {
+                f.enablePreferences();
+                f.navigation(2, 1, 4, 2, false, NavigationHost.SCREEN);
+                final var before = f.presentation.message();
+                final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
+                if (available) exported.addProperty("native_hurt_policy", 1);
+                else exported.remove("native_hurt_policy");
+                exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
+                    .addProperty("close_on_player_hurt", true);
+                final var changed = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 3,
+                    before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
+                assertTrue(f.controller.accept(f.owner, f.menu, 5, changed, _ -> new ItemStack(Items.IRON_INGOT)));
+                f.screen.containerTick();
+                assertSame(available ? f.screen : f.ordinary, f.displayed.get());
+                if (available) assertTrue(f.screen.closeOnPlayerHurt());
+                assertTrue(f.preferences.isEmpty());
+                assertTrue(f.sent.isEmpty());
+                verifyNoInteractions(f.game.gameMode);
+            }
         }
     }
 
@@ -820,7 +826,7 @@ class NativeCookingScreenTest {
     }
 
     @Test
-    void productionPresentationInstallsOnlyTheOwnedScreenAndRestoresItWhenCapabilityDisappears()
+    void productionPresentationRespectsTheScreenSettingAndRestoresOrdinaryControlsWhenCapabilityDisappears()
             throws Exception {
         try (final var f = new Fixture();
                 final var viewport =
@@ -841,6 +847,12 @@ class NativeCookingScreenTest {
             final var present =
                     BedrockNativeCooking.class.getDeclaredMethod("present", Minecraft.class);
             present.setAccessible(true);
+            when(f.nativeInventoryScreens.isActive()).thenReturn(false);
+            present.invoke(null, f.game);
+            assertSame(f.ordinary, f.displayed.get());
+            assertTrue(f.sent.isEmpty());
+            verify(f.player, never()).closeContainer();
+            when(f.nativeInventoryScreens.isActive()).thenReturn(true);
             present.invoke(null, f.game);
             final var installed =
                     assertInstanceOf(BedrockNativeContainerScreen.class, f.displayed.get());
@@ -881,6 +893,7 @@ class NativeCookingScreenTest {
         final MockedStatic<ClientPlayNetworking> networking;
         final MockedStatic<ViaFabricPlusBedrock> entrypoint;
         final Minecraft game = mock(Minecraft.class);
+        final BooleanSetting nativeInventoryScreens = mock(BooleanSetting.class);
         final MouseHandler mouse = mock(MouseHandler.class);
         final Window window = mock(Window.class);
         final LocalPlayer player = player();
@@ -968,6 +981,8 @@ class NativeCookingScreenTest {
                 final com.viaversion.viafabricplus.api.settings.base.EnumSetting<com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale> uiScale =
                         mock(com.viaversion.viafabricplus.api.settings.base.EnumSetting.class);
                 when(implementation.settings()).thenReturn(settings);
+                when(settings.nativeInventoryScreens()).thenReturn(this.nativeInventoryScreens);
+                when(this.nativeInventoryScreens.isActive()).thenReturn(true);
                 when(settings.nativeUiScale()).thenReturn(uiScale);
                 when(uiScale.value()).thenReturn(com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale.DEFAULT);
                 when(implementation.logger())

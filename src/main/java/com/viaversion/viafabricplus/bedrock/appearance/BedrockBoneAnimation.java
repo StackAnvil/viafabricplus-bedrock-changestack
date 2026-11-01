@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import org.redlance.mocha.parser.ParseException;
 
 /** Immutable animation tracks with a separate Molang environment for each playback. */
 public final class BedrockBoneAnimation {
@@ -168,7 +169,15 @@ public final class BedrockBoneAnimation {
                 throw new IOException("This animation needs named actor event playback");
             if (!script.isJsonPrimitive() || !script.getAsJsonPrimitive().isString())
                 throw new IOException("Invalid animation timeline script");
-            entries.add(new TimelineEntry(time, BedrockMolang.Program.parse(script, 0)));
+            final BedrockMolang.Program program;
+            try {
+                program = BedrockMolang.Program.parse(script, 0);
+            } catch (final ParseException malformed) {
+                // Native keeps the animation and other timeline scripts after a syntax error.
+                entries.add(new TimelineEntry(time, new BedrockMolang.Program(0, null)));
+                return;
+            }
+            entries.add(new TimelineEntry(time, program));
         }
     }
 

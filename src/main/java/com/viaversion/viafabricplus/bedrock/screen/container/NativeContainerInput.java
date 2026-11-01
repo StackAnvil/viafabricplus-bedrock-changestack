@@ -36,11 +36,13 @@ final class NativeContainerInput {
     private Map<NativeUiScene.Node, NativeUiScene.Node> replacements = Map.of();
     private List<Frame> frames = List.of();
     private NativeUiLayout.Box root;
+    private NativeUiLayout.Box geometryRoot;
     private NativeUiScene.Node focused;
     private float pointerX = -1, pointerY = -1;
     private float inputX = -1, inputY = -1;
     private float viewportWidth, viewportHeight;
     private boolean initialized;
+    private long toggleRevision;
 
     NativeContainerInput(final Consumer<NativeUiScene.Node> revealFocus) {
         this.revealFocus = java.util.Objects.requireNonNull(revealFocus);
@@ -62,6 +64,7 @@ final class NativeContainerInput {
         this.nodes = nodes;
         this.entries = current;
         this.indexed = indexed;
+        this.geometryRoot = null;
         this.replacements = replacements;
         // Every component exists before the deferred name resolver can invoke a child callback.
         this.updateComponents(root, true, true);
@@ -73,7 +76,10 @@ final class NativeContainerInput {
         this.viewportWidth = viewportWidth;
         this.viewportHeight = viewportHeight;
         this.root = root;
-        this.geometry(root, List.of());
+        if (this.geometryRoot != root) {
+            this.geometry(root, List.of());
+            this.geometryRoot = root;
+        }
         if (!this.replacements.isEmpty()) {
             this.history.remap(this.replacements, this.targets());
             this.replacements = Map.of();
@@ -190,7 +196,7 @@ final class NativeContainerInput {
     }
 
     long visualRevision() {
-        long revision = 0;
+        long revision = this.toggleRevision;
         for (final var entry : this.entries.values()) if (entry.button != null) revision += entry.button.revision();
         return revision;
     }
@@ -280,6 +286,7 @@ final class NativeContainerInput {
 
     private void change(final Entry entry, final NativeUiToggle.Change change, final List<Event> events) {
         if (change == null) return;
+        this.toggleRevision++;
         for (final var sibling : this.entries.values()) {
             if (sibling.toggle == null) continue;
             sibling.toggle.sibling(change);
@@ -375,6 +382,7 @@ final class NativeContainerInput {
             selected = right ? minimum : maximum;
         }
         if (selected == -1) return List.of();
+        this.toggleRevision++;
         Entry previous = null, target = null;
         for (final var entry : tabs) {
             final boolean checked = entry.toggleDefinition.index(0) == selected;

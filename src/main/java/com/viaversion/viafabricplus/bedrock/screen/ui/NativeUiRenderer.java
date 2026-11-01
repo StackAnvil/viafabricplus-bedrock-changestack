@@ -144,10 +144,14 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     }
 
     public static int color(final NativeUiScene.Node node, final float alpha) {
-        final int red = Math.round(Math.clamp(NativeUiLayout.vector(node, "color", 0, 1), 0, 1) * 255);
-        final int green = Math.round(Math.clamp(NativeUiLayout.vector(node, "color", 1, 1), 0, 1) * 255);
-        final int blue = Math.round(Math.clamp(NativeUiLayout.vector(node, "color", 2, 1), 0, 1) * 255);
-        return Math.round(alpha * 255) << 24 | red << 16 | green << 8 | blue;
+        final int red = textChannel(NativeUiLayout.vector(node, "color", 0, 1));
+        final int green = textChannel(NativeUiLayout.vector(node, "color", 1, 1));
+        final int blue = textChannel(NativeUiLayout.vector(node, "color", 2, 1));
+        return textChannel(alpha) << 24 | red << 16 | green << 8 | blue;
+    }
+
+    private static int textChannel(final float value) {
+        return Math.clamp((int) (value * 255), 0, 255);
     }
 
 }

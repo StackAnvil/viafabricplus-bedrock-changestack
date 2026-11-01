@@ -111,6 +111,97 @@ final class NativeUiAnimationLifecycleTest {
         assertEquals(.5F, lifecycle.animations().opacityAt(changed, 2_500_000_000L).current());
     }
 
+    @Test
+    void overlappingCollectionWindowsRetainOnlyTheSameSourceRowsAnimationClock() {
+        final var first = animatedCollection(40);
+        final var retained = animatedCollection(41);
+        final var lifecycle = new NativeUiAnimationLifecycle(node("grid", List.of(first, retained)));
+        lifecycle.advance(250_000_000);
+        final var rebound = animatedCollection(41);
+        final var inserted = animatedCollection(42);
+        lifecycle.replaceRoot(node("grid", List.of(rebound, inserted)), 250_000_000);
+        assertEquals(.25F, lifecycle.animations().opacityAt(rebound, 250_000_000).current());
+        assertEquals(0, lifecycle.animations().opacityAt(inserted, 250_000_000).current());
+        lifecycle.advance(500_000_000);
+        assertEquals(.5F, lifecycle.animations().opacityAt(rebound, 500_000_000).current());
+        assertEquals(.25F, lifecycle.animations().opacityAt(inserted, 500_000_000).current());
+    }
+
+    @Test
+    void popExitWaitsForAllAuthoredCompletionsAcrossRepeatedRequestsAndRefresh() {
+        final var root = node("container", List.of());
+        final var track = new JsonObject();
+        track.addProperty("anim_type", "alpha");
+        track.addProperty("from", 1);
+        track.addProperty("to", 0);
+        track.addProperty("duration", .4);
+        track.addProperty("play_event", "screen.exit_pop");
+        track.addProperty("end_event", "screen.exit_end");
+        final var tracks = new JsonArray();
+        tracks.add(track);
+        final var size = track.deepCopy();
+        size.addProperty("anim_type", "wait");
+        size.addProperty("duration", .25);
+        tracks.add(size);
+        AnimationPrograms.attach(root.properties(), tracks, false);
+        final var lifecycle = new NativeUiAnimationLifecycle(root);
+        lifecycle.advance(2_000_000_000L);
+        assertFalse(lifecycle.exitComplete());
+        assertTrue(lifecycle.requestExit(2_000_000_000L));
+        assertTrue(lifecycle.exiting());
+        lifecycle.advance(2_200_000_000L);
+        assertEquals(.5F, lifecycle.animations().opacityAt(root, 2_200_000_000L).current(), .00001F);
+        assertTrue(lifecycle.requestExit(2_200_000_000L));
+        lifecycle.advance(2_260_000_000L);
+        assertFalse(lifecycle.exitComplete());
+        final var rebound = new NativeUiScene.Node(root.name(), root.type(), root.properties().deepCopy(), root.children(), root.action());
+        lifecycle.replaceRoot(rebound, 2_260_000_000L);
+        lifecycle.advance(2_399_000_000L);
+        assertFalse(lifecycle.exitComplete());
+        lifecycle.advance(2_401_000_000L);
+        assertTrue(lifecycle.exitComplete());
+        assertFalse(lifecycle.requestExit(3_000_000_000L));
+    }
+
+    @Test
+    void popExitFollowsSuccessorsButDoesNotWaitForAnUnrelatedPlayEvent() {
+        final var root = node("container", List.of());
+        final var first = new JsonObject();
+        first.addProperty("anim_type", "wait");
+        first.addProperty("duration", .1);
+        first.addProperty("play_event", "screen.exit_pop");
+        final var last = new JsonObject();
+        last.addProperty("anim_type", "wait");
+        last.addProperty("duration", .2);
+        last.addProperty("end_event", "screen.exit_end");
+        final var tracks = new JsonArray();
+        tracks.add(first);
+        tracks.add(last);
+        AnimationPrograms.attach(root.properties(), tracks, true);
+        final var lifecycle = new NativeUiAnimationLifecycle(root);
+        assertTrue(lifecycle.requestExit(0));
+        lifecycle.advance(299_000_000L);
+        assertFalse(lifecycle.exitComplete());
+        lifecycle.advance(301_000_000L);
+        assertTrue(lifecycle.exitComplete());
+
+        last.addProperty("play_event", "other.event");
+        final var blocked = new NativeUiAnimationLifecycle(root);
+        assertFalse(blocked.requestExit(0));
+        assertTrue(blocked.exitComplete());
+        final var absent = new NativeUiAnimationLifecycle(node("plain", List.of()));
+        assertFalse(absent.requestExit(0));
+        assertTrue(absent.exitComplete());
+    }
+
+    private static NativeUiScene.Node animatedCollection(final int index) {
+        final var node = animatedSlot(index);
+        node.properties().remove("inventory_slot");
+        node.properties().addProperty("collection", "recipe_book");
+        node.properties().addProperty("collection_index", index);
+        return node;
+    }
+
     private static NativeUiScene.Node animatedSlot(final int slot) {
         final var node = node("slot", List.of());
         node.properties().addProperty("inventory_slot", slot);

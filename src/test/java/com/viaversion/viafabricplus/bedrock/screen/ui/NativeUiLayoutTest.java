@@ -76,6 +76,27 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void retainsSiblingExtentWhenFillingTheOtherStackAxis() {
+        for (final boolean vertical : new boolean[]{false, true}) {
+            final JsonObject root = node("stack_panel", 200, 160);
+            root.addProperty("orientation", vertical ? "vertical" : "horizontal");
+            final JsonObject fixed = node("panel", vertical ? 70 : 80, vertical ? 60 : 90);
+            final JsonObject filling = node("panel", vertical ? "100%sm" : "fill", vertical ? "fill" : "100%sm");
+            final JsonObject button = node("button", "100%", "100%");
+            button.addProperty("action", 2);
+            children(filling, button);
+            children(root, fixed, filling);
+
+            final var box = layout(scene(root), 200, 160).children().get(1);
+            assertEquals(vertical ? 70 : 120, box.bounds().width());
+            assertEquals(vertical ? 100 : 90, box.bounds().height());
+            assertEquals(vertical ? 0 : 80, box.bounds().x());
+            assertEquals(vertical ? 60 : 0, box.bounds().y());
+            assertEquals(box.bounds(), box.children().getFirst().visibleBounds());
+        }
+    }
+
+    @Test
     void placesStackChildrenWithoutAnchorsUnlessExplicitlyEnabled() {
         for (final boolean vertical : new boolean[] {false, true}) {
             for (final boolean anchored : new boolean[] {false, true}) {
@@ -346,6 +367,29 @@ final class NativeUiLayoutTest {
         assertEquals(box.bounds().y() + 18, box.children().get(1).bounds().y());
         assertEquals(60, box.content().width());
         assertEquals(43, box.content().height());
+    }
+
+    @Test
+    void retainsExactFractionalGridCapacityWithoutFittingLargerCells() {
+        for (final boolean vertical : new boolean[]{false, true}) {
+            final JsonObject root = node("grid", vertical ? 100 : 421.99F, vertical ? 421.99F : 100);
+            root.addProperty("grid_item_template", "shared.cell");
+            root.addProperty("grid_rescaling_type", vertical ? "vertical" : "horizontal");
+            root.addProperty("grid_fill_direction", vertical ? "vertical" : "horizontal");
+            final JsonObject[] cells = new JsonObject[5];
+            for (int i = 0; i < cells.length; i++) cells[i] = node("button", vertical ? 20 : "25%", vertical ? "25%" : 20);
+            children(root, cells);
+            var box = layout(scene(root), 500, 500);
+            final var fourth = box.children().get(3).bounds();
+            assertEquals(vertical ? box.bounds().x() : box.bounds().y(), vertical ? fourth.x() : fourth.y(), .0001F);
+            final var fifth = box.children().get(4).bounds();
+            assertTrue(vertical ? fifth.x() > fourth.x() : fifth.y() > fourth.y());
+
+            for (final JsonObject cell : cells) cell.add("size", pair(vertical ? 20 : "25% + 0.01px", vertical ? "25% + 0.01px" : 20));
+            box = layout(scene(root), 500, 500);
+            final var largerFourth = box.children().get(3).bounds();
+            assertTrue(vertical ? largerFourth.x() > box.bounds().x() : largerFourth.y() > box.bounds().y());
+        }
     }
 
     @Test

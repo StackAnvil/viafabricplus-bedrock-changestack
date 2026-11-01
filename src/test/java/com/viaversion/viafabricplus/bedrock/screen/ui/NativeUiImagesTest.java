@@ -5,24 +5,29 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 final class NativeUiImagesTest {
-    @Test
-    void evictsOldMetadataWithoutFailingLaterIconsAndRefreshesChangedPackSources() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"16,12", "963,5916"})
+    void retainsFrameStripsAcrossMetadataEvictionAndSourceReload(final int width, final int height) throws Exception {
         final var game = mock(Minecraft.class);
         final var resources = mock(ResourceManager.class);
         final var resource = mock(Resource.class);
@@ -32,8 +37,8 @@ final class NativeUiImagesTest {
         when(resource.source()).thenReturn(originalSource);
         when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(new byte[0]));
         final var pixels = mock(NativeImage.class);
-        when(pixels.getWidth()).thenReturn(16);
-        when(pixels.getHeight()).thenReturn(12);
+        when(pixels.getWidth()).thenReturn(width);
+        when(pixels.getHeight()).thenReturn(height);
         try (final var singleton = mockStatic(Minecraft.class);
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
@@ -54,14 +59,14 @@ final class NativeUiImagesTest {
             final var replacement = images.image(texture(0));
             assertNotSame(first, replacement);
             assertSame(replacementSource, replacement.source());
-            assertEquals(16, replacement.width());
-            assertEquals(12, replacement.height());
+            assertEquals(width, replacement.width());
+            assertEquals(height, replacement.height());
             verify(resource, times(259)).open();
         }
     }
 
     @Test
-    void rejectsUnavailablePackImagesAndRecoversWhenTheirSourceChanges() throws Exception {
+    void hidesAuthoredMissingDecorationsAndRecoversRequiredImagesWhenTheirSourceChanges() throws Exception {
         final var game = mock(Minecraft.class);
         final var resources = mock(ResourceManager.class);
         when(game.getResourceManager()).thenReturn(resources);
@@ -70,6 +75,14 @@ final class NativeUiImagesTest {
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
+            final JsonObject properties = new JsonObject();
+            properties.addProperty("texture", texture(0));
+            properties.addProperty("allow_debug_missing_texture", false);
+            final var decoration = new NativeUiScene.Node("decoration", "image", properties, List.of(), Integer.MIN_VALUE);
+            assertNull(images.image(decoration));
+            assertFalse(images.failed());
+            properties.remove("allow_debug_missing_texture");
+            assertThrows(IllegalArgumentException.class, () -> images.image(decoration));
             assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
             assertTrue(images.failed());
 
@@ -91,6 +104,30 @@ final class NativeUiImagesTest {
             assertNotNull(restored);
             assertEquals(16, restored.width());
             assertEquals(12, restored.height());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"8192,8192", "16385,1"})
+    void decodedImagesKeepThePixelBudgetAndDimensionBound(final int width, final int height) throws Exception {
+        final var game = mock(Minecraft.class);
+        final var resources = mock(ResourceManager.class);
+        final var resource = mock(Resource.class);
+        when(game.getResourceManager()).thenReturn(resources);
+        when(resources.getResource(any())).thenReturn(Optional.of(resource));
+        when(resource.source()).thenReturn(mock(PackResources.class));
+        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(new byte[0]));
+        final var pixels = mock(NativeImage.class);
+        when(pixels.getWidth()).thenReturn(width);
+        when(pixels.getHeight()).thenReturn(height);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var decoder = mockStatic(NativeImage.class);
+             final var images = new NativeUiImages()) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
+            assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
+            assertTrue(images.failed());
+            verify(pixels).close();
         }
     }
 

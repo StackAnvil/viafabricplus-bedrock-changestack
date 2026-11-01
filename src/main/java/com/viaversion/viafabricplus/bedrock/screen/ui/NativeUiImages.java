@@ -24,6 +24,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureLimits;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** Draws accepted pack textures and bounded public HTTPS images. */
@@ -52,7 +53,7 @@ public final class NativeUiImages implements AutoCloseable {
 
     public Image image(final NativeUiScene.Node node) {
         return node.string("texture_file_system", "path").equals("url")
-            ? this.remote(node.string("texture", "")) : this.image(node.string("texture", ""));
+            ? this.remote(node.string("texture", "")) : this.image(node.string("texture", ""), !node.flag("allow_debug_missing_texture", true));
     }
 
     private Image remote(final String url) {
@@ -118,11 +119,16 @@ public final class NativeUiImages implements AutoCloseable {
     }
 
     public Image image(final String texture) {
+        return this.image(texture, false);
+    }
+
+    private Image image(final String texture, final boolean allowMissing) {
         final Identifier id = Identifier.tryParse(texture);
         if (id == null || !id.getNamespace().equals("viabedrock") || !id.getPath().startsWith("textures/"))
             throw new IllegalArgumentException("Invalid native UI texture");
         final var resource = Minecraft.getInstance().getResourceManager().getResource(id).orElse(null);
         if (resource == null) {
+            if (allowMissing) return null;
             this.failed = true;
             throw new IllegalArgumentException("Missing native UI texture: " + id);
         }
@@ -130,10 +136,25 @@ public final class NativeUiImages implements AutoCloseable {
             throw new IllegalArgumentException("Invalid native UI texture: " + id);
         final Image cached = this.images.get(id);
         if (cached != null && cached.source == resource.source()) return cached;
-        try (final var input = resource.open(); final NativeImage pixels = NativeImage.read(input)) {
-            if (pixels.getWidth() > 4096 || pixels.getHeight() > 4096)
-                throw new IOException("Native UI texture exceeds size limits");
-            final Image image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
+        try (final var input = resource.open()) {
+            final Image image;
+            if (id.getPath().endsWith(".jpg")) {
+                final var decoded = NativeUiJpegTexture.decode(input);
+                final var textureResource = new NativeUiJpegTexture(id, decoded);
+                try {
+                    Minecraft.getInstance().getTextureManager().registerAndLoad(id, textureResource);
+                } catch (final RuntimeException | Error failure) {
+                    textureResource.close();
+                    throw failure;
+                }
+                image = new Image(id, decoded.getWidth(), decoded.getHeight(), resource.source());
+            } else {
+                try (final NativeImage pixels = NativeImage.read(input)) {
+                    if (!UiTextureLimits.supportsDimensions(pixels.getWidth(), pixels.getHeight()))
+                        throw new IOException("Native UI texture exceeds size limits");
+                    image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
+                }
+            }
             this.images.put(id, image);
             if (this.images.size() > MAX_PACK_IMAGES) this.images.pollFirstEntry();
             this.failedImages.remove(id);

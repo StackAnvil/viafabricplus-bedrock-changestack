@@ -9,9 +9,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.BiPredicate;
 import net.raphimc.viabedrock.api.model.CameraEase;
 
@@ -19,9 +22,14 @@ import net.raphimc.viabedrock.api.model.CameraEase;
 public final class NativeUiAnimations {
     private final Map<NativeUiScene.Node, Entry> entries = new IdentityHashMap<>();
     private final BiPredicate<NativeUiScene.Node, String> destroy;
+    private final Consumer<Completion> completed;
+    private NativeUiScene.Node indexedRoot;
+    private List<Entry> managers = List.of();
     private long layoutRevision;
+    private long opacityRevision;
 
     public long layoutRevision() { return this.layoutRevision; }
+    public long opacityRevision() { return this.opacityRevision; }
 
     void reconcile(final Map<NativeUiScene.Node, NativeUiScene.Node> replacements, final long now) {
         final Map<NativeUiScene.Node, Entry> retained = new IdentityHashMap<>();
@@ -41,6 +49,8 @@ public final class NativeUiAnimations {
         }
         this.entries.clear();
         this.entries.putAll(retained);
+        this.indexedRoot = null;
+        this.managers = List.of();
         this.layoutRevision++;
     }
 
@@ -74,7 +84,31 @@ public final class NativeUiAnimations {
 
     public NativeUiAnimations() { this((node, name) -> false); }
 
-    NativeUiAnimations(final BiPredicate<NativeUiScene.Node, String> destroy) { this.destroy = destroy; }
+    NativeUiAnimations(final BiPredicate<NativeUiScene.Node, String> destroy) { this(destroy, event -> { }); }
+
+    NativeUiAnimations(final BiPredicate<NativeUiScene.Node, String> destroy,
+                       final Consumer<Completion> completed) {
+        this.destroy = destroy;
+        this.completed = completed;
+    }
+
+    record Completion(NativeUiScene.Node node, int track, String event) {}
+
+    Map<NativeUiScene.Node, Set<Integer>> completions(final NativeUiScene.Node node, final String play, final String completion) {
+        final Map<NativeUiScene.Node, Set<Integer>> result = new IdentityHashMap<>();
+        this.collectCompletions(node, play, completion, result);
+        return result;
+    }
+
+    private void collectCompletions(final NativeUiScene.Node node, final String play, final String completion,
+                                    final Map<NativeUiScene.Node, Set<Integer>> result) {
+        final var entry = this.entries.get(node);
+        if (entry != null) {
+            final var tracks = entry.completions(play, completion);
+            if (!tracks.isEmpty()) result.put(node, tracks);
+        }
+        for (final var child : node.children()) this.collectCompletions(child, play, completion, result);
+    }
 
     public NativeUiPresentation.Opacity opacity(final NativeUiScene.Node node, final long now) {
         final Entry entry = this.entries.computeIfAbsent(node, value -> new Entry(value, now));
@@ -92,8 +126,19 @@ public final class NativeUiAnimations {
     }
 
     void advance(final NativeUiScene.Node node, final long elapsed) {
-        this.entries.computeIfAbsent(node, value -> new Entry(value, 0)).advance(elapsed);
-        for (final var child : node.children()) advance(child, elapsed);
+        if (this.indexedRoot != node) {
+            final List<Entry> managers = new ArrayList<>();
+            this.collectManagers(node, managers);
+            this.managers = List.copyOf(managers);
+            this.indexedRoot = node;
+        }
+        for (final var manager : this.managers) manager.advance(elapsed);
+    }
+
+    private void collectManagers(final NativeUiScene.Node node, final List<Entry> managers) {
+        final Entry entry = this.entries.computeIfAbsent(node, value -> new Entry(value, 0));
+        if (!entry.definitions.isEmpty()) managers.add(entry);
+        for (final var child : node.children()) this.collectManagers(child, managers);
     }
 
     /** Events affect the receiving control and its descendants, not unrelated scrolling panels. */
@@ -128,9 +173,9 @@ public final class NativeUiAnimations {
             final JsonObject program = node.properties().getAsJsonObject("animation_program");
             if (program != null) {
                 for (final var value : program.getAsJsonArray("tracks")) {
-                    final Definition definition = new Definition(value.getAsJsonObject());
+                    final Definition definition = new Definition(value.getAsJsonObject(), node.number("alpha", 1));
                     this.definitions.add(definition);
-                    if (definition.alpha) this.potential = Math.max(this.potential, Math.max(definition.track.from, definition.track.to));
+                    if (definition.alpha) this.potential = Math.max(this.potential, Math.max(definition.track.from, definition.track.to) * definition.alphaScale);
                 }
                 for (final var root : program.getAsJsonArray("roots")) this.active.add(root.getAsInt());
             }
@@ -181,6 +226,24 @@ public final class NativeUiAnimations {
             }
         }
 
+        Set<Integer> completions(final String play, final String completion) {
+            final Set<Integer> result = new HashSet<>();
+            for (final int root : this.active) {
+                if (!this.definitions.get(root).play.equals(play)) continue;
+                int index = root;
+                for (int visited = 0; visited < this.definitions.size(); visited++) {
+                    final var definition = this.definitions.get(index);
+                    if (index != root && !definition.play.isEmpty()) break;
+                    if (definition.next < 0) {
+                        if (definition.end.equals(completion)) result.add(index);
+                        break;
+                    }
+                    index = definition.next;
+                }
+            }
+            return result;
+        }
+
         void advance(final long now) {
             // Java partial ticks can retreat during a pause; native frame deltas never rewind.
             if (now < this.last || this.advanced && now == this.last) return;
@@ -189,7 +252,7 @@ public final class NativeUiAnimations {
             this.last = now;
             if (this.active.isEmpty()) return;
             final var next = new ArrayDeque<Step>();
-            final var events = new ArrayList<String>();
+            final var events = new ArrayList<Completion>();
             // Native managers update all current tracks before processing their queued successors.
             for (final int index : List.copyOf(this.active)) update(index, delta, next, events);
             int transitions = 0;
@@ -199,10 +262,13 @@ public final class NativeUiAnimations {
                 this.active.add(step.index);
                 update(step.index, step.delta, next, events);
             }
-            for (final var event : events) event(event);
+            for (final var event : events) {
+                event(event.event());
+                NativeUiAnimations.this.completed.accept(event);
+            }
         }
 
-        void update(final int index, final float delta, final ArrayDeque<Step> next, final List<String> events) {
+        void update(final int index, final float delta, final ArrayDeque<Step> next, final List<Completion> events) {
             if (this.states[index] != State.PLAYING) return;
             final var definition = this.definitions.get(index);
             // Image tracks finish without consuming time when the control has no image component.
@@ -238,13 +304,13 @@ public final class NativeUiAnimations {
             this.active.remove(Integer.valueOf(index));
             if (!definition.destroy.isEmpty() && NativeUiAnimations.this.destroy.test(this.node, definition.destroy)) {
                 NativeUiAnimations.this.layoutRevision++;
-                if (!definition.end.isEmpty()) events.add(definition.end);
+                if (!definition.end.isEmpty()) events.add(new Completion(this.node, index, definition.end));
                 return;
             }
             if (definition.next >= 0) {
                 this.times[definition.next] = 0;
                 next.addLast(new Step(definition.next, Math.max(0, elapsed - definition.track.delay - definition.track.duration)));
-            } else if (!definition.end.isEmpty()) events.add(definition.end);
+            } else if (!definition.end.isEmpty()) events.add(new Completion(this.node, index, definition.end));
         }
 
         void sample(final int index, final Definition definition, final float elapsed, final boolean reset) {
@@ -259,7 +325,13 @@ public final class NativeUiAnimations {
                 this.u = new TextureCoordinate(0, 1, definition.uvFrom.x + (definition.uvTo.x - definition.uvFrom.x) * factor);
                 this.v = new TextureCoordinate(0, 1, definition.uvFrom.y + (definition.uvTo.y - definition.uvFrom.y) * factor);
             }
-            if (definition.alpha) this.current = reset ? definition.track.from : definition.track.value(elapsed);
+            if (definition.alpha) {
+                final float alpha = (reset ? definition.track.from : definition.track.value(elapsed)) * definition.alphaScale;
+                if (this.current != alpha) {
+                    this.current = alpha;
+                    NativeUiAnimations.this.opacityRevision++;
+                }
+            }
             if (definition.colorFrom != null && this.node.type().equals("image"))
                 this.color = reset ? definition.colorFrom : definition.colorFrom.interpolate(definition.colorTo, definition.track.factor(elapsed));
             if (definition.from == null) return;
@@ -286,16 +358,17 @@ public final class NativeUiAnimations {
         final Vector from, to;
         final NativeUiColor colorFrom, colorTo;
         final boolean alpha, image, flipbook, aseprite, looping, reversible, vertical, resettable;
-        final float fps;
+        final float fps, alphaScale;
         final int frames;
         final Uv uvFrom, uvTo;
         final boolean waitForRender;
         final int next;
         final String play, reset, end, destroy;
 
-        Definition(final JsonObject value) {
+        Definition(final JsonObject value, final float startingAlpha) {
             this.type = NativeUiScene.string(value, "anim_type", "");
             this.alpha = this.type.equals("alpha");
+            this.alphaScale = this.alpha && flag(value, "scale_from_starting_alpha", false) ? startingAlpha : 1;
             this.flipbook = this.type.equals("flip_book");
             this.aseprite = this.type.equals("aseprite_flip_book");
             this.image = this.aseprite || this.flipbook || this.type.equals("uv") || this.type.equals("color");

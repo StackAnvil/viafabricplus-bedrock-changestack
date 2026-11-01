@@ -42,6 +42,10 @@ public final class BedrockNativeContainers {
 
     private BedrockNativeContainers() {}
 
+    static boolean enabled() {
+        return ViaFabricPlusBedrock.impl().settings().nativeInventoryScreens().isActive();
+    }
+
     public static void register() {
         BedrockNativeCooking.register();
         BedrockPlayerInventory.register();
@@ -117,7 +121,7 @@ public final class BedrockNativeContainers {
         final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () -> {
-                    if (!connected(owner) || client.player == null) return;
+                    if (!enabled() || !connected(owner) || client.player == null) return;
                     final var menu = client.player.containerMenu;
                     if (!(client.gui.screen() instanceof AbstractContainerScreen<?> ordinary)
                             || ordinary.getMenu() != menu
@@ -187,7 +191,7 @@ public final class BedrockNativeContainers {
 
     private static void present(final Presentation presentation) {
         final Minecraft client = Minecraft.getInstance();
-        if (!current(presentation.owner, presentation.menu)
+        if (!enabled() || !current(presentation.owner, presentation.menu)
                 || !(client.gui.screen() instanceof AbstractContainerScreen<?> ordinary)
                 || ordinary.getMenu() != presentation.menu) return;
         final var screen =

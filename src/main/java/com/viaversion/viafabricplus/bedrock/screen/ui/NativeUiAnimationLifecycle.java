@@ -18,6 +18,9 @@ import java.util.Set;
 public final class NativeUiAnimationLifecycle {
     private NativeUiScene.Node root;
     private final NativeUiAnimations animations;
+    private boolean exiting;
+    private boolean exitComplete;
+    private Map<NativeUiScene.Node, Set<Integer>> pendingExit = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, List<NativeUiScene.Node>> paths = new IdentityHashMap<>();
     private final Set<NativeUiScene.Node> destroyed = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -30,6 +33,13 @@ public final class NativeUiAnimationLifecycle {
             control.properties().addProperty("ignored", true);
             this.destroyed.add(control);
             return true;
+        }, completion -> {
+            if (!this.exiting || !completion.event().equals("screen.exit_end")) return;
+            final var tracks = this.pendingExit.get(completion.node());
+            if (tracks == null) return;
+            tracks.remove(completion.track());
+            if (tracks.isEmpty()) this.pendingExit.remove(completion.node());
+            this.exitComplete = this.pendingExit.isEmpty();
         });
     }
 
@@ -38,6 +48,20 @@ public final class NativeUiAnimationLifecycle {
     }
 
     public NativeUiAnimations animations() { return this.animations; }
+
+    /** Returns whether an authored pop exit must finish before its host removes the scene. */
+    public boolean requestExit(final long elapsedNanos) {
+        if (this.exiting) return !this.exitComplete;
+        this.advance(elapsedNanos);
+        this.exiting = true;
+        this.pendingExit = this.animations.completions(this.root, "screen.exit_pop", "screen.exit_end");
+        this.exitComplete = this.pendingExit.isEmpty();
+        this.animations.event(this.root, "screen.exit_pop", elapsedNanos);
+        return !this.exitComplete;
+    }
+
+    public boolean exiting() { return this.exiting; }
+    public boolean exitComplete() { return this.exitComplete; }
 
     /** Binding refreshes retain control clocks; new controls start at the refresh time. */
     public void replaceRoot(final NativeUiScene.Node root, final long elapsedNanos) {
@@ -59,6 +83,16 @@ public final class NativeUiAnimationLifecycle {
             replacements.put(old == null ? node : old, node);
         }
         this.animations.reconcile(replacements, elapsedNanos);
+        if (this.exiting) {
+            final Map<NativeUiScene.Node, Set<Integer>> retainedExit = new IdentityHashMap<>();
+            replacements.forEach((previousNode, currentNode) -> {
+                final var pending = this.pendingExit.get(previousNode);
+                if (pending != null && Objects.equals(previousNode.properties().get("animation_program"), currentNode.properties().get("animation_program")))
+                    retainedExit.put(currentNode, pending);
+            });
+            this.pendingExit = retainedExit;
+            this.exitComplete = retainedExit.isEmpty();
+        }
         this.destroyed.clear();
         this.destroyed.addAll(retainedDestroyed);
         this.root = root;
@@ -80,10 +114,10 @@ public final class NativeUiAnimationLifecycle {
 
     private static Identity identity(final NativeUiScene.Node node, final int occurrence) {
         return new Identity(node.name(), node.type(), String.valueOf(node.properties().get("inventory_slot")),
-            String.valueOf(node.properties().get("collection")), occurrence);
+            String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")), occurrence);
     }
 
-    private record Identity(String name, String type, String slot, String collection, int occurrence) {}
+    private record Identity(String name, String type, String slot, String collection, String index, int occurrence) {}
 
     boolean active() { return active(this.root); }
 
