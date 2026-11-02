@@ -1,0 +1,107 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.input;
+
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.client.gui.screens.Screen;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Minecraft.class)
+public abstract class MixinItemUseControl {
+    @Unique private boolean viaFabricPlusBedrock$frameRepeat;
+    @Unique private boolean viaFabricPlusBedrock$freshPress;
+
+    @Shadow protected abstract void pick(float partialTick);
+    @Shadow protected abstract void startUseItem();
+    @Inject(method = "startUseItem", at = @At("HEAD"))
+    private void beginItemUse(final CallbackInfo ci) {
+        BedrockItemUse.begin(this.viaFabricPlusBedrock$freshPress);
+    }
+
+    @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/Minecraft;startUseItem()V", ordinal = 0))
+    private void beginFreshPress(final Minecraft client, final Operation<Void> original) {
+        this.viaFabricPlusBedrock$freshPress = true;
+        try {
+            original.call(client);
+        } finally {
+            this.viaFabricPlusBedrock$freshPress = false;
+        }
+    }
+
+    @ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/world/phys/HitResult;getType()Lnet/minecraft/world/phys/HitResult$Type;"))
+    private HitResult.Type retainHeldUseRoute(final HitResult.Type original, @Local final InteractionHand hand) {
+        return BedrockItemUse.hitType(original, hand);
+    }
+
+    @WrapOperation(method = "startUseItem", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItemOn(Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;"))
+    private InteractionResult retainBuildPath(final MultiPlayerGameMode gameMode, final LocalPlayer player,
+                                               final InteractionHand hand, final BlockHitResult hit,
+                                               final Operation<InteractionResult> original) {
+        final BlockHitResult selected = BedrockItemUse.blockHit(hit, this.viaFabricPlusBedrock$frameRepeat);
+        return selected == null ? InteractionResult.FAIL
+            : BedrockItemUse.blockResult(original.call(gameMode, player, hand, selected), hand);
+    }
+
+    @WrapOperation(method = "startUseItem", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
+    private InteractionResult admitAirUse(final MultiPlayerGameMode gameMode, final Player player,
+                                          final InteractionHand hand, final Operation<InteractionResult> original) {
+        return BedrockItemUse.beginAirUse(hand, player.getItemInHand(hand))
+            ? original.call(gameMode, player, hand) : InteractionResult.PASS;
+    }
+
+    @Inject(method = "startUseItem", at = @At("RETURN"))
+    private void retainNativeRepeatDelay(final CallbackInfo ci) {
+        BedrockItemUse.attempted();
+    }
+
+    @ModifyExpressionValue(method = "handleKeybinds", at = @At(value = "FIELD",
+        target = "Lnet/minecraft/client/Minecraft;rightClickDelay:I"))
+    private int repeatHeldUseFromFrames(final int original) {
+        return BedrockItemUse.repeatsFromFrames() ? 1 : original;
+    }
+
+    @Inject(method = "runTick", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/MouseHandler;handleAccumulatedMovement()V", shift = At.Shift.AFTER))
+    private void repeatAfterCameraInput(final boolean renderLevel, final CallbackInfo ci) {
+        BedrockItemUse.refresh();
+        final var player = ((Minecraft) (Object) this).player;
+        if (player != null && !player.isUsingItem() && BedrockItemUse.frameReady()) {
+            this.pick(1F);
+            this.viaFabricPlusBedrock$frameRepeat = true;
+            try {
+                this.startUseItem();
+            } finally {
+                this.viaFabricPlusBedrock$frameRepeat = false;
+            }
+        }
+    }
+
+    @Inject(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V", at = @At("HEAD"))
+    private void releaseBeforeDisconnect(final Screen screen, final boolean transferring, final boolean skipSaving, final CallbackInfo ci) {
+        BedrockItemUse.release();
+    }
+}

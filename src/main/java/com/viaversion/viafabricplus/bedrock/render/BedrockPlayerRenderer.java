@@ -32,6 +32,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 
 final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
@@ -61,6 +62,17 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
     static boolean usesNativeMaterial(final AvatarRenderState state, final boolean visible, final boolean translucent) {
         return visible && !translucent && !state.isSpectator;
+    }
+
+    @Override
+    public Vec3 getRenderOffset(final AvatarRenderState state) {
+        final Vec3 offset = super.getRenderOffset(state);
+        if (state.isCrouching && state instanceof BedrockPlayerAnimationState nativeState
+                && (!nativeState.bedrockAnimationPose().isEmpty() || nativeState.bedrockBodyVisibility().specified())) {
+            // The native hierarchy already supplies its crouch posture and root position.
+            return offset.add(0, state.scale * 2D / 16D, 0);
+        }
+        return offset;
     }
 
     @Override

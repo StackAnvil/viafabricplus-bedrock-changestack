@@ -44,6 +44,7 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
             final AvatarRenderState state,
             final float partialTick,
             final CallbackInfo ci) {
+        BedrockPlayerSkins.extractPitch(entity, state, partialTick);
         BedrockGuiActorContext.extracted(state);
         ((BedrockPlayerAnimationState) state)
                 .bedrockAnimationPose(BedrockPlayerSkins.pose(entity, state, partialTick));

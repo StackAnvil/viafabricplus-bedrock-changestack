@@ -12,48 +12,86 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.api.model.PlayerBlockUse;
 
-public final class BedrockBlockUse {
+public final class BedrockItemUse {
     private static final TrapdoorPlacement PLACEMENT = new TrapdoorPlacement();
+    private static final BlockPlacementPath PATH = new BlockPlacementPath();
     private static boolean held;
     private static boolean placedBlock;
     private static boolean successfulAttempt;
-    private static final HeldBlockUseTiming REPEATS = new HeldBlockUseTiming();
+    private static boolean airAllowed;
+    private static final ItemUseState INPUT = new ItemUseState();
     private static Position3f cursor;
     private static BlockUsePrediction.Result predictedResult = BlockUsePrediction.Result.FAILED;
 
-    private BedrockBlockUse() {}
+    private BedrockItemUse() {}
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(BlockUsePayload.TYPE, BlockUsePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(BlockUsePredictionPayload.TYPE, BlockUsePredictionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(BlockUsePredictionPayload.AIR_TYPE, BlockUsePredictionPayload.AIR_CODEC);
         ClientTickEvents.START_CLIENT_TICK.register(client -> refresh());
         ClientPlayConnectionEvents.INIT.register((listener, client) -> reset());
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset());
     }
 
-    public static void begin() {
+    public static void begin(final boolean freshPress) {
+        if (freshPress) {
+            update(false);
+        }
         update(true);
         successfulAttempt = false;
+    }
+
+    public static boolean beginAirUse(final InteractionHand hand, final ItemStack item) {
+        if (!bedrockConnection()) {
+            return true;
+        }
+        final var consumable = item.get(DataComponents.CONSUMABLE);
+        final boolean canConsume = consumable != null && consumable.canConsume(Minecraft.getInstance().player, item);
+        return INPUT.admitAirUse(System.nanoTime(), hand, item.has(DataComponents.FOOD), held && item.getItem() instanceof BlockItem, canConsume);
+    }
+
+    public static HitResult.Type hitType(final HitResult.Type target, final InteractionHand hand) {
+        return INPUT.hitType(System.nanoTime(), target, hand);
+    }
+
+    private static boolean bedrockConnection() {
+        return Minecraft.getInstance().getConnection() != null && BedrockInputPermissions.isBedrockConnection();
     }
 
     public static void release() {
         update(false);
     }
 
+    private static boolean canPredict() {
+        return ClientPlayNetworking.canSend(BlockUsePredictionPayload.TYPE)
+            || ClientPlayNetworking.canSend(BlockUsePredictionPayload.AIR_TYPE);
+    }
+
     private static void update(final boolean value) {
-        if (!BedrockInputPermissions.isBedrockConnection() || Minecraft.getInstance().getConnection() == null
-                || !ClientPlayNetworking.canSend(BlockUsePayload.TYPE)
-                || !ClientPlayNetworking.canSend(BlockUsePredictionPayload.TYPE)) {
+        if (!bedrockConnection()) {
             reset();
+            return;
+        }
+        if (!value) {
+            INPUT.release();
+        }
+        if (!ClientPlayNetworking.canSend(BlockUsePayload.TYPE) || !canPredict()) {
+            resetBlockUse();
             return;
         }
         if (held != value) {
@@ -61,8 +99,8 @@ public final class BedrockBlockUse {
             ClientPlayNetworking.send(new BlockUsePayload(new PlayerBlockUse(value)));
         }
         if (!value) {
-            REPEATS.clear();
             PLACEMENT.clear();
+            PATH.clear();
         }
     }
 
@@ -72,22 +110,29 @@ public final class BedrockBlockUse {
             && block.getBlock() instanceof TrapDoorBlock;
     }
 
-    private static boolean usesNativeRepeatDelay() {
-        return held && (PLACEMENT.active() || holdingTrapdoor());
+    public static InteractionResult blockResult(final InteractionResult result, final InteractionHand hand) {
+        final var player = Minecraft.getInstance().player;
+        // Java stops at FAIL; native still invokes the block item's first ordinary air use.
+        return held && hand == InteractionHand.MAIN_HAND && !INPUT.blockActive() && player != null
+            && player.getMainHandItem().getItem() instanceof BlockItem && result instanceof InteractionResult.Fail
+            ? InteractionResult.PASS : result;
     }
 
     public static void attempted() {
-        if (held && (REPEATS.active() || usesNativeRepeatDelay())) {
-            REPEATS.attempted(System.nanoTime(), successfulAttempt);
+        if (held && Minecraft.getInstance().player.getMainHandItem().isEmpty()) {
+            INPUT.retainBlockUse();
+        }
+        if (held && (successfulAttempt || INPUT.blockActive())) {
+            INPUT.attemptedBlock(System.nanoTime(), successfulAttempt);
         }
     }
 
     public static boolean repeatsFromFrames() {
-        return held && REPEATS.active();
+        return INPUT.repeatsFromFrames();
     }
 
     public static boolean frameReady() {
-        return repeatsFromFrames() && REPEATS.ready(System.nanoTime());
+        return repeatsFromFrames() && INPUT.frameReady(System.nanoTime(), PATH.active());
     }
 
     public static void refresh() {
@@ -98,11 +143,24 @@ public final class BedrockBlockUse {
 
     public static boolean suppressInteraction() {
         final var player = Minecraft.getInstance().player;
-        return held && REPEATS.active() && player != null && player.getMainHandItem().getItem() instanceof BlockItem;
+        return held && INPUT.blockActive() && player != null && player.getMainHandItem().getItem() instanceof BlockItem;
     }
 
     public static boolean allows(final BlockPos target, final BlockState state) {
         return !held || !holdingTrapdoor() || PLACEMENT.allows(target, state);
+    }
+
+    public static BlockHitResult blockHit(final BlockHitResult hit, final boolean frameRepeat) {
+        final var player = Minecraft.getInstance().player;
+        return held && frameRepeat && INPUT.blockActive() && player != null
+                && player.getMainHandItem().getItem() instanceof BlockItem
+                ? PATH.select(player.getEyePosition(1F), hit) : hit;
+    }
+
+    public static void buildAttempt(final BlockPos position, final boolean success, final boolean atUpperBuildLimit) {
+        if (held) {
+            PATH.attempted(position, success, atUpperBuildLimit);
+        }
     }
 
     public static void placed(final BlockState state, final BlockPos support, final Vec3 hit) {
@@ -123,18 +181,23 @@ public final class BedrockBlockUse {
         cursor = null;
         placedBlock = false;
         predictedResult = BlockUsePrediction.Result.FAILED;
+        airAllowed = false;
     }
 
     public static void predicted(final boolean success) {
         successfulAttempt |= success;
         predictedResult = !success ? BlockUsePrediction.Result.FAILED
             : placedBlock ? BlockUsePrediction.Result.PLACED : BlockUsePrediction.Result.INTERACTED;
+        if (held && predictedResult == BlockUsePrediction.Result.PLACED) {
+            airAllowed = INPUT.placedBlock(System.nanoTime(), !Minecraft.getInstance().player.getMainHandItem().isEmpty());
+        }
     }
 
     public static void sendPrediction(final int sequence) {
         if (cursor != null && BedrockInputPermissions.isBedrockConnection() && Minecraft.getInstance().getConnection() != null
-                && ClientPlayNetworking.canSend(BlockUsePredictionPayload.TYPE)) {
-            ClientPlayNetworking.send(new BlockUsePredictionPayload(new BlockUsePrediction(sequence, predictedResult, cursor)));
+                && canPredict()) {
+            ClientPlayNetworking.send(new BlockUsePredictionPayload(new BlockUsePrediction(sequence, predictedResult, cursor, airAllowed),
+                ClientPlayNetworking.canSend(BlockUsePredictionPayload.AIR_TYPE)));
         }
         clearPrediction();
     }
@@ -143,10 +206,16 @@ public final class BedrockBlockUse {
         return held ? PLACEMENT.apply(state) : state;
     }
 
-    private static void reset() {
+    private static void resetBlockUse() {
         held = false;
-        REPEATS.clear();
+        INPUT.cancelPlacement();
         clearPrediction();
         PLACEMENT.clear();
+        PATH.clear();
+    }
+
+    private static void reset() {
+        resetBlockUse();
+        INPUT.clear();
     }
 }

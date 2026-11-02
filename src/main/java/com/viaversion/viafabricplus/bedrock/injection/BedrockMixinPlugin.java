@@ -16,6 +16,9 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 public final class BedrockMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(final String targetClassName, final String mixinClassName) {
+        if (mixinClassName.startsWith("com.viaversion.viafabricplus.bedrock.injection.mixin.compat.moreculling.")) {
+            return FabricLoader.getInstance().isModLoaded("moreculling");
+        }
         if (mixinClassName.startsWith("com.viaversion.viafabricplus.bedrock.injection.mixin.compat.emf.")) {
             return FabricLoader.getInstance().isModLoaded("entity_model_features");
         }

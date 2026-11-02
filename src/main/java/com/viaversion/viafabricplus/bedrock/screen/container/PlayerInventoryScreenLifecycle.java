@@ -8,7 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import java.util.function.Consumer;
 import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 
-/** Installed-screen ownership survives presentation swaps, but never an ordinary reopen of menu zero. */
+/** Opening ownership survives presentation swaps, but never an ordinary reopen of menu zero. */
 final class PlayerInventoryScreenLifecycle<O, S, M> {
     private O owner;
     private S screen;
@@ -16,6 +16,7 @@ final class PlayerInventoryScreenLifecycle<O, S, M> {
     private long sequence;
     private long opening;
     private boolean bridged;
+    private boolean pending;
 
     void begin(final O owner) {
         this.owner = owner;
@@ -25,6 +26,7 @@ final class PlayerInventoryScreenLifecycle<O, S, M> {
         // Keep tokens monotonic across listener replacement and physical reconnects.
         this.opening = 0;
         this.bridged = false;
+        this.pending = false;
     }
 
     void installed(final O owner, final S screen, final M menu, final boolean replacing,
@@ -40,6 +42,7 @@ final class PlayerInventoryScreenLifecycle<O, S, M> {
         this.menu = null;
         this.opening = 0;
         this.bridged = false;
+        this.pending = false;
         if (close) send.accept(new PlayerInventoryScreenRequest(previous, false));
         if (screen == null) return;
         this.screen = screen;
@@ -57,7 +60,28 @@ final class PlayerInventoryScreenLifecycle<O, S, M> {
         this.menu = null;
         this.opening = 0;
         this.bridged = false;
+        this.pending = false;
         return screen;
+    }
+
+    void request(final O owner, final S screen, final M menu, final Consumer<PlayerInventoryScreenRequest> send) {
+        if (owner != this.owner) return;
+        if (this.pending) {
+            send.accept(new PlayerInventoryScreenRequest(this.opening, true));
+            return;
+        }
+        this.installed(owner, screen, menu, false, true, send, () -> {});
+        this.pending = true;
+    }
+
+    boolean pending(final O owner) { return owner == this.owner && this.pending; }
+
+    S pendingScreen(final O owner) { return this.pending(owner) ? this.screen : null; }
+
+    S ready(final O owner, final long opening) {
+        if (!this.pending(owner) || !this.bridged || opening != this.opening) return null;
+        this.pending = false;
+        return this.screen;
     }
 
     S capability(final O owner, final boolean available) {

@@ -1,5 +1,5 @@
 /*
- * This file is part of ViaFabricPlus Bedrock - https://github.com/florianreuth/viafabricplus-bedrock
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
  * Copyright (C) 2021-2026 the original authors
  *                         - Florian Reuth <git@florianreuth.de>
  *                         - RK_01/RaphiMC
@@ -27,18 +27,23 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IEventLoopGroupHolder;
+import com.viaversion.viafabricplus.bedrock.injection.access.IConnectScreen;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.ServerBlacklistBypass;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.io.IOException;
 import java.security.KeyPair;
 import java.util.UUID;
 import net.minecraft.network.Connection;
+import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.server.network.EventLoopGroupHolder;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -46,6 +51,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = "net.minecraft.client.gui.screens.ConnectScreen$1")
 public abstract class MixinConnectScreen_1 {
+    @Shadow @Final
+    private ConnectScreen this$0;
 
     @WrapOperation(method = "run", at = @At(value = "INVOKE", target = "Ljava/lang/Exception;getMessage()Ljava/lang/String;", remap = false))
     private String handleNullExceptionMessage(final Exception instance, final Operation<String> original) {
@@ -67,6 +74,9 @@ public abstract class MixinConnectScreen_1 {
         }
 
         final UserConnection connection = ((IConnection) clientConnection).viaFabricPlus$getUserConnection();
+        if (((IConnectScreen) this.this$0).viaFabricPlusBedrock$hasBlacklistConsent()) {
+            connection.put(new ServerBlacklistBypass());
+        }
         if (connection.has(AuthData.class)) {
             return; // The identity used by NetherNet signaling is already stored for ViaBedrock login.
         }

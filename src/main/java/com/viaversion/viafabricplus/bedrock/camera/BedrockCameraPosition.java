@@ -116,7 +116,10 @@ public final class BedrockCameraPosition {
         while (!PENDING.isEmpty()) {
             final CameraPositionState snapshot = PENDING.removeFirst();
             state = snapshot;
-            if (snapshot.mode() != Mode.LOCAL) {
+            if (snapshot.mode() == Mode.LOCAL) {
+                // Clear resets the next blend even when both commands arrive before this frame.
+                rendered = normal;
+            } else {
                 // A snapshot lacks the old client's interrupted frame. Restore its settled target,
                 // rather than replaying an expired or newly negotiated cutscene from a guessed pose.
                 final boolean continuous = snapshot.live() && snapshot.sequence() == appliedSequence + 1;

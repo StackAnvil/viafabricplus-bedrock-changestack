@@ -1,0 +1,221 @@
+package com.viaversion.viafabricplus.bedrock.input;
+
+import org.junit.jupiter.api.Test;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.HitResult;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class ItemUseStateTest {
+    @Test
+    void releasedFoodKeepsItsDeadlineForFreshClicksUntilConnectionReplacement() {
+        final var timing = new ItemUseState();
+        assertTrue(timing.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        timing.release();
+        assertFalse(timing.admitAirUse(1_131_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        timing.release();
+        assertFalse(timing.admitAirUse(1_200_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        timing.release();
+        assertTrue(timing.admitAirUse(1_616_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        assertFalse(timing.canAttempt(1_700_000_000L));
+        timing.clear();
+        assertTrue(timing.admitAirUse(1_700_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void heldFoodUsesTheFirstEligibleInputFrameInsteadOfARepeatedTickCount() {
+        final var timing = new ItemUseState();
+        final List<Integer> usedAt = new ArrayList<>();
+        assertFalse(timing.frameReady(1_000_000_000L, false));
+        assertTrue(timing.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        usedAt.add(0);
+        for (final int milliseconds : new int[] {47, 94, 141, 188, 236, 284, 332, 380, 428, 475, 542, 609, 676}) {
+            final long now = 1_000_000_000L + milliseconds * 1_000_000L;
+            if (timing.frameReady(now, false) && timing.admitAirUse(now, InteractionHand.MAIN_HAND, true, false, true)) {
+                usedAt.add(milliseconds);
+            }
+        }
+        assertEquals(List.of(0, 236, 475, 676), usedAt);
+    }
+
+    @Test
+    void foodHoldKeepsAirUseAcrossBlockAndEntityTargetsUntilRelease() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        assertEquals(HitResult.Type.MISS, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        assertEquals(HitResult.Type.MISS, input.hitType(1_500_000_000L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+        input.attemptedBlock(1_100_000_000L, true);
+        assertFalse(input.frameReady(1_200_000_000L, false));
+        assertTrue(input.frameReady(1_200_000_001L, false));
+        assertTrue(input.admitAirUse(1_200_000_001L, InteractionHand.MAIN_HAND, false, false, true));
+        assertFalse(input.admitAirUse(1_300_000_000L, InteractionHand.OFF_HAND, false, false, true));
+        input.cancelPlacement();
+        assertEquals(HitResult.Type.MISS, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        input.release();
+        assertEquals(HitResult.Type.BLOCK, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        assertFalse(input.canAttempt(1_400_000_001L));
+        assertTrue(input.canAttempt(1_400_000_002L));
+    }
+
+    @Test
+    void placementHoldDoesNotStartEatingWhenTheSelectedItemChanges() {
+        final var input = new ItemUseState();
+        input.attemptedBlock(1_000_000_000L, true);
+        assertFalse(input.frameReady(1_200_000_001L, false));
+        assertFalse(input.frameReady(1_300_000_000L, false));
+        assertTrue(input.frameReady(1_300_000_001L, false));
+        assertEquals(HitResult.Type.BLOCK, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        assertEquals(HitResult.Type.MISS, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.OFF_HAND));
+        assertFalse(input.admitAirUse(1_300_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.attemptedBlock(1_310_000_000L, false);
+        assertTrue(input.frameReady(1_311_000_000L, false));
+        input.attemptedBlock(1_320_000_000L, true);
+        assertFalse(input.frameReady(1_619_999_999L, false));
+        assertFalse(input.frameReady(1_620_000_000L, false));
+        assertTrue(input.frameReady(1_620_000_001L, false));
+        input.release();
+        assertTrue(input.admitAirUse(1_630_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        assertFalse(input.canAttempt(1_800_000_000L));
+        input.clear();
+        assertEquals(HitResult.Type.ENTITY, input.hitType(1_500_000_000L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+        assertTrue(input.admitAirUse(1_800_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void initiallyRefusedFoodKeepsUntimedBlockRepeatsWhileFreshCallsKeepTheAirDeadline() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, false));
+        input.attemptedBlock(1_010_000_000L, false);
+        assertEquals(HitResult.Type.BLOCK, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        assertTrue(input.frameReady(1_052_000_000L, false));
+        assertFalse(input.admitAirUse(1_052_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.attemptedBlock(1_105_000_000L, true);
+        assertFalse(input.frameReady(1_404_999_999L, false));
+        assertFalse(input.frameReady(1_405_000_000L, false));
+        assertTrue(input.frameReady(1_405_000_001L, false));
+        input.release();
+        assertTrue(input.admitAirUse(1_500_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void foodThatBecomesRefusedDuringAnAirHoldRetainsItsAirRouteAndDeadline() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        assertTrue(input.admitAirUse(1_201_000_000L, InteractionHand.MAIN_HAND, true, false, false));
+        assertEquals(HitResult.Type.MISS, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        assertFalse(input.frameReady(1_401_000_000L, false));
+        assertTrue(input.frameReady(1_401_000_001L, false));
+    }
+
+    @Test
+    void rejectedBlockStartsUntimedFrameContinuationAndOnlyOneAirUse() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, false, true, false));
+        input.attemptedBlock(1_001_000_000L, false);
+        assertTrue(input.blockActive());
+        assertTrue(input.frameReady(1_016_000_000L, false));
+        assertFalse(input.admitAirUse(1_016_000_000L, InteractionHand.MAIN_HAND, false, true, false));
+        assertFalse(input.admitAirUse(1_016_000_000L, InteractionHand.OFF_HAND, true, false, true));
+        input.attemptedBlock(1_080_000_000L, false);
+        assertTrue(input.frameReady(1_096_000_000L, false));
+        input.attemptedBlock(1_100_000_000L, true);
+        assertFalse(input.frameReady(1_400_000_000L, false));
+        assertTrue(input.frameReady(1_400_000_001L, false));
+    }
+
+    @Test
+    void successfulFirstPlacementSharesItsAirDeadlineButHeldPlacementDoesNotRestartIt() {
+        final var input = new ItemUseState();
+        assertTrue(input.placedBlock(1_000_000_000L, true));
+        input.attemptedBlock(1_001_000_000L, true);
+        assertFalse(input.placedBlock(1_350_000_000L, true));
+        input.attemptedBlock(1_351_000_000L, true);
+        input.release();
+        assertTrue(input.admitAirUse(1_400_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void placingTheLastBlockDoesNotCreateAnAirDeadline() {
+        final var input = new ItemUseState();
+        assertFalse(input.placedBlock(1_000_000_000L, false));
+        input.attemptedBlock(1_001_000_000L, true);
+        input.release();
+        assertTrue(input.admitAirUse(1_050_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void freshSuccessfulBlockBeforeTheAirDeadlineDoesNotRefreshOrAdmitThatAirPhase() {
+        final var input = new ItemUseState();
+        assertTrue(input.placedBlock(1_000_000_000L, true));
+        input.attemptedBlock(1_001_000_000L, true);
+        input.release();
+        assertFalse(input.placedBlock(1_172_000_000L, true));
+        input.attemptedBlock(1_173_000_000L, true);
+        assertFalse(input.frameReady(1_200_000_000L, false));
+        input.release();
+        assertTrue(input.admitAirUse(1_201_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void freshAirSuppressionRetainsUntimedBlockContinuationUntilRelease() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.release();
+        assertFalse(input.admitAirUse(1_172_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        assertTrue(input.frameReady(1_173_000_000L, false));
+        assertFalse(input.admitAirUse(1_201_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.attemptedBlock(1_202_000_000L, false);
+        assertTrue(input.frameReady(1_203_000_000L, false));
+        input.release();
+        assertTrue(input.admitAirUse(1_204_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void emptyHandContinuationUsesFramesWithoutTakingAnExistingAirHold() {
+        final var input = new ItemUseState();
+        input.retainBlockUse();
+        input.attemptedBlock(1_000_000_000L, false);
+        assertTrue(input.frameReady(1_001_000_000L, false));
+        assertFalse(input.admitAirUse(1_002_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.release();
+        assertFalse(input.frameReady(1_003_000_000L, false));
+        assertTrue(input.admitAirUse(1_010_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.retainBlockUse();
+        assertEquals(HitResult.Type.MISS, input.hitType(1_500_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        assertFalse(input.frameReady(1_210_000_000L, false));
+        assertTrue(input.frameReady(1_210_000_001L, false));
+    }
+
+    @Test
+    void freshBlockDispatchDoesNotBypassTheExistingEntityAndAirDeadline() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.release();
+        assertEquals(HitResult.Type.BLOCK, input.hitType(1_172_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        assertEquals(HitResult.Type.MISS, input.hitType(1_172_000_000L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+        assertFalse(input.admitAirUse(1_172_000_000L, InteractionHand.MAIN_HAND, true, false, true));
+        input.release();
+        assertEquals(HitResult.Type.MISS, input.hitType(1_200_000_000L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+        assertEquals(HitResult.Type.ENTITY, input.hitType(1_200_000_001L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+        assertTrue(input.admitAirUse(1_200_000_001L, InteractionHand.MAIN_HAND, true, false, true));
+    }
+
+    @Test
+    void monotonicClockRolloverKeepsBothDeadlines() {
+        final var timing = new ItemUseState();
+        final long start = Long.MAX_VALUE - 150_000_000L;
+        timing.attemptedBlock(start, true);
+        timing.release();
+        assertTrue(timing.admitAirUse(start, InteractionHand.MAIN_HAND, true, false, true));
+        assertFalse(timing.frameReady(start + 200_000_000L, false));
+        assertTrue(timing.frameReady(start + 200_000_001L, false));
+        timing.release();
+        timing.attemptedBlock(start, true);
+        assertFalse(timing.frameReady(start + 299_999_999L, false));
+        assertFalse(timing.frameReady(start + 300_000_000L, false));
+        assertTrue(timing.frameReady(start + 300_000_001L, false));
+    }
+}

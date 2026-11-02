@@ -1,4 +1,7 @@
 {
+  "bedrock_server_warning.viafabricplus.title": "Server compatibility warning",
+  "bedrock_server_warning.viafabricplus.message": "%s is blocked by ViaBedrock because its anti-cheat is known to ban translated clients. StackAnvil improvements do not guarantee that this server accepts your client. Join only if you accept the risk of an account ban.",
+  "bedrock_server_warning.viafabricplus.join_anyway": "Join anyway",
   "command_block.viafabricplus.tick_delay": "Delay in ticks",
   "command_block.viafabricplus.first_tick": "Execute on first tick",
   "base.viafabricplus.accept": "Accept",

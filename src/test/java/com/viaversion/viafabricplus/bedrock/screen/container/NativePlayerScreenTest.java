@@ -26,11 +26,13 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -72,6 +74,73 @@ class NativePlayerScreenTest {
 
     private static IntStream catalogButtons() {
         return IntStream.of(InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_RIGHT);
+    }
+
+    @Test
+    void searchAcceptsTextAgainAfterClickingARecipeWithoutClosingTheInventory() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var clock = new AtomicLong();
+        set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        when(options.keyInventory.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_E);
+        when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
+        when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
+        when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var network = mockStatic(BedrockNativePlayerInventory.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            network.when(() -> BedrockNativePlayerInventory.action(any(), any(), anyInt(), any())).thenReturn(true);
+            final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+            final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
+            final var state = new PlayerInventoryUi.State(false, true, 2, 2, 5, 2, false, "", "All", "Crafting",
+                    List.of(1, 0, 0, 0), List.of(cell), "", -1);
+            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+                    GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), clock::get);
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock::get, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            try {
+                screen.prepare(font, 640, 360);
+                clock.set(1_000_000_000);
+                screen.prepare(font, 640, 360);
+                var search = pointer(screen, draw -> draw.box().node().type().equals("edit_box"));
+                assertTrue(screen.mouseClicked(search, false));
+                screen.mouseReleased(search);
+                assertTrue(screen.charTyped(new CharacterEvent('a')));
+                network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "a"));
+                final var recipe = pointer(screen, draw -> draw.box().node().properties().has("recipe_actions"));
+                assertTrue(screen.mouseClicked(recipe, false));
+                assertTrue(screen.mouseReleased(recipe));
+                search = pointer(screen, draw -> draw.box().node().type().equals("edit_box"));
+                assertTrue(screen.mouseClicked(search, false));
+                screen.mouseReleased(search);
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_E, 0, 0)));
+                assertTrue(screen.charTyped(new CharacterEvent('e')));
+                network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "ae"));
+                assertFalse(screen.closing());
+                verifyNoInteractions(game.gameMode);
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertNull(screen.getFocused());
+                assertFalse(screen.closing());
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertTrue(screen.closing());
+            } finally { screen.discard(); }
+        }
     }
 
     @ParameterizedTest

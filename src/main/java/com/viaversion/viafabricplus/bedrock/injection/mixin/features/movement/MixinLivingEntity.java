@@ -1,5 +1,5 @@
 /*
- * This file is part of ViaFabricPlus Bedrock - https://github.com/florianreuth/viafabricplus-bedrock
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
  * Copyright (C) 2021-2026 the original authors
  *                         - Florian Reuth <git@florianreuth.de>
  *                         - RK_01/RaphiMC
@@ -29,6 +29,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
+import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
@@ -42,6 +43,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
@@ -170,6 +172,12 @@ public abstract class MixinLivingEntity {
         final Position3f nativeMotion = GlideMovement.calculate(new Position3f((float) movement.x, (float) movement.y, (float) movement.z),
                 player.getXRot(), player.getYRot(), player.xRotO, player.yRotO, this.getEffect(MobEffects.SLOW_FALLING) != null, BedrockMovementEffects.hasGlideBoost(player.getId()));
         cir.setReturnValue(new Vec3(nativeMotion.x(), nativeMotion.y(), nativeMotion.z()));
+    }
+
+    @WrapOperation(method = {"updatingUsingItem", "releaseUsingItem"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isSameItem(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"))
+    private boolean retainNativeUseIdentity(final ItemStack held, final ItemStack active, final Operation<Boolean> original) {
+        return (Object) this instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
+                ? BedrockUsedItem.matches(held, active) : original.call(held, active);
     }
 
     @WrapOperation(method = "updateUsingItem", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I", opcode = Opcodes.PUTFIELD))

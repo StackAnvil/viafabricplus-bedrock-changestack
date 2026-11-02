@@ -1,5 +1,5 @@
 /*
- * This file is part of ViaFabricPlus Bedrock - https://github.com/florianreuth/viafabricplus-bedrock
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
  * Copyright (C) 2021-2026 the original authors
  *                         - Florian Reuth <git@florianreuth.de>
  *                         - RK_01/RaphiMC
@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
-import com.viaversion.viafabricplus.bedrock.input.BedrockBlockUse;
+import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -85,7 +85,7 @@ public abstract class MixinTrapDoorBlock extends HorizontalDirectionalBlock {
     @Inject(method = "getStateForPlacement", at = @At("RETURN"), cancellable = true)
     private void retainHeldPlacement(final BlockPlaceContext context, final CallbackInfoReturnable<BlockState> cir) {
         if (cir.getReturnValue() != null) {
-            cir.setReturnValue(BedrockBlockUse.placement(cir.getReturnValue()));
+            cir.setReturnValue(BedrockItemUse.placement(cir.getReturnValue()));
         }
     }
 

@@ -19,6 +19,7 @@ import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import net.raphimc.viabedrock.api.model.PlayerInventoryScreenRequest;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InteractPacketPayload_Action;
@@ -26,25 +27,30 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-/** Bridges the real installed player inventory through both direct translation and ViaProxy. */
+/** Owns requested and installed player inventory screens on direct and ViaProxy connections. */
 final class BedrockPlayerInventory {
     private static final PlayerInventoryScreenLifecycle<ClientPacketListener, Screen, AbstractContainerMenu> SCREENS =
             new PlayerInventoryScreenLifecycle<>();
+    private static boolean admitting;
 
     private BedrockPlayerInventory() {}
 
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(PlayerInventoryScreenClosePayload.TYPE, PlayerInventoryScreenClosePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PlayerInventoryScreenReadyPayload.TYPE, PlayerInventoryScreenReadyPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PlayerInventoryScreenRequestPayload.TYPE, PlayerInventoryScreenRequestPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(PlayerInventoryScreenRequestPayload.DEFERRED_TYPE, PlayerInventoryScreenRequestPayload.DEFERRED_CODEC);
         ClientPlayConnectionEvents.INIT.register((owner, client) -> {
             SCREENS.begin(owner);
             ClientPlayNetworking.registerReceiver(PlayerInventoryScreenClosePayload.TYPE, (payload, context) ->
                     client.execute(() -> closeInstalled(owner, SCREENS.close(owner, payload.close().opening()))));
+            ClientPlayNetworking.registerReceiver(PlayerInventoryScreenReadyPayload.TYPE, (payload, context) ->
+                    client.execute(() -> ready(owner, payload.ready().opening())));
         });
         ClientPlayConnectionEvents.DISCONNECT.register((owner, client) -> SCREENS.clear(owner));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             final var owner = client.getConnection();
-            closeInstalled(owner, SCREENS.capability(owner, available()));
+            closeInstalled(owner, SCREENS.capability(owner, SCREENS.pending(owner) ? deferredAvailable() : available()));
             installed();
         });
     }
@@ -55,12 +61,54 @@ final class BedrockPlayerInventory {
         if (owner == null || client.player == null) return;
         final var displayed = client.gui.screen();
         final var menu = client.player.inventoryMenu;
+        if (displayed == null && SCREENS.pending(owner) && SCREENS.opening(owner, menu) != 0) return;
         final boolean playerInventory = displayed instanceof AbstractContainerScreen<?> container
                 && (container.getMenu() == menu && client.player.containerMenu == menu
                     || displayed instanceof CreativeModeInventoryScreen && client.player.containerMenu == container.getMenu());
         SCREENS.installed(owner, playerInventory ? displayed : null, playerInventory ? menu : null,
-                playerInventory && BedrockNativeContainers.replacing(menu), available(),
-                request -> ClientPlayNetworking.send(new PlayerInventoryScreenRequestPayload(request)), BedrockPlayerInventory::legacyOpen);
+                playerInventory && (admitting || BedrockNativeContainers.replacing(menu)), available(),
+                BedrockPlayerInventory::send, BedrockPlayerInventory::legacyOpen);
+    }
+
+    static boolean admit(final Screen screen) {
+        final var client = Minecraft.getInstance();
+        final var owner = client.getConnection();
+        if (owner == null || client.player == null) return true;
+        final var menu = client.player.inventoryMenu;
+        final boolean playerInventory = screen instanceof AbstractContainerScreen<?> container
+                && (container.getMenu() == menu || screen instanceof CreativeModeInventoryScreen);
+        if (SCREENS.pending(owner)) {
+            // Native repeats the interaction while retaining the same pending screen intent.
+            if (playerInventory) {
+                SCREENS.request(owner, screen, menu, BedrockPlayerInventory::send);
+                return false;
+            }
+            SCREENS.installed(owner, null, null, false, available(), BedrockPlayerInventory::send, () -> {});
+        }
+        if (playerInventory && client.gui.screen() == null && deferredAvailable()
+                && SCREENS.opening(owner, menu) == 0 && !BedrockNativeContainers.replacing(menu)) {
+            SCREENS.request(owner, screen, menu, BedrockPlayerInventory::send);
+            return false;
+        }
+        return true;
+    }
+
+    static Screen pendingScreen(final ClientPacketListener owner) { return SCREENS.pendingScreen(owner); }
+
+    static void ready(final ClientPacketListener owner, final long opening) {
+        final var client = Minecraft.getInstance();
+        if (client.getConnection() != owner || client.player == null || client.gui.screen() != null
+                || SCREENS.opening(owner, client.player.inventoryMenu) != opening) return;
+        final var screen = SCREENS.ready(owner, opening);
+        if (screen == null) return;
+        // InventoryScreen can redirect to Creative during init before setScreen returns.
+        admitting = true;
+        try { client.gui.setScreen(screen); }
+        finally { admitting = false; }
+    }
+
+    private static void send(final PlayerInventoryScreenRequest request) {
+        ClientPlayNetworking.send(new PlayerInventoryScreenRequestPayload(request, deferredAvailable()));
     }
 
     static long opening(final ClientPacketListener owner, final AbstractContainerMenu menu) {
@@ -69,6 +117,10 @@ final class BedrockPlayerInventory {
 
     private static boolean available() {
         return ClientPlayNetworking.canSend(PlayerInventoryScreenRequestPayload.TYPE);
+    }
+
+    private static boolean deferredAvailable() {
+        return ClientPlayNetworking.canSend(PlayerInventoryScreenRequestPayload.DEFERRED_TYPE);
     }
 
     private static void closeInstalled(final ClientPacketListener owner, final Screen screen) {

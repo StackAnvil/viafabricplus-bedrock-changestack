@@ -265,6 +265,7 @@ public final class BedrockNativeContainers {
     }
 
     public static void playerScreenInstalled() { BedrockPlayerInventory.installed(); }
+    public static boolean admitPlayerScreen(final Screen screen) { return BedrockPlayerInventory.admit(screen); }
 
     /** Called after Java resynchronizes the pointer and before the first frame. */
     public static void screenInstalled(final Screen screen) {

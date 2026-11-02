@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
 
-import com.viaversion.viafabricplus.bedrock.input.BedrockBlockUse;
+import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
@@ -19,10 +19,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MixinHeldBlockPlacement {
     @Inject(method = "place", at = @At("RETURN"))
     private void retainTrapdoorOrientation(final BlockPlaceContext context, final CallbackInfoReturnable<InteractionResult> cir) {
+        if (context.getPlayer() == Minecraft.getInstance().player) {
+            BedrockItemUse.buildAttempt(context.getClickedPos(), cir.getReturnValue().consumesAction(),
+                    context.getClickedPos().getY() > context.getLevel().getMaxY());
+        }
         if (cir.getReturnValue().consumesAction() && context.getPlayer() == Minecraft.getInstance().player) {
             final var support = context.replacingClickedOnBlock() ? context.getClickedPos()
                 : context.getClickedPos().relative(context.getClickedFace().getOpposite());
-            BedrockBlockUse.placed(context.getLevel().getBlockState(context.getClickedPos()), support, context.getClickLocation());
+            BedrockItemUse.placed(context.getLevel().getBlockState(context.getClickedPos()), support, context.getClickLocation());
         }
     }
 }

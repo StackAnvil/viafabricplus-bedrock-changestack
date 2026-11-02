@@ -1,6 +1,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -15,6 +16,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
@@ -77,6 +79,73 @@ final class BedrockActorQuerySnapshotTest {
         assertEquals(BedrockActorState.spellColor(uuid, null),
                 ((BedrockActorAnimation.Query) queries.get("spellcolor")).evaluate(List.of()));
         assertNoAvatarReference(queries, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    @Test
+    void wrapsAndBoundsWorldPlayerHeadTargetsBeforeAnimationEvaluation() {
+        final var avatar = mock(Avatar.class);
+        when(avatar.getUUID()).thenReturn(UUID.randomUUID());
+        when(avatar.getMainArm()).thenReturn(HumanoidArm.RIGHT);
+        when(avatar.getMainHandItem()).thenReturn(ItemStack.EMPTY);
+        when(avatar.getUseItem()).thenReturn(ItemStack.EMPTY);
+        when(avatar.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
+        when(avatar.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var state = new AvatarRenderState();
+        state.rightHandItemStack = ItemStack.EMPTY;
+        state.leftHandItemStack = ItemStack.EMPTY;
+        // Current native target_y_rotation, including the head/body angles from the reset fixture.
+        final float[][] controls = {{-119.5F, -85F}, {-89.5F, -85F}, {-85F, -85F}, {-84.75F, -84.75F},
+                {-0F, 0F}, {.000001F, 0F}, {-.000001F, 0F}, {0F, 0F}, {84.75F, 84.75F}, {85F, 85F}, {119.5F, 85F}, {Float.NaN, -85F}, {Float.POSITIVE_INFINITY, -85F}};
+        for (final float[] control : controls) {
+            state.yRot = control[0];
+            final var queries = BedrockPlayerSkins.actorQueries(avatar, state, .5F);
+            assertEquals(control[1], queries.get("target_y_rotation"));
+        }
+    }
+
+    @Test
+    void samplesNativePitchAcrossTheWrapBeforePublishingAnimationQueries() {
+        final var avatar = mock(Avatar.class);
+        final UUID uuid = UUID.randomUUID();
+        when(avatar.getUUID()).thenReturn(uuid);
+        when(avatar.getMainArm()).thenReturn(HumanoidArm.RIGHT);
+        when(avatar.getMainHandItem()).thenReturn(ItemStack.EMPTY);
+        when(avatar.getUseItem()).thenReturn(ItemStack.EMPTY);
+        when(avatar.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
+        when(avatar.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var state = new AvatarRenderState();
+        state.rightHandItemStack = ItemStack.EMPTY;
+        state.leftHandItemStack = ItemStack.EMPTY;
+        // Original 1.26.60.5 target_x_rotation and head_x_rotation callbacks, including alpha one.
+        final float[][] controls = {{179F, -179F, .5F, 180F}, {-179F, 179F, .5F, -180F},
+                {179F, -179F, 1F, 181F}, {-179F, 179F, .25F, -179.5F}, {11.25F, -22.75F, .5F, -5.75F}};
+        for (final float[] control : controls) {
+            avatar.xRotO = control[0];
+            when(avatar.getXRot()).thenReturn(control[1]);
+            state.xRot = 0F;
+            try (final var actors = mockStatic(BedrockActorState.class)) {
+                actors.when(() -> BedrockActorState.state(uuid)).thenReturn(mock(NativeActorMessage.Snapshot.class));
+                BedrockPlayerSkins.extractPitch(avatar, state, control[2]);
+            }
+            assertEquals(control[3], BedrockPlayerSkins.actorQueries(avatar, state, control[2]).get("target_x_rotation"));
+        }
+        state.xRot = 44F;
+        try (final var actors = mockStatic(BedrockActorState.class)) {
+            BedrockPlayerSkins.extractPitch(avatar, state, .5F);
+        }
+        assertEquals(44F, state.xRot, "Ordinary Java avatars retain the host sample");
+
+        final var interpolation = mock(InterpolationHandler.class, withSettings().extraInterfaces(BedrockPlayerPitch.class));
+        when(avatar.getInterpolation()).thenReturn(interpolation);
+        when(((BedrockPlayerPitch) interpolation).previousPitch()).thenReturn(179.66669F);
+        avatar.xRotO = -180.33331F;
+        when(avatar.getXRot()).thenReturn(-179.66666F);
+        try (final var actors = mockStatic(BedrockActorState.class)) {
+            actors.when(() -> BedrockActorState.state(uuid)).thenReturn(mock(NativeActorMessage.Snapshot.class));
+            BedrockPlayerSkins.extractPitch(avatar, state, .5F);
+        }
+        assertEquals(180.00002F, BedrockPlayerSkins.actorQueries(avatar, state, .5F).get("target_x_rotation"),
+                "Java's adjusted previous angle must not replace native interpolation history");
     }
 
     /** Inspect captured values directly; collection through System.gc() would make this lifecycle test flaky. */

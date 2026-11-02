@@ -7,7 +7,15 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 /** The player body control uses different turn limits from the generic mob control. */
 public final class BedrockPlayerBodyRotation {
-    private BedrockPlayerBodyRotation() {}
+    private boolean ticked;
+
+    public float beginTick(final boolean nativeActor, final float body) {
+        final boolean firstTick = !this.ticked;
+        this.ticked = true;
+        // Native players start body control at zero rather than inheriting their spawn yaw.
+        // A late native snapshot must preserve rotation already established by Java.
+        return firstTick && nativeActor ? 0F : body;
+    }
 
     public static float tick(final float body, final float yaw, final float dx, final float dz,
                              final boolean attacking, final boolean passenger) {

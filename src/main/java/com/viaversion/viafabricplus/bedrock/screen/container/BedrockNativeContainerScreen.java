@@ -378,7 +378,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             if (this.lifecycle != null && this.lifecycle.requestExit(this.animationTime())) {
                 this.setDragging(false);
                 this.scroll.release();
-                if (this.search != null) this.search.setFocused(false);
+                this.setFocused(null);
                 final var press = this.recipePress;
                 this.recipePress = null;
                 if (press != null) BedrockNativeCooking.action(this.owner, this.menu, press.recipe, press.mode, 2);
@@ -443,7 +443,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (this.search != null && this.searchBox == null) {
             this.search.visible = false;
-            this.search.setFocused(false);
+            this.setFocused(null);
         }
     }
 
@@ -881,7 +881,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.setFocused(this.search);
             return true;
         }
-        if (this.search != null) this.search.setFocused(false);
+        this.setFocused(null);
         final String componentSource = this.presentation instanceof NativePlayerPresentation && event.hasShiftDown()
                 && (this.geometry.recipe(event.x(), event.y()) != null || this.geometry.hovered(event.x(), event.y()) >= 0)
                 && (event.button() == InputConstants.MOUSE_BUTTON_LEFT || event.button() == InputConstants.MOUSE_BUTTON_RIGHT)
@@ -1109,8 +1109,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.fallback(new IllegalArgumentException("Native recipe drop input is not supported"));
             return true;
         }
-        if (this.search != null && this.search.isFocused() && event.key() != InputConstants.KEY_ESCAPE) {
-            this.search.keyPressed(event);
+        if (this.search != null && this.search.isFocused()) {
+            if (event.key() == InputConstants.KEY_ESCAPE) this.setFocused(null);
+            else this.search.keyPressed(event);
             return true;
         }
         if (this.waitingForPreference()) {

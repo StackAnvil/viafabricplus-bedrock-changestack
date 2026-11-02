@@ -1,0 +1,66 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.input;
+
+import net.minecraft.SharedConstants;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class BedrockUsedItemTest {
+    @BeforeAll
+    static void initializeGame() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        for (final var item : new Item[]{Items.PAPER, Items.STONE}) {
+            if (!item.builtInRegistryHolder().areComponentsBound()) {
+                item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+            }
+        }
+    }
+
+    @Test
+    void differentNativeDefinitionsCannotContinueTheSameCarrierUseCycle() {
+        final var timed = food("fixture:timed", 32);
+        final var instant = food("fixture:instant", 0);
+        assertFalse(BedrockUsedItem.matches(instant, timed));
+        assertFalse(BedrockUsedItem.matches(new ItemStack(Items.PAPER), timed));
+    }
+
+    @Test
+    void countAndComponentUpdatesKeepTheSameNativeUseCycle() {
+        final var active = food("fixture:food", 32);
+        final var updated = food("fixture:food", 32);
+        updated.setCount(12);
+        updated.set(DataComponents.CUSTOM_DATA, updated.get(DataComponents.CUSTOM_DATA).update(tag -> tag.putInt("network_id", 42)));
+        assertTrue(BedrockUsedItem.matches(updated, active));
+    }
+
+    @Test
+    void absentNativeMetadataRetainsJavaItemIdentity() {
+        assertTrue(BedrockUsedItem.matches(new ItemStack(Items.PAPER), new ItemStack(Items.PAPER, 2)));
+        assertFalse(BedrockUsedItem.matches(new ItemStack(Items.STONE), new ItemStack(Items.PAPER)));
+    }
+
+    private static ItemStack food(final String identifier, final int duration) {
+        final var tag = new CompoundTag();
+        tag.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, identifier);
+        tag.putInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG, duration);
+        final var stack = new ItemStack(Items.PAPER, 64);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return stack;
+    }
+}

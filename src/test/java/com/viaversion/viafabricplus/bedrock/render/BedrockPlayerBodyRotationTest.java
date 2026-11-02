@@ -16,6 +16,30 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class BedrockPlayerBodyRotationTest {
     @Test
+    void settlesFreshNativePlayersFromZeroInsteadOfTheirSpawnYaw() {
+        final float[][] cases = {{0F, 0F}, {180F, -130F}, {90F, 40F}, {-90F, -40F}, {-180F, -130F}};
+        for (final float[] value : cases) {
+            final var control = new BedrockPlayerBodyRotation();
+            float body = value[0];
+            for (int tick = 0; tick < 25; tick++) {
+                body = BedrockPlayerBodyRotation.tick(control.beginTick(true, body), value[0], 0F, 0F, false, false);
+            }
+            assertEquals(value[1], body);
+        }
+    }
+
+    @Test
+    void preservesEstablishedRotationWhenNativeStateArrivesLate() {
+        final var control = new BedrockPlayerBodyRotation();
+        assertEquals(135F, control.beginTick(false, 135F));
+        assertEquals(120F, control.beginTick(false, 120F));
+        float body = BedrockPlayerBodyRotation.tick(control.beginTick(true, 120F), 135F, 0F, 0F, false, false);
+        assertEquals(120F, body);
+        body = BedrockPlayerBodyRotation.tick(control.beginTick(true, body), 135F, .1F, 0F, false, false);
+        assertEquals(165F, body);
+    }
+
+    @Test
     void appliesThePlayerSoftLimitAfterAStandingHalfTurn() {
         float body = -45F;
         body = BedrockPlayerBodyRotation.tick(body, 135F, 0F, 0F, false, false);

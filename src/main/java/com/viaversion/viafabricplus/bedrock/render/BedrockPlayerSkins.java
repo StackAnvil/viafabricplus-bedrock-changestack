@@ -389,7 +389,7 @@ public final class BedrockPlayerSkins {
             queries.put("is_alive", true);
             queries.put("target_x_rotation", state.xRot);
             queries.put("head_x_rotation", BedrockPlayerQueries.headPitch(state.xRot));
-            queries.put("target_y_rotation", gui == null ? state.yRot : gui.yaw());
+            queries.put("target_y_rotation", gui == null ? targetYaw(state.yRot) : gui.yaw());
             queries.put("modified_move_speed", state.walkAnimationSpeed);
             queries.put("modified_distance_moved", state.walkAnimationPos);
             if (gui != null) queries.put("is_in_ui", true);
@@ -954,6 +954,25 @@ public final class BedrockPlayerSkins {
         return geometry == null ? Map.of() : geometry.queries();
     }
 
+    public static void extractPitch(final Avatar entity, final AvatarRenderState state, final float partialTick) {
+        if (BedrockActorState.state(entity.getUUID()) == null) return;
+        // Native queries interpolate the shortest angular delta without wrapping the published result.
+        final float previousPitch = entity.getInterpolation() instanceof BedrockPlayerPitch history ? history.previousPitch() : entity.xRotO;
+        state.xRot = previousPitch + partialTick * wrapAngle(entity.getXRot() - previousPitch);
+    }
+
+    private static float wrapAngle(final float angle) {
+        float wrapped = (angle + 180F) % 360F;
+        if (wrapped < 0F) wrapped += 360F;
+        return wrapped - 180F;
+    }
+
+    static float targetYaw(final float relativeYaw) {
+        final float wrapped = wrapAngle(relativeYaw);
+        // Native MAXSS selects the lower bound for an unordered wrapped angle.
+        return Float.isNaN(wrapped) ? -85F : Math.clamp(wrapped, -85F, 85F);
+    }
+
     static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
         final UUID actorId = entity.getUUID();
@@ -983,7 +1002,7 @@ public final class BedrockPlayerSkins {
         queries.put("shield_blocking_bob", BedrockActorState.shieldBlockingBob(entity.getUUID(), partialTick));
         queries.put("target_x_rotation", state.xRot);
         queries.put("head_x_rotation", BedrockPlayerQueries.headPitch(state.xRot));
-        queries.put("target_y_rotation", BedrockGuiActorContext.current() == null ? state.yRot : BedrockGuiActorContext.current().yaw());
+        queries.put("target_y_rotation", BedrockGuiActorContext.current() == null ? targetYaw(state.yRot) : BedrockGuiActorContext.current().yaw());
         queries.put("body_y_rotation", state.bodyRot);
         queries.put("walk_distance", entity instanceof BedrockWalkingAnimation.Provider walking
                 ? walking.bedrockWalkingAnimation().sample(partialTick) : 0F);

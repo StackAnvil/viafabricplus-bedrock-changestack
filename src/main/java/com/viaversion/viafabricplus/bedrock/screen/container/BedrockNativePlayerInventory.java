@@ -30,6 +30,7 @@ final class BedrockNativePlayerInventory {
     private static ClientPacketListener owner;
     private static AbstractContainerMenu menu;
     private static NativePlayerPresentation presentation;
+    private static String retainedQuery;
     private static AbstractContainerMenu retiredMenu;
     private static long retiredOpening;
     private static long retiredGeneration;
@@ -57,6 +58,7 @@ final class BedrockNativePlayerInventory {
     private static void clear() {
         if (presentation != null) presentation.retire();
         presentation = null;
+        retainedQuery = null;
         menu = null;
         owner = null;
         retiredMenu = null;
@@ -75,8 +77,9 @@ final class BedrockNativePlayerInventory {
     private static void accept(final ClientPacketListener listener, final NativePlayerInventoryMessage message) {
         if (!BedrockNativeContainers.enabled()) return;
         final var client = Minecraft.getInstance();
-        if (owner != listener || client.getConnection() != listener || client.player == null
-                || !(client.gui.screen() instanceof AbstractContainerScreen<?> displayed)) return;
+        if (owner != listener || client.getConnection() != listener || client.player == null) return;
+        final var candidate = client.gui.screen() == null ? BedrockPlayerInventory.pendingScreen(listener) : client.gui.screen();
+        if (!(candidate instanceof AbstractContainerScreen<?> displayed)) return;
         final var expected = message.state().workbench() ? client.player.containerMenu : client.player.inventoryMenu;
         if (message.menuId() != expected.containerId || expected.slots.size() != 46
                 || message.state().workbench() && (!(expected instanceof CraftingMenu) || displayed.getMenu() != expected)
@@ -94,6 +97,7 @@ final class BedrockNativePlayerInventory {
                 if (presentation != null) presentation.retire();
                 menu = expected;
                 presentation = new NativePlayerPresentation(message, previews, System::nanoTime);
+                if (retainedQuery != null) presentation.query(retainedQuery, BedrockNativePlayerInventory::send);
             }
         } catch (final RuntimeException unsupported) {
             ViaFabricPlusBedrock.impl().logger().warn("Unsupported native player inventory presentation", unsupported);
@@ -146,7 +150,11 @@ final class BedrockNativePlayerInventory {
     }
 
     static void query(final ClientPacketListener listener, final AbstractContainerMenu expected, final String value) {
-        if (current(listener, expected) && presentation != null) presentation.query(value, BedrockNativePlayerInventory::send);
+        if (current(listener, expected) && presentation != null) {
+            // Local edits outlive a closed menu even when its last command has no reply yet.
+            retainedQuery = value;
+            presentation.query(value, BedrockNativePlayerInventory::send);
+        }
     }
 
     static void retire(final NativePlayerPresentation candidate) {

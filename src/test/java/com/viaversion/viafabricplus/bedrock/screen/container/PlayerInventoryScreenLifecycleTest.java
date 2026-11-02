@@ -13,6 +13,50 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerInventoryScreenLifecycleTest {
     @Test
+    void pendingInventoryRepeatsItsInteractionAndAdmitsOnlyItsAcknowledgement() {
+        final var f = new Fixture();
+        final var intended = new Object();
+        f.screens.request(f.owner, intended, f.menu, f.sent::add);
+        f.screens.request(f.owner, new Object(), f.menu, f.sent::add);
+        assertTrue(f.screens.pending(f.owner));
+        assertSame(intended, f.screens.pendingScreen(f.owner));
+        assertNull(f.screens.ready(f.owner, 2));
+        assertEquals(List.of(new PlayerInventoryScreenRequest(1, true), new PlayerInventoryScreenRequest(1, true)), f.sent);
+        assertSame(intended, f.screens.ready(f.owner, 1));
+        f.install(intended, false, true);
+        assertFalse(f.screens.pending(f.owner));
+        assertNull(f.screens.ready(f.owner, 1));
+        assertEquals(2, f.sent.size());
+    }
+
+    @Test
+    void anotherScreenCancelsThePendingInventoryAndLateAcknowledgementCannotAdmitIt() {
+        final var f = new Fixture();
+        f.screens.request(f.owner, new Object(), f.menu, f.sent::add);
+        f.install(null, false, true);
+        assertNull(f.screens.ready(f.owner, 1));
+        assertNull(f.screens.pendingScreen(f.owner));
+        assertEquals(List.of(new PlayerInventoryScreenRequest(1, true), new PlayerInventoryScreenRequest(1, false)), f.sent);
+        final var next = new Object();
+        f.screens.request(f.owner, next, f.menu, f.sent::add);
+        assertNull(f.screens.ready(f.owner, 1));
+        assertSame(next, f.screens.ready(f.owner, 2));
+    }
+
+    @Test
+    void capabilityWithdrawalAndNewConnectionDiscardPendingAdmission() {
+        final var f = new Fixture();
+        f.screens.request(f.owner, new Object(), f.menu, f.sent::add);
+        f.screens.capability(f.owner, false);
+        assertFalse(f.screens.pending(f.owner));
+        assertNull(f.screens.ready(f.owner, 1));
+        f.screens.request(f.owner, new Object(), f.menu, f.sent::add);
+        f.screens.begin(new Object());
+        assertNull(f.screens.ready(f.owner, 2));
+        assertFalse(f.screens.pending(f.owner));
+    }
+
+    @Test
     void ordinaryReopenGetsANewIdentityEvenWithTheSamePersistentMenu() {
         final var f = new Fixture();
         final var first = new Object();

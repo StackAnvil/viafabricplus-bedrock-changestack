@@ -1,5 +1,5 @@
 /*
- * This file is part of ViaFabricPlus Bedrock - https://github.com/florianreuth/viafabricplus-bedrock
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
  * Copyright (C) 2021-2026 the original authors
  *                         - Florian Reuth <git@florianreuth.de>
  *                         - RK_01/RaphiMC
@@ -87,9 +87,10 @@ import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockLocatorBar;
 import com.viaversion.viafabricplus.bedrock.hud.LocatorBarPayload;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
-import com.viaversion.viafabricplus.bedrock.input.BedrockBlockUse;
+import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerCorrections;
+import com.viaversion.viafabricplus.bedrock.input.BedrockRemotePlayerMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockVehiclePredictions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
@@ -212,11 +213,12 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayNetworking.registerGlobalReceiver(NativeParticlePlaybackPayload.TYPE,
                 (payload, context) -> BedrockServerParticles.accept(payload.message()));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
-        BedrockBlockUse.register();
+        BedrockItemUse.register();
         PayloadTypeRegistry.serverboundPlay().register(CommandBlockEditPayload.TYPE, CommandBlockEditPayload.CODEC);
         BedrockCommandBlockScreen.register();
         PayloadTypeRegistry.serverboundPlay().register(PlayerPredictionPayload.TYPE, PlayerPredictionPayload.CODEC);
         BedrockPlayerCorrections.register();
+        BedrockRemotePlayerMovement.register();
         BedrockMovementEffects.register();
         BedrockVehiclePredictions.register();
         PayloadTypeRegistry.clientboundPlay().register(InputPermissionsPayload.TYPE, InputPermissionsPayload.CODEC);
