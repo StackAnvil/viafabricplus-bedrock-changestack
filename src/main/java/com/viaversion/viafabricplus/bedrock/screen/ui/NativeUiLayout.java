@@ -7,10 +7,12 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonElement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Resolves authored anchors and content dimensions independently of the rendering backend. */
 public final class NativeUiLayout {
@@ -43,26 +45,56 @@ public final class NativeUiLayout {
 
     public Box layout(final NativeUiScene.Node node, final int width, final int height,
                       final Map<NativeUiScene.Node, Float> scroll) {
-        this.measured.clear();
-        this.visibleNodes.clear();
-        this.windows.clear();
-        this.verticalLimit = LIMIT;
-        this.visibility(node, true);
         this.work = 0;
-        final Size size = this.measure(node, width, height);
         final Rect viewport = new Rect(0, 0, width, height);
-        return this.place(node, viewport, size, 0, viewport, scroll, null);
+        Set<NativeUiScene.Node> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
+        final List<Set<NativeUiScene.Node>> states = new ArrayList<>();
+        while (true) {
+            this.measured.clear();
+            this.visibleNodes.clear();
+            this.windows.clear();
+            this.verticalLimit = LIMIT;
+            this.visibility(node, true, hidden);
+            final Size size = this.measure(node, width, height);
+            final Box result = this.place(node, viewport, size, 0, viewport, scroll, null);
+            // Native scrollbar callbacks change computed visibility and schedule layout again.
+            // Keep the declared dimensions intact so resize and content refresh can restore them.
+            final Set<NativeUiScene.Node> next = Collections.newSetFromMap(new IdentityHashMap<>());
+            this.scrollVisibility(result, next);
+            if (sameNodes(hidden, next)) return result;
+            if (states.stream().anyMatch(state -> sameNodes(state, next))) {
+                throw new IllegalArgumentException("Native UI scrollbar layout does not settle");
+            }
+            states.add(hidden);
+            hidden = next;
+        }
     }
 
-    private void visibility(final NativeUiScene.Node node, final boolean inherited) {
-        final boolean visible = inherited && node.flag("visible", true) && !node.flag("ignored", false);
+    private static boolean sameNodes(final Set<NativeUiScene.Node> first, final Set<NativeUiScene.Node> second) {
+        return first.size() == second.size() && first.stream().allMatch(second::contains);
+    }
+
+    private void scrollVisibility(final Box box, final Set<NativeUiScene.Node> hidden) {
+        if (!this.visibleNodes.getOrDefault(box.node, true)) return;
+        if (box.node.scroll() && !box.node.flag("scrollbar_always_visible", false) && NativeUiScroll.maximum(box) == 0) {
+            final Box panel = NativeUiScroll.descendant(box, box.node.string("scroll_box_and_track_panel", ""));
+            if (panel != null && List.of("scroll_content", "scroll_view_port", "scrollbar_track", "scrollbar_box").stream()
+                    .allMatch(property -> NativeUiScroll.descendant(box, box.node.string(property, "")) != null)) {
+                hidden.add(panel.node);
+            }
+        }
+        for (final var child : box.children) this.scrollVisibility(child, hidden);
+    }
+
+    private void visibility(final NativeUiScene.Node node, final boolean inherited, final Set<NativeUiScene.Node> hidden) {
+        final boolean visible = inherited && node.flag("visible", true) && !node.flag("ignored", false) && !hidden.contains(node);
         this.visibleNodes.put(node, visible);
         final var window = NativeUiCollectionWindow.from(node);
         if (window != null) {
             this.windows.put(node, window);
             this.verticalLimit += window.size() * window.cellHeight();
         }
-        for (final var child : node.children()) this.visibility(child, visible);
+        for (final var child : node.children()) this.visibility(child, visible, hidden);
     }
 
     private Size measure(final NativeUiScene.Node node, final float parentWidth, final float parentHeight) {
