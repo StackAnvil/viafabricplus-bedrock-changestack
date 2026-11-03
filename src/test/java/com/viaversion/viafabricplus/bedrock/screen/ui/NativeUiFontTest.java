@@ -39,6 +39,7 @@ final class NativeUiFontTest {
         }
         assertEquals(new NativeUiFont.Origin(335.5F, 36.5F), NativeUiFont.origin(335.5F, 35.5F, .5F, 1));
         assertEquals(new NativeUiFont.Origin(480.5F, 36.5F), NativeUiFont.origin(480.75F, 35.75F, .5F, 1));
+        assertEquals(new NativeUiFont.Origin(45, 36.333336F), NativeUiFont.origin(45.25F, 35.5F, 1, 3));
     }
 
     @Test

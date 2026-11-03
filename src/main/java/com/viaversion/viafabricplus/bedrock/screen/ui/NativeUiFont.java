@@ -26,8 +26,22 @@ public final class NativeUiFont {
         return new Origin(snap(x, fontScale, uiScale), snap(y + 1, fontScale, uiScale));
     }
 
+    public static Origin origin(final NativeUiScene.Node node, final float x, final float y,
+                                final float fontScale, final int uiScale) {
+        final float displayScale = node.number("font_origin_scale", 1);
+        if (!Float.isFinite(displayScale) || displayScale <= 0) {
+            throw new IllegalArgumentException("Unsupported native font origin scale");
+        }
+        final float grid = fontScale * displayScale;
+        if (!Float.isFinite(grid) || grid <= 0) {
+            throw new IllegalArgumentException("Unsupported native font origin grid");
+        }
+        return origin(x, y, grid, uiScale);
+    }
+
     private static float snap(final float coordinate, final float fontScale, final int uiScale) {
-        return (float) (Math.floor(coordinate * (double) uiScale / fontScale) * fontScale) / uiScale;
+        // Native converts scaled float coordinates to integers before multiplying by the inverse scale.
+        return (int) (coordinate * (uiScale / fontScale)) * (fontScale / uiScale);
     }
 
     public record Origin(float x, float y) { }

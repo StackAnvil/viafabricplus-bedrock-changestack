@@ -173,6 +173,8 @@
     "features.render.MixinPictureInPictureRenderer",
     "features.render.MixinNativeUiPictures",
     "features.render.MixinBedrockBitmapFont",
+    "features.render.MixinBedrockTrueTypeAtlas",
+    "features.render.MixinBedrockTrueTypeFont",
     "features.render.MixinBedrockBitmapGlyphRenderState",
     "features.input.MixinKeyboardInput",
     "features.input.MixinLocalPlayerInput",

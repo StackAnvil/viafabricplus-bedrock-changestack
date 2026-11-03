@@ -100,7 +100,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         for (final var line : lines) {
             final int lineWidth = this.font.width(line);
             final int x = alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0;
-            final var origin = NativeUiFont.origin(box.bounds().x() + x * scale, y, scale, uiScale);
+            final var origin = NativeUiFont.origin(node, box.bounds().x() + x * scale, y, scale, uiScale);
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().translate(origin.x(), origin.y());

@@ -134,6 +134,34 @@ final class NativeUiRendererTest {
         }
     }
 
+    @Test
+    void submitsSelectedTrueTypeLabelsOnTheirDisplayGrid() {
+        try (final var viewport = mockStatic(NativeUiViewport.class)) {
+            viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(640, 360, 2, 2));
+            final var font = drawingFont();
+            final var renderer = new NativeUiRenderer(font, mock(NativeUiImages.class));
+            final var origins = new ArrayList<NativeUiFont.Origin>();
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            final var pose = new Matrix3x2fStack(16);
+            when(graphics.pose()).thenReturn(pose);
+            doAnswer(call -> {
+                origins.add(new NativeUiFont.Origin(pose.m20(), pose.m21()));
+                return null;
+            }).when(graphics).text(eq(font), any(FormattedCharSequence.class), eq(0), eq(0), anyInt(), eq(false));
+            for (final float[] sample : new float[][] {{10, 300}, {90, 300}, {170, 300}, {-10, -3}, {-.125F, -.125F}}) {
+                final var node = label("W");
+                node.properties().addProperty("font_origin_scale", 1.5F);
+                final var bounds = new NativeUiLayout.Rect(sample[0], sample[1], 70, 28);
+                final var box = new NativeUiLayout.Box(node, bounds, new NativeUiLayout.Rect(0, 0, 640, 360),
+                        new NativeUiLayout.Size(70, 28), bounds, 0, List.of());
+                renderer.label(graphics, box, 1);
+            }
+            assertEquals(List.of(new NativeUiFont.Origin(9.75F, 300.75F), new NativeUiFont.Origin(90, 300.75F),
+                    new NativeUiFont.Origin(169.5F, 300.75F), new NativeUiFont.Origin(-9.75F, -1.5F),
+                    new NativeUiFont.Origin(0, .75F)), origins);
+        }
+    }
+
     private static NativeUiLayout.Box box(final NativeUiScene.Node node, final float height) {
         final var bounds = new NativeUiLayout.Rect(0, 0, 70, height);
         return new NativeUiLayout.Box(node, bounds, new NativeUiLayout.Rect(0, 0, 640, 360),
