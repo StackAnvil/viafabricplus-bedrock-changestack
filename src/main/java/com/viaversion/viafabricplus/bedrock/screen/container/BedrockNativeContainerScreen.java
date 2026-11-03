@@ -696,8 +696,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     graphics.nextStratum();
                     layer = box.layer();
                 }
-                final var clip =
-                        box.node().type().equals("label") ? box.visibleBounds() : box.clip();
+                final var clip = box.clip();
                 NativeUiScissor.enable(graphics, clip);
                 try {
                     final String custom = box.node().string("renderer", "");

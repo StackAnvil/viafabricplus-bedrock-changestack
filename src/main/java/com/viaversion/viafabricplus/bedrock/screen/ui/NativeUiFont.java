@@ -45,6 +45,14 @@ public final class NativeUiFont {
         return height;
     }
 
+    /** Native labels admit rounded rows with a two-unit allowance on the final row. */
+    public static int visibleLines(final NativeUiScene.Node node, final float height) {
+        final float scale = scale(node);
+        if (scale == 0 || height < 0) return 0;
+        // Retain precision at the preceding float: float addition can round it onto the boundary.
+        return Math.max(0, (int) Math.floor(((double) height / scale + 2) / Math.ceil(lineHeight(node))));
+    }
+
     public static NativeUiLayout.Size intrinsic(final NativeUiScene.Node node, final float width,
                                              final int lines) {
         final float scale = scale(node);

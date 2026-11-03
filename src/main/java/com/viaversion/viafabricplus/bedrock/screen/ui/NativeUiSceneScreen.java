@@ -212,7 +212,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             NativeUiScene.Node tooltip = null;
             for (final NativeUiPresentation.Draw draw : draws) {
                 final var box = draw.box();
-                final var clip = box.node().type().equals("label") ? box.visibleBounds() : box.clip();
+                final var clip = box.clip();
                 if (draw.enabled() && draw.alpha() > 0 && box.node().type().equals("custom")
                     && box.node().string("renderer", "").equals("hover_text_renderer")
                     && !box.node().string("hover_text", "").isEmpty()) tooltip = box.node();

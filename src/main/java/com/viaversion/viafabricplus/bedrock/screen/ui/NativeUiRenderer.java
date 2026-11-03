@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.serialization.JsonOps;
 import java.util.IdentityHashMap;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -55,7 +56,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     @Override
     public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
         if (!node.type().equals("label")) return this.intrinsic(node);
-        final int lines = this.lines(node, this.text(node), NativeUiFont.wrapWidth(node, width)).size();
+        final int lines = this.lines(node, this.text(node), NativeUiFont.wrapWidth(node, width)).lines.size();
         return NativeUiFont.constrained(node, width, lines);
     }
 
@@ -69,7 +70,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     public NativeUiLayout.Size intrinsic(final NativeUiScene.Node node) {
         return switch (node.type()) {
             case "label" -> {
-                final var paragraphs = NativeUiText.paragraphs(this.text(node));
+                final var paragraphs = NativeUiText.labelParagraphs(this.text(node));
                 final int width = paragraphs.stream().mapToInt(this.font::width).max().orElse(0);
                 yield NativeUiFont.intrinsic(node, width, paragraphs.size());
             }
@@ -92,7 +93,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         final float scale = NativeUiFont.scale(node);
         if (scale == 0) return;
         final int width = NativeUiFont.wrapWidth(node, box.bounds().width());
-        final var lines = this.lines(node, text, width);
+        final var lines = this.lines(node, text, width).visible(this.font, NativeUiFont.visibleLines(node, box.bounds().height()));
         final String alignment = node.string("text_alignment", "left");
         final int uiScale = NativeUiViewport.current().scale();
         float y = box.bounds().y();
@@ -112,15 +113,39 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         }
     }
 
-    private List<FormattedCharSequence> lines(final NativeUiScene.Node node, final Component text, final int width) {
+    private WrappedText lines(final NativeUiScene.Node node, final Component text, final int width) {
         final var previous = this.wrapped.get(node);
-        if (previous != null && previous.text == text && previous.width == width) return previous.lines;
-        final var lines = NativeUiText.tooltipLines(this.font, text, width);
-        this.wrapped.put(node, new WrappedText(text, width, lines));
-        return lines;
+        if (previous != null && previous.text == text && previous.width == width) return previous;
+        final var value = new WrappedText(text, width, NativeUiText.labelLines(this.font, text, width));
+        this.wrapped.put(node, value);
+        return value;
     }
 
-    private record WrappedText(Component text, int width, List<FormattedCharSequence> lines) {}
+    private static final class WrappedText {
+        final Component text;
+        final int width;
+        final List<NativeUiText.Line> lines;
+        private int visible = -1;
+        private List<FormattedCharSequence> display = List.of();
+
+        WrappedText(final Component text, final int width, final List<NativeUiText.Line> lines) {
+            this.text = text;
+            this.width = width;
+            this.lines = lines;
+        }
+
+        List<FormattedCharSequence> visible(final Font font, final int limit) {
+            final int count = Math.min(limit, this.lines.size());
+            if (this.visible == count) return this.display;
+            final List<FormattedCharSequence> result = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                final var line = this.lines.get(i);
+                result.add(i + 1 == count && count < this.lines.size() ? line.ellipsis(font, this.width) : line.text());
+            }
+            this.visible = count;
+            return this.display = List.copyOf(result);
+        }
+    }
 
     public Component text(final NativeUiScene.Node node) {
         return this.texts.computeIfAbsent(node, value -> {

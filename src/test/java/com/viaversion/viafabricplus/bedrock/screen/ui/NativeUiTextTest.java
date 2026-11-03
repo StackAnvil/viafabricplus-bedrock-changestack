@@ -39,6 +39,50 @@ final class NativeUiTextTest {
         assertEquals(1, NativeUiText.paragraphs(Component.literal("literal\\ntext")).size());
     }
 
+    @Test
+    void truncationRetainsOriginalLineEndingStyleAndReservesTheWholeMarker() {
+        final var font = mock(Font.class);
+        final var splitter = new StringSplitter((codePoint, style) -> codePoint == '.' ? 2 : 6);
+        when(font.getSplitter()).thenReturn(splitter);
+        when(font.split(any(FormattedText.class), anyInt())).thenAnswer(call -> splitter
+            .splitLines((FormattedText) call.getArgument(0), (int) call.getArgument(1), Style.EMPTY).stream()
+            .map(Language.getInstance()::getVisualOrder).toList());
+        final var text = Component.literal("WWW").withStyle(ChatFormatting.RED)
+            .append(Component.literal("\nWWW").withStyle(ChatFormatting.GREEN));
+        final var line = NativeUiText.labelLines(font, text, 70).getFirst();
+        assertEquals("WW...", plain(line.ellipsis(font, 20)));
+        final var styles = new ArrayList<Style>();
+        line.ellipsis(font, 20).accept((index, style, codePoint) -> { styles.add(style); return true; });
+        assertEquals(Style.EMPTY.withColor(ChatFormatting.GREEN).getColor(), styles.getLast().getColor());
+        assertEquals(Style.EMPTY.withColor(ChatFormatting.RED).getColor(), styles.getFirst().getColor());
+        assertEquals("...", plain(line.ellipsis(font, 6)));
+        assertEquals("", plain(line.ellipsis(font, 5)));
+        final var blank = NativeUiText.labelLines(font, Component.literal("WWW\n\nWWW"), 70).get(1);
+        assertEquals("...", plain(blank.ellipsis(font, 70)));
+    }
+
+    @Test
+    void labelCarriageReturnsRemainGlyphsWhileTooltipCrLfKeepsItsParagraphContract() {
+        // MinecraftTen maps CR to a real blank glyph. Native 1.26.60.5 keeps W/CR/W on one line.
+        final var text = Component.literal("W\r").withStyle(ChatFormatting.RED)
+            .append(Component.literal("\nW\rW").withStyle(ChatFormatting.GREEN));
+        final var labels = NativeUiText.labelLines(font(), text, Integer.MAX_VALUE);
+        assertEquals(List.of("W\r", "W\rW"), labels.stream().map(line -> plain(line.text())).toList());
+        final var tooltips = NativeUiText.tooltipLines(font(), text, Integer.MAX_VALUE);
+        assertEquals(List.of("W", "W", "W"), tooltips.stream().map(NativeUiTextTest::plain).toList());
+    }
+
+    @Test
+    void labelNulTerminatesVisibleTextAcrossStyledRuns() {
+        final var text = Component.literal("W" + (char) 0 + "ignored\nsuffix").withStyle(ChatFormatting.RED)
+            .append(Component.literal("tail").withStyle(ChatFormatting.GREEN));
+        final var labels = NativeUiText.labelLines(font(), text, Integer.MAX_VALUE);
+        assertEquals(List.of("W"), labels.stream().map(line -> plain(line.text())).toList());
+        assertEquals(Style.EMPTY.withColor(ChatFormatting.RED).getColor(), labels.getFirst().ending().getColor());
+        assertTrue(NativeUiText.tooltipLines(font(), text, Integer.MAX_VALUE).stream().map(NativeUiTextTest::plain)
+            .reduce("", String::concat).contains("tail"));
+    }
+
     private static Font font() {
         final var font = mock(Font.class);
         final var splitter = new StringSplitter((codePoint, style) -> 1);
