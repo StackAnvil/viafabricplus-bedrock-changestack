@@ -17,6 +17,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScreen;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import java.util.ArrayList;
@@ -697,8 +698,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 }
                 final var clip =
                         box.node().type().equals("label") ? box.visibleBounds() : box.clip();
-                graphics.enableScissor(Math.round(clip.x()), Math.round(clip.y()),
-                    Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
+                NativeUiScissor.enable(graphics, clip);
                 try {
                     final String custom = box.node().string("renderer", "");
                     if (box.node().string("inventory_count", "").equals("slot"))

@@ -31,8 +31,17 @@ public final class NativeUiGraphics extends GuiGraphicsExtractor {
     @Override public int guiHeight() { return this.viewport == null ? super.guiHeight() : this.viewport.height(); }
     @Override public void requestCursor(final CursorType cursor) { this.parent.requestCursor(cursor); }
 
+    NativeUiViewport viewport() { return this.viewport; }
+
+    @Override
+    public void enableScissor(final int left, final int top, final int right, final int bottom) {
+        NativeUiScissor.enable(this, new NativeUiLayout.Rect(left, top, right - left, bottom - top));
+    }
+
     @Override
     public boolean containsPointInScissor(final int x, final int y) {
+        final var clip = NativeUiScissor.from(this.scissorStack.peek());
+        if (clip != null) return clip.pixels().containsPoint(x * this.viewport.scale(), y * this.viewport.scale());
         return super.containsPointInScissor(this.viewport.pixel(x), this.viewport.pixel(y));
     }
 

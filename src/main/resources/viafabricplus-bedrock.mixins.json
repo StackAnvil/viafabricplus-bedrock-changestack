@@ -239,6 +239,8 @@
     "features.entities.MixinFishingHookOwner",
     "features.input.MixinNativeUiInput",
     "features.render.MixinNativeUiExtraction",
+    "features.render.MixinNativeUiScissorArea",
+    "features.render.MixinNativeUiScissorRenderer",
     "features.render.MixinNativeHudOverlays",
     "features.render.MixinNativeUiViewport"
   ],

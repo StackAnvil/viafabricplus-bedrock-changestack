@@ -217,8 +217,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                     && box.node().string("renderer", "").equals("hover_text_renderer")
                     && !box.node().string("hover_text", "").isEmpty()) tooltip = box.node();
                 if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
-                graphics.enableScissor(Math.round(clip.x()), Math.round(clip.y()),
-                    Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
+                NativeUiScissor.enable(graphics, clip);
                 try {
                     final var node = box.node();
                     this.renderer().draw(graphics, draw, this.animations);

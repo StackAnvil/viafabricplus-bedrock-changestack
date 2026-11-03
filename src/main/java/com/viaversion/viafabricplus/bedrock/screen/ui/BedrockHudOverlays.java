@@ -101,8 +101,7 @@ public final class BedrockHudOverlays {
                 for (final var draw : draws) {
                     if (draw.alpha() <= 0 || draw.box().visibleBounds().width() <= 0 || draw.box().visibleBounds().height() <= 0) continue;
                     final var clip = draw.box().clip();
-                    graphics.enableScissor(Math.round(clip.x()), Math.round(clip.y()),
-                            Math.round(clip.x() + clip.width()), Math.round(clip.y() + clip.height()));
+                    NativeUiScissor.enable(graphics, clip);
                     try { renderer.draw(graphics, draw, state.animations()); }
                     finally { graphics.disableScissor(); }
                 }
