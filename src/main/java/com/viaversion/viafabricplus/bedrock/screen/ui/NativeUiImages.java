@@ -180,7 +180,8 @@ public final class NativeUiImages implements AutoCloseable {
         for (final var region : NativeUiImageRegions.regions(node, box.bounds(), animations.source(node, image.width, image.height))) {
             final int x0 = Math.round(Math.min(region.x0(), region.x1())), x1 = Math.round(Math.max(region.x0(), region.x1()));
             final int y0 = Math.round(Math.min(region.y0(), region.y1())), y1 = Math.round(Math.max(region.y0(), region.y1()));
-            if (x0 == x1 || y0 == y1 || region.u0() == region.u1() || region.v0() == region.v1()) continue;
+            // Native solid nine-slices can stretch a single texture point across a nonempty region.
+            if (x0 == x1 || y0 == y1) continue;
             final boolean reverseX = region.x0() > region.x1(), reverseY = region.y0() > region.y1();
             graphics.innerBlit(RenderPipelines.GUI_TEXTURED, image.id, x0, x1, y0, y1,
                 (reverseX ? region.u1() : region.u0()) / image.width, (reverseX ? region.u0() : region.u1()) / image.width,

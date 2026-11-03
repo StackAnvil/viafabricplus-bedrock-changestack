@@ -13,6 +13,9 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -25,6 +28,32 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 final class NativeUiImagesTest {
+    @Test
+    void drawsNineSliceInteriorsThatSampleOneTexturePointButSkipsEmptyDestinations() {
+        // The native 1.26.60.5 Black texture is 2x2 with one-pixel borders and a 2x2 base.
+        final JsonObject properties = new JsonObject();
+        properties.addProperty("texture", texture(0));
+        properties.addProperty("nineslice_size", 1);
+        final var node = new NativeUiScene.Node("background", "image", properties, List.of(), Integer.MIN_VALUE);
+        final var id = Identifier.parse(texture(0));
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var animations = new NativeUiAnimations();
+        try (final var images = spy(new NativeUiImages())) {
+            doReturn(new NativeUiImages.Image(id, 2, 2, null)).when(images).image(node);
+            final var bounds = new NativeUiLayout.Rect(0, 0, 640, 360);
+            final var box = new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(2, 2), bounds, 0, List.of());
+            images.draw(graphics, box, 0xFFFFFFFF, animations);
+            verify(graphics).innerBlit(RenderPipelines.GUI_TEXTURED, id, 1, 639, 1, 359,
+                .5F, .5F, .5F, .5F, 0xFFFFFFFF);
+
+            clearInvocations(graphics);
+            final var empty = new NativeUiLayout.Rect(0, 0, 0, 360);
+            images.draw(graphics, new NativeUiLayout.Box(node, empty, bounds, new NativeUiLayout.Size(2, 2), empty, 0, List.of()),
+                0xFFFFFFFF, animations);
+            verifyNoInteractions(graphics);
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"16,12", "963,5916"})
     void retainsFrameStripsAcrossMetadataEvictionAndSourceReload(final int width, final int height) throws Exception {
