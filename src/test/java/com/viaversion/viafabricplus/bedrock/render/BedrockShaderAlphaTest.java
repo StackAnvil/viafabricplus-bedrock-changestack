@@ -9,18 +9,22 @@ final class BedrockShaderAlphaTest {
     @Test
     void scopesTheReferenceToEachBindingAndRestoresNestedJavaAndNativeDraws() {
         assertEquals(0.1F, BedrockShaderAlpha.reference(0.1F));
-        BedrockShaderAlpha.bind(0.5F, true, () -> {
+        BedrockShaderAlpha.bind(0.5F, true, true, () -> {
             assertTrue(BedrockShaderAlpha.masked());
+            assertTrue(BedrockShaderAlpha.playerFade());
             assertEquals(0.5F, BedrockShaderAlpha.reference(0.1F));
             BedrockShaderAlpha.bind(Float.NaN, () -> {
+                assertFalse(BedrockShaderAlpha.playerFade());
                 assertFalse(BedrockShaderAlpha.masked());
                 assertEquals(0.1F, BedrockShaderAlpha.reference(0.1F));
             });
             assertTrue(BedrockShaderAlpha.masked());
+            assertTrue(BedrockShaderAlpha.playerFade());
             assertEquals(0.5F, BedrockShaderAlpha.reference(0.1F));
             BedrockShaderAlpha.bind(0F, () -> assertEquals(0F, BedrockShaderAlpha.reference(0.1F)));
             assertEquals(0.5F, BedrockShaderAlpha.reference(0.1F));
         });
+        assertFalse(BedrockShaderAlpha.playerFade());
         assertFalse(BedrockShaderAlpha.masked());
         assertEquals(0.1F, BedrockShaderAlpha.reference(0.1F));
     }
@@ -32,6 +36,7 @@ final class BedrockShaderAlphaTest {
             assertEquals(0.1F, CompletableFuture.supplyAsync(() -> BedrockShaderAlpha.reference(0.1F)).join());
             throw failure;
         })));
+        assertFalse(BedrockShaderAlpha.playerFade());
         assertFalse(BedrockShaderAlpha.masked());
         assertEquals(0.1F, BedrockShaderAlpha.reference(0.1F));
     }

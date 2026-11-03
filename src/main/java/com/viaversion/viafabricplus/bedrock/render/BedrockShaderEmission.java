@@ -59,13 +59,14 @@ public final class BedrockShaderEmission {
 
     private static RenderPipeline createEmissionPipeline(final RenderPipeline body) {
         final var depth = body.getDepthStencilState();
-        return BedrockShaderPipelines.register(RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET, RenderPipelines.EYES_SNIPPET)
+        final var builder = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET, RenderPipelines.EYES_SNIPPET)
                     .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", body.getLocation().getPath() + "_emission"))
                     .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER1)
                     .withCull(body.isCull()).withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
                     .withDepthStencilState(depth == null ? java.util.Optional.empty()
-                            : java.util.Optional.of(new com.mojang.renderpearl.api.pipeline.DepthStencilState(depth.depthTest(), false)))
-                    .build(), RenderPipelines.EYES);
+                            : java.util.Optional.of(new com.mojang.renderpearl.api.pipeline.DepthStencilState(depth.depthTest(), false)));
+        if (body.getShaderDefines().flags().contains("PLAYER_NEAR_FADE")) builder.withShaderDefine("PLAYER_NEAR_FADE");
+        return BedrockShaderPipelines.register(builder.build(), RenderPipelines.EYES);
     }
 
     /** The additive draw must use the same pack vertex stages as its depth-writing body. */
@@ -77,8 +78,8 @@ public final class BedrockShaderEmission {
 
     static void register(final RenderType type, final Identifier texture, final BedrockActorMaterialDefinitions.Material material,
                          final boolean unlit, final float multiplier, final BedrockActorUvTransform uv,
-                         final boolean nether) {
-        MATERIALS.put(type, new EmissionKey(texture, material, unlit, multiplier, uv, nether));
+                         final boolean nether, final boolean playerFade) {
+        MATERIALS.put(type, new EmissionKey(texture, material, unlit, multiplier, uv, nether, playerFade));
     }
 
     public static List<Pass> passes(final RenderType type) {
@@ -87,7 +88,8 @@ public final class BedrockShaderEmission {
         try {
             final Textures textures = textures(material.texture());
             return textures.passes.computeIfAbsent(material, key -> {
-                final RenderType lit = BedrockActorRenderTypes.create(List.of(textures.litId), key.material().withoutEmission(), key.unlit(), key.multiplier(), key.uv(), key.nether());
+                final RenderType body = BedrockActorRenderTypes.create(List.of(textures.litId), key.material().withoutEmission(), key.unlit(), key.multiplier(), key.uv(), key.nether());
+                final RenderType lit = key.playerFade() ? BedrockActorRenderTypes.forPlayer(body) : body;
                 final RenderType emission = RenderType.create("bedrock_emission", RenderSetup.builder(emissionPipeline(lit.pipeline()))
                         .withTexture("Sampler0", textures.emissionId).useLightmap().useOverlay().createRenderSetup());
                 // Radiance bypasses the native lighting multiplier but shares its texture coordinates.
@@ -172,7 +174,7 @@ public final class BedrockShaderEmission {
 
     public record Pass(RenderType type, boolean emission) {}
     private record EmissionKey(Identifier texture, BedrockActorMaterialDefinitions.Material material, boolean unlit, float multiplier,
-                            BedrockActorUvTransform uv, boolean nether) {}
+                            BedrockActorUvTransform uv, boolean nether, boolean playerFade) {}
 
     private static final class Textures {
         private AbstractTexture source;

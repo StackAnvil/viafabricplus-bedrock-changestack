@@ -38,7 +38,7 @@ final class BedrockPersonaLayer extends RenderLayer<AvatarRenderState, PlayerMod
         this.surfaceModel.setupAnim(state);
         final RenderType renderType;
         if (BedrockPlayerRenderer.usesNativeMaterial(state, !state.isInvisible, false)) {
-            renderType = this.nativeMaterial();
+            renderType = BedrockActorRenderTypes.forPlayer(this.nativeMaterial());
         } else {
             renderType = RenderTypes.entityTranslucent(this.surfaceTexture);
         }

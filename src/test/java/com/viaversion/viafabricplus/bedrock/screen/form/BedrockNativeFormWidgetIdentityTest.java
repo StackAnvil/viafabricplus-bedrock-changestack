@@ -16,6 +16,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.sounds.SoundManager;
@@ -47,7 +48,8 @@ class BedrockNativeFormWidgetIdentityTest {
         json.addProperty("format", 2);
         json.add("root", root);
         final var scene = new BedrockFormScene(NativeUiScene.parse(json.toString(), Set.of()).root(),
-            new BedrockFormScene.Fallback("", "", List.of("", "", "")));
+            new BedrockFormScene.Fallback("", "", 3, List.of(new BedrockFormScene.FallbackButton(0, ""),
+                new BedrockFormScene.FallbackButton(1, ""), new BedrockFormScene.FallbackButton(2, ""))));
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         final Minecraft game = mock(Minecraft.class);
@@ -77,6 +79,37 @@ class BedrockNativeFormWidgetIdentityTest {
                     new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
                 forms.verifyNoMoreInteractions();
             }
+        }
+    }
+
+    @Test
+    void filteredFallbackButtonsKeepTheirSourceIndexAndRespondOnlyOnce() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final Font font = mock(Font.class);
+        when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
+        final Minecraft game = mock(Minecraft.class);
+        when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
+        final var fontField = Minecraft.class.getField("font");
+        fontField.setAccessible(true);
+        fontField.set(game, font);
+        try (final var singleton = mockStatic(Minecraft.class); final var forms = mockStatic(BedrockNativeForms.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var fallback = new BedrockFormScene.Fallback("Menu", "", 10, List.of(
+                    new BedrockFormScene.FallbackButton(0, "Choice"), new BedrockFormScene.FallbackButton(8, "Close")));
+            final var screen = new BedrockFallbackFormScreen(null, 27, fallback);
+            screen.width = 320;
+            screen.height = 200;
+            screen.init();
+            assertEquals(2, screen.children().size());
+            assertEquals("Close", ((Button) screen.children().get(1)).getMessage().getString());
+            assertTrue(screen.mouseClicked(new MouseButtonEvent(160, 70,
+                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false));
+            forms.verify(() -> BedrockNativeForms.respond(null, 27, 8));
+            screen.mouseClicked(new MouseButtonEvent(160, 70,
+                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+            forms.verifyNoMoreInteractions();
+            verify(game).setScreenAndShow(null);
         }
     }
 

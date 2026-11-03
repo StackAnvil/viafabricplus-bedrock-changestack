@@ -22,7 +22,8 @@ public abstract class MixinNativeShaderCompilation {
         // Wrap the complete method so this sees Iris's cached override, including cancelled returns.
         final CompiledRenderPipeline compiled = BedrockShaderPipelines.compiling(pipeline, () -> original.call(pipeline));
         if (compiled instanceof FrontendRenderPipeline frontend && frontend.backendRenderPipeline() instanceof IBedrockShaderPipeline material) {
-            material.bedrock$material(BedrockShaderPipelines.alphaReference(pipeline), pipeline.getShaderDefines().flags().contains("MASKED_MULTITEXTURE"));
+            material.bedrock$material(BedrockShaderPipelines.alphaReference(pipeline), pipeline.getShaderDefines().flags().contains("MASKED_MULTITEXTURE"),
+                    pipeline.getShaderDefines().flags().contains("PLAYER_NEAR_FADE"));
         }
         return compiled;
     }

@@ -25,7 +25,7 @@ final class BedrockPlayerCostumeLayer extends RenderLayer<AvatarRenderState, Pla
             final var draw = new BedrockPlayerCostumeModel.Draw(state, surface.visibility());
             surface.model().setupAnim(draw);
             collector.order(1).submitModel(surface.model(), draw, poses,
-                    surface.renderType(),
+                    BedrockActorRenderTypes.forPlayer(surface.renderType()),
                     BedrockActorRenderTypes.lightCoords(light, surface.ignoreLighting()), OverlayTexture.NO_OVERLAY, state.outlineColor);
         }
     }

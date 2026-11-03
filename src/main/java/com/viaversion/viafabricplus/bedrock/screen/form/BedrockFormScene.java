@@ -5,13 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonElement;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 
 /** A bounded, core-resolved scene. Layout never interprets server response indices. */
 public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
@@ -21,7 +22,7 @@ public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
         final JsonObject scene = JsonParser.parseString(json).getAsJsonObject();
         final Fallback fallback = fallback(scene);
         final NativeUiScene.Node root = NativeUiScene.parse(json, RENDERERS).root();
-        validateActions(root, fallback.buttons.size());
+        validateActions(root, fallback.sourceButtonCount());
         return new BedrockFormScene(root, fallback);
     }
 
@@ -42,13 +43,32 @@ public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
     private static Fallback fallback(final JsonObject scene) {
         final JsonObject form = scene.getAsJsonObject("fallback");
         if (form == null) throw new IllegalArgumentException("Missing native form fallback");
-        final List<String> buttons = new ArrayList<>();
+        final List<FallbackButton> buttons = new ArrayList<>();
         if (form.has("buttons")) {
             final var entries = form.getAsJsonArray("buttons");
             if (entries.size() > 1024) throw new IllegalArgumentException("Too many form buttons");
-            for (final var entry : entries) buttons.add(string(entry.getAsJsonObject(), "text", ""));
+            for (int index = 0; index < entries.size(); index++)
+                buttons.add(new FallbackButton(index, string(entries.get(index).getAsJsonObject(), "text", "")));
         }
-        return new Fallback(string(form, "title", ""), string(form, "content", ""), List.copyOf(buttons));
+        final var original = new Fallback(string(form, "title", ""), string(form, "content", ""), buttons.size(), buttons);
+        if (!scene.has("root") || !scene.get("root").isJsonObject() || !scene.has("format")) return original;
+        try {
+            // Custom forms retain their title and typed input fallback in the protocol layer.
+            if (scene.get("format").getAsInt() != 1) return original;
+            final var presentation = ServerFormUi.presentation(scene);
+            if (presentation.buttons().isEmpty() || presentation.buttons().keySet().stream()
+                    .anyMatch(index -> index < 0 || index >= original.sourceButtonCount())) return original;
+            final List<FallbackButton> projected = new ArrayList<>();
+            for (final var button : original.buttons()) {
+                final String caption = presentation.buttons().get(button.responseIndex());
+                if (caption != null) projected.add(new FallbackButton(button.responseIndex(),
+                        caption.isBlank() ? button.caption() : caption));
+            }
+            return new Fallback(presentation.title(), presentation.content(), original.sourceButtonCount(), projected);
+        } catch (final RuntimeException unsupported) {
+            // A rejected scene can still carry an intact original form.
+            return original;
+        }
     }
 
     public static String string(final JsonObject properties, final String key, final String fallback) {
@@ -56,5 +76,9 @@ public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
         return value == null || !value.isJsonPrimitive() ? fallback : value.getAsString();
     }
 
-    public record Fallback(String title, String content, List<String> buttons) {}
+    public record FallbackButton(int responseIndex, String caption) {}
+
+    public record Fallback(String title, String content, int sourceButtonCount, List<FallbackButton> buttons) {
+        public Fallback { buttons = List.copyOf(buttons); }
+    }
 }

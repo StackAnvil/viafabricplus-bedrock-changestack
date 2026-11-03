@@ -29,7 +29,7 @@ public final class BedrockEquippedAttachableLayer extends RenderLayer<AvatarRend
             collector.order(1).submitModel(surface.model(),
                     new BedrockPlayerAttachables.Draw(deformations, BedrockAnimatedModel.boneMatrices(owner),
                             surface.bindings(), surface.selection(), surface.pose()), poses,
-                    surface.renderType(), BedrockActorRenderTypes.lightCoords(light, surface.selection().ignoreLighting()),
+                    BedrockActorRenderTypes.forPlayer(surface.renderType()), BedrockActorRenderTypes.lightCoords(light, surface.selection().ignoreLighting()),
                     OverlayTexture.NO_OVERLAY, state.outlineColor);
         }
     }

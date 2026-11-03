@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import java.util.Map;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -28,6 +29,63 @@ final class BedrockFormSceneTest {
         assertEquals(-1, scene(button).root().action());
         button.add("size", pair("100% + bogus", 20));
         assertThrows(IllegalArgumentException.class, () -> layout(scene(button), 320, 200));
+    }
+
+    @Test
+    void failedAuthoredControlsKeepResolvedFallbackCaptionsAndSparseResponses() {
+        final JsonObject root = node("panel", 200, 100);
+        final JsonObject title = node("label", 200, 20);
+        title.addProperty("text", "Menu");
+        final JsonObject choice = node("button", 200, 20);
+        choice.addProperty("action", 0);
+        final JsonObject label = node("label", 200, 20);
+        label.addProperty("text", "Resolved choice");
+        final JsonArray captions = new JsonArray();
+        captions.add(label);
+        choice.add("children", captions);
+        final JsonObject close = node("custom", 20, 20);
+        close.addProperty("renderer", "unsupported_renderer");
+        close.addProperty("action", 8);
+        close.addProperty("tts_name", "accessibility.button.tts.title");
+        final JsonObject hidden = node("button", 200, 20);
+        hidden.addProperty("action", 1);
+        hidden.addProperty("visible", false);
+        final JsonArray children = new JsonArray();
+        children.add(title); children.add(close); children.add(choice); children.add(hidden);
+        root.add("children", children);
+        final JsonObject payload = json(root);
+        payload.getAsJsonObject("fallback").addProperty("title", "selector_Menu");
+        payload.getAsJsonObject("fallback").getAsJsonArray("buttons").get(8).getAsJsonObject().addProperty("text", "Close");
+
+        assertThrows(IllegalArgumentException.class, () -> BedrockFormScene.parse(payload.toString()));
+        final var fallback = BedrockFormScene.fallback(payload.toString());
+        assertEquals("Menu", fallback.title());
+        assertEquals(10, fallback.sourceButtonCount());
+        assertEquals(List.of(new BedrockFormScene.FallbackButton(0, "Resolved choice"),
+                new BedrockFormScene.FallbackButton(8, "Close")), fallback.buttons());
+        // The source index remains valid even when it exceeds the displayed button count.
+        close.addProperty("type", "button");
+        assertEquals(fallback, BedrockFormScene.parse(payload.toString()).fallback());
+    }
+
+    @Test
+    void malformedProjectionKeepsOriginalActionsAndCustomFormsKeepTheirOwnTitle() {
+        final JsonObject root = node("label", 200, 20);
+        root.addProperty("text", "First question");
+        final JsonObject custom = json(root);
+        custom.addProperty("format", 2);
+        custom.getAsJsonObject("fallback").addProperty("title", "Questionnaire");
+        custom.getAsJsonObject("fallback").add("buttons", new JsonArray());
+        assertEquals("Questionnaire", BedrockFormScene.fallback(custom.toString()).title());
+        final JsonObject malformed = json(root);
+        malformed.getAsJsonObject("fallback").addProperty("title", "Original form");
+        final JsonArray invalid = new JsonArray();
+        invalid.add("unsupported child");
+        root.add("children", invalid);
+        final var fallback = BedrockFormScene.fallback(malformed.toString());
+        assertEquals("Original form", fallback.title());
+        assertEquals(10, fallback.buttons().size());
+        assertEquals(new BedrockFormScene.FallbackButton(9, "9"), fallback.buttons().getLast());
     }
 
     private static JsonObject json(final JsonObject root) {

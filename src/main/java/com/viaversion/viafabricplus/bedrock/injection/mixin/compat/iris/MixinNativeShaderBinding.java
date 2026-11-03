@@ -21,14 +21,18 @@ public abstract class MixinNativeShaderBinding implements IBedrockShaderPipeline
     @Unique
     private boolean bedrock$masked;
 
+    @Unique
+    private boolean bedrock$playerFade;
+
     @Override
-    public void bedrock$material(final float reference, final boolean masked) {
+    public void bedrock$material(final float reference, final boolean masked, final boolean playerFade) {
         this.bedrock$alphaReference = reference;
         this.bedrock$masked = masked;
+        this.bedrock$playerFade = playerFade;
     }
 
     @WrapMethod(method = "bind")
     private void bedrock$material(final Operation<Void> original) {
-        BedrockShaderAlpha.bind(this.bedrock$alphaReference, this.bedrock$masked, () -> original.call());
+        BedrockShaderAlpha.bind(this.bedrock$alphaReference, this.bedrock$masked, this.bedrock$playerFade, () -> original.call());
     }
 }

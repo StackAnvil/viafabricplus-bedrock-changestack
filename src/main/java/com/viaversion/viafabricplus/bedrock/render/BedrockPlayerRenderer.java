@@ -55,7 +55,7 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
     protected RenderType getRenderType(final AvatarRenderState state, final boolean visible, final boolean translucent, final boolean glowing) {
         if (!BedrockPlayerSkins.serverBodyVisible(state)) return null;
         if (usesNativeMaterial(state, visible, translucent)) {
-            return this.nativeMaterial(this.getTextureLocation(state));
+            return BedrockActorRenderTypes.forPlayer(this.nativeMaterial(this.getTextureLocation(state)));
         }
         return super.getRenderType(state, visible, translucent, glowing);
     }

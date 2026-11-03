@@ -22,22 +22,31 @@ public final class BedrockShaderAlpha {
     }
 
     public static boolean masked() { return REFERENCE.get().masked; }
+    public static boolean playerFade() { return REFERENCE.get().playerFade; }
 
     public static void bind(final float reference, final boolean masked, final Runnable action) {
+        bind(reference, masked, false, action);
+    }
+
+    public static void bind(final float reference, final boolean masked, final boolean playerFade, final Runnable action) {
         final State current = REFERENCE.get();
         final float previous = current.reference;
         final boolean previousMask = current.masked;
+        final boolean previousFade = current.playerFade;
         current.reference = reference;
         current.masked = masked;
+        current.playerFade = playerFade;
         try {
             action.run();
         } finally {
             current.reference = previous;
             current.masked = previousMask;
+            current.playerFade = previousFade;
         }
     }
     private static final class State {
         private float reference = Float.NaN;
         private boolean masked;
+        private boolean playerFade;
     }
 }

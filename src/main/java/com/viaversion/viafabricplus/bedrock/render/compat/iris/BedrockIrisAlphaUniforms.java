@@ -12,6 +12,7 @@ import org.lwjgl.opengl.GL46C;
 /** Locations belong to one program; values belong to each pipeline bind. */
 public final class BedrockIrisAlphaUniforms {
     private final int enabled;
+    private final int playerFade;
     private final int reference;
     private final int sampler;
     private final int opaque;
@@ -22,6 +23,7 @@ public final class BedrockIrisAlphaUniforms {
 
     public BedrockIrisAlphaUniforms(final int program) {
         this.enabled = GL46C.glGetUniformLocation(program, BedrockIrisAlpha.ENABLED);
+        this.playerFade = GL46C.glGetUniformLocation(program, BedrockIrisAlpha.PLAYER_FADE);
         this.reference = GL46C.glGetUniformLocation(program, BedrockIrisAlpha.REFERENCE);
         this.sampler = GL46C.glGetUniformLocation(program, BedrockIrisAlpha.SAMPLER);
         this.opaque = GL46C.glGetUniformLocation(program, BedrockIrisMaskedTexture.OPAQUE);
@@ -35,6 +37,7 @@ public final class BedrockIrisAlphaUniforms {
     public void bind() {
         final float nativeReference = BedrockShaderAlpha.reference(Float.NaN);
         GL46C.glUniform1i(this.enabled, Float.isNaN(nativeReference) ? 0 : 1);
+        GL46C.glUniform1i(this.playerFade, BedrockShaderAlpha.playerFade() ? 1 : 0);
         GL46C.glUniform1f(this.reference, Float.isNaN(nativeReference) ? 0F : nativeReference);
         GL46C.glUniform1i(this.opaque, nativeReference == BedrockShaderAlpha.OPAQUE_REFERENCE ? 1 : 0);
         // A pack may replace gtexture. This separate sampler always reads the actor's unit zero.

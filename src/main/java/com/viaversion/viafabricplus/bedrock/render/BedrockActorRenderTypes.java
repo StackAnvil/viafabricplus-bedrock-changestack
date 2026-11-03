@@ -13,6 +13,10 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorRenderType;
+import com.google.common.base.Suppliers;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.Supplier;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
@@ -29,6 +33,8 @@ public final class BedrockActorRenderTypes {
     public static final List<RenderPipeline> PIPELINES = List.copyOf(MATERIAL_PIPELINES.values());
     private static final java.util.Map<RenderType, java.util.function.Supplier<RenderType>> GUI_TYPES = new java.util.WeakHashMap<>();
 
+    private static final Map<RenderType, Supplier<RenderType>> PLAYER_TYPES = new WeakHashMap<>();
+
     private BedrockActorRenderTypes() {}
 
     private static java.util.Map<PipelineKey, RenderPipeline> pipelines() {
@@ -41,7 +47,7 @@ public final class BedrockActorRenderTypes {
                             for (final boolean nether : new boolean[] {false, true})
                                 for (final boolean masked : new boolean[] {false, true}) {
                                     if ((unlit || gui) && nether || masked && (!alphaTest || emissive)) continue;
-                                    final var key = new PipelineKey(alphaTest, cull, unlit, emissive, nether, gui, masked, false, GlintLighting.NONE, BedrockActorDepth.DEFAULT, true);
+                                    final var key = new PipelineKey(alphaTest, cull, unlit, emissive, nether, gui, masked, false, GlintLighting.NONE, BedrockActorDepth.DEFAULT, true, false);
                                     result.put(key, pipeline(key));
                                 }
         return result;
@@ -49,7 +55,7 @@ public final class BedrockActorRenderTypes {
 
     private static RenderPipeline pipeline(final PipelineKey key) {
         final var builder = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
-            .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_" + key.alphaTest + "_" + key.cull + "_" + key.unlit + "_" + key.emissive + "_" + key.nether + (key.gui ? "_gui" : "") + (key.masked ? "_masked" : "") + (key.colorMask ? "_tint" : "") + (key.alphaWrite ? "" : "_no_alpha") + (key.glint == GlintLighting.NONE ? "" : key.glint == GlintLighting.LIGHTMAP ? "_glint_lightmap" : "_glint") + (key.depth.equals(BedrockActorDepth.DEFAULT) ? "" : "_depth_" + key.depth.suffix())))
+            .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_" + key.alphaTest + "_" + key.cull + "_" + key.unlit + "_" + key.emissive + "_" + key.nether + (key.gui ? "_gui" : "") + (key.playerFade ? "_player_fade" : "") + (key.masked ? "_masked" : "") + (key.colorMask ? "_tint" : "") + (key.alphaWrite ? "" : "_no_alpha") + (key.glint == GlintLighting.NONE ? "" : key.glint == GlintLighting.LIGHTMAP ? "_glint_lightmap" : "_glint") + (key.depth.equals(BedrockActorDepth.DEFAULT) ? "" : "_depth_" + key.depth.suffix())))
             .withVertexShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
@@ -69,6 +75,7 @@ public final class BedrockActorRenderTypes {
                 .withUniform("BedrockGlintInfo", UniformType.UNIFORM_BUFFER)
                 .withUniform("BedrockGlintTexture", UniformType.COMBINED_IMAGE_SAMPLER).build());
         if (key.glint == GlintLighting.LIGHTMAP) builder.withShaderDefine("GLINT_LIGHTMAP");
+        if (key.playerFade) builder.withShaderDefine("PLAYER_NEAR_FADE");
         if (key.alphaTest) builder.withShaderDefine("ALPHA_TEST");
         if (key.unlit) builder.withShaderDefine("IGNORE_LIGHTING");
         if (key.nether) builder.withShaderDefine("NETHER_LIGHTING");
@@ -124,9 +131,16 @@ public final class BedrockActorRenderTypes {
     private static RenderType create(final List<Identifier> textures, final BedrockActorMaterialDefinitions.Material material,
             final boolean ignoreLighting, final float multiplier, final BedrockActorUvTransform uv,
             final boolean netherLighting, final BedrockActorGlint glint, final GlintLighting lighting, final BedrockActorTint tint) {
+        return create(textures, material, ignoreLighting, multiplier, uv, netherLighting, glint, lighting, tint, false);
+    }
+
+    private static RenderType create(final List<Identifier> textures, final BedrockActorMaterialDefinitions.Material material,
+            final boolean ignoreLighting, final float multiplier, final BedrockActorUvTransform uv,
+            final boolean netherLighting, final BedrockActorGlint glint, final GlintLighting lighting,
+            final BedrockActorTint tint, final boolean playerFade) {
         if (material.colorMask() && tint == null) throw new IllegalArgumentException("Native tint input is unavailable");
-        final var pipeline = glint == null ? selectPipeline(material, ignoreLighting, netherLighting)
-                : selectGlintPipeline(material, ignoreLighting, netherLighting, lighting);
+        final var pipeline = glint == null ? selectPipeline(material, ignoreLighting, netherLighting, playerFade)
+                : selectGlintPipeline(material, ignoreLighting, netherLighting, lighting, playerFade);
         final var setup = textures(RenderSetup.builder(pipeline), textures, material);
         if (glint != null) {
             if (textures.size() < 2) throw new IllegalArgumentException("Missing native glint sampler binding");
@@ -137,10 +151,20 @@ public final class BedrockActorRenderTypes {
         ((IBedrockActorRenderType) type).bedrock$uvTransform(uv);
         ((IBedrockActorRenderType) type).bedrock$glint(glint);
         ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() ? tint : null);
-        if (material.emissive()) BedrockShaderEmission.register(type, textures.getFirst(), material, ignoreLighting, multiplier, uv, netherLighting);
+        if (material.emissive()) BedrockShaderEmission.register(type, textures.getFirst(), material, ignoreLighting, multiplier, uv, netherLighting, playerFade);
         final var bindings = List.copyOf(textures);
         GUI_TYPES.put(type, com.google.common.base.Suppliers.memoize(() -> createGui(bindings, material, ignoreLighting, multiplier, uv, glint, tint)));
+        if (!playerFade) {
+            PLAYER_TYPES.put(type, Suppliers.memoize(() -> create(bindings, material, ignoreLighting,
+                    multiplier, uv, netherLighting, glint, lighting, tint, true)));
+        }
         return type;
+    }
+
+    /** World player surfaces fade without changing a cached hand or unrelated actor material. */
+    public static RenderType forPlayer(final RenderType type) {
+        final var player = PLAYER_TYPES.get(type);
+        return player == null ? type : player.get();
     }
 
     /** A queued GUI draw must retain its own pipeline without changing the cached world material. */
@@ -159,7 +183,7 @@ public final class BedrockActorRenderTypes {
         if (material.colorMask() && tint == null) throw new IllegalArgumentException("Native tint input is unavailable");
         final var pipeline = glint == null ? selectGuiPipeline(material, ignoreLighting)
                 : MATERIAL_PIPELINES.computeIfAbsent(new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting,
-                    false, false, true, false, false, GlintLighting.EXPLICIT, material.depth(), true), BedrockActorRenderTypes::pipeline);
+                    false, false, true, false, false, GlintLighting.EXPLICIT, material.depth(), true, false), BedrockActorRenderTypes::pipeline);
         final var setup = textures(RenderSetup.builder(pipeline), textures, material);
         if (glint != null) setup.withTexture("BedrockGlintTexture", textures.get(1), () -> repeatedSampler(textures.get(1)));
         final var type = RenderType.create("bedrock_gui_actor", setup.useLightmap().useOverlay().createRenderSetup());
@@ -172,22 +196,32 @@ public final class BedrockActorRenderTypes {
 
     static RenderPipeline selectGuiPipeline(final BedrockActorMaterialDefinitions.Material material, final boolean ignoreLighting) {
         if (material.glint()) throw new IllegalArgumentException("Native glint requires caller-owned frame inputs");
-        return MATERIAL_PIPELINES.computeIfAbsent(new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting, material.emissive(), false, true, material.masked(), material.colorMask(), GlintLighting.NONE, material.depth(), true), BedrockActorRenderTypes::pipeline);
+        return MATERIAL_PIPELINES.computeIfAbsent(new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting, material.emissive(), false, true, material.masked(), material.colorMask(), GlintLighting.NONE, material.depth(), true, false), BedrockActorRenderTypes::pipeline);
     }
 
     static RenderPipeline selectPipeline(final BedrockActorMaterialDefinitions.Material material,
                                          final boolean ignoreLighting, final boolean netherLighting) {
+        return selectPipeline(material, ignoreLighting, netherLighting, false);
+    }
+
+    static RenderPipeline selectPipeline(final BedrockActorMaterialDefinitions.Material material,
+            final boolean ignoreLighting, final boolean netherLighting, final boolean playerFade) {
         if (material.glint()) throw new IllegalArgumentException("Native glint requires caller-owned frame inputs");
         return MATERIAL_PIPELINES.computeIfAbsent(new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting,
-                material.emissive(), netherLighting && !ignoreLighting, false, material.masked(), material.colorMask(), GlintLighting.NONE, material.depth(), material.alphaWrite()), BedrockActorRenderTypes::pipeline);
+                material.emissive(), netherLighting && !ignoreLighting, false, material.masked(), material.colorMask(), GlintLighting.NONE, material.depth(), material.alphaWrite(), playerFade), BedrockActorRenderTypes::pipeline);
     }
 
     static RenderPipeline selectGlintPipeline(final BedrockActorMaterialDefinitions.Material material,
             final boolean ignoreLighting, final boolean netherLighting, final GlintLighting lighting) {
+        return selectGlintPipeline(material, ignoreLighting, netherLighting, lighting, false);
+    }
+
+    private static RenderPipeline selectGlintPipeline(final BedrockActorMaterialDefinitions.Material material,
+            final boolean ignoreLighting, final boolean netherLighting, final GlintLighting lighting, final boolean playerFade) {
         if (lighting == GlintLighting.NONE) throw new IllegalArgumentException("Missing native glint lighting source");
         if (material.emissive() || material.masked() || material.colorMask()) throw new IllegalArgumentException("Unsupported native glint material combination");
         return MATERIAL_PIPELINES.computeIfAbsent(new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting,
-                false, netherLighting && !ignoreLighting, false, false, false, lighting, material.depth(), material.alphaWrite()), BedrockActorRenderTypes::pipeline);
+                false, netherLighting && !ignoreLighting, false, false, false, lighting, material.depth(), material.alphaWrite(), playerFade), BedrockActorRenderTypes::pipeline);
     }
 
     private static com.mojang.renderpearl.api.textures.GpuSampler repeatedSampler(final Identifier texture) {
@@ -218,5 +252,5 @@ public final class BedrockActorRenderTypes {
 
     enum GlintLighting { NONE, EXPLICIT, LIGHTMAP }
 
-    private record PipelineKey(boolean alphaTest, boolean cull, boolean unlit, boolean emissive, boolean nether, boolean gui, boolean masked, boolean colorMask, GlintLighting glint, BedrockActorDepth depth, boolean alphaWrite) {}
+    private record PipelineKey(boolean alphaTest, boolean cull, boolean unlit, boolean emissive, boolean nether, boolean gui, boolean masked, boolean colorMask, GlintLighting glint, BedrockActorDepth depth, boolean alphaWrite, boolean playerFade) {}
 }

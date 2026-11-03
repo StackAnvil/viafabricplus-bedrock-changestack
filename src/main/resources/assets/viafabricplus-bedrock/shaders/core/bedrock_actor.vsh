@@ -17,6 +17,10 @@ layout(location = 8) out vec3 glintTileLight;
 #endif
 #endif
 
+#ifdef PLAYER_NEAR_FADE
+layout(location = 9) out float bedrockPlayerViewDepth;
+#endif
+
 uniform sampler2D Sampler1;
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec4 Color;
@@ -35,7 +39,11 @@ layout(location = 5) out vec4 overlayColor;
 layout(location = 6) out vec2 texCoord0;
 
 void main() {
-    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+    vec4 view = ModelViewMat * vec4(Position, 1.0);
+    gl_Position = ProjMat * view;
+#ifdef PLAYER_NEAR_FADE
+    bedrockPlayerViewDepth = -view.z;
+#endif
     sphericalVertexDistance = fog_spherical_distance(Position);
     cylindricalVertexDistance = fog_cylindrical_distance(Position);
     overlayColor = texelFetch(Sampler1, UV1, 0);

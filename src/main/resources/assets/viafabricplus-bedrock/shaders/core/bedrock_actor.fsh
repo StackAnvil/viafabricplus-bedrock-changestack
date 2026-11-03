@@ -18,6 +18,11 @@ layout(std140) uniform BedrockTintInfo {
     vec4 BedrockTint;
 };
 #endif
+#ifdef PLAYER_NEAR_FADE
+#include <viafabricplus-bedrock:bedrock_player_fade.glsl>
+layout(location = 9) in float bedrockPlayerViewDepth;
+#endif
+
 uniform sampler2D Sampler0;
 #ifdef MASKED_MULTITEXTURE
 uniform sampler2D BedrockMaskTexture;
@@ -33,6 +38,9 @@ layout(location = 6) in vec2 texCoord0;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
+#ifdef PLAYER_NEAR_FADE
+    if (!bedrock_player_visible(bedrockPlayerViewDepth, gl_FragCoord.xy)) discard;
+#endif
     vec4 color = texture(Sampler0, texCoord0);
 #ifdef COLOR_MASK
 #ifdef ALPHA_TEST

@@ -39,10 +39,9 @@ final class BedrockFallbackFormScreen extends Screen {
         this.buttons.clear();
         this.panelWidth = Math.max(40, Math.min(360, this.width - 32));
         this.contentHeight = this.font.split(this.content, this.panelWidth).size() * this.font.lineHeight;
-        for (int i = 0; i < this.form.buttons().size(); i++) {
-            final int index = i;
-            this.buttons.add(this.addRenderableWidget(Button.builder(NativeUiText.component(this.form.buttons().get(i)),
-                _ -> this.respond(index)).bounds((this.width - this.panelWidth) / 2, 0, this.panelWidth, 20).build()));
+        for (final var button : this.form.buttons()) {
+            this.buttons.add(this.addRenderableWidget(Button.builder(NativeUiText.component(button.caption()),
+                _ -> this.respond(button.responseIndex())).bounds((this.width - this.panelWidth) / 2, 0, this.panelWidth, 20).build()));
         }
         this.position();
     }
