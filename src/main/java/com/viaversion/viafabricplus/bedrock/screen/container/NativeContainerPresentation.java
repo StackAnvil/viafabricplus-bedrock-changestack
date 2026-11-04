@@ -9,6 +9,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 
 final class NativeContainerPresentation implements NativeInventoryPresentation {
     private final ContainerUi program;
@@ -36,8 +37,8 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
 
     @Override
     public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
-                         final Map<String, JsonElement> cursor, final Boolean showTags) {
-        final var scene = this.program.resolve(new ContainerUi.MenuView(menuId, this.kind, title, slots, cursor, this.data));
+                         final Map<String, JsonElement> cursor, final Boolean showTags, final BundleTooltipUi.View tooltip) {
+        final var scene = this.program.resolve(new ContainerUi.MenuView(menuId, this.kind, title, slots, cursor, this.data), tooltip);
         if (scene == null) throw new IllegalArgumentException("Unresolved native inventory presentation");
         return new Frame(scene, this.kind.containerSlots(), Map.of(), Map.of());
     }

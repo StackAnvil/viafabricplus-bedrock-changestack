@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiBindings;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
@@ -169,7 +170,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
 
     @Override
     public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
-                         final Map<String, JsonElement> cursor, final Boolean showTags) {
+                         final Map<String, JsonElement> cursor, final Boolean showTags, final BundleTooltipUi.View tooltip) {
         if (menuId != this.message.menuId() || this.retired) throw new IllegalArgumentException("Retired player menu");
         if (this.helping()) return new Frame(this.program.help(this.helpCreative, this.helpTopic), 46, Map.of(), Map.of());
         final var source = this.state;
@@ -191,7 +192,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             ghosts.put(slot.javaSlot(), ghost);
             return new ContainerUi.Slot(slot.javaSlot(), values);
         }).toList();
-        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor), this.windows);
+        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor), this.windows, tooltip);
         final Map<Integer, Set<String>> actions = new HashMap<>();
         final Map<Integer, ItemStack> visible = new HashMap<>();
         this.scope(scene.getAsJsonObject("root"), actions, visible);

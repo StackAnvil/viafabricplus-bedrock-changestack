@@ -12,11 +12,18 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.ByteTag;
+import net.minecraft.nbt.ByteArrayTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.model.NativeItemHoverText;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.api.resourcepack.ui.InventoryStackCount;
@@ -28,6 +35,12 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.IntStream;
 import java.util.Map;
 
 /** Actual Java damage/count plus the original typed lock byte retained before conversion. */
@@ -81,6 +94,35 @@ final class NativeInventoryItemPresentation {
         if (data.contains(NativeItemStorageData.TAG) || bundle(stack, data))
             throw new IllegalArgumentException("Native storage item has no complete weight snapshot");
         return null;
+    }
+
+    static BundleTooltip bundleTooltip(final ItemStack stack, final Function<Item, ItemStack> decode) {
+        if (stack.isEmpty()) return null;
+        final var custom = stack.get(DataComponents.CUSTOM_DATA);
+        final var data = custom == null ? new CompoundTag() : custom.copyTag();
+        if (!data.contains(NativeItemStorageData.TAG) && !bundle(stack, data)) return null;
+        if (!(data.get(NativeBundleTooltipData.TAG) instanceof CompoundTag tag)
+                || !(tag.get("version") instanceof IntTag version) || version.intValue() != NativeBundleTooltipData.VERSION
+                || !(tag.get("identity") instanceof IntTag identity) || !(tag.get("viewable_slots") instanceof IntTag viewable)
+                || !(tag.get("amounts") instanceof IntArrayTag counts) || counts.size() > 64
+                || !(tag.get("primary_name") instanceof StringTag name)
+                || !(tag.get("empty_description") instanceof StringTag description)
+                || !(tag.get(NativeBundleTooltipItems.TAG) instanceof ByteArrayTag bytes))
+            throw new IllegalArgumentException("Native bundle tooltip snapshot is incomplete");
+        final var contents = new NativeBundleTooltipData(identity.intValue(), viewable.intValue(),
+                Arrays.stream(counts.getAsIntArray()).boxed().toList(), name.value(), description.value());
+        final var previews = NativeBundleTooltipItems.decode(bytes.getAsByteArray(), contents);
+        if (previews == null) throw new IllegalArgumentException("Native bundle previews differ from the source snapshot");
+        final List<ItemStack> items = new ArrayList<>(Collections.nCopies(contents.amounts().size(), ItemStack.EMPTY));
+        final List<String> names = new ArrayList<>(Collections.nCopies(contents.amounts().size(), ""));
+        for (final var entry : previews.entries().entrySet()) {
+            final var item = decode.apply(entry.getValue().item());
+            if (item == null || item.isEmpty() || item.getCount() != contents.amounts().get(entry.getKey()))
+                throw new IllegalArgumentException("Decoded native bundle preview changed its source count");
+            items.set(entry.getKey(), item);
+            names.set(entry.getKey(), entry.getValue().primaryName());
+        }
+        return new BundleTooltip(contents, storage(stack, data), names, items);
     }
 
     static void requireTooltip(final ItemStack stack) {
@@ -151,4 +193,28 @@ final class NativeInventoryItemPresentation {
                 ? Byte.toUnsignedInt(value.byteValue())
                 : 0;
     }
+    record BundleTooltip(NativeBundleTooltipData contents, NativeItemStorageData storage, List<String> names, List<ItemStack> items) {
+        BundleTooltip {
+            names = List.copyOf(names);
+            items = items.stream().map(ItemStack::copy).toList();
+            if (names.size() != contents.amounts().size() || items.size() != names.size())
+                throw new IllegalArgumentException("Incomplete decoded native bundle contents");
+            for (int slot = 0; slot < items.size(); slot++) {
+                if (items.get(slot).getCount() != contents.amounts().get(slot))
+                    throw new IllegalArgumentException("Decoded native bundle source count changed");
+            }
+        }
+
+        @Override
+        public List<ItemStack> items() { return this.items.stream().map(ItemStack::copy).toList(); }
+
+        ItemStack item(final int physicalSlot) { return this.items.get(physicalSlot).copy(); }
+
+        BundleTooltipUi.View view(final int mode, final int inputMode, final boolean hidden, final Integer selectedCell, final Boolean showTags) {
+            final var cells = IntStream.range(0, this.items.size()).mapToObj(slot -> new BundleTooltipUi.Item(this.names.get(slot),
+                    NativeInventoryItemPresentation.values(this.items.get(slot), false, showTags))).toList();
+            return new BundleTooltipUi.View(mode, inputMode, hidden, selectedCell, this.contents, this.storage, cells);
+        }
+    }
+
 }

@@ -18,6 +18,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 
 /** Authority and progress stay server-owned; genuine client stacks supply rendering and hover data. */
@@ -117,7 +118,7 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
 
     @Override
     public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
-                         final Map<String, JsonElement> cursor, final Boolean showTags) {
+                         final Map<String, JsonElement> cursor, final Boolean showTags, final BundleTooltipUi.View tooltip) {
         if (menuId != this.message.menuId()) throw new IllegalArgumentException("Cooking view belongs to another menu");
         final var source = this.view.book();
         final var catalog = source.catalog().stream().map(recipe -> {
@@ -127,7 +128,7 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
         }).toList();
         final var book = new CookingUi.Book(source.layout(), source.forcedRecipeBookLayout(), source.tab(), source.filtering(),
                 source.foodCount(), source.itemCount(), source.blockCount(), source.tabLabel(), source.searchText(), this.selection, catalog, source.visibleRecipes());
-        final var scene = this.program.resolve(new CookingUi.MenuView(menuId, this.view.family(), this.view.title(), slots, cursor, this.progress, book));
+        final var scene = this.program.resolve(new CookingUi.MenuView(menuId, this.view.family(), this.view.title(), slots, cursor, this.progress, book), tooltip);
         final var scope = CookingUi.actionScope(scene, book);
         this.actions.presented(this.message, scope);
         return new Frame(scene, 3, this.recipes, scope.actions());

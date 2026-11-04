@@ -6,7 +6,23 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.stream.IntStream;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.minecraft.nbt.ByteArrayTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
+import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import net.minecraft.core.component.DataComponents;
@@ -25,10 +41,106 @@ import static org.mockito.Mockito.*;
 
 final class NativeInventoryItemPresentationTest {
     @BeforeAll
-    static void bootstrap() {
+    static void bootstrap() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        Class.forName(StructuredDataKey.class.getName());
+        if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound()) Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
         if (!Items.BUNDLE.builtInRegistryHolder().areComponentsBound()) Items.BUNDLE.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+    }
+
+    @Test
+    void physicalPreviewsDecodeIndependentlyOfJavaBundleContentsAndFeedAuthoredScenes() {
+        final var source = bundle(List.of(0, 255, 0, 2), Map.of(
+                1, new NativeBundleTooltipItems.Preview("§dFirst physical item", new StructuredItem(BuiltInRegistries.ITEM.getId(Items.IRON_INGOT), 255, new StructuredDataContainer())),
+                3, new NativeBundleTooltipItems.Preview("Last physical item", new StructuredItem(BuiltInRegistries.ITEM.getId(Items.IRON_INGOT), 2, new StructuredDataContainer()))));
+        final List<ItemStack> converted = new ArrayList<>();
+        final var decoded = NativeInventoryItemPresentation.bundleTooltip(source, item -> {
+            final var preview = BedrockCreativeCatalog.toNative(item, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+            converted.add(preview);
+            return preview;
+        });
+        assertNotNull(decoded);
+        assertEquals(0, source.get(DataComponents.BUNDLE_CONTENTS).size());
+        assertEquals(4, decoded.items().size());
+        assertTrue(decoded.item(0).isEmpty());
+        assertTrue(decoded.item(2).isEmpty());
+        converted.forEach(item -> item.setCount(1));
+        decoded.items().get(1).setCount(1);
+        assertSame(Items.IRON_INGOT, decoded.item(1).getItem());
+        assertEquals(255, decoded.item(1).getCount());
+        assertEquals(2, decoded.item(3).getCount());
+        final var view = decoded.view(2, 1, false, 2, false);
+        assertEquals(List.of(0, 255, 0, 2), view.contents().amounts());
+        assertEquals("Last physical item", view.items().get(3).primaryName());
+        assertEquals(255, view.items().get(1).presentation().get("#inventory_stack_count").getAsInt());
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final var kind = ContainerUi.Kind.CHEST_3_ROWS;
+        final var program = ui.exportProgram(kind, new ContainerUi.Title("Chest", false));
+        final var presentation = new NativeContainerPresentation(ContainerUi.fromProgram(program), kind, List.of());
+        final var empty = NativeInventoryItemPresentation.values(ItemStack.EMPTY, false, false);
+        final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, empty)).toList();
+        final var frame = presentation.resolve(7, "Chest", slots, Map.of(), false, view);
+        final var controls = nodes(frame.scene().getAsJsonObject("root"));
+        assertTrue(controls.stream().anyMatch(node -> node.has("text") && node.get("text").isJsonPrimitive()
+                && node.get("text").getAsString().equals("§dOriginal bundle")));
+        final var physical = controls.stream().filter(node -> node.has("bundle_slot")).toList();
+        assertFalse(physical.isEmpty());
+        assertTrue(physical.stream().noneMatch(node -> node.has("inventory_slot") || node.has("inventory_actions")));
+        assertTrue(physical.stream().anyMatch(node -> node.get("bundle_slot").getAsInt() == 3));
+        // Rendering and input admission remain explicit until the native screen can consume these views.
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.requireTooltip(source));
+    }
+
+    @Test
+    void missingMalformedAndMismatchedTablesNeverBecomeEmptyOrCompactedNativeViews() {
+        final var empty = bundle(List.of(0, 0), Map.of());
+        assertNotNull(NativeInventoryItemPresentation.bundleTooltip(empty, item -> { throw new AssertionError("Empty table decoded an item"); }));
+        final var source = bundle(List.of(0, 2), Map.of(1,
+                new NativeBundleTooltipItems.Preview("Native", new StructuredItem(7, 2, new StructuredDataContainer()))));
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.bundleTooltip(source, item -> new ItemStack(Items.IRON_INGOT, 1)));
+        final var custom = source.get(DataComponents.CUSTOM_DATA).copyTag();
+        final var tooltip = (CompoundTag) custom.get(NativeBundleTooltipData.TAG);
+        tooltip.putIntArray("amounts", new int[]{0, 1});
+        source.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.bundleTooltip(source, item -> new ItemStack(Items.IRON_INGOT, item.amount())));
+        tooltip.putIntArray("amounts", new int[]{0, 2});
+        tooltip.put(NativeBundleTooltipItems.TAG, new ByteArrayTag(new byte[0]));
+        source.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.bundleTooltip(source, item -> new ItemStack(Items.IRON_INGOT, item.amount())));
+        tooltip.remove(NativeBundleTooltipItems.TAG);
+        source.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.bundleTooltip(source, item -> new ItemStack(Items.IRON_INGOT, item.amount())));
+    }
+
+    private static ItemStack bundle(final List<Integer> counts, final Map<Integer, NativeBundleTooltipItems.Preview> items) {
+        final var stack = new ItemStack(Items.BUNDLE);
+        stack.set(DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY);
+        final var custom = new CompoundTag();
+        final var data = new CompoundTag();
+        data.putInt("version", NativeBundleTooltipData.VERSION);
+        data.putInt("identity", 7);
+        data.putInt("viewable_slots", 12);
+        data.put("amounts", new IntArrayTag(counts.stream().mapToInt(Integer::intValue).toArray()));
+        data.putString("primary_name", "§dOriginal bundle");
+        data.putString("empty_description", "Native description");
+        data.put(NativeBundleTooltipItems.TAG, new ByteArrayTag(new NativeBundleTooltipItems(7, counts.size(), items).encode()));
+        custom.put(NativeBundleTooltipData.TAG, data);
+        final var storage = new CompoundTag();
+        storage.putInt("version", NativeItemStorageData.VERSION);
+        storage.putInt("modifier", 4);
+        storage.putInt("capacity", 64);
+        storage.putInt("weight", counts.stream().mapToInt(Integer::intValue).sum());
+        custom.put(NativeItemStorageData.TAG, storage);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
+        return stack;
+    }
+
+    private static List<JsonObject> nodes(final JsonObject root) {
+        final List<JsonObject> result = new ArrayList<>();
+        result.add(root);
+        if (root.has("children")) root.getAsJsonArray("children").forEach(child -> result.addAll(nodes(child.getAsJsonObject())));
+        return result;
     }
 
     @Test

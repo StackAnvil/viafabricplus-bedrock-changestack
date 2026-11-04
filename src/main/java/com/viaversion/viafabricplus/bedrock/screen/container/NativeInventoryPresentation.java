@@ -12,12 +12,19 @@ import java.util.Map;
 import java.util.Objects;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import java.util.Set;
 import java.util.HashMap;
 
 /** Different native menu controllers share one renderer and the genuine Java inventory event path. */
 sealed interface NativeInventoryPresentation permits NativeContainerPresentation, NativeCookingPresentation, NativePlayerPresentation {
-    Frame resolve(int menuId, String title, List<ContainerUi.Slot> slots, Map<String, JsonElement> cursor, Boolean showTags);
+    default Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
+                          final Map<String, JsonElement> cursor, final Boolean showTags) {
+        return this.resolve(menuId, title, slots, cursor, showTags, BundleTooltipUi.View.inactive());
+    }
+
+    Frame resolve(int menuId, String title, List<ContainerUi.Slot> slots, Map<String, JsonElement> cursor,
+                  Boolean showTags, BundleTooltipUi.View tooltip);
 
     long revision();
 
