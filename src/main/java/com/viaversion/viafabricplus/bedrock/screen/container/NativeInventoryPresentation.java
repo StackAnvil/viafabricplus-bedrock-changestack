@@ -21,7 +21,13 @@ sealed interface NativeInventoryPresentation permits NativeContainerPresentation
 
     long revision();
 
-    record Frame(JsonObject scene, int containerSlots, Map<Integer, ItemStack> recipes, Map<Integer, Set<String>> recipeActions) {
+    record Frame(JsonObject scene, int containerSlots, Map<Integer, ItemStack> recipes, Map<Integer, Set<String>> recipeActions,
+                 Map<Integer, ItemStack> craftingPreview) {
+        public Frame(final JsonObject scene, final int containerSlots, final Map<Integer, ItemStack> recipes,
+                     final Map<Integer, Set<String>> recipeActions) {
+            this(scene, containerSlots, recipes, recipeActions, Map.of());
+        }
+
         public Frame {
             if (scene == null || containerSlots < 0) throw new IllegalArgumentException("Invalid native inventory frame");
             final Map<Integer, ItemStack> stacks = new HashMap<>();
@@ -31,6 +37,9 @@ sealed interface NativeInventoryPresentation permits NativeContainerPresentation
             final Map<Integer, Set<String>> actions = new HashMap<>();
             recipeActions.forEach((id, values) -> actions.put(id, Set.copyOf(values)));
             recipeActions = Map.copyOf(actions);
+            final Map<Integer, ItemStack> ghosts = new HashMap<>();
+            craftingPreview.forEach((slot, item) -> ghosts.put(slot, item.copy()));
+            craftingPreview = Map.copyOf(ghosts);
         }
     }
 }

@@ -107,6 +107,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final NativeContainerDraws presentationDraws = new NativeContainerDraws();
     private long previousPresentationRevision = -1;
     private Map<Integer, ItemStack> recipePreviews = Map.of();
+    private Map<Integer, ItemStack> craftingPreview = Map.of();
     private Map<Integer, Set<String>> recipeActions = Map.of();
     private final Map<Integer, String> pointerSources = new HashMap<>();
     private long cookingUpdate = -1;
@@ -305,6 +306,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags), this.showTags);
         final var resolved = frame.scene();
         this.recipePreviews = frame.recipes();
+        this.craftingPreview = frame.craftingPreview();
         this.recipeActions = frame.recipeActions();
         this.cookingUpdate = this.presentation instanceof NativeCookingPresentation cooking ? cooking.message().updateSequence() : -1;
         this.actionScope =
@@ -779,6 +781,19 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             throw new IllegalArgumentException("Inventory item has no actual slot");
         final Slot slot =
                 this.menu.slots.get(box.node().properties().get("inventory_slot").getAsInt());
+        final var ghost = this.craftingGhost(slot);
+        if (!ghost.isEmpty()) {
+            if (box.visibleBounds().contains(mouseX, mouseY)) NativeInventoryItemPresentation.requireTooltip(ghost);
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(box.bounds().x(), box.bounds().y());
+                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
+                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
+                        () -> graphics.item(ghost, 0, 0));
+                this.previews.put(slot.index, new Preview(ghost.copy(), null));
+            } finally { graphics.pose().popMatrix(); }
+            return;
+        }
         this.drawingSlot = slot;
         graphics.pose().pushMatrix();
         try {
@@ -795,9 +810,32 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.drawingSlot != null) this.previews.put(this.drawingSlot.index, new Preview(stack.copy(), count));
     }
 
+    @Override
+    protected void extractTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+        final var ghost = this.hoveredSlot == null || this.hoveredSlot.hasItem() ? null : this.craftingPreview.get(this.hoveredSlot.index);
+        if (ghost != null && !this.isQuickCrafting && !this.closing()) {
+            NativeInventoryItemPresentation.requireTooltip(ghost);
+            graphics.setTooltipForNextFrame(this.font, ghost, mouseX, mouseY);
+        } else super.extractTooltip(graphics, mouseX, mouseY);
+    }
+
+    private ItemStack craftingGhost(final Slot slot) {
+        final var ghost = this.craftingPreview.get(slot.index);
+        return ghost != null && !slot.hasItem() && !(this.isQuickCrafting && this.quickCraftSlots.contains(slot))
+                ? ghost : ItemStack.EMPTY;
+    }
+
+    private Preview displayPreview(final int index) {
+        final var rendered = this.previews.get(index);
+        if (rendered != null) return rendered;
+        final var slot = this.menu.slots.get(index);
+        final var ghost = this.craftingGhost(slot);
+        return new Preview(ghost.isEmpty() ? slot.getItem() : ghost, null);
+    }
+
     private void count(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
         final int slot = box.node().properties().get("inventory_slot").getAsInt();
-        final var preview = this.previews.getOrDefault(slot, new Preview(this.menu.slots.get(slot).getItem(), null));
+        final var preview = this.displayPreview(slot);
         final String count = NativeInventoryItemPresentation.countText(preview.stack.getCount(), preview.count);
         if (count.isEmpty()) return;
         this.renderer.label(graphics, box, alpha, this.renderer.styled(box.node(), Component.literal(count)));
@@ -809,19 +847,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (bag != null && bag.has("is_durability") && bag.get("is_durability").getAsBoolean()
             && box.node().properties().has("inventory_slot")) {
             final var preview =
-                    this.previews.get(box.node().properties().get("inventory_slot").getAsInt());
-            if (preview != null) {
-                final var props = box.node().properties().deepCopy();
-                props.addProperty(
-                        "touch_progress_bar_visible",
-                        preview.stack.isDamageableItem() && preview.stack.isDamaged());
-                props.addProperty("progress_bar_total_amount", preview.stack.getMaxDamage());
-                props.addProperty(
-                        "progress_bar_current_amount",
-                        preview.stack.getMaxDamage() - preview.stack.getDamageValue());
-                final var node = new NativeUiScene.Node(box.node().name(), box.node().type(), props, box.node().children(), box.node().action());
-                progress = new NativeUiLayout.Box(node, box.bounds(), box.clip(), box.content(), box.scrollViewport(), box.layer(), box.children());
-            }
+                    this.displayPreview(box.node().properties().get("inventory_slot").getAsInt());
+            final var props = box.node().properties().deepCopy();
+            props.addProperty(
+                    "touch_progress_bar_visible",
+                    preview.stack.isDamageableItem() && preview.stack.isDamaged());
+            props.addProperty("progress_bar_total_amount", preview.stack.getMaxDamage());
+            props.addProperty(
+                    "progress_bar_current_amount",
+                    preview.stack.getMaxDamage() - preview.stack.getDamageValue());
+            final var node = new NativeUiScene.Node(box.node().name(), box.node().type(), props, box.node().children(), box.node().action());
+            progress = new NativeUiLayout.Box(node, box.bounds(), box.clip(), box.content(), box.scrollViewport(), box.layer(), box.children());
         }
         for (final var quad : NativeInventoryProgress.quads(progress, alpha, (float) this.minecraft.getWindow().getGuiScale())) {
             graphics.pose().pushMatrix();

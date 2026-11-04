@@ -55,7 +55,7 @@ class BedrockCreativeCatalogTest {
     }
 
     @Test
-    void convertsCompletePotionAndCreativeIdentityUsingMinecraftWireCodec() throws Exception {
+    void preservesPreviewCountAndCompleteComponentsUsingMinecraftWireCodec() throws Exception {
         final var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         final var custom = new CompoundTag();
         custom.putInt("viabedrock:creative_entry", 72);
@@ -71,7 +71,7 @@ class BedrockCreativeCatalogTest {
         final var result = BedrockCreativeCatalog.toNative(input,
                 registries);
         assertSame(Items.LINGERING_POTION, result.getItem());
-        assertEquals(1, result.getCount());
+        assertEquals(64, result.getCount());
         assertEquals(1, result.getMaxStackSize());
         assertEquals(0x23AABC, result.get(DataComponents.POTION_CONTENTS).customColor().orElseThrow());
         assertEquals("test", result.get(DataComponents.POTION_CONTENTS).customName().orElseThrow());

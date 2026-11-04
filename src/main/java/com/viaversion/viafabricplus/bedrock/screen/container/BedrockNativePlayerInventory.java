@@ -90,13 +90,15 @@ final class BedrockNativePlayerInventory {
         try {
             final Map<Integer, ItemStack> previews = new HashMap<>();
             message.items().forEach((id, item) -> previews.put(id, BedrockCreativeCatalog.toNative(item, client.player.registryAccess())));
+            final Map<Integer, ItemStack> craftingPreview = new HashMap<>();
+            message.craftingPreview().forEach((slot, item) -> craftingPreview.put(slot, BedrockCreativeCatalog.toNative(item, client.player.registryAccess())));
             if (menu == expected && presentation != null && presentation.message().opening() == message.opening()
                     && (presentation.message().generation() == 0 || presentation.message().generation() == message.generation())) {
-                presentation.update(message, previews);
+                presentation.update(message, previews, craftingPreview);
             } else {
                 if (presentation != null) presentation.retire();
                 menu = expected;
-                presentation = new NativePlayerPresentation(message, previews, System::nanoTime);
+                presentation = new NativePlayerPresentation(message, previews, craftingPreview, System::nanoTime);
                 if (retainedQuery != null) presentation.query(retainedQuery, BedrockNativePlayerInventory::send);
             }
         } catch (final RuntimeException unsupported) {

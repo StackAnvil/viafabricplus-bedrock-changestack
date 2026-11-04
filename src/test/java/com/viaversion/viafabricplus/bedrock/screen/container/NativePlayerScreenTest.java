@@ -6,8 +6,11 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCollectionWindow;
@@ -16,6 +19,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import java.util.List;
+import java.util.Set;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -31,6 +35,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -49,6 +54,7 @@ import net.minecraft.world.entity.EntityEquipment;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -73,6 +79,50 @@ class NativePlayerScreenTest {
     @BeforeAll
     static void bootstrap() throws Exception {
         NativePlayerPresentationTest.bootstrap();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void countControlsReadGhostsBeforeTheItemDrawWhileRealItemsAndDraggingKeepPrecedence() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        when(ordinary.getMenu()).thenReturn(menu);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
+                    Component.empty(), mock(NativePlayerPresentation.class), false, 1, () -> 0, () -> true);
+            final var ghost = new ItemStack(Items.IRON_INGOT, 4);
+            set(BedrockNativeContainerScreen.class, screen, "craftingPreview", Map.of(0, ghost));
+            final var renderer = mock(NativeUiRenderer.class);
+            when(renderer.styled(any(), any(Component.class))).thenAnswer(call -> call.getArgument(1));
+            set(BedrockNativeContainerScreen.class, screen, "renderer", renderer);
+            final var properties = new JsonObject();
+            properties.addProperty("inventory_slot", 0);
+            final var node = new NativeUiScene.Node("count", "label", properties, List.of(), Integer.MIN_VALUE);
+            final var bounds = new NativeUiLayout.Rect(0, 0, 16, 16);
+            final var box = new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(16, 16), bounds, 0, List.of());
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            final var count = BedrockNativeContainerScreen.class.getDeclaredMethod("count", GuiGraphicsExtractor.class, NativeUiLayout.Box.class, float.class);
+            count.setAccessible(true);
+            count.invoke(screen, graphics, box, 1F);
+            verify(renderer).label(eq(graphics), eq(box), eq(1F), argThat(text -> text.getString().equals("4")));
+            menu.getSlot(0).set(new ItemStack(Items.IRON_INGOT, 2));
+            count.invoke(screen, graphics, box, 1F);
+            verify(renderer).label(eq(graphics), eq(box), eq(1F), argThat(text -> text.getString().equals("2")));
+            menu.getSlot(0).set(ItemStack.EMPTY);
+            set(AbstractContainerScreen.class, screen, "isQuickCrafting", true);
+            final var quickCraftSlots = AbstractContainerScreen.class.getDeclaredField("quickCraftSlots");
+            quickCraftSlots.setAccessible(true);
+            ((Set<Slot>) quickCraftSlots.get(screen)).add(menu.getSlot(0));
+            clearInvocations(renderer);
+            count.invoke(screen, graphics, box, 1F);
+            verifyNoInteractions(renderer);
+            assertEquals(4, ghost.getCount());
+            assertTrue(menu.getSlot(0).getItem().isEmpty());
+        }
     }
 
     private static IntStream catalogButtons() {
@@ -115,7 +165,7 @@ class NativePlayerScreenTest {
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
             final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
-            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), clock::get);
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                     false, 1, clock::get, () -> true);
             set(Screen.class, screen, "minecraft", game);
@@ -191,7 +241,7 @@ class NativePlayerScreenTest {
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
             final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
-            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), clock::get);
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                     false, 1, clock::get, () -> true);
             set(Screen.class, screen, "minecraft", game);
@@ -266,7 +316,7 @@ class NativePlayerScreenTest {
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
             final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
-            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), clock::get);
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                     false, 1, clock::get, () -> true);
             set(Screen.class, screen, "minecraft", game);
@@ -322,7 +372,7 @@ class NativePlayerScreenTest {
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
             final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
-            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), clock::get);
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                     false, 1, clock::get, () -> true);
             set(Screen.class, screen, "minecraft", game);
@@ -378,7 +428,7 @@ class NativePlayerScreenTest {
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
             final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
-            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), clock::get);
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                     false, 1, clock::get, () -> true);
             set(Screen.class, screen, "minecraft", game);
@@ -427,7 +477,7 @@ class NativePlayerScreenTest {
                 List.of(0, 0, 0, 0), List.of(), "", -1);
         final var message = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
                 GsonUtil.getGson().toJson(state), Map.of());
-        final var presentation = new NativePlayerPresentation(message, Map.of(), () -> 0L);
+        final var presentation = new NativePlayerPresentation(message, Map.of(), Map.of(), () -> 0L);
         set(BedrockNativePlayerInventory.class, null, "owner", owner);
         set(BedrockNativePlayerInventory.class, null, "menu", menu);
         set(BedrockNativePlayerInventory.class, null, "presentation", presentation);
@@ -492,7 +542,7 @@ class NativePlayerScreenTest {
             storage.putInt("capacity", 64);
             data.put(NativeItemStorageData.TAG, storage);
             bundle.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
-            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT), 1, bundle), clock::get);
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT), 1, bundle), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                     false, 1, clock::get, () -> true);
             set(Screen.class, screen, "minecraft", game);
@@ -581,7 +631,7 @@ class NativePlayerScreenTest {
             final var previews = IntStream.range(0, 2000).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
             final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
                     GsonUtil.getGson().toJson(state), items);
-            final var presentation = new NativePlayerPresentation(source, previews, clock::get);
+            final var presentation = new NativePlayerPresentation(source, previews, Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                     false, 1, clock::get, () -> true);
             set(Screen.class, screen, "minecraft", game);

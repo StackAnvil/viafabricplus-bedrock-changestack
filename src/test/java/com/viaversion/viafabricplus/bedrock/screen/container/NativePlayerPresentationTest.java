@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.GsonUtil;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
@@ -50,15 +51,50 @@ class NativePlayerPresentationTest {
     }
 
     @Test
+    void craftingPreviewsStaySeparateFromRealSlotsAndSurviveSearchWithoutCrossingOpenings() {
+        final var source = message(false, 1, 8, 1, "plank", false);
+        final var wireGhosts = Map.<Integer, Item>of(
+                0, new StructuredItem(320, 4, new StructuredDataContainer()),
+                1, new StructuredItem(321, 1, new StructuredDataContainer()));
+        final var selected = new NativePlayerInventoryMessage(0, 1, 8, 2, source.program(), source.snapshot(), Map.of(), wireGhosts);
+        final var output = new ItemStack(Items.IRON_INGOT, 4);
+        final var ghosts = Map.of(0, output, 1, new ItemStack(Items.IRON_INGOT));
+        final var presentation = new NativePlayerPresentation(selected, Map.of(), ghosts, () -> 0);
+        output.setCount(64);
+        final var actual = new ArrayList<>(slots());
+        final var first = presentation.resolve(0, "", actual, Map.of(), false);
+        assertEquals(Set.of(0, 1), first.craftingPreview().keySet());
+        assertEquals(4, first.craftingPreview().get(0).getCount());
+        assertEquals(0, actual.get(1).presentation().get("#inventory_stack_count").getAsInt());
+        assertTrue(first.recipes().isEmpty());
+        actual.set(1, new ContainerUi.Slot(1, Map.of("#inventory_stack_count", new JsonPrimitive(3))));
+        assertEquals(Set.of(0), presentation.resolve(0, "", actual, Map.of(), false).craftingPreview().keySet());
+        final var searched = message(false, 1, 8, 3, "no results", false);
+        assertTrue(presentation.update(new NativePlayerInventoryMessage(0, 1, 8, 3, searched.program(), searched.snapshot(),
+                Map.of(), wireGhosts), Map.of(), Map.of(0, new ItemStack(Items.IRON_INGOT, 4), 1, new ItemStack(Items.IRON_INGOT))));
+        assertEquals(Set.of(0, 1), presentation.resolve(0, "", slots(), Map.of(), false).craftingPreview().keySet());
+        presentation.openHelp();
+        assertTrue(presentation.resolve(0, "", slots(), Map.of(), false).craftingPreview().isEmpty());
+        presentation.closeHelp();
+        assertEquals(Set.of(0, 1), presentation.resolve(0, "", slots(), Map.of(), false).craftingPreview().keySet());
+        final var reopened = message(false, 2, 8, 1, "no results", false);
+        assertFalse(presentation.update(reopened, Map.of(), Map.of()));
+        assertTrue(new NativePlayerPresentation(reopened, Map.of(), Map.of(), () -> 0)
+                .resolve(0, "", slots(), Map.of(), false).craftingPreview().isEmpty());
+        presentation.retire();
+        assertThrows(IllegalArgumentException.class, () -> presentation.resolve(0, "", slots(), Map.of(), false));
+    }
+
+    @Test
     void typingSurvivesPendingCommandsAndAcknowledgementWithoutTransferringToAReopenedInventory() {
         final var clock = new AtomicLong();
-        final var presentation = new NativePlayerPresentation(message(false, 1, 0, 1, "", false), Map.of(), clock::get);
+        final var presentation = new NativePlayerPresentation(message(false, 1, 0, 1, "", false), Map.of(), Map.of(), clock::get);
         final List<NativePlayerInventoryAction> sent = new ArrayList<>();
         presentation.query("o", sent::add);
         presentation.query("oak", sent::add);
         assertEquals(1, sent.size());
         assertEquals("oak", presentation.query());
-        assertTrue(presentation.update(message(false, 1, 8, 2, "o", false), Map.of()));
+        assertTrue(presentation.update(message(false, 1, 8, 2, "o", false), Map.of(), Map.of()));
         assertFalse(presentation.result(new NativePlayerInventoryResult(2, 0, 1, 2, true)));
         assertFalse(presentation.idle());
         assertTrue(presentation.result(new NativePlayerInventoryResult(1, 0, 1, 2, true)));
@@ -67,8 +103,8 @@ class NativePlayerPresentationTest {
         assertEquals("oak", sent.getLast().query());
         assertEquals(8, sent.getLast().generation());
         assertEquals(2, sent.getLast().revision());
-        assertFalse(presentation.update(message(false, 2, 8, 3, "", false), Map.of()));
-        assertFalse(presentation.update(message(false, 1, 9, 3, "", false), Map.of()));
+        assertFalse(presentation.update(message(false, 2, 8, 3, "", false), Map.of(), Map.of()));
+        assertFalse(presentation.update(message(false, 1, 9, 3, "", false), Map.of(), Map.of()));
         clock.set(10_000_000_001L);
         assertTrue(presentation.expired());
         presentation.retire();
@@ -79,7 +115,7 @@ class NativePlayerPresentationTest {
 
     @Test
     void aStaleHoverExitCannotClearTheNewlySelectedSlot() {
-        final var presentation = new NativePlayerPresentation(message(false, 1, 0, 1, "", false), Map.of(), () -> 0);
+        final var presentation = new NativePlayerPresentation(message(false, 1, 0, 1, "", false), Map.of(), Map.of(), () -> 0);
         presentation.select("recipe_book", 0);
         presentation.select("inventory_items", 2);
         final long revision = presentation.revision();
@@ -92,7 +128,7 @@ class NativePlayerPresentationTest {
     void defaultPlayerAndWorkbenchScenesBindAllRealSlotsAndRouteTheAuthoredHelpControl() {
         for (final boolean table : new boolean[]{false, true}) {
             final var presentation = new NativePlayerPresentation(message(table, table ? 0 : 1, 8, 1, "oak", true),
-                    Map.of(0, new ItemStack(Items.IRON_INGOT)), System::nanoTime);
+                    Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), System::nanoTime);
             final var slots = slots();
             final var frame = presentation.resolve(table ? 7 : 0, "", slots, Map.of(), false);
             assertEquals(Set.of(0), frame.recipes().keySet());
@@ -117,15 +153,15 @@ class NativePlayerPresentationTest {
     @Test
     void helpRetainsTheOpeningAndPendingSearchWhileSourceSnapshotsAdvance() {
         final var source = message(false, 1, 8, 1, "", true);
-        final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), () -> 0);
+        final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), () -> 0);
         final List<NativePlayerInventoryAction> sent = new ArrayList<>();
         presentation.query("oak", sent::add);
         presentation.openHelp();
         assertTrue(presentation.helping());
         final var guide = presentation.resolve(0, "", slots(), Map.of(), false);
-        assertFalse(guide.scene().equals(new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), () -> 0)
+        assertFalse(guide.scene().equals(new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), () -> 0)
                 .resolve(0, "", slots(), Map.of(), false).scene()));
-        assertTrue(presentation.update(message(false, 1, 8, 2, "oak", true), Map.of(0, new ItemStack(Items.IRON_INGOT))));
+        assertTrue(presentation.update(message(false, 1, 8, 2, "oak", true), Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of()));
         assertTrue(presentation.result(new NativePlayerInventoryResult(1, 8, 1, 2, true)));
         assertTrue(presentation.helping());
         assertTrue(presentation.closeHelp());

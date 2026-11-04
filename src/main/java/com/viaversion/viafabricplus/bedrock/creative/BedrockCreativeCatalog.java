@@ -12,6 +12,7 @@ package com.viaversion.viafabricplus.bedrock.creative;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
@@ -58,10 +59,12 @@ public final class BedrockCreativeCatalog {
         if (connection == null) {
             return ItemStack.EMPTY;
         }
-        return toNative(entry.javaItem(), connection.registryAccess());
+        final ItemStack result = toNative(entry.javaItem(), connection.registryAccess());
+        result.setCount(1);
+        return result;
     }
 
-    public static ItemStack toNative(final com.viaversion.viaversion.api.minecraft.item.Item item,
+    public static ItemStack toNative(final Item item,
                                      final RegistryAccess registries) {
         final var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
         try {
@@ -71,7 +74,6 @@ public final class BedrockCreativeCatalog {
             if (buffer.isReadable()) {
                 throw new IllegalArgumentException("Trailing creative item data");
             }
-            result.setCount(1);
             return result;
         } catch (final Exception exception) {
             throw new IllegalArgumentException("Cannot decode creative item data", exception);

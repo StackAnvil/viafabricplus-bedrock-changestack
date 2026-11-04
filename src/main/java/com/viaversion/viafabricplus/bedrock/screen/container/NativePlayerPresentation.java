@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -31,6 +32,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private PlayerInventoryUi program;
     private PlayerInventoryUi.State state;
     private Map<Integer, ItemStack> previews;
+    private Map<Integer, ItemStack> craftingPreview;
     private Map<String, UiBindings.Window> windows = Map.of();
     private long revision;
     private long sequence;
@@ -43,29 +45,37 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private int helpTopic = -1;
     private boolean helpCreative;
 
-    NativePlayerPresentation(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews, final LongSupplier clock) {
+    NativePlayerPresentation(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,
+                             final Map<Integer, ItemStack> craftingPreview, final LongSupplier clock) {
         this.clock = clock;
-        this.replace(message, previews);
+        this.replace(message, previews, craftingPreview);
     }
 
-    private void replace(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews) {
+    private void replace(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,
+                         final Map<Integer, ItemStack> craftingPreview) {
         if (!previews.keySet().equals(message.items().keySet()) || previews.values().stream().anyMatch(ItemStack::isEmpty))
             throw new IllegalArgumentException("Player previews differ from the retained collection");
         final Map<Integer, ItemStack> owned = new HashMap<>();
         previews.forEach((id, item) -> owned.put(id, item.copy()));
+        if (!craftingPreview.keySet().equals(message.craftingPreview().keySet()) || craftingPreview.values().stream().anyMatch(ItemStack::isEmpty))
+            throw new IllegalArgumentException("Crafting previews differ from the retained recipe");
+        final Map<Integer, ItemStack> ghosts = new HashMap<>();
+        craftingPreview.forEach((slot, item) -> ghosts.put(slot, item.copy()));
         this.program = PlayerInventoryUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
         if (this.message != null && !this.message.state().cells().equals(message.state().cells())) this.select("", -1);
         this.message = message;
         this.state = message.state();
         this.previews = Map.copyOf(owned);
+        this.craftingPreview = Map.copyOf(ghosts);
         this.revision++;
     }
 
-    boolean update(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews) {
+    boolean update(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,
+                   final Map<Integer, ItemStack> craftingPreview) {
         if (this.retired || message.menuId() != this.message.menuId() || message.opening() != this.message.opening()
                 || message.state().workbench() != this.message.state().workbench() || message.revision() <= this.message.revision()
                 || this.message.generation() != 0 && message.generation() != this.message.generation()) return false;
-        this.replace(message, previews);
+        this.replace(message, previews, craftingPreview);
         return true;
     }
 
@@ -171,11 +181,21 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         }).toList();
         final var state = new PlayerInventoryUi.State(source.workbench(), source.creative(), source.inventoryLayout(), source.craftingLayout(), source.leftTab(), source.rightTab(),
                 source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, this.selectedCollection, this.selectedIndex);
-        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, slots, cursor), this.windows);
+        final Map<Integer, ItemStack> ghosts = new HashMap<>();
+        final var displayedSlots = slots.stream().map(slot -> {
+            final var ghost = this.craftingPreview.get(slot.javaSlot());
+            if (ghost == null || slot.presentation().get("#inventory_stack_count").getAsInt() != 0) return slot;
+            final Map<String, JsonElement> values = new HashMap<>(slot.presentation());
+            values.putAll(NativeInventoryItemPresentation.values(ghost, false, showTags));
+            values.put("#container_item_background", new JsonPrimitive(3));
+            ghosts.put(slot.javaSlot(), ghost);
+            return new ContainerUi.Slot(slot.javaSlot(), values);
+        }).toList();
+        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor), this.windows);
         final Map<Integer, Set<String>> actions = new HashMap<>();
         final Map<Integer, ItemStack> visible = new HashMap<>();
         this.scope(scene.getAsJsonObject("root"), actions, visible);
-        return new Frame(scene, 46, visible, actions);
+        return new Frame(scene, 46, visible, actions, ghosts);
     }
 
     private void scope(final JsonObject node, final Map<Integer, Set<String>> actions, final Map<Integer, ItemStack> visible) {
