@@ -203,7 +203,8 @@ final class NativeContainerInput {
 
     private static Identity identity(final NativeUiScene.Node node, final int occurrence) {
         return new Identity(node.name(), node.type(), String.valueOf(node.properties().get("inventory_slot")),
-            String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")), occurrence);
+            String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")),
+            String.valueOf(node.properties().get("factory_instance_id")), occurrence);
     }
 
     private static NativeUiInput.Bounds bounds(final NativeUiLayout.Rect rect) {
@@ -455,7 +456,7 @@ final class NativeContainerInput {
         }
     }
     record Result(boolean consumed, List<Event> events) {}
-    private record Identity(String name, String type, String slot, String collection, String index, int occurrence) {}
+    private record Identity(String name, String type, String slot, String collection, String index, String factoryInstance, int occurrence) {}
     private record Frame(Entry entry, boolean enabled) {}
 
     private static final class Entry {

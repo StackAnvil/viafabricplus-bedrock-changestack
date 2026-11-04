@@ -27,7 +27,7 @@ final class NativeUiAnimationLifecycleTest {
         track.addProperty("destroy_at_end", name);
         sequence.add(track);
         AnimationPrograms.attach(text.properties(), sequence, false);
-        final var first = node("hud." + name, List.of(text));
+        final var first = node(name, List.of(text));
         final var second = node(name, List.of());
         final var factory = node(UUID.randomUUID().toString(), List.of(first, second));
         factory.properties().addProperty("factory_name", UUID.randomUUID().toString());
@@ -40,6 +40,26 @@ final class NativeUiAnimationLifecycleTest {
         assertTrue(lifecycle.active());
         second.properties().addProperty("ignored", true);
         assertFalse(lifecycle.active());
+    }
+
+    @Test
+    void completedAnimationDoesNotDestroyASuffixedAncestorOrAMatchingSibling() {
+        // Original Bedrock 1.26.60.5 141c64b70/141c5e040 compare exact runtime names, then follow parents only.
+        for (final String parent : List.of("hud.selected_item_details", "panel")) {
+            final var label = animatedSlot(0);
+            label.properties().remove("inventory_slot");
+            label.properties().getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0)
+                .getAsJsonObject().addProperty("destroy_at_end", "selected_item_details");
+            final var sibling = node("selected_item_details", List.of());
+            sibling.properties().addProperty("factory_instance_id", 2);
+            final var panel = node(parent, List.of(label, sibling));
+            panel.properties().addProperty("factory_instance_id", 1);
+            final var lifecycle = new NativeUiAnimationLifecycle(node("root", List.of(panel)));
+            lifecycle.advance(1_000_000_000);
+            assertFalse(panel.flag("ignored", false));
+            assertFalse(sibling.flag("ignored", false));
+            assertTrue(lifecycle.drainRetiredFactories().isEmpty());
+        }
     }
 
     @Test
@@ -125,6 +145,35 @@ final class NativeUiAnimationLifecycleTest {
         lifecycle.advance(500_000_000);
         assertEquals(.5F, lifecycle.animations().opacityAt(rebound, 500_000_000).current());
         assertEquals(.25F, lifecycle.animations().opacityAt(inserted, 500_000_000).current());
+    }
+
+    @Test
+    void replacingTheSameNamedFactoryPopupRestartsItsChildrenAndReportsOnlyCompletedCreations() {
+        final var firstText = animatedSlot(0);
+        firstText.properties().remove("inventory_slot");
+        firstText.properties().getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0)
+            .getAsJsonObject().addProperty("destroy_at_end", "popup_tip_text");
+        final var first = node("popup_tip_text", List.of(firstText));
+        first.properties().addProperty("factory_instance_id", 1);
+        final var lifecycle = new NativeUiAnimationLifecycle(node("factory", List.of(first)));
+        lifecycle.advance(500_000_000);
+        final var secondText = new NativeUiScene.Node(firstText.name(), firstText.type(), firstText.properties().deepCopy(), List.of(), firstText.action());
+        final var second = node("popup_tip_text", List.of(secondText));
+        second.properties().addProperty("factory_instance_id", 2);
+        lifecycle.replaceRoot(node("factory", List.of(second)), 500_000_000);
+        assertEquals(0, lifecycle.animations().opacityAt(secondText, 500_000_000).current());
+        lifecycle.advance(1_000_000_000);
+        assertFalse(second.flag("ignored", false));
+        assertTrue(lifecycle.drainRetiredFactories().isEmpty());
+        assertEquals(.5F, lifecycle.animations().opacityAt(secondText, 1_000_000_000).current());
+        lifecycle.advance(1_500_000_000);
+        assertEquals(List.of(second), lifecycle.drainRetiredFactories());
+        assertTrue(lifecycle.drainRetiredFactories().isEmpty());
+        final var replacement = node("popup_tip_text", List.of(animatedSlot(0)));
+        replacement.properties().addProperty("factory_instance_id", 3);
+        lifecycle.replaceRoot(node("factory", List.of(replacement)), 1_750_000_000);
+        assertFalse(replacement.flag("ignored", false));
+        assertEquals(0, lifecycle.animations().opacityAt(replacement.children().getFirst(), 1_750_000_000).current());
     }
 
     @Test

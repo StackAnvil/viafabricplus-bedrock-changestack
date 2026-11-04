@@ -110,30 +110,58 @@ final class NativeInventorySourceStateTest {
         state.bundleOpened(INVENTORY);
         final var contents = snapshot("Inventory bundle", 5);
         final var layout = BundleTooltipLayout.resolve(contents.contents());
-        assertEquals(4, state.selectCell(3, layout));
+        assertEquals(4, state.selectCell(3, layout, slot -> "Native child " + slot));
         final var selected = state.view(_ -> contents, false);
         assertEquals(3, selected.selectedCell());
         assertTrue(selected.hidden());
         assertEquals("child 4", selected.items().get(4).primaryName());
         assertEquals(1, contents.item(4).getCount());
-        assertEquals(-1, state.selectCell(3, layout));
+        assertEquals(-1, state.selectCell(3, layout, slot -> "Native child " + slot));
         assertNull(state.view(_ -> contents, false).selectedCell());
         assertEquals(1, contents.item(4).getCount());
 
-        state.selectCell(1, layout);
+        state.selectCell(1, layout, slot -> "Native child " + slot);
         assertEquals(1, state.view(_ -> contents, false).selectedCell());
         assertEquals(-1, layout.sourceSlots().get(1));
-        assertEquals(-1, state.selectCell(200, layout));
+        assertEquals(-1, state.selectCell(200, layout, slot -> "Native child " + slot));
         assertEquals(200, state.view(_ -> contents, false).selectedCell());
         final var overflowing = snapshot("Inventory bundle", 13);
-        assertEquals(-1, state.selectCell(11, BundleTooltipLayout.resolve(overflowing.contents())));
+        assertEquals(-1, state.selectCell(11, BundleTooltipLayout.resolve(overflowing.contents()), slot -> fail("Overflow has no child details")));
         assertEquals(11, state.view(_ -> overflowing, false).selectedCell());
 
         state.hover(HOTBAR, true);
-        assertEquals(-1, state.selectCell(3, layout));
+        assertEquals(-1, state.selectCell(3, layout, slot -> "Native child " + slot));
         assertEquals(2, view(state).mode());
         assertFalse(view(state).hidden());
         assertNull(view(state).selectedCell());
+    }
+
+    @Test
+    void cellSelectionCreatesExclusiveDetailsWithoutClearingThemOnDeselectionOrRetiringAReplacementLate() {
+        final var state = new NativeInventorySourceState();
+        final var contents = snapshot("Inventory bundle", 5);
+        final var layout = BundleTooltipLayout.resolve(contents.contents());
+        state.bundleOpened(INVENTORY);
+        state.selectCell(3, layout, slot -> "§bNative child " + slot + "\n§7Description");
+        final var first = view(state).details().getFirst();
+        assertEquals("popup_tip_text", first.name());
+        assertEquals("§bNative child 4\n§7Description", first.properties().get("#selected_hover_text").getAsString());
+        state.selectCell(3, layout, slot -> fail("Deselection must not format a child"));
+        state.selectCell(1, layout, slot -> fail("Padding has no child"));
+        assertEquals(List.of(first), view(state).details());
+        state.selectCell(4, layout, slot -> "Other native child " + slot);
+        final var second = view(state).details().getFirst();
+        assertNotEquals(first.id(), second.id());
+        assertEquals("Other native child 3", second.properties().get("#selected_hover_text").getAsString());
+        final long revision = state.revision();
+        assertFalse(state.retireDetails(first.id()));
+        assertEquals(revision, state.revision());
+        state.hover(HOTBAR, true);
+        state.leave(HOTBAR);
+        assertEquals(0, view(state).mode());
+        assertEquals(List.of(second), view(state).details(), "Source lifetime does not cancel an independently fading popup");
+        assertTrue(state.retireDetails(second.id()));
+        assertTrue(view(state).details().isEmpty());
     }
 
     private static BundleTooltipUi.View view(final NativeInventorySourceState state) {

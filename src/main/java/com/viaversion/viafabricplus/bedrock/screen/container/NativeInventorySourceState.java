@@ -5,11 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipLayout;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiFactoryInstances;
 
 /** Retained native source contexts, separate from recipe hover and Java menu item ordinals. */
 final class NativeInventorySourceState {
@@ -26,6 +29,7 @@ final class NativeInventorySourceState {
     private boolean hidden;
     private Integer selectedCell;
     private long revision;
+    private final UiFactoryInstances details = new UiFactoryInstances();
 
     long revision() { return this.revision; }
     Source bundle() { return this.bundle; }
@@ -103,20 +107,34 @@ final class NativeInventorySourceState {
     }
 
     /** State 52 only selects a cell and requests details; it does not move inventory items. */
-    int selectCell(final int cell, final BundleTooltipLayout layout) {
+    int selectCell(final int cell, final BundleTooltipLayout layout, final IntFunction<String> hoverText) {
         if (this.mode != 1) return -1;
         this.selectedCell = Objects.equals(this.selectedCell, cell) ? null : cell;
         this.hidden = true;
         this.revision++;
-        return this.selectedCell == null || cell < 0 || cell >= layout.sourceSlots().size() ? -1 : layout.sourceSlots().get(cell);
+        final int slot = this.selectedCell == null || cell < 0 || cell >= layout.sourceSlots().size() ? -1 : layout.sourceSlots().get(cell);
+        if (slot >= 0) {
+            final var properties = new JsonObject();
+            properties.addProperty("name", "popup_tip_text");
+            properties.addProperty("#selected_hover_text", Objects.requireNonNull(hoverText.apply(slot)));
+            properties.addProperty("exclusive", true);
+            this.details.create(properties);
+        }
+        return slot;
+    }
+
+    boolean retireDetails(final long creation) {
+        if (!this.details.retire(creation)) return false;
+        this.revision++;
+        return true;
     }
 
     BundleTooltipUi.View view(final Function<Source, NativeInventoryItemPresentation.BundleTooltip> contents,
                               final Boolean showTags) {
-        if (this.mode == 0) return new BundleTooltipUi.View(0, this.inputMode, this.hidden, this.selectedCell, null, null, List.of());
+        if (this.mode == 0) return new BundleTooltipUi.View(0, this.inputMode, this.hidden, this.selectedCell, null, null, List.of(), this.details.instances());
         final var snapshot = contents.apply(this.bundle);
         if (snapshot == null) throw new IllegalArgumentException("Retained native bundle source is unavailable");
-        return snapshot.view(this.mode, this.inputMode, this.hidden, this.selectedCell, showTags);
+        return snapshot.view(this.mode, this.inputMode, this.hidden, this.selectedCell, showTags).withDetails(this.details.instances());
     }
 
     private void clear() {

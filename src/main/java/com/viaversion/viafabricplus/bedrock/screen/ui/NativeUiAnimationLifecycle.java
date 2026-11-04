@@ -23,6 +23,7 @@ public final class NativeUiAnimationLifecycle {
     private Map<NativeUiScene.Node, Set<Integer>> pendingExit = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, List<NativeUiScene.Node>> paths = new IdentityHashMap<>();
     private final Set<NativeUiScene.Node> destroyed = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<NativeUiScene.Node> retiredFactories = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public NativeUiAnimationLifecycle(final NativeUiScene.Node root) {
         this.root = root;
@@ -31,7 +32,7 @@ public final class NativeUiAnimationLifecycle {
             final var control = target(this.paths.get(node), name);
             if (control == null) return false;
             control.properties().addProperty("ignored", true);
-            this.destroyed.add(control);
+            if (this.destroyed.add(control)) this.retireFactories(control);
             return true;
         }, completion -> {
             if (!this.exiting || !completion.event().equals("screen.exit_end")) return;
@@ -48,6 +49,18 @@ public final class NativeUiAnimationLifecycle {
     }
 
     public NativeUiAnimations animations() { return this.animations; }
+
+    /** Hosts retire only these completed creations, after animation traversal has finished. */
+    public List<NativeUiScene.Node> drainRetiredFactories() {
+        final var retired = List.copyOf(this.retiredFactories);
+        this.retiredFactories.clear();
+        return retired;
+    }
+
+    private void retireFactories(final NativeUiScene.Node node) {
+        if (node.properties().has("factory_instance_id")) this.retiredFactories.add(node);
+        for (final var child : node.children()) this.retireFactories(child);
+    }
 
     /** Returns whether an authored pop exit must finish before its host removes the scene. */
     public boolean requestExit(final long elapsedNanos) {
@@ -114,10 +127,11 @@ public final class NativeUiAnimationLifecycle {
 
     private static Identity identity(final NativeUiScene.Node node, final int occurrence) {
         return new Identity(node.name(), node.type(), String.valueOf(node.properties().get("inventory_slot")),
-            String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")), occurrence);
+            String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")),
+            String.valueOf(node.properties().get("factory_instance_id")), occurrence);
     }
 
-    private record Identity(String name, String type, String slot, String collection, String index, int occurrence) {}
+    private record Identity(String name, String type, String slot, String collection, String index, String factoryInstance, int occurrence) {}
 
     boolean active() { return active(this.root); }
 
@@ -141,25 +155,8 @@ public final class NativeUiAnimationLifecycle {
     private static NativeUiScene.Node target(final List<NativeUiScene.Node> path, final String name) {
         for (int i = path.size() - 1; i >= 0; i--) {
             final var node = path.get(i);
-            if (matches(node, name)) return node;
-        }
-        for (int i = path.size() - 1; i >= 0; i--) {
-            final var found = descendant(path.get(i), name);
-            if (found != null) return found;
+            if (node.name().equals(name)) return node;
         }
         return null;
-    }
-
-    private static NativeUiScene.Node descendant(final NativeUiScene.Node node, final String name) {
-        if (matches(node, name)) return node;
-        for (final var child : node.children()) {
-            final var found = descendant(child, name);
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    private static boolean matches(final NativeUiScene.Node node, final String name) {
-        return node.name().equals(name) || node.name().endsWith("." + name);
     }
 }

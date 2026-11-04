@@ -15,13 +15,17 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -46,11 +50,86 @@ import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.component.DataComponentMap;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
+import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import org.joml.Matrix3x2f;
+import org.joml.Matrix3x2fStack;
 import org.junit.jupiter.api.Test;
 
 final class BedrockNativeContainerScreenTest {
     private enum ExitOwner { CURRENT, REPLACED_SCREEN, RETIRED_MENU }
+
+    @Test
+    void bundleDrawingExtractsThePhysicalItemAndCountWithoutUsingJavaMenuOrQuickcraftState() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound()) Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = ChestMenu.threeRows(7, inventory);
+        menu.getSlot(1).set(new ItemStack(Items.IRON_INGOT, 1));
+        final var ordinary = mock(AbstractContainerScreen.class);
+        when(ordinary.getMenu()).thenReturn(menu);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
+            final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
+                Component.empty(), mock(NativeContainerPresentation.class), false, 1, () -> 0, () -> true);
+            final var source = new NativeInventoryItemPresentation.BundleTooltip(
+                new NativeBundleTooltipData(7, 12, List.of(0, 255, 0, 2), "Bundle", "Empty"), new NativeItemStorageData(4, 8, 64),
+                List.of("", "First", "", "Last"), List.of(ItemStack.EMPTY, new ItemStack(Items.IRON_INGOT, 255), ItemStack.EMPTY, new ItemStack(Items.IRON_INGOT, 2)));
+            final var retained = BedrockNativeContainerScreen.class.getDeclaredField("renderedBundle");
+            retained.setAccessible(true);
+            retained.set(screen, source);
+            final var renderer = mock(NativeUiRenderer.class);
+            when(renderer.styled(any(), any(Component.class))).thenAnswer(call -> call.getArgument(1));
+            final var rendererField = BedrockNativeContainerScreen.class.getDeclaredField("renderer");
+            rendererField.setAccessible(true);
+            rendererField.set(screen, renderer);
+            final var graphics = mock(GuiGraphicsExtractor.class, withSettings().extraInterfaces(IBedrockGuiItemStyle.class));
+            final var pose = new Matrix3x2fStack(8);
+            when(graphics.pose()).thenReturn(pose);
+            final var style = (IBedrockGuiItemStyle) graphics;
+            final var styles = new AtomicReference<>(NativeInventoryItemStyle.NORMAL);
+            when(style.stackanvil$itemStyle()).thenAnswer(_ -> styles.get());
+            doAnswer(call -> { styles.set(call.getArgument(0)); return null; }).when(style).stackanvil$itemStyle(any(NativeInventoryItemStyle.class));
+            final var properties = new JsonObject();
+            properties.addProperty("bundle_identity", 7);
+            properties.addProperty("bundle_slot", 1);
+            properties.addProperty("inventory_count", "bundle");
+            properties.addProperty("disabled_filter_visible", true);
+            final var node = new NativeUiScene.Node("physical", "custom", properties, List.of(), Integer.MIN_VALUE);
+            final var bounds = new NativeUiLayout.Rect(6, 9, 32, 8);
+            final var box = new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(32, 8), bounds, 0, List.of());
+            doAnswer(call -> {
+                final ItemStack extracted = call.getArgument(0);
+                assertSame(Items.IRON_INGOT, extracted.getItem());
+                assertEquals(255, extracted.getCount());
+                assertEquals(new NativeInventoryItemStyle(.5F, .25F), styles.get());
+                assertEquals(6, pose.m20());
+                assertEquals(9, pose.m21());
+                assertEquals(2, pose.m00());
+                assertEquals(.5F, pose.m11());
+                extracted.setCount(1);
+                return null;
+            }).when(graphics).item(any(ItemStack.class), eq(0), eq(0));
+            final var item = BedrockNativeContainerScreen.class.getDeclaredMethod("item", GuiGraphicsExtractor.class, NativeUiLayout.Box.class, int.class, int.class, float.class);
+            item.setAccessible(true);
+            item.invoke(screen, graphics, box, 0, 0, .5F);
+            verify(graphics).item(any(ItemStack.class), eq(0), eq(0));
+            assertEquals(new Matrix3x2f(), pose);
+            assertEquals(NativeInventoryItemStyle.NORMAL, styles.get());
+            final var count = BedrockNativeContainerScreen.class.getDeclaredMethod("count", GuiGraphicsExtractor.class, NativeUiLayout.Box.class, float.class);
+            count.setAccessible(true);
+            count.invoke(screen, graphics, box, .5F);
+            verify(renderer).label(eq(graphics), eq(box), eq(.5F), argThat(text -> text.getString().equals("99+")));
+            assertEquals(255, source.item(1).getCount());
+            assertEquals(1, menu.getSlot(1).getItem().getCount());
+        }
+    }
 
     @Test
     void authoredPopExitBlocksInputAndClosesOnlyTheStillOwnedScreenOnce() throws Exception {

@@ -5,7 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.stream.IntStream;
@@ -88,8 +90,50 @@ final class NativeInventoryItemPresentationTest {
         assertFalse(physical.isEmpty());
         assertTrue(physical.stream().noneMatch(node -> node.has("inventory_slot") || node.has("inventory_actions")));
         assertTrue(physical.stream().anyMatch(node -> node.get("bundle_slot").getAsInt() == 3));
+        final var icons = physical.stream().filter(node -> node.has("renderer")
+                && node.get("renderer").getAsString().equals("inventory_item_renderer")).toList();
+        assertFalse(icons.isEmpty());
+        for (final var icon : icons) {
+            final var stack = decoded.item(renderedNode(icon));
+            final int slot = icon.get("bundle_slot").getAsInt();
+            assertEquals(slot == 1 ? 255 : 2, stack.getCount());
+            assertSame(Items.IRON_INGOT, stack.getItem());
+            assertEquals(slot == 1 ? "99+" : "2", NativeInventoryItemPresentation.countText(stack.getCount(), null));
+            stack.setCount(1);
+            assertEquals(slot == 1 ? 255 : 2, decoded.item(renderedNode(icon)).getCount());
+        }
         // Rendering and input admission remain explicit until the native screen can consume these views.
         assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.requireTooltip(source));
+    }
+
+    @Test
+    void renderedBundleReferencesRejectStaleIdentitiesHolesAndTruncatedIndices() {
+        final var source = bundle(List.of(0, 255, 0, 2), Map.of(
+                1, new NativeBundleTooltipItems.Preview("First", new StructuredItem(7, 255, new StructuredDataContainer())),
+                3, new NativeBundleTooltipItems.Preview("Last", new StructuredItem(7, 2, new StructuredDataContainer()))));
+        final var decoded = NativeInventoryItemPresentation.bundleTooltip(source, item -> new ItemStack(Items.IRON_INGOT, item.amount()));
+        final var reference = new JsonObject();
+        reference.addProperty("bundle_identity", 7);
+        reference.addProperty("bundle_slot", 3);
+        assertEquals(2, decoded.item(renderedNode(reference)).getCount());
+        for (final int slot : List.of(-1, 0, 2, 4, Integer.MAX_VALUE)) {
+            reference.addProperty("bundle_slot", slot);
+            assertThrows(IllegalArgumentException.class, () -> decoded.item(renderedNode(reference)));
+        }
+        reference.addProperty("bundle_slot", 1.5);
+        assertThrows(IllegalArgumentException.class, () -> decoded.item(renderedNode(reference)));
+        reference.addProperty("bundle_slot", "1");
+        assertThrows(IllegalArgumentException.class, () -> decoded.item(renderedNode(reference)));
+        reference.addProperty("bundle_slot", 1);
+        reference.addProperty("bundle_identity", 8);
+        assertThrows(IllegalArgumentException.class, () -> decoded.item(renderedNode(reference)));
+        reference.addProperty("bundle_identity", 7);
+        reference.addProperty("inventory_slot", 1);
+        assertThrows(IllegalArgumentException.class, () -> decoded.item(renderedNode(reference)));
+    }
+
+    private static NativeUiScene.Node renderedNode(final JsonObject reference) {
+        return NativeUiScene.parse("{\"format\":1,\"root\":" + reference + "}", Set.of("inventory_item_renderer")).root();
     }
 
     @Test

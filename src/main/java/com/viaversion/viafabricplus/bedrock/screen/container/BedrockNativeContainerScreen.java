@@ -122,6 +122,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private long tooltipRevision;
     private ItemStack tooltipItem = ItemStack.EMPTY;
     private NativeInventoryItemPresentation.BundleTooltip tooltipData;
+    private NativeInventoryItemPresentation.BundleTooltip renderedBundle;
     private final Set<Integer> capturedButtons = new HashSet<>();
     private final Set<Integer> nativeButtons = new HashSet<>();
     private final NativeContainerInput inventoryInput = new NativeContainerInput(this::revealFocus);
@@ -312,9 +313,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void refreshScene(final List<ContainerUi.Slot> slots) {
+        final var bundle = this.tooltipData(this.tooltipSources.bundle());
         final var frame = this.presentation.resolve(this.menu.containerId, this.title.getString(), slots,
                 NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags), this.showTags,
-                this.tooltipSources.view(this::tooltipData, this.showTags));
+                this.tooltipSources.view(_ -> bundle, this.showTags));
+        this.renderedBundle = bundle;
         final var resolved = frame.scene();
         this.recipePreviews = frame.recipes();
         this.craftingPreview = frame.craftingPreview();
@@ -773,6 +776,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             if (this.tooltipSources.revision() != this.tooltipRevision) this.refresh();
             final long now = this.animationTime();
             this.lifecycle.advance(now);
+            for (final var retired : this.lifecycle.drainRetiredFactories()) {
+                if (retired.name().equals("popup_tip_text"))
+                    this.tooltipSources.retireDetails(retired.properties().get("factory_instance_id").getAsBigDecimal().longValueExact());
+            }
+            if (this.tooltipSources.revision() != this.tooltipRevision) this.refresh();
             if (this.lifecycle.animations().layoutRevision() != this.layoutRevision
                     || this.nativeInput.visualRevision() != this.nativeInputRevision
                     || this.cursorPlacement && (this.pointerX != this.layoutPointerX || this.pointerY != this.layoutPointerY)) {
@@ -802,9 +810,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 NativeUiScissor.enable(graphics, clip);
                 try {
                     final String custom = box.node().string("renderer", "");
-                    if (box.node().string("inventory_count", "").equals("slot"))
+                    final String countSource = box.node().string("inventory_count", "");
+                    if (countSource.equals("slot") || countSource.equals("bundle"))
                         this.count(graphics, box, draw.alpha());
-                    else if (box.node().string("inventory_count", "").equals("cursor")) {
+                    else if (countSource.equals("cursor")) {
                         /* Vanilla carried decorations remain authoritative. */
                     } else if (custom.equals("inventory_item_renderer"))
                         this.item(graphics, box, mouseX, mouseY, draw.alpha());
@@ -826,6 +835,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int mouseX, final int mouseY, final float alpha) {
+        if (box.node().properties().has("bundle_slot")) {
+            final var stack = this.bundleItem(box.node());
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(box.bounds().x(), box.bounds().y());
+                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
+                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
+                        () -> graphics.item(stack, 0, 0));
+            } finally { graphics.pose().popMatrix(); }
+            return;
+        }
         if (box.node().flag("inventory_cursor", false))
             return; // Vanilla extractCarriedItem owns its actual quickcraft remainder.
         if (box.node().properties().has("recipe_id")) {
@@ -897,11 +917,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void count(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
-        final int slot = box.node().properties().get("inventory_slot").getAsInt();
-        final var preview = this.displayPreview(slot);
+        final var preview = box.node().string("inventory_count", "").equals("bundle")
+                ? new Preview(this.bundleItem(box.node()), null)
+                : this.displayPreview(box.node().properties().get("inventory_slot").getAsInt());
         final String count = NativeInventoryItemPresentation.countText(preview.stack.getCount(), preview.count);
         if (count.isEmpty()) return;
         this.renderer.label(graphics, box, alpha, this.renderer.styled(box.node(), Component.literal(count)));
+    }
+
+    private ItemStack bundleItem(final NativeUiScene.Node node) {
+        if (this.renderedBundle == null) throw new IllegalArgumentException("Native bundle preview has no retained source");
+        return this.renderedBundle.item(node);
     }
 
     private void progress(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {

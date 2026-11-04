@@ -397,6 +397,26 @@ final class NativeContainerInputTest {
     }
 
     @Test
+    void replacingASameNamedFactoryControlDoesNotInheritItsCapturedReleaseOrToggleState() {
+        final var input = new NativeContainerInput(_ -> { });
+        final var node = toggle("popup_tip_text", 0, false);
+        node.properties().addProperty("factory_instance_id", 1);
+        node.properties().getAsJsonArray("button_mappings").get(0).getAsJsonObject().addProperty("button_up_right_of_first_refusal", true);
+        refresh(input, node);
+        input.pointer(5, 5, 1, 0, true);
+        input.button("button.menu_select", true, 1, 0, true);
+        assertTrue(input.captures("button.menu_select"));
+        final var replacement = new NativeUiScene.Node(node.name(), node.type(), node.properties().deepCopy(), List.of(), Integer.MIN_VALUE);
+        replacement.properties().addProperty("factory_instance_id", 2);
+        replacement.properties().addProperty("toggle_state", false);
+        refresh(input, replacement);
+        assertFalse(input.captures("button.menu_select"));
+        assertFalse(replacement.flag("toggle_state", false));
+        input.pointer(80, 80, 1, 0, true);
+        assertTrue(input.button("button.menu_select", false, 1, 1, true).events().isEmpty());
+    }
+
+    @Test
     void radioChangesClearHiddenOrdinarySiblingsButKeepDuplicateIndices() {
         final var input = new NativeContainerInput(_ -> { });
         final var selected = toggle("selected", 1, false);

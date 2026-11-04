@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.nbt.io.NBTIO;
 import com.viaversion.nbt.limiter.TagLimiter;
 import com.viaversion.viaversion.libs.gson.JsonElement;
@@ -209,6 +210,26 @@ final class NativeInventoryItemPresentation {
         public List<ItemStack> items() { return this.items.stream().map(ItemStack::copy).toList(); }
 
         ItemStack item(final int physicalSlot) { return this.items.get(physicalSlot).copy(); }
+
+        ItemStack item(final NativeUiScene.Node node) {
+            final var identity = node.properties().get("bundle_identity");
+            final var reference = node.properties().get("bundle_slot");
+            if (identity == null || !identity.isJsonPrimitive() || !identity.getAsJsonPrimitive().isNumber()
+                    || reference == null || !reference.isJsonPrimitive() || !reference.getAsJsonPrimitive().isNumber()
+                    || node.properties().has("inventory_slot") || node.properties().has("recipe_id") || node.flag("inventory_cursor", false))
+                throw new IllegalArgumentException("Invalid native bundle preview reference");
+            final int slot;
+            final int source;
+            try {
+                slot = reference.getAsBigDecimal().intValueExact();
+                source = identity.getAsBigDecimal().intValueExact();
+            } catch (final ArithmeticException invalid) {
+                throw new IllegalArgumentException("Invalid native bundle preview reference", invalid);
+            }
+            if (source != this.contents.identity() || slot < 0 || slot >= this.items.size() || this.contents.amounts().get(slot) == 0)
+                throw new IllegalArgumentException("Native bundle preview does not match its retained physical source");
+            return this.item(slot);
+        }
 
         BundleTooltipUi.View view(final int mode, final int inputMode, final boolean hidden, final Integer selectedCell, final Boolean showTags) {
             final var cells = IntStream.range(0, this.items.size()).mapToObj(slot -> new BundleTooltipUi.Item(this.names.get(slot),
