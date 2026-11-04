@@ -1,0 +1,146 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipLayout;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
+
+/** Retained native source contexts, separate from recipe hover and Java menu item ordinals. */
+final class NativeInventorySourceState {
+    static final Source NONE = new Source("", -1);
+    static final Source CURSOR = new Source("cursor_items", 0);
+    private Source primary = NONE;
+    private Source pending = NONE;
+    private Source secondary = NONE;
+    private boolean secondarySelected;
+    private Source hover = NONE;
+    private Source bundle = NONE;
+    private int mode;
+    private int inputMode = 1;
+    private boolean hidden;
+    private Integer selectedCell;
+    private long revision;
+
+    long revision() { return this.revision; }
+    Source bundle() { return this.bundle; }
+    Source hover() { return this.hover; }
+
+    void inputMode(final int mode) {
+        if (this.inputMode != mode) {
+            this.inputMode = mode;
+            this.revision++;
+        }
+    }
+
+    /** Called after controller-specific primary-source admission. */
+    void primary(final Source source) {
+        this.primary = Objects.requireNonNull(source);
+        this.revision++;
+    }
+
+    void savePrimary() { this.pending = this.primary; }
+    void restorePrimary() { this.primary = this.pending; }
+
+    /** Supplies the held-source context and flag used by the native selected-context getter. */
+    void secondary(final Source source, final boolean selected) {
+        this.secondary = Objects.requireNonNull(source);
+        this.secondarySelected = selected;
+    }
+
+    /** Source-pointer portion of the native getter; the action backend owns transfer quantity. */
+    Source selected(final boolean cursorEmpty) {
+        if (this.primary.present() && cursorEmpty) return this.primary;
+        return this.secondarySelected ? this.secondary : CURSOR;
+    }
+
+    boolean hover(final Source source, final boolean admitted) {
+        if (this.primary.equals(source)) return admitted;
+        this.hover = Objects.requireNonNull(source);
+        if (this.inputMode != 2) {
+            if (this.mode == 2) {
+                this.clear();
+                this.revision++;
+            }
+            if (admitted) {
+                this.bundle = source;
+                this.mode = 2;
+                this.hidden = false;
+                this.selectedCell = null;
+                this.revision++;
+            }
+        }
+        return admitted;
+    }
+
+    void leave(final Source source) {
+        if (this.mode == 2 && this.hover.equivalent(source)) {
+            this.hover = NONE;
+            this.clear();
+            this.revision++;
+        }
+    }
+
+    /** Retains the bundle-context portion of an admitted native controller state-49 entry. */
+    void bundleOpened(final Source source) {
+        this.bundle = Objects.requireNonNull(source);
+        this.mode = 1;
+        this.hidden = false;
+        this.selectedCell = null;
+        this.revision++;
+    }
+
+    boolean hide() {
+        if (this.inputMode != 2) return false;
+        this.hidden = true;
+        this.revision++;
+        return true;
+    }
+
+    /** State 52 only selects a cell and requests details; it does not move inventory items. */
+    int selectCell(final int cell, final BundleTooltipLayout layout) {
+        if (this.mode != 1) return -1;
+        this.selectedCell = Objects.equals(this.selectedCell, cell) ? null : cell;
+        this.hidden = true;
+        this.revision++;
+        return this.selectedCell == null || cell < 0 || cell >= layout.sourceSlots().size() ? -1 : layout.sourceSlots().get(cell);
+    }
+
+    BundleTooltipUi.View view(final Function<Source, NativeInventoryItemPresentation.BundleTooltip> contents,
+                              final Boolean showTags) {
+        if (this.mode == 0) return new BundleTooltipUi.View(0, this.inputMode, this.hidden, this.selectedCell, null, null, List.of());
+        final var snapshot = contents.apply(this.bundle);
+        if (snapshot == null) throw new IllegalArgumentException("Retained native bundle source is unavailable");
+        return snapshot.view(this.mode, this.inputMode, this.hidden, this.selectedCell, showTags);
+    }
+
+    private void clear() {
+        this.primary = NONE;
+        this.bundle = NONE;
+        this.mode = 0;
+        this.hidden = false;
+        this.selectedCell = null;
+    }
+
+    record Source(String collection, int index) {
+        Source { Objects.requireNonNull(collection); }
+
+        boolean present() { return !this.collection.isEmpty() && this.index != -1; }
+
+        boolean equivalent(final Source other) {
+            if (this.equals(other)) return true;
+            if (this.collection.equals("hotbar_items") && other.collection.equals("combined_hotbar_and_inventory_items")
+                    || this.collection.equals("combined_hotbar_and_inventory_items") && other.collection.equals("hotbar_items"))
+                return Integer.compareUnsigned(this.index, 9) < 0 && this.index == other.index;
+            if (this.collection.equals("inventory_items") && other.collection.equals("combined_hotbar_and_inventory_items"))
+                return this.index == other.index - 9;
+            return this.collection.equals("combined_hotbar_and_inventory_items") && other.collection.equals("inventory_items")
+                && this.index - 9 == other.index;
+        }
+    }
+}

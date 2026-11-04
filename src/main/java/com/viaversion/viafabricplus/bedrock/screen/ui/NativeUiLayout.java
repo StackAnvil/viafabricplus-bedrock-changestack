@@ -13,6 +13,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /** Resolves authored anchors and content dimensions independently of the rendering backend. */
 public final class NativeUiLayout {
@@ -23,6 +24,8 @@ public final class NativeUiLayout {
     private final Map<NativeUiScene.Node, Map<Measurement, Size>> measured = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, Boolean> visibleNodes = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, NativeUiCollectionWindow> windows = new IdentityHashMap<>();
+    private Function<NativeUiScene.Node, NativeUiCursorPlacement> placements;
+    private final Map<NativeUiScene.Node, CursorOffset> cursorOffsets = new IdentityHashMap<>();
     private float verticalLimit;
     private int work;
 
@@ -45,6 +48,13 @@ public final class NativeUiLayout {
 
     public Box layout(final NativeUiScene.Node node, final int width, final int height,
                       final Map<NativeUiScene.Node, Float> scroll) {
+        return this.layout(node, width, height, scroll, _ -> null);
+    }
+
+    public Box layout(final NativeUiScene.Node node, final int width, final int height,
+                      final Map<NativeUiScene.Node, Float> scroll,
+                      final Function<NativeUiScene.Node, NativeUiCursorPlacement> placements) {
+        this.placements = placements;
         this.work = 0;
         final Rect viewport = new Rect(0, 0, width, height);
         Set<NativeUiScene.Node> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -53,6 +63,7 @@ public final class NativeUiLayout {
             this.measured.clear();
             this.visibleNodes.clear();
             this.windows.clear();
+            this.cursorOffsets.clear();
             this.verticalLimit = LIMIT;
             this.visibility(node, true, hidden);
             final Size size = this.measure(node, width, height);
@@ -61,7 +72,8 @@ public final class NativeUiLayout {
             // Keep the declared dimensions intact so resize and content refresh can restore them.
             final Set<NativeUiScene.Node> next = Collections.newSetFromMap(new IdentityHashMap<>());
             this.scrollVisibility(result, next);
-            if (sameNodes(hidden, next)) return result;
+            if (sameNodes(hidden, next)) return this.cursorOffsets.isEmpty() ? result
+                : this.positionCursors(result, viewport, viewport, new IdentityHashMap<>());
             if (states.stream().anyMatch(state -> sameNodes(state, next))) {
                 throw new IllegalArgumentException("Native UI scrollbar layout does not settle");
             }
@@ -280,10 +292,12 @@ public final class NativeUiLayout {
         // Stack panels own child positions and only apply anchors when explicitly enabled.
         final boolean stacked = container != null && container.type().equals("stack_panel");
         final boolean anchored = !stacked || container.flag("use_child_anchors", false);
-        final float x = parent.x + (anchored ? parent.width * from[0] - size.width * to[0] : 0)
-            + (stacked ? 0 : offset(node, 0, parent.width, size));
-        final float y = parent.y + (anchored ? parent.height * from[1] - size.height * to[1] : 0)
-            + (stacked ? 0 : offset(node, 1, parent.height, size));
+        final float offsetX = stacked ? 0 : offset(node, 0, parent.width, size);
+        final float offsetY = stacked ? 0 : offset(node, 1, parent.height, size);
+        final float x = parent.x + (anchored ? parent.width * from[0] - size.width * to[0] : 0) + offsetX;
+        final float y = parent.y + (anchored ? parent.height * from[1] - size.height * to[1] : 0) + offsetY;
+        final NativeUiCursorPlacement placement = this.placements.apply(node);
+        if (placement != null) this.cursorOffsets.put(node, new CursorOffset(placement, offsetX, offsetY));
         final Rect bounds = new Rect(x, y, size.width, size.height);
         final Rect clip = node.scroll() || node.flag("clips_children", false) ? parentClip.intersect(bounds) : parentClip;
         final List<Size> sizes = this.children(node, size.width, size.height);
@@ -341,6 +355,30 @@ public final class NativeUiLayout {
         }
         return result;
     }
+
+    private Box positionCursors(Box box, final Rect parent, Rect inheritedClip,
+                                final Map<NativeUiScene.Node, Rect> contentClips) {
+        final Rect contentClip = contentClips.get(box.node);
+        if (contentClip != null) inheritedClip = inheritedClip.intersect(contentClip);
+        final CursorOffset cursor = this.cursorOffsets.get(box.node);
+        if (cursor != null) {
+            final Size offset = cursor.placement.offset(box.node, box.bounds, parent, cursor.x, cursor.y);
+            if (offset != null) box = translated(box, offset.width - cursor.x, offset.height - cursor.y, inheritedClip);
+        }
+        final Rect bounds = box.bounds;
+        final Rect clip = box.node.scroll() || box.node.flag("clips_children", false) ? inheritedClip.intersect(bounds) : inheritedClip;
+        if (box.node.scroll()) {
+            final Box content = descendant(box.children, box.node.string("scroll_content", ""));
+            if (content != null) contentClips.put(content.node, clip.intersect(box.scrollViewport));
+        }
+        // Native requests use the actual parent control after layout, not a grid's
+        // virtual cell or the unscrolled child origin.
+        final List<Box> children = new ArrayList<>();
+        for (final Box child : box.children) children.add(this.positionCursors(child, bounds, clip, contentClips));
+        return new Box(box.node, bounds, clip, box.content, box.scrollViewport, box.layer, List.copyOf(children));
+    }
+
+    private record CursorOffset(NativeUiCursorPlacement placement, float x, float y) {}
 
     private Box resize(final Box box, final Rect bounds, final Map<NativeUiScene.Node, Float> scroll) {
         final List<Size> sizes = this.children(box.node, bounds.width, bounds.height);

@@ -7,6 +7,8 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
+import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventorySourceState.Source;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
@@ -15,6 +17,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCursorPlacement;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
@@ -112,6 +115,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final Map<Integer, String> pointerSources = new HashMap<>();
     private long cookingUpdate = -1;
     private double pointerX = -1, pointerY = -1;
+    private double layoutPointerX = -1, layoutPointerY = -1;
+    private boolean cursorPlacement;
+    private final NativeInventorySourceState tooltipSources = new NativeInventorySourceState();
+    private Map<Source, Integer> tooltipSlots = Map.of();
+    private long tooltipRevision;
+    private ItemStack tooltipItem = ItemStack.EMPTY;
+    private NativeInventoryItemPresentation.BundleTooltip tooltipData;
     private final Set<Integer> capturedButtons = new HashSet<>();
     private final Set<Integer> nativeButtons = new HashSet<>();
     private final NativeContainerInput inventoryInput = new NativeContainerInput(this::revealFocus);
@@ -303,7 +313,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     private void refreshScene(final List<ContainerUi.Slot> slots) {
         final var frame = this.presentation.resolve(this.menu.containerId, this.title.getString(), slots,
-                NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags), this.showTags);
+                NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags), this.showTags,
+                this.tooltipSources.view(this::tooltipData, this.showTags));
         final var resolved = frame.scene();
         this.recipePreviews = frame.recipes();
         this.craftingPreview = frame.craftingPreview();
@@ -323,6 +334,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean help = this.presentation instanceof NativePlayerPresentation player && player.helping();
         if (help) NativePlayerHelpText.resolve(resolved, this::nativeHelpKey);
         this.scene = NativeUiScene.parse(resolved.toString(), RENDERERS).root();
+        final Map<Source, Integer> sourceSlots = new HashMap<>();
+        this.tooltipSlots(this.scene, sourceSlots);
+        this.tooltipSlots = Map.copyOf(sourceSlots);
+        this.tooltipRevision = this.tooltipSources.revision();
         if (this.helpView != help) {
             if (help) {
                 this.inventoryLifecycle = this.lifecycle;
@@ -348,6 +363,43 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     private long animationTime() { return this.clock.getAsLong() - this.animationStarted; }
 
+    private void tooltipSlots(final NativeUiScene.Node node, final Map<Source, Integer> slots) {
+        if (node.properties().has("inventory_slot")) {
+            final Source source = new Source(node.string("collection", ""), node.properties().has("collection_index")
+                ? node.properties().get("collection_index").getAsBigDecimal().intValueExact() : -1);
+            final int slot = node.properties().get("inventory_slot").getAsInt();
+            if (source.present()) {
+                if (slot < 0 || slot >= this.menu.slots.size()) throw new IllegalArgumentException("Native tooltip slot is outside the menu");
+                final Integer previous = slots.putIfAbsent(source, slot);
+                if (previous != null && previous != slot) throw new IllegalArgumentException("Native tooltip source has conflicting slots");
+            }
+        }
+        for (final var child : node.children()) this.tooltipSlots(child, slots);
+    }
+
+    private NativeInventoryItemPresentation.BundleTooltip tooltipData(final Source source) {
+        ItemStack item = null;
+        if (source.equals(NativeInventorySourceState.CURSOR)) item = this.menu.getCarried();
+        else {
+            Integer slot = this.tooltipSlots.get(source);
+            if (slot == null) {
+                for (final var entry : this.tooltipSlots.entrySet()) if (source.equivalent(entry.getKey())) {
+                    if (slot != null && !slot.equals(entry.getValue())) throw new IllegalArgumentException("Native tooltip aliases have conflicting slots");
+                    slot = entry.getValue();
+                }
+            }
+            if (slot != null) item = this.menu.getSlot(slot).getItem();
+        }
+        if (item == null) return null;
+        if (item.getCount() != this.tooltipItem.getCount() || !ItemStack.isSameItemSameComponents(item, this.tooltipItem)) {
+            final var data = NativeInventoryItemPresentation.bundleTooltip(item,
+                preview -> BedrockCreativeCatalog.toNative(preview, this.minecraft.level.registryAccess()));
+            this.tooltipItem = item.copy();
+            this.tooltipData = data;
+        }
+        return this.tooltipData;
+    }
+
     private void scrollAnimation(final boolean released) {
         final var target = this.scroll.animationTarget();
         if (target == null || this.lifecycle == null) return;
@@ -361,7 +413,16 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.lifecycle.advance(now);
         if (this.authoredController()) this.nativeInput.prepare(this.scene);
         this.renderer.prepare(this.scene);
-        this.root = new NativeUiLayout(this.renderer, animations).layout(this.scene, this.width, this.height, this.scroll.offsets(this.scene));
+        this.cursorPlacement = false;
+        final var cursor = new NativeUiCursorPlacement((float) this.pointerX, (float) this.pointerY, true);
+        this.root = new NativeUiLayout(this.renderer, animations).layout(this.scene, this.width, this.height, this.scroll.offsets(this.scene), node -> {
+            if (!node.string("renderer", "").equals("bundle_tooltip_renderer") || node.children().stream()
+                    .noneMatch(child -> child.flag("visible", true) && !child.flag("ignored", false))) return null;
+            this.cursorPlacement = true;
+            return cursor;
+        });
+        this.layoutPointerX = this.pointerX;
+        this.layoutPointerY = this.pointerY;
         this.draws = NativeUiPresentation.draws(this.root, box -> box.node() == this.nativeInput.focused() || box.visibleBounds().contains(pointerX, pointerY), node -> animations.opacityAt(node, now), this.nativeInput::hasButtonState);
         if (this.authoredController()) this.nativeInput.layout(this.root, this.draws, this.width, this.height);
         this.updateGeometry();
@@ -709,10 +770,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.pointerX = mouseX;
         this.pointerY = mouseY;
         try {
+            if (this.tooltipSources.revision() != this.tooltipRevision) this.refresh();
             final long now = this.animationTime();
             this.lifecycle.advance(now);
             if (this.lifecycle.animations().layoutRevision() != this.layoutRevision
-                    || this.nativeInput.visualRevision() != this.nativeInputRevision) {
+                    || this.nativeInput.visualRevision() != this.nativeInputRevision
+                    || this.cursorPlacement && (this.pointerX != this.layoutPointerX || this.pointerY != this.layoutPointerY)) {
                 this.layout(now, mouseX, mouseY);
             }
             if (!this.closing() && this.updateWindows()) this.refresh();
@@ -1060,6 +1123,18 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private boolean componentEvents(final NativeContainerInput.Result result) {
+        try {
+            for (final var event : result.events()) {
+                if (event.button() == null || event.button().target() != NativeUiInput.symbol("button.container_slot_hovered")
+                        || event.button().phase() != 0 && event.button().phase() != 1) continue;
+                final Source source = new Source(event.node().string("collection", ""), event.collectionIndex());
+                if (event.button().pressed()) this.tooltipSources.hover(source, this.tooltipData(source) != null);
+                else this.tooltipSources.leave(source);
+            }
+        } catch (final RuntimeException error) {
+            this.fallback(error);
+            return true;
+        }
         if (this.presentation instanceof NativePlayerPresentation player) return this.playerEvents(player, result);
         if (!(this.presentation instanceof NativeCookingPresentation cooking)) return false;
         final var message = cooking.message();
