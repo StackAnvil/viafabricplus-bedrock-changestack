@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
@@ -16,6 +17,53 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeContainerInputTest {
+    @Test
+    void slotEventsReadTheRetainedPropertyBagInsteadOfRenderSlotAnnotations() {
+        final var input = new NativeContainerInput(_ -> { });
+        final var properties = toggle("slot", 0, false).properties();
+        properties.addProperty("inventory_slot", 5);
+        properties.addProperty("collection", "hotbar_items");
+        properties.addProperty("collection_index", 5);
+        final var bag = new JsonObject();
+        bag.addProperty("#collection_name", "bundle_items");
+        bag.addProperty("#collection_index", 2);
+        properties.add("property_bag", bag);
+        final var node = new NativeUiScene.Node("slot", "button", properties, List.of(), Integer.MIN_VALUE);
+        refresh(input, node);
+        input.pointer(5, 5, 1, 0, true);
+        final var event = input.button("button.menu_select", true, 1, 0, true).events().getFirst();
+        assertEquals("bundle_items", event.collection());
+        assertEquals(2, event.collectionIndex());
+        bag.addProperty("#collection_name", "inventory_items");
+        bag.addProperty("#collection_index", 17);
+        assertEquals("inventory_items", event.collection());
+        assertEquals(17, event.collectionIndex());
+        bag.addProperty("#collection_name", true);
+        bag.addProperty("#collection_index", "17");
+        assertEquals("", event.collection());
+        assertEquals(-1, event.collectionIndex());
+        properties.remove("property_bag");
+        assertEquals("", event.collection());
+        assertEquals(-1, event.collectionIndex());
+    }
+
+    @Test
+    void collectionIndicesRequireNativeIntegerValuesBeforeNarrowingToSlotWidth() {
+        final var bag = new JsonObject();
+        final var properties = new JsonObject();
+        properties.add("property_bag", bag);
+        final var node = new NativeUiScene.Node("slot", "button", properties, List.of(), Integer.MIN_VALUE);
+        final var event = new NativeContainerInput.Event(node, null, null);
+        for (final var value : List.of("null", "true", "1.0", "1e0", "18446744073709551616", "-9223372036854775809")) {
+            bag.add("#collection_index", JsonParser.parseString(value));
+            assertEquals(-1, event.collectionIndex(), value);
+        }
+        bag.add("#collection_index", JsonParser.parseString("4294967298"));
+        assertEquals(2, event.collectionIndex());
+        bag.add("#collection_index", JsonParser.parseString("-9223372036854775808"));
+        assertEquals(0, event.collectionIndex());
+    }
+
     @Test
     void viewTabsUseAuthoredIndicesAndRetainTheirPhaseAcrossRefreshes() {
         final var input = new NativeContainerInput(_ -> { });

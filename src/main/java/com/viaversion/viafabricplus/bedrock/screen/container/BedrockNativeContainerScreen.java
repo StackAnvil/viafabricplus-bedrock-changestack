@@ -600,8 +600,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.fallback(new IllegalArgumentException("Native inventory host action is not supported"));
                 handled = true;
             } else if (event.button() != null && event.button().target() == NativeUiInput.symbol("button.container_slot_hovered")) {
-                if (event.button().pressed()) player.select(event.node().string("collection", ""), event.collectionIndex());
-                else player.deselect(event.node().string("collection", ""), event.collectionIndex());
+                if (event.button().pressed()) player.select(event.collection(), event.collectionIndex());
+                else player.deselect(event.collection(), event.collectionIndex());
             } else if (event.button() != null && event.button().transition()
                     && event.button().target() == NativeUiInput.symbol("button.search_bar_clear")) {
                 BedrockNativePlayerInventory.query(this.owner, this.menu, "");
@@ -1153,7 +1153,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             for (final var event : result.events()) {
                 if (event.button() == null || event.button().target() != NativeUiInput.symbol("button.container_slot_hovered")
                         || event.button().phase() != 0 && event.button().phase() != 1) continue;
-                final Source source = new Source(event.node().string("collection", ""), event.collectionIndex());
+                final Source source = new Source(event.collection(), event.collectionIndex());
                 if (event.button().pressed()) this.tooltipSources.hover(source, this.tooltipData(source) != null);
                 else this.tooltipSources.leave(source);
             }
@@ -1187,7 +1187,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 if (event.button().target() == NativeUiInput.symbol("button.filter_toggle_hovered") && event.button().pressed())
                     cooking.select("filter_toggle", 0);
                 else if (event.button().target() == NativeUiInput.symbol("button.container_slot_hovered")) {
-                    final String collection = event.node().string("collection", "");
+                    final String collection = event.collection();
                     if (event.button().pressed()) cooking.select(collection, event.collectionIndex());
                     else cooking.deselect(collection, event.collectionIndex());
                 }

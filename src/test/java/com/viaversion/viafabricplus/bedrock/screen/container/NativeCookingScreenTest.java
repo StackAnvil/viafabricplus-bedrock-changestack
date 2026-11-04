@@ -1337,7 +1337,8 @@ class NativeCookingScreenTest {
                                         """
                                         {"type":"button","size":[18,18],"button_mappings":[
                                          {"from_button_id":"button.menu_select","to_button_id":"button.recipe_select","mapping_type":"pressed"},
-                                         {"from_button_id":"button.menu_secondary_select","to_button_id":"button.recipe_secondary","mapping_type":"pressed"}]}
+                                         {"from_button_id":"button.menu_secondary_select","to_button_id":"button.recipe_secondary","mapping_type":"pressed"}],
+                                         "bindings":[{"binding_type":"collection_details","binding_collection_name":"recipe_book"}]}
                                         """)
                                 .getAsJsonObject()));
         int y = 60;

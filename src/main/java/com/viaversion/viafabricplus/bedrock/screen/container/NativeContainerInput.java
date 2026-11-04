@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.google.gson.JsonElement;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiButton;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
@@ -444,8 +445,13 @@ final class NativeContainerInput {
     boolean captures(final String source) { return this.router.captures(NativeUiInput.symbol(source)); }
 
     record Event(NativeUiScene.Node node, NativeUiInput.ButtonEvent button, NativeUiToggle.Change change) {
+        String collection() {
+            final var value = this.property("#collection_name");
+            return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() ? value.getAsString() : "";
+        }
+
         int collectionIndex() {
-            final var value = this.node.properties().get("collection_index");
+            final var value = this.property("#collection_index");
             if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return -1;
             final String encoded = value.getAsString();
             if (encoded.indexOf('.') >= 0 || encoded.indexOf('e') >= 0 || encoded.indexOf('E') >= 0) return -1;
@@ -453,6 +459,11 @@ final class NativeContainerInput {
                 final var integer = new BigInteger(encoded);
                 return integer.bitLength() <= (integer.signum() < 0 ? 63 : 64) ? integer.intValue() : -1;
             } catch (final NumberFormatException invalid) { return -1; }
+        }
+
+        private JsonElement property(final String name) {
+            final var bag = this.node.properties().get("property_bag");
+            return bag != null && bag.isJsonObject() ? bag.getAsJsonObject().get(name) : null;
         }
     }
     record Result(boolean consumed, List<Event> events) {}
