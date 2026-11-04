@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCollectionWindow;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
@@ -137,6 +138,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final Set<NativeUiScene.Node> vanillaCursor = Collections.newSetFromMap(new IdentityHashMap<>());
     private Slot drawingSlot;
     private EditBox search;
+    private boolean searchInput;
     private NativeUiLayout.Box searchBox;
     private boolean synchronizingSearch;
     private long imageRevision;
@@ -206,6 +208,35 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.renderer != null) this.renderer.close();
         this.renderer = new NativeUiRenderer(this.font, this.images);
         this.refresh();
+    }
+
+    @Override
+    protected void setInitialFocus() {
+        // Opening the inventory must not activate its search editor.
+        if (!(this.presentation instanceof NativePlayerPresentation)) super.setInitialFocus();
+    }
+
+    @Override
+    protected void repositionElements() {
+        final boolean focused = this.search != null && this.getFocused() == this.search;
+        super.repositionElements();
+        if (focused && this.searchInput && this.search.visible && this.search.active && this.current() && !this.closing())
+            this.focusSearch();
+    }
+
+    private void focusSearch() {
+        this.searchInput = true;
+        this.setFocused(this.search);
+        // Native text admission outlives the highlight after Escape or a blank-area click.
+        // Own SDL input separately so clearing widget focus does not stop character events.
+        this.minecraft.onTextInputFocusChange(this, true);
+    }
+
+    private void releaseSearch() {
+        if (!this.searchInput) return;
+        this.searchInput = false;
+        if (this.getFocused() == this.search) this.setFocused(null);
+        this.minecraft.onTextInputFocusChange(this, false);
     }
 
     private boolean authoredController() {
@@ -379,6 +410,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             if (this.lifecycle != null && this.lifecycle.requestExit(this.animationTime())) {
                 this.setDragging(false);
                 this.scroll.release();
+                this.releaseSearch();
                 this.setFocused(null);
                 final var press = this.recipePress;
                 this.recipePress = null;
@@ -424,8 +456,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.search.setResponder(value -> {
                     if (!this.synchronizingSearch) BedrockNativePlayerInventory.query(this.owner, this.menu, value);
                 });
-                this.addWidget(this.search);
             }
+            if (!this.children().contains(this.search)) this.addWidget(this.search);
             final var bounds = draw.box().bounds();
             this.search.setRectangle(Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())),
                     Math.round(bounds.x()), Math.round(bounds.y()));
@@ -442,16 +474,21 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 finally { this.synchronizingSearch = false; }
             }
         }
-        if (this.search != null && this.searchBox == null) {
-            this.search.visible = false;
-            this.setFocused(null);
+        if (this.search != null && this.searchBox == null) this.search.visible = false;
+        if (this.searchInput) {
+            if (!this.search.visible || !this.search.active) this.releaseSearch();
+            else this.minecraft.onTextInputFocusChange(this, true);
         }
     }
 
     @Override
     public boolean charTyped(final CharacterEvent event) {
         if (this.closing()) return true;
-        if (this.current() && this.search != null && this.search.isFocused()) return this.search.charTyped(event);
+        if (!this.current()) return false;
+        if (this.searchInput) {
+            this.focusSearch();
+            return this.search.charTyped(event);
+        }
         return super.charTyped(event);
     }
 
@@ -505,8 +542,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 handled = true;
             } else if (event.button() != null && event.button().pressed() && this.search != null
                     && event.node().type().equals("edit_box") && event.button().target() == NativeUiInput.symbol("button.search_bar_selected")) {
-                this.search.setFocused(true);
-                this.setFocused(this.search);
+                if (event.button().handleSelect()) this.focusSearch();
+                else if (event.button().handleDeselect()) this.setFocused(null);
                 handled = true;
             }
         }
@@ -877,9 +914,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.consumedReleases.remove(event.button());
         if (this.search != null && this.search.visible && this.searchBox != null
                 && this.searchBox.visibleBounds().contains(event.x(), event.y()) && this.search.mouseClicked(event, doubleClick)) {
-            this.setFocused(this.search);
+            this.focusSearch();
             return true;
         }
+        if (this.searchInput && NativeUiFocus.targets(this.root, _ -> true).stream()
+                .anyMatch(target -> target.box().visibleBounds().contains(event.x(), event.y()))) this.releaseSearch();
         this.setFocused(null);
         final String componentSource = this.presentation instanceof NativePlayerPresentation && event.hasShiftDown()
                 && (this.geometry.recipe(event.x(), event.y()) != null || this.geometry.hovered(event.x(), event.y()) >= 0)
@@ -1103,14 +1142,19 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public boolean keyPressed(final KeyEvent event) {
         if (this.closing()) return true;
         if (!this.current()) return false;
+        if (this.searchInput) {
+            if (event.key() != InputConstants.KEY_ESCAPE) {
+                if (this.search.isFocused()) this.search.keyPressed(event);
+                return true;
+            }
+            if (this.getFocused() == this.search) {
+                this.setFocused(null);
+                return true;
+            }
+        }
         if (this.presentation instanceof NativePlayerPresentation && !this.helpView && this.geometry != null
                 && this.geometry.recipe(this.pointerX, this.pointerY) != null && Minecraft.getInstance().options.keyDrop.matches(event)) {
             this.fallback(new IllegalArgumentException("Native recipe drop input is not supported"));
-            return true;
-        }
-        if (this.search != null && this.search.isFocused()) {
-            if (event.key() == InputConstants.KEY_ESCAPE) this.setFocused(null);
-            else this.search.keyPressed(event);
             return true;
         }
         if (this.waitingForPreference()) {
@@ -1307,7 +1351,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.presentation instanceof NativePlayerPresentation player) BedrockNativePlayerInventory.retire(player);
     }
 
-    void discard() { if (this.renderer != null) this.renderer.close(); this.images.close(); }
+    void discard() { this.releaseSearch(); if (this.renderer != null) this.renderer.close(); this.images.close(); }
 
     @Override
     public void removed() {

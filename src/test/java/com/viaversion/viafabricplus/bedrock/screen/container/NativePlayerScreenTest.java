@@ -24,6 +24,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.InputType;
+import net.minecraft.client.GameNarrator;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.StringSplitter;
@@ -76,8 +79,87 @@ class NativePlayerScreenTest {
         return IntStream.of(InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_RIGHT);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void searchKeepsSelectionAndInputAdmissionAcrossScreenRebuilds(final boolean creative) throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var clock = new AtomicLong();
+        when(game.getLastInputType()).thenReturn(InputType.KEYBOARD_ARROW);
+        when(game.getNarrator()).thenReturn(mock(GameNarrator.class));
+        set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        when(options.keyInventory.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_E);
+        when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
+        when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
+        when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var network = mockStatic(BedrockNativePlayerInventory.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            network.when(() -> BedrockNativePlayerInventory.action(any(), any(), anyInt(), any())).thenReturn(true);
+            final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+            final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
+            final var state = new PlayerInventoryUi.State(false, creative, 2, 2, 5, 2, false, "", "All", "Crafting",
+                    List.of(1, 0, 0, 0), List.of(cell), "", -1);
+            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+                    GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), clock::get);
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock::get, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            network.when(() -> BedrockNativePlayerInventory.query(eq(owner), eq(menu), anyString())).thenAnswer(call -> {
+                presentation.query(call.getArgument(2), _ -> {});
+                return null;
+            });
+            try {
+                screen.init(640, 360);
+                clock.set(1_000_000_000);
+                screen.resize(640, 360);
+                assertNull(screen.getFocused());
+                assertFalse(screen.charTyped(new CharacterEvent('z')));
+                final var click = pointer(screen, draw -> draw.box().node().type().equals("edit_box"));
+                assertTrue(screen.mouseClicked(click, false));
+                screen.mouseReleased(click);
+                final var editor = assertInstanceOf(EditBox.class, screen.getFocused());
+                assertTrue(screen.charTyped(new CharacterEvent('a')));
+                assertTrue(screen.charTyped(new CharacterEvent('b')));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_A, 'a', InputConstants.MOD_CONTROL)));
+                screen.resize(512, 384);
+                screen.resize(512, 300);
+                assertSame(editor, screen.getFocused());
+                assertEquals(1, screen.children().stream().filter(child -> child == editor).count());
+                assertTrue(screen.charTyped(new CharacterEvent('r')));
+                network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "r"));
+                assertEquals("r", editor.getValue());
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertNull(screen.getFocused());
+                screen.resize(640, 360);
+                assertNull(screen.getFocused());
+                assertFalse(screen.closing());
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertTrue(screen.closing());
+                network.clearInvocations();
+                assertTrue(screen.charTyped(new CharacterEvent('z')));
+                network.verifyNoInteractions();
+            } finally { screen.discard(); }
+        }
+    }
+
     @Test
-    void searchAcceptsTextAgainAfterClickingARecipeWithoutClosingTheInventory() throws Exception {
+    void searchResumesAfterBlurButStopsAtAnotherControlAndAtClose() throws Exception {
         final var game = mock(Minecraft.class);
         final var player = mock(LocalPlayer.class);
         final var inventory = new Inventory(player, new EntityEquipment());
@@ -123,15 +205,27 @@ class NativePlayerScreenTest {
                 screen.mouseReleased(search);
                 assertTrue(screen.charTyped(new CharacterEvent('a')));
                 network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "a"));
+                final var blank = new MouseButtonEvent(0, 0, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+                screen.mouseClicked(blank, false);
+                screen.mouseReleased(blank);
+                assertNull(screen.getFocused());
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_E, 'e', 0)));
+                assertTrue(screen.charTyped(new CharacterEvent('e')));
+                network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "ae"));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0)));
+                assertNull(screen.getFocused());
+                assertTrue(screen.charTyped(new CharacterEvent('x')));
+                network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "aex"));
                 final var recipe = pointer(screen, draw -> draw.box().node().properties().has("recipe_actions"));
                 assertTrue(screen.mouseClicked(recipe, false));
                 assertTrue(screen.mouseReleased(recipe));
+                assertFalse(screen.charTyped(new CharacterEvent('z')));
                 search = pointer(screen, draw -> draw.box().node().type().equals("edit_box"));
                 assertTrue(screen.mouseClicked(search, false));
                 screen.mouseReleased(search);
                 assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_E, 0, 0)));
                 assertTrue(screen.charTyped(new CharacterEvent('e')));
-                network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "ae"));
+                network.verify(() -> BedrockNativePlayerInventory.query(owner, menu, "aexe"));
                 assertFalse(screen.closing());
                 verifyNoInteractions(game.gameMode);
                 assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
