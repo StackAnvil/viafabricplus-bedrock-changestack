@@ -201,6 +201,7 @@
     "features.movement.MixinPassengerPhysicsReplay",
     "features.movement.MixinLevelPhysicsReplay",
     "features.movement.MixinGameModePhysicsReplay",
+    "features.movement.MixinClientPlayerGameModePhysicsReplay",
     "features.movement.MixinConnectionPhysicsReplay",
     "features.movement.MixinSoundPhysicsReplay",
     "features.movement.MixinParticlePhysicsReplay",

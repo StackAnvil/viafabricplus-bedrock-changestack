@@ -10,6 +10,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.Connection;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
@@ -67,6 +69,11 @@ public final class PhysicalReplayContext {
     public static GameType gameMode(final GameType live) {
         final State state = CURRENT.get();
         return state != null && state.gameMode != null ? state.gameMode : live;
+    }
+
+    public static GameType gameMode(final Player player, final GameType live) {
+        final State state = CURRENT.get();
+        return state != null && state.gameMode != null && player == Minecraft.getInstance().player ? state.gameMode : live;
     }
 
     public static void restoreGameMode(final GameType value) {

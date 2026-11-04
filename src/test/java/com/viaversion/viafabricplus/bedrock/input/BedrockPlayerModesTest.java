@@ -14,6 +14,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.player.Abilities;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.api.model.PlayerModeTiming;
@@ -34,6 +36,30 @@ class BedrockPlayerModesTest {
     static void initializeGame() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void historicalLocalModesDoNotChangeRemoteQueriesOrEscapeTheReplayScope() {
+        final var local = mock(LocalPlayer.class);
+        final var remote = mock(Player.class);
+        final var client = mock(Minecraft.class);
+        client.player = local;
+        try (var game = mockStatic(Minecraft.class)) {
+            game.when(Minecraft::getInstance).thenReturn(client);
+            assertEquals(GameType.CREATIVE, PhysicalReplayContext.gameMode(local, GameType.CREATIVE));
+            try (var ignored = PhysicalReplayContext.enter(null, null, Set.of(local, remote))) {
+                assertEquals(GameType.CREATIVE, PhysicalReplayContext.gameMode(local, GameType.CREATIVE));
+                for (final var historical : GameType.values()) {
+                    PhysicalReplayContext.restoreGameMode(historical);
+                    assertEquals(historical, PhysicalReplayContext.gameMode(local, GameType.CREATIVE));
+                    assertEquals(historical, PhysicalReplayContext.gameMode(GameType.CREATIVE));
+                    assertEquals(GameType.ADVENTURE, PhysicalReplayContext.gameMode(remote, GameType.ADVENTURE));
+                }
+            }
+            assertEquals(GameType.CREATIVE, PhysicalReplayContext.gameMode(local, GameType.CREATIVE));
+            assertEquals(GameType.ADVENTURE, PhysicalReplayContext.gameMode(remote, GameType.ADVENTURE));
+            assertFalse(PhysicalReplayContext.replaying());
+        }
     }
 
     @Test

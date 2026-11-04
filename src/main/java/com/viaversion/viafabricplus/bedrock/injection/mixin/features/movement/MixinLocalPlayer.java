@@ -256,6 +256,12 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         return !BedrockFlightPhysics.applies(player);
     }
 
+    @WrapWithCondition(method = "onGameModeChanged", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
+    private boolean resetMotionOnlyForJavaGameModes(final LocalPlayer player, final Vec3 motion) {
+        // Native mode events apply their own downward-motion boundary after the profile update.
+        return !BedrockInputPermissions.isBedrockConnection();
+    }
+
     @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
     private void applyNativeFlightInput(final CallbackInfo ci) {
         BedrockFlightPhysics.applyInput((LocalPlayer) (Object) this);

@@ -18,16 +18,33 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AbstractClientPlayer.class)
 public abstract class MixinAbstractClientPlayer {
+
+    @Shadow private PlayerInfo playerInfo;
+
+    @Inject(method = "getPlayerInfo", at = @At("HEAD"))
+    private void refreshBedrockProfile(final CallbackInfoReturnable<PlayerInfo> cir) {
+        if (!BedrockRenderingMetadata.active()
+                && !ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) return;
+        // Bedrock can replace a profile without replacing its live player entity.
+        final var connection = Minecraft.getInstance().getConnection();
+        this.playerInfo = connection == null ? null : connection.getPlayerInfo(((AbstractClientPlayer) (Object) this).getUUID());
+    }
 
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void bedrockSkin(final CallbackInfoReturnable<PlayerSkin> cir) {
