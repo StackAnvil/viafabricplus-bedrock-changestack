@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipLayout;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiFactoryInstances;
@@ -107,6 +108,30 @@ final class NativeInventorySourceState {
         }
     }
 
+    /** The native controller update rechecks retained sources without synthesizing pointer events. */
+    boolean refresh(final Predicate<Source> admitted) {
+        boolean changed = false;
+        if ((this.inputMode == 2 ? this.mode == 1 : this.mode == 2) && !admitted.test(this.bundle)) {
+            this.clearBundle();
+            changed = true;
+        }
+        if (this.inputMode != 2) {
+            if (this.mode == 2 && !admitted.test(this.hover)) {
+                this.clear();
+                changed = true;
+            }
+            if (this.mode != 2 && admitted.test(this.hover) && admitted.test(this.hover)) {
+                this.bundle = this.hover;
+                this.mode = 2;
+                this.hidden = false;
+                this.selectedCell = null;
+                changed = true;
+            }
+        }
+        if (changed) this.revision++;
+        return changed;
+    }
+
     /** Retains the bundle-context portion of an admitted native controller state-49 entry. */
     void bundleOpened(final Source source) {
         this.bundle = Objects.requireNonNull(source);
@@ -156,6 +181,10 @@ final class NativeInventorySourceState {
 
     private void clear() {
         this.primary = NONE;
+        this.clearBundle();
+    }
+
+    private void clearBundle() {
         this.bundle = NONE;
         this.mode = 0;
         this.hidden = false;

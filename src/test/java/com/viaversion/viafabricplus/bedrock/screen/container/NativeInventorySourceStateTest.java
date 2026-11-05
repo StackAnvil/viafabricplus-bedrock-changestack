@@ -84,6 +84,50 @@ final class NativeInventorySourceStateTest {
     }
 
     @Test
+    void desktopUpdatesRestoreStationarySourcesWithoutDiscardingTheIndependentPrimary() {
+        for (final int mode : new int[]{1, 3}) {
+            final var state = new NativeInventorySourceState();
+            state.inputMode(mode);
+            state.primary(HOTBAR);
+            state.hover(INVENTORY, true);
+            final long stable = state.revision();
+            assertFalse(state.refresh(INVENTORY::equals));
+            assertEquals(stable, state.revision(), "Unchanged hover must not rebuild each frame");
+            assertTrue(state.refresh(ignored -> false));
+            assertEquals(0, state.mode());
+            assertEquals(NativeInventorySourceState.NONE, state.bundle());
+            assertEquals(INVENTORY, state.hover());
+            assertEquals(HOTBAR, state.selected(true));
+            assertFalse(state.refresh(ignored -> false));
+            assertTrue(state.refresh(INVENTORY::equals));
+            assertEquals(2, state.mode());
+            assertEquals(INVENTORY, state.bundle());
+            assertEquals(HOTBAR, state.selected(true));
+            final long restored = state.revision();
+            assertFalse(state.refresh(INVENTORY::equals));
+            assertEquals(restored, state.revision());
+            state.leave(INVENTORY);
+            assertFalse(state.refresh(INVENTORY::equals));
+            assertEquals(0, state.mode(), "A real pointer leave must prevent later restoration");
+        }
+    }
+
+    @Test
+    void touchUpdatesClearMissingRetainedBundlesWithoutOpeningOneFromTheHoverSource() {
+        final var state = new NativeInventorySourceState();
+        state.inputMode(2);
+        state.hover(INVENTORY, true);
+        state.bundleOpened(HOTBAR);
+        state.primary(INVENTORY);
+        assertTrue(state.refresh(INVENTORY::equals));
+        assertEquals(0, state.mode());
+        assertEquals(INVENTORY, state.hover());
+        assertEquals(INVENTORY, state.selected(true));
+        assertFalse(state.refresh(ignored -> true));
+        assertEquals(0, state.mode());
+    }
+
+    @Test
     void matchingPrimaryHoverAndTouchHoverRetainTheExistingBundleSource() {
         final var state = new NativeInventorySourceState();
         state.bundleOpened(INVENTORY);

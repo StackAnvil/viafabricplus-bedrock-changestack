@@ -676,6 +676,13 @@ class NativePlayerScreenTest {
                 assertTrue(screen.mouseClicked(mouse, false));
                 assertEquals(1, sent.size());
                 assertTrue(screen.mouseReleased(mouse));
+                if (!cursorRoot) {
+                    final var sources = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
+                    sources.setAccessible(true);
+                    final var retained = (NativeInventorySourceState) sources.get(screen);
+                    assertEquals(new NativeInventorySourceState.Source("inventory_items", 0), retained.hover(),
+                            "Waiting for an item reply must not manufacture a pointer leave");
+                }
                 assertEquals(new NativeBundleAction(0, 1, 8, 1, 1, "inventory_items", 0,
                         secondary ? NativeBundleAction.Kind.SECONDARY : NativeBundleAction.Kind.PRIMARY, cursorRoot ? 0 : 2), sent.getFirst());
                 assertFalse(presentation.idle());
@@ -714,9 +721,16 @@ class NativePlayerScreenTest {
                     sources.setAccessible(true);
                     final var stateAfterPickup = (NativeInventorySourceState) sources.get(screen);
                     assertEquals(0, stateAfterPickup.mode());
+                    assertEquals(new NativeInventorySourceState.Source("inventory_items", 0), stateAfterPickup.hover());
                     assertEquals(NativeInventorySourceState.NONE, stateAfterPickup.bundle());
                     assertSame(bundle, menu.getCarried());
                     assertEquals(1, sent.size());
+                    menu.setCarried(ItemStack.EMPTY);
+                    menu.getSlot(9).set(bundle);
+                    assertDoesNotThrow(() -> screen.prepare(font, 640, 360));
+                    assertEquals(2, stateAfterPickup.mode(), "The restored bundle must reappear without pointer input");
+                    assertEquals(new NativeInventorySourceState.Source("inventory_items", 0), stateAfterPickup.bundle());
+                    assertEquals(1, sent.size(), "Restoring a hover cannot repeat an item command");
                 }
                 verifyNoInteractions(game.gameMode);
             } finally { screen.discard(); }

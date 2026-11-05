@@ -311,9 +311,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void refreshScene(final List<ContainerUi.Slot> slots) {
+        this.tooltipSources.refresh(source -> this.tooltipData(source) != null);
         final var source = this.tooltipSources.bundle();
         final var bundle = this.tooltipData(source);
-        if (bundle == null && this.tooltipSources.mode() == 2) this.tooltipSources.hover(source, false);
         final var frame = this.presentation.resolve(this.menu.containerId, this.title.getString(), slots,
                 NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags), this.showTags,
                 this.tooltipSources.view(_ -> bundle, this.showTags));
@@ -1070,7 +1070,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.pointerSources.put(event.button(), componentSource);
         NativeContainerInput.Result componentEvent = null;
         if (this.authoredController()) {
-            final var hover = this.nativeInput.pointer(event.x(), event.y(), 1, this.clock.getAsLong(), this.componentEnabled());
+            final var hover = this.nativeInput.pointer(event.x(), event.y(), 1, this.clock.getAsLong(), this.pointerEnabled());
             componentEvent = this.nativeInput.button(componentSource, true, 1, this.clock.getAsLong(), this.componentEnabled());
             if (!this.waitingForPreference()) this.componentEvents(hover);
         }
@@ -1154,7 +1154,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.pointerX = x;
         this.pointerY = y;
         if (this.current() && this.authoredController()) {
-            final var result = this.nativeInput.pointer(x, y, 1, this.clock.getAsLong(), this.componentEnabled());
+            final var result = this.nativeInput.pointer(x, y, 1, this.clock.getAsLong(), this.pointerEnabled());
             if (!this.waitingForPreference()) this.componentEvents(result);
         }
         super.mouseMoved(x, y);
@@ -1164,6 +1164,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return (this.presentation instanceof NativeCookingPresentation cooking && cooking.idle()
                 || this.presentation instanceof NativePlayerPresentation player && (player.helping() || player.idle()))
             && !this.waitingForPreference() && this.capturedButtons.isEmpty();
+    }
+
+    private boolean pointerEnabled() {
+        // Pending item commands block buttons, not physical hover or its retained source.
+        return this.presentation instanceof NativePlayerPresentation && !this.waitingForPreference()
+                || this.componentEnabled();
     }
 
     private boolean componentEvents(final NativeContainerInput.Result result) {
@@ -1289,7 +1295,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final String componentSource = pressedSource == null ? source(event.button()) : pressedSource;
         if (this.current() && this.authoredController()) {
             if (this.helpView) this.inventoryInput.button(componentSource, false, 1, this.clock.getAsLong(), false);
-            final var hover = this.nativeInput.pointer(event.x(), event.y(), 1, this.clock.getAsLong(), this.componentEnabled());
+            final var hover = this.nativeInput.pointer(event.x(), event.y(), 1, this.clock.getAsLong(), this.pointerEnabled());
             final var released = this.nativeInput.button(componentSource, false, 1, this.clock.getAsLong(), this.componentEnabled());
             if (!this.waitingForPreference()) { this.componentEvents(hover); this.componentEvents(released); }
         }
