@@ -19,6 +19,7 @@ import java.util.function.LongSupplier;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -169,6 +170,15 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         this.pending = null;
         this.pendingBundle = null;
         this.revision++;
+        return true;
+    }
+
+    boolean result(final NativeBundleResult result, final Consumer<NativeBundleResult.Sound> sounds) {
+        if (this.pendingBundle == null) return false;
+        if (result.sound() != NativeBundleResult.Sound.NONE
+                && (this.pendingBundle.kind() == NativeBundleAction.Kind.SECONDARY) != (result.sound() == NativeBundleResult.Sound.REMOVE_ONE)) return false;
+        if (!this.result(result.result())) return false;
+        if (result.sound() != NativeBundleResult.Sound.NONE) sounds.accept(result.sound());
         return true;
     }
 

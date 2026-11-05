@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockInventorySounds;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import java.util.HashMap;
 import java.util.Map;
@@ -41,6 +42,7 @@ final class BedrockNativePlayerInventory {
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(NativePlayerInventoryPayload.TYPE, NativePlayerInventoryPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativePlayerInventoryResultPayload.TYPE, NativePlayerInventoryResultPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeBundleResultPayload.TYPE, NativeBundleResultPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.TYPE, NativePlayerInventoryActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE, NativePlayerInventoryActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativeBundleActionPayload.TYPE, NativeBundleActionPayload.CODEC);
@@ -51,6 +53,10 @@ final class BedrockNativePlayerInventory {
                     (payload, context) -> client.execute(() -> accept(listener, payload.message())));
             ClientPlayNetworking.registerReceiver(NativePlayerInventoryResultPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (current(listener, menu) && presentation != null && presentation.result(payload.result())) presentation.flush(BedrockNativePlayerInventory::send);
+            }));
+            ClientPlayNetworking.registerReceiver(NativeBundleResultPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (current(listener, menu) && presentation != null && presentation.result(payload.result(), BedrockInventorySounds::play))
+                    presentation.flush(BedrockNativePlayerInventory::send);
             }));
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> { if (owner == listener) clear(); });

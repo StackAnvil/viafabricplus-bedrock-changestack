@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
+import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -177,6 +178,46 @@ class NativePlayerPresentationTest {
     private static List<ContainerUi.Slot> slots() {
         return IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id,
                 Map.of("#inventory_stack_count", new JsonPrimitive(0)))).toList();
+    }
+
+    @Test
+    void bundleSoundsBelongToOnePendingOperationAndNeverARecipeOrReplacementOpening() {
+        final var presentation = new NativePlayerPresentation(message(false, 1, 8, 1, "", false), Map.of(), Map.of(), () -> 0);
+        final List<NativeBundleResult.Sound> sounds = new ArrayList<>();
+        assertTrue(presentation.bundle("inventory_items", 4, NativeBundleAction.Kind.PRIMARY, 2, ignored -> {}));
+        for (final var foreign : List.of(new NativePlayerInventoryResult(2, 8, 1, 2, true),
+                new NativePlayerInventoryResult(1, 9, 1, 2, true), new NativePlayerInventoryResult(1, 8, 2, 2, true))) {
+            assertFalse(presentation.result(new NativeBundleResult(foreign, NativeBundleResult.Sound.INSERT), sounds::add));
+        }
+        assertFalse(presentation.result(new NativeBundleResult(new NativePlayerInventoryResult(1, 8, 1, 2, true),
+                NativeBundleResult.Sound.REMOVE_ONE), sounds::add));
+        assertFalse(presentation.idle());
+        assertTrue(sounds.isEmpty());
+        assertTrue(presentation.update(message(false, 1, 8, 2, "", false), Map.of(), Map.of()));
+        final var failure = new NativeBundleResult(new NativePlayerInventoryResult(1, 8, 1, 2, false), NativeBundleResult.Sound.INSERT_FAIL);
+        assertTrue(presentation.result(failure, sounds::add));
+        assertEquals(List.of(NativeBundleResult.Sound.INSERT_FAIL), sounds);
+        assertTrue(presentation.idle());
+        assertFalse(presentation.result(failure, sounds::add));
+        assertTrue(presentation.send(NativePlayerInventoryAction.Kind.SEARCH, -1, "oak", null, ignored -> {}));
+        assertFalse(presentation.result(new NativeBundleResult(new NativePlayerInventoryResult(1, 8, 2, 2, true),
+                NativeBundleResult.Sound.INSERT), sounds::add));
+        assertFalse(presentation.idle());
+        assertEquals(1, sounds.size());
+        assertTrue(presentation.result(new NativePlayerInventoryResult(1, 8, 2, 2, true)));
+        assertTrue(presentation.bundle("inventory_items", 4, NativeBundleAction.Kind.SECONDARY, 2, ignored -> {}));
+        final var extraction = new NativeBundleResult(new NativePlayerInventoryResult(1, 8, 3, 2, true), NativeBundleResult.Sound.REMOVE_ONE);
+        assertTrue(presentation.result(extraction, sounds::add));
+        assertEquals(List.of(NativeBundleResult.Sound.INSERT_FAIL, NativeBundleResult.Sound.REMOVE_ONE), sounds);
+        assertTrue(presentation.bundle("inventory_items", 4, NativeBundleAction.Kind.SECONDARY, 2, ignored -> {}));
+        assertTrue(presentation.result(new NativeBundleResult(new NativePlayerInventoryResult(1, 8, 4, 2, false),
+                NativeBundleResult.Sound.NONE), sounds::add));
+        assertTrue(presentation.idle());
+        assertTrue(presentation.bundle("inventory_items", 4, NativeBundleAction.Kind.PRIMARY, 2, ignored -> {}));
+        presentation.retire();
+        assertFalse(presentation.result(new NativeBundleResult(new NativePlayerInventoryResult(1, 8, 5, 2, true),
+                NativeBundleResult.Sound.INSERT), sounds::add));
+        assertEquals(2, sounds.size());
     }
 
     @Test
