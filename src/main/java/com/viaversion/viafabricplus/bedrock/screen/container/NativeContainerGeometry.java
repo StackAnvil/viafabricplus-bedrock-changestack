@@ -59,7 +59,7 @@ final class NativeContainerGeometry {
             final var recipe = recipe(node, draw.enabled(), recipeActions);
             final var preference = cooking ? NativeCookingPreferenceControl.parse(node) : null;
             final boolean navigation = cooking && NativeCookingNavigation.mapped(node);
-            validateActions(node, recipe, cooking, reinjected, player);
+            if (draw.enabled()) validateActions(node, recipe, cooking, reinjected, player);
             final boolean mappedSlot = node.properties().has("inventory_actions") && node.properties().has("inventory_slot");
             final Set<String> help = player ? helpInputs(node) : Set.of();
             final boolean command = !help.isEmpty() || node.type().equals("button") && (node.string("inventory_command", "").equals("close") || node.flag("help_close", false));
@@ -173,7 +173,8 @@ final class NativeContainerGeometry {
         if (recipe != null && player) supported.addAll(RECIPE_AUXILIARY_ACTIONS);
         if (player) supported.addAll(PLAYER_FALLBACK_ACTIONS);
         if (player && node.properties().has("inventory_slot")) supported.add("button.container_auto_destroy");
-        if (player) supported.addAll(Set.of("button.help", "button.search_bar_clear", "button.left_panel_tab_increment", "button.left_panel_tab_decrement"));
+        if (player) supported.addAll(Set.of("button.help", "button.search_bar_clear", "button.left_panel_tab_increment", "button.left_panel_tab_decrement",
+                "button.hide_bundle_tooltip", "button.tapped_bundle_item_icon"));
         if (node.properties().has("inventory_actions")) {
             for (final var action : node.properties().getAsJsonArray("inventory_actions"))
                 supported.add(action.getAsJsonObject().get("to_button_id").getAsString());

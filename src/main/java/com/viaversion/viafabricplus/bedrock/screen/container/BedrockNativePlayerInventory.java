@@ -22,6 +22,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 
@@ -42,6 +43,7 @@ final class BedrockNativePlayerInventory {
         PayloadTypeRegistry.clientboundPlay().register(NativePlayerInventoryResultPayload.TYPE, NativePlayerInventoryResultPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.TYPE, NativePlayerInventoryActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE, NativePlayerInventoryActionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativeBundleActionPayload.TYPE, NativeBundleActionPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             clear();
             owner = listener;
@@ -144,6 +146,16 @@ final class BedrockNativePlayerInventory {
         return current(listener, expected) && presentation != null
                 && (kind != NativePlayerInventoryAction.Kind.AUTO_DESTROY || ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE))
                 && presentation.send(kind, target, "", null, BedrockNativePlayerInventory::send);
+    }
+
+    static boolean bundlesAvailable(final ClientPacketListener listener, final AbstractContainerMenu expected) {
+        return current(listener, expected) && presentation != null && ClientPlayNetworking.canSend(NativeBundleActionPayload.TYPE);
+    }
+
+    static boolean bundle(final ClientPacketListener listener, final AbstractContainerMenu expected, final NativeInventorySourceState.Source source,
+                          final NativeBundleAction.Kind kind, final int tooltipMode) {
+        return bundlesAvailable(listener, expected) && presentation.bundle(source.collection(), source.index(), kind, tooltipMode,
+                action -> ClientPlayNetworking.send(new NativeBundleActionPayload(action)));
     }
 
     static boolean preferences(final ClientPacketListener listener, final AbstractContainerMenu expected, final InventoryOptions options) {

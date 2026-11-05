@@ -7,11 +7,16 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonArray;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCollectionWindow;
 import com.viaversion.viaversion.util.GsonUtil;
@@ -19,6 +24,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -44,6 +50,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
@@ -61,6 +68,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
+import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
+import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -589,6 +600,208 @@ class NativePlayerScreenTest {
                 verifyNoInteractions(game.gameMode);
                 verifyNoInteractions(logger);
             } finally { screen.discard(); }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    void bundleClicksUseAuthoredSourcesWithoutSendingASecondJavaInventoryAction(final int scenario) throws Exception {
+        final boolean cursorRoot = scenario % 2 == 0;
+        final boolean secondary = scenario >= 2;
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var connection = mock(Connection.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var clock = new AtomicLong();
+        game.player = player;
+        game.gameMode = mock(MultiPlayerGameMode.class);
+        player.containerMenu = menu;
+        set(Player.class, player, "inventoryMenu", menu);
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(connection);
+        when(connection.isConnected()).thenReturn(true);
+        when(game.getConnection()).thenReturn(owner);
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "Recipes", "Crafting",
+                List.of(0, 0, 0, 0), List.of(), "", -1);
+        final var message = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+                GsonUtil.getGson().toJson(state), Map.of());
+        final var presentation = new NativePlayerPresentation(message, Map.of(), Map.of(), clock::get);
+        set(BedrockNativePlayerInventory.class, null, "owner", owner);
+        set(BedrockNativePlayerInventory.class, null, "menu", menu);
+        set(BedrockNativePlayerInventory.class, null, "presentation", presentation);
+        final List<NativeBundleAction> sent = new ArrayList<>();
+        game.level = mock(ClientLevel.class);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var openings = mockStatic(BedrockPlayerInventory.class);
+             final var network = mockStatic(ClientPlayNetworking.class);
+             final var previews = mockStatic(BedrockCreativeCatalog.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            previews.when(() -> BedrockCreativeCatalog.toNative(any(Item.class), any()))
+                    .thenAnswer(call -> new ItemStack(Items.IRON_INGOT, ((Item) call.getArgument(0)).amount()));
+            openings.when(() -> BedrockPlayerInventory.opening(owner, menu)).thenReturn(1L);
+            network.when(() -> ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.TYPE)).thenReturn(true);
+            network.when(() -> ClientPlayNetworking.canSend(NativeBundleActionPayload.TYPE)).thenReturn(true);
+            network.when(() -> ClientPlayNetworking.send(any(NativeBundleActionPayload.class))).thenAnswer(call -> {
+                sent.add(((NativeBundleActionPayload) call.getArgument(0)).action());
+                return null;
+            });
+            final var bundle = bundle(secondary ? 5 : 0);
+            final var external = secondary ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, 5);
+            menu.getSlot(9).set(cursorRoot ? external : bundle);
+            menu.setCarried(cursorRoot ? bundle : external);
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock::get, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            try {
+                screen.prepare(font, 640, 360);
+                clock.set(1_000_000_000);
+                screen.prepare(font, 640, 360);
+                final var target = pointer(screen, draw -> draw.box().node().properties().has("inventory_slot")
+                        && draw.box().node().properties().get("inventory_slot").getAsInt() == 9);
+                final var mouse = new MouseButtonEvent(target.x(), target.y(), new MouseButtonInfo(
+                        secondary ? InputConstants.MOUSE_BUTTON_RIGHT : InputConstants.MOUSE_BUTTON_LEFT, 0));
+                screen.mouseMoved(target.x(), target.y());
+                screen.prepare(font, 640, 360);
+                assertTrue(screen.mouseClicked(mouse, false));
+                assertEquals(1, sent.size());
+                assertTrue(screen.mouseReleased(mouse));
+                assertEquals(new NativeBundleAction(0, 1, 8, 1, 1, "inventory_items", 0,
+                        secondary ? NativeBundleAction.Kind.SECONDARY : NativeBundleAction.Kind.PRIMARY, cursorRoot ? 0 : 2), sent.getFirst());
+                assertFalse(presentation.idle());
+                clock.set(2_000_000_000);
+                assertTrue(screen.mouseClicked(mouse, false));
+                assertTrue(screen.mouseReleased(mouse));
+                assertEquals(1, sent.size());
+                assertTrue(presentation.result(new NativePlayerInventoryResult(1, 8, 1, 1, true)));
+                if (secondary && !cursorRoot) {
+                    final var properties = new JsonObject();
+                    final var bag = new JsonObject();
+                    bag.addProperty("#collection_name", "bundle_items");
+                    bag.addProperty("#collection_index", 0);
+                    properties.add("property_bag", bag);
+                    final var node = new NativeUiScene.Node("physical_child", "button", properties, List.of(), Integer.MIN_VALUE);
+                    final var callbacks = BedrockNativeContainerScreen.class.getDeclaredMethod("componentEvents", NativeContainerInput.Result.class);
+                    callbacks.setAccessible(true);
+                    final var tap = new NativeUiInput.ButtonEvent(NativeUiInput.symbol("button.menu_select"),
+                            NativeUiInput.symbol("button.tapped_bundle_item_icon"), 2, 1, true, 1, NativeUiInput.Scope.DEFAULT, false, false);
+                    assertEquals(true, callbacks.invoke(screen, new NativeContainerInput.Result(true,
+                            List.of(new NativeContainerInput.Event(node, tap, null)))));
+                    final var hide = new NativeUiInput.ButtonEvent(NativeUiInput.symbol("button.menu_secondary_select"),
+                            NativeUiInput.symbol("button.hide_bundle_tooltip"), 2, 1, true, 1, NativeUiInput.Scope.DEFAULT, false, false);
+                    assertEquals(false, callbacks.invoke(screen, new NativeContainerInput.Result(false,
+                            List.of(new NativeContainerInput.Event(node, hide, null)))));
+                    assertTrue(presentation.idle());
+                    assertEquals(1, sent.size());
+                }
+                assertSame(cursorRoot ? bundle : external, menu.getCarried());
+                assertSame(cursorRoot ? external : bundle, menu.getSlot(9).getItem());
+                if (secondary && !cursorRoot) {
+                    menu.getSlot(9).set(ItemStack.EMPTY);
+                    menu.setCarried(bundle);
+                    assertDoesNotThrow(() -> screen.prepare(font, 640, 360));
+                    final var sources = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
+                    sources.setAccessible(true);
+                    final var stateAfterPickup = (NativeInventorySourceState) sources.get(screen);
+                    assertEquals(0, stateAfterPickup.mode());
+                    assertEquals(NativeInventorySourceState.NONE, stateAfterPickup.bundle());
+                    assertSame(bundle, menu.getCarried());
+                    assertEquals(1, sent.size());
+                }
+                verifyNoInteractions(game.gameMode);
+            } finally { screen.discard(); }
+        } finally {
+            set(BedrockNativePlayerInventory.class, null, "presentation", null);
+            set(BedrockNativePlayerInventory.class, null, "menu", null);
+            set(BedrockNativePlayerInventory.class, null, "owner", null);
+        }
+    }
+
+    private static ItemStack bundle() {
+        return bundle(0);
+    }
+
+    private static ItemStack bundle(final int amount) {
+        final var data = new CompoundTag();
+        final var storage = new CompoundTag();
+        storage.putInt("version", NativeItemStorageData.VERSION);
+        storage.putInt("modifier", 4);
+        storage.putInt("weight", amount * 4);
+        storage.putInt("capacity", 64);
+        data.put(NativeItemStorageData.TAG, storage);
+        final var tooltip = new CompoundTag();
+        tooltip.putInt("version", NativeBundleTooltipData.VERSION);
+        tooltip.putInt("identity", 42);
+        tooltip.putInt("viewable_slots", 12);
+        tooltip.putIntArray("amounts", new int[]{amount, 0, 0, 0});
+        tooltip.putString("primary_name", "Bundle");
+        tooltip.putString("empty_description", "Empty");
+        final Map<Integer, NativeBundleTooltipItems.Preview> previews = amount == 0 ? Map.of()
+                : Map.of(0, new NativeBundleTooltipItems.Preview("Iron Ingot", new StructuredItem(320, amount, new StructuredDataContainer())));
+        tooltip.putByteArray(NativeBundleTooltipItems.TAG, new NativeBundleTooltipItems(42, 4, previews).encode());
+        data.put(NativeBundleTooltipData.TAG, tooltip);
+        final var bundle = new ItemStack(Items.BUNDLE);
+        bundle.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+        return bundle;
+    }
+
+    @Test
+    void extractingAHoveredPhysicalBundleKeepsTheNativePlayerScreenInstalled() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var bundle = bundle();
+        menu.getSlot(9).set(bundle);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        when(ordinary.getMenu()).thenReturn(menu);
+        final var presentation = mock(NativePlayerPresentation.class);
+        final var properties = new JsonObject();
+        properties.addProperty("inventory_slot", 9);
+        properties.add("inventory_actions", new JsonArray());
+        final var node = new NativeUiScene.Node("physical_slot", "panel", properties, List.of(), Integer.MIN_VALUE);
+        final var rect = new NativeUiLayout.Rect(0, 0, 18, 18);
+        final var box = new NativeUiLayout.Box(node, rect, rect, new NativeUiLayout.Size(18, 18), rect, 0, List.of());
+        final var draw = new NativeUiPresentation.Draw(box, 1, 1, true);
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var renderer = mock(NativeUiRenderer.class);
+        final var logger = mock(Logger.class);
+        final var impl = mock(ViaFabricPlusBedrock.class);
+        when(impl.logger()).thenReturn(logger);
+        doAnswer(call -> { throw new AssertionError("Native bundle extraction fell back", call.getArgument(1)); })
+                .when(logger).warn(anyString(), any(Throwable.class));
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var platform = mockStatic(ViaFabricPlusBedrock.class);
+             final var scissors = mockStatic(NativeUiScissor.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            platform.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
+            final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
+                    Component.empty(), presentation, false, 1, () -> 0, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            screen.width = screen.height = 18;
+            set(BedrockNativeContainerScreen.class, screen, "scene", node);
+            set(BedrockNativeContainerScreen.class, screen, "root", box);
+            set(BedrockNativeContainerScreen.class, screen, "geometry", new NativeContainerGeometry(List.of(draw), 46, Map.of(), false, true));
+            set(BedrockNativeContainerScreen.class, screen, "lifecycle", new NativeUiAnimationLifecycle(node));
+            set(BedrockNativeContainerScreen.class, screen, "renderer", renderer);
+            assertDoesNotThrow(() -> screen.extractContents(graphics, 9, 9, 0));
+            final var hovered = AbstractContainerScreen.class.getDeclaredField("hoveredSlot");
+            hovered.setAccessible(true);
+            assertSame(menu.getSlot(9), hovered.get(screen));
+            assertSame(bundle, menu.getSlot(9).getItem());
+            verify(presentation, never()).retire();
+            verify(renderer).draw(eq(graphics), any(), any());
+            screen.discard();
         }
     }
 

@@ -264,7 +264,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             throw new IllegalStateException("Native inventory no longer owns the current menu");
         this.renderer.reset();
         this.showTags = this.showTags();
-        NativeInventoryItemPresentation.requireTooltip(this.menu.getCarried());
+        if (this.presentation instanceof NativePlayerPresentation) this.tooltipData(NativeInventorySourceState.CURSOR);
+        else NativeInventoryItemPresentation.requireTooltip(this.menu.getCarried());
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (final Slot slot : this.menu.slots) slots.add(new ContainerUi.Slot(slot.index, NativeInventoryItemPresentation.values(slot.getItem(), false, this.showTags)));
         for (int pass = 0; ; pass++) {
@@ -279,16 +280,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                         || !Set.of("button", "toggle").contains(node.type()) && node.properties().has("button_mappings")
                             && !NativeCookingNavigation.host(node)))
                 throw new IllegalArgumentException("Unsupported native cooking control");
-            if (this.authoredController()) {
+            if (this.authoredController() && draw.enabled()) {
                 for (final var mapping : NativeUiInput.parse(node.properties()).mappings()) {
                     if (mapping.source() == NativeUiInput.symbol("button.menu_ok") && !this.supportsKeyboardInput(node, mapping))
                         throw new IllegalArgumentException("Unsupported native inventory keyboard action on " + node.name() + ": " + mapping.target());
                 }
             }
             final String custom = node.string("renderer", "");
-            if (custom.equals("bundle_tooltip_renderer") && node.children().stream()
-                    .anyMatch(child -> child.flag("visible", true) && !child.flag("ignored", false)))
-                throw new IllegalArgumentException("Native bundle cursor tooltip contents are not supported");
             if (custom.equals("progress_bar_renderer"))
                 NativeInventoryProgress.quads(draw.box(), draw.alpha(), 1);
         }
@@ -313,7 +311,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void refreshScene(final List<ContainerUi.Slot> slots) {
-        final var bundle = this.tooltipData(this.tooltipSources.bundle());
+        final var source = this.tooltipSources.bundle();
+        final var bundle = this.tooltipData(source);
+        if (bundle == null && this.tooltipSources.mode() == 2) this.tooltipSources.hover(source, false);
         final var frame = this.presentation.resolve(this.menu.containerId, this.title.getString(), slots,
                 NativeInventoryItemPresentation.values(this.menu.getCarried(), true, this.showTags), this.showTags,
                 this.tooltipSources.view(_ -> bundle, this.showTags));
@@ -380,7 +380,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         for (final var child : node.children()) this.tooltipSlots(child, slots);
     }
 
-    private NativeInventoryItemPresentation.BundleTooltip tooltipData(final Source source) {
+    private ItemStack sourceItem(final Source source) {
         ItemStack item = null;
         if (source.equals(NativeInventorySourceState.CURSOR)) item = this.menu.getCarried();
         else {
@@ -393,6 +393,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             }
             if (slot != null) item = this.menu.getSlot(slot).getItem();
         }
+        return item;
+    }
+
+    private NativeInventoryItemPresentation.BundleTooltip tooltipData(final Source source) {
+        return this.tooltipData(this.sourceItem(source));
+    }
+
+    private NativeInventoryItemPresentation.BundleTooltip tooltipData(final ItemStack item) {
         if (item == null) return null;
         if (item.getCount() != this.tooltipItem.getCount() || !ItemStack.isSameItemSameComponents(item, this.tooltipItem)) {
             final var data = NativeInventoryItemPresentation.bundleTooltip(item,
@@ -595,6 +603,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             } else if (event.button() != null && event.button().transition() && event.button().target() == NativeUiInput.symbol("button.help")) {
                 player.openHelp();
                 handled = true;
+            } else if (event.button() != null && event.button().transition() && event.button().target() == NativeUiInput.symbol("button.hide_bundle_tooltip")) {
+                handled |= this.tooltipSources.hide();
+            } else if (event.button() != null && event.button().pressed() && event.button().previous() != 1
+                    && event.button().target() == NativeUiInput.symbol("button.tapped_bundle_item_icon") && event.collection().equals("bundle_items")) {
+                // Native state52 consumes desktop mode2 cell input without changing selection.
+                if (this.tooltipSources.mode() == 1) this.fallback(new IllegalArgumentException("Retained bundle detail input is not supported"));
+                handled = true;
             } else if (event.button() != null && event.button().transition()
                     && playerUnsupportedHostAction(event.button().target())) {
                 this.fallback(new IllegalArgumentException("Native inventory host action is not supported"));
@@ -794,7 +809,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.updateGeometry();
             }
             this.hoveredSlot = this.closing() ? null : this.nativeHoveredSlot(mouseX, mouseY);
-            if (this.hoveredSlot != null) NativeInventoryItemPresentation.requireTooltip(this.hoveredSlot.getItem());
+            if (this.hoveredSlot != null) {
+                if (this.presentation instanceof NativePlayerPresentation) this.tooltipData(this.hoveredSlot.getItem());
+                else NativeInventoryItemPresentation.requireTooltip(this.hoveredSlot.getItem());
+            }
             this.previews.clear();
             float layer = Float.NaN;
             for (final var draw : this.draws) {
@@ -1056,7 +1074,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             componentEvent = this.nativeInput.button(componentSource, true, 1, this.clock.getAsLong(), this.componentEnabled());
             if (!this.waitingForPreference()) this.componentEvents(hover);
         }
-        if (this.waitingForPreference()) {
+        if (this.waitingForPreference() || this.presentation instanceof NativePlayerPresentation player && !player.idle()) {
             this.capturedButtons.add(event.button());
             return true;
         }
@@ -1070,7 +1088,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             return true;
         }
         final String input = componentSource;
-        if (componentEvent != null && this.componentEvents(componentEvent)) {
+        if (componentEvent != null && (this.componentEvents(componentEvent) || this.bundleEvents(componentEvent))) {
             this.nativeButtons.add(event.button());
             return true;
         }
@@ -1203,6 +1221,28 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return handled;
     }
 
+    private boolean bundleEvents(final NativeContainerInput.Result result) {
+        boolean handled = false;
+        for (final var event : result.events()) handled |= this.bundleEvent(event);
+        return handled;
+    }
+
+    private boolean bundleEvent(final NativeContainerInput.Event event) {
+        if (!(this.presentation instanceof NativePlayerPresentation player) || player.helping() || event.button() == null
+                || !event.button().transition() || event.button().target() != NativeUiInput.symbol("button.container_take_all_place_all")
+                    && event.button().target() != NativeUiInput.symbol("button.container_take_half_place_one")) return false;
+        try {
+            final var source = new Source(event.collection(), event.collectionIndex());
+            final var clicked = this.sourceItem(source);
+            if (clicked == null) return false;
+            final var kind = this.tooltipSources.desktopBundleInput(event, this.tooltipData(NativeInventorySourceState.CURSOR) != null,
+                    this.menu.getCarried().isEmpty(), this.tooltipData(source) != null, clicked.isEmpty());
+            if (kind == null || !BedrockNativePlayerInventory.bundlesAvailable(this.owner, this.menu)) return false;
+            if (player.idle()) BedrockNativePlayerInventory.bundle(this.owner, this.menu, source, kind, this.tooltipSources.mode());
+            return true;
+        } catch (final RuntimeException unsupported) { this.fallback(unsupported); return true; }
+    }
+
     private FurnaceOptions changePreference(final NativeCookingPreferenceControl control, final NativeUiToggle.Change change,
                                             final FurnaceOptions current) {
         if (!(this.presentation instanceof NativeCookingPresentation cooking) || !cooking.idle()
@@ -1294,7 +1334,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.fallback(new IllegalArgumentException("Native recipe drop input is not supported"));
             return true;
         }
-        if (this.waitingForPreference()) {
+        if (this.waitingForPreference() || this.presentation instanceof NativePlayerPresentation player && !player.idle()) {
             if (event.key() == InputConstants.KEY_ESCAPE) this.onClose();
             else {
                 final String source = keyboardSource(event.key());
@@ -1334,6 +1374,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             return this.presentation instanceof NativePlayerPresentation && playerSlotInput(target) != null
                 || this.nativeActions && this.actionScope.subset() && target == NativeUiInput.symbol("button.container_auto_place_one");
         if (this.presentation instanceof NativePlayerPresentation && target == NativeUiInput.symbol("button.help")) return true;
+        if (this.presentation instanceof NativePlayerPresentation && target == NativeUiInput.symbol("button.hide_bundle_tooltip")) return true;
+        if (this.presentation instanceof NativePlayerPresentation && target == NativeUiInput.symbol("button.tapped_bundle_item_icon")) return true;
         if (this.presentation instanceof NativePlayerPresentation && cursorDropButton(target) >= 0) return true;
         if (this.presentation instanceof NativePlayerPresentation && node.type().equals("edit_box")
                 && target == NativeUiInput.symbol("button.search_bar_selected")) return true;
@@ -1387,6 +1429,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                         this.recipePress = new RecipePress(-1, recipe, mode);
                     handled = true;
                 }
+            } else if (this.bundleEvent(event)) {
+                handled = true;
             } else if (button.transition() && this.presentation instanceof NativePlayerPresentation && !this.helpView && cursorDropButton(button.target()) >= 0) {
                 this.slotClicked(null, -999, cursorDropButton(button.target()), ContainerInput.PICKUP);
                 handled = true;

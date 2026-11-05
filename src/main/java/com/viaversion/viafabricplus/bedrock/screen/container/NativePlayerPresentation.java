@@ -18,6 +18,7 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -38,6 +39,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private long revision;
     private long sequence;
     private NativePlayerInventoryAction pending;
+    private NativeBundleAction pendingBundle;
     private long sentAt;
     private String queuedQuery;
     private boolean retired;
@@ -82,9 +84,9 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
 
     NativePlayerInventoryMessage message() { return this.message; }
     PlayerInventoryUi.State state() { return this.state; }
-    boolean idle() { return !this.retired && this.pending == null; }
-    boolean expired() { return this.pending != null && this.clock.getAsLong() - this.sentAt >= 10_000_000_000L; }
-    void retire() { this.retired = true; this.pending = null; this.queuedQuery = null; }
+    boolean idle() { return !this.retired && this.pending == null && this.pendingBundle == null; }
+    boolean expired() { return (this.pending != null || this.pendingBundle != null) && this.clock.getAsLong() - this.sentAt >= 10_000_000_000L; }
+    void retire() { this.retired = true; this.pending = null; this.pendingBundle = null; this.queuedQuery = null; }
     String query() { return this.queuedQuery != null ? this.queuedQuery : this.pending != null && this.pending.kind() == NativePlayerInventoryAction.Kind.SEARCH
             ? this.pending.query() : this.state.query(); }
 
@@ -157,12 +159,29 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     }
 
     boolean result(final NativePlayerInventoryResult result) {
-        if (this.retired || this.pending == null || result.opening() != this.pending.opening()
-                || result.generation() != this.pending.generation() || result.request() != this.pending.request()) return false;
-        if (!result.accepted() && this.pending.kind() == NativePlayerInventoryAction.Kind.SEARCH && this.queuedQuery == null)
+        if (this.retired || this.pending == null && this.pendingBundle == null) return false;
+        final long opening = this.pendingBundle == null ? this.pending.opening() : this.pendingBundle.opening();
+        final long generation = this.pendingBundle == null ? this.pending.generation() : this.pendingBundle.generation();
+        final long request = this.pendingBundle == null ? this.pending.request() : this.pendingBundle.request();
+        if (result.opening() != opening || result.generation() != generation || result.request() != request) return false;
+        if (!result.accepted() && this.pending != null && this.pending.kind() == NativePlayerInventoryAction.Kind.SEARCH && this.queuedQuery == null)
             this.queuedQuery = this.pending.query();
         this.pending = null;
+        this.pendingBundle = null;
         this.revision++;
+        return true;
+    }
+
+    boolean bundle(final String collection, final int index, final NativeBundleAction.Kind kind, final int tooltipMode,
+                   final Consumer<NativeBundleAction> sender) {
+        if (!this.idle() || this.message.generation() <= 0) return false;
+        final var message = this.message;
+        final var action = new NativeBundleAction(message.menuId(), message.opening(), message.generation(), message.revision(),
+                Math.incrementExact(this.sequence), collection, index, kind, tooltipMode);
+        this.sequence = action.request();
+        this.pendingBundle = action;
+        this.sentAt = this.clock.getAsLong();
+        sender.accept(action);
         return true;
     }
 

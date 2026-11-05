@@ -237,7 +237,7 @@ final class NativeContainerInput {
             if (entry.button != null && result.hover().changed()) entry.button.hover(entry.hovered, active);
             if (entry.toggle != null) this.change(entry, entry.toggle.hover(entry.hovered), events);
             for (final var button : result.hover().events()) events.add(new Event(entry.node, button, null));
-            consumed |= result.result() == 1;
+            consumed |= active && result.result() == 1;
         }
         return this.deliver(consumed, events, mode, nanos, enabled);
     }

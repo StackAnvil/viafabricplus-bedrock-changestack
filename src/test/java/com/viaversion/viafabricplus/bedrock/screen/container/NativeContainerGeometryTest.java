@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
@@ -150,6 +151,23 @@ final class NativeContainerGeometryTest {
             }
             assertThrows(RuntimeException.class, () -> new NativeContainerGeometry(List.of(toggle), 1, Map.of(), true));
         }
+    }
+
+    @Test
+    void disabledTooltipControlsStayInactiveAndAreRevalidatedBeforeTheyBecomeActionable() {
+        final var properties = new JsonObject();
+        properties.add("button_mappings", JsonParser.parseString("""
+            [{"from_button_id":"button.menu_select","to_button_id":"button.tapped_bundle_tooltip","mapping_type":"pressed"}]
+            """).getAsJsonArray());
+        final var node = new NativeUiScene.Node("empty_button", "button", properties, List.of(), Integer.MIN_VALUE);
+        final var rect = new NativeUiLayout.Rect(0, 0, 18, 18);
+        final var box = new NativeUiLayout.Box(node, rect, rect, new NativeUiLayout.Size(18, 18), rect, 0, List.of());
+        final var disabled = new NativeUiPresentation.Draw(box, 1, 1, false);
+        final var enabled = new NativeUiPresentation.Draw(box, 1, 1, true);
+        final var geometry = new NativeContainerGeometry(List.of(disabled), 46, Map.of(), false, true);
+        assertEquals(-1, geometry.hovered(9, 9));
+        assertFalse(geometry.reusableFor(List.of(enabled)));
+        assertThrows(IllegalArgumentException.class, () -> new NativeContainerGeometry(List.of(enabled), 46, Map.of(), false, true));
     }
 
     private static NativeUiPresentation.Draw preference() {

@@ -13,6 +13,8 @@ import java.util.function.IntFunction;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipLayout;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiFactoryInstances;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 
 /** Retained native source contexts, separate from recipe hover and Java menu item ordinals. */
 final class NativeInventorySourceState {
@@ -34,6 +36,21 @@ final class NativeInventorySourceState {
     long revision() { return this.revision; }
     Source bundle() { return this.bundle; }
     Source hover() { return this.hover; }
+    int mode() { return this.mode; }
+
+    /** Desktop state1 activation with no retained primary or secondary source. */
+    NativeBundleAction.Kind desktopBundleInput(final NativeContainerInput.Event event, final boolean heldStorage,
+                                               final boolean heldEmpty, final boolean clickedStorage, final boolean clickedEmpty) {
+        final var button = event.button();
+        if (button == null || !button.transition() || button.mode() != 1 && button.mode() != 3
+                || this.primary.present() || this.secondarySelected || this.mode == 1
+                || event.collectionIndex() < 0 || event.collectionIndex() > 255 || event.collection().isEmpty()) return null;
+        if (button.target() == NativeUiInput.symbol("button.container_take_all_place_all")
+                && (heldStorage && !clickedEmpty || !heldEmpty && clickedStorage)) return NativeBundleAction.Kind.PRIMARY;
+        if (button.target() == NativeUiInput.symbol("button.container_take_half_place_one")
+                && (heldStorage && clickedEmpty || heldEmpty && clickedStorage && this.mode == 2)) return NativeBundleAction.Kind.SECONDARY;
+        return null;
+    }
 
     void inputMode(final int mode) {
         if (this.inputMode != mode) {
