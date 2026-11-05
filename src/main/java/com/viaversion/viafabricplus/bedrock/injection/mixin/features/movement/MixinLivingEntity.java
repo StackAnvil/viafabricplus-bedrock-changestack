@@ -136,7 +136,7 @@ public abstract class MixinLivingEntity {
         if (entity instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()) {
             final Float underwaterSpeed = BedrockMovementEffects.underwaterSpeed(player.getId());
             if (underwaterSpeed != null) {
-                final boolean boosted = player.isSwimming() && BedrockMovementEffects.hasDolphinBoost(player.getId());
+                final boolean boosted = BedrockMovementEffects.swimSpeedMultiplier(player.getId(), player.isSwimming()) > 1F;
                 original.call(entity, WaterMovement.acceleration(underwaterSpeed, player.getSpeed(), depthStriderLevel(player), player.onGround(), boosted), input);
                 return;
             }
@@ -148,7 +148,7 @@ public abstract class MixinLivingEntity {
     private Vec3 applyNativeWaterDamping(final Vec3 motion, final double x, final double y, final double z, final Operation<Vec3> original) {
         if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()
                 && BedrockMovementEffects.underwaterSpeed(player.getId()) != null) {
-            final boolean boosted = player.isSwimming() && BedrockMovementEffects.hasDolphinBoost(player.getId());
+            final boolean boosted = BedrockMovementEffects.swimSpeedMultiplier(player.getId(), player.isSwimming()) > 1F;
             final Position3f result = WaterMovement.damp(new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                     depthStriderLevel(player), player.onGround(), player.isSprinting(), this.getWaterSlowDown(), boosted);
             return new Vec3(result.x(), result.y(), result.z());

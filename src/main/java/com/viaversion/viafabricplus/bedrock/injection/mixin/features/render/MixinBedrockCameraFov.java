@@ -6,8 +6,19 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFov;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockPlayerFov;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import net.minecraft.client.Camera;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,9 +26,39 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(Camera.class)
 public abstract class MixinBedrockCameraFov {
     @Shadow private float fov;
+    @Shadow private boolean isPanoramicMode;
+
+    @WrapOperation(method = "tickFov", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/AbstractClientPlayer;getFieldOfViewModifier(ZF)F"))
+    private float nativePlayerModifier(final AbstractClientPlayer player, final boolean firstPerson,
+                                       final float effectScale, final Operation<Float> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return original.call(player, firstPerson, effectScale);
+        final var slowness = player.getEffect(MobEffects.SLOWNESS);
+        final var item = player.getUseItem();
+        final String identifier = BedrockItemMetadata.get(item.get(DataComponents.CUSTOM_DATA)).identifier();
+        final boolean bow = player.isUsingItem() && (identifier == null ? item.is(Items.BOW) : "minecraft:bow".equals(identifier));
+        final boolean scoping = player.isUsingItem() && firstPerson && player.isScoping();
+        final float modifier = BedrockPlayerFov.modifier(effectScale > 0, player.getAbilities().flying,
+                (float) player.getAttributeValue(Attributes.MOVEMENT_SPEED), player.getAbilities().getWalkingSpeed(),
+                slowness == null ? -1 : slowness.getAmplifier(),
+                BedrockMovementEffects.swimSpeedMultiplier(player.getId(), player.isSwimming()),
+                bow, player.getTicksUsingItem(), scoping);
+        // Bedrock has a boolean preference. Retain Java's additional fractional accessibility setting,
+        // but use the exact native result at full scale and for the independent scope override.
+        return scoping || effectScale == 1F ? modifier : 1F + effectScale * (modifier - 1F);
+    }
+
+    @WrapOperation(method = "tickFov", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/util/Mth;clamp(FFF)F"))
+    private float retainNativeModifierHistory(final float value, final float minimum, final float maximum,
+                                              final Operation<Float> original) {
+        return BedrockInputPermissions.isBedrockConnection() ? value : original.call(value, minimum, maximum);
+    }
 
     @ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
     private float serverProjection(final float normal) {
-        return BedrockCameraFov.project(normal, this.fov);
+        final float local = BedrockInputPermissions.isBedrockConnection() && !this.isPanoramicMode
+                ? Math.clamp(normal, 5F, 130F) : normal;
+        return BedrockCameraFov.project(local, this.fov);
     }
 }

@@ -139,8 +139,9 @@ public final class BedrockMovementEffects {
         return TIMELINE.hasGlideBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1));
     }
 
-    public static boolean hasDolphinBoost(final int entityId) {
-        return TIMELINE.hasDolphinBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1));
+    public static float swimSpeedMultiplier(final int entityId, final boolean swimming) {
+        return TIMELINE.swimSpeedMultiplier(entityId, swimming,
+                PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1));
     }
 
     public static boolean hasGeyserBoost(final int entityId) {
