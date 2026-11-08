@@ -8,11 +8,31 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorMaterialDefinitionsTest {
+    @Test
+    void requiresPatternInputsForHeldAtlasMaterialsAndPreservesTheirGlintFamily() {
+        final var materials = read("""
+            {"custom:pattern":{"+states":["DisableDepthWrite"]},
+             "unsupported:pattern":{"+defines":["USE_EMISSIVE"]}}
+            """);
+        assertTrue(materials.material("pattern").isEmpty());
+        assertTrue(materials.heldItemMaterial("unsupported").isEmpty());
+        final var pattern = materials.heldItemMaterial("custom").orElseThrow();
+        assertTrue(pattern.pattern()); assertTrue(pattern.cull()); assertFalse(pattern.alphaTest());
+        assertFalse(pattern.depth().write()); assertEquals(3, pattern.textureCount());
+        assertTrue(BedrockActorRenderTypes.selectPipeline(pattern, false, false).getShaderDefines().flags().contains("PATTERN"));
+        final var glint = materials.heldItemMaterial("pattern_glint").orElseThrow();
+        assertTrue(glint.pattern()); assertTrue(glint.glint()); assertEquals(3, glint.textureCount());
+        final var flags = BedrockActorRenderTypes.selectGlintPipeline(glint, false, false,
+                BedrockActorRenderTypes.GlintLighting.LIGHTMAP).getShaderDefines().flags();
+        assertTrue(flags.containsAll(Set.of("PATTERN", "GLINT", "GLINT_LIGHTMAP")));
+    }
+
     @Test
     void admitsColorMasksOnlyWithNativeTintAndWithoutUnsupportedMaterialCombinations() {
         final var materials = read("""

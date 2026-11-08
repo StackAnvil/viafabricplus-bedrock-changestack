@@ -39,6 +39,7 @@ final class NativeContainerInput {
     private NativeUiLayout.Box root;
     private NativeUiLayout.Box geometryRoot;
     private NativeUiScene.Node focused;
+    private boolean keyboardFocus;
     private float pointerX = -1, pointerY = -1;
     private float inputX = -1, inputY = -1;
     private float viewportWidth, viewportHeight;
@@ -47,6 +48,16 @@ final class NativeContainerInput {
 
     NativeContainerInput(final Consumer<NativeUiScene.Node> revealFocus) {
         this.revealFocus = java.util.Objects.requireNonNull(revealFocus);
+    }
+
+    static int cursorDropButton(final int target) {
+        if (target == NativeUiInput.symbol("button.cursor_drop_all")) return 0;
+        if (target == NativeUiInput.symbol("button.cursor_drop_one")) return 1;
+        return -1;
+    }
+
+    static boolean exitTarget(final int target) {
+        return target == NativeUiInput.symbol("button.menu_exit") || target == NativeUiInput.symbol("button.menu_inventory_exit");
     }
 
     /** The installed native View retires its mappings before the first controller input. */
@@ -202,6 +213,16 @@ final class NativeContainerInput {
         return revision;
     }
 
+    /** Restore model-bound toggles after the controller declines their queued changes. */
+    void restoreToggleBindings() {
+        for (final var entry : this.entries.values()) {
+            if (entry.toggle == null || entry.binding == null || entry.toggle.checked() == entry.binding) continue;
+            entry.toggle.bindChecked(entry.binding);
+            entry.node.properties().addProperty("toggle_state", entry.binding);
+            this.toggleRevision++;
+        }
+    }
+
     private static Identity identity(final NativeUiScene.Node node, final int occurrence) {
         return new Identity(node.name(), node.type(), String.valueOf(node.properties().get("inventory_slot")),
             String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")),
@@ -212,10 +233,31 @@ final class NativeContainerInput {
         return new NativeUiInput.Bounds(rect.x(), rect.y(), rect.width(), rect.height());
     }
 
+    void copyPointerFrom(final NativeContainerInput previous) {
+        this.inputX = previous.inputX;
+        this.inputY = previous.inputY;
+        this.pointerX = previous.pointerX;
+        this.pointerY = previous.pointerY;
+    }
+
     Result pointer(final double x, final double y, final int mode, final long nanos, final boolean enabled) {
+        final boolean moved = this.inputX != (float) x || this.inputY != (float) y;
         this.inputX = (float) x;
         this.inputY = (float) y;
+        if (moved) this.keyboardFocus(false);
         return this.hover(x, y, mode, nanos, enabled);
+    }
+
+    // Component hover and View focus have separate owners.
+    void focusHovered() {
+        for (final var frame : this.frames) {
+            if (!frame.enabled || !frame.entry.hovered || !frame.entry.node.flag("focus_enabled", false)) continue;
+            if (frame.entry.node != this.focused) {
+                final var target = this.targets().stream().filter(candidate -> candidate.box().node() == frame.entry.node).findFirst().orElse(null);
+                if (target != null) this.focus(target, false);
+            }
+            break;
+        }
     }
 
     private Result hover(final double x, final double y, final int mode, final long nanos, final boolean enabled) {
@@ -234,7 +276,7 @@ final class NativeContainerInput {
             final int mask = entry.buttonDefinition == null ? 0 : entry.buttonDefinition.handlerMask(active);
             final var result = entry.input.pointer(entry.hovered, inside, consumed || !active, mask);
             entry.hovered = result.hover().hovered();
-            if (entry.button != null && result.hover().changed()) entry.button.hover(entry.hovered, active);
+            if (entry.button != null && result.hover().changed()) entry.button.hover(this.visualHovered(entry), active);
             if (entry.toggle != null) this.change(entry, entry.toggle.hover(entry.hovered), events);
             for (final var button : result.hover().events()) events.add(new Event(entry.node, button, null));
             consumed |= active && result.result() == 1;
@@ -244,6 +286,10 @@ final class NativeContainerInput {
 
     Result button(final String source, final boolean pressed, final int mode, final long nanos, final boolean active) {
         if (source.isEmpty()) return new Result(false, List.of());
+        if (active && pressed) {
+            if (source.equals("button.menu_ok")) this.keyboardFocus(true);
+            else if (source.equals("button.menu_select") || source.equals("button.menu_secondary_select")) this.keyboardFocus(false);
+        }
         return this.button(NativeUiInput.symbol(source), pressed ? 1 : 0, mode, nanos, active);
     }
 
@@ -281,7 +327,7 @@ final class NativeContainerInput {
 
     private void button(final Entry entry, final NativeUiInput.ButtonEvent button, final boolean enabled, final List<Event> events) {
         // Native component callbacks enqueue changes before ScreenView applies the button's scope.
-        if (entry.button != null) entry.button.button(button, enabled, entry.hovered);
+        if (entry.button != null) entry.button.button(button, enabled, this.visualHovered(entry));
         if (entry.toggle != null) this.change(entry, entry.toggle.button(button, enabled), events);
         events.add(new Event(entry.node, button, null));
     }
@@ -322,20 +368,52 @@ final class NativeContainerInput {
 
     private List<Event> navigate(final NativeUiFocus.Direction direction, final int mode, final long nanos) {
         final var target = NativeUiFocus.next(this.targets(), this.focused, direction, this.viewportWidth, this.viewportHeight, this.history);
-        if (target == null || target.box().node() == this.focused) return List.of();
-        final var revealed = this.focus(target);
+        if (target == null) return List.of();
+        this.keyboardFocus(true);
+        if (target.box().node() == this.focused) return List.of();
+        final var revealed = this.focus(target, true);
         if (revealed == null) return List.of();
         final var bounds = revealed.box().bounds();
         return this.hover(bounds.x() + bounds.width() * .5F, bounds.y() + bounds.height() * .5F, mode, nanos, true).events();
     }
 
-    private NativeUiFocus.Target focus(final NativeUiFocus.Target target) {
+    boolean focus(final NativeUiScene.Node node) {
+        final var target = this.targets().stream().filter(candidate -> candidate.box().node() == node).findFirst().orElse(null);
+        if (target == null) return false;
+        return this.focus(target, true) != null;
+    }
+
+    private NativeUiFocus.Target focus(final NativeUiFocus.Target target, final boolean keyboard) {
+        if (target.box().node() == this.focused) {
+            this.keyboardFocus(keyboard);
+            return target;
+        }
+        final var previous = this.indexed.get(this.focused);
         this.focused = target.box().node();
+        this.keyboardFocus(keyboard);
+        if (previous != null && previous.button != null) previous.button.hover(previous.hovered, previous.enabled);
+        final var selected = this.indexed.get(this.focused);
+        if (selected != null && selected.button != null) selected.button.hover(this.visualHovered(selected), selected.enabled);
         this.history.select(target);
+        // A visible pointer target does not need a scroll or another layout callback.
+        if (!keyboard) return target;
         this.revealFocus.accept(this.focused);
         // Revealing a descendant can relayout the tree and replace its geometry.
         return this.targets().stream().filter(candidate -> candidate.box().node() == this.focused).findFirst().orElse(null);
     }
+
+    private boolean visualHovered(final Entry entry) {
+        return entry.hovered || this.keyboardFocus && entry.node == this.focused;
+    }
+
+    private void keyboardFocus(final boolean active) {
+        if (this.keyboardFocus == active) return;
+        this.keyboardFocus = active;
+        for (final var entry : this.entries.values()) if (entry.button != null)
+            entry.button.hover(this.visualHovered(entry), entry.enabled);
+    }
+
+    NativeUiScene.Node focusedForDrawing() { return this.keyboardFocus ? this.focused : null; }
 
     static boolean supportsViewTarget(final int target) {
         return target == NativeUiInput.symbol("button.menu_select") || direction(target) != null || tabDirection(target) != null;
@@ -398,7 +476,7 @@ final class NativeContainerInput {
         final var selectedTarget = target;
         final var focus = this.targets().stream().filter(candidate -> candidate.box().node() == selectedTarget.node).findFirst().orElse(null);
         if (focus != null) {
-            final var revealed = this.focus(focus);
+            final var revealed = this.focus(focus, true);
             if (revealed != null) {
                 final var bounds = revealed.box().bounds();
                 // A forced tab focus refresh delivers the whole hover queue before its group change,
@@ -438,6 +516,16 @@ final class NativeContainerInput {
 
     private List<NativeUiFocus.Target> targets() {
         return this.root == null ? List.of() : NativeUiFocus.targets(this.root, _ -> true);
+    }
+
+    boolean hovered(final NativeUiScene.Node node, final int target) {
+        final var entry = this.indexed.get(node);
+        return entry != null && entry.hovered && entry.definition.hoverBindings().stream().anyMatch(binding -> binding.target() == target);
+    }
+
+    NativeUiInput.Bounds bounds(final NativeUiScene.Node node) {
+        final var entry = this.indexed.get(node);
+        return entry == null ? null : entry.geometry.bounds();
     }
 
     NativeUiScene.Node focused() { return this.focused; }

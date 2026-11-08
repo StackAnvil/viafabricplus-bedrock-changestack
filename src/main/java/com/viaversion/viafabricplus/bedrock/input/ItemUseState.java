@@ -24,7 +24,32 @@ public final class ItemUseState {
         return !this.airAttempted || now - this.airStartedAt > AIR_DELAY_NANOS;
     }
 
-    public boolean admitAirUse(final long now, final InteractionHand hand, final boolean food, final boolean blockItem, final boolean canConsume) {
+    public boolean admitAirUse(final long now, final InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND) {
+            return !this.airActive && !this.blockActive;
+        }
+        if (this.blockActive) {
+            return false;
+        }
+        if (!this.canAttempt(now)) {
+            if (!this.airActive) {
+                this.blockActive = true;
+            }
+            return false;
+        }
+        this.recordAirUse(now);
+        return true;
+    }
+
+    public void airResult(final boolean activeUse, final boolean retainedItem, final boolean retainsAirUse) {
+        if (!this.airActive) {
+            this.airActive = activeUse || retainedItem && retainsAirUse;
+            this.blockActive = !this.airActive;
+        }
+    }
+
+    /** Older proxy cores do not provide native item predicates. Preserve their prior route selection. */
+    public boolean admitLegacyAirUse(final long now, final InteractionHand hand, final boolean food, final boolean blockItem, final boolean canConsume) {
         if (hand != InteractionHand.MAIN_HAND) {
             return !this.airActive && !this.blockActive;
         }

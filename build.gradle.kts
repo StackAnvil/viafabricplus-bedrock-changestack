@@ -21,6 +21,15 @@ tasks.withType<Jar>().configureEach {
     manifest.attributes["Implementation-Vendor"] = "StackAnvil"
 }
 
+val bedrockOreUiShaper = providers.gradleProperty("bedrockOreUiShaper")
+if (bedrockOreUiShaper.isPresent) {
+    sourceSets.main { resources.srcDir(bedrockOreUiShaper) }
+    sourceSets.test { resources.srcDir(bedrockOreUiShaper) }
+    tasks.withType<Test>().configureEach {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+    }
+}
+
 dependencies {
     // Optional integration only. EntityCulling supplies the public whitelist API.
     compileOnly("maven.modrinth:entityculling:YuGJTeFm")

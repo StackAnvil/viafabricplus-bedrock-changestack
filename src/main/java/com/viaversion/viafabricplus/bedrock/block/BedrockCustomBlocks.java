@@ -14,9 +14,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
+import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.jetbrains.annotations.Nullable;
 
@@ -99,6 +99,24 @@ public final class BedrockCustomBlocks {
         return shape.optimize();
     }
 
+    public static VoxelShape cameraShape(final NativeBlockGeometry geometry, final BlockPos pos) {
+        return cameraShape(geometry.cameraBoxesAt(pos.getX(), pos.getY(), pos.getZ()), pos);
+    }
+
+    private static VoxelShape cameraShape(final List<CustomBlockVisual.Box> boxes, final BlockPos pos) {
+        final var shape = localShape(boxes, pos);
+        return shape.isEmpty() ? shape : Shapes.create(shape.bounds());
+    }
+
+    private static VoxelShape localShape(final List<CustomBlockVisual.Box> boxes, final BlockPos pos) {
+        VoxelShape shape = Shapes.empty();
+        for (final var box : boxes) {
+            shape = Shapes.or(shape, Shapes.box(box.minX() - pos.getX(), box.minY() - pos.getY(), box.minZ() - pos.getZ(),
+                box.maxX() - pos.getX(), box.maxY() - pos.getY(), box.maxZ() - pos.getZ()));
+        }
+        return shape.optimize();
+    }
+
     public record Visual(CustomBlockProperties definition, VoxelShape collision, VoxelShape selection, VoxelShape occlusion,
                          boolean fullCollision, boolean largeCollision) {
 
@@ -108,28 +126,18 @@ public final class BedrockCustomBlocks {
         }
 
         public VoxelShape collision(final BlockPos pos) {
-            if (this.definition.randomOffset().equals(CustomBlockOffset.NONE)) return this.collision;
             return localShape(this.definition.collisionBoxesAt(pos.getX(), pos.getY(), pos.getZ()), pos);
         }
 
         public VoxelShape selection(final BlockPos pos) {
-            if (this.definition.randomOffset().equals(CustomBlockOffset.NONE)) return this.selection;
             return localShape(this.definition.selectionBoxesAt(pos.getX(), pos.getY(), pos.getZ()), pos);
         }
 
         public VoxelShape camera(final BlockPos pos) {
-            final var shape = localShape(this.definition.cameraBoxesAt(pos.getX(), pos.getY(), pos.getZ()), pos);
-            return shape.isEmpty() ? shape : Shapes.create(shape.bounds());
+            return cameraShape(this.definition.cameraBoxesAt(pos.getX(), pos.getY(), pos.getZ()), pos);
         }
 
-        private static VoxelShape localShape(final List<CustomBlockVisual.Box> boxes, final BlockPos pos) {
-            VoxelShape shape = Shapes.empty();
-            for (final var box : boxes) {
-                shape = Shapes.or(shape, Shapes.box(box.minX() - pos.getX(), box.minY() - pos.getY(), box.minZ() - pos.getZ(),
-                    box.maxX() - pos.getX(), box.maxY() - pos.getY(), box.maxZ() - pos.getZ()));
-            }
-            return shape.optimize();
-        }
+
     }
 
     private record Snapshot(Object connection, Map<Integer, CustomBlockVisual> direct, Map<Integer, CustomBlockProperties> remote, Map<Integer, Visual> visuals, boolean extendedCollision) {

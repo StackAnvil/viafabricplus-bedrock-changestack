@@ -7,6 +7,8 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import java.util.HashMap;
+import java.util.EnumMap;
+import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -24,6 +26,7 @@ final class NativeCookingPresentationController<C, M> {
     private C owner;
     private NativeCookingPresentation presentation;
     private boolean capabilityAvailable;
+    private final Map<CookingUi.Family, String> queries = new EnumMap<>(CookingUi.Family.class);
 
     NativeCookingPresentationController() { this(System::nanoTime); }
 
@@ -35,6 +38,7 @@ final class NativeCookingPresentationController<C, M> {
         this.retirePresentation();
         this.session.clear();
         this.owner = owner;
+        this.queries.clear();
         this.capabilityAvailable = false;
     }
 
@@ -51,8 +55,13 @@ final class NativeCookingPresentationController<C, M> {
         try {
             final Map<Integer, ItemStack> items = new HashMap<>();
             message.recipeItems().forEach((id, item) -> items.put(id, decode.apply(item.copy())));
-            if (update) return this.presentation.update(message, items);
+            if (update) {
+                if (!this.presentation.update(message, items)) return false;
+                this.restoreQuery(this.presentation);
+                return true;
+            }
             final var next = new NativeCookingPresentation(message, items, this.clock);
+            this.restoreQuery(next);
             if (!this.session.accept(owner, menu, currentMenuId, message.menuId(), message.sequence())) return false;
             if (this.presentation != null) this.presentation.retire();
             this.presentation = next;
@@ -64,6 +73,18 @@ final class NativeCookingPresentationController<C, M> {
             }
             throw unsupported;
         }
+    }
+
+    private void restoreQuery(final NativeCookingPresentation presentation) {
+        final String retained = this.queries.get(presentation.message().view().family());
+        if (retained != null) presentation.restoreQuery(retained);
+    }
+
+    boolean query(final C owner, final M menu, final int menuId, final String text) {
+        final var current = this.current(owner, menu, menuId);
+        if (current == null || !current.query(text)) return false;
+        this.queries.put(current.message().view().family(), text);
+        return true;
     }
 
     boolean progress(final C owner, final M menu, final int menuId, final NativeCookingProgress progress) {
@@ -107,6 +128,7 @@ final class NativeCookingPresentationController<C, M> {
         this.retirePresentation();
         this.session.clear();
         this.owner = null;
+        this.queries.clear();
         this.capabilityAvailable = false;
     }
 

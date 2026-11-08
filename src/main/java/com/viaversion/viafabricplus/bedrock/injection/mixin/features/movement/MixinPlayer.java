@@ -25,10 +25,14 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockCollisionContacts;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import net.minecraft.world.food.FoodData;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.util.Mth;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
@@ -60,6 +64,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Player.class)
 public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion, PhysicalStateAccess.Player {
+
+    @WrapOperation(method = "hasEnoughFoodToDoExhaustiveManoeuvres", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/food/FoodData;hasEnoughFood()Z"))
+    private boolean retainHistoricalFoodEligibility(final FoodData food, final Operation<Boolean> original) {
+        final boolean live = original.call(food);
+        return (Object) this instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
+                ? PhysicalReplayContext.foodEligibility(food, live) : live;
+    }
+
+    @WrapWithCondition(method = "handleEntityEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;completeUsingItem()V"))
+    private boolean retainLocalUseAcrossServerAcknowledgment(final Player player) {
+        // Native ActorUseItem is a notification. A delayed acknowledgment must not complete a newer cycle.
+        return !(player instanceof LocalPlayer) || !BedrockInputPermissions.isBedrockConnection();
+    }
 
     @Unique
     private Vec3 viaFabricPlusBedrock$flightMotion;
@@ -247,7 +264,6 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         BedrockPlayerModes.captureAbility(player, state, PhysicsField.WALKING_SPEED, abilities.getWalkingSpeed(), abilities::setWalkingSpeed);
         state.capture(PhysicsField.JUMP_TRIGGER, this.jumpTriggerTime, value -> this.jumpTriggerTime = value);
         state.capture(PhysicsField.WAS_UNDERWATER, this.wasUnderwater, value -> this.wasUnderwater = value);
-        state.capture(PhysicsField.FOOD, player.getFoodData().getFoodLevel(), player.getFoodData()::setFoodLevel);
         state.capture(PhysicsField.FLIGHT_MOTION, this.viaFabricPlusBedrock$flightMotion, value -> this.viaFabricPlusBedrock$flightMotion = value);
         state.capture(PhysicsField.FLIGHT_FRICTION, this.viaFabricPlusBedrock$flightFriction, value -> this.viaFabricPlusBedrock$flightFriction = value);
         state.capture(PhysicsField.FLIGHT_INPUT_X, this.viaFabricPlusBedrock$flightInputX, value -> this.viaFabricPlusBedrock$flightInputX = value);
@@ -257,7 +273,7 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
 
     private enum PhysicsField {
         FLYING, MAY_FLY, INVULNERABLE, INSTANT_BUILD, MAY_BUILD, FLYING_SPEED, WALKING_SPEED,
-        JUMP_TRIGGER, WAS_UNDERWATER, FOOD, FLIGHT_MOTION, FLIGHT_FRICTION, FLIGHT_INPUT_X, FLIGHT_INPUT_Z, FLIGHT_PREPARED
+        JUMP_TRIGGER, WAS_UNDERWATER, FLIGHT_MOTION, FLIGHT_FRICTION, FLIGHT_INPUT_X, FLIGHT_INPUT_Z, FLIGHT_PREPARED
     }
 
 }

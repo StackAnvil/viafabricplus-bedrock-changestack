@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -17,6 +18,44 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PhysicalReplayHistoryTest {
+    @Test
+    void replaysACorrectionThatRestoresThePredictionBeforeAnEarlierCorrection() {
+        final Fixture actor = new Fixture(20);
+        actor.tick(0);
+        actor.tick(1);
+        final State original = actor.capture();
+        assertTrue(actor.history.schedule(0, ignored -> true, () -> {
+            actor.position = 100;
+            actor.motion = 10;
+        }, true));
+        assertTrue(actor.history.replay());
+        assertEquals(new State(119, 8), actor.capture());
+
+        // The correction receiver compares the incoming command with the retained pre-physics state.
+        final State incoming = new State(0, 1);
+        final boolean differs = !incoming.equals(actor.history.before(0));
+        assertTrue(actor.history.schedule(0, ignored -> true, () -> {
+            actor.position = incoming.position();
+            actor.motion = incoming.motion();
+        }, differs));
+        assertTrue(actor.history.replay());
+        assertEquals(original, actor.capture());
+    }
+
+    @Test
+    void doesNotAccumulateAnAuthoritativeDeltaWhenReplayingTheSameInputAgain() {
+        final Fixture actor = new Fixture(20);
+        actor.tick(0);
+        actor.tick(1);
+        assertTrue(actor.history.schedule(0, ignored -> true, () -> actor.motion += 2, true));
+        assertTrue(actor.history.replay());
+        final State first = actor.capture();
+        assertEquals(new State(5, 1), first);
+        actor.history.markDirty(0);
+        assertTrue(actor.history.replay());
+        assertEquals(first, actor.capture());
+    }
+
     @Test
     void discardsCommandsAfterAuthorityReplacementWithoutRestoringOrReexecutingPhysics() {
         final Fixture actor = new Fixture(20);
@@ -171,8 +210,8 @@ final class PhysicalReplayHistoryTest {
         assertTrue(graph.history.schedule(0, ignored -> true, () -> player.position = 10, true));
         assertTrue(graph.history.replay());
         assertEquals(13, player.position);
-        assertEquals(List.of(Set.of(player, oldMount), Set.of(player, nextMount),
-                Set.of(player, nextMount), Set.of(player, currentMount)), graph.refreshedLayouts);
+        assertEquals(Map.of(0L, Set.of(player, oldMount), 1L, Set.of(player, nextMount),
+                2L, Set.of(player, currentMount)), graph.refreshedLayouts);
         assertTrue(graph.history.schedule(1, ignored -> true, () -> player.position = 40, true));
         assertTrue(graph.history.replay());
         assertEquals(42, player.position);
@@ -245,18 +284,22 @@ final class PhysicalReplayHistoryTest {
 
     private static final class GraphFixture {
         private final List<GraphActor> active = new ArrayList<>();
-        private final List<Set<GraphActor>> refreshedLayouts = new ArrayList<>();
+        private final Map<Long, Set<GraphActor>> refreshedLayouts = new LinkedHashMap<>();
+        private long replayFrame;
         private int restores;
         private final PhysicalReplayHistory<Map<GraphActor, Integer>> history = new PhysicalReplayHistory<>(20,
                 () -> this.capture(this.active), previous -> {
-                    this.refreshedLayouts.add(previous.keySet());
+                    this.refreshedLayouts.merge(this.replayFrame, previous.keySet(), (before, next) -> {
+                        assertEquals(before, next, "Every capture of one historical frame must retain its own participants");
+                        return next;
+                    });
                     return this.capture(previous.keySet());
                 }, state -> {
                     this.restores++;
                     state.forEach((actor, position) -> actor.position = position);
                 }, (previous, next) -> () -> next.forEach((actor, position) -> {
                     if (!position.equals(previous.get(actor))) actor.position = position;
-                }), state -> state.keySet().stream().allMatch(actor -> actor.alive), frame -> {}, frame -> {});
+                }), state -> state.keySet().stream().allMatch(actor -> actor.alive), frame -> this.replayFrame = frame, frame -> {});
 
         private Map<GraphActor, Integer> capture(final java.util.Collection<GraphActor> actors) {
             return actors.stream().collect(Collectors.toUnmodifiableMap(actor -> actor, actor -> actor.position));

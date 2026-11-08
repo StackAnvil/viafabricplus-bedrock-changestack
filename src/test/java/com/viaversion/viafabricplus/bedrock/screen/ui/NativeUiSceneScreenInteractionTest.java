@@ -10,12 +10,16 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
+import com.viaversion.viafabricplus.bedrock.injection.mixin.features.input.MixinNativeUiInput;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
@@ -39,6 +43,50 @@ final class NativeUiSceneScreenInteractionTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void hostPointerConversionKeepsAuthoredActionEdgesOnBothRoundedViewportAxes() throws Exception {
+        for (final int[] size : List.of(new int[]{1920, 1000, 960, 500}, new int[]{1000, 1920, 1000, 1920})) {
+            final var viewport = NativeUiViewport.desktop(size[0], size[1], 0, 3);
+            final boolean horizontal = size[0] < size[1];
+            final var root = control("panel", viewport.width(), viewport.height(), 0);
+            final var button = control("button", 20, 20, horizontal ? 10 : 220);
+            button.getAsJsonArray("offset").set(0, new JsonPrimitive(horizontal ? 430 : 10));
+            button.addProperty("action", 177);
+            final var children = new JsonArray();
+            children.add(button);
+            root.add("children", children);
+            final var envelope = new JsonObject();
+            envelope.addProperty("format", 1);
+            envelope.add("root", root);
+            final var controller = new Controller(NativeUiController.Activation.STAY,
+                    NativeUiScene.parse(envelope.toString(), Set.of()).root());
+            final var window = mock(Window.class);
+            when(window.getGuiScaledWidth()).thenReturn(Math.ceilDiv(size[0], 3));
+            when(window.getGuiScaledHeight()).thenReturn(Math.ceilDiv(size[1], 3));
+            when(window.getScreenWidth()).thenReturn(size[2]);
+            when(window.getScreenHeight()).thenReturn(size[3]);
+            // The last physical pixel inside the authored action, including a HiDPI host window.
+            final double physicalX = horizontal ? 899 : 42, physicalY = horizontal ? 22 : 959;
+            final var host = new MouseButtonEvent(MouseHandler.getScaledXPos(window, physicalX * size[2] / size[0]),
+                    MouseHandler.getScaledYPos(window, physicalY * size[3] / size[1]),
+                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+            try (final var current = mockStatic(NativeUiViewport.class)) {
+                current.when(NativeUiViewport::current).thenReturn(viewport);
+                withScreen(controller, (game, screen) -> {
+                    screen.width = viewport.width();
+                    screen.height = viewport.height();
+                    screen.init();
+                    final var conversion = MixinNativeUiInput.class.getDeclaredMethod("nativeEvent", Screen.class, MouseButtonEvent.class);
+                    conversion.setAccessible(true);
+                    final var nativeEvent = (MouseButtonEvent) conversion.invoke(null, screen, host);
+                    assertTrue(screen.mouseClicked(nativeEvent, false),
+                            "A physical point inside the authored action must remain inside after host input conversion: " + nativeEvent);
+                    assertEquals(List.of(177), controller.responses);
+                });
+            }
+        }
     }
 
     @ParameterizedTest

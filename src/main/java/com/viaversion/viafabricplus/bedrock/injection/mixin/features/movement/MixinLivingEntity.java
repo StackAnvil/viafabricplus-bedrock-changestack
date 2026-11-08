@@ -31,6 +31,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
@@ -54,6 +55,7 @@ import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -64,6 +66,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity {
+
+    @Shadow
+    protected abstract void completeUsingItem();
+
+    @Shadow
+    protected abstract void updateUsingItem(ItemStack item);
+
+    @Unique
+    private ItemStack viaFabricPlusBedrock$pendingUseTick;
 
     @ModifyReturnValue(method = "handleOnClimbable", at = @At("RETURN"))
     private Vec3 applyNativeClimbingBeforeMovement(final Vec3 javaMotion, final Vec3 requestedMotion) {
@@ -100,8 +111,9 @@ public abstract class MixinLivingEntity {
     @Definition(id = "horizontalDistanceSqr", method = "Lnet/minecraft/world/phys/Vec3;horizontalDistanceSqr()D")
     @Expression({"abs(?) < ?", "?.horizontalDistanceSqr() < ?"})
     @ModifyExpressionValue(method = "aiStep", at = @At("MIXINEXTRAS:EXPRESSION"), require = 4, allow = 4)
-    private boolean deferNativeFlightMotionCutoff(final boolean belowCutoff) {
-        return belowCutoff && !((Object) this instanceof LocalPlayer player && BedrockFlightPhysics.applies(player));
+    private boolean deferNativeMotionCutoff(final boolean belowCutoff) {
+        return belowCutoff && !((Object) this instanceof LocalPlayer player
+                && (BedrockFlightPhysics.applies(player) || BedrockAirMovement.applies(player)));
     }
 
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;jumping:Z", opcode = Opcodes.GETFIELD), require = 1, allow = 1)
@@ -116,13 +128,14 @@ public abstract class MixinLivingEntity {
     }
 
     @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;handleRelativeFrictionAndCalculateMovement(Lnet/minecraft/world/phys/Vec3;F)Lnet/minecraft/world/phys/Vec3;"))
-    private Vec3 captureNativeFlightCollisionMotion(final LivingEntity entity, final Vec3 input, final float friction, final Operation<Vec3> original) {
+    private Vec3 captureNativeCollisionMotion(final LivingEntity entity, final Vec3 input, final float friction, final Operation<Vec3> original) {
         final Vec3 motion = original.call(entity, input, friction);
         if (entity instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)) {
             // Flying players bypass liquid travel, so this is the motion after move and before Java gravity/friction.
             ((IBedrockFlightMotion) player).viaFabricPlusBedrock$captureFlightMotion(motion, friction);
         }
-        return motion;
+        return entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)
+                ? BedrockAirMovement.afterCollision(motion) : motion;
     }
 
     @Shadow
@@ -180,11 +193,48 @@ public abstract class MixinLivingEntity {
                 ? BedrockUsedItem.matches(held, active) : original.call(held, active);
     }
 
+    @WrapOperation(method = "completeUsingItem", at = @At(value = "INVOKE", target = "Ljava/lang/Object;equals(Ljava/lang/Object;)Z"))
+    private boolean retainNativeCompletionIdentity(final Object active, final Object held, final Operation<Boolean> original) {
+        // An authoritative refresh can replace the stack before its completion packet in the same frame.
+        return (Object) this instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
+                && active instanceof ItemStack activeItem && held instanceof ItemStack heldItem
+                ? BedrockUsedItem.matches(heldItem, activeItem) : original.call(active, held);
+    }
+
+    @WrapOperation(method = "updatingUsingItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;updateUsingItem(Lnet/minecraft/world/item/ItemStack;)V"))
+    private void retainItemUseThroughMovement(final LivingEntity entity, final ItemStack item, final Operation<Void> original) {
+        if (entity instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()) {
+            // Identity checks still run now. Native movement uses the active state before countdown completion.
+            this.viaFabricPlusBedrock$pendingUseTick = item;
+        } else {
+            original.call(entity, item);
+        }
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void tickNativeUseAfterMovement(final CallbackInfo ci) {
+        final ItemStack item = this.viaFabricPlusBedrock$pendingUseTick;
+        this.viaFabricPlusBedrock$pendingUseTick = null;
+        if (item != null && (Object) this instanceof LocalPlayer player
+                && player.isUsingItem() && player.getUseItem() == item) {
+            this.updateUsingItem(item);
+        }
+    }
+
     @WrapOperation(method = "updateUsingItem", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I", opcode = Opcodes.PUTFIELD))
     private void boundNativeItemUseDuration(final LivingEntity entity, final int remaining, final Operation<Void> original) {
         // Native decrements positive duration only; delayed completion never makes it negative.
         original.call(entity, entity instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
                 ? Math.max(0, remaining) : remaining);
+    }
+
+    @Inject(method = "updateUsingItem", at = @At("RETURN"))
+    private void completeNativeLocalUse(final ItemStack item, final CallbackInfo ci) {
+        if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()
+                && player.getUseItemRemainingTicks() == 0 && !item.useOnRelease()) {
+            // Native Actor::tick completes at zero, before any server inventory or packet 142 arrives.
+            this.completeUsingItem();
+        }
     }
 
     @ModifyConstant(method = "updateSwimAmount", constant = @Constant(floatValue = 0.09F), require = 2)

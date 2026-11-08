@@ -6,8 +6,10 @@
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import net.minecraft.world.entity.Entity;
+import net.minecraft.client.player.ClientInput;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.Connection;
 import net.minecraft.client.Minecraft;
@@ -15,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import net.minecraft.world.level.Level;
@@ -109,6 +112,19 @@ public final class PhysicalReplayContext {
         return state.step.itemUse.get(actor);
     }
 
+    public static void recordFoodEligibility(final FoodData food) {
+        final PhysicalStep recording = RECORDING.get();
+        if (recording != null) recording.foodEligibility.put(food, food.hasEnoughFood());
+    }
+
+    public static boolean foodEligibility(final FoodData food, final boolean live) {
+        final State state = CURRENT.get();
+        if (state == null || state.step == null) return live;
+        final Boolean eligible = state.step.foodEligibility.get(food);
+        if (eligible == null) throw new IllegalStateException("Historical physics requested unrecorded food eligibility");
+        return eligible;
+    }
+
     public static ItemStack equipment(final LivingEntity actor, final EquipmentSlot slot) {
         final State state = CURRENT.get();
         if (state == null || state.step == null) return null;
@@ -151,7 +167,25 @@ public final class PhysicalReplayContext {
         return recording.collisions.computeIfAbsent(actor, entity -> new PhysicalCollisionCache(PhysicalCollisions.position(entity.position()), null));
     }
 
-    public static void poll(final net.minecraft.client.player.ClientInput input, final Runnable livePoll) {
+    /** Gather this step's input before its controlled vehicle, then reuse it in the passenger tick. */
+    public static boolean pollBeforeVehicle(final Entity vehicle, final ClientInput input, final Runnable livePoll) {
+        final PhysicalStep step = inputStep();
+        if (step == null || !step.predictedActors.contains(vehicle)) return false;
+        if (step.earlyInputs.add(input)) pollValue(input, livePoll);
+        return true;
+    }
+
+    public static void poll(final ClientInput input, final Runnable livePoll) {
+        final PhysicalStep step = inputStep();
+        if (step == null || !step.earlyInputs.remove(input)) pollValue(input, livePoll);
+    }
+
+    private static PhysicalStep inputStep() {
+        final State state = CURRENT.get();
+        return state != null ? state.step : RECORDING.get();
+    }
+
+    private static void pollValue(final ClientInput input, final Runnable livePoll) {
         final State state = CURRENT.get();
         if (state != null) {
             if (state.step == null || state.poll >= state.step.inputs.size()) {
@@ -172,8 +206,10 @@ public final class PhysicalReplayContext {
         private final Set<Entity> predictedActors;
         private final Entity camera;
         private final Map<Entity, PhysicalItemUse> itemUse = new IdentityHashMap<>();
+        private final Map<FoodData, Boolean> foodEligibility = new IdentityHashMap<>();
         private final Map<LivingEntity, Map<EquipmentSlot, ItemStack>> equipment = new IdentityHashMap<>();
         private final java.util.List<PhysicalInput> inputs = new java.util.ArrayList<>();
+        private final Set<ClientInput> earlyInputs = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Map<Entity, PhysicalCollisionCache.Snapshot> collisionInputs = new IdentityHashMap<>();
         private final Map<Entity, PhysicalCollisionCache> collisions = new IdentityHashMap<>();
 
@@ -187,7 +223,7 @@ public final class PhysicalReplayContext {
             this.gameTime = gameTime;
             this.run = run;
             this.historical = historical;
-            final Set<Entity> owned = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+            final Set<Entity> owned = Collections.newSetFromMap(new IdentityHashMap<>());
             owned.addAll(predictedActors);
             this.predictedActors = java.util.Collections.unmodifiableSet(owned);
             this.camera = camera;
@@ -205,6 +241,7 @@ public final class PhysicalReplayContext {
             try {
                 this.run.run();
             } finally {
+                this.earlyInputs.clear();
                 this.collisions.forEach((actor, cache) -> this.collisionInputs.put(actor, cache.snapshot()));
                 this.collisions.clear();
                 if (previous == null) RECORDING.remove();
@@ -221,6 +258,7 @@ public final class PhysicalReplayContext {
                 this.historical.run();
                 if (state.poll != this.inputs.size()) throw new IllegalStateException("Historical physics skipped a recorded input poll");
             } finally {
+                this.earlyInputs.clear();
                 state.step = null;
                 state.poll = 0;
                 state.collisions.clear();

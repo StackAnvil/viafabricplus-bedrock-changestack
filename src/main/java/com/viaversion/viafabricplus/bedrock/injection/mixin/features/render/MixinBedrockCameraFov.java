@@ -10,10 +10,12 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFov;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockPlayerFov;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffects;
@@ -22,11 +24,29 @@ import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Camera.class)
 public abstract class MixinBedrockCameraFov {
     @Shadow private float fov;
     @Shadow private boolean isPanoramicMode;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void advanceNativeDeathCounter(final CallbackInfo ci) {
+        if ((Object) this == Minecraft.getInstance().gameRenderer.mainCamera()) BedrockCameraPosition.tickDeath();
+    }
+
+    @WrapOperation(method = "calculateFov", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Camera;modifyFovBasedOnDeathOrFluid(FF)F"))
+    private float nativeDeathProjection(final Camera camera, final float partialTick, final float fov,
+                                         final Operation<Float> original) {
+        if (camera != Minecraft.getInstance().gameRenderer.mainCamera() || !BedrockCameraPosition.defaultDeathActive())
+            return original.call(camera, partialTick, fov);
+        final var options = Minecraft.getInstance().options;
+        return BedrockCameraPosition.deathFieldOfView(partialTick, fov,
+                options.fovEffectScale().get().floatValue());
+    }
 
     @WrapOperation(method = "tickFov", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/AbstractClientPlayer;getFieldOfViewModifier(ZF)F"))
@@ -57,6 +77,7 @@ public abstract class MixinBedrockCameraFov {
 
     @ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
     private float serverProjection(final float normal) {
+        if ((Object) this != Minecraft.getInstance().gameRenderer.mainCamera()) return normal;
         final float local = BedrockInputPermissions.isBedrockConnection() && !this.isPanoramicMode
                 ? Math.clamp(normal, 5F, 130F) : normal;
         return BedrockCameraFov.project(local, this.fov);

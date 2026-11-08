@@ -47,6 +47,10 @@ public final class BedrockNativeContainers {
     }
 
     public static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(NativeInventoryDragPayload.TYPE, NativeInventoryDragPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativeInventoryDragPayload.TYPE, NativeInventoryDragPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+                ClientPlayNetworking.registerReceiver(NativeInventoryDragPayload.TYPE, (payload, context) -> {}));
         BedrockNativeCooking.register();
         BedrockPlayerInventory.register();
         BedrockNativePlayerInventory.register();
@@ -169,6 +173,10 @@ public final class BedrockNativeContainers {
                                         presentation);
                         if (ready != null) present(ready);
                     } catch (final RuntimeException error) {
+                        if (ordinary instanceof BedrockNativeContainerScreen previous) {
+                            failedPresentation(previous, error);
+                            return;
+                        }
                         ViaFabricPlusBedrock.impl()
                                 .logger()
                                 .warn(
@@ -212,7 +220,16 @@ public final class BedrockNativeContainers {
             replace(screen);
             screen.activate();
         } catch (final RuntimeException error) {
-            failedPresentation(screen, error);
+            if (client.gui.screen() == ordinary
+                    && ordinary instanceof BedrockNativeContainerScreen previous) {
+                try {
+                    screen.discard();
+                } finally {
+                    previous.fallback(error);
+                }
+            } else {
+                failedPresentation(screen, error);
+            }
         }
     }
 
@@ -274,8 +291,8 @@ public final class BedrockNativeContainers {
         if (client.gui.screen() != screen) return;
         final var window = client.getWindow();
         final var viewport = nativeScreen.nativeViewport();
-        nativeScreen.mouseMoved(viewport.pointer(client.mouseHandler.getScaledXPos(window)),
-                viewport.pointer(client.mouseHandler.getScaledYPos(window)));
+        nativeScreen.mouseMoved(viewport.pointerX(client.mouseHandler.getScaledXPos(window)),
+                viewport.pointerY(client.mouseHandler.getScaledYPos(window)));
     }
 
     /** Suppress menu teardown only during a presentation swap of the same live menu object. */

@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
@@ -30,14 +31,61 @@ final class NativeInventorySourceState {
     private int mode;
     private int inputMode = 1;
     private boolean hidden;
+    private boolean persistentHoverText;
+    private long persistentHoverStarted;
     private Integer selectedCell;
     private long revision;
     private final UiFactoryInstances details = new UiFactoryInstances();
 
     long revision() { return this.revision; }
+    Source primary() { return this.primary; }
     Source bundle() { return this.bundle; }
     Source hover() { return this.hover; }
     int mode() { return this.mode; }
+
+    static final Set<String> NAVIGATION_TARGETS = Set.of("button.scroll_up", "button.scroll_down",
+            "button.scroll_left", "button.scroll_right", "button.inventory_left", "button.inventory_right");
+
+    static boolean navigation(final int target) {
+        return NAVIGATION_TARGETS.stream().anyMatch(name -> NativeUiInput.symbol(name) == target);
+    }
+
+    /** Native directional callbacks stop at row edges; sequential callbacks wrap over real cells. */
+    boolean navigate(final int target, final boolean selectedSourceEmpty, final BundleTooltipLayout layout) {
+        if (!navigation(target)) return false;
+        final boolean previous = target == NativeUiInput.symbol("button.inventory_left");
+        final boolean next = target == NativeUiInput.symbol("button.inventory_right");
+        final boolean sequential = previous || next;
+        if (sequential && (this.inputMode == 3 || !selectedSourceEmpty)) return false;
+        if (this.mode != 2) return sequential;
+        if (layout == null) return false;
+        final int columns = layout.columns();
+        final int first = (columns - 1) * (layout.visibleCells() + layout.hiddenEntries()) % columns;
+        final int last = first + layout.visibleCells() - 1;
+        final int cell;
+        if (this.selectedCell == null) {
+            cell = next || target == NativeUiInput.symbol("button.scroll_right") ? first : last;
+        } else if (sequential) {
+            final int candidate = this.selectedCell + (previous ? -1 : 1);
+            cell = candidate < first || candidate > last ? previous ? last : first : candidate;
+        } else {
+            final int current = this.selectedCell;
+            if (target == NativeUiInput.symbol("button.scroll_up")) cell = current - columns >= first ? current - columns : current;
+            else if (target == NativeUiInput.symbol("button.scroll_down")) cell = current + columns <= last ? current + columns : current;
+            else if (target == NativeUiInput.symbol("button.scroll_left"))
+                cell = current > first && Math.floorDiv(current - 1, columns) == Math.floorDiv(current, columns) ? current - 1 : current;
+            else cell = current < last && Math.floorDiv(current + 1, columns) == Math.floorDiv(current, columns) ? current + 1 : current;
+        }
+        if (!Objects.equals(this.selectedCell, cell)) {
+            this.selectedCell = cell;
+            this.revision++;
+        }
+        return true;
+    }
+
+    int selectedCell(final Source source) {
+        return this.mode == 2 && this.bundle.equivalent(source) && this.selectedCell != null ? this.selectedCell : -1;
+    }
 
     /** Desktop state1 activation with no retained primary or secondary source. */
     NativeBundleAction.Kind desktopBundleInput(final NativeContainerInput.Event event, final boolean heldStorage,
@@ -56,13 +104,51 @@ final class NativeInventorySourceState {
     void inputMode(final int mode) {
         if (this.inputMode != mode) {
             this.inputMode = mode;
+            this.persistentHoverText = false;
+            this.revision++;
+        }
+    }
+
+    /** The registered arrow callback uses raw pressed edges, independently of activation. */
+    void arrowInput(final NativeUiInput.ButtonEvent input, final long nanos) {
+        if (input.target() == NativeUiInput.symbol("button.arrow_key") && input.phase() == 1 && input.previous() != 1
+                && this.inputMode == 2) {
+            this.persistentHoverText = true;
+            this.persistentHoverStarted = nanos;
+            this.revision++;
+        }
+    }
+
+    void frame(final long nanos) {
+        if (this.inputMode == 2 && this.persistentHoverText && nanos - this.persistentHoverStarted >= 6_000_000_000L) {
+            this.persistentHoverText = false;
+            this.revision++;
+        }
+    }
+
+    /** Native pre-press resets the text before checking item validity or permissions. */
+    void prePress(final Source source) {
+        if (source.present() && this.inputMode == 2 && this.persistentHoverText) {
+            this.persistentHoverText = false;
             this.revision++;
         }
     }
 
     /** Called after controller-specific primary-source admission. */
     void primary(final Source source) {
-        this.primary = Objects.requireNonNull(source);
+        if (!this.primary.equals(Objects.requireNonNull(source))) {
+            this.primary = source;
+            this.revision++;
+        }
+    }
+
+    void emptySource() { this.hover(NONE, false); }
+
+    /** Native gesture finalization preserves hover and only clears admitted storage details. */
+    void finishOperation(final boolean storage) {
+        if (this.primary.present() && storage) this.clearBundle();
+        this.primary = this.secondary = NONE;
+        this.secondarySelected = false;
         this.revision++;
     }
 
@@ -100,11 +186,21 @@ final class NativeInventorySourceState {
         return admitted;
     }
 
+    boolean clearHover() {
+        if (this.hover.equals(NONE)) return false;
+        this.hover = NONE;
+        this.revision++;
+        return true;
+    }
+
     void leave(final Source source) {
         if (this.mode == 2 && this.hover.equivalent(source)) {
             this.hover = NONE;
             this.clear();
             this.revision++;
+        } else if (this.hover.equals(source)) {
+            // Native also retires exact hover outside the desktop bundle-tooltip callback.
+            this.hover = NONE;
         }
     }
 
@@ -173,10 +269,10 @@ final class NativeInventorySourceState {
 
     BundleTooltipUi.View view(final Function<Source, NativeInventoryItemPresentation.BundleTooltip> contents,
                               final Boolean showTags) {
-        if (this.mode == 0) return new BundleTooltipUi.View(0, this.inputMode, this.hidden, this.selectedCell, null, null, List.of(), this.details.instances());
+        if (this.mode == 0) return new BundleTooltipUi.View(0, this.inputMode, this.hidden, this.selectedCell, null, null, List.of(), this.details.instances()).withPersistentHoverText(this.persistentHoverText);
         final var snapshot = contents.apply(this.bundle);
         if (snapshot == null) throw new IllegalArgumentException("Retained native bundle source is unavailable");
-        return snapshot.view(this.mode, this.inputMode, this.hidden, this.selectedCell, showTags).withDetails(this.details.instances());
+        return snapshot.view(this.mode, this.inputMode, this.hidden, this.selectedCell, showTags).withDetails(this.details.instances()).withPersistentHoverText(this.persistentHoverText);
     }
 
     private void clear() {

@@ -14,8 +14,89 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.List;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.client.model.ArmedModel;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 final class BedrockPlayerModelTest {
+    @Test
+    void heldItemPointsRetainMirroredShearedAndCollapsedParentTransforms() throws Exception {
+        final var geometry = BedrockGeometryModel.fromJson("""
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.hand_parent","texture_width":64,"texture_height":64},
+                 "bones":[{"name":"root","pivot":[0,0,0]},
+                  {"name":"rightarm","parent":"root","pivot":[-6,22,0]},
+                  {"name":"leftarm","parent":"root","pivot":[6,22,0]}]}]}
+                """).getFirst();
+        for (final boolean slim : List.of(false, true)) {
+            final var model = BedrockGeometry.playerModel(geometry, slim);
+            for (final float scale : new float[]{-2F, 0F}) {
+                final var state = new State();
+                state.pose = BedrockBoneAnimation.parse(JsonParser.parseString("""
+                        {"bones":{"root":{"rotation":[0,0,30],"scale":[%s,%s,%s]},
+                         "rightarm":{"rotation":[0,45,0]},"leftarm":{"rotation":[0,-45,0]}}}
+                        """.formatted(scale, scale == 0 ? 0 : 1, scale == 0 ? 0 : .5F))
+                        .getAsJsonObject()).playback().sample(0, Map.of());
+                model.setupAnim(state);
+                for (final var hand : HumanoidArm.values()) {
+                    final boolean right = hand == HumanoidArm.RIGHT;
+                    final var expected = new Matrix4f().translation(0, 1.5F, 0).rotateZ((float) Math.toRadians(30))
+                            .scale(scale, scale == 0 ? 0 : 1, scale == 0 ? 0 : .5F)
+                            .translate((right ? -6F : 6F) / 16F, -22F / 16F, 0)
+                            .rotateY((float) Math.toRadians(right ? 45 : -45));
+                    // Preserve Java's root-space half-pixel anchor for slim fallback items.
+                    if (slim) expected.m30(expected.m30() + (right ? .5F : -.5F) / 16F);
+                    final var incoming = new Matrix4f().translation(2, -.5F, 3).rotateY(.4F);
+                    expected.set(new Matrix4f(incoming).mul(expected));
+                    final var actual = new PoseStack();
+                    actual.mulPose(incoming);
+                    final ArmedModel<AvatarRenderState> heldItemOwner = model;
+                    heldItemOwner.translateToHand(state, hand, actual);
+                    for (final var point : List.of(new Vector3f(), new Vector3f(.125F, .25F, -.5F))) {
+                        final var wanted = expected.transformPosition(new Vector3f(point));
+                        final var submitted = actual.last().pose().transformPosition(new Vector3f(point));
+                        assertTrue(submitted.isFinite(), "Collapsed bones must not produce invalid item positions");
+                        assertEquals(wanted.x, submitted.x, .000005F, hand + " x, slim=" + slim + ", scale=" + scale);
+                        assertEquals(wanted.y, submitted.y, .000005F, hand + " y, slim=" + slim + ", scale=" + scale);
+                        assertEquals(wanted.z, submitted.z, .000005F, hand + " z, slim=" + slim + ", scale=" + scale);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void restoresJavaHandPlacementWhenTheNativeTreeRetiresOrTheArmIsMissing() throws Exception {
+        for (final boolean slim : List.of(false, true)) for (final boolean hasArms : List.of(false, true)) {
+            final var geometry = BedrockGeometryModel.fromJson("""
+                    {"minecraft:geometry":[{"description":{"identifier":"geometry.missing_arm","texture_width":64,"texture_height":64},
+                     "bones":[{"name":"root","pivot":[0,0,0]},{"name":"head","parent":"root","pivot":[0,24,0]}%s]}]}
+                    """.formatted(hasArms ? """
+                        ,{"name":"rightarm","parent":"root","pivot":[-6,22,0]},
+                         {"name":"leftarm","parent":"root","pivot":[6,22,0]}
+                        """ : "")).getFirst();
+            final var model = BedrockGeometry.playerModel(geometry, slim);
+            final var state = new State();
+            model.setupAnim(state);
+            final var ordinary = new PoseStack();
+            model.translateToHand(state, HumanoidArm.RIGHT, ordinary);
+            state.pose = BedrockBoneAnimation.parse(JsonParser.parseString("""
+                    {"bones":{"root":{"rotation":[0,30,0]}}}
+                    """).getAsJsonObject()).playback().sample(0, Map.of());
+            model.setupAnim(state);
+            final var missing = new PoseStack();
+            model.translateToHand(state, HumanoidArm.RIGHT, missing);
+            if (!hasArms) assertEquals(ordinary.last().pose(), missing.last().pose());
+            else assertNotEquals(ordinary.last().pose(), missing.last().pose());
+            state.pose = Map.of();
+            model.setupAnim(state);
+            final var restored = new PoseStack();
+            model.translateToHand(state, HumanoidArm.RIGHT, restored);
+            assertEquals(ordinary.last().pose(), restored.last().pose());
+        }
+    }
+
     @Test
     void appliesControllerVisibilityWithoutBoneTransformsAndRestoresTheJavaTree() {
         final var geometry = BedrockGeometryModel.fromJson("""

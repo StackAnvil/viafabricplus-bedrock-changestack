@@ -92,6 +92,78 @@ class NativePlayerScreenTest {
         NativePlayerPresentationTest.bootstrap();
     }
 
+    @ParameterizedTest
+    @MethodSource("catalogButtons")
+    void authoredCursorDropsUseOneOrdinaryRequestAndKeepPendingOrEmptyCursorsSilent(final int button) throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var clock = new AtomicLong();
+        set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var network = mockStatic(BedrockNativePlayerInventory.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 4, 2, false, "", "All", "Crafting",
+                    List.of(0, 0, 0, 0), List.of(), "", -1);
+            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+                    GsonUtil.getGson().toJson(state), Map.of());
+            final var presentation = new NativePlayerPresentation(source, Map.of(), Map.of(), clock::get);
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock::get, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            try {
+                screen.prepare(font, 640, 360);
+                clock.set(1_000_000_000);
+                screen.prepare(font, 640, 360);
+                final var held = new ItemStack(Items.IRON_INGOT, 9);
+                menu.setCarried(held);
+                final var click = new MouseButtonEvent(630, 350, new MouseButtonInfo(button, 0));
+                screen.mouseMoved(click.x(), click.y());
+                assertTrue(screen.mouseClicked(click, false));
+                assertTrue(screen.mouseClicked(click, false));
+                assertTrue(screen.mouseReleased(click));
+                final int clickButton = button == InputConstants.MOUSE_BUTTON_LEFT ? 0 : 1;
+                verify(game.gameMode).handleContainerInput(menu.containerId, -999, clickButton, ContainerInput.PICKUP, null);
+                assertSame(held, menu.getCarried(), "The authoritative request owner predicts cursor quantities");
+                final var enter = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+                assertTrue(screen.keyPressed(enter));
+                assertTrue(screen.keyReleased(enter));
+                verify(game.gameMode, times(clickButton == 0 ? 2 : 1)).handleContainerInput(menu.containerId, -999, 0, ContainerInput.PICKUP, null);
+                if (clickButton == 1) verify(game.gameMode).handleContainerInput(menu.containerId, -999, 1, ContainerInput.PICKUP, null);
+                clearInvocations(game.gameMode);
+                menu.setCarried(ItemStack.EMPTY);
+                assertTrue(screen.mouseClicked(click, false));
+                assertTrue(screen.mouseReleased(click));
+                menu.setCarried(held);
+                presentation.openHelp();
+                assertTrue(screen.mouseClicked(click, false));
+                assertTrue(screen.mouseReleased(click));
+                verifyNoInteractions(game.gameMode);
+                assertTrue(presentation.closeHelp());
+                presentation.query("iron", _ -> {});
+                assertFalse(presentation.idle());
+                assertTrue(screen.mouseClicked(click, false));
+                assertTrue(screen.mouseReleased(click));
+                verifyNoInteractions(game.gameMode);
+                assertSame(held, menu.getCarried());
+                network.verifyNoInteractions();
+            } finally { screen.discard(); }
+        }
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void countControlsReadGhostsBeforeTheItemDrawWhileRealItemsAndDraggingKeepPrecedence() throws Exception {
@@ -604,9 +676,10 @@ class NativePlayerScreenTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 2, 3})
+    @ValueSource(ints = {0, 1, 2, 3, 4})
     void bundleClicksUseAuthoredSourcesWithoutSendingASecondJavaInventoryAction(final int scenario) throws Exception {
-        final boolean cursorRoot = scenario % 2 == 0;
+        final boolean selectedBundle = scenario == 4;
+        final boolean cursorRoot = !selectedBundle && scenario % 2 == 0;
         final boolean secondary = scenario >= 2;
         final var game = mock(Minecraft.class);
         final var player = mock(LocalPlayer.class);
@@ -651,6 +724,7 @@ class NativePlayerScreenTest {
             openings.when(() -> BedrockPlayerInventory.opening(owner, menu)).thenReturn(1L);
             network.when(() -> ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.TYPE)).thenReturn(true);
             network.when(() -> ClientPlayNetworking.canSend(NativeBundleActionPayload.TYPE)).thenReturn(true);
+            network.when(() -> ClientPlayNetworking.canSend(NativeBundleActionPayload.SELECTION_TYPE)).thenReturn(true);
             network.when(() -> ClientPlayNetworking.send(any(NativeBundleActionPayload.class))).thenAnswer(call -> {
                 sent.add(((NativeBundleActionPayload) call.getArgument(0)).action());
                 return null;
@@ -673,6 +747,24 @@ class NativePlayerScreenTest {
                         secondary ? InputConstants.MOUSE_BUTTON_RIGHT : InputConstants.MOUSE_BUTTON_LEFT, 0));
                 screen.mouseMoved(target.x(), target.y());
                 screen.prepare(font, 640, 360);
+                if (selectedBundle) {
+                    final var callbacks = BedrockNativeContainerScreen.class.getDeclaredMethod("componentEvents", NativeContainerInput.Result.class);
+                    callbacks.setAccessible(true);
+                    final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+                    drawsField.setAccessible(true);
+                    @SuppressWarnings("unchecked")
+                    final var draws = (List<NativeUiPresentation.Draw>) drawsField.get(screen);
+                    final var inputField = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
+                    inputField.setAccessible(true);
+                    final var nativeInput = (NativeContainerInput) inputField.get(screen);
+                    final var node = draws.stream().filter(draw -> nativeInput.enabled(draw.box().node())
+                            && draw.box().node().properties().has("inventory_slot")
+                            && draw.box().node().properties().get("inventory_slot").getAsInt() == 9).findFirst().orElseThrow().box().node();
+                    final var right = new NativeUiInput.ButtonEvent(NativeUiInput.symbol("button.inventory_right"),
+                            NativeUiInput.symbol("button.inventory_right"), 0, 1, true, 1, NativeUiInput.Scope.DEFAULT, false, false);
+                    assertEquals(true, callbacks.invoke(screen, new NativeContainerInput.Result(true,
+                            List.of(new NativeContainerInput.Event(node, right, null)))));
+                }
                 assertTrue(screen.mouseClicked(mouse, false));
                 assertEquals(1, sent.size());
                 assertTrue(screen.mouseReleased(mouse));
@@ -684,7 +776,8 @@ class NativePlayerScreenTest {
                             "Waiting for an item reply must not manufacture a pointer leave");
                 }
                 assertEquals(new NativeBundleAction(0, 1, 8, 1, 1, "inventory_items", 0,
-                        secondary ? NativeBundleAction.Kind.SECONDARY : NativeBundleAction.Kind.PRIMARY, cursorRoot ? 0 : 2), sent.getFirst());
+                        secondary ? NativeBundleAction.Kind.SECONDARY : NativeBundleAction.Kind.PRIMARY, cursorRoot ? 0 : 2,
+                        selectedBundle ? 3 : -1), sent.getFirst());
                 assertFalse(presentation.idle());
                 clock.set(2_000_000_000);
                 assertTrue(screen.mouseClicked(mouse, false));
@@ -745,7 +838,7 @@ class NativePlayerScreenTest {
         return bundle(0);
     }
 
-    private static ItemStack bundle(final int amount) {
+    static ItemStack bundle(final int amount) {
         final var data = new CompoundTag();
         final var storage = new CompoundTag();
         storage.putInt("version", NativeItemStorageData.VERSION);
@@ -872,9 +965,7 @@ class NativePlayerScreenTest {
                 final var input = (NativeContainerInput) get(screen, "nativeInput");
                 final var initialRoot = (NativeUiLayout.Box) get(screen, "root");
                 final var target = NativeUiFocus.targets(initialRoot, node -> node.properties().has("recipe_actions")).getFirst();
-                final var focus = NativeContainerInput.class.getDeclaredMethod("focus", NativeUiFocus.Target.class);
-                focus.setAccessible(true);
-                focus.invoke(input, target);
+                assertTrue(input.focus(target.box().node()));
                 final int selected = input.focused().properties().get("recipe_id").getAsInt();
                 assertTrue(screen.mouseScrolled(first.x(), first.y(), 0, -180));
                 final var geometry = (NativeContainerGeometry) get(screen, "geometry");
@@ -917,6 +1008,113 @@ class NativePlayerScreenTest {
                     assertEquals(1, mockingDetails(logger).getInvocations().size());
                     verifyNoInteractions(game.gameMode);
                 }
+            } finally { screen.discard(); }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void dropKeysRetainTheScreenAndRespectCursorOwnership(final boolean creative) throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var clock = new AtomicLong();
+        final var impl = mock(ViaFabricPlusBedrock.class);
+        when(impl.logger()).thenReturn(mock(Logger.class));
+        game.player = player;
+        game.gameMode = mock(MultiPlayerGameMode.class);
+        player.containerMenu = menu;
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        when(options.keyDrop.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_Q);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var entrypoint = mockStatic(ViaFabricPlusBedrock.class);
+             final var network = mockStatic(BedrockNativePlayerInventory.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
+            network.when(() -> BedrockNativePlayerInventory.retire(any())).thenCallRealMethod();
+            final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+            final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
+            final var state = new PlayerInventoryUi.State(false, creative, creative ? 3 : 2, 2, 5, 2, false, "", "All", "Crafting",
+                    List.of(1, 0, 0, 0), List.of(cell), "", -1);
+            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+                    GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
+            final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock::get, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            try {
+                screen.prepare(font, 640, 360);
+                clock.set(1_000_000_000);
+                screen.prepare(font, 640, 360);
+                final var recipe = pointer(screen, draw -> draw.box().node().properties().has("recipe_actions"));
+                screen.mouseMoved(recipe.x(), recipe.y());
+                final var drop = new KeyEvent(InputConstants.KEY_Q, 0, 0);
+                final var dropAll = new KeyEvent(InputConstants.KEY_Q, 0, InputConstants.MOD_CONTROL);
+                assertTrue(screen.keyPressed(drop));
+                screen.keyReleased(drop);
+                assertTrue(presentation.idle(), "An empty-cursor recipe drop must retain its presentation");
+                verifyNoInteractions(game.gameMode);
+                final var held = new ItemStack(Items.IRON_INGOT, 4);
+                menu.setCarried(held);
+                assertTrue(screen.keyPressed(dropAll));
+                screen.keyReleased(drop); // The modifier can be released before its mapped key.
+                assertTrue(presentation.idle());
+                verifyNoInteractions(game.gameMode);
+                assertTrue(screen.keyPressed(drop));
+                assertTrue(screen.keyPressed(drop)); // A held key retains its original mapping until release.
+                screen.keyReleased(drop);
+                final var shifted = new KeyEvent(InputConstants.KEY_Q, 0, InputConstants.MOD_SHIFT);
+                assertTrue(screen.keyPressed(shifted));
+                screen.keyReleased(shifted);
+                verify(game.gameMode, times(2)).handleContainerInput(0, -999, 1, ContainerInput.PICKUP, player);
+                verifyNoMoreInteractions(game.gameMode);
+                assertSame(held, menu.getCarried());
+                assertTrue(presentation.idle());
+                menu.getSlot(36).set(new ItemStack(Items.IRON_INGOT, 32));
+                screen.prepare(font, 640, 360);
+                final var slot = pointer(screen, draw -> draw.box().node().type().equals("button")
+                        && draw.box().node().properties().has("inventory_slot")
+                        && draw.box().node().properties().get("inventory_slot").getAsInt() == 36);
+                screen.mouseMoved(slot.x(), slot.y());
+                assertTrue(screen.keyPressed(drop));
+                screen.keyReleased(drop);
+                assertTrue(screen.keyPressed(dropAll));
+                screen.keyReleased(drop); // The modifier can be released before its mapped key.
+                verify(game.gameMode, times(3)).handleContainerInput(0, -999, 1, ContainerInput.PICKUP, player);
+                verifyNoMoreInteractions(game.gameMode);
+                assertEquals(32, menu.getSlot(36).getItem().getCount());
+                screen.mouseMoved(0, 0);
+                assertTrue(screen.keyPressed(drop));
+                screen.keyReleased(drop);
+                verifyNoMoreInteractions(game.gameMode);
+                menu.setCarried(ItemStack.EMPTY);
+                screen.mouseMoved(slot.x(), slot.y());
+                assertTrue(screen.keyPressed(drop));
+                screen.keyReleased(drop);
+                assertTrue(screen.keyPressed(dropAll));
+                screen.keyReleased(drop); // The modifier can be released before its mapped key.
+                verify(game.gameMode).handleContainerInput(0, 36, 0, ContainerInput.THROW, player);
+                verify(game.gameMode).handleContainerInput(0, 36, 1, ContainerInput.THROW, player);
+                verifyNoMoreInteractions(game.gameMode);
+                menu.setCarried(held);
+                screen.mouseMoved(recipe.x(), recipe.y());
+                presentation.query("oak", _ -> {});
+                assertFalse(presentation.idle());
+                assertTrue(screen.keyPressed(drop));
+                screen.keyReleased(drop);
+                verifyNoMoreInteractions(game.gameMode);
+                assertEquals(4, held.getCount());
             } finally { screen.discard(); }
         }
     }

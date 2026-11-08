@@ -46,6 +46,7 @@ final class BedrockNativePlayerInventory {
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.TYPE, NativePlayerInventoryActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE, NativePlayerInventoryActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativeBundleActionPayload.TYPE, NativeBundleActionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativeBundleActionPayload.SELECTION_TYPE, NativeBundleActionPayload.SELECTION_CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             clear();
             owner = listener;
@@ -158,10 +159,20 @@ final class BedrockNativePlayerInventory {
         return current(listener, expected) && presentation != null && ClientPlayNetworking.canSend(NativeBundleActionPayload.TYPE);
     }
 
+    static boolean bundleSelectionAvailable(final ClientPacketListener listener, final AbstractContainerMenu expected) {
+        return current(listener, expected) && presentation != null && ClientPlayNetworking.canSend(NativeBundleActionPayload.SELECTION_TYPE);
+    }
+
     static boolean bundle(final ClientPacketListener listener, final AbstractContainerMenu expected, final NativeInventorySourceState.Source source,
                           final NativeBundleAction.Kind kind, final int tooltipMode) {
-        return bundlesAvailable(listener, expected) && presentation.bundle(source.collection(), source.index(), kind, tooltipMode,
-                action -> ClientPlayNetworking.send(new NativeBundleActionPayload(action)));
+        return bundle(listener, expected, source, kind, tooltipMode, -1);
+    }
+
+    static boolean bundle(final ClientPacketListener listener, final AbstractContainerMenu expected, final NativeInventorySourceState.Source source,
+                          final NativeBundleAction.Kind kind, final int tooltipMode, final int selectedCell) {
+        return (selectedCell >= 0 ? bundleSelectionAvailable(listener, expected) : bundlesAvailable(listener, expected))
+                && presentation.bundle(source.collection(), source.index(), kind, tooltipMode, selectedCell,
+                    action -> ClientPlayNetworking.send(new NativeBundleActionPayload(action)));
     }
 
     static boolean preferences(final ClientPacketListener listener, final AbstractContainerMenu expected, final InventoryOptions options) {

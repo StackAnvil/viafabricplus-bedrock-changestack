@@ -89,8 +89,34 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @WrapWithCondition(method = "onSyncedDataUpdated", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;stopUsingItem()V"))
     private boolean retainNativeLocalUseStop(final LocalPlayer player) {
-        // Native active use belongs to the local cycle, separately from ActorDataFlagComponent.
+        // Native reconciles ActorDataFlagComponent in its tick system, after packet processing.
         return !BedrockInputPermissions.isBedrockConnection();
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void reconcileNativeUseFlag(final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection() || PhysicalReplayContext.replaying()) return;
+        final byte flags = this.entityData.get(DATA_LIVING_ENTITY_FLAGS);
+        if ((flags & 1) != 0 && !this.startedUsingItem) {
+            this.startUsingItem((flags & 2) != 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+        } else if ((flags & 1) == 0 && this.startedUsingItem) {
+            this.stopUsingItem();
+        }
+    }
+
+    @Inject(method = "startUsingItem", at = @At("RETURN"))
+    private void publishNativeLocalUseStart(final InteractionHand hand, final CallbackInfo ci) {
+        if (BedrockInputPermissions.isBedrockConnection() && !PhysicalReplayContext.replaying() && this.startedUsingItem) {
+            this.setLivingEntityFlag(1, true);
+            this.setLivingEntityFlag(2, this.usingItemHand == InteractionHand.OFF_HAND);
+        }
+    }
+
+    @Inject(method = "stopUsingItem", at = @At("RETURN"))
+    private void publishNativeLocalUseStop(final CallbackInfo ci) {
+        if (BedrockInputPermissions.isBedrockConnection() && !PhysicalReplayContext.replaying()) {
+            this.setLivingEntityFlag(1, false);
+        }
     }
 
     @Shadow
@@ -317,9 +343,12 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @WrapMethod(method = "aiStep")
     private void useRecordedItemMovementState(final Operation<Void> original) {
         if (!PhysicalReplayContext.replaying()) {
-            if (PhysicalReplayContext.recording()) PhysicalReplayContext.recordItemUse((LocalPlayer) (Object) this,
-                    new PhysicalItemUse(this.startedUsingItem, this.usingItemHand, this.useItemRemaining,
-                            (byte) (this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & 3), this.useItem));
+            if (PhysicalReplayContext.recording()) {
+                PhysicalReplayContext.recordItemUse((LocalPlayer) (Object) this,
+                        new PhysicalItemUse(this.startedUsingItem, this.usingItemHand, this.useItemRemaining,
+                                (byte) (this.entityData.get(DATA_LIVING_ENTITY_FLAGS) & 3), this.useItem));
+                PhysicalReplayContext.recordFoodEligibility(this.getFoodData());
+            }
             original.call();
             return;
         }

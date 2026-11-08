@@ -68,6 +68,7 @@ import com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
+import com.viaversion.viafabricplus.bedrock.input.ItemUseStopPayload;
 import com.viaversion.viafabricplus.bedrock.hud.HudVisibilityPayload;
 import com.viaversion.viafabricplus.bedrock.camera.CameraFadePayload;
 import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
@@ -221,6 +222,14 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BedrockRemotePlayerMovement.register();
         BedrockMovementEffects.register();
         BedrockVehiclePredictions.register();
+        PayloadTypeRegistry.clientboundPlay().register(ItemUseStopPayload.TYPE, ItemUseStopPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(ItemUseStopPayload.TYPE, (payload, context) -> {
+                if (context.client().getConnection() == listener && BedrockInputPermissions.isBedrockConnection()) {
+                    // Server completion stops the current cycle. Local countdown owns food prediction and feedback.
+                    context.player().stopUsingItem();
+                }
+            }));
         PayloadTypeRegistry.clientboundPlay().register(InputPermissionsPayload.TYPE, InputPermissionsPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(InputPermissionsPayload.TYPE,
             (payload, context) -> BedrockInputPermissions.accept(payload.permissions()));

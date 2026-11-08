@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.inventory.TrapdoorPlacement;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -25,6 +26,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.api.model.PlayerBlockUse;
+import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 
 public final class BedrockItemUse {
     private static final TrapdoorPlacement PLACEMENT = new TrapdoorPlacement();
@@ -33,6 +35,10 @@ public final class BedrockItemUse {
     private static boolean placedBlock;
     private static boolean successfulAttempt;
     private static boolean airAllowed;
+    private static Boolean pendingAirPredicate;
+    private static boolean pendingAirItem;
+    private static boolean pendingFoodUse;
+    private static ItemStack predictedItem = ItemStack.EMPTY;
     private static final ItemUseState INPUT = new ItemUseState();
     private static Position3f cursor;
     private static BlockUsePrediction.Result predictedResult = BlockUsePrediction.Result.FAILED;
@@ -41,6 +47,7 @@ public final class BedrockItemUse {
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(BlockUsePayload.TYPE, BlockUsePayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ItemUsePredictionPayload.TYPE, ItemUsePredictionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(BlockUsePredictionPayload.TYPE, BlockUsePredictionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(BlockUsePredictionPayload.AIR_TYPE, BlockUsePredictionPayload.AIR_CODEC);
         ClientTickEvents.START_CLIENT_TICK.register(client -> refresh());
@@ -62,7 +69,44 @@ public final class BedrockItemUse {
         }
         final var consumable = item.get(DataComponents.CONSUMABLE);
         final boolean canConsume = consumable != null && consumable.canConsume(Minecraft.getInstance().player, item);
-        return INPUT.admitAirUse(System.nanoTime(), hand, item.has(DataComponents.FOOD), held && item.getItem() instanceof BlockItem, canConsume);
+        pendingAirPredicate = null;
+        final Boolean predicate = BedrockItemMetadata.get(item.get(DataComponents.CUSTOM_DATA)).retainsAirUse();
+        if (predicate == null) {
+            return INPUT.admitLegacyAirUse(System.nanoTime(), hand, item.has(DataComponents.FOOD), held && item.getItem() instanceof BlockItem, canConsume);
+        }
+        final boolean admitted = INPUT.admitAirUse(System.nanoTime(), hand);
+        if (admitted && hand == InteractionHand.MAIN_HAND) {
+            pendingAirPredicate = predicate;
+            pendingAirItem = !item.isEmpty();
+            // Java can finish zero-duration food inside useItem; retain its admitted native use route.
+            pendingFoodUse = item.has(DataComponents.FOOD) && canConsume;
+        }
+        return admitted;
+    }
+
+    public static void beginItemPrediction(final InteractionHand hand, final ItemStack item) {
+        predictedItem = hand == InteractionHand.MAIN_HAND && bedrockConnection()
+            && ClientPlayNetworking.canSend(ItemUsePredictionPayload.TYPE) ? item.copy() : ItemStack.EMPTY;
+    }
+
+    public static void sendItemPrediction(final int sequence, final InteractionHand hand) {
+        final var player = Minecraft.getInstance().player;
+        if (!predictedItem.isEmpty() && hand == InteractionHand.MAIN_HAND && player != null && bedrockConnection()
+                && ClientPlayNetworking.canSend(ItemUsePredictionPayload.TYPE)) {
+            final ItemStack after = player.getItemInHand(hand);
+            final boolean consumed = after.getCount() < predictedItem.getCount()
+                && (after.isEmpty() || BedrockUsedItem.matches(after, predictedItem));
+            ClientPlayNetworking.send(new ItemUsePredictionPayload(new ItemUsePrediction(sequence, consumed)));
+        }
+        predictedItem = ItemStack.EMPTY;
+    }
+
+    public static void airResult(final InteractionHand hand) {
+        if (hand == InteractionHand.MAIN_HAND && pendingAirPredicate != null && bedrockConnection()) {
+            INPUT.airResult(Minecraft.getInstance().player.isUsingItem() || pendingFoodUse, pendingAirItem, pendingAirPredicate);
+        }
+        pendingAirPredicate = null;
+        predictedItem = ItemStack.EMPTY;
     }
 
     public static HitResult.Type hitType(final HitResult.Type target, final InteractionHand hand) {
@@ -75,6 +119,18 @@ public final class BedrockItemUse {
 
     public static void release() {
         update(false);
+    }
+
+    public static void releaseKey() {
+        release();
+        stopItemUse(Minecraft.getInstance());
+    }
+
+    private static void stopItemUse(final Minecraft client) {
+        if (bedrockConnection() && client.player != null && client.gameMode != null
+                && client.player.isUsingItem()) {
+            client.gameMode.releaseUsingItem(client.player);
+        }
     }
 
     private static boolean canPredict() {
@@ -137,8 +193,12 @@ public final class BedrockItemUse {
 
     public static void refresh() {
         final var client = Minecraft.getInstance();
+        final boolean down = client.options.keyUse.isDown();
+        if (!down) {
+            stopItemUse(client);
+        }
         update(client.player != null && client.gui.screen() == null && client.gui.overlay() == null
-            && !client.player.isSpectator() && client.options.keyUse.isDown());
+            && !client.player.isSpectator() && down);
     }
 
     public static boolean suppressInteraction() {
@@ -217,5 +277,9 @@ public final class BedrockItemUse {
     private static void reset() {
         resetBlockUse();
         INPUT.clear();
+        pendingAirPredicate = null;
+        pendingAirItem = false;
+        pendingFoodUse = false;
+        predictedItem = ItemStack.EMPTY;
     }
 }

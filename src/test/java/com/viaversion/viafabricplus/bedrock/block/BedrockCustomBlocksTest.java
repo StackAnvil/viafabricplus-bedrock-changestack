@@ -78,6 +78,25 @@ class BedrockCustomBlocksTest {
         assertEquals(visual.offset(pos), BedrockCustomBlocks.visual(remote).offset(pos));
     }
 
+    @Test
+    void roundsUnshiftedCollisionAndSelectionAtWorldFloatBoundaries() {
+        final var boxes = List.of(box(0.9375, 0, 0, 1, 1, 0.0625), box(0.4375, 0, 0.5, 0.5, 1, 0.5625));
+        final var visual = BedrockCustomBlocks.visual(definition(boxes, boxes, false));
+        final BlockPos near = new BlockPos(2, 64, 4);
+        final BlockPos far = new BlockPos(1048576, 64, 1048576);
+
+        assertFalse(visual.collision(near).isEmpty());
+        assertFalse(visual.selection(near).isEmpty());
+        assertTrue(visual.collision(far).isEmpty());
+        assertTrue(visual.selection(far).isEmpty());
+        assertTrue(Shapes.equal(Shapes.box(0.5, 0, 0, 1, 1, 0.5), visual.camera(far)));
+
+        final var remote = CustomBlockProperties.decode(CustomBlockProperties.encode(List.of(new CustomBlockVisual("test:block", 1,
+            "texture", "{}", "opaque", boxes, boxes, false, 0, 0, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE)))).get(1);
+        assertTrue(BedrockCustomBlocks.visual(remote).collision(far).isEmpty());
+        assertTrue(Shapes.equal(visual.camera(far), BedrockCustomBlocks.visual(remote).camera(far)));
+    }
+
     private static CustomBlockProperties definition(final List<CustomBlockVisual.Box> collision, final List<CustomBlockVisual.Box> selection, final boolean occluding) {
         return new CustomBlockProperties("test:block", 1, collision, selection, occluding, 0, 0, CustomBlockOffset.NONE);
     }

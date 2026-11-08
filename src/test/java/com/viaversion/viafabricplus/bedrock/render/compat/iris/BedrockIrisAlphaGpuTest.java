@@ -1,6 +1,10 @@
 package com.viaversion.viafabricplus.bedrock.render.compat.iris;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderAlpha;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern.Layer;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPattern;
+import java.util.List;
 import io.github.douira.glsl_transformer.ast.transform.JobParameters;
 import io.github.douira.glsl_transformer.ast.transform.SingleASTTransformer;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -100,6 +104,75 @@ final class BedrockIrisAlphaGpuTest {
                     } finally { glUseProgram(0); glDeleteProgram(program); glDeleteShader(vs); glDeleteShader(fs); }
                 }
             } finally { glDeleteTextures(source);glDeleteTextures(override);glDeleteTextures(mask);glDeleteVertexArrays(vao); }
+        });
+    }
+
+    @Test
+    void composesOrderedNativePatternsThroughPackHelpersAndClearsTheirInputsForJavaDraws() {
+        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+            final int vao = glGenVertexArrays(), source = glGenTextures(), override = glGenTextures(), atlas = glGenTextures();
+            try {
+                glBindVertexArray(vao); glVertexAttrib2f(0, .25F, .5F);
+                glViewport(0, 0, 1, 1); glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST);
+                pixel(0, source, new float[] {.2F, .4F, .6F, 0F});
+                pixel(1, override, new float[] {1F, 0F, 0F, 1F});
+                glActiveTexture(GL_TEXTURE0 + BedrockIrisMaskedTexture.PATTERN_UNIT);
+                glBindTexture(GL_TEXTURE_2D, atlas);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 2, 1, 0, GL_RGBA, GL_FLOAT,
+                        new float[] {1F, .5F, .25F, 1F, .5F, 1F, .25F, .5F});
+                final var pattern = new BedrockActorPattern(List.of(
+                        new Layer(.2F, .4F, .6F, 1F, .25F, .5F, 0F, 0F),
+                        new Layer(.8F, .3F, .4F, 1F, .75F, .5F, 0F, 0F)));
+                for (boolean fallback : new boolean[] {false, true}) {
+                    final String vertex = "#version 330 core\nlayout(location=0) in vec2 " + (fallback ? "UV0" : "iris_UV0")
+                            + "; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2-1,0,1);}";
+                    final String fragment = """
+                            #version 330 core
+                            uniform sampler2D gtexture, otherImage;
+                            uniform int method;
+                            out vec4 fragColor;
+                            vec4 readImage(sampler2D image, vec2 uv) {
+                                if(method==1) return textureLod(image,uv,0.0);
+                                if(method==2) return textureGrad(image,uv,vec2(0),vec2(0));
+                                return texture(image,uv);
+                            }
+                            vec4 forwardImage(sampler2D image, vec2 uv) { return readImage(image,uv); }
+                            void main() {
+                                fragColor=forwardImage(gtexture,vec2(.25,.5));
+                                fragColor.rgb+=forwardImage(otherImage,vec2(.25,.5)).rgb*.1;
+                            }
+                            """;
+                    final int vs = shader(GL_VERTEX_SHADER, transformed(vertex, PatchShaderType.VERTEX, fallback));
+                    final int fs = shader(GL_FRAGMENT_SHADER, transformed(fragment, PatchShaderType.FRAGMENT, fallback));
+                    final int program = glCreateProgram();
+                    try {
+                        glAttachShader(program, vs); glAttachShader(program, fs); glLinkProgram(program);
+                        assertEquals(GL_TRUE, glGetProgrami(program, GL_LINK_STATUS), glGetProgramInfoLog(program));
+                        glUseProgram(program);
+                        glUniform1i(glGetUniformLocation(program, "gtexture"), 1);
+                        glUniform1i(glGetUniformLocation(program, "otherImage"), 1);
+                        final var uniforms = new BedrockIrisAlphaUniforms(program);
+                        for (int method = 0; method < 3; method++) {
+                            glUniform1i(glGetUniformLocation(program, "method"), method);
+                            for (boolean nativeDraw : new boolean[] {true, false, true, false}) {
+                                BedrockShaderPattern.bind(nativeDraw ? pattern : null,
+                                        () -> BedrockShaderAlpha.bind(nativeDraw ? BedrockShaderAlpha.OPAQUE_REFERENCE : Float.NaN, uniforms::bind));
+                                glDrawArrays(GL_TRIANGLES, 0, 3);
+                                try (var stack = MemoryStack.stackPush()) {
+                                    final var actual = stack.malloc(4);
+                                    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, actual);
+                                    final float[] expected = nativeDraw ? new float[] {.4F, .25F, .125F, 1F} : new float[] {1F, 0F, 0F, 1F};
+                                    for (int channel = 0; channel < 4; channel++)
+                                        assertEquals(Math.round(expected[channel] * 255), Byte.toUnsignedInt(actual.get(channel)), 1);
+                                    assertEquals(GL_NO_ERROR, glGetError());
+                                }
+                            }
+                        }
+                    } finally { glUseProgram(0); glDeleteProgram(program); glDeleteShader(vs); glDeleteShader(fs); }
+                }
+            } finally { glDeleteTextures(source); glDeleteTextures(override); glDeleteTextures(atlas); glDeleteVertexArrays(vao); }
         });
     }
 

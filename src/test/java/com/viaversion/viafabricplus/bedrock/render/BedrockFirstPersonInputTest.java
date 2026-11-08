@@ -52,6 +52,22 @@ final class BedrockFirstPersonInputTest {
     }
 
     @Test
+    void handAnimationsUseClearedHeadPitchWhileRetainingCameraPitchAndTheWorldPose() throws Exception {
+        final var actor = new BedrockActorAnimation.Frame(
+                Map.of("head_x_rotation", 37F), Map.of("player_x_rotation", 37F));
+        final var animation = BedrockBoneAnimation.parse(json("""
+                {"loop":true,"bones":{"rightarm":{"rotation":["q.head_x_rotation(0)",0,0]}}}
+                """)).playback();
+        final var hands = BedrockFirstPersonInput.bind(actor, EMPTY_ITEMS, 1, 1, 1, 1, .5F);
+        final var handPose = animation.sample(0, hands.queries());
+        // Bedrock 1.26.60.5 clears both actor pitch samples before evaluating its hand graph.
+        assertEquals(0F, handPose.get("rightarm").rotation().x());
+        assertEquals(37F, hands.variables().get("player_x_rotation"));
+        final var worldPose = animation.sample(.05F, actor.queries());
+        assertEquals(37F, worldPose.get("rightarm").rotation().x());
+    }
+
+    @Test
     void distinguishesUnavailableGeometryFromADataModelWithoutArms() throws Exception {
         final var absent = BedrockFirstPersonInput.bind(new BedrockActorAnimation.Frame(Map.of(), Map.of()), EMPTY_ITEMS, 0, 1, 0, 1, .5F);
         assertFalse(absent.variables().containsKey("short_arm_offset_right"));

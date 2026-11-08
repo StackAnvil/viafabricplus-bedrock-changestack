@@ -19,7 +19,7 @@ public abstract class MixinNativeUiInput {
     private static MouseButtonEvent nativeEvent(final Screen screen, final MouseButtonEvent event) {
         if (!(screen instanceof NativeUiScreen nativeScreen)) return event;
         final var viewport = nativeScreen.nativeViewport();
-        return new MouseButtonEvent(viewport.pointer(event.x()), viewport.pointer(event.y()), event.buttonInfo());
+        return new MouseButtonEvent(viewport.pointerX(event.x()), viewport.pointerY(event.y()), event.buttonInfo());
     }
 
     @WrapOperation(method = "onButton", at = @At(value = "INVOKE", target =
@@ -41,7 +41,7 @@ public abstract class MixinNativeUiInput {
     private void mouseMoved(final Screen screen, final double x, final double y, final Operation<Void> original) {
         if (screen instanceof NativeUiScreen nativeScreen) {
             final var viewport = nativeScreen.nativeViewport();
-            original.call(screen, viewport.pointer(x), viewport.pointer(y));
+            original.call(screen, viewport.pointerX(x), viewport.pointerY(y));
         } else original.call(screen, x, y);
     }
 
@@ -51,7 +51,7 @@ public abstract class MixinNativeUiInput {
                                  final Operation<Boolean> original) {
         if (screen instanceof NativeUiScreen nativeScreen) {
             final var viewport = nativeScreen.nativeViewport();
-            return original.call(screen, nativeEvent(screen, event), viewport.pointer(x), viewport.pointer(y));
+            return original.call(screen, nativeEvent(screen, event), viewport.pointerX(x), viewport.pointerY(y));
         }
         return original.call(screen, event, x, y);
     }
@@ -62,7 +62,7 @@ public abstract class MixinNativeUiInput {
                                   final double vertical, final Operation<Boolean> original) {
         if (screen instanceof NativeUiScreen nativeScreen) {
             final var viewport = nativeScreen.nativeViewport();
-            return original.call(screen, viewport.pointer(x), viewport.pointer(y), horizontal, vertical);
+            return original.call(screen, viewport.pointerX(x), viewport.pointerY(y), horizontal, vertical);
         }
         return original.call(screen, x, y, horizontal, vertical);
     }

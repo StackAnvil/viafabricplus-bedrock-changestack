@@ -10,25 +10,42 @@ final class LocatorBarProjection {
     private LocatorBarProjection() {}
 
     static float iconExtent(final float size) {
-        // Native 1.26.51.1 sizes the quad independently of the source texture.
+        // Native 1.26.60.5 sizes the quad independently of the source texture.
         return size * 5 + 2;
     }
 
     static Placement project(final double dx, final double dy, final double dz,
-                             final float yaw, final float pitch, final float width,
+                             final float cameraX, final float cameraZ, final float pitch, final float width,
                              final float barHeight, final float iconWidth, final float verticalFov) {
         if (!Double.isFinite(dx) || !Double.isFinite(dy) || !Double.isFinite(dz)
-                || !Float.isFinite(yaw) || !Float.isFinite(pitch) || !Float.isFinite(width)
+                || !Float.isFinite(cameraX) || !Float.isFinite(cameraZ) || !Float.isFinite(pitch) || !Float.isFinite(width)
                 || !Float.isFinite(barHeight) || !Float.isFinite(iconWidth)
                 || !Float.isFinite(verticalFov) || verticalFov <= 0 || verticalFov >= 180) return null;
         final float limit = (float) Math.toRadians(60);
-        final float bearing = (float) Math.atan2(-dx, dz) - (float) Math.toRadians(yaw);
-        final float angle = (float) Math.IEEEremainder(bearing, Math.PI * 2);
+        // The native draw normalizes the complete direction before taking atan2(z, x).
+        // A vertical or near-coincident target therefore retains the native zero-vector bearing.
+        float x = (float) dx;
+        final float y = (float) dy;
+        float z = (float) dz;
+        final float length = (float) Math.sqrt(y * y + x * x + z * z);
+        if (length < 0.0001F) {
+            x = 0;
+            z = 0;
+        } else {
+            x /= length;
+            z /= length;
+        }
+        final float bearing = (float) Math.atan2(z, x) - (float) Math.atan2(cameraZ, cameraX);
+        final float pi = (float) Math.PI;
+        final float turn = pi * 2;
+        float angle = bearing % turn;
+        if (angle <= -pi) angle += turn;
+        else if (angle > pi) angle -= turn;
         if (Math.abs(angle) >= limit) return null;
         final double elevation = Math.atan2(dy, Math.hypot(dx, dz)) + Math.toRadians(pitch);
         final double threshold = Math.toRadians(verticalFov) * 0.5 * 0.85;
         final int arrow = elevation >= threshold ? 1 : elevation <= -threshold ? -1 : 0;
-        return new Placement(angle / limit * (width - barHeight - iconWidth - 2) / 2, arrow);
+        return new Placement(angle / limit * 0.5F * (width - (barHeight + iconWidth + 2)), arrow);
     }
 
     record Placement(float offset, int arrow) {}

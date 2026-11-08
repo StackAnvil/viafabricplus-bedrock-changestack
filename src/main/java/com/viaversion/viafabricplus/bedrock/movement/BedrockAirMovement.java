@@ -1,0 +1,31 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.movement;
+
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.MotionFriction;
+
+/** Ordinary ground and air motion; liquid, glide, flight and mounted paths have separate stages. */
+public final class BedrockAirMovement {
+    private BedrockAirMovement() {
+    }
+
+    public static boolean applies(final LocalPlayer player) {
+        return BedrockInputPermissions.isBedrockConnection() && !player.getAbilities().flying
+                && !player.isPassenger() && !player.isFallFlying() && !player.isInWater() && !player.isInLava()
+                && PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player;
+    }
+
+    public static Vec3 afterCollision(final Vec3 motion) {
+        // Gravity handles Y separately. Preserve the surviving doubles until the existing friction stage.
+        return new Vec3(MotionFriction.belowCutoff((float) motion.x) ? Math.copySign(0D, motion.x) : motion.x,
+                motion.y, MotionFriction.belowCutoff((float) motion.z) ? Math.copySign(0D, motion.z) : motion.z);
+    }
+}

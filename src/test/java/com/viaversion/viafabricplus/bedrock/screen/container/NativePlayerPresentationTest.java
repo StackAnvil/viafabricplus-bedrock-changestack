@@ -9,6 +9,8 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.GsonUtil;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
@@ -50,6 +52,39 @@ class NativePlayerPresentationTest {
         if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound()) Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
         if (!Items.BUNDLE.builtInRegistryHolder().areComponentsBound()) Items.BUNDLE.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
         Class.forName(StructuredDataKey.class.getName());
+    }
+
+    @Test
+    void snapshotUpdatesRetainSearchWhileChangedResourceBytesReplaceTheAuthoredLabel() {
+        final var source = message(false, 1, 8, 1, "", false);
+        final var authored = JsonParser.parseString(source.program()).getAsJsonObject();
+        final var host = authored.getAsJsonObject("definitions").getAsJsonObject("crafting.inventory_screen").getAsJsonObject("value");
+        if (!host.has("controls")) host.add("controls", new JsonArray());
+        final var extra = JsonParser.parseString("""
+                {"resource_label":{"type":"label","text":"First resource title","size":[120,20]}}
+                """).getAsJsonObject();
+        host.getAsJsonArray("controls").add(extra);
+        final String firstProgram = authored.toString();
+        final var first = new NativePlayerInventoryMessage(0, 1, 8, 1, firstProgram, source.snapshot(), Map.of());
+        final var presentation = new NativePlayerPresentation(first, Map.of(), Map.of(), () -> 0);
+        assertTrue(presentation.resolve(0, "", slots(), Map.of(), false).scene().toString().contains("First resource title"));
+        final var searched = message(false, 1, 8, 2, "oak", false);
+        assertTrue(presentation.update(new NativePlayerInventoryMessage(0, 1, 8, 2,
+                new String(firstProgram), searched.snapshot(), Map.of()), Map.of(), Map.of()));
+        assertEquals("oak", presentation.query());
+        assertTrue(presentation.resolve(0, "", slots(), Map.of(), false).scene().toString().contains("First resource title"));
+        extra.getAsJsonObject("resource_label").addProperty("text", "Replacement resource title");
+        assertTrue(presentation.update(new NativePlayerInventoryMessage(0, 1, 8, 3,
+                authored.toString(), searched.snapshot(), Map.of()), Map.of(), Map.of()));
+        final String replaced = presentation.resolve(0, "", slots(), Map.of(), false).scene().toString();
+        assertTrue(replaced.contains("Replacement resource title"));
+        assertFalse(replaced.contains("First resource title"));
+        assertEquals("oak", presentation.query());
+        assertThrows(RuntimeException.class, () -> presentation.update(new NativePlayerInventoryMessage(
+                0, 1, 8, 4, "{", searched.snapshot(), Map.of()), Map.of(), Map.of()));
+        assertEquals(3, presentation.message().revision());
+        assertEquals("oak", presentation.query());
+        assertTrue(presentation.resolve(0, "", slots(), Map.of(), false).scene().toString().contains("Replacement resource title"));
     }
 
     @Test

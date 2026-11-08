@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
 import com.viaversion.viafabricplus.bedrock.block.BedrockCustomBlocks;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
@@ -32,6 +33,11 @@ public abstract class MixinCustomBlockState {
 
     @Inject(method = "getVisualShape", at = @At("HEAD"), cancellable = true)
     private void customCamera(final BlockGetter level, final BlockPos pos, final CollisionContext context, final CallbackInfoReturnable<VoxelShape> cir) {
+        final var geometry = BedrockNativeBlocks.geometry(level, pos);
+        if (geometry != null) {
+            cir.setReturnValue(BedrockCustomBlocks.cameraShape(geometry, pos));
+            return;
+        }
         final var visual = BedrockCustomBlocks.current((BlockState) (Object) this);
         if (visual != null) cir.setReturnValue(visual.camera(pos));
     }

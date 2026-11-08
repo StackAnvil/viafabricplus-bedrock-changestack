@@ -8,9 +8,11 @@ package com.viaversion.viafabricplus.bedrock.movement.replay;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.SequencedMap;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -30,6 +32,7 @@ public final class PhysicalReplayHistory<S> {
     private final LongConsumer applyFrameCommands;
     private final SequencedMap<Long, Frame<S>> frames = new LinkedHashMap<>();
     private final List<Command<S>> pending = new ArrayList<>();
+    private final Set<Object> historicalCommandGroups = new HashSet<>();
     private Frame<S> open;
     private long completed = -1;
 
@@ -89,15 +92,30 @@ public final class PhysicalReplayHistory<S> {
         return this.completed;
     }
 
+    /** Compare new commands with the latest pre-physics state, while retaining the separate rewind baseline. */
     public S before(final long frame) {
         final Frame<S> value = this.frames.get(frame);
-        return value == null ? null : value.before;
+        return value == null ? null : value.beforePhysics;
+    }
+
+    /** Native history command masks bypass comparisons until a replay or history reset. */
+    public boolean hasHistoricalCommands(final Object group) {
+        return this.historicalCommandGroups.contains(group);
+    }
+
+    private void retainGroup(final Object group) {
+        if (group != null) this.historicalCommandGroups.add(group);
     }
 
     public boolean schedule(final long frame, final Predicate<S> applicable, final Runnable command, final boolean dirty) {
+        return this.schedule(frame, applicable, command, dirty, null);
+    }
+
+    public boolean schedule(final long frame, final Predicate<S> applicable, final Runnable command, final boolean dirty, final Object group) {
         final Frame<S> target = this.frames.get(frame);
         if (target != null) {
             target.commands.add(new Command<>(applicable, command, dirty));
+            if (target.after != null) this.retainGroup(group);
             return true;
         }
         if (!this.frames.isEmpty() && frame == this.completed + 1 && this.open == null) {
@@ -143,18 +161,21 @@ public final class PhysicalReplayHistory<S> {
                 if (command.applicable.test(frame.before)) command.action.run();
                 command.dirty = false;
             });
+            frame.beforePhysics = this.recapture.apply(frame.before);
             if (frame.after != null) {
                 frame.steps.forEach(Runnable::run);
                 frame.after = this.recapture.apply(frame.after);
             }
             frame.dirty = false;
         }
+        this.historicalCommandGroups.clear();
         return true;
     }
 
     public void clear() {
         this.frames.clear();
         this.pending.clear();
+        this.historicalCommandGroups.clear();
         this.open = null;
         this.completed = -1;
     }
@@ -174,6 +195,7 @@ public final class PhysicalReplayHistory<S> {
     private static final class Frame<S> {
         private final long id;
         private S before;
+        private S beforePhysics;
         private S after;
         private final Runnable external;
         private final List<Runnable> externalCommands = new ArrayList<>();
@@ -184,6 +206,7 @@ public final class PhysicalReplayHistory<S> {
         private Frame(final long id, final S before, final Runnable external) {
             this.id = id;
             this.before = before;
+            this.beforePhysics = before;
             this.external = external;
         }
     }

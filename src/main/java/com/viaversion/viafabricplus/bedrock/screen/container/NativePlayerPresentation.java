@@ -46,16 +46,17 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private boolean retired;
     private String selectedCollection = "";
     private int selectedIndex = -1;
-    private int helpTopic = -1;
+    private final NativeInventoryHelp help = new NativeInventoryHelp(topic -> this.program.help(this.helpCreative, topic));
     private boolean helpCreative;
 
     NativePlayerPresentation(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,
                              final Map<Integer, ItemStack> craftingPreview, final LongSupplier clock) {
         this.clock = clock;
-        this.replace(message, previews, craftingPreview);
+        this.replace(message, message.state(), previews, craftingPreview);
     }
 
-    private void replace(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,
+    private void replace(final NativePlayerInventoryMessage message, final PlayerInventoryUi.State state,
+                         final Map<Integer, ItemStack> previews,
                          final Map<Integer, ItemStack> craftingPreview) {
         if (!previews.keySet().equals(message.items().keySet()) || previews.values().stream().anyMatch(ItemStack::isEmpty))
             throw new IllegalArgumentException("Player previews differ from the retained collection");
@@ -65,10 +66,12 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             throw new IllegalArgumentException("Crafting previews differ from the retained recipe");
         final Map<Integer, ItemStack> ghosts = new HashMap<>();
         craftingPreview.forEach((slot, item) -> ghosts.put(slot, item.copy()));
-        this.program = PlayerInventoryUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
-        if (this.message != null && !this.message.state().cells().equals(message.state().cells())) this.select("", -1);
+        // Snapshot revisions can retain the same immutable authored resources.
+        if (this.message == null || !this.message.program().equals(message.program()))
+            this.program = PlayerInventoryUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
+        if (this.message != null && !this.state.cells().equals(state.cells())) this.select("", -1);
         this.message = message;
-        this.state = message.state();
+        this.state = state;
         this.previews = Map.copyOf(owned);
         this.craftingPreview = Map.copyOf(ghosts);
         this.revision++;
@@ -77,9 +80,11 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     boolean update(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,
                    final Map<Integer, ItemStack> craftingPreview) {
         if (this.retired || message.menuId() != this.message.menuId() || message.opening() != this.message.opening()
-                || message.state().workbench() != this.message.state().workbench() || message.revision() <= this.message.revision()
+                || message.revision() <= this.message.revision()
                 || this.message.generation() != 0 && message.generation() != this.message.generation()) return false;
-        this.replace(message, previews, craftingPreview);
+        final var state = message.state();
+        if (state.workbench() != this.state.workbench()) return false;
+        this.replace(message, state, previews, craftingPreview);
         return true;
     }
 
@@ -98,27 +103,20 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         return true;
     }
 
-    boolean helping() { return this.helpTopic >= 0; }
+    boolean helping() { return this.help.active(); }
+
+    NativeInventoryHelp help() { return this.help; }
 
     void openHelp() {
         if (this.retired || this.helping()) return;
         this.helpCreative = this.state.creative();
-        this.helpTopic = this.helpCreative ? 47 : 5;
-        this.revision++;
+        this.help.open(this.helpCreative ? 47 : 5);
     }
 
-    boolean closeHelp() {
-        if (!this.helping()) return false;
-        this.helpTopic = -1;
-        this.revision++;
-        return true;
-    }
+    boolean closeHelp() { return this.help.close(); }
 
     void helpTopic(final int index) {
-        if (!this.helping() || this.retired || index == this.helpTopic) return;
-        this.program.help(this.helpCreative, index);
-        this.helpTopic = index;
-        this.revision++;
+        if (!this.retired) this.help.select(index);
     }
 
     boolean select(final String collection, final int index) {
@@ -184,10 +182,15 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
 
     boolean bundle(final String collection, final int index, final NativeBundleAction.Kind kind, final int tooltipMode,
                    final Consumer<NativeBundleAction> sender) {
+        return this.bundle(collection, index, kind, tooltipMode, -1, sender);
+    }
+
+    boolean bundle(final String collection, final int index, final NativeBundleAction.Kind kind, final int tooltipMode,
+                   final int selectedCell, final Consumer<NativeBundleAction> sender) {
         if (!this.idle() || this.message.generation() <= 0) return false;
         final var message = this.message;
         final var action = new NativeBundleAction(message.menuId(), message.opening(), message.generation(), message.revision(),
-                Math.incrementExact(this.sequence), collection, index, kind, tooltipMode);
+                Math.incrementExact(this.sequence), collection, index, kind, tooltipMode, selectedCell);
         this.sequence = action.request();
         this.pendingBundle = action;
         this.sentAt = this.clock.getAsLong();
@@ -195,13 +198,13 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         return true;
     }
 
-    @Override public long revision() { return this.revision; }
+    @Override public long revision() { return this.revision + this.help.revision(); }
 
     @Override
     public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
                          final Map<String, JsonElement> cursor, final Boolean showTags, final BundleTooltipUi.View tooltip) {
         if (menuId != this.message.menuId() || this.retired) throw new IllegalArgumentException("Retired player menu");
-        if (this.helping()) return new Frame(this.program.help(this.helpCreative, this.helpTopic), 46, Map.of(), Map.of());
+        if (this.helping()) return new Frame(this.help.resolve(), 46, Map.of(), Map.of());
         final var source = this.state;
         final var cells = source.cells().stream().map(cell -> {
             final Map<String, JsonElement> values = new HashMap<>(NativeInventoryItemPresentation.values(this.previews.get(cell.id()), false, showTags));

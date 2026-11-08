@@ -20,6 +20,7 @@ import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import java.util.Objects;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -241,6 +242,7 @@ public final class BedrockPhysicalReplay {
 
     private sealed interface Command permits Correction, Motion, Mode {}
     private record Correction(PlayerCorrection value) implements Command {}
+    private record CorrectionGroup(UUID actor, UUID lifetime) {}
     private record Motion(ActorMotionCommand value) implements Command {}
     private record Mode(PlayerModeMessage value) implements Command {}
 
@@ -384,13 +386,16 @@ public final class BedrockPhysicalReplay {
             final PhysicalGraphState frame = this.history.before(placement.frame());
             final PhysicalActorState target = frame == null ? null : frame.correctionTarget(actor, this.player, correction, this.controlLease);
             if (target == null) return;
+            final var group = new CorrectionGroup(correction.uuid(), correction.lifetime());
+            // A queued history command can change the comparison state during rewind.
+            if (placement.dirty() && !this.history.hasHistoricalCommands(group) && !target.correction().differs(correction)) return;
             final long lease = this.controlLease;
             this.history.schedule(placement.frame(), state -> this.controlLease == lease
                             && state.correctionTarget(actor, this.player, correction, this.controlLease) != null,
                     () -> {
                         PhysicalMovementCorrection.apply(actor, correction);
                         this.positionSync = true;
-                    }, placement.pending() || placement.dirty() && target.correction().differs(correction));
+                    }, placement.dirty(), group);
         }
 
         private void scheduleMode(final PlayerModeMessage message) {

@@ -12,6 +12,7 @@ public final class BedrockIrisSamplers {
     public static final Map<String, Integer> EXTERNAL = Map.of(
             BedrockIrisMaskedTexture.SAMPLER, BedrockIrisMaskedTexture.UNIT,
             BedrockIrisGlint.SAMPLER, BedrockIrisGlint.UNIT,
+            BedrockIrisMaskedTexture.PATTERN_SAMPLER, BedrockIrisMaskedTexture.PATTERN_UNIT,
             BedrockIrisGlint.LIGHTMAP, BedrockIrisGlint.LIGHTMAP_UNIT);
 
     private BedrockIrisSamplers() {}

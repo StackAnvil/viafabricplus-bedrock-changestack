@@ -27,6 +27,7 @@ import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionDuration;
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
 import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
+import com.viaversion.viafabricplus.bedrock.settings.base.NativeCookingControlStyle;
 
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
@@ -51,6 +52,7 @@ public final class BedrockSettings {
     private final BooleanSetting allowCameraShake;
     private final EnumSetting<NativeUiScale> nativeUiScale;
     private final BooleanSetting nativeInventoryScreens;
+    private final EnumSetting<NativeCookingControlStyle> nativeCookingControls;
     private final ParticleViewDistanceSetting particleViewDistance;
     private final BooleanSetting captions;
     private final BooleanSetting hideOwnCaptions;
@@ -70,6 +72,7 @@ public final class BedrockSettings {
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
         this.nativeUiScale = group.registerEnum("native_ui_scale", NativeUiScale.DEFAULT);
         this.nativeInventoryScreens = group.registerBoolean("native_inventory_screens", true);
+        this.nativeCookingControls = group.registerEnum("native_cooking_controls", NativeCookingControlStyle.MOUSE_AND_KEYBOARD);
         this.particleViewDistance = new ParticleViewDistanceSetting();
         group.register("particle_view_distance", this.particleViewDistance);
         this.captions = group.registerBoolean("captions", false);
@@ -101,6 +104,8 @@ public final class BedrockSettings {
     public EnumSetting<NativeUiScale> nativeUiScale() { return this.nativeUiScale; }
 
     public BooleanSetting nativeInventoryScreens() { return this.nativeInventoryScreens; }
+
+    public EnumSetting<NativeCookingControlStyle> nativeCookingControls() { return this.nativeCookingControls; }
 
     public ParticleViewDistanceSetting particleViewDistance() { return this.particleViewDistance; }
 

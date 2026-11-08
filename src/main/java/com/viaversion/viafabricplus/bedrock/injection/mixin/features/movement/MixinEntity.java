@@ -21,11 +21,16 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.expression.Definition;
+import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -42,6 +47,15 @@ public abstract class MixinEntity {
 
     @Shadow
     protected Vec3 stuckSpeedMultiplier;
+
+    @Definition(id = "movementLength", local = @Local(type = double.class, ordinal = 0))
+    @Expression("movementLength > ?")
+    @ModifyExpressionValue(method = "move", at = @At("MIXINEXTRAS:EXPRESSION"), require = 1, allow = 1)
+    private boolean retainNativeSmallDisplacement(final boolean aboveCutoff, @Local(ordinal = 0) final double movementLength) {
+        // Collision has already resolved the request. Java's length gate must not erase native drift.
+        return aboveCutoff || (Object) this instanceof LocalPlayer player
+                && BedrockAirMovement.applies(player) && movementLength > 0D;
+    }
 
     @Redirect(method = "makeStuckInBlock", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/Entity;stuckSpeedMultiplier:Lnet/minecraft/world/phys/Vec3;", opcode = Opcodes.PUTFIELD))
     private void prioritySlowestMovementMultiplier(final Entity instance, final Vec3 value) {

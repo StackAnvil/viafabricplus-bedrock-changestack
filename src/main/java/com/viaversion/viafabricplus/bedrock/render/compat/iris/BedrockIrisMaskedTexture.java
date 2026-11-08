@@ -37,6 +37,11 @@ public final class BedrockIrisMaskedTexture {
     public static final String SAMPLER = "BedrockMaskTexture";
     // Iris reserves 0/1/2 for the primary image, overlay and lightmap. Reserve this separately.
     public static final int UNIT = 3;
+    public static final String PATTERN_COUNT = "iris_bedrock_PatternCount";
+    public static final String PATTERN_COLORS = "iris_bedrock_PatternColors";
+    public static final String PATTERN_UV = "iris_bedrock_PatternUv";
+    public static final String PATTERN_SAMPLER = "BedrockPatternTexture";
+    public static final int PATTERN_UNIT = 5;
     private static final Set<String> PRIMARY = Set.of("tex", "texture", "gtexture", "u_MainSampler", "Sampler0");
 
     private BedrockIrisMaskedTexture() {}
@@ -88,6 +93,10 @@ public final class BedrockIrisMaskedTexture {
         declarations.add("uniform int " + TINT_ENABLED + ";");
         declarations.add("uniform vec4 " + TINT + ";");
         declarations.add("uniform sampler2D " + SAMPLER + ";");
+        declarations.add("uniform int " + PATTERN_COUNT + ";");
+        declarations.add("uniform vec4 " + PATTERN_COLORS + "[7];");
+        declarations.add("uniform vec4 " + PATTERN_UV + "[7];");
+        declarations.add("uniform sampler2D " + PATTERN_SAMPLER + ";");
         declarations.add("""
                 vec4 iris_bedrock_Compose(vec4 base, vec4 mask) {
                     if (iris_bedrock_Masked == 0) return base;
@@ -132,6 +141,9 @@ public final class BedrockIrisMaskedTexture {
                 default -> null;
             };
         }
+        private String patternArguments() {
+            return this.function.equals("textureGrad") ? ", dx * transform.zw, dy * transform.zw" : this.arguments;
+        }
         private String wrapper() { return "iris_bedrock_" + this.function + this.count; }
         private String source() {
             return "vec4 " + wrapper() + "(sampler2D image, vec2 uv" + this.parameters + ", bool actor) {\n"
@@ -139,9 +151,14 @@ public final class BedrockIrisMaskedTexture {
                     + "if (actor && " + ENABLED + " != 0) color = iris_bedrock_Compose("
                     + this.function + "(" + BedrockIrisAlpha.SAMPLER + ", uv" + this.arguments + "), "
                     + this.function + "(" + SAMPLER + ", uv" + this.arguments + "));\n"
-                    + "else if (actor && " + TINT_ENABLED + " != 0) color = " + this.function
+                    + "else if (actor && (" + TINT_ENABLED + " != 0 || " + PATTERN_COUNT + " != 0)) color = " + this.function
                     + "(" + BedrockIrisAlpha.SAMPLER + ", uv" + this.arguments + ");\n"
                     + "else color = " + this.function + "(image, uv" + this.arguments + ");\n"
+                    + "if (actor) for (int i = 0; i < " + PATTERN_COUNT + "; i++) {\n"
+                    + "vec4 transform = " + PATTERN_UV + "[i];\n"
+                    + "vec4 layer = " + this.function + "(" + PATTERN_SAMPLER
+                    + ", uv * transform.zw + transform.xy" + patternArguments() + ") * " + PATTERN_COLORS + "[i];\n"
+                    + "color.rgb = mix(color.rgb, layer.rgb, layer.a);\n}\n"
                     + "if (actor && " + TINT_ENABLED + " != 0) {\n"
                     + "color.rgb = mix(color.rgb, color.rgb * " + TINT + ".rgb, color.a);\n"
                     + "color.a *= " + TINT + ".a;\n}\n"

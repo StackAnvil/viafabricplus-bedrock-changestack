@@ -79,7 +79,8 @@ public final class BedrockEquipmentResources {
                 if (path.equals("manifest.json") || path.startsWith("attachables/") || path.startsWith("animations/")
                         || path.startsWith("animation_controllers/") || path.startsWith("render_controllers/")
                         || path.startsWith("materials/") || path.startsWith("textures/") && path.length() > 4
-                        && equippedTextures.contains(path.substring(0, path.length() - 4))) resources.put(path, bytes);
+                        && (equippedTextures.contains(path.substring(0, path.length() - 4))
+                        || equippedTextures.contains("atlas.shield") && path.startsWith("textures/entity/shield_patterns/"))) resources.put(path, bytes);
             });
             for (final var entry : layer.resources().entrySet()) {
                 if (!entry.getKey().startsWith("models/") || !entry.getKey().endsWith(".json")) continue;

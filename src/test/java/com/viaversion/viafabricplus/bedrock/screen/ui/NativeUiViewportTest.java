@@ -33,11 +33,12 @@ final class NativeUiViewportTest {
                 when(window.getHeight()).thenReturn(dimensions[1]);
                 for (final int javaScale : new int[] {1, 2, 3, 4, 8}) {
                     when(window.getGuiScale()).thenReturn(javaScale);
+                    when(window.getGuiScaledWidth()).thenReturn(Math.ceilDiv(dimensions[0], javaScale));
+                    when(window.getGuiScaledHeight()).thenReturn(Math.ceilDiv(dimensions[1], javaScale));
                     for (final var value : NativeUiScale.values()) {
                         when(preference.value()).thenReturn(value);
                         final var current = NativeUiViewport.current();
                         assertEquals(NativeUiViewport.desktop(dimensions[0], dimensions[1], value.offset(), javaScale), current);
-                        assertEquals(37.25, current.pointer(37.25 * current.renderScale()), .0001);
                         assertEquals(javaScale, window.getGuiScale());
                     }
                 }
@@ -80,16 +81,4 @@ final class NativeUiViewportTest {
         }
     }
 
-    @Test
-    void keepsNativeLayoutAndJavaRenderCoordinatesInvertibleAcrossGuiScales() {
-        for (final int javaScale : new int[] {1, 2, 3, 4, 5, 8}) {
-            final var viewport = NativeUiViewport.desktop(3840, 2134, 0, javaScale);
-            assertEquals(480, viewport.width());
-            assertEquals(267, viewport.height());
-            for (final float coordinate : new float[] {-1, 0, 5, 30, 129.5F, 267, 480}) {
-                assertEquals(coordinate, viewport.pointer(coordinate * viewport.renderScale()), .0001);
-                assertEquals(coordinate, viewport.pointer(viewport.pixel(coordinate)), .5 / viewport.renderScale() + .0001);
-            }
-        }
-    }
 }

@@ -24,6 +24,10 @@ layout(location = 9) in float bedrockPlayerViewDepth;
 #endif
 
 uniform sampler2D Sampler0;
+#ifdef PATTERN
+#include <viafabricplus-bedrock:bedrock_pattern.glsl>
+uniform sampler2D BedrockPatternTexture;
+#endif
 #ifdef MASKED_MULTITEXTURE
 uniform sampler2D BedrockMaskTexture;
 #endif
@@ -42,6 +46,10 @@ void main() {
     if (!bedrock_player_visible(bedrockPlayerViewDepth, gl_FragCoord.xy)) discard;
 #endif
     vec4 color = texture(Sampler0, texCoord0);
+#ifdef PATTERN
+    color.rgb = bedrock_pattern_color(BedrockPatternTexture, texCoord0, color.rgb);
+    color.a = vertexColor.a * ColorModulator.a;
+#endif
 #ifdef COLOR_MASK
 #ifdef ALPHA_TEST
     if (color.a <= 0.0) {
@@ -64,7 +72,9 @@ void main() {
         discard;
     }
 #endif
+#ifndef PATTERN
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
+#endif
     vec3 lighting = vertexColor.rgb * ColorModulator.rgb;
 #ifndef IGNORE_LIGHTING
     lighting *= lightMapColor.rgb;
@@ -77,7 +87,9 @@ void main() {
         discard;
     }
 #endif
+#ifndef PATTERN
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
+#endif
     color.rgb *= vertexColor.rgb * ColorModulator.rgb;
 #ifndef IGNORE_LIGHTING
     color.rgb *= lightMapColor.rgb;
@@ -88,9 +100,11 @@ void main() {
     // carry material coverage, with control opacity independent of that sample.
     color.a = vertexColor.a * ColorModulator.a;
 #endif
+#ifndef PATTERN
     fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,
         FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart,
         FogRenderDistanceEnd, FogColor);
+#endif
 #ifdef GLINT
     vec3 firstGlint = texture(BedrockGlintTexture, fract(glintTexCoords.xy)).rgb;
     vec3 secondGlint = texture(BedrockGlintTexture, fract(glintTexCoords.zw)).rgb;
@@ -99,10 +113,19 @@ void main() {
     tileLight *= glintTileLight;
 #endif
     vec3 glint = (firstGlint + secondGlint) * BedrockGlintColor.rgb * tileLight;
+#ifdef PATTERN
+    color.rgb += glint * glint;
+#else
     fragColor.rgb += glint * glint;
     fragColor.a = abs((firstGlint.r + secondGlint.r) * BedrockGlintColor.a * BedrockGlintTileLight.a);
 #ifdef GUI_PORTRAIT
     fragColor.a = vertexColor.a * ColorModulator.a;
 #endif
+#endif
+#endif
+#ifdef PATTERN
+    fragColor = apply_fog(color, sphericalVertexDistance, cylindricalVertexDistance,
+        FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart,
+        FogRenderDistanceEnd, FogColor);
 #endif
 }

@@ -14,45 +14,83 @@ import static org.mockito.Mockito.*;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
+import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
+import com.viaversion.viafabricplus.bedrock.settings.base.NativeCookingControlStyle;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeCookingPreferenceControl.Kind;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Options;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.CharacterEvent;
+import net.raphimc.viabedrock.api.model.NativeCookingQuery;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
+import net.raphimc.viabedrock.api.model.NativeCookingControl;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import org.joml.Matrix3x2fStack;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
+import net.minecraft.network.HashedPatchMap;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.entity.EntityEquipment;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.api.model.NativeCookingAction;
 import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldAction;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -60,6 +98,333 @@ class NativeCookingScreenTest {
     @BeforeAll
     static void bootstrap() throws Exception {
         NativeCookingPresentationTest.bootstrap();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void resetReleaseUsesTheComponentsPreviousPhaseWhileARecipeReplyWaits(final boolean resetSawPress) throws Exception {
+        try (final var f = new Fixture()) {
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, resetMessage(2, true), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertSame(f.screen, f.displayed.get());
+            assertTrue(f.screen.mouseClicked(f.recipePointer(MOUSE_BUTTON_LEFT), false));
+            final var original = f.sent.getFirst();
+            // A recipe component consumes this down even while its controller waits for the first reply.
+            final var secondary = resetSawPress ? pointer(MOUSE_BUTTON_RIGHT, 500, 300) : f.recipePointer(MOUSE_BUTTON_RIGHT);
+            assertTrue(f.screen.mouseClicked(secondary, false));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_RIGHT, 500, 300)));
+            assertEquals(resetSawPress ? 1 : 2, f.sent.size());
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 500, 300)));
+            assertEquals(2, f.sent.size());
+            f.screen.containerTick();
+            assertFalse(f.recipeSelected(), "Completion clears the selected source before its reply");
+            final var terminal = f.sent.getLast();
+            assertEquals(new NativeCookingAction(original.menuId(), original.sequence(), original.updateSequence(),
+                    original.menuRevision(), original.inventoryRevision(), original.cursorRevision(), original.recipeId(),
+                    original.mode(), original.controllerInputMode(), 2, 2), terminal);
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_RIGHT, 500, 300)));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 500, 300)));
+            assertEquals(2, f.sent.size());
+            assertTrue(f.presentation.result(new NativeCookingActionResult(original, true, true)));
+            assertTrue(f.presentation.result(new NativeCookingActionResult(terminal, true, true)));
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, resetMessage(3, false), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertTrue(f.screen.mouseClicked(f.recipePointer(MOUSE_BUTTON_LEFT), false));
+            assertEquals(3, f.sent.size(), "Reset finishes the gesture without retiring the opening");
+            assertSame(f.screen, f.displayed.get());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void resetPressPreservesEmptyPrimaryHoverButClearsSelectedBundleContext(final boolean selected) throws Exception {
+        NativePlayerPresentationTest.bootstrap();
+        try (final var f = new Fixture(); final var previews = mockStatic(BedrockCreativeCatalog.class)) {
+            f.game.level = mock(ClientLevel.class);
+            previews.when(() -> BedrockCreativeCatalog.toNative(any(Item.class), any()))
+                    .thenAnswer(call -> new ItemStack(Items.IRON_INGOT, ((Item) call.getArgument(0)).amount()));
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, resetMessage(2, selected), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.menu.getSlot(30).set(NativePlayerScreenTest.bundle(5));
+            f.screen.containerTick();
+            assertSame(f.screen, f.displayed.get());
+            f.screen.mouseMoved(109, 219);
+            f.screen.containerTick();
+            final var sourcesField = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
+            sourcesField.setAccessible(true);
+            final var sources = (NativeInventorySourceState) sourcesField.get(f.screen);
+            assertEquals(2, sources.mode());
+            assertEquals(selected, f.recipeSelected());
+            // This fixture's global mapping keeps the pointer stationary while delivering a reset press.
+            final var right = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0);
+            assertTrue(f.screen.keyPressed(right));
+            f.screen.containerTick();
+            assertEquals(selected ? 0 : 2, sources.mode());
+            assertEquals(selected ? NativeInventorySourceState.NONE : new NativeInventorySourceState.Source("hotbar_items", 0), sources.hover());
+            assertFalse(f.recipeSelected());
+            assertTrue(f.screen.keyPressed(right));
+            assertTrue(f.screen.keyReleased(right));
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, resetMessage(3, selected), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertFalse(f.recipeSelected(), "An unchanged server selection cannot restore the locally reset source");
+            assertEquals(selected ? 0 : 2, sources.mode());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
+    void resetFinishesRetainedDragOnlyWhenItsDownWasConsumedByAnotherComponent() throws Exception {
+        try (final var f = new Fixture()) {
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, resetMessage(2, false), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
+            final var x = Slot.class.getDeclaredField("x");
+            final var y = Slot.class.getDeclaredField("y");
+            x.setAccessible(true);
+            y.setAccessible(true);
+            x.setInt(f.menu.getSlot(30), 100);
+            y.setInt(f.menu.getSlot(30), 210);
+            final var carried = new ItemStack(Items.IRON_INGOT, 10);
+            f.menu.setCarried(carried);
+            final var clicks = new ArrayList<List<Integer>>();
+            doAnswer(call -> {
+                final var packet = (ServerboundContainerClickPacket) call.getArgument(0);
+                clicks.add(List.of((int) packet.slotNum(), (int) packet.buttonNum()));
+                return null;
+            }).when(f.owner).send(any(ServerboundContainerClickPacket.class));
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 109, 219), false));
+            f.menu.getSlot(30).set(carried);
+            f.menu.setCarried(ItemStack.EMPTY);
+            assertTrue(f.screen.mouseReleased(f.recipePointer(MOUSE_BUTTON_LEFT)));
+            assertEquals(2, clicks.size());
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_RIGHT, 500, 300), false));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_RIGHT, 500, 300)));
+            assertEquals(2, clicks.size(), "Reset saw its own down and cannot finish the retained drag");
+            assertTrue(f.screen.mouseClicked(f.recipePointer(MOUSE_BUTTON_RIGHT), false));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_RIGHT, 500, 300)));
+            assertEquals(List.of(-999, 2), clicks.getLast());
+            assertEquals(3, clicks.size());
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_RIGHT, 500, 300)));
+            f.screen.onClose();
+            assertEquals(3, clicks.size());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cookingBundleClicksUseTheirTypedSourceAndBlockDuplicateJavaActions(final boolean secondary) throws Exception {
+        NativePlayerPresentationTest.bootstrap();
+        try (final var f = new Fixture(); final var previews = mockStatic(BedrockCreativeCatalog.class)) {
+            f.game.level = mock(ClientLevel.class);
+            previews.when(() -> BedrockCreativeCatalog.toNative(any(Item.class), any()))
+                    .thenAnswer(call -> new ItemStack(Items.IRON_INGOT, ((Item) call.getArgument(0)).amount()));
+            final var next = message(2, true);
+            final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var definitions = exported.getAsJsonObject("definitions");
+            final var slot = definitions.getAsJsonObject("furnace.slot").deepCopy();
+            final var value = slot.getAsJsonObject("value");
+            final var bag = new JsonObject();
+            bag.addProperty("#collection_name", "furnace_ingredient_items");
+            bag.addProperty("#collection_index", 0);
+            value.add("property_bag", bag);
+            value.getAsJsonArray("button_mappings").add(JsonParser.parseString(
+                    "{\"to_button_id\":\"button.container_slot_hovered\",\"mapping_type\":\"pressed\"}"));
+            definitions.add("furnace.bundle_slot", slot);
+            final var panel = definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value");
+            panel.getAsJsonArray("controls").asList().stream().map(element -> element.getAsJsonObject())
+                    .filter(control -> control.has("furnace_ingredient_items")).findFirst().orElseThrow()
+                    .getAsJsonObject("furnace_ingredient_items").addProperty("grid_item_template", "furnace.bundle_slot");
+            final var custom = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, custom, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.presentation.bundleCapability(true);
+            final var sent = new ArrayList<NativeCookingBundleAction>();
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeCookingBundlePayload.TYPE)).thenReturn(true);
+            f.networking.when(() -> ClientPlayNetworking.send(any(NativeCookingBundlePayload.class))).thenAnswer(call -> {
+                sent.add(((NativeCookingBundlePayload) call.getArgument(0)).action());
+                return null;
+            });
+            f.menu.getSlot(0).set(NativePlayerScreenTest.bundle(5));
+            f.menu.setCarried(secondary ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, 5));
+            f.clock.set(1_000_000_000L);
+            f.screen.prepare(mock(Font.class), 640, 320);
+            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            final var draws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
+            final var inputField = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
+            inputField.setAccessible(true);
+            final var input = (NativeContainerInput) inputField.get(f.screen);
+            final var draw = draws.stream().filter(candidate -> input.enabled(candidate.box().node())
+                    && candidate.box().node().properties().has("inventory_slot")
+                    && candidate.box().node().properties().get("inventory_slot").getAsInt() == 0).findFirst().orElseThrow();
+            final var bounds = draw.box().visibleBounds();
+            final var mouse = pointer(secondary ? MOUSE_BUTTON_RIGHT : MOUSE_BUTTON_LEFT,
+                    bounds.x() + bounds.width() / 2, bounds.y() + bounds.height() / 2);
+            f.screen.mouseMoved(mouse.x(), mouse.y());
+            if (secondary) {
+                final var callbacks = BedrockNativeContainerScreen.class.getDeclaredMethod("componentEvents", NativeContainerInput.Result.class);
+                callbacks.setAccessible(true);
+                final var right = new NativeUiInput.ButtonEvent(NativeUiInput.symbol("button.inventory_right"),
+                        NativeUiInput.symbol("button.inventory_right"), 0, 1, true, 1, NativeUiInput.Scope.DEFAULT, false, false);
+                assertEquals(true, callbacks.invoke(f.screen, new NativeContainerInput.Result(true,
+                        List.of(new NativeContainerInput.Event(draw.box().node(), right, null)))));
+            }
+            assertTrue(f.screen.mouseClicked(mouse, false));
+            assertEquals(1, sent.size());
+            assertEquals(new NativeCookingBundleAction(NativeCookingControl.forMessage(custom, NativeCookingControl.Mode.ACTIVATE),
+                    "furnace_ingredient_items", 0, secondary ? NativeBundleAction.Kind.SECONDARY : NativeBundleAction.Kind.PRIMARY,
+                    2, secondary ? 3 : -1, 1), sent.getFirst());
+            final var sourcesField = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
+            sourcesField.setAccessible(true);
+            final var sources = (NativeInventorySourceState) sourcesField.get(f.screen);
+            assertTrue(f.presentation.bundlePending());
+            assertTrue(f.screen.mouseClicked(mouse, false));
+            assertTrue(f.screen.mouseReleased(mouse));
+            assertEquals(new NativeInventorySourceState.Source("furnace_ingredient_items", 0), sources.hover());
+            assertEquals(2, sources.mode());
+            assertEquals(secondary ? 3 : -1, sources.selectedCell(sources.bundle()));
+            assertEquals(1, sent.size());
+            verifyNoInteractions(f.game.gameMode);
+            assertSame(f.screen, f.displayed.get());
+            f.presentation.retire();
+            assertFalse(f.presentation.result(NativeCookingBundleResult.reply(sent.getFirst(), true, false),
+                    ignored -> fail("A retired screen cannot play a bundle sound")));
+        }
+    }
+
+    @Test
+    void cookingRecipeDropKeysRetainTheOpeningAndRespectTheCarriedStack() throws Exception {
+        try (final var f = new Fixture()) {
+            f.enablePreferences();
+            final var previous = message(2, true);
+            final var program = JsonParser.parseString(previous.program()).getAsJsonObject();
+            final var definitions = program.getAsJsonObject("definitions");
+            final var mappings = definitions.getAsJsonObject("furnace.recipe").getAsJsonObject("value").getAsJsonArray("button_mappings");
+            mappings.add(JsonParser.parseString("{\"from_button_id\":\"button.menu_inventory_drop\",\"to_button_id\":\"button.drop_one\",\"mapping_type\":\"pressed\"}"));
+            mappings.add(JsonParser.parseString("{\"from_button_id\":\"button.menu_inventory_drop_all\",\"to_button_id\":\"button.drop_all\",\"mapping_type\":\"pressed\"}"));
+            final var source = new NativeCookingMessage(5, previous.sequence(), previous.updateSequence(), previous.menuRevision(),
+                    previous.inventoryRevision(), previous.cursorRevision(), program.toString(), previous.snapshot(), previous.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, source, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.presentation.searchCapability(true);
+            f.screen.prepare(mock(Font.class), 640, 360);
+            f.clock.set(1_000_000_000);
+            f.screen.prepare(mock(Font.class), 640, 360);
+            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            final var draws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
+            final var recipe = draws.stream().filter(draw -> draw.box().node().properties().has("recipe_actions"))
+                    .findFirst().orElseThrow().box().bounds();
+            f.screen.mouseMoved(recipe.x() + recipe.width() / 2, recipe.y() + recipe.height() / 2);
+            final var drop = new KeyEvent(InputConstants.KEY_Q, 0, 0);
+            final var dropAll = new KeyEvent(InputConstants.KEY_Q, 0, InputConstants.MOD_CONTROL);
+            assertTrue(f.screen.keyPressed(drop));
+            assertTrue(f.screen.keyReleased(drop));
+            assertTrue(f.screen.keyPressed(dropAll));
+            assertTrue(f.screen.keyReleased(drop));
+            verifyNoInteractions(f.game.gameMode);
+            assertTrue(f.presentation.idle());
+            f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
+            assertTrue(f.screen.keyPressed(dropAll));
+            assertTrue(f.screen.keyReleased(drop));
+            verifyNoInteractions(f.game.gameMode);
+            assertTrue(f.screen.keyPressed(drop));
+            assertTrue(f.screen.keyPressed(drop));
+            assertTrue(f.screen.keyReleased(drop));
+            verify(f.game.gameMode, times(1)).handleContainerInput(eq(5), eq(-999), eq(1), eq(ContainerInput.PICKUP), eq(f.player));
+            verifyNoMoreInteractions(f.game.gameMode);
+            assertTrue(f.presentation.idle());
+            assertEquals(9, f.menu.getCarried().getCount()); // The mocked game mode does not predict a count.
+            assertTrue(f.sent.isEmpty());
+            assertTrue(f.displayed.get() == null || f.displayed.get() == f.screen);
+        }
+    }
+
+    @Test
+    void cookingHelpRetainsTheOpeningAndCarriedItemsAcrossUpdatesBackAndEscape() throws Exception {
+        try (final var f = new Fixture()) {
+            final var next = message(2, true);
+            final var exported = JsonParser.parseString(NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 2).program()).getAsJsonObject();
+            final var definitions = exported.getAsJsonObject("definitions");
+            JsonParser.parseString(next.program()).getAsJsonObject().getAsJsonObject("definitions").entrySet()
+                    .forEach(entry -> definitions.add(entry.getKey(), entry.getValue().deepCopy()));
+            definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls").add(JsonParser.parseString("""
+                    {"help":{"type":"button","anchor_from":"top_left","anchor_to":"top_left",
+                    "offset":[580,20],"size":[40,20],"button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.help","mapping_type":"pressed"},
+                    {"from_button_id":"button.menu_ok","to_button_id":"button.help","mapping_type":"focused"}]}}
+                    """));
+            final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
+            f.screen.prepare(mock(Font.class), 640, 320);
+            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            final var inventoryDraws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
+            final var helpBox = inventoryDraws.stream().filter(draw -> draw.box().node().name().equals("help")).findFirst().orElseThrow().box().bounds();
+            final var help = pointer(MOUSE_BUTTON_LEFT, helpBox.x() + helpBox.width() / 2, helpBox.y() + helpBox.height() / 2);
+            assertTrue(f.screen.mouseClicked(help, false));
+            f.screen.containerTick();
+            assertTrue(f.presentation.help().active());
+            assertTrue(f.screen.mouseReleased(help));
+            assertEquals(9, f.menu.getCarried().getCount());
+            final var update = new NativeCookingMessage(5, next.sequence(), 3, next.menuRevision(), next.inventoryRevision(),
+                    next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, update, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.clock.addAndGet(1_000_000_000);
+            f.screen.prepare(mock(Font.class), 640, 320);
+            @SuppressWarnings("unchecked")
+            final var helpDraws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
+            final var selected = helpDraws.stream().filter(draw -> draw.box().node().properties().has("help_topic")
+                    && draw.box().node().flag("toggle_state", false)).findFirst().orElseThrow();
+            assertEquals(31, selected.box().node().properties().get("help_topic").getAsInt());
+            final var inputField = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
+            inputField.setAccessible(true);
+            assertSame(selected.box().node(), ((NativeContainerInput) inputField.get(f.screen)).focused());
+            assertSame(selected.box().node(), ((NativeContainerInput) inputField.get(f.screen)).focusedForDrawing());
+            final var input = (NativeContainerInput) inputField.get(f.screen);
+            final var other = helpDraws.stream().filter(draw -> draw.box().node().properties().has("help_topic")
+                    && draw.box().node().properties().get("help_topic").getAsInt() == 30).findFirst().orElseThrow().box().visibleBounds();
+            f.screen.mouseMoved(other.x() + other.width() / 2, other.y() + other.height() / 2);
+            assertEquals(30, input.focused().properties().get("help_topic").getAsInt());
+            f.screen.mouseMoved(600, 250);
+            assertNull(input.focusedForDrawing());
+            assertEquals(30, input.focused().properties().get("help_topic").getAsInt());
+            final var down = new KeyEvent(InputConstants.KEY_DOWN, 0, 0);
+            assertTrue(f.screen.keyPressed(down));
+            assertTrue(f.screen.keyReleased(down));
+            assertEquals(31, input.focusedForDrawing().properties().get("help_topic").getAsInt());
+            assertEquals(selected.box().bounds().height(), selected.box().visibleBounds().height(), 0.01F);
+            final var backBox = helpDraws.stream().filter(draw -> draw.box().node().flag("help_close", false)).findFirst().orElseThrow().box().bounds();
+            final var back = pointer(MOUSE_BUTTON_LEFT, backBox.x() + backBox.width() / 2, backBox.y() + backBox.height() / 2);
+            f.screen.mouseMoved(back.x(), back.y());
+            final var confirm = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            assertTrue(f.screen.keyPressed(confirm));
+            assertTrue(f.screen.keyReleased(confirm));
+            f.screen.containerTick();
+            assertFalse(f.presentation.help().active());
+            assertSame(f.menu, f.screen.getMenu());
+            assertSame(f.presentation, f.controller.current(f.owner, f.menu, 5));
+            assertEquals(9, f.menu.getCarried().getCount());
+            assertTrue(f.screen.mouseClicked(help, false));
+            f.screen.containerTick();
+            assertTrue(f.presentation.help().active());
+            assertTrue(f.screen.mouseReleased(help));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertFalse(f.presentation.help().active());
+            assertEquals(9, f.menu.getCarried().getCount());
+            verify(f.player, never()).closeContainer();
+            verifyNoInteractions(f.game.gameMode);
+            assertTrue(f.sent.isEmpty());
+            assertTrue(f.preferences.isEmpty());
+            assertSame(f.screen, f.displayed.get());
+        }
     }
 
     @Test
@@ -79,6 +444,615 @@ class NativeCookingScreenTest {
             assertFalse(repeated.events().isEmpty());
             assertEquals(1, repeated.events().getFirst().button().previous());
             assertFalse(repeated.events().getFirst().button().transition());
+        }
+    }
+
+    @Test
+    void dragDistributionIncludesThePressedSlotWithoutAnInitialMotionEvent() throws Exception {
+        try (final var f = new Fixture()) {
+            when(f.player.getInventory()).thenReturn(f.inventory);
+            doAnswer(call -> {
+                f.menu.clicked(call.getArgument(1), call.getArgument(2), call.getArgument(3), f.player);
+                return null;
+            }).when(f.game.gameMode).handleContainerInput(anyInt(), anyInt(), anyInt(), any(), eq(f.player));
+            final var carried = new ItemStack(Items.IRON_INGOT, 9);
+            carried.set(DataComponents.MAX_STACK_SIZE, 64);
+            f.menu.setCarried(carried);
+            // The unit JVM does not apply the native hover Mixin. Match these slot positions
+            // to the authored cells before exercising vanilla eligibility and real menu input.
+            for (int index = 31; index <= 33; index++) {
+                final var x = Slot.class.getDeclaredField("x");
+                final var y = Slot.class.getDeclaredField("y");
+                x.setAccessible(true);
+                y.setAccessible(true);
+                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
+                y.setInt(f.menu.getSlot(index), 210);
+            }
+            final var first = pointer(MOUSE_BUTTON_LEFT, 127, 219);
+            final var second = pointer(MOUSE_BUTTON_LEFT, 145, 219);
+            final var third = pointer(MOUSE_BUTTON_LEFT, 163, 219);
+            assertEquals(31, f.screen.nativeHoveredSlot(first.x(), first.y()).index);
+            assertTrue(f.screen.mouseClicked(first, false));
+            assertTrue(f.screen.mouseDragged(second, 18, 0));
+            assertTrue(f.screen.mouseDragged(third, 18, 0));
+            f.screen.mouseReleased(third);
+            assertEquals(List.of(3, 3, 3), List.of(f.menu.getSlot(31).getItem().getCount(),
+                    f.menu.getSlot(32).getItem().getCount(), f.menu.getSlot(33).getItem().getCount()));
+            assertTrue(f.menu.getCarried().isEmpty());
+        }
+    }
+
+    @Test
+    void releasingNegotiatedSecondaryDragKeepsTheAuthoritativeDistribution() throws Exception {
+        try (final var f = new Fixture()) {
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
+            when(f.player.getInventory()).thenReturn(f.inventory);
+            doAnswer(call -> {
+                f.menu.clicked(call.getArgument(1), call.getArgument(2), call.getArgument(3), f.player);
+                return null;
+            }).when(f.game.gameMode).handleContainerInput(anyInt(), anyInt(), anyInt(), any(), eq(f.player));
+            final var carried = new ItemStack(Items.IRON_INGOT, 9);
+            carried.set(DataComponents.MAX_STACK_SIZE, 64);
+            f.menu.setCarried(carried);
+            for (int index = 31; index <= 33; index++) {
+                final var x = Slot.class.getDeclaredField("x");
+                final var y = Slot.class.getDeclaredField("y");
+                x.setAccessible(true);
+                y.setAccessible(true);
+                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
+                y.setInt(f.menu.getSlot(index), 210);
+            }
+            final var first = pointer(MOUSE_BUTTON_RIGHT, 127, 219);
+            final var second = pointer(MOUSE_BUTTON_RIGHT, 145, 219);
+            final var third = pointer(MOUSE_BUTTON_RIGHT, 163, 219);
+            assertTrue(f.screen.mouseClicked(first, false));
+            assertTrue(f.screen.mouseDragged(second, 18, 0));
+            assertTrue(f.screen.mouseDragged(third, 18, 0));
+            // Core has already reconciled each incremental placement before release.
+            for (int index = 31; index <= 33; index++) f.menu.getSlot(index).set(carried.copyWithCount(1));
+            f.menu.setCarried(carried.copyWithCount(6));
+            assertTrue(f.screen.mouseReleased(third));
+            assertEquals(List.of(1, 1, 1), List.of(f.menu.getSlot(31).getItem().getCount(),
+                    f.menu.getSlot(32).getItem().getCount(), f.menu.getSlot(33).getItem().getCount()));
+            assertEquals(6, f.menu.getCarried().getCount());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT})
+    void negotiatedDragVisitsDestinationsBeforeReleaseEvenAfterTheCursorEmpties(final int button) throws Exception {
+        try (final var f = new Fixture()) {
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
+            when(f.player.getInventory()).thenReturn(f.inventory);
+            final var carried = new ItemStack(Items.IRON_INGOT, 9);
+            carried.set(DataComponents.MAX_STACK_SIZE, 64);
+            f.menu.setCarried(carried);
+            for (int index = 31; index <= 33; index++) {
+                final var x = Slot.class.getDeclaredField("x");
+                final var y = Slot.class.getDeclaredField("y");
+                x.setAccessible(true);
+                y.setAccessible(true);
+                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
+                y.setInt(f.menu.getSlot(index), 210);
+            }
+            final var clicks = new ArrayList<List<Integer>>();
+            doAnswer(call -> {
+                final var packet = (ServerboundContainerClickPacket) call.getArgument(0);
+                assertEquals(ContainerInput.QUICK_CRAFT, packet.containerInput());
+                assertTrue(packet.changedSlots().isEmpty());
+                clicks.add(List.of((int) packet.slotNum(), (int) packet.buttonNum()));
+                return null;
+            }).when(f.owner).send(any(ServerboundContainerClickPacket.class));
+            final int mode = button == MOUSE_BUTTON_RIGHT ? 4 : 0;
+            final var first = pointer(button, 127, 219);
+            final var second = pointer(button, 145, 219);
+            final var third = pointer(button, 163, 219);
+            assertTrue(f.screen.mouseClicked(first, false));
+            assertEquals(List.of(List.of(-999, mode), List.of(31, mode | 1)), clicks);
+            // A real core update can empty the cursor after the first destination.
+            // The original drag budget must still admit subsequent pointer visits.
+            f.menu.setCarried(ItemStack.EMPTY);
+            f.menu.getSlot(31).set(carried.copy());
+            assertTrue(f.screen.mouseDragged(second, 18, 0));
+            assertTrue(f.screen.mouseDragged(third, 18, 0));
+            assertTrue(f.screen.mouseDragged(second, -18, 0));
+            assertEquals(List.of(List.of(-999, mode), List.of(31, mode | 1), List.of(32, mode | 1), List.of(33, mode | 1)), clicks);
+            f.screen.onClose();
+            assertEquals(List.of(-999, mode | 2), clicks.getLast());
+            assertEquals(5, clicks.size());
+            verify(f.player, times(1)).closeContainer();
+            f.screen.mouseReleased(third);
+            assertEquals(5, clicks.size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT})
+    void admittedSlotReleaseEndsRetainedDragRegardlessOfItsStartingButton(final int releaseButton) throws Exception {
+        try (final var f = new Fixture()) {
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
+            final var carried = new ItemStack(Items.IRON_INGOT, 10);
+            f.menu.setCarried(carried);
+            for (int index = 31; index <= 34; index++) {
+                final var x = Slot.class.getDeclaredField("x");
+                final var y = Slot.class.getDeclaredField("y");
+                x.setAccessible(true);
+                y.setAccessible(true);
+                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
+                y.setInt(f.menu.getSlot(index), 210);
+            }
+            final var clicks = new ArrayList<List<Integer>>();
+            doAnswer(call -> {
+                final var packet = (ServerboundContainerClickPacket) call.getArgument(0);
+                clicks.add(List.of((int) packet.slotNum(), (int) packet.buttonNum()));
+                return null;
+            }).when(f.owner).send(any(ServerboundContainerClickPacket.class));
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 127, 219), false));
+            f.menu.getSlot(31).set(carried.copyWithCount(10));
+            f.menu.setCarried(ItemStack.EMPTY);
+            assertTrue(f.screen.mouseDragged(pointer(MOUSE_BUTTON_LEFT, 145, 219), 18, 0));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 400, 100)));
+            // A physical release without a controller callback leaves native drag ownership intact.
+            f.screen.mouseMoved(163, 219);
+            assertEquals(List.of(List.of(-999, 0), List.of(31, 1), List.of(32, 1), List.of(33, 1)), clicks);
+            for (int index = 31; index <= 33; index++) f.menu.getSlot(index).set(carried.copyWithCount(3));
+            f.menu.setCarried(carried.copyWithCount(1));
+            assertTrue(f.screen.mouseClicked(pointer(releaseButton, 163, 219), false));
+            assertEquals(4, clicks.size(), "A new press retains the existing allocation until release");
+            assertTrue(f.screen.mouseReleased(pointer(releaseButton, 163, 219)));
+            assertEquals(List.of(-999, 2), clicks.getLast());
+            f.screen.mouseMoved(181, 219);
+            assertEquals(5, clicks.size());
+            assertEquals(1, f.menu.getCarried().getCount());
+            assertTrue(f.screen.mouseReleased(pointer(releaseButton, 163, 219)));
+            assertEquals(5, clicks.size());
+            f.screen.onClose();
+            assertEquals(5, clicks.size());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    void returnHoldIgnoresAnUnmatchedReleaseAndCompletesOnceAfterItsReply(final int previous) throws Exception {
+        try (final var f = new Fixture()) {
+            final var message = returnSlotMessage(2);
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.presentation.holdCapability(true);
+            final var held = new ArrayList<NativeCookingHoldAction>();
+            f.networking.when(() -> ClientPlayNetworking.send(any())).thenAnswer(call -> {
+                held.add(((NativeCookingHoldPayload) call.getArgument(0)).action());
+                return null;
+            });
+            final var slot = f.menu.getSlot(30);
+            slot.set(new ItemStack(Items.IRON_INGOT, 9));
+            f.screen.containerTick();
+            assertSame(f.screen, f.displayed.get());
+            doAnswer(_ -> { f.menu.setCarried(slot.getItem().copy()); slot.set(ItemStack.EMPTY); return null; })
+                    .when(f.game.gameMode).handleContainerInput(f.menu.containerId, 30, 0, ContainerInput.PICKUP, f.player);
+            f.screen.mouseMoved(109, 219);
+            assertFalse(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, 0, 0)));
+            verifyNoInteractions(f.game.gameMode);
+            final var enter = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            assertTrue(f.screen.keyPressed(enter));
+            assertEquals(9, f.menu.getCarried().getCount());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, returnSlotMessage(3), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.clock.set(301_000_000L);
+            f.screen.advanceCookingInput();
+            assertEquals(1, held.size());
+            assertEquals(NativeCookingHoldAction.Phase.START, held.getFirst().phase());
+            assertTrue(f.screen.keyPressed(enter));
+            assertEquals(1, held.size(), "A repeated Return press cannot start another pickup");
+            assertTrue(f.presentation.result(new NativeCookingHoldResult(held.getFirst(), true)));
+            slot.set(new ItemStack(Items.IRON_INGOT, 9));
+            f.menu.setCarried(ItemStack.EMPTY);
+            f.clock.set(601_000_000L);
+            f.screen.advanceCookingInput();
+            final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            drawsField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            final var draws = (List<NativeUiPresentation.Draw>) drawsField.get(f.screen);
+            final var returnNode = draws.stream().map(draw -> draw.box().node())
+                    .filter(node -> node.name().equals("return_input")).findFirst().orElseThrow();
+            final var callbacks = BedrockNativeContainerScreen.class.getDeclaredMethod("componentEvents", NativeContainerInput.Result.class);
+            callbacks.setAccessible(true);
+            final int target = NativeUiInput.symbol("button.return");
+            final var unmatched = new NativeUiInput.ButtonEvent(target, target, previous, 0, false, 1,
+                    NativeUiInput.Scope.DEFAULT, false, false);
+            callbacks.invoke(f.screen, new NativeContainerInput.Result(true,
+                    List.of(new NativeContainerInput.Event(returnNode, unmatched, null))));
+            assertEquals(1, held.size(), "A release without this component's press cannot finish Return selection");
+            f.clock.set(801_000_000L);
+            f.screen.advanceCookingInput();
+            assertTrue(f.screen.keyReleased(enter));
+            assertEquals(2, held.size());
+            assertEquals(NativeCookingHoldAction.Phase.COMPLETE, held.getLast().phase());
+            assertEquals(5, held.getLast().quantity());
+            assertEquals(held.getFirst().source(), held.getLast().source());
+            f.screen.keyReleased(enter);
+            assertEquals(2, held.size());
+            assertEquals(9, slot.getItem().getCount());
+            assertTrue(f.menu.getCarried().isEmpty());
+            verify(f.game.gameMode).handleContainerInput(f.menu.containerId, 30, 0, ContainerInput.PICKUP, f.player);
+            verifyNoMoreInteractions(f.game.gameMode);
+        }
+    }
+
+    private static NativeCookingMessage returnSlotMessage(final long update) {
+        final var source = message(update, true);
+        final var program = JsonParser.parseString(source.program()).getAsJsonObject();
+        final var definitions = program.getAsJsonObject("definitions");
+        definitions.getAsJsonObject("furnace.slot").getAsJsonObject("value").getAsJsonArray("button_mappings")
+                .add(JsonParser.parseString("""
+                    {"from_button_id":"button.menu_ok","to_button_id":"button.container_take_all_place_all","mapping_type":"focused"}
+                    """));
+        definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls")
+                .add(JsonParser.parseString("""
+                    {"return_input":{"type":"input_panel","size":[0,0],"button_mappings":[
+                     {"from_button_id":"button.return","to_button_id":"button.return","mapping_type":"global"}]}}
+                    """));
+        return new NativeCookingMessage(source.menuId(), source.sequence(), source.updateSequence(), source.menuRevision(),
+                source.inventoryRevision(), source.cursorRevision(), program.toString(), source.snapshot(), source.recipeItems());
+    }
+
+    @Test
+    void heldPickupRoutesOneOrdinaryClickAndCompletesOnPointerExitWithoutMutatingMenuPreviews() throws Exception {
+        try (final var f = new Fixture()) {
+            f.presentation.holdCapability(true);
+            f.presentation.searchCapability(true);
+            final var held = new ArrayList<NativeCookingHoldAction>();
+            f.networking.when(() -> ClientPlayNetworking.send(any())).thenAnswer(call -> {
+                held.add(((NativeCookingHoldPayload) call.getArgument(0)).action());
+                return null;
+            });
+            final var slot = f.menu.getSlot(30);
+            slot.set(new ItemStack(Items.IRON_INGOT, 9));
+            f.screen.containerTick();
+            doAnswer(_ -> { f.menu.setCarried(slot.getItem().copy()); slot.set(ItemStack.EMPTY); return null; })
+                    .when(f.game.gameMode).handleContainerInput(f.menu.containerId, 30, 0, ContainerInput.PICKUP, f.player);
+            final var click = pointer(MOUSE_BUTTON_LEFT, 109, 219);
+            assertEquals(30, f.screen.nativeHoveredSlot(click.x(), click.y()).index);
+            f.screen.mouseMoved(click.x(), click.y());
+            assertTrue(f.screen.mouseClicked(click, false));
+            assertFalse(f.presentation.query("blocked"));
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, message(2, true), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.clock.set(301_000_000L);
+            f.screen.advanceCookingInput();
+            assertEquals(1, held.size());
+            assertEquals(NativeCookingHoldAction.Phase.START, held.getFirst().phase());
+            final var hiddenCursor = mock(GuiGraphicsExtractor.class);
+            f.screen.extractCarriedItem(hiddenCursor, 109, 219);
+            verifyNoInteractions(hiddenCursor);
+            assertEquals(9, f.menu.getCarried().getCount());
+            assertFalse(slot.hasItem());
+            assertTrue(f.presentation.result(new NativeCookingHoldResult(held.getFirst(), true)));
+            slot.set(new ItemStack(Items.IRON_INGOT, 9));
+            f.menu.setCarried(ItemStack.EMPTY);
+            f.clock.set(601_000_000L);
+            f.screen.advanceCookingInput();
+            f.screen.mouseMoved(630, 300);
+            assertEquals(2, held.size());
+            assertEquals(3, held.getLast().quantity());
+            assertEquals(held.getFirst().source(), held.getLast().source());
+            assertEquals(9, slot.getItem().getCount());
+            assertTrue(f.menu.getCarried().isEmpty());
+            final var preview = mock(GuiGraphicsExtractor.class);
+            f.screen.extractCarriedItem(preview, 630, 300);
+            verify(preview).item(argThat(item -> item.getCount() == 3), eq(622), eq(292));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 630, 300)));
+            assertEquals(2, held.size());
+            verify(f.game.gameMode).handleContainerInput(f.menu.containerId, 30, 0, ContainerInput.PICKUP, f.player);
+            verifyNoMoreInteractions(f.game.gameMode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE})
+    void quantitySelectionOnlyCompletesOnAnAdmittedSecondaryRelease(final int releaseButton) throws Exception {
+        try (final var f = new Fixture()) {
+            f.presentation.holdCapability(true);
+            final var held = new ArrayList<NativeCookingHoldAction>();
+            f.networking.when(() -> ClientPlayNetworking.send(any())).thenAnswer(call -> {
+                held.add(((NativeCookingHoldPayload) call.getArgument(0)).action());
+                return null;
+            });
+            final var slot = f.menu.getSlot(30);
+            slot.set(new ItemStack(Items.IRON_INGOT, 9));
+            f.screen.containerTick();
+            doAnswer(_ -> { f.menu.setCarried(slot.getItem().copy()); slot.set(ItemStack.EMPTY); return null; })
+                    .when(f.game.gameMode).handleContainerInput(f.menu.containerId, 30, 0, ContainerInput.PICKUP, f.player);
+            final var primary = pointer(MOUSE_BUTTON_LEFT, 109, 219);
+            final var secondary = pointer(releaseButton, 109, 219);
+            f.screen.mouseMoved(primary.x(), primary.y());
+            assertTrue(f.screen.mouseClicked(primary, false));
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, message(2, true), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.clock.set(301_000_000L);
+            f.screen.advanceCookingInput();
+            assertEquals(1, held.size());
+            assertTrue(f.presentation.result(new NativeCookingHoldResult(held.getFirst(), true)));
+            slot.set(new ItemStack(Items.IRON_INGOT, 9));
+            f.menu.setCarried(ItemStack.EMPTY);
+            f.clock.set(601_000_000L);
+            f.screen.advanceCookingInput();
+            assertTrue(f.screen.mouseClicked(secondary, false));
+            assertEquals(1, held.size(), "A second press preserves quantity selection");
+            assertTrue(f.screen.mouseReleased(secondary));
+            assertEquals(releaseButton == MOUSE_BUTTON_RIGHT ? 2 : 1, held.size(),
+                    "Only a delivered slot release completes selection before the primary release");
+            assertTrue(f.screen.mouseReleased(primary));
+            assertEquals(2, held.size());
+            assertEquals(NativeCookingHoldAction.Phase.COMPLETE, held.getLast().phase());
+            assertEquals(3, held.getLast().quantity());
+            assertEquals(held.getFirst().source(), held.getLast().source());
+            assertTrue(f.screen.mouseReleased(secondary));
+            assertEquals(2, held.size(), "Later releases cannot complete the same quantity twice");
+            assertEquals(9, slot.getItem().getCount());
+            assertTrue(f.menu.getCarried().isEmpty());
+            verify(f.game.gameMode).handleContainerInput(f.menu.containerId, 30, 0, ContainerInput.PICKUP, f.player);
+            verifyNoMoreInteractions(f.game.gameMode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"button.clear_hotbar_or_drop", "button.clear_hotbar_or_remove_one",
+            "button.clear_selected_recipe", "button.destroy_selection", "button.menu_clear", "button.shift_pane_focus"})
+    void unregisteredCookingControllerMappingsRetainTheScreenWithoutChangingItems(final String target) throws Exception {
+        try (final var f = new Fixture()) {
+            final var carried = new ItemStack(Items.IRON_INGOT, 9);
+            f.menu.setCarried(carried);
+            final var next = messageWithHostAction(target, true);
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, next, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertSame(f.screen, f.displayed.get());
+            final var click = pointer(MOUSE_BUTTON_LEFT, 630, 300);
+            f.screen.mouseMoved(click.x(), click.y());
+            assertTrue(f.screen.mouseClicked(click, false));
+            assertTrue(f.screen.mouseReleased(click));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            f.screen.keyReleased(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+            assertSame(f.screen, f.displayed.get());
+            assertSame(carried, f.menu.getCarried());
+            assertEquals(9, f.menu.getCarried().getCount());
+            assertTrue(f.sent.isEmpty());
+            assertTrue(f.preferences.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+            verify(f.owner, never()).send(any(ServerboundContainerClickPacket.class));
+        }
+    }
+
+    @Test
+    void arrowHostPublishesTouchHoverTextThroughReleaseAndExpiresItsAuthoredControl() throws Exception {
+        try (final var f = new Fixture(NativeCookingControlStyle.TOUCH)) {
+            when(f.window.getWidth()).thenReturn(640);
+            when(f.window.getHeight()).thenReturn(320);
+            when(f.window.getGuiScale()).thenReturn(1);
+            when(f.window.getGuiScaledWidth()).thenReturn(640);
+            when(f.window.getGuiScaledHeight()).thenReturn(320);
+            f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
+            final var next = messageWithHostAction("button.arrow_key", true);
+            final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+            program.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
+                    .add("button_mappings", JsonParser.parseString("""
+                    [{"from_button_id":"button.arrow_right","to_button_id":"button.arrow_key","mapping_type":"global"}]
+                    """));
+            program.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value")
+                    .getAsJsonArray("controls").add(JsonParser.parseString("""
+                    {"persistent_text":{"type":"label","text":"Selected","size":[40,10],
+                    "bindings":[{"binding_name":"#show_persistent_bundle_hover_text","binding_name_override":"#visible"}]}}
+                    """));
+            final var authored = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, authored, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertSame(f.screen, f.displayed.get());
+            assertFalse(persistentTextVisibleAfterFrame(f.screen));
+            final var key = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0);
+            f.screen.keyPressed(key);
+            f.screen.containerTick();
+            assertTrue(persistentTextVisibleAfterFrame(f.screen));
+            f.screen.keyReleased(key);
+            f.clock.set(5_999_999_999L);
+            f.screen.containerTick();
+            assertTrue(persistentTextVisibleAfterFrame(f.screen));
+            f.clock.set(6_000_000_000L);
+            f.screen.containerTick();
+            assertFalse(persistentTextVisibleAfterFrame(f.screen));
+            assertSame(f.screen, f.displayed.get());
+            assertEquals(9, f.menu.getCarried().getCount());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
+    void scrollbarCaptureBlocksTouchSourceHoldUntilItsReleaseWithoutMovingItems() throws Exception {
+        try (final var f = new Fixture(NativeCookingControlStyle.TOUCH)) {
+            f.presentation.sourceCapability(true);
+            final var next = message(2, true);
+            final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var definitions = program.getAsJsonObject("definitions");
+            final var slot = definitions.getAsJsonObject("furnace.slot").getAsJsonObject("value");
+            slot.add("bindings", JsonParser.parseString("""
+                    [{"binding_type":"collection_details","binding_collection_name":"$item_collection_name"}]
+                    """));
+            slot.getAsJsonArray("button_mappings").add(JsonParser.parseString("""
+                    {"to_button_id":"button.shape_drawing","mapping_type":"pressed"}
+                    """));
+            final var controls = definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls");
+            for (final var row : controls) for (final var entry : row.getAsJsonObject().entrySet()) {
+                final var control = entry.getValue().getAsJsonObject();
+                if (control.has("collection_name")) control.addProperty("$item_collection_name", control.get("collection_name").getAsString());
+            }
+            controls.add(JsonParser.parseString("""
+                    {"view":{"type":"scroll_view","size":[120,100],"offset":[500,0],"anchor_from":"top_left","anchor_to":"top_left",
+                     "scroll_content":"items","scroll_view_port":"viewport","scrollbar_track":"track","scrollbar_box":"thumb",
+                     "button_mappings":[{"from_button_id":"button.menu_select","to_button_id":"button.scrollbar_touch",
+                       "mapping_type":"pressed","button_up_right_of_first_refusal":true}],"controls":[
+                      {"viewport":{"type":"panel","size":[110,"100%"],"anchor_from":"top_left","anchor_to":"top_left","controls":[
+                       {"items":{"type":"panel","size":[110,300],"anchor_from":"top_left","anchor_to":"top_left"}}]}},
+                      {"track":{"type":"scroll_track","size":[10,"100%"],"offset":[110,0],"anchor_from":"top_left","anchor_to":"top_left","controls":[
+                       {"thumb":{"type":"scrollbar_box","size":[10,"100%"],"min_size":[0,12],"draggable":"vertical",
+                         "anchor_from":"top_left","anchor_to":"top_left"}}]}}]}}
+                    """));
+            final var authored = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, authored, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.menu.getSlot(31).set(new ItemStack(Items.IRON_INGOT, 9));
+            f.screen.containerTick();
+            assertSame(f.screen, f.displayed.get());
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 615, 90), false));
+            f.screen.mouseMoved(127, 219);
+            f.screen.advanceSourceInput(127, 219);
+            f.clock.set(526_000_000L);
+            f.screen.advanceSourceInput(127, 219);
+            assertEquals(new CookingUi.Selection("", -1), f.presentation.selectedSource());
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 127, 219)));
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 127, 219), false));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 127, 219)));
+            assertEquals(new CookingUi.Selection("hotbar_items", 1), f.presentation.selectedSource());
+            assertEquals(9, f.menu.getSlot(31).getItem().getCount());
+            assertTrue(f.menu.getCarried().isEmpty());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+            verify(f.owner, never()).send(any(ServerboundContainerClickPacket.class));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean persistentTextVisibleAfterFrame(final BedrockNativeContainerScreen screen) throws Exception {
+        final var graphics = mock(GuiGraphicsExtractor.class, withSettings().extraInterfaces(IBedrockGuiItemStyle.class));
+        when(graphics.pose()).thenReturn(new Matrix3x2fStack(8));
+        when(((IBedrockGuiItemStyle) graphics).stackanvil$itemStyle()).thenReturn(NativeInventoryItemStyle.NORMAL);
+        final var logger = ViaFabricPlusBedrock.impl().logger();
+        doAnswer(call -> { throw new AssertionError("Unexpected frame fallback", (Throwable) call.getArgument(1)); })
+                .when(logger).warn(anyString(), any(Throwable.class));
+        // The native scissor extension is installed by client mixins, outside this unit fixture.
+        try (final var scissor = mockStatic(NativeUiScissor.class)) {
+            screen.extractContents(graphics, 0, 0, 0);
+        }
+        final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+        field.setAccessible(true);
+        final var draws = (List<NativeUiPresentation.Draw>) field.get(screen);
+        return draws.stream().anyMatch(draw -> draw.box().node().name().equals("persistent_text") && draw.alpha() > 0
+                && draw.box().node().flag("visible", true) && draw.box().visibleBounds().width() > 0);
+    }
+
+    @Test
+    void unknownCookingHostActionsStillRestoreOrdinaryControls() throws Exception {
+        final String target = "button.future_cooking_action";
+        try (final var f = new Fixture()) {
+            final var carried = new ItemStack(Items.IRON_INGOT, 9);
+            f.menu.setCarried(carried);
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, messageWithHostAction(target, true), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertSame(f.ordinary, f.displayed.get());
+            assertSame(carried, f.menu.getCarried());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"button.clear_selected_recipe", "button.container_reset_held"})
+    void nonconsumingCookingHostMappingsRetainOrdinaryControls(final String target) throws Exception {
+        try (final var f = new Fixture()) {
+            assertTrue(f.controller.accept(f.owner, f.menu, 5,
+                    messageWithHostAction(target, false), _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertSame(f.ordinary, f.displayed.get());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
+    void cookingCursorHostRoutesBothButtonsWithoutRepeatingHeldInput() throws Exception {
+        for (final int button : List.of(MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT)) {
+            try (final var f = new Fixture()) {
+                final var next = message(2, true);
+                final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+                exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
+                        .add("button_mappings", JsonParser.parseString("""
+                        [{"from_button_id":"button.menu_select","to_button_id":"button.cursor_drop_all","mapping_type":"pressed"},
+                         {"from_button_id":"button.menu_secondary_select","to_button_id":"button.cursor_drop_one","mapping_type":"pressed"}]
+                        """));
+                final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                        next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+                assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
+                f.screen.containerTick();
+                assertSame(f.screen, f.displayed.get());
+                final var held = new ItemStack(Items.IRON_INGOT, 9);
+                f.menu.setCarried(held);
+                final var click = pointer(button, 630, 300);
+                f.screen.mouseMoved(click.x(), click.y());
+                assertTrue(f.screen.mouseClicked(click, false));
+                assertTrue(f.screen.mouseClicked(click, false));
+                assertTrue(f.screen.mouseReleased(click));
+                verify(f.game.gameMode).handleContainerInput(f.menu.containerId, -999, button == MOUSE_BUTTON_LEFT ? 0 : 1, ContainerInput.PICKUP, f.player);
+                verifyNoMoreInteractions(f.game.gameMode);
+                assertSame(held, f.menu.getCarried());
+                assertTrue(f.sent.isEmpty());
+                assertTrue(f.preferences.isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void layoutHostActionsPreserveTheCursorAndWaitForTheMatchingModel() throws Exception {
+        for (final var host : List.of(NavigationHost.SCREEN, NavigationHost.PANEL, NavigationHost.GLOBAL_PANEL, NavigationHost.BUTTON)) {
+            try (final var f = new Fixture()) {
+                f.enablePreferences();
+                f.navigation(2, 1, 4, 2, false, host, "button.layout_increment");
+                assertSame(f.screen, f.displayed.get(), host.toString());
+                f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 3));
+                final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+                if (host == NavigationHost.BUTTON) {
+                    assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 310, 10), false));
+                    assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 310, 10)));
+                } else {
+                    assertTrue(f.screen.keyPressed(key));
+                    assertTrue(f.screen.keyPressed(key));
+                    assertTrue(f.screen.keyReleased(key));
+                }
+                assertEquals(List.of(new FurnaceOptions(1, 4, true, 1)), f.preferences);
+                f.navigation(3, -1, 4, 2, false, host, "button.layout_decrement");
+                if (host == NavigationHost.BUTTON) {
+                    assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 310, 10), false));
+                    assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 310, 10)));
+                } else {
+                    assertTrue(f.screen.keyPressed(key));
+                    assertTrue(f.screen.keyReleased(key));
+                }
+                assertEquals(1, f.preferences.size(), "An unrelated model cannot acknowledge the pending layout");
+                f.navigation(4, -1, 4, 1, false, host, "button.layout_decrement");
+                if (host == NavigationHost.BUTTON) {
+                    assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 310, 10), false));
+                    assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 310, 10)));
+                } else {
+                    assertTrue(f.screen.keyPressed(key));
+                    assertTrue(f.screen.keyReleased(key));
+                }
+                assertEquals(List.of(new FurnaceOptions(1, 4, true, 1), new FurnaceOptions(1, 4, true, 2)), f.preferences);
+                assertEquals(3, f.menu.getCarried().getCount());
+                assertTrue(f.sent.isEmpty());
+                verifyNoInteractions(f.game.gameMode);
+            }
+        }
+    }
+
+    @Test
+    void forcedRecipeBookConsumesLayoutNavigationWithoutChangingPreferences() throws Exception {
+        try (final var f = new Fixture()) {
+            f.enablePreferences();
+            f.navigation(2, -1, 4, 2, true, NavigationHost.SCREEN, "button.layout_decrement");
+            assertSame(f.screen, f.displayed.get());
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertTrue(f.screen.keyReleased(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertTrue(f.preferences.isEmpty());
+            assertTrue(f.sent.isEmpty());
+            assertSame(f.screen, f.displayed.get());
+            verifyNoInteractions(f.game.gameMode);
         }
     }
 
@@ -255,13 +1229,9 @@ class NativeCookingScreenTest {
             f.enablePreferences();
             final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
             f.navigation(2, 1, 4, 1, false, NavigationHost.PANEL);
-            f.screen.mouseMoved(f.recipeX, f.recipeY);
-            f.screen.containerTick();
-            assertTrue(f.recipeSelected());
             assertTrue(f.screen.keyPressed(key));
             assertTrue(f.screen.keyReleased(key));
             assertTrue(f.preferences.isEmpty());
-            assertTrue(f.recipeSelected());
             f.navigation(3, 1, 4, 2, false, NavigationHost.PANEL);
             assertTrue(f.screen.keyPressed(key));
             assertTrue(f.screen.keyPressed(key));
@@ -279,7 +1249,7 @@ class NativeCookingScreenTest {
     }
 
     @Test
-    void recipeHoverSelectionClearsOnExitAndSurvivesUnchangedModelRefreshes() throws Exception {
+    void recipeHoverCannotReplaceOrEraseTheAuthoritativeSelectedSource() throws Exception {
         try (final var f = new Fixture()) {
             final var before = f.presentation.message();
             final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
@@ -291,43 +1261,31 @@ class NativeCookingScreenTest {
                 [{"selected_recipe":{"type":"panel","bindings":[
                   {"binding_name":"#is_recipe_selected_slot","binding_name_override":"#visible"}]}}]
                 """));
-            final var message = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 2,
-                before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
-            assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
-            f.screen.containerTick();
-            assertSame(f.screen, f.displayed.get());
-            assertFalse(f.recipeSelected());
-            when(f.window.getWidth()).thenReturn(1280);
-            when(f.window.getHeight()).thenReturn(640);
-            when(f.mouse.getScaledXPos(f.window)).thenReturn(630D);
-            when(f.mouse.getScaledYPos(f.window)).thenReturn(300D);
-            doAnswer(call -> {
-                f.displayed.set(call.getArgument(0));
-                when(f.mouse.getScaledXPos(f.window)).thenReturn(f.recipeX * 2);
-                when(f.mouse.getScaledYPos(f.window)).thenReturn(f.recipeY * 2);
-                BedrockNativeContainers.screenInstalled(call.getArgument(0));
-                return null;
-            }).when(f.game).setScreenAndShow(f.screen);
-            f.displayed.set(f.ordinary);
-            BedrockNativeContainers.replace(f.screen);
-            f.screen.containerTick();
-            assertTrue(f.recipeSelected());
-            final var next = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 3,
-                before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
-            assertTrue(f.controller.accept(f.owner, f.menu, 5, next, _ -> new ItemStack(Items.IRON_INGOT)));
-            f.screen.containerTick();
-            assertTrue(f.recipeSelected());
-            f.screen.mouseMoved(630, 300);
-            f.screen.containerTick();
-            assertFalse(f.recipeSelected());
-            f.displayed.set(f.ordinary);
-            BedrockNativeContainers.screenInstalled(f.screen);
-            f.displayed.set(f.screen);
-            f.screen.containerTick();
-            assertFalse(f.recipeSelected());
-            f.screen.mouseMoved(f.recipeX, f.recipeY);
-            f.screen.containerTick();
-            assertTrue(f.recipeSelected());
+            long update = 1;
+            for (final boolean selected : List.of(false, true, false)) {
+                final var snapshot = JsonParser.parseString(before.snapshot()).getAsJsonObject();
+                final var source = new JsonObject();
+                source.addProperty("collection", selected ? "recipe_book" : "");
+                source.addProperty("index", selected ? 0 : -1);
+                snapshot.getAsJsonObject("book").add("selection", source);
+                final var message = new NativeCookingMessage(5, before.sequence(), ++update, before.menuRevision(),
+                        before.inventoryRevision(), before.cursorRevision(), exported.toString(), snapshot.toString(), before.recipeItems());
+                assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
+                f.screen.containerTick();
+                assertSame(f.screen, f.displayed.get());
+                assertEquals(selected, f.recipeSelected());
+                f.screen.mouseMoved(f.recipeX, f.recipeY);
+                f.screen.containerTick();
+                assertEquals(selected, f.recipeSelected(), "Hover cannot select a recipe or replace the primary source");
+                final var refreshed = new NativeCookingMessage(5, before.sequence(), ++update, before.menuRevision(),
+                        before.inventoryRevision(), before.cursorRevision(), exported.toString(), snapshot.toString(), before.recipeItems());
+                assertTrue(f.controller.accept(f.owner, f.menu, 5, refreshed, _ -> new ItemStack(Items.IRON_INGOT)));
+                f.screen.containerTick();
+                assertEquals(selected, f.recipeSelected());
+                f.screen.mouseMoved(630, 300);
+                f.screen.containerTick();
+                assertEquals(selected, f.recipeSelected(), "A hover exit cannot erase the selected primary source");
+            }
             assertTrue(f.sent.isEmpty());
             assertTrue(f.preferences.isEmpty());
             verifyNoInteractions(f.game.gameMode);
@@ -335,13 +1293,14 @@ class NativeCookingScreenTest {
     }
 
     @Test
-    void unsupportedFocusedSlotActionsRestoreTheOrdinaryMenuBeforeInput() throws Exception {
+    void unsupportedFocusedQuickMoveRestoresTheOrdinaryMenuBeforeInput() throws Exception {
         try (final var f = new Fixture()) {
             final var before = f.presentation.message();
             final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
             final var slot = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.slot").getAsJsonObject("value");
             final var mapping = slot.getAsJsonArray("button_mappings").get(0).deepCopy().getAsJsonObject();
             mapping.addProperty("from_button_id", "button.menu_ok");
+            mapping.addProperty("to_button_id", "button.container_auto_place");
             mapping.addProperty("mapping_type", "focused");
             slot.addProperty("focus_enabled", true);
             slot.getAsJsonArray("button_mappings").add(mapping);
@@ -792,6 +1751,182 @@ class NativeCookingScreenTest {
     }
 
     @Test
+    void hoveringNativeSearchAdmitsTextWithoutASelectionAndRetainsEditingAfterLeaving() throws Exception {
+        try (final var f = new Fixture()) {
+            final var editor = f.nativeEditor("");
+            final var held = new ItemStack(Items.IRON_INGOT, 9);
+            f.menu.setCarried(held);
+            clearInvocations(f.game);
+            f.screen.mouseMoved(editor.getX() + 2, editor.getY() + 2);
+            assertNull(f.screen.getFocused(), "Hover alone does not select the editor");
+            verify(f.game).onTextInputFocusChange(f.screen, true);
+            final var inventory = new KeyEvent(InputConstants.KEY_E, 0, 0);
+            assertTrue(f.screen.keyPressed(inventory));
+            assertFalse(f.screen.closing());
+            assertTrue(f.screen.charTyped(new CharacterEvent('e')));
+            assertEquals("e", f.presentation.query());
+            assertSame(editor, f.screen.getFocused());
+            f.screen.mouseMoved(630, 300);
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertNull(f.screen.getFocused());
+            assertFalse(f.screen.closing());
+            assertTrue(f.screen.keyPressed(inventory));
+            assertFalse(f.screen.closing());
+            assertTrue(f.screen.charTyped(new CharacterEvent('e')));
+            assertEquals("ee", f.presentation.query());
+            assertSame(held, f.menu.getCarried());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
+    void leavingAnUnselectedSearchHoverRetiresTextInputAndAllowsInventoryExit() throws Exception {
+        try (final var f = new Fixture()) {
+            final var editor = f.nativeEditor("");
+            f.screen.mouseMoved(editor.getX() + 2, editor.getY() + 2);
+            clearInvocations(f.game);
+            f.screen.mouseMoved(630, 300);
+            verify(f.game).onTextInputFocusChange(f.screen, false);
+            assertNull(f.screen.getFocused());
+            assertFalse(f.screen.charTyped(new CharacterEvent('e')));
+            assertEquals("", f.presentation.query());
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_E, 0, 0)));
+            verify(f.player).closeContainer();
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
+    void cookingExitHostsCloseOutsideSearchAndEscapeClosesAnUnselectedSearchHover() throws Exception {
+        for (final int key : List.of(InputConstants.KEY_E, InputConstants.KEY_ESCAPE)) {
+            try (final var f = new Fixture()) {
+                final var editor = f.nativeEditor("", true);
+                assertSame(f.screen, f.displayed.get());
+                if (key == InputConstants.KEY_ESCAPE) f.screen.mouseMoved(editor.getX() + 2, editor.getY() + 2);
+                else f.screen.mouseMoved(630, 300);
+                final var held = new ItemStack(Items.IRON_INGOT, 9);
+                f.menu.setCarried(held);
+                assertTrue(f.screen.keyPressed(new KeyEvent(key, 0, 0)));
+                verify(f.player).closeContainer();
+                assertSame(held, f.menu.getCarried());
+                assertTrue(f.sent.isEmpty());
+                verifyNoInteractions(f.game.gameMode);
+            }
+        }
+    }
+
+    @Test
+    void nativeEmbeddedClearRetainsTypingWhileAnOlderQueryIsPending() throws Exception {
+        try (final var f = new Fixture()) {
+            final var editor = f.nativeEditor("");
+            assertTrue(f.clearDraws().isEmpty());
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, editor.getX() + 2, editor.getY() + 2), false));
+            for (final char value : "iron".toCharArray()) assertTrue(f.screen.charTyped(new CharacterEvent(value)));
+            final var queries = new ArrayList<NativeCookingQuery>();
+            assertTrue(f.presentation.flushQuery(queries::add));
+            f.screen.containerTick();
+            final var clear = f.clearDraws().getFirst().box().visibleBounds();
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, clear.x() + 2, clear.y() + 2), false));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, clear.x() + 2, clear.y() + 2)));
+            assertEquals("", editor.getValue());
+            assertEquals("", f.presentation.query());
+            assertNull(f.screen.getFocused());
+            assertTrue(f.screen.charTyped(new CharacterEvent('s')));
+            assertEquals("s", editor.getValue());
+            assertFalse(f.presentation.flushQuery(queries::add));
+            assertEquals(List.of("iron"), queries.stream().map(NativeCookingQuery::text).toList());
+            f.screen.containerTick();
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertNull(f.screen.getFocused());
+            final var afterEscape = f.clearDraws().getFirst().box().visibleBounds();
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, afterEscape.x() + 2, afterEscape.y() + 2), false));
+            assertEquals("", editor.getValue());
+            assertTrue(f.screen.charTyped(new CharacterEvent(' ')));
+            f.screen.containerTick();
+            assertFalse(f.clearDraws().isEmpty(), "Raw whitespace still shows the native clear button");
+            assertEquals(1, f.screen.children().stream().filter(child -> child == editor).count());
+            assertSame(f.screen, f.displayed.get());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
+    void nativeEmbeddedClearLeavesAnInactiveRetainedQueryUnchanged() throws Exception {
+        try (final var f = new Fixture()) {
+            final var editor = f.nativeEditor("stone");
+            f.screen.resize(512, 360);
+            assertNull(f.screen.getFocused());
+            final var clear = f.clearDraws().getFirst().box().visibleBounds();
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, clear.x() + 2, clear.y() + 2), false));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, clear.x() + 2, clear.y() + 2)));
+            assertEquals("stone", editor.getValue());
+            assertEquals("stone", f.presentation.query());
+            assertNull(f.screen.getFocused());
+            assertFalse(f.screen.charTyped(new CharacterEvent('i')));
+            assertEquals("stone", f.presentation.query());
+            assertSame(f.screen, f.displayed.get());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
+    void boundCookingSearchRetainsItsEditorAndLatestTextAcrossAResize() throws Exception {
+        try (final var f = new Fixture()) {
+            final var next = message(2, true);
+            final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var panel = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value");
+            final var control = JsonParser.parseString("""
+                    {"search":{"type":"edit_box","text_box_name":"item_name","max_length":128,
+                    "anchor_from":"top_left","anchor_to":"top_left","offset":[20,20],"size":[100,16],
+                    "button_mappings":[{"from_button_id":"button.menu_select","to_button_id":"button.search_bar_selected",
+                    "mapping_type":"pressed","handle_select":true}]}}
+                    """);
+            panel.getAsJsonArray("controls").add(control);
+            final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.presentation.searchCapability(true);
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE)).thenReturn(true);
+            final var font = mock(Font.class);
+            when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
+            when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
+            when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
+            final var fontField = Screen.class.getDeclaredField("font");
+            fontField.setAccessible(true);
+            fontField.set(f.screen, font);
+            f.screen.prepare(font, 640, 320);
+            final var editor = f.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow();
+            assertNull(f.screen.getFocused());
+            final var click = pointer(MOUSE_BUTTON_LEFT, editor.getX() + 2, editor.getY() + 2);
+            assertTrue(f.screen.mouseClicked(click, false));
+            assertSame(editor, f.screen.getFocused(), "Editor bounds " + editor.getX() + "," + editor.getY() + " " + editor.getWidth() + "x" + editor.getHeight() + "; visible=" + editor.visible + "; active=" + editor.active);
+            assertTrue(f.screen.charTyped(new CharacterEvent('i')));
+            assertTrue(f.screen.charTyped(new CharacterEvent('r')));
+            final var queries = new ArrayList<NativeCookingQuery>();
+            assertTrue(f.presentation.flushQuery(queries::add));
+            assertTrue(f.screen.charTyped(new CharacterEvent('o')));
+            assertTrue(f.screen.charTyped(new CharacterEvent('n')));
+            f.screen.resize(512, 360);
+            assertSame(editor, f.screen.getFocused());
+            assertEquals("iron", editor.getValue());
+            assertEquals("iron", f.presentation.query());
+            assertEquals(1, f.screen.children().stream().filter(child -> child == editor).count());
+            assertEquals(List.of("ir"), queries.stream().map(NativeCookingQuery::text).toList());
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertNull(f.screen.getFocused());
+            assertFalse(f.screen.closing());
+            f.presentation.searchCapability(false);
+            f.screen.containerTick();
+            assertSame(f.ordinary, f.displayed.get());
+            assertTrue(f.sent.isEmpty());
+        }
+    }
+
+    @Test
     void unsupportedVisibleControlsCannotInstallAnInertCookingScreen() throws Exception {
         try (final var f = new Fixture()) {
             final var next = message(2, true);
@@ -883,6 +2018,111 @@ class NativeCookingScreenTest {
         }
     }
 
+    private static Stream<Arguments> touchControls() {
+        return Stream.of(Arguments.of(MOUSE_BUTTON_LEFT, false), Arguments.of(MOUSE_BUTTON_RIGHT, false),
+                Arguments.of(MOUSE_BUTTON_LEFT, true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("touchControls")
+    void explicitTouchStyleSelectsThePhysicalSourceAndQueuesDrawingWithoutJavaPickupOrPrediction(final int initialButton, final boolean quantity) throws Exception {
+        try (final var f = new Fixture(NativeCookingControlStyle.TOUCH)) {
+            f.presentation.sourceCapability(true);
+            final var commands = new ArrayList<NativeCookingSourceAction>();
+            final var clicks = new ArrayList<List<Integer>>();
+            f.networking.when(() -> ClientPlayNetworking.send(any())).thenAnswer(call -> {
+                final var payload = call.getArgument(0);
+                if (payload instanceof NativeCookingSourcePayload source) commands.add(source.action());
+                else fail("Unexpected source-input payload: " + payload);
+                return null;
+            });
+            doAnswer(call -> {
+                final ServerboundContainerClickPacket packet = call.getArgument(0);
+                assertEquals(ContainerInput.QUICK_CRAFT, packet.containerInput());
+                clicks.add(List.of((int) packet.slotNum(), (int) packet.buttonNum()));
+                return null;
+            }).when(f.owner).send(any(ServerboundContainerClickPacket.class));
+            final var next = message(2, true);
+            final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+            program.getAsJsonObject("definitions").getAsJsonObject("furnace.slot").getAsJsonObject("value")
+                    .getAsJsonArray("button_mappings").add(JsonParser.parseString("""
+                    {"to_button_id":"button.shape_drawing","mapping_type":"pressed"}
+                    """));
+            final var definitions = program.getAsJsonObject("definitions");
+            definitions.getAsJsonObject("furnace.slot").getAsJsonObject("value").add("bindings", JsonParser.parseString("""
+                    [{"binding_type":"collection_details","binding_collection_name":"$item_collection_name"}]
+                    """));
+            for (final var row : definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls")) {
+                for (final var entry : row.getAsJsonObject().entrySet()) {
+                    final var control = entry.getValue().getAsJsonObject();
+                    if (control.has("collection_name")) control.addProperty("$item_collection_name", control.get("collection_name").getAsString());
+                }
+            }
+            if (quantity) {
+                final var builtin = JsonParser.parseString(NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 2).program()).getAsJsonObject();
+                builtin.getAsJsonObject("definitions").entrySet().forEach(entry -> {
+                    if (!definitions.has(entry.getKey())) definitions.add(entry.getKey(), entry.getValue().deepCopy());
+                });
+                builtin.getAsJsonObject("globals").entrySet().forEach(entry -> {
+                    if (!program.getAsJsonObject("globals").has(entry.getKey()))
+                        program.getAsJsonObject("globals").add(entry.getKey(), entry.getValue().deepCopy());
+                });
+                definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls")
+                        .add(JsonParser.parseString("{\"selected@common.inventory_selected_icon_button\":{}}"));
+            }
+            final var authored = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, authored, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.menu.getSlot(31).set(new ItemStack(Items.IRON_INGOT, 9));
+            final var font = mock(Font.class);
+            when(font.width(any(FormattedText.class))).thenAnswer(call -> ((FormattedText) call.getArgument(0)).getString().length() * 6);
+            f.screen.prepare(font, 640, 320);
+            final var source = pointer(initialButton, 127, 219);
+            assertEquals(31, f.screen.nativeHoveredSlot(source.x(), source.y()).index);
+            assertTrue(f.screen.mouseClicked(source, false));
+            if (quantity) {
+                f.screen.advanceSourceInput(source.x(), source.y());
+                f.clock.set(526_000_000L);
+                f.screen.advanceSourceInput(source.x(), source.y());
+                f.screen.mouseMoved(143, 219);
+                f.clock.set(600_000_000L);
+                f.screen.advanceSourceInput(143, 219);
+            }
+            assertTrue(f.screen.mouseReleased(quantity ? pointer(initialButton, 143, 219) : source));
+            assertEquals(new CookingUi.Selection("hotbar_items", 1), f.presentation.selectedSource());
+            assertTrue(commands.isEmpty());
+            assertTrue(clicks.isEmpty());
+            assertEquals(9, f.menu.getSlot(31).getItem().getCount());
+            assertTrue(f.menu.getCarried().isEmpty());
+            if (quantity) f.selectedFeedback(7, 143, 219);
+            f.screen.mouseMoved(145, 219);
+            f.screen.mouseMoved(163, 219);
+            assertTrue(commands.isEmpty(), "Hover without contact must not distribute the selected source");
+            assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 145, 219), false));
+            assertTrue(commands.isEmpty(), "The new contact retains its first destination");
+            assertTrue(f.screen.mouseDragged(pointer(MOUSE_BUTTON_LEFT, 163, 219), 18, 0));
+            assertEquals(1, commands.size());
+            final var drawing = commands.getFirst();
+            assertEquals(NativeCookingSourceAction.Kind.DRAW, drawing.kind());
+            assertEquals(31, drawing.sourceSlot());
+            assertEquals(32, drawing.destinationSlot());
+            assertEquals(quantity ? 7 : 9, drawing.quantity());
+            assertTrue(f.screen.mouseDragged(pointer(MOUSE_BUTTON_LEFT, 181, 219), 18, 0));
+            assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 181, 219)));
+            assertEquals(List.of(List.of(33, 1), List.of(34, 1), List.of(-999, 2)), clicks);
+            assertEquals(new CookingUi.Selection("", -1), f.presentation.selectedSource());
+            if (quantity) {
+                f.screen.advanceSourceInput(181, 219);
+                assertTrue(f.selectedDraws().isEmpty(), "Completed source selection must retire its authored image and count");
+            }
+            assertEquals(9, f.menu.getSlot(31).getItem().getCount());
+            assertTrue(f.menu.getCarried().isEmpty());
+            verify(f.game.gameMode, never()).handleContainerInput(anyInt(), anyInt(), anyInt(), any(), any());
+            assertTrue(f.presentation.result(new NativeCookingSourceResult(drawing, true, true)));
+            assertTrue(f.presentation.idle());
+        }
+    }
+
     private static MouseButtonEvent pointer(final int button, final double x, final double y) {
         return new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
     }
@@ -916,10 +2156,110 @@ class NativeCookingScreenTest {
             return pointer(button, this.recipeX, this.recipeY);
         }
 
+        List<NativeUiPresentation.Draw> clearDraws() throws Exception {
+            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            final var draws = (List<NativeUiPresentation.Draw>) field.get(this.screen);
+            return draws.stream().filter(draw -> draw.box().node().name().equals("clear_text_button")).toList();
+        }
+
+        List<NativeUiPresentation.Draw> selectedDraws() throws Exception {
+            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            field.setAccessible(true);
+            final var draws = (List<NativeUiPresentation.Draw>) field.get(this.screen);
+            return draws.stream().filter(draw -> draw.box().node().properties().has("inventory_selected_slot")).toList();
+        }
+
+        void selectedFeedback(final int count, final int x, final int y) throws Exception {
+            final var selected = this.selectedDraws();
+            final var image = selected.stream().filter(draw -> draw.box().node().string("renderer", "").equals("inventory_item_renderer")).findFirst().orElseThrow();
+            final var label = selected.stream().filter(draw -> draw.box().node().string("inventory_count", "").equals("selected")).findFirst().orElseThrow();
+            assertTrue(label.box().visibleBounds().width() > 0 && label.box().visibleBounds().height() > 0);
+            assertEquals(21, image.box().bounds().width());
+            assertEquals(x - 1, image.box().bounds().x() + image.box().bounds().width() * .5F);
+            assertEquals(y - 2, image.box().bounds().y() + image.box().bounds().height() * .5F);
+            assertEquals(31, this.screen.nativeHoveredSlot(127, 219).index);
+            assertEquals(32, this.screen.nativeHoveredSlot(145, 219).index, "Selected images cannot replace the physical hit regions");
+            assertFalse(image.box().node().properties().has("inventory_slot"));
+            final var graphics = mock(GuiGraphicsExtractor.class, withSettings().extraInterfaces(IBedrockGuiItemStyle.class));
+            final var pose = new Matrix3x2fStack(8);
+            when(graphics.pose()).thenReturn(pose);
+            final var style = (IBedrockGuiItemStyle) graphics;
+            final var styles = new AtomicReference<>(NativeInventoryItemStyle.NORMAL);
+            when(style.stackanvil$itemStyle()).thenAnswer(_ -> styles.get());
+            doAnswer(call -> { styles.set(call.getArgument(0)); return null; }).when(style).stackanvil$itemStyle(any(NativeInventoryItemStyle.class));
+            doAnswer(call -> {
+                final ItemStack stack = call.getArgument(0);
+                assertEquals(count, stack.getCount());
+                assertTrue(ItemStack.isSameItemSameComponents(this.menu.getSlot(31).getItem(), stack));
+                assertEquals(image.box().bounds().x(), pose.m20());
+                assertEquals(image.box().bounds().y(), pose.m21());
+                assertEquals(.5F, styles.get().opacity());
+                stack.setCount(1);
+                return null;
+            }).when(graphics).item(any(ItemStack.class), anyInt(), anyInt());
+            final var extract = BedrockNativeContainerScreen.class.getDeclaredMethod("item", GuiGraphicsExtractor.class, NativeUiLayout.Box.class, int.class, int.class, float.class);
+            extract.setAccessible(true);
+            extract.invoke(this.screen, graphics, image.box(), x, y, .5F);
+            verify(graphics).item(any(ItemStack.class), eq(0), eq(0));
+            final var renderer = mock(NativeUiRenderer.class);
+            when(renderer.styled(any(), any(Component.class))).thenAnswer(call -> call.getArgument(1));
+            final var rendererField = BedrockNativeContainerScreen.class.getDeclaredField("renderer");
+            rendererField.setAccessible(true);
+            final var original = rendererField.get(this.screen);
+            try {
+                rendererField.set(this.screen, renderer);
+                final var decorate = BedrockNativeContainerScreen.class.getDeclaredMethod("count", GuiGraphicsExtractor.class, NativeUiLayout.Box.class, float.class);
+                decorate.setAccessible(true);
+                decorate.invoke(this.screen, graphics, label.box(), .5F);
+                verify(renderer).label(eq(graphics), eq(label.box()), eq(.5F), argThat(text -> text.getString().equals(Integer.toString(count))));
+            } finally { rendererField.set(this.screen, original); }
+            assertEquals(9, this.menu.getSlot(31).getItem().getCount());
+            assertTrue(this.menu.getCarried().isEmpty());
+        }
+
+        EditBox nativeEditor(final String retained) throws Exception {
+            return this.nativeEditor(retained, false);
+        }
+
+        EditBox nativeEditor(final String retained, final boolean exitHost) throws Exception {
+            final var next = message(2, true);
+            final var exported = JsonParser.parseString(NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 2).program()).getAsJsonObject();
+            final var definitions = exported.getAsJsonObject("definitions");
+            JsonParser.parseString(next.program()).getAsJsonObject().getAsJsonObject("definitions").entrySet()
+                    .forEach(entry -> definitions.add(entry.getKey(), entry.getValue().deepCopy()));
+            if (exitHost) definitions.getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
+                    .add("button_mappings", JsonParser.parseString("""
+                    [{"from_button_id":"button.menu_cancel","to_button_id":"button.menu_exit","mapping_type":"global"},
+                     {"from_button_id":"button.menu_inventory_cancel","to_button_id":"button.menu_inventory_exit","mapping_type":"global"}]
+                    """));
+            final var panel = definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value");
+            panel.getAsJsonArray("controls").add(JsonParser.parseString("""
+                    {"editor@common.text_edit_control":{"anchor_from":"top_left","anchor_to":"top_left",
+                    "offset":[20,20],"size":[120,20]}}
+                    """));
+            final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            assertTrue(this.controller.accept(this.owner, this.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
+            this.presentation.searchCapability(true);
+            this.presentation.restoreQuery(retained);
+            this.networking.when(() -> ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE)).thenReturn(true);
+            final var font = mock(Font.class);
+            when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
+            when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
+            when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
+            final var fontField = Screen.class.getDeclaredField("font");
+            fontField.setAccessible(true);
+            fontField.set(this.screen, font);
+            this.screen.prepare(font, 640, 320);
+            return this.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElseThrow();
+        }
+
         boolean recipeSelected() throws Exception {
             final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
             field.setAccessible(true);
-            final var draws = (List<com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation.Draw>) field.get(this.screen);
+            final var draws = (List<NativeUiPresentation.Draw>) field.get(this.screen);
             return draws.stream().anyMatch(draw -> draw.box().node().name().equals("selected_recipe"));
         }
 
@@ -932,7 +2272,9 @@ class NativeCookingScreenTest {
             return player;
         }
 
-        Fixture() throws Exception {
+        Fixture() throws Exception { this(NativeCookingControlStyle.MOUSE_AND_KEYBOARD); }
+
+        Fixture(final NativeCookingControlStyle controlStyle) throws Exception {
             this.singleton = mockStatic(Minecraft.class);
             this.networking = mockStatic(ClientPlayNetworking.class);
             this.entrypoint = mockStatic(ViaFabricPlusBedrock.class);
@@ -947,6 +2289,7 @@ class NativeCookingScreenTest {
                 when(this.window.getGuiScale()).thenReturn(1);
                 this.game.player = this.player;
                 this.game.gameMode = mock(MultiPlayerGameMode.class);
+                when(this.owner.decoratedHashOpsGenenerator()).thenReturn(mock(HashedPatchMap.HashGenerator.class));
                 final var options = mock(net.minecraft.client.Options.class);
                 final var optionsField = Minecraft.class.getDeclaredField("options");
                 optionsField.setAccessible(true);
@@ -954,6 +2297,16 @@ class NativeCookingScreenTest {
                 final var pick = net.minecraft.client.Options.class.getDeclaredField("keyPickItem");
                 pick.setAccessible(true);
                 pick.set(options, mock(net.minecraft.client.KeyMapping.class));
+                final var dropKey = mock(KeyMapping.class);
+                when(dropKey.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_Q);
+                final var dropField = Options.class.getDeclaredField("keyDrop");
+                dropField.setAccessible(true);
+                dropField.set(options, dropKey);
+                final var inventoryKey = mock(KeyMapping.class);
+                when(inventoryKey.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_E);
+                final var inventoryField = Options.class.getDeclaredField("keyInventory");
+                inventoryField.setAccessible(true);
+                inventoryField.set(options, inventoryKey);
                 this.player.containerMenu = this.menu;
                 final var connection = mock(Connection.class);
                 when(connection.isConnected()).thenReturn(true);
@@ -982,6 +2335,10 @@ class NativeCookingScreenTest {
                         mock(com.viaversion.viafabricplus.api.settings.base.EnumSetting.class);
                 when(implementation.settings()).thenReturn(settings);
                 when(settings.nativeInventoryScreens()).thenReturn(this.nativeInventoryScreens);
+                @SuppressWarnings("unchecked")
+                final EnumSetting<NativeCookingControlStyle> controls = mock(EnumSetting.class);
+                when(settings.nativeCookingControls()).thenReturn(controls);
+                when(controls.value()).thenReturn(controlStyle);
                 when(this.nativeInventoryScreens.isActive()).thenReturn(true);
                 when(settings.nativeUiScale()).thenReturn(uiScale);
                 when(uiScale.value()).thenReturn(com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale.DEFAULT);
@@ -1206,6 +2563,12 @@ class NativeCookingScreenTest {
         }
 
         void navigation(final long update, final int delta, final int tab, final int layout, final boolean forced, final NavigationHost host) {
+            this.navigation(update, delta, tab, layout, forced, host,
+                    delta < 0 ? "button.left_panel_tab_decrement" : "button.left_panel_tab_increment");
+        }
+
+        void navigation(final long update, final int delta, final int tab, final int layout, final boolean forced,
+                        final NavigationHost host, final String action) {
             final var source = message(update, true);
             final var exported = JsonParser.parseString(source.program()).getAsJsonObject();
             final var recipe = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.recipe").getAsJsonObject("value");
@@ -1226,7 +2589,7 @@ class NativeCookingScreenTest {
                   {"from_button_id":"button.menu_ok","mapping_type":"focused"}]}
                 """).getAsJsonObject();
             for (final var value : control.getAsJsonArray("button_mappings"))
-                value.getAsJsonObject().addProperty("to_button_id", delta < 0 ? "button.left_panel_tab_decrement" : "button.left_panel_tab_increment");
+                value.getAsJsonObject().addProperty("to_button_id", action);
             if (host == NavigationHost.VIEW_TABS || host == NavigationHost.FOCUSED_VIEW_TABS) {
                 for (final var value : control.getAsJsonArray("button_mappings")) {
                     value.getAsJsonObject().addProperty("to_button_id", delta < 0 ? "button.menu_tab_left" : "button.menu_tab_right");
@@ -1274,6 +2637,60 @@ class NativeCookingScreenTest {
             assertTrue(this.controller.accept(this.owner, this.menu, 5, changed, _ -> new ItemStack(Items.IRON_INGOT)));
             this.screen.containerTick();
         }
+    }
+
+    private static NativeCookingMessage messageWithHostAction(final String target, final boolean consume) {
+        final var next = message(2, true);
+        final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+        final var mappings = new JsonArray();
+        for (final String source : List.of("button.menu_select", "button.menu_ok")) {
+            final var mapping = new JsonObject();
+            mapping.addProperty("from_button_id", source);
+            mapping.addProperty("to_button_id", target);
+            mapping.addProperty("mapping_type", "pressed");
+            mapping.addProperty("consume_event", consume);
+            mappings.add(mapping);
+        }
+        program.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
+                .add("button_mappings", mappings);
+        return new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+    }
+
+    private static NativeCookingMessage resetMessage(final long update, final boolean selected) {
+        final var source = message(update, true);
+        final var exported = JsonParser.parseString(source.program()).getAsJsonObject();
+        final var definitions = exported.getAsJsonObject("definitions");
+        definitions.getAsJsonObject("furnace.recipe").getAsJsonObject("value").add("controls", JsonParser.parseString("""
+                [{"selected_recipe":{"type":"panel","bindings":[
+                  {"binding_name":"#is_recipe_selected_slot","binding_name_override":"#visible"}]}}]
+                """));
+        final var slot = definitions.getAsJsonObject("furnace.slot").deepCopy();
+        slot.getAsJsonObject("value").add("property_bag", JsonParser.parseString("""
+                {"#collection_name":"hotbar_items","#collection_index":0}
+                """));
+        slot.getAsJsonObject("value").getAsJsonArray("button_mappings").add(JsonParser.parseString("""
+                {"to_button_id":"button.container_slot_hovered","mapping_type":"pressed"}
+                """));
+        definitions.add("furnace.bundle_slot", slot);
+        final var controls = definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls");
+        controls.asList().stream().map(element -> element.getAsJsonObject()).filter(control -> control.has("hotbar_items"))
+                .findFirst().orElseThrow().getAsJsonObject("hotbar_items").addProperty("grid_item_template", "furnace.bundle_slot");
+        controls.add(JsonParser.parseString("""
+                {"reset":{"type":"input_panel","layer":-1,"size":[640,320],"button_mappings":[
+                 {"from_button_id":"button.menu_select","to_button_id":"button.container_reset_held","mapping_type":"pressed"},
+                 {"from_button_id":"button.menu_secondary_select","to_button_id":"button.container_reset_held","mapping_type":"pressed"},
+                 {"from_button_id":"button.menu_ok","to_button_id":"button.container_reset_held","mapping_type":"pressed"},
+                 {"from_button_id":"button.menu_right","to_button_id":"button.container_reset_held","mapping_type":"global"}]}}
+                """));
+        final var view = source.view();
+        final var book = view.book();
+        final var changedBook = new CookingUi.Book(book.layout(), book.forcedRecipeBookLayout(), book.tab(), book.filtering(),
+                book.foodCount(), book.itemCount(), book.blockCount(), book.tabLabel(), book.searchText(),
+                new CookingUi.Selection(selected ? "recipe_book" : "", selected ? 0 : -1), book.catalog(), book.visibleRecipes());
+        final var changedView = new CookingUi.MenuView(view.menuId(), view.family(), view.title(), view.slots(), view.cursor(), view.progress(), changedBook);
+        return NativeCookingMessage.create(CookingUi.fromProgram(exported), changedView, source.sequence(), update,
+                source.menuRevision(), source.inventoryRevision(), source.cursorRevision(), source.recipeItems());
     }
 
     private static NativeCookingMessage message(final long update, final boolean recipeVisible) {
@@ -1327,7 +2744,8 @@ class NativeCookingScreenTest {
                         JsonParser.parseString(
                                         """
                                         {"type":"button","size":[18,18],"button_mappings":[
-                                         {"from_button_id":"button.menu_select","to_button_id":"button.container_take_all_place_all","mapping_type":"pressed"}]}
+                                         {"from_button_id":"button.menu_select","to_button_id":"button.container_take_all_place_all","mapping_type":"pressed"},
+                                         {"from_button_id":"button.menu_secondary_select","to_button_id":"button.container_take_half_place_one","mapping_type":"pressed"}]}
                                         """)
                                 .getAsJsonObject()));
         definitions.add(

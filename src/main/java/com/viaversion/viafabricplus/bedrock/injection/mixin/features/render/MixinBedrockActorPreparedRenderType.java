@@ -12,7 +12,9 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorPreparedRenderType;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderTint;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPattern;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,6 +34,18 @@ public abstract class MixinBedrockActorPreparedRenderType implements IBedrockAct
     @Unique
     private BedrockActorTint bedrock$sampledTint;
 
+    @Unique
+    private GpuBufferSlice bedrock$pattern;
+
+    @Unique
+    private BedrockActorPattern bedrock$sampledPattern;
+
+    @Override
+    public void bedrock$pattern(final GpuBufferSlice slice, final BedrockActorPattern pattern) {
+        this.bedrock$pattern = slice;
+        this.bedrock$sampledPattern = pattern;
+    }
+
     @Override
     public void bedrock$tint(final GpuBufferSlice slice, final BedrockActorTint tint) {
         this.bedrock$tint = slice;
@@ -41,7 +55,8 @@ public abstract class MixinBedrockActorPreparedRenderType implements IBedrockAct
     @WrapMethod(method = "draw")
     private void bedrock$scopeTint(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
                                   final RenderPipeline pipeline, final Operation<Void> original) {
-        BedrockShaderTint.bind(this.bedrock$sampledTint, () -> original.call(info, pass, pipeline));
+        BedrockShaderPattern.bind(this.bedrock$sampledPattern,
+                () -> BedrockShaderTint.bind(this.bedrock$sampledTint, () -> original.call(info, pass, pipeline)));
     }
 
     @Override
@@ -54,5 +69,6 @@ public abstract class MixinBedrockActorPreparedRenderType implements IBedrockAct
                                   final RenderPipeline pipeline, final CallbackInfo ci) {
         if (this.bedrock$glint != null) pass.setUniform("BedrockGlintInfo", this.bedrock$glint);
         if (this.bedrock$tint != null) pass.setUniform("BedrockTintInfo", this.bedrock$tint);
+        if (this.bedrock$pattern != null) pass.setUniform("BedrockPatternInfo", this.bedrock$pattern);
     }
 }

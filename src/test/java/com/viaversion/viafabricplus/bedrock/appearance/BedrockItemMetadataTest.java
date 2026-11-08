@@ -53,9 +53,12 @@ final class BedrockItemMetadataTest {
         final var replacement = data.update(tag -> {
             tag.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, "fixture:replacement");
             tag.putInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG, 34);
+            tag.putBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG, true);
         });
         assertEquals("fixture:replacement", BedrockItemMetadata.get(replacement).identifier());
         assertEquals(34, BedrockItemMetadata.get(replacement).animation().useDurationTicks());
+        assertEquals(Boolean.TRUE, BedrockItemMetadata.get(replacement).retainsAirUse());
+        assertEquals(Boolean.FALSE, first.retainsAirUse());
         assertSame(first, BedrockItemMetadata.get(data));
         assertEquals(72, first.animation().useDurationTicks());
         BedrockItemMetadata.clear();
@@ -65,6 +68,7 @@ final class BedrockItemMetadataTest {
     @Test
     void missingAndInvalidNativeMetadataKeepJavaFallbacks() {
         assertNull(BedrockItemMetadata.get(null).identifier());
+        assertNull(BedrockItemMetadata.get(null).retainsAirUse());
         assertEquals(ItemAnimationData.EMPTY, BedrockItemMetadata.get(null).animation());
         final var malformed = new CompoundTag();
         malformed.putInt(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, 7);
@@ -78,6 +82,7 @@ final class BedrockItemMetadataTest {
         final var tag = new CompoundTag();
         tag.putString(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, "fixture:spear");
         tag.putInt(ItemDataRewriter.BEDROCK_USE_DURATION_TAG, 72);
+        tag.putBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG, false);
         final var animation = new CompoundTag();
         final var tags = new ListTag();
         tags.add(StringTag.valueOf("minecraft:is_spear"));

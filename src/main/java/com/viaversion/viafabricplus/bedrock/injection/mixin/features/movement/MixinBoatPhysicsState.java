@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.viaversion.viafabricplus.bedrock.input.BedrockBoatInput;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -12,6 +13,9 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AbstractBoat.class)
 public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat {
@@ -35,6 +39,11 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
     @Shadow @Final private static EntityDataAccessor<Boolean> DATA_ID_PADDLE_LEFT;
     @Shadow @Final private static EntityDataAccessor<Boolean> DATA_ID_PADDLE_RIGHT;
     @Shadow @Final private static EntityDataAccessor<Integer> DATA_ID_BUBBLE_TIME;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void gatherPassengerInputBeforeVehicleMovement(final CallbackInfo ci) {
+        BedrockBoatInput.beforeTick((AbstractBoat) (Object) this);
+    }
 
     @Override
     public void captureBoatPhysics(final PhysicalState.Builder state) {

@@ -7,10 +7,12 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.HumanoidArm;
 
 import java.util.Map;
 import org.joml.Matrix4f;
@@ -20,6 +22,7 @@ final class BedrockPlayerModel extends PlayerModel {
     private final Map<String, ModelPart> children;
     private final Map<String, ModelPart> ordinary;
     private final BedrockAnimatedModel animated;
+    private final float handOffset;
 
     BedrockPlayerModel(
             final ModelPart root,
@@ -30,6 +33,7 @@ final class BedrockPlayerModel extends PlayerModel {
         this.children = children;
         this.ordinary = Map.copyOf(children);
         this.animated = animated;
+        this.handOffset = slim ? .5F / 16F : 0F;
     }
 
     @Override
@@ -51,6 +55,22 @@ final class BedrockPlayerModel extends PlayerModel {
         this.children.clear();
         this.children.put("animated", this.animated.model().root());
     }
+
+    @Override
+    public void translateToHand(final AvatarRenderState state, final HumanoidArm arm, final PoseStack poses) {
+        final var matrix = this.children.get("animated") == this.animated.model().root()
+                ? this.animated.boneMatrix(arm == HumanoidArm.RIGHT ? "rightarm" : "leftarm") : null;
+        if (matrix == null) {
+            super.translateToHand(state, arm, poses);
+            return;
+        }
+        this.root().translateAndRotate(poses);
+        // SRT decomposition loses inherited shear and reflection, and is undefined for collapsed bones.
+        matrix.m30(matrix.m30() / 16F + (arm == HumanoidArm.RIGHT ? this.handOffset : -this.handOffset))
+                .m31(matrix.m31() / 16F).m32(matrix.m32() / 16F);
+        poses.mulPose(matrix);
+    }
+
     Map<String, Matrix4f> boneMatrices() { return this.animated.boneMatrices(); }
 
     /** Uses global bind/current transforms only while the native hierarchy is the rendered tree. */

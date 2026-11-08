@@ -33,7 +33,10 @@ public abstract class MixinNativeUiExtraction {
             return;
         }
         final var viewport = nativeScreen.nativeViewport();
-        final int nativeX = (int) viewport.pointer(x), nativeY = (int) viewport.pointer(y);
+        final var window = this.minecraft.getWindow();
+        // Preserve host pointer precision until conversion to native units.
+        final int nativeX = (int) viewport.pointerX(this.minecraft.mouseHandler.getScaledXPos(window));
+        final int nativeY = (int) viewport.pointerY(this.minecraft.mouseHandler.getScaledYPos(window));
         original.call(screen, new NativeUiGraphics(this.minecraft, this.guiRenderState, graphics, viewport, nativeX, nativeY),
             nativeX, nativeY, delta);
     }

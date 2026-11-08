@@ -9,10 +9,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.Connection;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
+import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
 import net.raphimc.viabedrock.api.model.NativeBlockView;
 
 /** Client lifecycle adapter for the core's authoritative block mirror. */
@@ -51,10 +54,29 @@ public final class BedrockNativeBlocks {
         });
     }
 
+    /** Immutable accepted world settings for this level, or null before its native reset. */
+    public static NativeBlockIdentifiers.Reset worldSettings() {
+        synchronizeLevel(Minecraft.getInstance());
+        return VIEW.world();
+    }
+
+    /** Exact accepted StartGame version for this level, or null before its native reset. */
+    public static String baseGameVersion() {
+        final var world = worldSettings();
+        return world == null ? null : world.baseGameVersion();
+    }
+
     /** Exact native runtime identity and properties for either block layer on the client thread. */
     public static NativeBlockIdentifiers.Name state(final int x, final int y, final int z, final int layer) {
         synchronizeLevel(Minecraft.getInstance());
         return VIEW.state(x, y, z, layer);
+    }
+
+    /** Known physical data for this accepted level; null leaves unresolved classes with the existing renderer. */
+    public static NativeBlockGeometry geometry(final BlockGetter owner, final BlockPos pos) {
+        if (owner == null || owner != level) return null;
+        final var state = VIEW.state(pos.getX(), pos.getY(), pos.getZ(), 0);
+        return state == null ? null : state.geometry();
     }
 
     /** Worker-safe fluid query. Null retains vanilla behavior until this world's native mirror is ready. */

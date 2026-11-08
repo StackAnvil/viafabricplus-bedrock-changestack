@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class NativePlayerHelpTextTest {
+class NativeInventoryHelpTextTest {
     @Test
     void inputNamesReplaceVisibleComponentTextWithoutChangingFormattingOrHiddenContent() {
         final var scene = JsonParser.parseString("""
@@ -20,7 +20,7 @@ class NativePlayerHelpTextTest {
                   {"type":"label","visible":false,"text":":unsupported:","text_component":":unsupported:"}
                 ]}}
                 """).getAsJsonObject();
-        NativePlayerHelpText.resolve(scene, token -> token.equals("_input_key.inventory") ? "$E" : null);
+        NativeInventoryHelpText.resolve(scene, token -> token.equals("_input_key.inventory") ? "$E" : null);
         final var label = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals("Press $E", label.get("text").getAsString());
         final var styled = label.getAsJsonObject("text_component").getAsJsonArray("extra").get(0).getAsJsonObject();
@@ -29,6 +29,6 @@ class NativePlayerHelpTextTest {
         final var hidden = scene.getAsJsonObject("root").getAsJsonArray("children").get(1).getAsJsonObject();
         assertEquals(":unsupported:", hidden.get("text").getAsString());
         hidden.addProperty("visible", true);
-        assertThrows(IllegalArgumentException.class, () -> NativePlayerHelpText.resolve(scene, token -> null));
+        assertThrows(IllegalArgumentException.class, () -> NativeInventoryHelpText.resolve(scene, token -> null));
     }
 }

@@ -11,6 +11,7 @@ import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -35,11 +36,13 @@ public abstract class MixinBedrockCameraShake {
 
     @Inject(method = "alignWithEntity", at = @At("HEAD"))
     private void prepareServerPose(final float partialTick, final CallbackInfo ci) {
+        if ((Object) this != Minecraft.getInstance().gameRenderer.mainCamera()) return;
         BedrockCameraPosition.beginFrame(partialTick);
     }
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void applyServerShake(final float partialTick, final CallbackInfo ci) {
+        if ((Object) this != Minecraft.getInstance().gameRenderer.mainCamera()) return;
         final CameraPose normal = CameraPose.fromDegrees(new CameraPose.Vector((float) this.position.x,
                 (float) this.position.y, (float) this.position.z), this.xRot, this.yRot,
                 this.fov, net.minecraft.client.Minecraft.getInstance().options.getCameraType() == net.minecraft.client.CameraType.FIRST_PERSON

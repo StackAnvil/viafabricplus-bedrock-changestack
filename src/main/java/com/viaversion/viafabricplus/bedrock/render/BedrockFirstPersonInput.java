@@ -29,6 +29,7 @@ final class BedrockFirstPersonInput {
         // Native clears actor, head, and body rotations while rendering hands. Camera pitch remains a variable.
         queries.put("target_x_rotation", 0F);
         queries.put("target_y_rotation", 0F);
+        queries.put("head_x_rotation", 0F);
         variables.put("player_arm_height", oldMainHeight + (mainHeight - oldMainHeight) * partialTick);
         context.put("player_offhand_arm_height", oldOffHeight + (offHeight - oldOffHeight) * partialTick);
         final var query = actor.queries().get("get_default_bone_pivot");

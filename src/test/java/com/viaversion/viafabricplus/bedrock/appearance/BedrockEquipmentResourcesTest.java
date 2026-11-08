@@ -6,6 +6,9 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.nio.charset.StandardCharsets;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
 import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
@@ -60,6 +63,34 @@ final class BedrockEquipmentResourcesTest {
                         .replace("\"texturewidth\":64", "\"texturewidth\":128").getBytes(StandardCharsets.UTF_8)));
         final var overridden = BedrockEquipmentResources.merge(builtin, List.of(replacement));
         assertEquals(128, overridden.getModels().entityModels().get("geometry.armor.chest").getTextureSize().getX());
+    }
+
+    @Test
+    void retainsShieldAtlasImagesAndAppliesServerReplacementsInPackOrder() throws Exception {
+        final byte[] shield = """
+                {"format_version":"1.10.0","minecraft:attachable":{"description":{
+                  "identifier":"minecraft:shield","textures":{"pattern":"atlas.shield"}}}}
+                """.getBytes(StandardCharsets.UTF_8);
+        final var builtin = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/attachables/shield.json", shield,
+                "library/vanilla/textures/entity/shield_patterns/base.png", pixel(0xFF123456),
+                "library/vanilla/textures/entity/shield_patterns/stripe_bottom.png", pixel(0xFF445566),
+                "library/vanilla/textures/entity/unreferenced.png", pixel(0xFF778899)));
+        final var resolved = BedrockEquipmentResources.merge(builtin, List.of(new NativeActorLibrary.Layer(true, Map.of(
+                "manifest.json", manifest(), "textures/entity/shield_patterns/stripe_bottom.png", pixel(0xFFABCDEF)))));
+        final var packs = resolved.getPackStackTopToBottom();
+        final var stripe = packs.stream().map(pack -> pack.content().getShortnameImage("textures/entity/shield_patterns/stripe_bottom"))
+                .filter(image -> image != null).findFirst().orElseThrow().getImage();
+        assertEquals(0xFFABCDEF, stripe.getRGB(0, 0));
+        final var base = packs.stream().map(pack -> pack.content().getShortnameImage("textures/entity/shield_patterns/base"))
+                .filter(image -> image != null).findFirst().orElseThrow().getImage();
+        assertEquals(0xFF123456, base.getRGB(0, 0));
+        assertTrue(packs.stream().allMatch(pack -> pack.content().getShortnameImage("textures/entity/unreferenced") == null));
+    }
+
+    private static byte[] pixel(final int argb) throws Exception {
+        final var image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB); image.setRGB(0, 0, argb);
+        final var output = new ByteArrayOutputStream(); ImageIO.write(image, "png", output); return output.toByteArray();
     }
 
     private static byte[] manifest() {

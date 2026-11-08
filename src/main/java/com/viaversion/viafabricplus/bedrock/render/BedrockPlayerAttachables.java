@@ -16,6 +16,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 
 import java.io.IOException;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,6 +60,7 @@ public final class BedrockPlayerAttachables {
     private static ResourcePackStorage currentPacks;
     private static Object currentLevel;
     private static BedrockActorMaterialDefinitions materials;
+    private static Optional<BedrockShieldAtlas> shieldAtlas;
 
     private BedrockPlayerAttachables() {
     }
@@ -159,14 +161,15 @@ public final class BedrockPlayerAttachables {
         for (final EquipmentSlot slot : firstPerson ? List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND) : SLOTS) {
             final ItemStack stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
-            if (hand && (requiresBannerAtlas(stack) || !BedrockPlayerSkins.options(state.skin).rendering().getOrDefault("enable_attachables", true))) continue;
+            final var appearance = BedrockShieldPatterns.get(stack);
+            if (hand && (requiresBannerAtlas(stack) && !appearance.patterned()
+                    || !BedrockPlayerSkins.options(state.skin).rendering().getOrDefault("enable_attachables", true))) continue;
             final Map<String, Object> context = Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
             final Map<String, Object> itemQueries = new HashMap<>(queries);
             itemQueries.put("get_animation_frame", BedrockFirstPersonItemRendering.animationFrame(stack));
             final Map<String, Float> variables = Map.of("is_first_person", firstPerson ? 1F : 0F,
                     "is_enchanted", stack.hasFoil() ? 1F : 0F,
-                    // Patterned hand items retain their atlas fallback, but plain native controllers still read this flag.
-                    "is_patterned", 0F);
+                    "is_patterned", appearance.patterned() ? 1F : 0F);
             ItemIdentity identity;
             try {
                 identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()), properties,
@@ -227,6 +230,9 @@ public final class BedrockPlayerAttachables {
                     for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), selected.materials()).entrySet()) {
                         final var material = (hand && gui == null ? materials.heldItemMaterial(group.getKey()) : materials.material(group.getKey())).orElse(null);
                         if (material == null || material.glint() && glintFrame == null || selected.textures().size() < material.textureCount()) { supported = false; break; }
+                        final var atlas = material.pattern() ? shieldAtlas(packs) : null;
+                        final var pattern = atlas == null ? null : appearance.draw(atlas);
+                        if (material.pattern() && pattern == null) { supported = false; break; }
                         final List<Identifier> textures = new ArrayList<>();
                         for (int index = 0; index < material.textureCount(); index++) {
                             final Identifier texture = texture(selected.textures().get(index), packs);
@@ -241,7 +247,7 @@ public final class BedrockPlayerAttachables {
                             model = model(geometry, group.getValue());
                             equipped.resource.models.put(key, model);
                         }
-                        slotSurfaces.add(new Surface(slot, model, selected, pose, bindings, renderType(List.copyOf(textures), selected, material, glintFrame)));
+                        slotSurfaces.add(new Surface(slot, model, selected, pose, bindings, renderType(List.copyOf(textures), selected, material, glintFrame, pattern)));
                     }
                     if (!supported) break;
                 }
@@ -381,7 +387,7 @@ public final class BedrockPlayerAttachables {
         };
     }
 
-    private static java.awt.image.BufferedImage texturePixels(final String path, final ResourcePackStorage packs) {
+    private static BufferedImage texturePixels(final String path, final ResourcePackStorage packs) {
         for (final var pack : packs.getPackStackTopToBottom()) {
             final var image = pack.content().getShortnameImage(path);
             if (image != null) return image.getImage();
@@ -389,39 +395,53 @@ public final class BedrockPlayerAttachables {
         return null;
     }
 
+    private static BedrockShieldAtlas shieldAtlas(final ResourcePackStorage packs) {
+        if (shieldAtlas == null) shieldAtlas = Optional.ofNullable(BedrockShieldAtlas.build(path -> texturePixels(path, packs)));
+        return shieldAtlas.orElse(null);
+    }
+
     private static Identifier texture(final String path, final ResourcePackStorage packs) {
         final Identifier cached = TEXTURES.get(path);
         if (cached != null) return cached;
-        for (final var pack : packs.getPackStackTopToBottom()) {
-            final var image = pack.content().getShortnameImage(path);
-            if (image == null) continue;
-            final var pixels = image.getImage();
-            if (pixels == null || pixels.getWidth() < 1 || pixels.getHeight() < 1 || pixels.getWidth() > 4096 || pixels.getHeight() > 4096) return null;
-            final NativeImage nativeImage = new NativeImage(pixels.getWidth(), pixels.getHeight(), false);
-            for (int y = 0; y < pixels.getHeight(); y++) for (int x = 0; x < pixels.getWidth(); x++) {
-                final int argb = pixels.getRGB(x, y);
-                nativeImage.setPixelABGR(x, y, (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF));
-            }
-            final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "attachables/" + TEXTURES.size());
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, nativeImage));
-            TEXTURES.put(path, id);
-            return id;
+        if (path.equals("atlas.shield")) {
+            final var atlas = shieldAtlas(packs);
+            return atlas == null ? null : uploadTexture(path, atlas.image());
         }
-        return null;
+        final var pixels = texturePixels(path, packs);
+        return pixels == null ? null : uploadTexture(path, pixels);
+    }
+
+    private static Identifier uploadTexture(final String path, final BufferedImage pixels) {
+        if (pixels.getWidth() < 1 || pixels.getHeight() < 1 || pixels.getWidth() > 4096 || pixels.getHeight() > 4096) return null;
+        final NativeImage nativeImage = new NativeImage(pixels.getWidth(), pixels.getHeight(), false);
+        for (int y = 0; y < pixels.getHeight(); y++) for (int x = 0; x < pixels.getWidth(); x++) {
+            final int argb = pixels.getRGB(x, y);
+            nativeImage.setPixelABGR(x, y, (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF));
+        }
+        final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "attachables/" + TEXTURES.size());
+        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, nativeImage));
+        TEXTURES.put(path, id);
+        return id;
     }
 
     private static RenderType renderType(final List<Identifier> textures, final BedrockPlayerControllers.Surface selection,
-                                         final BedrockActorMaterialDefinitions.Material material, final BedrockActorGlintFrames.Frame frame) {
+                                         final BedrockActorMaterialDefinitions.Material material, final BedrockActorGlintFrames.Frame frame,
+                                         final BedrockActorPattern pattern) {
         final boolean nether = BedrockActorRenderTypes.usesNetherLighting();
         if (material.glint()) {
+            if (pattern != null) return BedrockActorRenderTypes.createPattern(textures, material, selection.ignoreLighting(),
+                    selection.lightMultiplier(), BedrockActorUvTransform.IDENTITY, nether, pattern, frame);
             // Target item renderers supply UVScale(.5,.5); retain this extraction frame for the queued draw.
             return BedrockActorRenderTypes.createFrameGlint(textures, material, selection.ignoreLighting(),
                     selection.lightMultiplier(), frame, .5F, .5F, nether);
         }
         final MaterialKey key = new MaterialKey(textures, material, selection.ignoreLighting(), selection.lightMultiplier(),
-                selection.uv(), nether);
+                selection.uv(), nether, pattern);
         return RENDER_TYPES.computeIfAbsent(key, value -> {
             final var uv = value.uv();
+            if (value.pattern() != null) return BedrockActorRenderTypes.createPattern(value.textures(), value.material(),
+                    value.ignoreLighting(), value.multiplier(),
+                    new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()), value.nether(), value.pattern(), null);
             return BedrockActorRenderTypes.create(value.textures(), value.material(), value.ignoreLighting(),
                     value.multiplier(), new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()), value.nether());
         });
@@ -441,6 +461,8 @@ public final class BedrockPlayerAttachables {
         currentPacks = null;
         currentLevel = null;
         materials = null;
+        shieldAtlas = null;
+        BedrockShieldPatterns.clear();
     }
 
     public interface State {
@@ -455,7 +477,7 @@ public final class BedrockPlayerAttachables {
                        Map<String, BedrockBoneAnimation.Transform> pose) {}
 
     private record MaterialKey(List<Identifier> textures, BedrockActorMaterialDefinitions.Material material,
-                               boolean ignoreLighting, float multiplier, BedrockPlayerControllers.Uv uv, boolean nether) {}
+                               boolean ignoreLighting, float multiplier, BedrockPlayerControllers.Uv uv, boolean nether, BedrockActorPattern pattern) {}
 
     private record GeometryModelKey(String source, Set<String> bones) {}
 

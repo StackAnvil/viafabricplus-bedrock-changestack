@@ -16,6 +16,49 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeContainerDrawsTest {
     @Test
+    void keyboardFocusKeepsItsVisualStateWhenThePointerIsOutsideTheControls() {
+        final var scene = NativeUiScene.parse("""
+                {"format":1,"root":{"name":"host","type":"panel","size":[100,100],
+                  "button_mappings":[{"from_button_id":"button.menu_right","to_button_id":"button.menu_right",
+                    "mapping_type":"global","scope":"view"}],"children":[
+                  {"name":"first","type":"toggle","toggle_state":true,"focus_enabled":true,"anchor_from":"top_left","anchor_to":"top_left",
+                    "size":[40,40],"checked_control":"first_default","checked_hover_control":"first_focused",
+                    "children":[{"name":"first_default","type":"image"},{"name":"first_focused","type":"image"}]},
+                  {"name":"second","type":"toggle","toggle_state":true,"focus_enabled":true,"anchor_from":"top_left","anchor_to":"top_left",
+                    "offset":[50,0],"size":[40,40],"checked_control":"second_default","checked_hover_control":"second_focused",
+                    "children":[{"name":"second_default","type":"image"},{"name":"second_focused","type":"image"}]}]}}
+                """, Set.of()).root();
+        final var root = layout(scene);
+        final var lifecycle = new NativeUiAnimationLifecycle(scene);
+        final var input = new NativeContainerInput(_ -> { });
+        input.prepare(scene);
+        final var draws = new NativeContainerDraws();
+        final var initial = draws.update(root, 60, 20, lifecycle.animations(), input, 0);
+        input.layout(root, initial, 100, 100);
+        input.button("button.menu_right", true, 1, 0, true);
+        assertSame(scene.children().getFirst(), input.focused());
+        final var focused = draws.update(root, 60, 20, lifecycle.animations(), input, 0);
+        assertTrue(focused.stream().anyMatch(draw -> draw.box().node().name().equals("first_focused")));
+        assertFalse(focused.stream().anyMatch(draw -> draw.box().node().name().equals("first_default")));
+        assertFalse(focused.stream().anyMatch(draw -> draw.box().node().name().equals("second_focused")));
+        final var moved = draws.update(root, 91, 91, lifecycle.animations(), input, 1);
+        assertTrue(moved.stream().anyMatch(draw -> draw.box().node().name().equals("first_focused")));
+        input.layout(root, moved, 100, 100);
+        input.pointer(91, 91, 1, 2, true);
+        assertSame(scene.children().getFirst(), input.focused());
+        final var pointer = draws.update(root, 91, 91, lifecycle.animations(), input, 2);
+        assertTrue(pointer.stream().anyMatch(draw -> draw.box().node().name().equals("first_default")));
+        assertFalse(pointer.stream().anyMatch(draw -> draw.box().node().name().equals("first_focused")));
+        input.button("button.menu_right", false, 1, 2, true);
+        input.button("button.menu_right", true, 1, 3, true);
+        assertSame(scene.children().getLast(), input.focused());
+        final var next = draws.update(root, 91, 91, lifecycle.animations(), input, 3);
+        assertTrue(next.stream().anyMatch(draw -> draw.box().node().name().equals("second_focused")));
+        assertTrue(next.stream().anyMatch(draw -> draw.box().node().name().equals("first_default")));
+        assertFalse(next.stream().anyMatch(draw -> draw.box().node().name().equals("first_focused")));
+    }
+
+    @Test
     void aStationaryPointerDoesNotFreezeFadesOrEventResets() {
         final var scene = NativeUiScene.parse("""
                 {"format":1,"root":{"name":"backdrop","type":"image","alpha":0.4,"size":[100,100],

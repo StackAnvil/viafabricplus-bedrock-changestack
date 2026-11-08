@@ -8,9 +8,12 @@ package com.viaversion.viafabricplus.bedrock.injection.access;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorGlint;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
 
 public interface IBedrockActorDynamicData {
     GpuBufferSlice bedrock$writeGlint(BedrockActorGlint glint);
 
     GpuBufferSlice bedrock$writeTint(BedrockActorTint tint);
+
+    GpuBufferSlice bedrock$writePattern(BedrockActorPattern pattern);
 }

@@ -69,8 +69,13 @@ public abstract class MixinItemUseControl {
         target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
     private InteractionResult admitAirUse(final MultiPlayerGameMode gameMode, final Player player,
                                           final InteractionHand hand, final Operation<InteractionResult> original) {
-        return BedrockItemUse.beginAirUse(hand, player.getItemInHand(hand))
-            ? original.call(gameMode, player, hand) : InteractionResult.PASS;
+        if (!BedrockItemUse.beginAirUse(hand, player.getItemInHand(hand))) {
+            return InteractionResult.PASS;
+        }
+        BedrockItemUse.beginItemPrediction(hand, player.getItemInHand(hand));
+        final InteractionResult result = original.call(gameMode, player, hand);
+        BedrockItemUse.airResult(hand);
+        return result;
     }
 
     @Inject(method = "startUseItem", at = @At("RETURN"))

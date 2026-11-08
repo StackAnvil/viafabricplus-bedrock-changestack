@@ -14,6 +14,7 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorPrepar
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorRenderType;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorGlint;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorUvTransform;
 import net.minecraft.client.renderer.DynamicGpuData;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
@@ -41,6 +42,12 @@ public abstract class MixinBedrockActorRenderType implements IBedrockActorRender
     @Unique
     private BedrockActorTint bedrock$tint;
 
+    @Unique
+    private BedrockActorPattern bedrock$pattern;
+
+    @Override
+    public void bedrock$pattern(final BedrockActorPattern pattern) { this.bedrock$pattern = pattern; }
+
     @Override
     public void bedrock$tint(final BedrockActorTint tint) { this.bedrock$tint = tint; }
 
@@ -51,6 +58,10 @@ public abstract class MixinBedrockActorRenderType implements IBedrockActorRender
 
     @Inject(method = "prepare", at = @At("RETURN"))
     private void bedrock$prepareMaterialUniforms(final CallbackInfoReturnable<PreparedRenderType> cir) {
+        if (this.bedrock$pattern != null) {
+            final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).bedrock$writePattern(this.bedrock$pattern);
+            ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).bedrock$pattern(slice, this.bedrock$pattern);
+        }
         if (this.bedrock$tint != null) {
             final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).bedrock$writeTint(this.bedrock$tint);
             ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).bedrock$tint(slice, this.bedrock$tint);

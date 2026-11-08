@@ -28,8 +28,17 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.api.model.NativeCookingControl;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
+import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
+import net.raphimc.viabedrock.api.model.NativeCookingQuery;
+import net.raphimc.viabedrock.api.model.NativeCookingQueryResult;
+import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
+import java.util.concurrent.atomic.AtomicLong;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -51,22 +60,148 @@ class NativeCookingPresentationTest {
     }
 
     @Test
-    void anOlderCellExitCannotEraseNewSelectionOrAdvanceItsRevision() {
+    void bundleCompletionPreservesBufferedSearchAndPlaysOnlyTheMatchingOperationOnce() {
+        final var p = new NativeCookingPresentation(message(CookingUi.Family.FURNACE, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)));
+        final var sent = new ArrayList<NativeCookingBundleAction>();
+        final var queries = new ArrayList<NativeCookingQuery>();
+        final var sounds = new ArrayList<NativeBundleResult.Sound>();
+        p.bundleCapability(true);
+        p.searchCapability(true);
+        assertTrue(p.bundle("inventory_items", 0, NativeBundleAction.Kind.PRIMARY, 2, -1, sent::add));
+        assertTrue(p.query("iron"));
+        assertFalse(p.flushQuery(queries::add));
+        assertTrue(p.update(message(CookingUi.Family.FURNACE, 2), Map.of(7, new ItemStack(Items.IRON_INGOT))));
+        assertTrue(p.result(NativeCookingBundleResult.reply(sent.getFirst(), true, false), sounds::add));
+        assertFalse(p.result(NativeCookingBundleResult.reply(sent.getFirst(), true, false), sounds::add));
+        assertEquals(List.of(NativeBundleResult.Sound.INSERT), sounds);
+        assertEquals("iron", p.query());
+        assertTrue(p.flushQuery(queries::add));
+        assertEquals("iron", queries.getFirst().text());
+        assertEquals(2, queries.getFirst().requestSequence());
+        p.retire();
+        assertFalse(p.result(NativeCookingBundleResult.reply(sent.getFirst(), true, false), sounds::add));
+    }
+
+    @Test
+    void helpRetainsPendingSearchAndTheOpeningWhileSourceSnapshotsAdvance() {
         for (final var family : CookingUi.Family.values()) {
-            final var presentation = new NativeCookingPresentation(message(family, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)));
-            assertTrue(presentation.select("recipe_book", 0));
-            assertTrue(presentation.select("inventory_items", 3));
-            final long revision = presentation.revision();
-            assertFalse(presentation.deselect("recipe_book", 0));
-            assertFalse(presentation.deselect("inventory_items", 2));
-            assertEquals(revision, presentation.revision());
-            assertTrue(presentation.deselect("inventory_items", 3));
-            assertEquals(revision + 1, presentation.revision());
-            assertFalse(presentation.deselect("", -1));
-            assertTrue(presentation.select("recipe_book", 0));
-            assertTrue(presentation.update(message(family, 2), Map.of(7, new ItemStack(Items.IRON_INGOT))));
-            assertTrue(presentation.deselect("recipe_book", 0));
+            final var p = new NativeCookingPresentation(message(family, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)));
+            final var sent = new ArrayList<NativeCookingQuery>();
+            p.searchCapability(true);
+            assertTrue(p.query("iron"));
+            assertTrue(p.flushQuery(sent::add));
+            p.openHelp();
+            assertTrue(p.help().active());
+            final var scene = p.resolve(5, "", slots(), Map.of(), false).scene();
+            assertTrue(nodes(scene.getAsJsonObject("root")).stream().anyMatch(node -> node.has("help_topic")
+                    && node.get("help_topic").getAsInt() == 31 && node.get("toggle_state").getAsBoolean()));
+            assertTrue(p.update(message(family, 2), Map.of(7, new ItemStack(Items.IRON_INGOT))));
+            assertTrue(p.result(new NativeCookingQueryResult(sent.getFirst(), true)));
+            assertTrue(p.help().active());
+            assertEquals("iron", p.query());
+            assertTrue(p.help().close());
+            assertFalse(p.help().active());
+            assertEquals(3, p.message().sequence());
+            assertEquals(2, p.message().updateSequence());
+            assertFalse(p.resolve(5, "", slots(), Map.of(), false).recipes().isEmpty());
+            assertEquals(1, sent.size());
         }
+    }
+
+    @Test
+    void queuedSearchCoalescesEditsAndAnOlderReplyCannotEraseLaterTyping() {
+        final var p = new NativeCookingPresentation(message(CookingUi.Family.FURNACE, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)));
+        final var sent = new ArrayList<NativeCookingQuery>();
+        assertFalse(p.query("unavailable"));
+        p.searchCapability(true);
+        assertTrue(p.query("i"));
+        assertTrue(p.query("ir"));
+        assertTrue(p.flushQuery(sent::add));
+        assertEquals(List.of("ir"), sent.stream().map(NativeCookingQuery::text).toList());
+        assertTrue(p.query("iron"));
+        assertFalse(p.flushQuery(sent::add));
+        assertTrue(p.update(message(CookingUi.Family.FURNACE, 2), Map.of(7, new ItemStack(Items.IRON_INGOT))));
+        assertEquals("iron", p.query());
+        assertTrue(p.result(new NativeCookingQueryResult(sent.getFirst(), true)));
+        assertEquals("iron", p.query());
+        assertTrue(p.flushQuery(sent::add));
+        assertEquals(List.of("ir", "iron"), sent.stream().map(NativeCookingQuery::text).toList());
+        assertEquals(2, sent.getLast().requestSequence());
+        assertFalse(p.result(new NativeCookingQueryResult(sent.getFirst(), true)));
+        assertTrue(p.update(message(CookingUi.Family.FURNACE, 3), Map.of(7, new ItemStack(Items.IRON_INGOT))));
+        assertTrue(p.result(new NativeCookingQueryResult(sent.getLast(), true)));
+        assertTrue(p.idle());
+        assertEquals("iron", p.query());
+    }
+
+    @Test
+    void searchWaitsForRecipeReleaseAndSharesItsRequestSequence() {
+        final var first = message(CookingUi.Family.FURNACE, 1);
+        final var actions = new NativeCookingActions(first, () -> 0);
+        actions.presented(first, new CookingUi.RecipeActionScope(Map.of(7, Set.of(NativeCookingAction.Mode.PRIMARY.button()))));
+        final var commands = new ArrayList<NativeCookingAction>();
+        final var edits = new ArrayList<NativeCookingQuery>();
+        assertTrue(actions.send(7, NativeCookingAction.Mode.PRIMARY, 1, 0, commands::add));
+        assertFalse(actions.query("iron", edits::add));
+        assertTrue(actions.result(new NativeCookingActionResult(commands.getFirst(), true, true)));
+        assertFalse(actions.query("iron", edits::add));
+        assertTrue(actions.send(7, NativeCookingAction.Mode.PRIMARY, 1, 2, commands::add));
+        assertTrue(actions.result(new NativeCookingActionResult(commands.getLast(), true, true)));
+        assertTrue(actions.query("iron", edits::add));
+        assertEquals(3, edits.getFirst().requestSequence());
+        assertFalse(actions.send(7, NativeCookingAction.Mode.PRIMARY, 1, 0, commands::add));
+        assertTrue(actions.result(new NativeCookingQueryResult(edits.getFirst(), true)));
+        assertFalse(actions.query("another", edits::add));
+        final var next = message(CookingUi.Family.FURNACE, 2);
+        actions.update(next);
+        assertTrue(actions.query("another", edits::add));
+        assertEquals(4, edits.getLast().requestSequence());
+    }
+
+    @Test
+    void anAcknowledgmentWithoutItsReplacementSnapshotStillTimesOut() {
+        final var clock = new AtomicLong();
+        final var p = new NativeCookingPresentation(message(CookingUi.Family.FURNACE, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)), clock::get);
+        final var sent = new ArrayList<NativeCookingQuery>();
+        p.searchCapability(true);
+        p.query("iron");
+        assertTrue(p.flushQuery(sent::add));
+        assertTrue(p.result(new NativeCookingQueryResult(sent.getFirst(), true)));
+        assertFalse(p.idle());
+        clock.set(10_000_000_000L);
+        assertTrue(p.expired());
+        final var current = new NativeCookingPresentation(message(CookingUi.Family.FURNACE, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)), clock::get);
+        current.searchCapability(true);
+        current.query("stone");
+        assertTrue(current.flushQuery(sent::add));
+        assertTrue(current.result(new NativeCookingQueryResult(sent.getLast(), true)));
+        assertTrue(current.update(message(CookingUi.Family.FURNACE, 2), Map.of(7, new ItemStack(Items.IRON_INGOT))));
+        clock.set(20_000_000_000L);
+        assertFalse(current.expired());
+        assertTrue(current.idle());
+    }
+
+    @Test
+    void ambiguousSearchSendTimeoutAndCapabilityWithdrawalRetireTheOpening() {
+        final var clock = new AtomicLong();
+        final var p = new NativeCookingPresentation(message(CookingUi.Family.FURNACE, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)), clock::get);
+        p.searchCapability(true);
+        assertTrue(p.query("iron"));
+        assertTrue(p.flushQuery(_ -> {}));
+        clock.set(10_000_000_000L);
+        assertTrue(p.expired());
+        assertFalse(p.query("later"));
+        final var other = new NativeCookingPresentation(message(CookingUi.Family.FURNACE, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)));
+        other.searchCapability(true);
+        assertTrue(other.query("iron"));
+        other.searchCapability(false);
+        assertTrue(other.expired());
+        assertFalse(other.flushQuery(_ -> fail("Withdrawn search must not send")));
+        final var failed = new NativeCookingPresentation(message(CookingUi.Family.FURNACE, 1), Map.of(7, new ItemStack(Items.IRON_INGOT)));
+        failed.searchCapability(true);
+        failed.query("iron");
+        assertThrows(IllegalStateException.class, () -> failed.flushQuery(_ -> { throw new IllegalStateException(); }));
+        assertTrue(failed.expired());
     }
 
     @Test
@@ -113,6 +248,28 @@ class NativeCookingPresentationTest {
             assertFalse(recipes.isEmpty());
             assertTrue(recipes.stream().allMatch(n -> n.get("recipe_id").getAsInt() == 7 && !n.has("inventory_slot")));
         } finally { renderer.close(); images.close(); }
+    }
+
+    @Test
+    void defaultCookingRecipeDropsPreserveDistinctInventoryAndRecipeGeometry() {
+        for (final var family : CookingUi.Family.values()) {
+            final var message = message(family, 1);
+            final var presentation = new NativeCookingPresentation(message, Map.of(7, new ItemStack(Items.IRON_INGOT)));
+            final var frame = presentation.resolve(5, "", slots(), Map.of(), false);
+            final var scene = NativeUiScene.parse(frame.scene().toString(), BedrockNativeContainerScreen.RENDERERS);
+            final var images = new NativeUiImages();
+            final var renderer = new NativeUiRenderer(mock(Font.class), images);
+            try {
+                final var root = new NativeUiLayout(renderer).layout(scene.root(), 640, 360, Map.of());
+                final var draws = NativeUiPresentation.draws(root, _ -> false);
+                final var geometry = new NativeContainerGeometry(draws, 39, frame.recipeActions(), true);
+                geometry.requireComplete(39);
+                final var cell = draws.stream().filter(draw -> draw.box().node().properties().has("recipe_actions"))
+                        .findFirst().orElseThrow().box().visibleBounds();
+                assertEquals(7, geometry.recipe(cell.x() + cell.width() / 2, cell.y() + cell.height() / 2).id());
+                assertEquals(-1, geometry.hovered(cell.x() + cell.width() / 2, cell.y() + cell.height() / 2));
+            } finally { renderer.close(); images.close(); }
+        }
     }
 
     private static float arrow(final JsonObject scene) {

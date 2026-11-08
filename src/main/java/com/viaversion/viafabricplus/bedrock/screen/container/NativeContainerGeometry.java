@@ -6,12 +6,15 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,6 +27,7 @@ final class NativeContainerGeometry {
     static final Set<String> PLAYER_FALLBACK_ACTIONS = Set.of("button.container_reset_held", "button.destroy_selection");
     static final Set<String> RECIPE_AUXILIARY_ACTIONS = Set.of("button.drop_one", "button.drop_all", "button.shape_drawing");
     private static final Set<String> RECIPE_MAPPING_FIELDS = Set.of("from_button_id", "to_button_id", "mapping_type", "ignored", "consume_event");
+    private final Set<NativeUiScene.Node> searchClear = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<ControlRegion> controls;
     private final List<NativeUiPresentation.Draw> draws;
     private final Set<Integer> registered = new HashSet<>();
@@ -46,6 +50,9 @@ final class NativeContainerGeometry {
     NativeContainerGeometry(final List<NativeUiPresentation.Draw> draws, final int slotCount,
                             final Map<Integer, Set<String>> recipeActions, final boolean cooking, final boolean player) {
         this.draws = List.copyOf(draws);
+        if (cooking) for (final var draw : draws) {
+            if (cookingSearchEditor(draw.box().node())) this.collectSearchClear(draw.box().node());
+        }
         final Set<Integer> reinjected = new HashSet<>();
         if (cooking) for (final var draw : draws) {
             final var input = NativeUiInput.parse(draw.box().node().properties());
@@ -59,15 +66,16 @@ final class NativeContainerGeometry {
             final var recipe = recipe(node, draw.enabled(), recipeActions);
             final var preference = cooking ? NativeCookingPreferenceControl.parse(node) : null;
             final boolean navigation = cooking && NativeCookingNavigation.mapped(node);
-            if (draw.enabled()) validateActions(node, recipe, cooking, reinjected, player);
+            if (draw.enabled()) validateActions(node, recipe, cooking, reinjected, player, this.searchClear.contains(node));
             final boolean mappedSlot = node.properties().has("inventory_actions") && node.properties().has("inventory_slot");
-            final Set<String> help = player ? helpInputs(node) : Set.of();
+            final Set<String> help = player || cooking ? helpInputs(node) : Set.of();
             final boolean command = !help.isEmpty() || node.type().equals("button") && (node.string("inventory_command", "").equals("close") || node.flag("help_close", false));
             if (mappedSlot && recipe != null) throw new IllegalArgumentException("Recipe control cannot also own an inventory slot");
             if (navigation && (mappedSlot || recipe != null))
                 throw new IllegalArgumentException("Native navigation cannot also own an inventory or recipe action");
             this.navigation |= navigation;
-            if (!mappedSlot && !command && recipe == null && preference == null && !navigation) continue;
+            final Set<String> clearInputs = this.searchClear.contains(node) ? searchClearInputs(node) : Set.of();
+            if (!mappedSlot && !command && recipe == null && preference == null && !navigation && clearInputs.isEmpty()) continue;
             final int slot = mappedSlot ? node.properties().get("inventory_slot").getAsInt() : -1;
             if (mappedSlot && (slot < 0 || slot >= slotCount))
                 throw new IllegalArgumentException("Invalid native inventory slot");
@@ -75,7 +83,7 @@ final class NativeContainerGeometry {
             // Pointer regions below still require visible, non-empty geometry.
             if (mappedSlot) this.registered.add(slot);
             if (draw.enabled() && draw.alpha() > 0 && box.visibleBounds().width() > 0 && box.visibleBounds().height() > 0) {
-                regions.add(new ControlRegion(slot, closeInputs(node), help, recipe, preference, box.bounds(), box.clip(), box.layer()));
+                regions.add(new ControlRegion(slot, closeInputs(node), help, clearInputs, recipe, preference, box.bounds(), box.clip(), box.layer()));
             }
         }
         // Later draws cover earlier controls when their authored layers are equal.
@@ -94,6 +102,50 @@ final class NativeContainerGeometry {
                     || (previous.alpha() > 0) != (current.alpha() > 0)) return false;
         }
         return true;
+    }
+
+    static boolean cookingSearchEditor(final NativeUiScene.Node node) {
+        if (!node.type().equals("edit_box")) return false;
+        final var input = NativeUiInput.parse(node.properties());
+        if (input.mappings().isEmpty() || input.options().wildcard()) return false;
+        if (node.string("text_box_name", "").equals("item_name"))
+            return input.mappings().stream().allMatch(mapping -> mapping.target() == NativeUiInput.symbol("button.search_bar_selected"));
+        final var bag = node.properties().get("property_bag");
+        if (!node.string("text_box_name", "").equals("#text_box_name") || bag == null || !bag.isJsonObject()
+                || !bag.getAsJsonObject().has("#property_field")
+                || !bag.getAsJsonObject().get("#property_field").equals(new JsonPrimitive("#item_name"))) return false;
+        final Set<Integer> targets = Set.of(NativeUiInput.symbol("button.search_bar_selected"),
+                NativeUiInput.symbol("button.search_bar_deselected"), NativeUiInput.symbol("button.search_bar_clear"));
+        return input.mappings().stream().allMatch(mapping -> targets.contains(mapping.target()))
+                && input.mappings().stream().anyMatch(mapping -> mapping.target() == NativeUiInput.symbol("button.search_bar_selected") && mapping.handleSelect())
+                && input.hoverBindings().stream().allMatch(mapping -> mapping.target() == NativeUiInput.symbol("button.search_bar_hovered"));
+    }
+
+    private void collectSearchClear(final NativeUiScene.Node node) {
+        for (final var child : node.children()) {
+            if (child.type().equals("button") && NativeUiInput.parse(child.properties()).mappings().stream()
+                    .anyMatch(mapping -> mapping.target() == NativeUiInput.symbol("button.text_edit_box_clear"))) this.searchClear.add(child);
+            this.collectSearchClear(child);
+        }
+    }
+
+    private static Set<String> searchClearInputs(final NativeUiScene.Node node) {
+        final Set<String> inputs = new HashSet<>();
+        for (final var value : node.properties().getAsJsonArray("button_mappings")) {
+            final var mapping = value.getAsJsonObject();
+            if (!NativeUiScene.string(mapping, "to_button_id", "").equals("button.text_edit_box_clear")
+                    || !NativeUiScene.string(mapping, "mapping_type", "").equals("pressed") || mapping.has("ignored") && mapping.get("ignored").getAsBoolean()) continue;
+            inputs.add(NativeUiScene.string(mapping, "from_button_id", ""));
+        }
+        inputs.remove("");
+        return Set.copyOf(inputs);
+    }
+
+    boolean clearsSearch(final NativeUiScene.Node node) { return this.searchClear.contains(node); }
+
+    boolean clearsSearch(final double x, final double y, final String input) {
+        for (final var region : this.controls) if (region.contains(x, y)) return region.searchClearInputs.contains(input);
+        return false;
     }
 
     private static Set<String> closeInputs(final NativeUiScene.Node node) {
@@ -164,14 +216,21 @@ final class NativeContainerGeometry {
         return mapping.has(key) && mapping.get(key).isJsonPrimitive() && mapping.get(key).getAsJsonPrimitive().isString();
     }
 
-    private static void validateActions(final NativeUiScene.Node node, final RecipeControl recipe, final boolean cooking, final Set<Integer> reinjected, final boolean player) {
+    private static void validateActions(final NativeUiScene.Node node, final RecipeControl recipe, final boolean cooking, final Set<Integer> reinjected, final boolean player, final boolean searchClear) {
         if (!node.type().equals("button") || !node.properties().has("button_mappings")) return;
         final Set<String> supported = new HashSet<>();
         if (cooking && NativeCookingNavigation.mapped(node)) supported.addAll(NativeCookingNavigation.TARGETS);
+        if (cooking) supported.addAll(Set.of("button.search_bar_clear", "button.help", NativeCookingReset.TARGET));
+        if (cooking) supported.addAll(NativeCookingNavigation.UNREGISTERED_TARGETS);
+        if (cooking) supported.addAll(NativeCookingSourceInput.CONTROL_TARGETS);
+        if (searchClear) supported.add("button.text_edit_box_clear");
         if (recipe != null) recipe.inputs.values().forEach(mode -> supported.add(mode.button()));
-        if (recipe != null) supported.add("button.container_slot_hovered");
+        if (recipe != null || (player || cooking) && node.properties().has("inventory_slot"))
+            supported.add("button.container_slot_hovered");
         if (recipe != null && player) supported.addAll(RECIPE_AUXILIARY_ACTIONS);
+        if (recipe != null && cooking) supported.addAll(Set.of("button.drop_one", "button.drop_all"));
         if (player) supported.addAll(PLAYER_FALLBACK_ACTIONS);
+        if (player || cooking) supported.addAll(NativeInventorySourceState.NAVIGATION_TARGETS);
         if (player && node.properties().has("inventory_slot")) supported.add("button.container_auto_destroy");
         if (player) supported.addAll(Set.of("button.help", "button.search_bar_clear", "button.left_panel_tab_increment", "button.left_panel_tab_decrement",
                 "button.hide_bundle_tooltip", "button.tapped_bundle_item_icon"));
@@ -188,7 +247,9 @@ final class NativeContainerGeometry {
             // must not bypass that controller's action ownership or press/release protocol.
             final Set<Integer> pointerTargets = new HashSet<>();
             for (final String target : supported) {
-                if (!NativeCookingNavigation.TARGETS.contains(target) && !target.equals("button.container_slot_hovered"))
+                if (!NativeCookingNavigation.TARGETS.contains(target) && !NativeCookingNavigation.UNREGISTERED_TARGETS.contains(target)
+                        && !NativeCookingSourceInput.CONTROL_TARGETS.contains(target)
+                        && !target.equals(NativeCookingReset.TARGET) && !NativeInventorySourceState.NAVIGATION_TARGETS.contains(target) && !target.equals("button.container_slot_hovered") && !target.equals("button.help"))
                     pointerTargets.add(NativeUiInput.symbol(target));
             }
             final var input = NativeUiInput.parse(node.properties());
@@ -267,7 +328,7 @@ final class NativeContainerGeometry {
         }
     }
 
-    private record ControlRegion(int slot, Set<String> closeInputs, Set<String> helpInputs, RecipeControl recipe, NativeCookingPreferenceControl preference,
+    private record ControlRegion(int slot, Set<String> closeInputs, Set<String> helpInputs, Set<String> searchClearInputs, RecipeControl recipe, NativeCookingPreferenceControl preference,
                                  NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float layer) {
         boolean contains(final double x, final double y) { return this.bounds.intersect(this.clip).contains(x, y); }
     }

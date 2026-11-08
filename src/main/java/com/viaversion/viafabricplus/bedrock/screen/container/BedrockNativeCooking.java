@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockInventorySounds;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -35,14 +36,46 @@ final class BedrockNativeCooking {
         PayloadTypeRegistry.clientboundPlay().register(NativeCookingProgressPayload.TYPE, NativeCookingProgressPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativeCookingActionResultPayload.TYPE, NativeCookingActionResultPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativeCookingActionPayload.TYPE, NativeCookingActionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativeCookingQueryPayload.TYPE, NativeCookingQueryPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeCookingQueryResultPayload.TYPE, NativeCookingQueryResultPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativeCookingHoldPayload.TYPE, NativeCookingHoldPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativeCookingBundlePayload.TYPE, NativeCookingBundlePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeCookingBundleResultPayload.TYPE, NativeCookingBundleResultPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeCookingHoldResultPayload.TYPE, NativeCookingHoldResultPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NativeCookingSourcePayload.TYPE, NativeCookingSourcePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeCookingSourceResultPayload.TYPE, NativeCookingSourceResultPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((owner, client) -> {
             PRESENTATIONS.begin(owner);
+            ClientPlayNetworking.registerReceiver(NativeCookingSourceResultPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (!connected(owner) || client.player == null) return;
+                final var menu = client.player.containerMenu;
+                final var presentation = PRESENTATIONS.current(owner, menu, menu.containerId);
+                if (presentation != null) presentation.result(payload.result());
+            }));
+            ClientPlayNetworking.registerReceiver(NativeCookingBundleResultPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (!connected(owner) || client.player == null) return;
+                final var menu = client.player.containerMenu;
+                final var presentation = PRESENTATIONS.current(owner, menu, menu.containerId);
+                if (presentation != null) presentation.result(payload.result(), BedrockInventorySounds::play);
+            }));
+            ClientPlayNetworking.registerReceiver(NativeCookingHoldResultPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (!connected(owner) || client.player == null) return;
+                final var menu = client.player.containerMenu;
+                final var presentation = PRESENTATIONS.current(owner, menu, menu.containerId);
+                if (presentation != null) presentation.result(payload.result());
+            }));
             ClientPlayNetworking.registerReceiver(NativeCookingPayload.TYPE,
                     (payload, context) -> client.execute(() -> accept(owner, payload.message())));
             ClientPlayNetworking.registerReceiver(NativeCookingProgressPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (!connected(owner) || client.player == null) return;
                 final var menu = client.player.containerMenu;
                 PRESENTATIONS.progress(owner, menu, menu.containerId, payload.progress());
+            }));
+            ClientPlayNetworking.registerReceiver(NativeCookingQueryResultPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (!connected(owner) || client.player == null) return;
+                final var menu = client.player.containerMenu;
+                final var presentation = PRESENTATIONS.current(owner, menu, menu.containerId);
+                if (presentation != null) presentation.result(payload.result());
             }));
             ClientPlayNetworking.registerReceiver(NativeCookingActionResultPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (!connected(owner) || client.player == null) return;
@@ -54,7 +87,26 @@ final class BedrockNativeCooking {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             final var menu = client.player == null ? null : client.player.containerMenu;
             PRESENTATIONS.capability(client.getConnection(), ClientPlayNetworking.canSend(NativeCookingActionPayload.TYPE));
+            if (menu != null) {
+                final var previous = PRESENTATIONS.current(client.getConnection(), menu, menu.containerId);
+                if (previous != null && previous.expired()) retire(client.getConnection(), menu, previous);
+            }
             PRESENTATIONS.tick(client.getConnection(), menu, menu == null ? -1 : menu.containerId);
+            if (menu != null) {
+                final var presentation = PRESENTATIONS.current(client.getConnection(), menu, menu.containerId);
+                if (presentation != null) {
+                    presentation.searchCapability(ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE));
+                    presentation.holdCapability(ClientPlayNetworking.canSend(NativeCookingHoldPayload.TYPE));
+                presentation.sourceCapability(ClientPlayNetworking.canSend(NativeCookingSourcePayload.TYPE));
+                presentation.bundleCapability(ClientPlayNetworking.canSend(NativeCookingBundlePayload.TYPE));
+                    try {
+                        presentation.flushQuery(query -> ClientPlayNetworking.send(new NativeCookingQueryPayload(query)));
+                    } catch (final RuntimeException failedTransport) {
+                        PRESENTATIONS.retire(client.getConnection(), menu, menu.containerId);
+                        ViaFabricPlusBedrock.impl().logger().warn("Unable to send native cooking search", failedTransport);
+                    }
+                }
+            }
             present(client);
         });
     }
@@ -80,13 +132,26 @@ final class BedrockNativeCooking {
         }
     }
 
+    static boolean query(final ClientPacketListener owner, final AbstractContainerMenu menu, final String text) {
+        final var client = Minecraft.getInstance();
+        if (!connected(owner) || client.player == null || client.player.containerMenu != menu
+                || !(client.gui.screen() instanceof BedrockNativeContainerScreen screen) || screen.getMenu() != menu) return false;
+        final var presentation = PRESENTATIONS.current(owner, menu, menu.containerId);
+        return presentation != null && screen.presents(presentation) && ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE)
+                && PRESENTATIONS.query(owner, menu, menu.containerId, text);
+    }
+
     static void retire(final ClientPacketListener owner, final AbstractContainerMenu menu, final NativeCookingPresentation presentation) {
         try {
             final var client = Minecraft.getInstance();
             final var current = PRESENTATIONS.current(owner, menu, menu.containerId);
             if (connected(owner) && client.player != null && client.player.containerMenu == menu
                     && (current == null || current == presentation) && ClientPlayNetworking.canSend(NativeCookingActionPayload.TYPE))
-                presentation.cancel(action -> ClientPlayNetworking.send(new NativeCookingActionPayload(action)));
+                presentation.cancel(action -> ClientPlayNetworking.send(new NativeCookingActionPayload(action)),
+                        action -> { if (ClientPlayNetworking.canSend(NativeCookingHoldPayload.TYPE))
+                            ClientPlayNetworking.send(new NativeCookingHoldPayload(action)); },
+                        action -> { if (ClientPlayNetworking.canSend(NativeCookingSourcePayload.TYPE))
+                            ClientPlayNetworking.send(new NativeCookingSourcePayload(action)); });
             else presentation.retire();
         } catch (final RuntimeException failedRelease) {
             ViaFabricPlusBedrock.impl().logger().warn("Unable to release retired native cooking input", failedRelease);
@@ -127,6 +192,13 @@ final class BedrockNativeCooking {
         try {
             PRESENTATIONS.accept(owner, menu, menu.containerId, message,
                     item -> BedrockCreativeCatalog.toNative(item, client.player.registryAccess()));
+            final var presentation = PRESENTATIONS.current(owner, menu, menu.containerId);
+            if (presentation != null) {
+                presentation.searchCapability(ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE));
+                presentation.holdCapability(ClientPlayNetworking.canSend(NativeCookingHoldPayload.TYPE));
+                presentation.sourceCapability(ClientPlayNetworking.canSend(NativeCookingSourcePayload.TYPE));
+                presentation.bundleCapability(ClientPlayNetworking.canSend(NativeCookingBundlePayload.TYPE));
+            }
         } catch (final RuntimeException unsupported) {
             ViaFabricPlusBedrock.impl().logger().warn("Unsupported native cooking presentation; retaining ordinary controls", unsupported);
         }

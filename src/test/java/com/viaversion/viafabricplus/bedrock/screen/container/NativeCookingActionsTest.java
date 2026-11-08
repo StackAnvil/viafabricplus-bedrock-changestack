@@ -13,8 +13,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import net.raphimc.viabedrock.api.model.NativeCookingAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
+import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
+import net.raphimc.viabedrock.api.model.NativeCookingControl;
+import net.raphimc.viabedrock.api.model.NativeCookingQuery;
+import net.raphimc.viabedrock.api.model.NativeCookingQueryResult;
+import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldAction;
+import net.raphimc.viabedrock.api.model.NativeCookingHoldResult;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
+import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -24,10 +34,164 @@ class NativeCookingActionsTest {
     private static final CookingUi.RecipeActionScope ALL_COMMANDS = new CookingUi.RecipeActionScope(Map.of(7,
             Set.of(NativeCookingAction.Mode.PRIMARY.button(), NativeCookingAction.Mode.SECONDARY.button(), NativeCookingAction.Mode.TERTIARY.button())));
 
+    @Test
+    void sourceDrawingRetainsItsOriginalFrameAndBlocksOtherCommandsThroughCompletion() {
+        final var actions = new NativeCookingActions(first, () -> 0);
+        final var sent = new ArrayList<NativeCookingSourceAction>();
+        assertTrue(actions.source(0, 4, 4, NativeCookingSourceAction.Kind.DRAW, sent::add));
+        final var source = sent.getFirst();
+        assertEquals(NativeCookingControl.forMessage(first, NativeCookingControl.Mode.ACTIVATE), source.source());
+        assertEquals(4, source.quantity());
+        assertTrue(actions.sourcePending());
+        assertFalse(actions.sourceAdmitted());
+        assertFalse(actions.query("food", _ -> fail("The source command owns input")));
+        assertFalse(actions.hold(0, NativeCookingHoldAction.Phase.START, 0, _ -> fail("The source command owns input")));
+        actions.update(update(2));
+        assertTrue(actions.result(new NativeCookingSourceResult(source, true, false)));
+        assertTrue(actions.sourceAdmitted());
+        assertFalse(actions.query("food", _ -> fail("Drawing retains its input owner")));
+        assertFalse(actions.send(7, NativeCookingAction.Mode.PRIMARY, 1, 0, _ -> fail("Drawing retains its input owner")));
+        actions.finishSourceDrawing();
+        final var queries = new ArrayList<NativeCookingQuery>();
+        assertTrue(actions.query("food", queries::add));
+        assertEquals(2, queries.getFirst().requestSequence());
+        assertEquals(2, queries.getFirst().source().updateSequence());
+        assertFalse(actions.result(new NativeCookingSourceResult(source, false, false)));
+        assertTrue(actions.queryPending());
+    }
+
+    @Test
+    void aTapWaitsForReplacementAuthorityUnlessItArrivedBeforeTheReply() {
+        for (final boolean earlyFrame : new boolean[]{false, true}) {
+            final var actions = new NativeCookingActions(first, () -> 0);
+            final var sent = new ArrayList<NativeCookingSourceAction>();
+            assertTrue(actions.source(0, 4, 1, NativeCookingSourceAction.Kind.TAP, sent::add));
+            if (earlyFrame) actions.update(update(2));
+            assertTrue(actions.result(new NativeCookingSourceResult(sent.getFirst(), true, false)));
+            assertFalse(actions.sourceDrawing());
+            if (!earlyFrame) {
+                assertFalse(actions.idle());
+                actions.update(update(2));
+            }
+            assertTrue(actions.idle());
+        }
+    }
+
+    @Test
+    void reentrantSourceRepliesCannotSendAnotherCommandBeforeDispatchReturns() {
+        final var actions = new NativeCookingActions(first, () -> 0);
+        assertTrue(actions.source(0, 4, 9, NativeCookingSourceAction.Kind.DRAW, action -> {
+            assertTrue(actions.result(new NativeCookingSourceResult(action, true, false)));
+            assertFalse(actions.source(0, 5, 9, NativeCookingSourceAction.Kind.DRAW, _ -> fail("No nested send")));
+        }));
+        assertTrue(actions.sourceAdmitted());
+    }
+
+    @Test
+    void aReplyWithAnotherSnapshotCannotReleaseThePendingSourceCommand() {
+        final var actions = new NativeCookingActions(first, () -> 0);
+        final var sent = new ArrayList<NativeCookingSourceAction>();
+        assertTrue(actions.source(0, 4, 9, NativeCookingSourceAction.Kind.DRAW, sent::add));
+        final var forged = new NativeCookingSourceAction(NativeCookingControl.forMessage(update(2), NativeCookingControl.Mode.ACTIVATE),
+                0, 4, 9, NativeCookingSourceAction.Kind.DRAW, sent.getFirst().requestSequence());
+        assertFalse(actions.result(new NativeCookingSourceResult(forged, true, false)));
+        assertTrue(actions.sourcePending());
+        assertFalse(actions.sourceAdmitted());
+    }
+
+    @Test
+    void anAmbiguousSourceSendRetainsExactlyOneTerminalDrawingRelease() {
+        final var actions = new NativeCookingActions(first, () -> 0);
+        final var sent = new ArrayList<NativeCookingSourceAction>();
+        assertThrows(IllegalStateException.class, () -> actions.source(0, 4, 9, NativeCookingSourceAction.Kind.DRAW, action -> {
+            sent.add(action);
+            throw new IllegalStateException("Transport failed after dispatch");
+        }));
+        assertTrue(actions.cancel(_ -> fail("No recipe release"), _ -> fail("No held release"), sent::add));
+        assertFalse(actions.cancel(_ -> fail("No recipe release"), _ -> fail("No held release"), sent::add));
+        assertEquals(2, sent.size());
+        assertTrue(sent.getLast().continues(sent.getFirst()));
+        assertFalse(actions.idle());
+    }
+
+    @Test
+    void aTimedOutSourceReplyCannotReviveTheRetiredPresentation() {
+        final var now = new AtomicLong();
+        final var actions = new NativeCookingActions(first, now::get);
+        final var sent = new ArrayList<NativeCookingSourceAction>();
+        assertTrue(actions.source(0, 4, 4, NativeCookingSourceAction.Kind.TAP, sent::add));
+        now.set(10_000_000_000L);
+        assertTrue(actions.expired());
+        assertFalse(actions.result(new NativeCookingSourceResult(sent.getFirst(), true, true)));
+        assertThrows(IllegalArgumentException.class, () -> actions.update(update(2)));
+        assertFalse(actions.idle());
+    }
+
     @BeforeAll
     static void bootstrap() throws Exception {
         NativeCookingPresentationTest.bootstrap();
         first = NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 1);
+    }
+
+    @Test
+    void bundleRepliesWaitForFreshAuthorityAndShareSearchAndHoldRequestOrder() {
+        for (final boolean snapshotFirst : new boolean[]{false, true}) {
+            final var actions = new NativeCookingActions(first, () -> 0);
+            final var bundles = new ArrayList<NativeCookingBundleAction>();
+            final var queries = new ArrayList<NativeCookingQuery>();
+            final var holds = new ArrayList<NativeCookingHoldAction>();
+            actions.presented(first, ALL_COMMANDS);
+            assertTrue(actions.bundle("inventory_items", 0, NativeBundleAction.Kind.SECONDARY, 2, 3, bundles::add));
+            final var action = bundles.getFirst();
+            assertFalse(actions.query("ore", queries::add));
+            assertFalse(actions.hold(3, NativeCookingHoldAction.Phase.START, 0, holds::add));
+            assertFalse(actions.send(7, NativeCookingAction.Mode.PRIMARY, 1, 0, ignored -> fail("A bundle owns the input")));
+            final var source = action.source();
+            final var wrong = new NativeCookingBundleAction(new NativeCookingControl(source.menuId(), source.sequence(),
+                    source.updateSequence(), source.menuRevision(), source.inventoryRevision(), source.cursorRevision() + 1,
+                    NativeCookingControl.Mode.ACTIVATE), action.collection(), action.index(), action.kind(),
+                    action.tooltipMode(), action.selectedCell(), action.requestSequence());
+            assertFalse(actions.result(NativeCookingBundleResult.reply(wrong, true, false)));
+            if (snapshotFirst) actions.update(update(2));
+            assertTrue(actions.result(NativeCookingBundleResult.reply(action, true, false)));
+            if (!snapshotFirst) {
+                assertFalse(actions.idle(), "An acknowledgment alone cannot renew item authority");
+                actions.update(update(2));
+            }
+            assertTrue(actions.idle());
+            assertFalse(actions.result(NativeCookingBundleResult.reply(action, true, false)));
+            assertTrue(actions.query("ore", queries::add));
+            assertEquals(2, queries.getFirst().requestSequence());
+            assertTrue(actions.result(new NativeCookingQueryResult(queries.getFirst(), true)));
+            actions.update(update(3));
+            assertTrue(actions.hold(3, NativeCookingHoldAction.Phase.START, 0, holds::add));
+            assertEquals(3, holds.getFirst().requestSequence());
+        }
+    }
+
+    @Test
+    void nonmutatingBundleResultsKeepTheCurrentFrameUsable() {
+        final var actions = new NativeCookingActions(first, () -> 0);
+        final var sent = new ArrayList<NativeCookingBundleAction>();
+        assertTrue(actions.bundle("hotbar_items", 0, NativeBundleAction.Kind.SECONDARY, 2, -1, sent::add));
+        assertTrue(actions.result(NativeCookingBundleResult.reply(sent.getFirst(), true, true)));
+        assertTrue(actions.idle());
+        assertTrue(actions.query("ore", ignored -> {}));
+    }
+
+    @Test
+    void missingBundlePublicationsTimeOutAndRetirementRejectsLateResults() {
+        final var clock = new AtomicLong();
+        final var actions = new NativeCookingActions(first, clock::get);
+        final var sent = new ArrayList<NativeCookingBundleAction>();
+        assertTrue(actions.bundle("hotbar_items", 0, NativeBundleAction.Kind.PRIMARY, 0, -1, sent::add));
+        assertTrue(actions.result(NativeCookingBundleResult.reply(sent.getFirst(), true, false)));
+        clock.set(10_000_000_000L);
+        assertTrue(actions.expired());
+        assertFalse(actions.bundle("hotbar_items", 0, NativeBundleAction.Kind.PRIMARY, 0, -1, sent::add));
+        actions.retire();
+        assertFalse(actions.result(NativeCookingBundleResult.reply(sent.getFirst(), true, false)));
+        assertEquals(1, sent.size());
     }
 
     @Test
@@ -337,6 +501,40 @@ class NativeCookingActionsTest {
         assertTrue(actions.result(new NativeCookingActionResult(release, true, false)));
         assertTrue(actions.result(new NativeCookingActionResult(press, true, false)));
         assertFalse(actions.cancel(sent::add));
+    }
+
+    @Test
+    void heldTransfersShareRequestOrderingAndRetireWithTheirOriginalOpening() {
+        final var actions = new NativeCookingActions(first, () -> 0);
+        final var sent = new ArrayList<NativeCookingHoldAction>();
+        assertTrue(actions.hold(30, NativeCookingHoldAction.Phase.START, 0, sent::add));
+        final var start = sent.getFirst();
+        actions.update(update(2));
+        assertFalse(actions.query("iron", _ -> fail("A held source owns input")));
+        assertTrue(actions.hold(30, NativeCookingHoldAction.Phase.COMPLETE, 3, sent::add));
+        assertEquals(start.source(), sent.getLast().source());
+        assertFalse(actions.hold(30, NativeCookingHoldAction.Phase.COMPLETE, 3, sent::add));
+        assertTrue(actions.cancel(_ -> fail("No recipe owns release"), sent::add));
+        assertEquals(NativeCookingHoldAction.Phase.RETIRE, sent.getLast().phase());
+        assertEquals(start.source(), sent.getLast().source());
+        assertEquals(List.of(1L, 2L, 3L), sent.stream().map(NativeCookingHoldAction::requestSequence).toList());
+        assertFalse(actions.result(new NativeCookingHoldResult(start, true)));
+        assertFalse(actions.idle());
+    }
+
+    @Test
+    void anAmbiguousHeldSendRetainsOneTerminalRetirementWithoutRetryingTheTransfer() {
+        final var actions = new NativeCookingActions(first, () -> 0);
+        final var sent = new ArrayList<NativeCookingHoldAction>();
+        assertThrows(IllegalStateException.class, () -> actions.hold(30, NativeCookingHoldAction.Phase.START, 0, action -> {
+            sent.add(action);
+            throw new IllegalStateException("Transport failed after dispatch");
+        }));
+        assertTrue(actions.cancel(_ -> fail("No recipe owns release"), sent::add));
+        assertFalse(actions.cancel(_ -> fail("No recipe owns release"), sent::add));
+        assertEquals(List.of(NativeCookingHoldAction.Phase.START, NativeCookingHoldAction.Phase.RETIRE),
+                sent.stream().map(NativeCookingHoldAction::phase).toList());
+        assertEquals(sent.getFirst().source(), sent.getLast().source());
     }
 
     private static NativeCookingMessage update(final long update) {

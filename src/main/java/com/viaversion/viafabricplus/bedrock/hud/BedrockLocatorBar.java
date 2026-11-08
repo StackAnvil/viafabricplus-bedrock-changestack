@@ -78,8 +78,9 @@ public final class BedrockLocatorBar {
             final float width = LocatorBarProjection.iconExtent(waypoint.size().width());
             final float height = LocatorBarProjection.iconExtent(waypoint.size().height());
             if (!Float.isFinite(width) || !Float.isFinite(height)) continue;
+            final var forward = camera.forwardVector();
             final var projection = LocatorBarProjection.project(target.x - observer.x, target.y - observer.y,
-                    target.z - observer.z, camera.yRot(), camera.xRot(), WIDTH, HEIGHT, width, camera.getFov());
+                    target.z - observer.z, forward.x(), forward.z(), camera.xRot(), WIDTH, HEIGHT, width, camera.getFov());
             if (projection == null) continue;
             final float x = graphics.guiWidth() / 2F + projection.offset();
             final float y = graphics.guiHeight() - 27.5F;

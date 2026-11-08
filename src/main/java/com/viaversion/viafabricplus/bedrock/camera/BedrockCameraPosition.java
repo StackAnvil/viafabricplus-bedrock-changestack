@@ -6,6 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.client.CameraType;
+import net.minecraft.client.player.LocalPlayer;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.raphimc.viabedrock.api.model.CameraTrackingState;
 import net.raphimc.viabedrock.api.model.CameraSplineState;
@@ -29,6 +31,8 @@ public final class BedrockCameraPosition {
     private static final CameraFollowRuntime FOLLOW = new CameraFollowRuntime();
     private static final CameraTrackingRuntime TRACKING = new CameraTrackingRuntime();
     private static final CameraPoseTimeline TIMELINE = new CameraPoseTimeline();
+    private static final BedrockDeathCamera DEATH = new BedrockDeathCamera();
+    private static LocalPlayer deathSubject;
     private static final Deque<CameraPositionState> PENDING = new ArrayDeque<>();
     private static CameraPositionState state = CameraPositionState.EMPTY;
     private static CameraPose rendered;
@@ -66,6 +70,8 @@ public final class BedrockCameraPosition {
     }
 
     public static void clear() {
+        DEATH.clear();
+        deathSubject = null;
         FOLLOW.clear();
         TRACKING.clear();
         PENDING.clear();
@@ -82,6 +88,31 @@ public final class BedrockCameraPosition {
         preparingTarget = true;
     }
 
+    public static void tickDeath() {
+        final var client = Minecraft.getInstance();
+        final var player = client.player;
+        if (!BedrockInputPermissions.isBedrockConnection() || player == null || client.getCameraEntity() != player) {
+            DEATH.clear();
+            deathSubject = null;
+            return;
+        }
+        if (deathSubject != player) {
+            DEATH.clear();
+            deathSubject = player;
+        }
+        // Java stops ticking its dead local actor. The native death counter continues on camera ticks.
+        DEATH.tick(player.getHealth() <= 0, player.deathTime);
+    }
+
+    public static boolean defaultDeathActive() {
+        final var requested = PENDING.isEmpty() ? state : PENDING.getLast();
+        return DEATH.active() && requested.mode() == Mode.LOCAL;
+    }
+
+    public static float deathFieldOfView(final float partialTick, final float normalFov, final float effectScale) {
+        return DEATH.projection(normalFov, effectScale, partialTick);
+    }
+
     public static CameraAudioListener playerListener() {
         final var player = Minecraft.getInstance().player;
         if (state.mode() == Mode.LOCAL || !state.playerAudio() || player == null) return null;
@@ -91,6 +122,7 @@ public final class BedrockCameraPosition {
     }
 
     public static CameraType perspective(final CameraType local) {
+        if (!preparingTarget && defaultDeathActive()) return CameraType.THIRD_PERSON_BACK;
         final Mode mode;
         if (preparingTarget) {
             final CameraPositionState requested = PENDING.isEmpty() ? state : PENDING.getLast();
@@ -112,18 +144,27 @@ public final class BedrockCameraPosition {
         final long now = System.nanoTime();
         final float delta = previousFrame == 0 ? 0 : Math.max(0, (now - previousFrame) / 1_000_000_000F);
         previousFrame = now;
+        final var player = Minecraft.getInstance().player;
+        final CameraPose local;
+        if (DEATH.active() && player != null) {
+            final var eye = player.getEyePosition(partialTick);
+            local = DEATH.pose(new CameraPose.Vector((float) eye.x, (float) eye.y, (float) eye.z),
+                    player.getYRot(partialTick), normal.fov(), delta, new BedrockCameraWorld(Minecraft.getInstance().level));
+        } else {
+            local = normal;
+        }
         boolean changed = false;
         while (!PENDING.isEmpty()) {
             final CameraPositionState snapshot = PENDING.removeFirst();
             state = snapshot;
             if (snapshot.mode() == Mode.LOCAL) {
                 // Clear resets the next blend even when both commands arrive before this frame.
-                rendered = normal;
+                rendered = local;
             } else {
                 // A snapshot lacks the old client's interrupted frame. Restore its settled target,
                 // rather than replaying an expired or newly negotiated cutscene from a guessed pose.
                 final boolean continuous = snapshot.live() && snapshot.sequence() == appliedSequence + 1;
-                TIMELINE.begin(rendered != null ? rendered : normal, continuous ? snapshot.duration() : 0, snapshot.ease());
+                TIMELINE.begin(rendered != null ? rendered : local, continuous ? snapshot.duration() : 0, snapshot.ease());
             }
             appliedSequence = snapshot.sequence();
             changed = true;
@@ -131,8 +172,8 @@ public final class BedrockCameraPosition {
         TRACKING.advance(delta, BedrockCameraPosition::targetActor);
         FOLLOW.advance(delta, localFollowActor(), BedrockCameraPosition::followActor, new BedrockCameraWorld(Minecraft.getInstance().level));
         if (state.mode() == Mode.LOCAL) {
-            rendered = normal;
-            return null;
+            rendered = local;
+            return local != normal ? local : null;
         }
         final CameraPose tracked = TRACKING.active(state.sequence(), normal.fov(), Mode.FREE.ordinal());
         final CameraPose follow = FOLLOW.active(state.sequence(), normal.fov(), Mode.BOOM.ordinal());

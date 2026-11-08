@@ -12,6 +12,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
+import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
+import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
+import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
+import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
+import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
@@ -23,6 +31,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.InputType;
+import net.minecraft.client.GameNarrator;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -58,10 +68,119 @@ import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
+import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
 
 final class BedrockNativeContainerScreenTest {
     private enum ExitOwner { CURRENT, REPLACED_SCREEN, RETIRED_MENU }
+
+    private enum ReplacementFailure { DECODE, PREPARE, INSTALLED }
+
+    @Test
+    void invalidReplacementRestoresOrdinaryStorageWithoutChangingMenuOrCursor() throws Exception {
+        replacementFailure(ReplacementFailure.DECODE);
+    }
+
+    @Test
+    void unsupportedReplacementRestoresOrdinaryStorageWithoutChangingMenuOrCursor() throws Exception {
+        replacementFailure(ReplacementFailure.PREPARE);
+    }
+
+    @Test
+    void replacementFailureRestoresTheOriginalOrdinaryScreenInsteadOfAnOlderNativeScreen() throws Exception {
+        replacementFailure(ReplacementFailure.INSTALLED);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void replacementFailure(final ReplacementFailure failure) throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound())
+            Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = ChestMenu.threeRows(7, inventory);
+        final var carried = new ItemStack(Items.IRON_INGOT, 3);
+        menu.setCarried(carried);
+        menu.getSlot(0).set(new ItemStack(Items.IRON_INGOT, 1));
+        player.containerMenu = menu;
+        when(player.getInventory()).thenReturn(inventory);
+        final var displayed = new AtomicReference<Screen>();
+        final var owner = mock(ClientPacketListener.class);
+        final var connection = mock(Connection.class);
+        when(owner.getConnection()).thenReturn(connection);
+        when(connection.isConnected()).thenReturn(true);
+        final var game = mock(Minecraft.class);
+        game.player = player;
+        game.gameMode = mock(MultiPlayerGameMode.class);
+        when(game.getConnection()).thenReturn(owner);
+        final var gui = mock(Gui.class);
+        when(gui.screen()).thenAnswer(_ -> displayed.get());
+        final var guiField = Minecraft.class.getField("gui");
+        guiField.setAccessible(true);
+        guiField.set(game, gui);
+        final var fontField = Minecraft.class.getField("font");
+        fontField.setAccessible(true);
+        fontField.set(game, mock(Font.class));
+        final var window = mock(Window.class);
+        when(game.getWindow()).thenReturn(window);
+        when(window.getWidth()).thenReturn(640);
+        when(window.getHeight()).thenReturn(320);
+        when(window.getGuiScale()).thenReturn(1);
+        when(window.getGuiScaledWidth()).thenReturn(640);
+        when(window.getGuiScaledHeight()).thenReturn(320);
+        doAnswer(call -> { ((Runnable) call.getArgument(0)).run(); return null; })
+            .when(game).execute(any(Runnable.class));
+        doAnswer(call -> { displayed.set(call.getArgument(0)); return null; })
+            .when(game).setScreenAndShow(any());
+        final var implementation = mock(ViaFabricPlusBedrock.class);
+        final var settings = mock(BedrockSettings.class);
+        final var enabled = mock(BooleanSetting.class);
+        final EnumSetting<NativeUiScale> scale = mock(EnumSetting.class);
+        when(implementation.settings()).thenReturn(settings);
+        when(implementation.logger()).thenReturn(mock(Logger.class));
+        when(settings.nativeInventoryScreens()).thenReturn(enabled);
+        when(enabled.isActive()).thenReturn(true);
+        when(settings.nativeUiScale()).thenReturn(scale);
+        when(scale.value()).thenReturn(NativeUiScale.DEFAULT);
+        final var field = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
+        field.setAccessible(true);
+        final var controller = (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>) field.get(null);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);
+            final var ordinary = new ContainerScreen(menu, inventory, Component.empty());
+            displayed.set(ordinary);
+            controller.begin(owner);
+            final var title = new ContainerUi.Title("", false);
+            final String valid = program().exportProgram(ContainerUi.Kind.CHEST_3_ROWS, title).toString();
+            BedrockNativeContainers.accept(owner, new NativeContainerMessage(7, 1, ContainerUi.Kind.CHEST_3_ROWS, "", valid, List.of()), 1);
+            final var first = assertInstanceOf(BedrockNativeContainerScreen.class, displayed.get());
+            final String replacement = switch (failure) {
+                case DECODE -> "{";
+                case PREPARE -> program(false).exportProgram(ContainerUi.Kind.CHEST_3_ROWS, title).toString();
+                case INSTALLED -> valid;
+            };
+            BedrockNativeContainers.accept(owner, new NativeContainerMessage(7, 2, ContainerUi.Kind.CHEST_3_ROWS, "", replacement, List.of()), 1);
+            if (failure == ReplacementFailure.INSTALLED) {
+                final var second = assertInstanceOf(BedrockNativeContainerScreen.class, displayed.get());
+                assertNotSame(first, second);
+                second.fallback(new IllegalArgumentException("Unsupported replacement image"));
+                second.discard();
+            }
+            assertSame(ordinary, displayed.get());
+            assertSame(menu, player.containerMenu);
+            assertSame(carried, menu.getCarried());
+            assertEquals(3, menu.getCarried().getCount());
+            assertEquals(1, menu.getSlot(0).getItem().getCount());
+            verify(player, never()).closeContainer();
+            verifyNoInteractions(game.gameMode);
+            first.discard();
+        } finally {
+            controller.clear();
+        }
+    }
 
     @Test
     void bundleDrawingExtractsThePhysicalItemAndCountWithoutUsingJavaMenuOrQuickcraftState() throws Exception {
@@ -632,6 +751,68 @@ final class BedrockNativeContainerScreenTest {
                 final var active = BedrockNativeContainerScreen.class.getDeclaredField("activated");
                 active.setAccessible(true);
                 assertFalse(active.getBoolean(screen));
+            }
+        }
+    }
+
+    @Test
+    void resizingARetiredPresentationRestoresOnlyItsStillOpenMenuAndCursor() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound()) Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        for (final boolean sameMenu : List.of(true, false)) {
+            final var player = mock(LocalPlayer.class);
+            final var inventory = new Inventory(player, new EntityEquipment());
+            final var menu = ChestMenu.threeRows(7, inventory);
+            final var carried = new ItemStack(Items.IRON_INGOT, 3);
+            menu.setCarried(carried);
+            player.containerMenu = menu;
+            final var ordinary = mock(AbstractContainerScreen.class);
+            when(ordinary.getMenu()).thenReturn(menu);
+            final var game = mock(Minecraft.class);
+            when(game.getLastInputType()).thenReturn(InputType.MOUSE);
+            when(game.getNarrator()).thenReturn(mock(GameNarrator.class));
+            game.player = player;
+            game.gameMode = mock(MultiPlayerGameMode.class);
+            final var gui = mock(Gui.class);
+            final var guiField = Minecraft.class.getField("gui");
+            guiField.setAccessible(true);
+            guiField.set(game, gui);
+            final var owner = mock(ClientPacketListener.class);
+            final var connection = mock(Connection.class);
+            when(owner.getConnection()).thenReturn(connection);
+            when(connection.isConnected()).thenReturn(true);
+            when(game.getConnection()).thenReturn(owner);
+            final var current = new AtomicBoolean(true);
+            final var implementation = mock(ViaFabricPlusBedrock.class);
+            when(implementation.logger()).thenReturn(mock(Logger.class));
+            try (final var singleton = mockStatic(Minecraft.class);
+                 final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
+                singleton.when(Minecraft::getInstance).thenReturn(game);
+                entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);
+                final var presentation = new NativeContainerPresentation(program(), ContainerUi.Kind.CHEST_3_ROWS, List.of());
+                final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(),
+                        presentation, false, 1, () -> 0, current::get);
+                final var minecraft = Screen.class.getDeclaredField("minecraft");
+                minecraft.setAccessible(true);
+                minecraft.set(screen, game);
+                final var font = Screen.class.getDeclaredField("font");
+                font.setAccessible(true);
+                font.set(screen, mock(Font.class));
+                when(gui.screen()).thenReturn(screen);
+                try {
+                    screen.init(640, 320);
+                    current.set(false);
+                    if (!sameMenu) player.containerMenu = ChestMenu.threeRows(8, inventory);
+                    assertDoesNotThrow(() -> screen.resize(512, 300));
+                    if (sameMenu) verify(game).setScreenAndShow(ordinary);
+                    else verify(game, never()).setScreenAndShow(any());
+                    assertSame(carried, menu.getCarried());
+                    assertEquals(3, menu.getCarried().getCount());
+                    verify(player, never()).closeContainer();
+                } finally {
+                    screen.discard();
+                }
             }
         }
     }

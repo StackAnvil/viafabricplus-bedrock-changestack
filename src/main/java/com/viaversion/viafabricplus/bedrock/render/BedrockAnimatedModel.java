@@ -209,6 +209,11 @@ public final class BedrockAnimatedModel {
         });
     }
 
+    Matrix4f boneMatrix(final String name) {
+        final var part = this.parts.get(this.boneName(name));
+        return part == null ? null : new Matrix4f(this.global(part, new HashMap<>()));
+    }
+
     Map<String, Matrix4f> boneMatrices() {
         final Map<ModelPart, Matrix4f> current = new HashMap<>();
         final Map<String, Matrix4f> result = new HashMap<>();

@@ -9,6 +9,7 @@ import net.minecraft.client.player.ClientInput;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.food.FoodData;
 import net.minecraft.world.phys.Vec2;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +22,29 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PhysicalReplayContextTest {
+    @Test
+    void retainsHistoricalSprintEligibilityWithoutRewindingLaterMeals() {
+        final FoodData food = new FoodData();
+        food.setFoodLevel(5);
+        final var step = new PhysicalReplayContext.PhysicalStep(44, Set.of(), null, List.of(), () -> {
+            if (PhysicalReplayContext.replaying()) {
+                assertFalse(PhysicalReplayContext.foodEligibility(food, food.hasEnoughFood()));
+            } else {
+                PhysicalReplayContext.recordFoodEligibility(food);
+            }
+        });
+        step.record();
+        food.setFoodLevel(10);
+        try (var ignored = PhysicalReplayContext.enter(null, null, Set.of())) {
+            step.replay();
+            assertEquals(10, food.getFoodLevel());
+            food.setFoodLevel(20);
+            step.replay();
+            assertEquals(20, food.getFoodLevel());
+        }
+        assertTrue(PhysicalReplayContext.foodEligibility(food, food.hasEnoughFood()));
+    }
+
     @Test
     void confinesNetworkAndWorldOverridesToTheReplayThreadAndClosesOnFailure() throws Exception {
         assertFalse(PhysicalReplayContext.replaying());

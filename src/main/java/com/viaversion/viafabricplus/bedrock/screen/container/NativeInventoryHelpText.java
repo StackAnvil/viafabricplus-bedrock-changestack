@@ -15,10 +15,10 @@ import java.util.regex.Matcher;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiExpression;
 
 /** Input instructions use this client's actual bindings; unsupported inline glyphs cannot leak as token names. */
-final class NativePlayerHelpText {
+final class NativeInventoryHelpText {
     private static final Pattern TOKEN = Pattern.compile(":([A-Za-z0-9_.]+):");
 
-    private NativePlayerHelpText() {}
+    private NativeInventoryHelpText() {}
 
     static void resolve(final JsonObject scene, final Function<String, String> input) {
         resolveNode(scene.getAsJsonObject("root"), true, input);
