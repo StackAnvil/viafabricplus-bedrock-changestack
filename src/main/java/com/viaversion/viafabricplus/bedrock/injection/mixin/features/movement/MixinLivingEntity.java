@@ -85,6 +85,15 @@ public abstract class MixinLivingEntity {
         return javaMotion;
     }
 
+    @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;moveRelative(FLnet/minecraft/world/phys/Vec3;)V"), require = 1, allow = 1)
+    private void applyNativeGroundAndAirAcceleration(final LivingEntity entity, final float speed, final Vec3 input, final Operation<Void> original) {
+        if (entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)) {
+            player.setDeltaMovement(BedrockAirMovement.accelerate(player.getDeltaMovement(), input, speed, player.getYRot()));
+        } else {
+            original.call(entity, speed, input);
+        }
+    }
+
     @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onClimbable()Z"))
     private boolean retainCollisionResolvedClimbingMotion(final LivingEntity entity, final Operation<Boolean> original) {
         // Native jump climbing precedes move. Java's later impulse would replace collision-resolved motion.
