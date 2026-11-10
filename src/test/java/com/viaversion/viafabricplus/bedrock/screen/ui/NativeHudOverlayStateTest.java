@@ -7,12 +7,48 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonObject;
 import java.util.UUID;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import java.nio.charset.StandardCharsets;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeHudOverlayStateTest {
+    @Test
+    void addingChatNotificationsAfterExpirationDoesNotReviveCompletedCreations() {
+        final var state = new NativeHudOverlayState(true);
+        state.accept(new NativeHudMessage(notifications(1), false, NativeHudMessage.ANIMATION_LIFETIME));
+        for (int tick = 0; tick < 4; tick++) state.tick();
+        assertFalse(state.active());
+        state.accept(new NativeHudMessage(notifications(1, 2), false, NativeHudMessage.ANIMATION_LIFETIME));
+        assertTrue(state.active());
+        final var children = state.scene().root().children();
+        assertTrue(children.get(0).flag("ignored", false));
+        assertFalse(children.get(1).flag("ignored", false));
+        for (int tick = 0; tick < 3; tick++) state.tick();
+        assertTrue(state.active());
+        state.tick();
+        assertFalse(state.active());
+        state.clear();
+        assertNull(state.scene());
+    }
+
+    private static String notifications(final int... ids) {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel":{"type":"panel","factory":{
+                  "name":"chat_item_factory","control_ids":{"chat_item":"hud.notification"}}},
+                 "notification":{"type":"label","text":"#chat_text","alpha":"@hud.fade"},
+                 "fade":{"anim_type":"alpha","from":1,"to":0,"duration":0.2,"destroy_at_end":"chat_grid_item"}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var instances = IntStream.of(ids).mapToObj(id -> HudChatUi.instance(id, "Notification " + id)).toList();
+        return new HudChatUi("", instances).resolve(program).toString();
+    }
+
     @Test
     void retainsRenderedAnimationStateThroughBindingRefresh() {
         final var state = new NativeHudOverlayState();

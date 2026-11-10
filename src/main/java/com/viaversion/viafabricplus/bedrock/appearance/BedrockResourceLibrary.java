@@ -22,6 +22,8 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
 /** Vanilla resources in pack order, with identifier overrides and per-resource format versions. */
@@ -563,15 +565,22 @@ final class BedrockResourceLibrary {
                                 : document;
                 for (final var entry : definitions.entrySet()) {
                     if (entry.getKey().equals("format_version")) continue;
-                    resolved.put(
-                            entry.getKey(),
-                            entry.getValue().getAsJsonObject());
+                    // Keep a non-object definition as an event without fields instead of rejecting the catalog.
+                    resolved.put(entry.getKey(), entry.getValue().isJsonObject()
+                            ? entry.getValue().getAsJsonObject() : new JsonObject());
                 }
                 if (resolved.size() > 4096) throw new IOException("Too many sound definitions");
             }
             final Map<String, BedrockSoundEvent> sounds = new LinkedHashMap<>();
-            for (final var entry : resolved.entrySet())
-                sounds.put(entry.getKey(), BedrockSoundEvent.read(entry.getValue()));
+            for (final var entry : resolved.entrySet()) {
+                try {
+                    sounds.put(entry.getKey(), BedrockSoundEvent.read(entry.getValue()));
+                } catch (final IOException invalid) {
+                    // One event outside our bounds must not discard actor, equipment and UI graphs.
+                    Logger.getLogger(BedrockResourceLibrary.class.getName()).log(Level.WARNING,
+                            "Skipping invalid Bedrock sound event " + entry.getKey(), invalid);
+                }
+            }
             return Map.copyOf(sounds);
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid sound definition catalog", invalid);

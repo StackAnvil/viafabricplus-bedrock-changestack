@@ -21,7 +21,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 /** Independent native HUD factories share layout, image and font rendering with server forms. */
 public final class BedrockHudOverlays {
     private static final Map<Kind, NativeHudOverlayState> states = new EnumMap<>(Kind.class);
-    static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState()); }
+    static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState(kind == Kind.CHAT)); }
     private static NativeUiImages images;
     private static NativeUiRenderer renderer;
     private static Object resourceManager;
@@ -52,7 +52,7 @@ public final class BedrockHudOverlays {
                 if (!state.accept(payload.message())) return;
                 retainTextCaches();
                 switch (payload.kind()) {
-                    case ROOT -> {}
+                    case ROOT, CHAT -> {}
                     case TITLE -> client.gui.hud.clearTitles();
                     case ACTIONBAR -> client.gui.hud.setOverlayMessage(Component.empty(), false);
                 }

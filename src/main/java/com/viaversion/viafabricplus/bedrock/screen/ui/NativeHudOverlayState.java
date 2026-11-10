@@ -11,6 +11,7 @@ import net.raphimc.viabedrock.api.model.NativeHudMessage;
 
 /** One factory instance and its clock; scene replacement does not revive an expired title. */
 final class NativeHudOverlayState {
+    private final boolean retainExpired;
     private NativeUiScene scene;
     private NativeUiAnimations animations;
     private NativeUiAnimationLifecycle lifecycle;
@@ -21,11 +22,15 @@ final class NativeHudOverlayState {
     private int width, height;
     private long layoutRevision, imageRevision;
 
+    NativeHudOverlayState() { this(false); }
+
+    NativeHudOverlayState(final boolean retainExpired) { this.retainExpired = retainExpired; }
+
     boolean accept(final NativeHudMessage message) {
         if (message.scene().isEmpty()) { clear(); return true; }
-        if (!message.restart() && !active()) return false;
+        if (!message.restart() && !active() && !this.retainExpired) return false;
         final var next = NativeUiScene.parse(message.scene(), Set.of());
-        if (message.restart()) {
+        if (message.restart() || this.lifecycle == null) {
             this.elapsed = 0;
             this.lifecycle = new NativeUiAnimationLifecycle(next.root());
         } else this.lifecycle.replaceRoot(next.root(), time(0));
@@ -34,7 +39,7 @@ final class NativeHudOverlayState {
         this.animations = this.lifecycle.animations();
         this.lifecycle.advance(time(0));
         this.layout = null;
-        if (!active()) clear();
+        if (!active() && !this.retainExpired) clear();
         return true;
     }
 
@@ -60,7 +65,7 @@ final class NativeHudOverlayState {
         if (this.scene == null) return;
         this.elapsed++;
         this.lifecycle.advance(time(0));
-        if (!active()) clear();
+        if (!active() && !this.retainExpired) clear();
     }
     void clear() { this.scene = null; this.animations = null; this.lifecycle = null; this.layout = null; this.metrics = null; this.elapsed = 0; this.lifetime = 0; }
 }

@@ -9,7 +9,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntUnaryOperator;
@@ -31,28 +33,24 @@ record BedrockSoundEvent(
             final String category = string(definition.get("category"));
             boolean positional = !asciiEquals(category, "music") && !asciiEquals(category, "ui");
             final List<Sample> samples = new ArrayList<>();
-            final JsonElement declared = definition.get("sounds");
-            if (declared != null && !declared.isJsonNull()) {
-                if (!declared.isJsonArray() || declared.getAsJsonArray().size() > 4096)
-                    throw new IOException("Invalid Bedrock sound sample list");
-                for (final JsonElement value : declared.getAsJsonArray()) {
-                    if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-                        samples.add(new Sample(string(value), 1, 1, 1, false, positional, false, false));
-                    } else if (value.isJsonObject()) {
-                        final JsonObject sample = value.getAsJsonObject();
-                        // The native reader carries each object's is3D value into the next sample.
-                        positional = bool(sample.get("is3D"), positional);
-                        samples.add(new Sample(
-                                string(sample.get("name")),
-                                scalar(sample.get("volume"), 1),
-                                scalar(sample.get("pitch"), 1),
-                                integer(sample.get("weight"), 1),
-                                bool(sample.get("stream"), false),
-                                positional,
-                                bool(sample.get("interruptible"), true),
-                                bool(sample.get("allow_concurrent_streaming"), true)));
-                    } else throw new IOException("Invalid Bedrock sound sample");
+            for (final JsonElement value : sampleValues(definition.get("sounds"))) {
+                if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+                    samples.add(new Sample(string(value), 1, 1, 1, false, positional, false, false));
+                } else if (value.isJsonObject()) {
+                    final JsonObject sample = value.getAsJsonObject();
+                    // The native reader carries each object's is3D value into the next sample.
+                    positional = bool(sample.get("is3D"), positional);
+                    samples.add(new Sample(
+                            string(sample.get("name")),
+                            scalar(sample.get("volume"), 1),
+                            scalar(sample.get("pitch"), 1),
+                            integer(sample.get("weight"), 1),
+                            bool(sample.get("stream"), false),
+                            positional,
+                            bool(sample.get("interruptible"), true),
+                            bool(sample.get("allow_concurrent_streaming"), true)));
                 }
+                // Native skips null, numeric, boolean and nested array values.
             }
             return new BedrockSoundEvent(
                     category,
@@ -64,6 +62,24 @@ record BedrockSoundEvent(
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid Bedrock sound definition", invalid);
         }
+    }
+
+    /**
+     * The 1.26.60.5 reader walks {@code sounds} with its JSON value iterator. Arrays yield their
+     * elements, objects yield member values in byte-ordered key order, and scalars yield nothing.
+     */
+    private static List<JsonElement> sampleValues(final JsonElement declared) throws IOException {
+        if (declared == null) return List.of();
+        if (declared.isJsonArray()) {
+            if (declared.getAsJsonArray().size() > 4096) throw new IOException("Too many Bedrock sound samples");
+            return declared.getAsJsonArray().asList();
+        }
+        if (!declared.isJsonObject()) return List.of();
+        final var members = new ArrayList<>(declared.getAsJsonObject().entrySet());
+        if (members.size() > 4096) throw new IOException("Too many Bedrock sound samples");
+        members.sort((first, second) -> Arrays.compareUnsigned(
+                first.getKey().getBytes(StandardCharsets.UTF_8), second.getKey().getBytes(StandardCharsets.UTF_8)));
+        return members.stream().map(Map.Entry::getValue).toList();
     }
 
     /** Draw once from integer weights; an empty or zero-weight event has no request. */

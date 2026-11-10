@@ -33,10 +33,19 @@ public final class NativeUiScissor {
 
     public ScreenRectangle pixels() { return this.pixels; }
 
+    public ScreenRectangle windowPixels(final int width, final int height) {
+        final int left = Math.clamp(this.pixels.left(), 0, width);
+        final int top = Math.clamp(this.pixels.top(), 0, height);
+        final int right = Math.clamp(this.pixels.right(), left, width);
+        final int bottom = Math.clamp(this.pixels.bottom(), top, height);
+        return new ScreenRectangle(left, top, right - left, bottom - top);
+    }
+
     /** Conservative bounds for Java's overlap search; the render pass uses the exact pixels. */
     public ScreenRectangle guiBounds(final int javaScale) {
         final int left = Math.floorDiv(this.pixels.left(), javaScale);
         final int top = Math.floorDiv(this.pixels.top(), javaScale);
+        if (this.pixels.width() == 0 || this.pixels.height() == 0) return new ScreenRectangle(left, top, 0, 0);
         return new ScreenRectangle(left, top, Math.ceilDiv(this.pixels.right(), javaScale) - left,
             Math.ceilDiv(this.pixels.bottom(), javaScale) - top);
     }

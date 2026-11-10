@@ -86,6 +86,38 @@ final class BedrockSoundEventTest {
     }
 
     @Test
+    void readsObjectSampleListsAsNativeMemberValuesAndSkipsScalars() throws Exception {
+        // Shape shipped by a public Marketplace pack: one sample written as an object, not an array.
+        final JsonObject definition = JsonParser.parseString("""
+                {"category": "neutral", "sounds": {"volume": 0.9, "name": "sounds/b", "a": {"name": "sounds/a", "volume": 0.5}}}
+                """).getAsJsonObject();
+        final var samples = BedrockSoundEvent.read(definition).samples();
+        assertEquals(List.of("sounds/a", "sounds/b"), samples.stream().map(BedrockSoundEvent.Sample::name).toList());
+        assertEquals(.5F, samples.getFirst().volume());
+        assertEquals(1, samples.getLast().volume());
+        final JsonObject scalars = JsonParser.parseString("""
+                {"sounds": [null, 3, true, ["sounds/nested"], "sounds/kept"]}
+                """).getAsJsonObject();
+        assertEquals(List.of("sounds/kept"), BedrockSoundEvent.read(scalars).samples().stream()
+                .map(BedrockSoundEvent.Sample::name).toList());
+        assertTrue(BedrockSoundEvent.read(JsonParser.parseString("{\"sounds\": \"sounds/x\"}").getAsJsonObject())
+                .samples().isEmpty());
+    }
+
+    @Test
+    void keepsTheLibraryWhenOneSoundEventIsInvalid() throws Exception {
+        final String catalog = """
+                {"format_version": "1.20.20", "sound_definitions": {
+                  "valid": {"category": "ui", "sounds": {"name": "sounds/valid"}},
+                  "invalid": {"sounds": ["%s"]}}}
+                """.formatted("x".repeat(513));
+        final var library = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/sounds/sound_definitions.json", catalog.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("sounds/valid", library.soundDefinition("valid").samples().getFirst().name());
+        assertNull(library.soundDefinition("invalid"));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_SOUND_EVENTS", matches = ".+")
     void resolvesLicensedEventSamplesAndMatchesIndependentPcm() throws Exception {
         final Path root = Path.of(System.getenv("STACKANVIL_SOUND_EVENTS"));

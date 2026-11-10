@@ -13,6 +13,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiScissorTest {
     @Test
+    void cullsSubpixelEmptyClipsAndClipsOutsideTheRenderWindow() {
+        final var empty = new NativeUiScissor(new NativeUiLayout.Rect(0.5F, 200.5F, 835, 0));
+        assertEquals(0, empty.guiBounds(2).height());
+        assertEquals(0, empty.windowPixels(854, 480).height());
+        final var offscreen = new NativeUiScissor(new NativeUiLayout.Rect(900, 10, 100, 30));
+        assertEquals(0, offscreen.windowPixels(854, 480).width());
+        final var partial = new NativeUiScissor(new NativeUiLayout.Rect(850, 470, 100, 30)).windowPixels(854, 480);
+        assertEquals(4, partial.width());
+        assertEquals(10, partial.height());
+    }
+
+    @Test
     void retainsNativeGlyphMasksAcrossEveryClipEdgeAndNestedParents() throws Exception {
         try (final var input = getClass().getResourceAsStream("/native-ui/scissor-2225.json")) {
             assertNotNull(input);
