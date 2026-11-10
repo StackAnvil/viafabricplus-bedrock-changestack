@@ -6,9 +6,11 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,6 +32,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 /** Draws accepted pack textures and bounded public HTTPS images. */
 public final class NativeUiImages implements AutoCloseable {
     private static final int MAX_PACK_IMAGES = 256;
+    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     private static final ExecutorService DOWNLOADS = new ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS,
         new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("Bedrock UI images-", 0).factory(),
         new ThreadPoolExecutor.AbortPolicy());
@@ -138,8 +141,11 @@ public final class NativeUiImages implements AutoCloseable {
         if (cached != null && cached.source == resource.source()) return cached;
         try (final var input = resource.open()) {
             final Image image;
-            if (id.getPath().endsWith(".jpg")) {
-                final var decoded = NativeUiJpegTexture.decode(input);
+            final byte[] bytes = input.readNBytes(UiTextureLimits.MAX_ENCODED_BYTES + 1);
+            if (bytes.length > UiTextureLimits.MAX_ENCODED_BYTES) throw new IOException("Native UI texture exceeds byte limits");
+            // Native packs load images by content, so a .png path can hold JPEG bytes.
+            if (!isPng(bytes)) {
+                final var decoded = NativeUiJpegTexture.decode(new ByteArrayInputStream(bytes));
                 final var textureResource = new NativeUiJpegTexture(id, decoded);
                 try {
                     Minecraft.getInstance().getTextureManager().registerAndLoad(id, textureResource);
@@ -149,7 +155,7 @@ public final class NativeUiImages implements AutoCloseable {
                 }
                 image = new Image(id, decoded.getWidth(), decoded.getHeight(), resource.source());
             } else {
-                try (final NativeImage pixels = NativeImage.read(input)) {
+                try (final NativeImage pixels = NativeImage.read(new ByteArrayInputStream(bytes))) {
                     if (!UiTextureLimits.supportsDimensions(pixels.getWidth(), pixels.getHeight()))
                         throw new IOException("Native UI texture exceeds size limits");
                     image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
@@ -165,6 +171,10 @@ public final class NativeUiImages implements AutoCloseable {
             this.failed = true;
             throw new IllegalArgumentException("Invalid native UI texture: " + id, error);
         }
+    }
+
+    private static boolean isPng(final byte[] bytes) {
+        return bytes.length >= PNG_SIGNATURE.length && Arrays.equals(bytes, 0, PNG_SIGNATURE.length, PNG_SIGNATURE, 0, PNG_SIGNATURE.length);
     }
 
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int color, final NativeUiAnimations animations) {

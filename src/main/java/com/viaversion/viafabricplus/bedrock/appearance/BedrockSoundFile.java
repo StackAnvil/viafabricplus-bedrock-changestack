@@ -12,6 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
 
 /** Decodes Bedrock samples without an audio device or an external converter. */
 final class BedrockSoundFile {
@@ -35,7 +36,9 @@ final class BedrockSoundFile {
     private static BedrockSoundBank.Audio vorbis(final byte[] bytes, final ByteBuffer data)
             throws IOException {
         // Check dimensions before JOrbis allocates its channel buffers. Check every page
-        // and the final granule before allocating PCM, so truncation cannot become silence.
+        // and the final granule before allocating PCM. The final granule bounds the output:
+        // JOrbisAudioStream trims longer decodes to it, and a stream that starts after
+        // granule zero decodes fewer frames. Keep the decoded frames without padding.
         final int first = pageEnd(data, 0);
         final int header = 27 + Byte.toUnsignedInt(data.get(26));
         if (data.get(5) != 2 || first - header < 30 || data.get(header) != 1
@@ -77,11 +80,13 @@ final class BedrockSoundFile {
                 if (!Float.isFinite(sample)) throw new IllegalArgumentException("Non-finite Vorbis sample");
                 pcm.putShort((short) Math.clamp(Math.round(sample * 32768F), Short.MIN_VALUE, Short.MAX_VALUE));
             })) { /* JOrbis advances through the bounded input one packet at a time. */ }
-            if (pcm.hasRemaining()) throw new IOException("Incomplete Bedrock Vorbis samples");
+            if (pcm.position() == 0) throw new IOException("Empty Bedrock Vorbis stream");
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid Bedrock Vorbis stream", invalid);
         }
-        return new BedrockSoundBank.Audio(pcm.array(), rate, channels, (int) samples, 0, 0);
+        final int frames = pcm.position() / (channels * 2);
+        return new BedrockSoundBank.Audio(pcm.position() == pcm.capacity() ? pcm.array() : Arrays.copyOf(pcm.array(), pcm.position()),
+                rate, channels, frames, 0, 0);
     }
 
     private static int pageEnd(final ByteBuffer data, final int cursor) throws IOException {

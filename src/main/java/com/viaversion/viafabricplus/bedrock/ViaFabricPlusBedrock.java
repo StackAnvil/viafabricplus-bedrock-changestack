@@ -247,15 +247,16 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(CameraFadePayload.TYPE, CameraFadePayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraFadePayload.TYPE,
             (payload, context) -> BedrockCameraFade.accept(payload.state()));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraFade.clear());
+        // Disconnect can fire on Netty. Camera state belongs to the render thread, which iterates it per frame.
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockCameraFade::clear));
         PayloadTypeRegistry.clientboundPlay().register(CameraShakePayload.TYPE, CameraShakePayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraShakePayload.TYPE,
             (payload, context) -> BedrockCameraShake.accept(payload.state()));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraShake.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockCameraShake::clear));
         PayloadTypeRegistry.clientboundPlay().register(CameraFovPayload.TYPE, CameraFovPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraFovPayload.TYPE,
             (payload, context) -> BedrockCameraFov.accept(payload.state()));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraFov.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockCameraFov::clear));
         PayloadTypeRegistry.clientboundPlay().register(CameraPositionPayload.TYPE, CameraPositionPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraPositionPayload.TYPE,
             (payload, context) -> BedrockCameraPosition.accept(payload.state()));
@@ -270,11 +271,11 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(CameraAimAssistPayload.TYPE,
                 (payload, context) -> BedrockCameraAimAssist.accept(listener.getConnection(), payload.message())));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraAimAssist.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockCameraAimAssist::clear));
         PayloadTypeRegistry.clientboundPlay().register(CameraFollowPayload.TYPE, CameraFollowPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraFollowPayload.TYPE,
             (payload, context) -> BedrockCameraPosition.accept(payload.state()));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockCameraPosition.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockCameraPosition::clear));
         this.settings = new BedrockSettings();
         this.account = new BedrockAccount(ViaFabricPlus.api().path().resolve("bedrock.json"));
         this.appearances = new BedrockAppearanceStore(ViaFabricPlus.api().path().resolve("bedrock-appearances"));

@@ -71,6 +71,50 @@ final class BedrockSoundFileTest {
     }
 
     @Test
+    void keepsDecodedVorbisFramesWhenTheFinalGranuleDiffersFromTheDecodedLength() throws Exception {
+        final byte[] encoded;
+        try (final var input = BedrockSoundFileTest.class.getResourceAsStream("/vorbis/sine-8k-mono.ogg")) {
+            encoded = input.readAllBytes();
+        }
+        final var baseline = BedrockSoundFile.read(encoded);
+        assertEquals(8000, baseline.sampleRate());
+        assertEquals(2000, baseline.samples());
+        assertEquals(4000, baseline.pcm().length);
+
+        // A stream that starts after granule zero declares more frames than it decodes.
+        final var late = BedrockSoundFile.read(withFinalGranule(encoded, 4000));
+        assertTrue(late.samples() >= 2000 && late.samples() < 4000, String.valueOf(late.samples()));
+        assertEquals(late.samples() * 2, late.pcm().length);
+        assertArrayEquals(baseline.pcm(), Arrays.copyOf(late.pcm(), baseline.pcm().length));
+
+        // End trimming keeps only the declared frames.
+        final var trimmed = BedrockSoundFile.read(withFinalGranule(encoded, 1500));
+        assertEquals(1500, trimmed.samples());
+        assertArrayEquals(Arrays.copyOf(baseline.pcm(), 3000), trimmed.pcm());
+    }
+
+    private static byte[] withFinalGranule(final byte[] encoded, final long granule) {
+        final byte[] copy = encoded.clone();
+        final ByteBuffer data = ByteBuffer.wrap(copy).order(ByteOrder.LITTLE_ENDIAN);
+        int last = 0;
+        for (int cursor = 0; cursor < copy.length;) {
+            last = cursor;
+            final int segments = Byte.toUnsignedInt(copy[cursor + 26]);
+            int next = cursor + 27 + segments;
+            for (int index = 0; index < segments; index++) next += Byte.toUnsignedInt(copy[cursor + 27 + index]);
+            cursor = next;
+        }
+        data.putLong(last + 6, granule).putInt(last + 22, 0);
+        int crc = 0;
+        for (int index = last; index < copy.length; index++) {
+            crc ^= (copy[index] & 0xFF) << 24;
+            for (int bit = 0; bit < 8; bit++) crc = crc < 0 ? crc << 1 ^ 0x04C11DB7 : crc << 1;
+        }
+        data.putInt(last + 22, crc);
+        return copy;
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_SOUND_EVENTS", matches = ".+")
     void matchesIndependentVorbisSamplesAndResolvesLicensedEvents() throws Exception {
         final Path root = Path.of(System.getenv("STACKANVIL_SOUND_EVENTS"));

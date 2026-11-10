@@ -7,14 +7,18 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
@@ -28,6 +32,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 final class NativeUiImagesTest {
+    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+
     @Test
     void drawsNineSliceInteriorsThatSampleOneTexturePointButSkipsEmptyDestinations() {
         // The native 1.26.60.5 Black texture is 2x2 with one-pixel borders and a 2x2 base.
@@ -64,7 +70,7 @@ final class NativeUiImagesTest {
         when(game.getResourceManager()).thenReturn(resources);
         when(resources.getResource(any())).thenReturn(Optional.of(resource));
         when(resource.source()).thenReturn(originalSource);
-        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(new byte[0]));
+        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(PNG_SIGNATURE));
         final var pixels = mock(NativeImage.class);
         when(pixels.getWidth()).thenReturn(width);
         when(pixels.getHeight()).thenReturn(height);
@@ -127,7 +133,7 @@ final class NativeUiImagesTest {
             when(pixels.getWidth()).thenReturn(16);
             when(pixels.getHeight()).thenReturn(12);
             when(resource.source()).thenReturn(mock(PackResources.class));
-            doAnswer(_ -> new ByteArrayInputStream(new byte[0])).when(resource).open();
+            doAnswer(_ -> new ByteArrayInputStream(PNG_SIGNATURE)).when(resource).open();
             decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
             final var restored = images.image(texture(0));
             assertNotNull(restored);
@@ -145,7 +151,7 @@ final class NativeUiImagesTest {
         when(game.getResourceManager()).thenReturn(resources);
         when(resources.getResource(any())).thenReturn(Optional.of(resource));
         when(resource.source()).thenReturn(mock(PackResources.class));
-        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(new byte[0]));
+        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(PNG_SIGNATURE));
         final var pixels = mock(NativeImage.class);
         when(pixels.getWidth()).thenReturn(width);
         when(pixels.getHeight()).thenReturn(height);
@@ -157,6 +163,31 @@ final class NativeUiImagesTest {
             assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
             assertTrue(images.failed());
             verify(pixels).close();
+        }
+    }
+
+    @Test
+    void decodesJpegBytesStoredUnderAPngPathInsteadOfFailingTheScene() throws Exception {
+        final var image = new BufferedImage(5, 3, BufferedImage.TYPE_INT_RGB);
+        final var encoded = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(image, "jpg", encoded));
+        final var game = mock(Minecraft.class);
+        final var resources = mock(ResourceManager.class);
+        final var resource = mock(Resource.class);
+        when(game.getResourceManager()).thenReturn(resources);
+        when(game.getTextureManager()).thenReturn(mock(TextureManager.class));
+        when(resources.getResource(any())).thenReturn(Optional.of(resource));
+        when(resource.source()).thenReturn(mock(PackResources.class));
+        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(encoded.toByteArray()));
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var decoder = mockStatic(NativeImage.class);
+             final var images = new NativeUiImages()) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var decoded = images.image(texture(0));
+            assertEquals(5, decoded.width());
+            assertEquals(3, decoded.height());
+            assertFalse(images.failed());
+            decoder.verify(() -> NativeImage.read(any(InputStream.class)), never());
         }
     }
 

@@ -18,7 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureLimits;
 
-/** Native JPEG resources keep their encoding in the pack and decode only when displayed. */
+/** Non-PNG resources, such as JPEG, keep their encoding in the pack and decode only when displayed. */
 final class NativeUiJpegTexture extends ReloadableTexture {
     private BufferedImage prepared;
 
