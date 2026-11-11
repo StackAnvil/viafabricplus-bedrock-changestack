@@ -57,7 +57,8 @@ public final class BedrockNativeForms {
         client.execute(() -> {
             if (!current(owner)) return;
             try {
-                client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), BedrockFormScene.parse(message.scene()), null)));
+                client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), BedrockFormScene.parse(message.scene()),
+                    null, BedrockActionFormText.parse(message.scene()))));
             } catch (final RuntimeException error) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; opening its ordinary controls", error);
                 try {

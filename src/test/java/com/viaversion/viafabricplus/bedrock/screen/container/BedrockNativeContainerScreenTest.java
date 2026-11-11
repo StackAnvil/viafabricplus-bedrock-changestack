@@ -26,6 +26,17 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
 import java.util.List;
+import net.raphimc.viabedrock.api.model.NativeContainerItems;
+import net.raphimc.viabedrock.api.model.NativeContainerAction;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import java.util.function.Predicate;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -69,6 +80,11 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
 import org.apache.logging.log4j.Logger;
+import java.util.Map;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 
 final class BedrockNativeContainerScreenTest {
@@ -372,10 +388,14 @@ final class BedrockNativeContainerScreenTest {
                 ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var ui = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(List.of()).getContainerUi();
         for (final var kind : ContainerUi.Kind.values()) {
-            final var slots = java.util.stream.IntStream.range(0, kind.containerSlots() + 36)
+            // The bundled small chest has no logical grid; logical containers keep their Java chest without a pack.
+            if (kind.logical()) continue;
+            final int containerSlots = kind.containerSlots();
+            final var slots = java.util.stream.IntStream.range(0, containerSlots + 36)
                     .mapToObj(index -> new ContainerUi.Slot(index, java.util.Map.of("#inventory_stack_count", new com.viaversion.viaversion.libs.gson.JsonPrimitive(0))))
                     .toList();
-            final var resolved = ui.resolve(new ContainerUi.MenuView(7, kind, "", slots, java.util.Map.of(), kind.initialData()));
+            final var resolved = ui.resolve(new ContainerUi.MenuView(7, kind, "", slots, java.util.Map.of(), kind.initialData(),
+                    containerSlots));
             assertNotNull(resolved, kind.name());
             final var scene = NativeUiScene.parse(resolved.toString(), BedrockNativeContainerScreen.RENDERERS);
             NativeUiScene.validateVisibleControls(scene.root(), BedrockNativeContainerScreen.RENDERERS);
@@ -454,7 +474,7 @@ final class BedrockNativeContainerScreenTest {
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             for (final var kind : ContainerUi.Kind.values()) {
-                if (kind == ContainerUi.Kind.BREWING_STAND) continue;
+                if (kind == ContainerUi.Kind.BREWING_STAND || kind.logical()) continue;
                 final AbstractContainerMenu menu = switch (kind) {
                     case HOPPER -> new HopperMenu(7, inventory);
                     case BREWING_STAND -> new net.minecraft.world.inventory.BrewingStandMenu(7, inventory);
@@ -817,6 +837,65 @@ final class BedrockNativeContainerScreenTest {
         }
     }
 
+    /**
+     * CubeCraft's Quest button binds its hover text renderer to the item's hover text without a fixed-width control
+     * prefix. The tooltip must show that resolved text, not the item's converted Java name and lore.
+     */
+    @Test
+    void shownAuthoredHoverTextReplacesTheJavaItemTooltip() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound()) Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = ChestMenu.threeRows(7, inventory);
+        final var item = new ItemStack(Items.IRON_INGOT, 1);
+        item.set(DataComponents.CUSTOM_NAME, Component.literal("&lvlper0````0"));
+        menu.getSlot(0).set(item);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        when(ordinary.getMenu()).thenReturn(menu);
+        final var game = mock(Minecraft.class);
+        final var font = mock(Font.class);
+        when(font.split(any(FormattedText.class), anyInt())).thenAnswer(call ->
+            List.of(FormattedCharSequence.forward(((FormattedText) call.getArgument(0)).getString(), Style.EMPTY)));
+        final var fontField = Minecraft.class.getField("font");
+        fontField.setAccessible(true);
+        fontField.set(game, font);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
+                Component.empty(), mock(NativeContainerPresentation.class), false, 1, () -> 0, () -> true);
+            final var scene = NativeUiScene.parse("""
+                {"format":1,"root":{"name":"quest","type":"button","size":[100,40],"inventory_actions":[],
+                  "default_control":"default","hover_control":"hover","children":[
+                  {"name":"default","type":"panel"},
+                  {"name":"hover","type":"panel","children":[
+                    {"name":"chest_hover_text","type":"custom","renderer":"hover_text_renderer",
+                      "hover_text":"§e§lFood For Thought\n§7Harvest some Beetroot."}]}]}}
+                """, BedrockNativeContainerScreen.RENDERERS).root();
+            final var root = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene, 100, 100, Map.of());
+            final var draws = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            draws.setAccessible(true);
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            draws.set(screen, NativeUiPresentation.draws(root, _ -> false));
+            screen.extractTooltip(graphics, 5, 6);
+            verifyNoInteractions(graphics);
+            draws.set(screen, NativeUiPresentation.draws(root, _ -> true));
+            final var hovered = AbstractContainerScreen.class.getDeclaredField("hoveredSlot");
+            hovered.setAccessible(true);
+            hovered.set(screen, menu.getSlot(0));
+            screen.extractTooltip(graphics, 5, 6);
+            final ArgumentCaptor<List<FormattedCharSequence>> lines = ArgumentCaptor.captor();
+            verify(graphics).setTooltipForNextFrame(eq(font), lines.capture(), eq(5), eq(6));
+            verifyNoMoreInteractions(graphics);
+            assertEquals(List.of("Food For Thought", "Harvest some Beetroot."), lines.getValue().stream().map(line -> {
+                final var text = new StringBuilder();
+                line.accept((_, _, codePoint) -> { text.appendCodePoint(codePoint); return true; });
+                return text.toString();
+            }).toList());
+        }
+    }
+
     @Test
     void visibleRequiredRendererGateRejectsUnknownButKeepsHiddenIdentity() {
         final var properties = new JsonObject();
@@ -828,6 +907,213 @@ final class BedrockNativeContainerScreenTest {
         NativeUiScene.validateVisibleControls(node, BedrockNativeContainerScreen.RENDERERS);
         properties.addProperty("visible", true);
         assertThrows(IllegalArgumentException.class, () -> NativeUiScene.validateVisibleControls(node, BedrockNativeContainerScreen.RENDERERS));
+    }
+
+    @Test
+    void countOneScopeAdmitsInheritedScreenCursorDropsButReleasesACarriedItem() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = ChestMenu.threeRows(7, inventory);
+        player.containerMenu = menu;
+        final var connection = mock(Connection.class);
+        when(connection.isConnected()).thenReturn(true);
+        final var listener = mock(ClientPacketListener.class);
+        when(listener.getConnection()).thenReturn(connection);
+        final var game = mock(Minecraft.class);
+        game.player = player;
+        when(game.getConnection()).thenReturn(listener);
+        final var sessionField = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
+        sessionField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        final var session =
+                (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>)
+                        sessionField.get(null);
+        session.clear();
+        session.begin(listener);
+        assertTrue(session.claim(listener, menu, 7, 7, 1));
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                    inventory, Component.empty(), countOneProgram(false), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
+            assertDoesNotThrow(() -> screen.prepare(mock(Font.class), 640, 320));
+            final var scope = BedrockNativeContainerScreen.class.getDeclaredField("actionScope");
+            scope.setAccessible(true);
+            assertEquals(new ContainerUi.ActionScope(true, java.util.Set.of(9), java.util.Set.of(9)), scope.get(screen));
+
+            final var slotDrop = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                    inventory, Component.empty(), countOneProgram(true), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
+            assertThrows(IllegalArgumentException.class, () -> slotDrop.prepare(mock(Font.class), 640, 320));
+
+            final var carriedStack = mock(ItemStack.class);
+            when(carriedStack.getCount()).thenReturn(1);
+            when(carriedStack.copy()).thenReturn(carriedStack);
+            menu.setCarried(carriedStack);
+            final var carried = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                    inventory, Component.empty(), countOneProgram(false), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
+            assertEquals("Native count-one scope cannot own a carried item",
+                    assertThrows(IllegalArgumentException.class, () -> carried.prepare(mock(Font.class), 640, 320)).getMessage());
+        } finally { session.clear(); }
+    }
+
+    /**
+     * Native 1.26.60.5 EggWars shop control: 549 logical slots, Set Favourite at grid position [1,54] of a nine-wide
+     * grid (slot 487). The largest Java chest holds only 54 container slots, so the scene reads the logical items and
+     * the count-one action keeps the full slot.
+     */
+    @Test
+    void logicalShopRendersHighSlotsFromItemStateAndSendsTheFullSlot() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = ChestMenu.sixRows(7, inventory);
+        player.containerMenu = menu;
+        final var connection = mock(Connection.class);
+        when(connection.isConnected()).thenReturn(true);
+        final var listener = mock(ClientPacketListener.class);
+        when(listener.getConnection()).thenReturn(connection);
+        final var game = mock(Minecraft.class);
+        game.player = player;
+        when(game.getConnection()).thenReturn(listener);
+        final var sessionField = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
+        sessionField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        final var session =
+                (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>)
+                        sessionField.get(null);
+        session.clear();
+        session.begin(listener);
+        assertTrue(session.claim(listener, menu, 7, 7, 1));
+        final var favourite = mock(ItemStack.class);
+        when(favourite.getCount()).thenReturn(1);
+        when(favourite.copy()).thenReturn(favourite);
+        final var display = new CompoundTag();
+        display.putString("Name", "Set Favourite");
+        final var userData = new CompoundTag();
+        userData.put("display", display);
+        final var snapshot = new CompoundTag();
+        snapshot.putInt("version", NativeItemStackData.VERSION);
+        snapshot.putInt("item_id", 1);
+        snapshot.putShort("auxiliary_value", (short) 0);
+        snapshot.putInt("block_runtime_id", 0);
+        snapshot.putByte("has_block_state", (byte) 0);
+        snapshot.putLong("blocking_ticks", 0);
+        snapshot.put("can_place", new ListTag());
+        snapshot.put("can_break", new ListTag());
+        snapshot.put("user_data", userData);
+        final var custom = new CompoundTag();
+        custom.put(ItemDataRewriter.BEDROCK_STACK_TAG, snapshot);
+        when(favourite.get(DataComponents.CUSTOM_DATA))
+                .thenReturn(CustomData.of(custom));
+        final var windowItem = mock(ItemStack.class);
+        when(windowItem.getCount()).thenReturn(1);
+        when(windowItem.copy()).thenReturn(windowItem);
+        // Java slot 487 does not exist; the Java menu's first slots must not stand in for the logical item.
+        menu.getSlot(487 % 54).set(windowItem);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var networking = mockStatic(ClientPlayNetworking.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var waiting = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, 549);
+            final var early = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                    inventory, Component.empty(), logicalShopProgram(true), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, waiting);
+            assertThrows(IllegalStateException.class, () -> early.prepare(mock(Font.class), 640, 320));
+
+            final var contents = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, 549);
+            assertFalse(contents.apply(listener, menu, new NativeContainerItems(7, 1, 549, false,
+                    List.of()), List.of()));
+            assertTrue(contents.apply(listener, menu, new NativeContainerItems(7, 1, 549, true,
+                    List.of(new NativeContainerItems.Entry(487, null))), List.of(favourite)));
+            assertFalse(contents.apply(listener, menu, new NativeContainerItems(7, 2, 549, false,
+                    List.of()), List.of()));
+            final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                    inventory, Component.empty(), logicalShopProgram(true), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, contents);
+            screen.prepare(mock(Font.class), 640, 320);
+            final var scope = BedrockNativeContainerScreen.class.getDeclaredField("actionScope");
+            scope.setAccessible(true);
+            assertEquals(new ContainerUi.ActionScope(true, Set.of(487), Set.of(487)), scope.get(screen));
+
+            final var root = BedrockNativeContainerScreen.class.getDeclaredField("root");
+            root.setAccessible(true);
+            final var cell = find((NativeUiLayout.Box) root.get(screen), node -> node.properties().has("inventory_slot")
+                    && node.properties().get("inventory_slot").getAsInt() == 487);
+            assertNotNull(cell);
+            final double x = cell.bounds().x() + cell.bounds().width() / 2, y = cell.bounds().y() + cell.bounds().height() / 2;
+            final Slot hovered = screen.nativeHoveredSlot(x, y);
+            assertNotNull(hovered);
+            assertSame(favourite, hovered.getItem());
+            assertFalse(hovered.mayPickup(player));
+            assertFalse(hovered.mayPlace(windowItem));
+            // The Java menu's real slot 487 % 54 is not part of this scene.
+            assertFalse(screen.nativeIsHovering(menu.getSlot(487 % 54), x, y));
+
+            final var activated = BedrockNativeContainerScreen.class.getDeclaredField("activated");
+            activated.setAccessible(true);
+            activated.set(screen, true);
+            final var minecraft = Screen.class.getDeclaredField("minecraft");
+            minecraft.setAccessible(true);
+            minecraft.set(screen, game);
+            screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
+            networking.verify(() -> ClientPlayNetworking.send(argThat(payload ->
+                    payload instanceof NativeContainerActionPayload action
+                            && action.action().mode() == NativeContainerAction.Mode.AUTO_PLACE_ONE
+                            && action.action().sourceSlot() == 487)));
+
+            // Vanilla input cannot address logical slots, so an ordinary-scope scene keeps the stock chest.
+            final var ordinary = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                    inventory, Component.empty(), logicalShopProgram(false), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, contents);
+            assertThrows(IllegalArgumentException.class, () -> ordinary.prepare(mock(Font.class), 640, 320));
+        } finally {
+            session.clear();
+            menu.getSlot(487 % 54).set(ItemStack.EMPTY);
+        }
+    }
+
+    private static NativeUiLayout.Box find(final NativeUiLayout.Box box, final Predicate<NativeUiScene.Node> predicate) {
+        if (predicate.test(box.node())) return box;
+        for (final var child : box.children()) {
+            final var found = find(child, predicate);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** A nine-wide shop grid of 4-pixel cells with one control at grid position [1,54]. */
+    private static ContainerUi logicalShopProgram(final boolean countOne) {
+        final String mapping = countOne
+                ? "{\"from_button_id\":\"button.menu_select\",\"to_button_id\":\"button.container_auto_place_one\",\"mapping_type\":\"pressed\"}"
+                : "{\"from_button_id\":\"button.menu_select\",\"to_button_id\":\"button.container_take_all_place_all\",\"mapping_type\":\"pressed\"}";
+        return ContainerUi.fromProgram(JsonParser.parseString("""
+                {"native_actions":true,"definitions":{
+                 "chest.small_chest_screen":{"parent":"","value":{"type":"screen","$screen_content":"chest.shop",
+                   "controls":[{"content@$screen_content":{}}]}},
+                 "chest.shop":{"parent":"","value":{"type":"panel","size":[640,320],"controls":[
+                   {"tab":{"type":"toggle","radio_toggle_group":true,"toggle_group_forced_index":0}},
+                   {"scroll_mouse":{"type":"input_panel","button_mappings":[
+                     {"from_button_id":"button.menu_ok","to_button_id":"button.destroy_selection","mapping_type":"pressed"}]}},
+                   {"menu":{"type":"grid","collection_name":"container_items","grid_dimensions":[9,61],"size":[36,244],
+                     "offset":[100,20],"anchor_from":"top_left","anchor_to":"top_left","controls":[
+                       {"favourite":{"type":"button","grid_position":[1,54],"size":[4,4],"button_mappings":[%s]}}]}}]}}}}
+                """.formatted(mapping)).getAsJsonObject());
+    }
+
+    /** A manual count-one grid inside a screen that inherits the common container cursor-drop mappings. */
+    private static ContainerUi countOneProgram(final boolean slotCursorDrop) {
+        final String drops = """
+                {"from_button_id":"button.menu_select","to_button_id":"button.cursor_drop_all","mapping_type":"pressed"},
+                {"from_button_id":"button.menu_secondary_select","to_button_id":"button.cursor_drop_one","mapping_type":"pressed"}""";
+        final String place = """
+                {"from_button_id":"button.menu_select","to_button_id":"button.container_auto_place_one","mapping_type":"pressed"}""";
+        return ContainerUi.fromProgram(JsonParser.parseString("""
+                {"native_actions":true,"definitions":{
+                 "chest.small_chest_screen":{"parent":"","value":{"type":"screen","$screen_content":"chest.manual",
+                   "button_mappings":[%s],"controls":[{"content@$screen_content":{}}]}},
+                 "chest.manual":{"parent":"","value":{"type":"panel","size":[640,320],"controls":[
+                   {"menu":{"type":"grid","collection_name":"container_items","grid_dimensions":[9,3],"size":[162,54],
+                     "offset":[100,50],"anchor_from":"top_left","anchor_to":"top_left","controls":[
+                       {"choice":{"type":"button","grid_position":[0,1],"size":[18,18],"button_mappings":[%s]}}]}}]}}}}
+                """.formatted(drops, slotCursorDrop ? place + "," + drops : place)).getAsJsonObject());
     }
 
     private static ContainerUi program() { return program(null); }

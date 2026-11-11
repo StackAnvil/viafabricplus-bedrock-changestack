@@ -31,6 +31,16 @@ public final class NativeUiText {
         return List.copyOf(result);
     }
 
+    /** The lines of a hover text renderer's resolved text, wrapped at its authored maximum width inside the screen. */
+    public static List<FormattedCharSequence> hoverTextLines(final Font font, final NativeUiScene.Node node, final int screenWidth) {
+        final Component text = node.properties().has("hover_text_component")
+            ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, node.properties().get("hover_text_component")).getOrThrow()
+            : component(node.string("hover_text", ""));
+        final int maximum = Math.round(node.number("hover_text_max_width", 0));
+        final int wrapWidth = maximum > 0 ? Math.max(1, Math.min(maximum, screenWidth - 16)) : Integer.MAX_VALUE;
+        return tooltipLines(font, text, wrapWidth);
+    }
+
     static List<Line> labelLines(final Font font, final Component text, final int width) {
         final List<Line> result = new ArrayList<>();
         for (final var paragraph : labelParagraphs(text)) {

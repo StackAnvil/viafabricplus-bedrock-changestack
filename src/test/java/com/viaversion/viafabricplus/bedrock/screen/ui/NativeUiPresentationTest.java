@@ -36,6 +36,30 @@ final class NativeUiPresentationTest {
                 .map(draw -> draw.box().node()).filter(child -> child.type().equals("image")).toList());
     }
 
+    /** Bedrock binds an edit box's text and placeholder controls by name anywhere below it, as authored packs nest them. */
+    @Test
+    void editBoxReplacesOnlyItsOwnNestedTextAndPlaceholderLabels() {
+        final var text = node("display_text", "label", true);
+        final var placeholder = node("place_holder_control", "label", true);
+        final var clipper = node("clipper_panel", "panel", true, text, node("visibility_panel", "panel", true, placeholder));
+        final var background = node("default", "image", true);
+        final var hover = node("hover", "image", true);
+        final var editBox = node("search", "edit_box", true, node("centering_panel", "panel", true, clipper), background, hover);
+        editBox.properties().addProperty("input", 0);
+        editBox.properties().addProperty("text_control", "display_text");
+        editBox.properties().addProperty("place_holder_control", "place_holder_control");
+        editBox.properties().addProperty("default_control", "default");
+        editBox.properties().addProperty("hover_control", "hover");
+        final var unrelated = node("place_holder_control", "label", true);
+        unrelated.properties().addProperty("text", "unrelated");
+        final var nodes = NativeUiPresentation.draws(layout(node("root", "panel", true, editBox, node("caption", "panel", true, unrelated))),
+                _ -> false).stream().map(draw -> draw.box().node()).toList();
+        // Equal records are distinct controls here, so compare identities.
+        assertTrue(nodes.stream().noneMatch(node -> node == text || node == placeholder || node == hover));
+        assertTrue(nodes.stream().anyMatch(node -> node == background));
+        assertTrue(nodes.stream().anyMatch(node -> node == unrelated));
+    }
+
     @Test
     void nativeToggleGroupsSelectCheckedHoverAndLockedStatesWithoutFormAnnotations() {
         final var states = List.of("checked", "unchecked", "checked_hover", "unchecked_hover",

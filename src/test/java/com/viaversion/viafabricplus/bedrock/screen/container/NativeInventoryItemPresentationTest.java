@@ -36,6 +36,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.BundleContents;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
+import net.raphimc.viabedrock.api.model.NativeItemHoverText;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -49,6 +50,20 @@ final class NativeInventoryItemPresentationTest {
         Class.forName(StructuredDataKey.class.getName());
         if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound()) Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
         if (!Items.BUNDLE.builtInRegistryHolder().areComponentsBound()) Items.BUNDLE.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+    }
+
+    @Test
+    void usesTheCoreDescriptionWithoutReplacingItsNativeStylesWithJavaLore() {
+        final var item = mock(ItemStack.class);
+        when(item.isEmpty()).thenReturn(false);
+        final var custom = new CompoundTag();
+        final String text = "§o§bTitle§r\n§r§9Protection IV§r§r\n§9+3 Armor§r\n\nDyed\n§5§oDetails";
+        custom.putString(NativeItemHoverText.RETAINED_TEXT_TAG, text);
+        assertEquals(text, NativeInventoryItemPresentation.hover(item, custom));
+        custom.putString(NativeItemHoverText.RETAINED_TEXT_TAG, "x".repeat(32769));
+        assertNull(NativeInventoryItemPresentation.hover(item, custom));
+        when(item.isEmpty()).thenReturn(true);
+        assertEquals("", NativeInventoryItemPresentation.hover(item, custom));
     }
 
     @Test

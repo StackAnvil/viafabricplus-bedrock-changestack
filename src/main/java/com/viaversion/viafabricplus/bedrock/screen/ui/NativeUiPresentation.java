@@ -137,13 +137,38 @@ public final class NativeUiPresentation {
                 "progress_control", "progress_hover_control");
         }
         if (node.type().equals("edit_box") && node.properties().has("input")) {
-            excluded.add(node.string("text_control", ""));
-            excluded.add(node.string("place_holder_control", ""));
+            // The Java editor draws the value and its hint in place of these authored labels.
+            // Bedrock finds them by name anywhere below the edit box, often inside centering panels.
+            for (final String property : List.of("text_control", "place_holder_control")) {
+                final var control = editBoxControl(box, property);
+                if (control != null) hidden.add(control.node());
+            }
         }
         for (final var child : box.children()) {
             if (excluded.contains(child.node().name())) continue;
             collect(child, childAlpha, enabled, hovered, opacity, retainedButtons, hidden, result);
         }
+    }
+
+    /**
+     * The hover text renderer that draws this frame, or null. Bedrock draws a hover text renderer only while its
+     * control is shown, so a pack decides the tooltip through its visible state controls and its hover text binding.
+     * When several are shown, the last in draw order is on top.
+     */
+    public static NativeUiScene.Node hoverText(final List<Draw> draws) {
+        NativeUiScene.Node result = null;
+        for (final Draw draw : draws) {
+            final var node = draw.box().node();
+            if (draw.enabled() && draw.alpha() > 0 && node.type().equals("custom")
+                && node.string("renderer", "").equals("hover_text_renderer")
+                && !node.string("hover_text", "").isEmpty()) result = node;
+        }
+        return result;
+    }
+
+    /** The first control below an edit box whose name equals the edit box's {@code property}, as Bedrock binds it. */
+    public static NativeUiLayout.Box editBoxControl(final NativeUiLayout.Box editBox, final String property) {
+        return NativeUiScroll.descendant(editBox, editBox.node().string(property, ""));
     }
 
     private static void select(final NativeUiScene.Node node, final Set<String> excluded,

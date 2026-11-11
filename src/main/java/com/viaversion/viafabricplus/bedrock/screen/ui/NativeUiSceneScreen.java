@@ -6,7 +6,6 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -32,7 +31,6 @@ import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentSerialization;
 
 /** Draws authored scenes with native directional focus geometry and Java input, narration and domain responses. */
 public final class NativeUiSceneScreen extends Screen implements NativeUiScreen {
@@ -58,6 +56,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private long imageRevision;
     private double pointerX = -1;
     private double pointerY = -1;
+    private boolean initialFocus;
 
     public NativeUiSceneScreen(final NativeUiController controller) {
         super(NativeUiText.component(controller.title()));
@@ -209,13 +208,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                 this.layout();
             final List<NativeUiPresentation.Draw> draws = this.draws(mouseX, mouseY);
             this.synchronize(draws);
-            NativeUiScene.Node tooltip = null;
+            final NativeUiScene.Node tooltip = NativeUiPresentation.hoverText(draws);
+            final List<InputDraw> pendingInputs = this.inputDraws(draws);
+            int nextInput = 0;
             for (final NativeUiPresentation.Draw draw : draws) {
                 final var box = draw.box();
+                for (; nextInput < pendingInputs.size() && pendingInputs.get(nextInput).layer() < box.layer(); nextInput++)
+                    pendingInputs.get(nextInput).extract(graphics, mouseX, mouseY, delta);
                 final var clip = box.clip();
-                if (draw.enabled() && draw.alpha() > 0 && box.node().type().equals("custom")
-                    && box.node().string("renderer", "").equals("hover_text_renderer")
-                    && !box.node().string("hover_text", "").isEmpty()) tooltip = box.node();
                 if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
                 NativeUiScissor.enable(graphics, clip);
                 try {
@@ -227,20 +227,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
                         this.renderer().portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     final Action action = this.actions.get(node);
                     if (action != null) action.extractRenderState(graphics, mouseX, mouseY, delta);
-                    final NativeInput input = this.inputs.get(node);
-                    if (input != null) input.widget().extractRenderState(graphics, mouseX, mouseY, delta);
                 } finally {
                     graphics.disableScissor();
                 }
             }
-            if (tooltip != null) {
-                final Component text = tooltip.properties().has("hover_text_component")
-                    ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, tooltip.properties().get("hover_text_component")).getOrThrow()
-                    : NativeUiText.component(tooltip.string("hover_text", ""));
-                final int maximum = Math.round(tooltip.number("hover_text_max_width", 0));
-                final int wrapWidth = maximum > 0 ? Math.max(1, Math.min(maximum, this.width - 16)) : Integer.MAX_VALUE;
-                graphics.setTooltipForNextFrame(this.font, NativeUiText.tooltipLines(this.font, text, wrapWidth), mouseX, mouseY);
-            }
+            for (; nextInput < pendingInputs.size(); nextInput++)
+                pendingInputs.get(nextInput).extract(graphics, mouseX, mouseY, delta);
+            if (tooltip != null)
+                graphics.setTooltipForNextFrame(this.font, NativeUiText.hoverTextLines(this.font, tooltip, this.width), mouseX, mouseY);
             if (this.images.failed()) graphics.text(this.font,
                 Component.literal("Some menu images could not load."), 8, this.height - this.font.lineHeight - 8,
                 0xFFFFCCCC, true);
@@ -443,6 +437,17 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             final NativeInput input = this.inputs.get(node);
             return input != null && this.eligibleInputs.contains(node);
         });
+    }
+
+    /** Java's automatic keyboard focus on opening is not a native focus, so it leaves text fields unset. */
+    @Override
+    protected void setInitialFocus() {
+        this.initialFocus = true;
+        try {
+            super.setInitialFocus();
+        } finally {
+            this.initialFocus = false;
+        }
     }
 
     @Override
@@ -669,6 +674,46 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
     private record InputDrag(int index, NativeUiLayout.Box owner) {}
 
+    /**
+     * Java editors draw at their authored text control's layer and clip, after the edit box's own background images.
+     * Without a text control they keep the edit box's layer.
+     */
+    private List<InputDraw> inputDraws(final List<NativeUiPresentation.Draw> draws) {
+        final List<InputDraw> result = new ArrayList<>();
+        for (final var draw : draws) {
+            final NativeInput input = this.inputs.get(draw.box().node());
+            if (input == null || draw.alpha() <= 0) continue;
+            final var text = NativeUiPresentation.editBoxControl(draw.box(), "text_control");
+            // An empty text label measures zero wide, so visibility comes from the edit box itself.
+            if (draw.box().visibleBounds().width() <= 0 || draw.box().visibleBounds().height() <= 0) continue;
+            final var owner = text == null ? draw.box() : text;
+            result.add(new InputDraw(input, owner.layer(), owner.clip()));
+        }
+        result.sort(Comparator.comparingDouble(InputDraw::layer));
+        return result;
+    }
+
+    private record InputDraw(NativeInput input, float layer, NativeUiLayout.Rect clip) {
+        void extract(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+            NativeUiScissor.enable(graphics, this.clip);
+            try {
+                this.input.widget().extractRenderState(graphics, mouseX, mouseY, delta);
+            } finally {
+                graphics.disableScissor();
+            }
+        }
+    }
+
+    /** The editor rectangle: the authored text control's origin and line, up to its clip, or the whole edit box. */
+    static NativeUiLayout.Rect inputBounds(final NativeUiLayout.Box owner) {
+        final var text = NativeUiPresentation.editBoxControl(owner, "text_control");
+        if (text == null) return owner.bounds();
+        final var limit = owner.bounds().intersect(text.clip());
+        final float x = text.bounds().x();
+        return new NativeUiLayout.Rect(x, text.bounds().y(), Math.max(1, limit.x() + limit.width() - x),
+            Math.max(1, text.bounds().height()));
+    }
+
     private interface NativeInput {
         NativeUiScene.Node node();
         AbstractWidget widget();
@@ -694,7 +739,6 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             this.setBordered(false);
             this.place(box);
             this.setValue(NativeUiSceneScreen.this.controller.inputs().text(index));
-            this.setHint(NativeUiText.component(NativeUiSceneScreen.this.controller.inputs().placeholder(index)));
             this.setResponder(value -> {
                 NativeUiSceneScreen.this.refreshPending |= NativeUiSceneScreen.this.controller.inputs().setText(index, value);
             });
@@ -704,12 +748,16 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         public void place(final NativeUiLayout.Box box) {
             this.node = box.node();
             this.box = box;
-            final var bounds = box.bounds();
+            final var bounds = inputBounds(box);
             this.setRectangle(Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())),
                 Math.round(bounds.x()), Math.round(bounds.y()));
             final var style = inputTextStyle(box);
             this.setTextColor(NativeUiRenderer.color(style, 1));
             this.setTextColorUneditable(NativeUiRenderer.color(style, 1));
+            // The Java hint replaces the authored placeholder label, so it takes that label's colour.
+            final var placeholder = NativeUiPresentation.editBoxControl(box, "place_holder_control");
+            final var hint = NativeUiText.component(NativeUiSceneScreen.this.controller.inputs().placeholder(inputIndex(this.node))).copy();
+            this.setHint(placeholder == null ? hint : hint.withColor(NativeUiRenderer.color(placeholder.node(), 1) & 0xFFFFFF));
             // EditBox calculates horizontal scrolling when its cursor moves, not
             // when its rectangle changes. Reflow without changing the selection.
             this.setCursorPosition(this.getCursorPosition());
@@ -721,9 +769,18 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         @Override
         public AbstractWidget widget() { return this; }
 
+        /** Native editors initialize their value when they gain focus, even before any typing. */
+        @Override
+        public void setFocused(final boolean focused) {
+            super.setFocused(focused);
+            if (focused && !NativeUiSceneScreen.this.initialFocus) NativeUiSceneScreen.this.refreshPending |=
+                NativeUiSceneScreen.this.controller.inputs().setText(inputIndex(this.node), this.getValue());
+        }
+
+        /** The whole authored edit box accepts the pointer, not only the text line. */
         @Override
         public boolean isMouseOver(final double x, final double y) {
-            return this.box.visibleBounds().contains(x, y) && super.isMouseOver(x, y);
+            return this.isActive() && this.box.visibleBounds().contains(x, y);
         }
     }
 

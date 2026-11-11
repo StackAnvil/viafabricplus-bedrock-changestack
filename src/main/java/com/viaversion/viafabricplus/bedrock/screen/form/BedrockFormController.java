@@ -17,15 +17,23 @@ final class BedrockFormController implements NativeUiController {
     private final ClientPacketListener owner;
     private final int formId;
     private final BedrockCustomFormState custom;
+    private final BedrockActionFormText text;
     private BedrockFormScene scene;
     private boolean responded;
 
     BedrockFormController(final ClientPacketListener owner, final int formId, final BedrockFormScene scene,
                           final BedrockCustomFormState custom) {
+        this(owner, formId, scene, custom, null);
+    }
+
+    BedrockFormController(final ClientPacketListener owner, final int formId, final BedrockFormScene scene,
+                          final BedrockCustomFormState custom, final BedrockActionFormText text) {
+        if (custom != null && text != null) throw new IllegalArgumentException("Custom forms carry their own inputs");
         this.owner = owner;
         this.formId = formId;
         this.scene = scene;
         this.custom = custom;
+        this.text = text;
     }
 
     @Override
@@ -47,7 +55,7 @@ final class BedrockFormController implements NativeUiController {
     public boolean current() { return BedrockNativeForms.current(this.owner); }
 
     @Override
-    public Inputs inputs() { return this.custom; }
+    public Inputs inputs() { return this.custom != null ? this.custom : this.text; }
 
     @Override
     public void refresh() {
@@ -58,6 +66,13 @@ final class BedrockFormController implements NativeUiController {
     public Activation activate(final NativeUiScene.Node node) {
         if (this.responded) return Activation.STAY;
         if (this.custom == null) {
+            if (node.string("command", "").equals("submit")) {
+                if (this.text == null) return Activation.STAY;
+                this.responded = true;
+                BedrockNativeForms.respond(this.owner, this.formId, this.text.response());
+                return Activation.CLOSE;
+            }
+            if (node.properties().has("input")) return Activation.STAY;
             this.respond(node.action());
             return Activation.CLOSE;
         }

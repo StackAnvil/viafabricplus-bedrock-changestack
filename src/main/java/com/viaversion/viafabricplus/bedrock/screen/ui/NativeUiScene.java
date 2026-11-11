@@ -9,6 +9,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.math.BigInteger;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -18,6 +19,9 @@ public record NativeUiScene(Node root) {
     private static final Set<String> TYPES = Set.of("screen", "panel", "label", "image", "button", "toggle",
         "stack_panel", "grid", "scroll_view", "scrollbar_box", "scroll_track", "collection_panel", "factory", "custom",
         "slider", "slider_box", "edit_box", "input_panel");
+
+    /** Matches the core scene bound; the accepted 549-slot CubeCraft EggWars shop resolves to 15,296 nodes. */
+    static final int MAX_NODES = JsonUiProgram.MAX_SCENE_NODES;
 
     public static NativeUiScene parse(final String json, final Set<String> renderers) {
         final JsonObject scene = JsonParser.parseString(json).getAsJsonObject();
@@ -39,7 +43,7 @@ public record NativeUiScene(Node root) {
 
     private static Node node(final JsonObject value, final int depth, final int[] count, final boolean inheritedVisible,
                              final Set<String> renderers) {
-        if (depth > 64 || ++count[0] > 8192) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
+        if (depth > 64 || ++count[0] > MAX_NODES) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
         final String type = string(value, "type", "panel");
         final boolean visible = inheritedVisible && flag(value, "visible", true) && !flag(value, "ignored", false);
         if (visible && (!TYPES.contains(type) || type.equals("custom") && !renderers.contains(string(value, "renderer", ""))))

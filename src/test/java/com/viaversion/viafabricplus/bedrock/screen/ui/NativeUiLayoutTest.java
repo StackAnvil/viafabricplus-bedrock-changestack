@@ -864,9 +864,14 @@ final class NativeUiLayoutTest {
         assertEquals(25, box.bounds().height());
         assertEquals(7, box.node().action());
         assertTrue(NativeUiPresentation.draws(box, _ -> false).stream().noneMatch(draw -> draw.box().node().type().equals("custom")));
+        assertNull(NativeUiPresentation.hoverText(NativeUiPresentation.draws(box, _ -> false)));
         final var hovered = NativeUiPresentation.draws(box, _ -> true);
         assertEquals(1, hovered.stream().filter(draw -> draw.box().node().type().equals("custom")).count());
         assertEquals(7, hovered.getFirst().box().node().action());
+        assertEquals("Additional detail", NativeUiPresentation.hoverText(hovered).string("hover_text", ""));
+        // An empty resolved binding draws no tooltip, as for an item without retained native hover text.
+        tooltip.addProperty("hover_text", "");
+        assertNull(NativeUiPresentation.hoverText(NativeUiPresentation.draws(layout(scene(root), 320, 200), _ -> true)));
         tooltip.addProperty("renderer", "unsupported_renderer");
         assertThrows(IllegalArgumentException.class, () -> scene(root));
     }

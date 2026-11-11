@@ -30,6 +30,7 @@ public final class BedrockNativeContainers {
     private static final NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, Presentation>
             PRESENTATIONS = new NativeContainerPresentationController<>();
     private static AbstractContainerMenu replacing;
+    private static NativeLogicalContents<ClientPacketListener, AbstractContainerMenu> logical;
     private static long ticks;
 
     private record Presentation(
@@ -38,7 +39,8 @@ public final class BedrockNativeContainers {
             AbstractContainerScreen<?> ordinary,
             NativeContainerMessage message,
             ContainerUi program,
-            boolean nativeActions) {}
+            boolean nativeActions,
+            NativeLogicalContents<ClientPacketListener, AbstractContainerMenu> logical) {}
 
     private BedrockNativeContainers() {}
 
@@ -63,7 +65,13 @@ public final class BedrockNativeContainers {
                 .register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativeContainerDataPayload.TYPE, NativeContainerDataPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NativeContainerItemsPayload.TYPE, NativeContainerItemsPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+            ClientPlayNetworking.registerReceiver(NativeContainerItemsPayload.TYPE, (payload, context) -> client.execute(() -> {
+                final var contents = logical;
+                if (contents != null && client.player != null && connected(listener))
+                    contents.apply(listener, client.player.containerMenu, payload.message(), payload.stacks());
+            }));
             ClientPlayNetworking.registerReceiver(NativeContainerWorkstationsPayload.TYPE, (payload, context) -> accept(listener, payload.message(), 4));
             ClientPlayNetworking.registerReceiver(NativeContainerDataPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (client.gui.screen() instanceof BedrockNativeContainerScreen screen) screen.updateData(listener, payload.data());
@@ -104,7 +112,10 @@ public final class BedrockNativeContainers {
                                                                 listener,
                                                                 payload.status());
                                                 })));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> PRESENTATIONS.clear(listener));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            PRESENTATIONS.clear(listener);
+            logical = null;
+        });
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
                     ticks++;
@@ -129,7 +140,7 @@ public final class BedrockNativeContainers {
                     final var menu = client.player.containerMenu;
                     if (!(client.gui.screen() instanceof AbstractContainerScreen<?> ordinary)
                             || ordinary.getMenu() != menu
-                            || !matches(menu, message.kind())
+                            || !matches(menu, message)
                             || !PRESENTATIONS.claim(
                                     owner,
                                     menu,
@@ -150,6 +161,13 @@ public final class BedrockNativeContainers {
                                 .equals(message.conditionTitle()))
                             throw new IllegalArgumentException(
                                     "Native inventory condition identity differs");
+                        // Logical slots have no Java menu slot, so only native count-one actions can use them.
+                        if (message.kind().logical() && !nativeActions)
+                            throw new IllegalArgumentException("Logical native inventory requires native actions");
+                        final var contents = message.kind().logical()
+                                ? new NativeLogicalContents<>(owner, menu, menu.containerId, message.sequence(), message.containerSlots())
+                                : null;
+                        logical = contents;
                         final var presentation =
                                 new Presentation(
                                         owner,
@@ -157,7 +175,8 @@ public final class BedrockNativeContainers {
                                         ordinary,
                                         message,
                                         ContainerUi.fromProgram(program),
-                                        nativeActions);
+                                        nativeActions,
+                                        contents);
                         final boolean awaiting =
                                 nativeActions
                                         && program.has("awaiting_contents")
@@ -211,7 +230,8 @@ public final class BedrockNativeContainers {
                         presentation.program,
                         presentation.message.kind(),
                         presentation.nativeActions,
-                        presentation.message.sequence(), presentation.message.data());
+                        presentation.message.sequence(), presentation.message.data(),
+                        presentation.message.containerSlots(), presentation.logical);
         try {
             screen.prepare(
                     client.font,
@@ -247,8 +267,15 @@ public final class BedrockNativeContainers {
         }
     }
 
+    static boolean matches(final AbstractContainerMenu menu, final NativeContainerMessage message) {
+        // A logical container's Java menu is the largest chest; its other slots arrive as native items.
+        if (message.kind().logical())
+            return menu instanceof ChestMenu chest && chest.getRowCount() == 6 && menu.slots.size() == 54 + 36;
+        return matches(menu, message.kind());
+    }
+
     static boolean matches(final AbstractContainerMenu menu, final ContainerUi.Kind kind) {
-        if (menu == null || menu.slots.size() != kind.containerSlots() + 36) return false;
+        if (menu == null || kind.logical() || menu.slots.size() != kind.containerSlots() + 36) return false;
         return switch (kind) {
             case CHEST_3_ROWS, CHEST_6_ROWS, ENDER_CHEST, BARREL ->
                     menu instanceof ChestMenu chest && chest.getRowCount() * 9 == kind.containerSlots();
@@ -257,6 +284,7 @@ public final class BedrockNativeContainers {
             case HOPPER -> menu instanceof HopperMenu;
             case BREWING_STAND -> menu instanceof BrewingStandMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
+            case LOGICAL_CHEST -> false;
         };
     }
 

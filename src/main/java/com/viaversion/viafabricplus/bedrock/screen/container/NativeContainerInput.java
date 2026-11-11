@@ -207,6 +207,15 @@ final class NativeContainerInput {
         return entry != null && entry.button != null;
     }
 
+    Map<String, Boolean> toggleBindings() {
+        final Map<String, Boolean> values = new HashMap<>();
+        for (final var entry : this.entries.values()) {
+            final String alias = entry.node.string("toggle_view_binding_name", entry.node.name());
+            if (entry.toggle != null && !alias.isEmpty()) values.put(alias, entry.toggle.checked());
+        }
+        return Map.copyOf(values);
+    }
+
     long visualRevision() {
         long revision = this.toggleRevision;
         for (final var entry : this.entries.values()) if (entry.button != null) revision += entry.button.revision();

@@ -142,6 +142,10 @@ final class NativeInventoryItemPresentation {
 
     static String hover(final ItemStack item, final CompoundTag custom) {
         if (item.isEmpty()) return "";
+        if (custom.get(NativeItemHoverText.RETAINED_TEXT_TAG) instanceof StringTag retainedText) {
+            final String text = retainedText.value();
+            return text.length() <= 32768 ? text : null;
+        }
         if (!(custom.get(ItemDataRewriter.BEDROCK_STACK_TAG) instanceof CompoundTag retained))
             return null;
         if (retained.sizeInBytes() > 1 << 20) return null;

@@ -8,8 +8,53 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 
 class NativeContainerPresentationControllerTest {
+    @Test
+    void localTabsKeepTheirSelectionAcrossItemRefreshAndResetForANewMenu() {
+        final String document = """
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
+                  {"first_tab":{"type":"toggle","radio_toggle_group":true,"toggle_group_forced_index":0}},
+                  {"second":{"type":"toggle","radio_toggle_group":true,"toggle_group_forced_index":1,
+                    "toggle_view_binding_name":"second_tab"}},
+                  {"first_panel":{"type":"panel","bindings":[{"binding_type":"view",
+                    "source_control_name":"first_tab","source_property_name":"#toggle_state","target_property_name":"#visible"}]}},
+                  {"second_panel":{"type":"panel","bindings":[{"binding_type":"view",
+                    "source_control_name":"second_tab","source_property_name":"#toggle_state","target_property_name":"#visible"}]}}
+                ]}}
+                """;
+        final var program = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", document.getBytes(StandardCharsets.UTF_8)))));
+        final var ui = ContainerUi.fromProgram(program.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Tabs", false)));
+        final var presentation = new NativeContainerPresentation(ui, ContainerUi.Kind.CHEST_3_ROWS, List.of());
+        final var slots = IntStream.range(0, 63).mapToObj(index -> new ContainerUi.Slot(index,
+                Map.of("#inventory_stack_count", new JsonPrimitive(0)))).toList();
+        final var first = presentation.resolve(7, "Tabs", slots, Map.of(), false, BundleTooltipUi.View.inactive()).scene();
+        assertTrue(panel(first, "first_panel"));
+        assertFalse(panel(first, "second_panel"));
+        assertTrue(presentation.toggles(Map.of("first_tab", false, "second_tab", true)));
+        final var second = presentation.resolve(7, "Tabs", slots, Map.of(), false, BundleTooltipUi.View.inactive()).scene();
+        assertFalse(panel(second, "first_panel"));
+        assertTrue(panel(second, "second_panel"));
+        assertFalse(presentation.toggles(Map.of("foreign_menu", true)));
+        final var replacement = new NativeContainerPresentation(ui, ContainerUi.Kind.CHEST_3_ROWS, List.of());
+        assertTrue(panel(replacement.resolve(8, "Tabs", slots, Map.of(), false, BundleTooltipUi.View.inactive()).scene(), "first_panel"));
+    }
+
+    private static boolean panel(final JsonObject scene, final String name) {
+        return scene.getAsJsonObject("root").getAsJsonArray("children").asList().stream()
+                .map(value -> value.getAsJsonObject()).filter(node -> node.get("name").getAsString().equals(name))
+                .findFirst().orElseThrow().get("visible").getAsBoolean();
+    }
+
     @Test
     void waitsForRealContentsThenPresentsOnceAndPreservesPendingAgainstStaleMessages() {
         final var controller = new NativeContainerPresentationController<Object, Object, Object>();
