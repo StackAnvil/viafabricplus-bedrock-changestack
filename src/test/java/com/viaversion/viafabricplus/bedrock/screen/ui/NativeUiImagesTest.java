@@ -23,6 +23,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.*;
 
 final class NativeUiImagesTest {
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    private static final String MISSING_TEXTURE = JsonUiProgram.textureId("textures/misc/missing_texture.png");
 
     @Test
     void drawsNineSliceInteriorsThatSampleOneTexturePointButSkipsEmptyDestinations() {
@@ -117,9 +119,11 @@ final class NativeUiImagesTest {
             assertNull(images.image(decoration));
             assertFalse(images.failed());
             properties.remove("allow_debug_missing_texture");
-            assertThrows(IllegalArgumentException.class, () -> images.image(decoration));
-            assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
+            assertNull(images.image(decoration));
             assertTrue(images.failed());
+            assertEquals(texture(0), images.missing());
+            verify(resources).getResource(Identifier.parse(MISSING_TEXTURE));
+            assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
 
             final var resource = mock(Resource.class);
             when(resources.getResource(any())).thenReturn(Optional.of(resource));
@@ -139,6 +143,35 @@ final class NativeUiImagesTest {
             assertNotNull(restored);
             assertEquals(16, restored.width());
             assertEquals(12, restored.height());
+        }
+    }
+
+    @Test
+    void absentAuthoredImagesDrawTheNativeMissingTextureInsteadOfFailingTheScene() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var resources = mock(ResourceManager.class);
+        final var placeholder = mock(Resource.class);
+        when(game.getResourceManager()).thenReturn(resources);
+        when(resources.getResource(any())).thenReturn(Optional.empty());
+        when(resources.getResource(Identifier.parse(MISSING_TEXTURE))).thenReturn(Optional.of(placeholder));
+        when(placeholder.source()).thenReturn(mock(PackResources.class));
+        when(placeholder.open()).thenAnswer(_ -> new ByteArrayInputStream(PNG_SIGNATURE));
+        final var pixels = mock(NativeImage.class);
+        when(pixels.getWidth()).thenReturn(16);
+        when(pixels.getHeight()).thenReturn(16);
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var decoder = mockStatic(NativeImage.class);
+             final var images = new NativeUiImages()) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
+            final JsonObject properties = new JsonObject();
+            properties.addProperty("texture", texture(1));
+            final var icon = new NativeUiScene.Node("icon", "image", properties, List.of(), Integer.MIN_VALUE);
+            final var image = images.image(icon);
+            assertNotNull(image);
+            assertEquals(Identifier.parse(MISSING_TEXTURE), image.id());
+            assertEquals(texture(1), images.missing());
+            assertTrue(images.failed());
         }
     }
 

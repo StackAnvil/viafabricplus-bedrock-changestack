@@ -26,12 +26,14 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureLimits;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** Draws accepted pack textures and bounded public HTTPS images. */
 public final class NativeUiImages implements AutoCloseable {
     private static final int MAX_PACK_IMAGES = 256;
+    private static final String MISSING_TEXTURE = JsonUiProgram.textureId("textures/misc/missing_texture.png");
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     private static final ExecutorService DOWNLOADS = new ThreadPoolExecutor(4, 4, 0, TimeUnit.MILLISECONDS,
         new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("Bedrock UI images-", 0).factory(),
@@ -45,6 +47,7 @@ public final class NativeUiImages implements AutoCloseable {
     private volatile boolean closed;
     private final AtomicLong remotePixels = new AtomicLong();
     private boolean failed;
+    private String missing;
     private long revision;
 
     private static synchronized NativeUiImageCache remoteCache() {
@@ -55,8 +58,14 @@ public final class NativeUiImages implements AutoCloseable {
     }
 
     public Image image(final NativeUiScene.Node node) {
-        return node.string("texture_file_system", "path").equals("url")
-            ? this.remote(node.string("texture", "")) : this.image(node.string("texture", ""), !node.flag("allow_debug_missing_texture", true));
+        if (node.string("texture_file_system", "path").equals("url")) return this.remote(node.string("texture", ""));
+        final Image image = this.image(node.string("texture", ""), true);
+        if (image != null || !node.flag("allow_debug_missing_texture", true)) return image;
+        // Bedrock draws its missing_texture for an absent image unless the control disables it.
+        // The scene keeps rendering, so later updates such as a subtitle icon can still replace it.
+        this.failed = true;
+        this.missing = node.string("texture", "");
+        return this.image(MISSING_TEXTURE, true);
     }
 
     private Image remote(final String url) {
@@ -103,6 +112,8 @@ public final class NativeUiImages implements AutoCloseable {
 
     public long revision() { return this.revision; }
     public boolean failed() { return this.failed; }
+    /** The latest absent pack image drawn as missing_texture, or null. */
+    public String missing() { return this.missing; }
 
     @Override
     public void close() {

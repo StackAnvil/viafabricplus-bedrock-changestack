@@ -332,12 +332,22 @@ public final class BedrockSoundPlayback {
         state.voices.forEach((handle, voice) -> {
             if (handle.isStopped()) {
                 if (state.voices.remove(handle, voice)) {
-                    if (voice.buffer != null) voice.buffer.discardAlBuffer();
+                    discardAfterRelease(access.viaFabricPlusBedrock$channels(), handle, voice.buffer);
                     state.bytes.addAndGet(-voice.bytes);
                     cancel(state, voice.request);
                 }
             } else handle.execute(channel -> volume(channel, voice, access));
         });
+    }
+
+    /**
+     * Vanilla marks a handle stopped before its sound thread deletes the OpenAL source. Deleting a
+     * static buffer that a source still holds fails with AL_INVALID_OPERATION and leaks the buffer, so
+     * queue the deletion behind that release on the same single-threaded sound executor.
+     */
+    static void discardAfterRelease(final ChannelAccess channels, final ChannelAccess.ChannelHandle handle,
+                                    final SoundBuffer buffer) {
+        if (buffer != null) ((IBedrockChannelAccess) channels).viaFabricPlusBedrock$release(handle, buffer::discardAlBuffer);
     }
 
     /** Called after vanilla releases every channel, while its OpenAL context still exists. */

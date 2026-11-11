@@ -24,6 +24,7 @@ public final class BedrockHudOverlays {
     static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState(kind == Kind.CHAT)); }
     private static NativeUiImages images;
     private static NativeUiRenderer renderer;
+    private static String reportedMissing;
     private static Object resourceManager;
     private static long generation;
     private BedrockHudOverlays() {}
@@ -106,6 +107,11 @@ public final class BedrockHudOverlays {
                     finally { graphics.disableScissor(); }
                 }
             } finally { graphics.pose().popMatrix(); }
+            final String missing = images.missing();
+            if (missing != null && !missing.equals(reportedMissing)) {
+                reportedMissing = missing;
+                ViaFabricPlusBedrock.impl().logger().warn("Native HUD " + kind + " drew missing_texture for absent " + missing);
+            }
             return true;
         } catch (RuntimeException invalid) {
             state.clear();
