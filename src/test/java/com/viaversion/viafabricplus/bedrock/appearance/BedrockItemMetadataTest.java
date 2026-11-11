@@ -69,6 +69,7 @@ final class BedrockItemMetadataTest {
     void missingAndInvalidNativeMetadataKeepJavaFallbacks() {
         assertNull(BedrockItemMetadata.get(null).identifier());
         assertNull(BedrockItemMetadata.get(null).retainsAirUse());
+        assertFalse(BedrockItemMetadata.get(null).releaseOnStop());
         assertEquals(ItemAnimationData.EMPTY, BedrockItemMetadata.get(null).animation());
         final var malformed = new CompoundTag();
         malformed.putInt(ItemDataRewriter.BEDROCK_IDENTIFIER_TAG, 7);

@@ -6,6 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.render.hud.BedrockScoreboardRenderer;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,6 +31,10 @@ public abstract class MixinBedrockScoreboardSidebar {
 
     @Inject(method = "displayScoreboardSidebar", at = @At("HEAD"), cancellable = true)
     private void bedrockTitleImage(final GuiGraphicsExtractor graphics, final Objective objective, final CallbackInfo ci) {
+        if (BedrockHudOverlays.draw(NativeHudPayload.Kind.SCOREBOARD, graphics, this.minecraft.getDeltaTracker())) {
+            ci.cancel();
+            return;
+        }
         if (BedrockScoreboardRenderer.render(this.minecraft, graphics, this.getFont(), objective, SCORE_DISPLAY_ORDER)) ci.cancel();
     }
 }

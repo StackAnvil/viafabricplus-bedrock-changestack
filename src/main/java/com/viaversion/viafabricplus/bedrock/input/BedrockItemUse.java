@@ -38,6 +38,7 @@ public final class BedrockItemUse {
     private static Boolean pendingAirPredicate;
     private static boolean pendingAirItem;
     private static boolean pendingFoodUse;
+    private static String pendingReleaseDefinition;
     private static ItemStack predictedItem = ItemStack.EMPTY;
     private static final ItemUseState INPUT = new ItemUseState();
     private static Position3f cursor;
@@ -85,6 +86,9 @@ public final class BedrockItemUse {
     }
 
     public static void beginItemPrediction(final InteractionHand hand, final ItemStack item) {
+        final var metadata = BedrockItemMetadata.get(item.get(DataComponents.CUSTOM_DATA));
+        pendingReleaseDefinition = hand == InteractionHand.MAIN_HAND && bedrockConnection() && metadata.releaseOnStop()
+            ? metadata.identifier() : null;
         predictedItem = hand == InteractionHand.MAIN_HAND && bedrockConnection()
             && ClientPlayNetworking.canSend(ItemUsePredictionPayload.TYPE) ? item.copy() : ItemStack.EMPTY;
     }
@@ -102,6 +106,11 @@ public final class BedrockItemUse {
     }
 
     public static void airResult(final InteractionHand hand) {
+        final var player = Minecraft.getInstance().player;
+        if (hand == InteractionHand.MAIN_HAND && pendingReleaseDefinition != null && player != null && bedrockConnection()) {
+            INPUT.armRelease(player.getInventory().getSelectedSlot(), pendingReleaseDefinition);
+        }
+        pendingReleaseDefinition = null;
         if (hand == InteractionHand.MAIN_HAND && pendingAirPredicate != null && bedrockConnection()) {
             INPUT.airResult(Minecraft.getInstance().player.isUsingItem() || pendingFoodUse, pendingAirItem, pendingAirPredicate);
         }
@@ -127,9 +136,12 @@ public final class BedrockItemUse {
     }
 
     private static void stopItemUse(final Minecraft client) {
-        if (bedrockConnection() && client.player != null && client.gameMode != null
-                && client.player.isUsingItem()) {
-            client.gameMode.releaseUsingItem(client.player);
+        if (bedrockConnection() && client.player != null && client.gameMode != null) {
+            final String definition = BedrockItemMetadata.get(client.player.getMainHandItem().get(DataComponents.CUSTOM_DATA)).identifier();
+            final boolean nativeRelease = INPUT.takeRelease(client.player.getInventory().getSelectedSlot(), definition);
+            if (client.player.isUsingItem() || nativeRelease) {
+                client.gameMode.releaseUsingItem(client.player);
+            }
         }
     }
 
@@ -280,6 +292,7 @@ public final class BedrockItemUse {
         pendingAirPredicate = null;
         pendingAirItem = false;
         pendingFoodUse = false;
+        pendingReleaseDefinition = null;
         predictedItem = ItemStack.EMPTY;
     }
 }

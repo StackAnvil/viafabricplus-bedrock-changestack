@@ -11,6 +11,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class ItemUseStateTest {
     @Test
+    void nativeReleaseSurvivesRouteRetirementAndIsConsumedOnce() {
+        final var input = new ItemUseState();
+        input.armRelease(0, "fixture:shooter");
+        input.release();
+        assertTrue(input.takeRelease(0, "fixture:shooter"));
+        assertFalse(input.takeRelease(0, "fixture:shooter"));
+    }
+
+    @Test
+    void nativeReleaseCannotTargetAReplacedSlotDefinitionOrSession() {
+        final var input = new ItemUseState();
+        input.armRelease(0, "fixture:shooter");
+        assertFalse(input.takeRelease(1, "fixture:shooter"));
+        assertFalse(input.takeRelease(0, "fixture:shooter"));
+        input.armRelease(0, "fixture:shooter");
+        assertFalse(input.takeRelease(0, "fixture:other"));
+        input.armRelease(0, "fixture:shooter");
+        input.clear();
+        assertFalse(input.takeRelease(0, "fixture:shooter"));
+    }
+
+    @Test
     void admittedProjectileOwnsTheDeadlineAndAirRouteEvenWithoutAnActiveUseCycle() {
         final var input = new ItemUseState();
         assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND));

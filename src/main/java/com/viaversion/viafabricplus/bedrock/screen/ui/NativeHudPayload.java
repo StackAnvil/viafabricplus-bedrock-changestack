@@ -15,6 +15,7 @@ import net.raphimc.viabedrock.api.model.NativeHudMessage;
 public record NativeHudPayload(Kind kind, NativeHudMessage message) implements CustomPacketPayload {
     public enum Kind {
         ROOT(NativeHudMessage.ROOT_CHANNEL),
+        SCOREBOARD(NativeHudMessage.SCOREBOARD_CHANNEL),
         CHAT(NativeHudMessage.CHAT_CHANNEL),
         TITLE(NativeHudMessage.CHANNEL),
         ACTIONBAR(NativeHudMessage.ACTIONBAR_CHANNEL);

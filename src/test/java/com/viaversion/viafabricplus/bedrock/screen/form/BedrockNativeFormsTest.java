@@ -11,6 +11,12 @@ import static org.mockito.Mockito.*;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 
 import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -24,6 +30,39 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 final class BedrockNativeFormsTest {
+    @Test
+    void retainedActionProgramsRebuildTheSameButtonAndRejectNonActionForms() {
+        final String ui = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.row"},
+                 "row":{"type":"button","size":[100,20],"$pressed_button_name":"button.form_button_click","controls":[
+                   {"caption":{"type":"label","text":"#form_button_text"}},
+                   {"decoration":{"type":"label","visible":false,"text":"DECORATION"}}]}}
+                """.replace("DECORATION", "x".repeat(8192));
+        final var form = JsonParser.parseString("""
+                {"type":"form","title":"Results","content":"","elements":[]}
+                """).getAsJsonObject();
+        for (int index = 0; index < 160; index++) {
+            final var button = new JsonObject();
+            button.addProperty("type", "button");
+            button.addProperty("text", "Choice " + index);
+            form.getAsJsonArray("elements").add(button);
+        }
+        final var resolver = new ServerFormUi(List.of(Map.of(
+            "ui/server_form.json", ui.getBytes(StandardCharsets.UTF_8))));
+        final var scene = resolver.resolve(form);
+        assertNotNull(scene);
+        final var message = new NativeFormMessage(7, ServerFormUi.transport(scene));
+        final String expanded = BedrockNativeForms.expandProgram(message.scene());
+        final var rebuilt = BedrockFormScene.parse(expanded);
+        assertEquals(159, rebuilt.root().children().get(159).action());
+        assertEquals("Choice 159", rebuilt.fallback().buttons().getLast().caption());
+        assertThrows(IllegalArgumentException.class, () -> new NativeFormMessage(7, expanded));
+        final var invalid = JsonParser.parseString(message.scene()).getAsJsonObject();
+        invalid.getAsJsonObject("program").getAsJsonObject("form").addProperty("type", "custom_form");
+        assertThrows(IllegalArgumentException.class, () -> BedrockNativeForms.expandProgram(invalid.toString()));
+    }
+
     @Test
     void reconfigurationDropsQueuedFormsAndResponsesOnTheSameConnectedTransport() {
         SharedConstants.tryDetectVersion();
@@ -50,6 +89,7 @@ final class BedrockNativeFormsTest {
             clearInvocations(game);
             BedrockNativeForms.accept(oldSession, message);
             BedrockNativeForms.acceptCustom(oldSession, new NativeFormMessage(7, "{}"));
+            BedrockNativeForms.acceptProgram(oldSession, new NativeFormMessage(7, "{}"));
             when(game.getConnection()).thenReturn(newSession);
             while (!queue.isEmpty()) queue.removeFirst().run();
             verify(game, never()).setScreenAndShow(any());

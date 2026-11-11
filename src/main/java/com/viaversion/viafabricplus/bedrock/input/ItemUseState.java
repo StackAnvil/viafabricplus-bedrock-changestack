@@ -13,6 +13,8 @@ public final class ItemUseState {
     private static final long AIR_DELAY_NANOS = 200_000_000L;
     private static final long BLOCK_DELAY_NANOS = 300_000_000L;
     private static final long LINE_DELAY_NANOS = 200_000_000L;
+    private int releaseSlot = -1;
+    private String releaseDefinition;
     private boolean airActive;
     private boolean airAttempted;
     private long airStartedAt;
@@ -127,6 +129,20 @@ public final class ItemUseState {
         this.blockDelayed = false;
     }
 
+    /** A native shooter can remain active even when its Java carrier has no use cycle. */
+    public void armRelease(final int slot, final String definition) {
+        this.releaseSlot = slot;
+        this.releaseDefinition = definition;
+    }
+
+    public boolean takeRelease(final int slot, final String definition) {
+        final boolean matches = this.releaseDefinition != null && this.releaseSlot == slot
+            && this.releaseDefinition.equals(definition);
+        this.releaseSlot = -1;
+        this.releaseDefinition = null;
+        return matches;
+    }
+
     public void release() {
         this.airActive = false;
         this.cancelPlacement();
@@ -135,5 +151,7 @@ public final class ItemUseState {
     public void clear() {
         this.release();
         this.airAttempted = false;
+        this.releaseSlot = -1;
+        this.releaseDefinition = null;
     }
 }
