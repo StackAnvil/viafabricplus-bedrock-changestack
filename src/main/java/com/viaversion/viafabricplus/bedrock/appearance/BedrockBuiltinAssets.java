@@ -43,8 +43,9 @@ final class BedrockBuiltinAssets {
             final Map<String, byte[]> files = readFiles(manifest, ProtocolConstants.BEDROCK_VERSION_NAME,
                     BedrockBuiltinAssets::openResource);
             final String version = manifest.get("version").getAsString();
-            requireLibrary(files, version);
-            bundled = index(version, files);
+            final Contents contents = index(version, files);
+            requireLibrary(files, version, contents.library());
+            bundled = contents;
         }
         return bundled;
     }
@@ -193,14 +194,14 @@ final class BedrockBuiltinAssets {
         }
     }
 
-    private static void requireLibrary(final Map<String, byte[]> files, final String version)
+    private static void requireLibrary(final Map<String, byte[]> files, final String version,
+            final BedrockResourceLibrary library)
             throws IOException {
         final String[] parts = version.split("\\.");
         if (parts.length != 4
                 || !BedrockResourceLibrary.packName(
                         "vanilla_" + String.join(".", java.util.Arrays.copyOf(parts, 3))))
             throw new IOException("Invalid persona package version");
-        final BedrockResourceLibrary library = BedrockResourceLibrary.read(files);
         final String latest = "vanilla_" + String.join(".", java.util.Arrays.copyOf(parts, 3));
         if (!library.packNames().containsAll(List.of("vanilla", "vanilla_base", latest)))
             throw new IOException("The cache is missing the versioned vanilla resource stack");

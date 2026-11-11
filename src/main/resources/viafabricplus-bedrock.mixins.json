@@ -137,6 +137,7 @@
     "features.render.MixinBedrockNameTagRenderer",
     "features.render.MixinBedrockScoreboardSidebar",
     "features.render.MixinBedrockRenderingResources",
+    "features.render.MixinServerUiTextureResources",
     "features.render.MixinBedrockRenderingConnection",
     "features.render.MixinBedrockRenderingSession",
     "features.render.MixinBedrockVignette",
