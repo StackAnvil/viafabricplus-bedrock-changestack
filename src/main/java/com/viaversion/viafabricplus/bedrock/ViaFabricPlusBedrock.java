@@ -96,6 +96,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockVehiclePredictions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusBuiltinResourcePackProvider;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import com.viaversion.viaversion.api.Via;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
@@ -286,7 +287,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         new ViaFabricPlusViaBedrockPlatform();
         Via.getManager().getProviders().use(NettyPipelineProvider.class, new ViaFabricPlusNettyPipelineProvider());
         Via.getManager().getProviders().use(SkinProvider.class, new ViaFabricPlusSkinProvider());
-        Via.getManager().getProviders().use(BuiltinResourcePackProvider.class, new ViaFabricPlusBuiltinResourcePackProvider());
+        final var builtinResources = new ViaFabricPlusBuiltinResourcePackProvider();
+        Via.getManager().getProviders().use(BuiltinResourcePackProvider.class, builtinResources);
+        builtinResources.prepare();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> builtinResources.close());
         Via.getManager().getProviders().use(EmoteProvider.class, new ViaFabricPlusEmoteProvider());
     }
 

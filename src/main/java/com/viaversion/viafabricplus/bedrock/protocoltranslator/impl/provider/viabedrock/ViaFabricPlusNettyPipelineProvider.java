@@ -34,6 +34,12 @@ import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 public final class ViaFabricPlusNettyPipelineProvider extends NettyPipelineProvider {
 
     @Override
+    public boolean isJavaOutboundReady(final UserConnection user) {
+        final var pipeline = user.getChannel().pipeline();
+        return pipeline.get(HandlerNames.ENCODER) != null && pipeline.get(HandlerNames.OUTBOUND_CONFIG) == null;
+    }
+
+    @Override
     public void enableCompression(final UserConnection user, final PacketCompressionAlgorithm preferredCompressionAlgorithm, final int threshold) {
         final Channel channel = user.getChannel();
         if (!channel.pipeline().names().contains(HandlerNames.COMPRESS)) {

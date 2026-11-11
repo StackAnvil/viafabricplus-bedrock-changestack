@@ -17,6 +17,8 @@ import java.util.Optional;
 /** Actor and effect loaders share one decoded accepted archive during each resource generation. */
 public final class BedrockAcceptedResources {
 
+    private static final BedrockAcceptedArchiveCache ARCHIVES = new BedrockAcceptedArchiveCache(
+            NativeActorLibrary::decode, 128L << 20, 4, 96 << 20);
     private static Snapshot snapshot;
 
     private BedrockAcceptedResources() {}
@@ -44,7 +46,7 @@ public final class BedrockAcceptedResources {
             final var resource = stack.get(index);
             if (resource.source().location().source() != PackSource.SERVER) continue;
             try (var input = resource.open()) {
-                return NativeActorLibrary.decode(input);
+                return ARCHIVES.decode(input);
             }
         }
         return null;

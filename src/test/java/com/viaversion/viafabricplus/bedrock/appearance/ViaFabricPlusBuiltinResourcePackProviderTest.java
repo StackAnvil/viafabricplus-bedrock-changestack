@@ -10,10 +10,67 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class ViaFabricPlusBuiltinResourcePackProviderTest {
+    @Test
+    void joiningAwaitsTheStartupLoadAndLaterJoinsReuseIt() throws Exception {
+        final var started = new CountDownLatch(1);
+        final var finish = new CountDownLatch(1);
+        final var reads = new AtomicInteger();
+        final var library = BedrockResourceLibrary.read(Map.of("library/vanilla/textures/items/shared.png", new byte[] {1}));
+        try (final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> {
+            reads.incrementAndGet();
+            started.countDown();
+            try {
+                if (!finish.await(5, TimeUnit.SECONDS)) throw new IOException("Timed out waiting for startup load");
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IOException(error);
+            }
+            return library;
+        })) {
+            provider.prepare();
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            provider.prepare();
+            final var join = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return provider.load(null, BaseGameVersion.CURRENT);
+                } catch (IOException error) {
+                    throw new CompletionException(error);
+                }
+            });
+            assertFalse(join.isDone());
+            finish.countDown();
+            assertArrayEquals(new byte[] {1}, join.get(5, TimeUnit.SECONDS).getFirst().content().get("textures/items/shared.png"));
+            provider.load(null, BaseGameVersion.CURRENT);
+            assertEquals(1, reads.get());
+        } finally {
+            finish.countDown();
+        }
+    }
+
+    @Test
+    void startupFailureRemainsTheJoinFailureWithoutRetrying() {
+        final var failure = new IOException("Bundled manifest mismatch");
+        final var reads = new AtomicInteger();
+        try (final var provider = new ViaFabricPlusBuiltinResourcePackProvider(() -> {
+            reads.incrementAndGet();
+            throw failure;
+        })) {
+            provider.prepare();
+            assertSame(failure, assertThrows(IOException.class, () -> provider.load(null, BaseGameVersion.CURRENT)));
+            assertSame(failure, assertThrows(IOException.class, () -> provider.load(null, BaseGameVersion.CURRENT)));
+            assertEquals(1, reads.get());
+        }
+    }
+
     @Test
     void loadsBundledImagesWithoutAnAccount() throws Exception {
         final var packs = new ViaFabricPlusBuiltinResourcePackProvider().load(null, BaseGameVersion.CURRENT);
