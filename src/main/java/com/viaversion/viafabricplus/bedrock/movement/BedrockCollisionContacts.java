@@ -8,16 +8,33 @@ package com.viaversion.viafabricplus.bedrock.movement;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.raphimc.viabedrock.api.model.CollisionContact;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class BedrockCollisionContacts {
 
     private static final double CONTACT_EPSILON = 0.000001F;
+    private static final Position3f LOCAL_DEPENETRATION = new Position3f(0.01F, 0.01F, 0.01F);
 
     private BedrockCollisionContacts() {
+    }
+
+    /** Returns native shallow-overlap resolution, or null to keep ordinary precise Java contacts. */
+    public static Vec3 recover(final Vec3 requested, final AABB body, final List<VoxelShape> shapes) {
+        final List<CollisionContact.Box> obstacles = new ArrayList<>();
+        for (final VoxelShape shape : shapes) {
+            shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> obstacles.add(new CollisionContact.Box(
+                    (float) minX, (float) minY, (float) minZ, (float) maxX, (float) maxY, (float) maxZ)));
+        }
+        final Position3f resolved = CollisionContact.recover(nativeBox(body),
+                new Position3f((float) requested.x, (float) requested.y, (float) requested.z), obstacles, LOCAL_DEPENETRATION);
+        return resolved == null ? null : new Vec3(resolved.x(), resolved.y(), resolved.z());
     }
 
     public static double collide(final VoxelShape shape, final Direction.Axis axis, final AABB box, final double distance) {

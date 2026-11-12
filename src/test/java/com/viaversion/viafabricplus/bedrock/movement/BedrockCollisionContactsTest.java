@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.movement;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.junit.jupiter.api.Test;
@@ -15,9 +16,20 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockCollisionContactsTest {
+
+    @Test
+    void recoversStationaryOverlapFromTheGatheredShapeBoxes() {
+        final AABB body = new AABB(0.405F, 65F, 0.2F, 1.005F, 66.8F, 0.8F);
+        final List<VoxelShape> shapes = List.of(Shapes.box(0, 64, 0, 1, 65, 1), Shapes.box(1, 65, 0, 2, 67, 1));
+        final Vec3 expected = new Vec3(Float.intBitsToFloat(0xbba3d700), 0D, 0D);
+        assertEquals(expected, BedrockCollisionContacts.recover(Vec3.ZERO, body, shapes));
+        assertEquals(expected, BedrockCollisionContacts.recover(new Vec3(0D, -0.0784F, 0D), body, shapes));
+        assertNull(BedrockCollisionContacts.recover(Vec3.ZERO, body.move(0.02, 0, 0), shapes));
+    }
 
     @Test
     void blocksTheRoundedTeleportAtTheFlowingChannelWall() {

@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import com.google.common.collect.ImmutableList;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockCollisionContacts;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockSneakSupport;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -74,6 +75,16 @@ public final class PhysicalCollisions {
     public static ImmutableList<Direction.Axis> axisOrder(final ImmutableList<Direction.Axis> java) {
         final Move move = CURRENT.get();
         return move != null && move.nativeOrder ? NATIVE_AXIS_ORDER : java;
+    }
+
+    public static boolean processesZeroRequests() {
+        final Move move = CURRENT.get();
+        return move != null && move.nativeOrder;
+    }
+
+    /** Includes step candidates belonging to this admitted local-player move. */
+    public static Vec3 recover(final Vec3 requested, final AABB body, final List<VoxelShape> shapes) {
+        return processesZeroRequests() ? BedrockCollisionContacts.recover(requested, body, shapes) : null;
     }
 
     private static Vec3 supported(final Entity actor, final Vec3 effective, final Position3f request, final List<VoxelShape> shapes) {

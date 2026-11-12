@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.google.common.collect.ImmutableList;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -25,6 +26,19 @@ import java.util.List;
 
 @Mixin(Entity.class)
 public abstract class MixinEntityCollisionReplay {
+    @ModifyExpressionValue(method = "collide", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;lengthSqr()D"), require = 1, allow = 1)
+    private double processStationaryNativeContacts(final double squared) {
+        // This value only gates collideBoundingBox here. Native ActorMove also resolves stationary overlaps.
+        return squared == 0D && PhysicalCollisions.processesZeroRequests() ? Double.MIN_VALUE : squared;
+    }
+
+    @WrapMethod(method = "collideWithShapes")
+    private static Vec3 recoverNativeOverlap(final Vec3 requested, final AABB body, final List<VoxelShape> shapes,
+                                             final Operation<Vec3> original) {
+        final Vec3 recovered = PhysicalCollisions.recover(requested, body, shapes);
+        return recovered == null ? original.call(requested, body, shapes) : recovered;
+    }
+
     @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"))
     private Vec3 recordCollisionInputs(final Entity actor, final Vec3 motion, final Operation<Vec3> original,
                                        @Local(argsOnly = true) final LocalRef<Vec3> requested) {
