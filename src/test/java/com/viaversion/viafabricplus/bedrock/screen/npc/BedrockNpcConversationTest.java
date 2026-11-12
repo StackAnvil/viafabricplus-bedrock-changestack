@@ -5,6 +5,11 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.npc;
 
+import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.net.URI;
@@ -60,25 +65,60 @@ final class BedrockNpcConversationTest {
 
     @Test
     void rejectsInvalidIdentityActionIndicesAndLinksBeforeActivation() {
-        final var valid = message(1, 177);
-        final var wrongIdentity = new NativeNpcDialogueMessage("viabedrock:npc/2", valid.scene());
-        assertThrows(IllegalArgumentException.class, () -> BedrockNpcScene.parse(wrongIdentity));
+        final String valid = document(1, 177);
+        assertThrows(IllegalArgumentException.class, () -> BedrockNpcScene.parse("viabedrock:npc/2", valid, null));
         assertThrows(IllegalArgumentException.class, () -> scene(1, 256));
         assertThrows(IllegalArgumentException.class, () -> scene(1, -2));
-        final var document = com.google.gson.JsonParser.parseString(valid.scene()).getAsJsonObject();
+        final var document = com.google.gson.JsonParser.parseString(valid).getAsJsonObject();
         final var link = document.getAsJsonObject("root").getAsJsonArray("children").get(1).getAsJsonObject();
         for (final String uri : List.of("file:///tmp/probe", "javascript:alert(1)", "https:relative")) {
             link.addProperty("url", uri);
-            assertThrows(IllegalArgumentException.class, () -> BedrockNpcScene.parse(new NativeNpcDialogueMessage(valid.responseIdentifier(), document.toString())));
+            assertThrows(IllegalArgumentException.class, () -> BedrockNpcScene.parse("viabedrock:npc/1", document.toString(), null));
         }
         link.addProperty("url", "https://example.com/");
         link.addProperty("action", 177);
-        assertThrows(IllegalArgumentException.class, () -> BedrockNpcScene.parse(new NativeNpcDialogueMessage(valid.responseIdentifier(), document.toString())));
+        assertThrows(IllegalArgumentException.class, () -> BedrockNpcScene.parse("viabedrock:npc/1", document.toString(), null));
     }
 
-    static BedrockNpcScene scene(final int sequence, final int... indices) { return BedrockNpcScene.parse(message(sequence, indices)); }
+    static BedrockNpcScene scene(final int sequence, final int... indices) {
+        return BedrockNpcScene.parse("viabedrock:npc/" + sequence, document(sequence, indices), null);
+    }
 
+    /** A minimal authored NPC screen whose buttons respond with their original action indices. */
+    private static final JsonUiProgram PROGRAM = new JsonUiProgram(List.of(Map.of("ui/npc_interact_screen.json", """
+            {"namespace":"npc_interact","npc_screen":{"type":"screen","$screen_content":"npc_interact.npc_screen_contents"},
+             "npc_screen_contents":{"type":"panel","controls":[{"buttons":{"type":"grid","collection_name":"student_buttons_collection",
+               "grid_dimensions":[3,90],"grid_item_template":"npc_interact.button"}}]},
+             "button":{"type":"button","$pressed_button_name":"button.student_button","controls":[
+               {"label":{"type":"label","text":"#student_button_text"}}]}}
+            """.getBytes(StandardCharsets.UTF_8))));
+
+    /** Dialogue inputs for buttons with the given action indices, resolved by the client's confirmed program. */
     static NativeNpcDialogueMessage message(final int sequence, final int... indices) {
+        final var inputs = new com.viaversion.viaversion.libs.gson.JsonObject();
+        inputs.addProperty("unique_id", -23L);
+        inputs.addProperty("runtime_id", 7L);
+        inputs.addProperty("scene", "probe");
+        inputs.addProperty("response_id", "viabedrock:npc/" + sequence);
+        final var buttons = new com.viaversion.viaversion.libs.gson.JsonArray();
+        for (final int index : indices) {
+            final var button = new com.viaversion.viaversion.libs.gson.JsonObject();
+            button.addProperty("index", index);
+            button.addProperty("name", "Choice " + index);
+            buttons.add(button);
+        }
+        inputs.add("buttons", buttons);
+        inputs.addProperty("name", "");
+        inputs.addProperty("text", "");
+        inputs.addProperty("variant", 0);
+        inputs.add("actor_data", new com.viaversion.viaversion.libs.gson.JsonObject());
+        final int context = BedrockUiContext.program(lastContext) == PROGRAM ? lastContext : (lastContext = UiProgramFixtures.publish(PROGRAM));
+        return new NativeNpcDialogueMessage(context, "viabedrock:npc/" + sequence, inputs.toString());
+    }
+
+    private static int lastContext;
+
+    static String document(final int sequence, final int... indices) {
         final String identifier = "viabedrock:npc/" + sequence;
         final var document = new JsonObject();
         document.addProperty("format", 1);
@@ -101,6 +141,6 @@ final class BedrockNpcConversationTest {
         children.add(link);
         root.add("children", children);
         document.add("root", root);
-        return new NativeNpcDialogueMessage(identifier, document.toString());
+        return document.toString();
     }
 }

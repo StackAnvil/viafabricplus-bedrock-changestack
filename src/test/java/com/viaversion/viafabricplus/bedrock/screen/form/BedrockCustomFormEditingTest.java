@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -40,10 +41,10 @@ class BedrockCustomFormEditingTest {
             ]}}}}
             """).getAsJsonObject();
         final var coreProgram = com.viaversion.viaversion.libs.gson.JsonParser.parseString(program.toString()).getAsJsonObject();
-        final var resolver = net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi.fromProgram(coreProgram);
+        final var resolver = new net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi(UiProgramFixtures.program(coreProgram));
         final var source = resolver.resolve(coreProgram.getAsJsonObject("form"));
         assertTrue(source != null);
-        final var state = new BedrockCustomFormState(source.toString());
+        final var state = new BedrockCustomFormState(resolver, coreProgram.getAsJsonObject("form"), source);
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call ->

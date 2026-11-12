@@ -1,83 +1,109 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.UUID;
+import javax.imageio.ImageIO;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
-import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
-import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureAliases;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockServerUiTexturesTest {
-    private static final Identifier SHARED = Identifier.fromNamespaceAndPath("viabedrock", "textures/server_ui/shared.png");
-    private static final Identifier PIG = Identifier.fromNamespaceAndPath("viabedrock", "textures/item/entities/pig.png");
-    private static final Identifier TABLE = Identifier.fromNamespaceAndPath("viabedrock", UiTextureAliases.RESOURCE);
-    private static final String PIG_ALIAS = "{\"format\":1,\"aliases\":{\"textures/server_ui/shared.png\":\"textures/item/entities/pig.png\"}}";
+    private static final Identifier ICON = Identifier.parse(JsonUiProgram.textureId("textures/ui/icon.png"));
 
-    @Test
-    void sharedUiImagesKeepTheServerPacksPixelsUnderTheirRequestedIdentifier() throws Exception {
-        final BedrockServerUiTextures textures = new BedrockServerUiTextures();
-        final PackResources server = pack(Map.of(TABLE, PIG_ALIAS, PIG, "server pig"));
-        final PackResources override = pack(Map.of(PIG, "override pig", SHARED, "override ui"));
-
-        // Another pack overrides only the shared target; the UI image still reads the server pack's bytes.
-        final Resource shared = textures.lookup(SHARED, Optional.empty(),
-            resources(Map.of(TABLE, resource(server, TABLE), PIG, resource(override, PIG)))).orElseThrow();
-        assertSame(server, shared.source());
-        assertEquals("server pig", read(shared));
-
-        // An explicit pack override of the requested UI identifier still wins.
-        final Optional<Resource> direct = Optional.of(resource(override, SHARED));
-        assertSame(direct, textures.lookup(SHARED, direct, resources(Map.of(TABLE, resource(server, TABLE)))));
+    @AfterEach
+    void clear() {
+        BedrockAcceptedResources.clear();
     }
 
     @Test
-    void lookupsWithoutAUsableAliasLeaveTheResultUnchanged() {
-        final BedrockServerUiTextures textures = new BedrockServerUiTextures();
-        final Identifier unique = Identifier.fromNamespaceAndPath("viabedrock", "textures/server_ui/unique.png");
-        final PackResources server = pack(Map.of(TABLE, PIG_ALIAS, PIG, "server pig"));
-        assertTrue(textures.lookup(unique, Optional.empty(), resources(Map.of(TABLE, resource(server, TABLE)))).isEmpty());
-        assertTrue(textures.lookup(SHARED, Optional.empty(), id -> Optional.empty()).isEmpty());
-        final PackResources invalid = pack(Map.of(TABLE, "not json", PIG, "server pig"));
-        assertTrue(textures.lookup(SHARED, Optional.empty(), resources(Map.of(TABLE, resource(invalid, TABLE)))).isEmpty());
-        // A replacement server pack replaces the cached table.
-        final PackResources replacement = pack(Map.of(TABLE, PIG_ALIAS, PIG, "replacement pig"));
-        assertSame(replacement, textures.lookup(SHARED, Optional.empty(), resources(Map.of(TABLE, resource(replacement, TABLE)))).orElseThrow().source());
-    }
-
-    private static Function<Identifier, Optional<Resource>> resources(final Map<Identifier, Resource> available) {
-        final Map<Identifier, Resource> copy = new HashMap<>(available);
-        return id -> Optional.ofNullable(copy.get(id));
-    }
-
-    private static PackResources pack(final Map<Identifier, String> files) {
-        return (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{PackResources.class},
-            (proxy, method, args) -> switch (method.getName()) {
-                case "equals" -> proxy == args[0];
-                case "hashCode" -> System.identityHashCode(proxy);
-                case "getResource" -> args.length == 2 && args[0] == PackType.CLIENT_RESOURCES && files.containsKey(args[1])
-                    ? (IoSupplier<InputStream>) () -> new ByteArrayInputStream(files.get(args[1]).getBytes(StandardCharsets.UTF_8)) : null;
-                default -> null;
-            });
-    }
-
-    private static Resource resource(final PackResources pack, final Identifier id) {
-        return new Resource(pack, pack.getResource(PackType.CLIENT_RESOURCES, id));
-    }
-
-    private static String read(final Resource resource) throws Exception {
-        try (final InputStream input = resource.open()) {
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+    void uiImagesResolveFromTheAcceptedPacksOfTheServerPackThatIndexesThem() throws Exception {
+        final byte[] lower = image(0xFF1256AB);
+        final byte[] upper = image(0xFFAB5612);
+        final PackResources server = pack(PackSource.SERVER, payloads(lower, upper));
+        final PackResources local = pack(PackSource.DEFAULT, payloads(upper, lower));
+        final Resource resolved = new BedrockServerUiTextures().lookup(ICON, Optional.empty(), resources(server, local)).orElseThrow();
+        // The higher accepted layer wins, and the image belongs to the server pack rather than a local pack.
+        assertSame(server, resolved.source());
+        try (InputStream input = resolved.open()) {
+            assertArrayEquals(upper, input.readAllBytes());
         }
+    }
+
+    @Test
+    void directIdentifiersUnknownImagesAndLocalPacksLeaveTheResultUnchanged() throws Exception {
+        final PackResources server = pack(PackSource.SERVER, payloads(image(0xFF000000), image(0xFFFFFFFF)));
+        final Optional<Resource> direct = Optional.of(new Resource(server, () -> new ByteArrayInputStream(new byte[]{1})));
+        assertSame(direct, new BedrockServerUiTextures().lookup(ICON, direct, resources(server)));
+        final Identifier unknown = Identifier.parse(JsonUiProgram.textureId("textures/ui/absent.png"));
+        assertTrue(new BedrockServerUiTextures().lookup(unknown, Optional.empty(), resources(server)).isEmpty());
+        final PackResources local = pack(PackSource.DEFAULT, payloads(image(0xFF000000), image(0xFFFFFFFF)));
+        assertTrue(new BedrockServerUiTextures().lookup(ICON, Optional.empty(), resources(local)).isEmpty());
+    }
+
+    private static byte[] image(final int argb) throws Exception {
+        final var pixels = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        pixels.setRGB(0, 0, argb);
+        final var output = new ByteArrayOutputStream();
+        ImageIO.write(pixels, "png", output);
+        return output.toByteArray();
+    }
+
+    private static Content payloads(final byte[] lower, final byte[] upper) throws Exception {
+        final InMemoryContent bottom = new InMemoryContent();
+        final InMemoryContent top = new InMemoryContent();
+        for (final var content : List.of(bottom, top)) {
+            content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
+                    + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+        }
+        bottom.put("textures/ui/icon.png", lower);
+        top.put("textures/ui/icon.png", upper);
+        return BedrockResourcePackPayloads.export(ProtocolConstants.BEDROCK_VERSION_NAME,
+                List.of(new ResourcePack(bottom), new ResourcePack(top)), ignored -> true);
+    }
+
+    private static PackResources pack(final PackSource source, final Content content) {
+        final var location = new PackLocationInfo("test", Component.empty(), source, Optional.empty());
+        return (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class[]{PackResources.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("location")) return location;
+            final String path;
+            if (method.getName().equals("getRootResource")) path = String.join("/", (String[]) arguments[0]);
+            else if (method.getName().equals("getResource")) {
+                final var id = (Identifier) arguments[1];
+                path = "assets/" + id.getNamespace() + '/' + id.getPath();
+            } else return null;
+            final byte[] bytes = content.get(path);
+            return bytes == null ? null : (IoSupplier<InputStream>) () -> new ByteArrayInputStream(bytes);
+        });
+    }
+
+    private static ResourceManager resources(final PackResources... packs) {
+        return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
+            (proxy, method, arguments) -> method.getName().equals("listPacks") ? List.of(packs).stream() : null);
     }
 }

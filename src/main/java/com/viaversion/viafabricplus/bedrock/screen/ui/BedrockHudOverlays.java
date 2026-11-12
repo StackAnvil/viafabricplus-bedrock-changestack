@@ -30,12 +30,10 @@ public final class BedrockHudOverlays {
     private BedrockHudOverlays() {}
 
     public static void register() {
-        for (final var kind : Kind.values()) {
-            PayloadTypeRegistry.clientboundPlay().register(kind.type(), kind.codec());
-            ClientPlayConnectionEvents.INIT.register((listener, client) ->
-                ClientPlayNetworking.registerReceiver(kind.type(),
-                    (payload, context) -> accept(listener.getConnection(), payload)));
-        }
+        PayloadTypeRegistry.clientboundPlay().register(NativeHudPayload.TYPE, NativeHudPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeHudPayload.TYPE,
+                (payload, context) -> accept(listener.getConnection(), payload)));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             generation++;
             clear();
@@ -49,8 +47,11 @@ public final class BedrockHudOverlays {
             if (received != generation || client.getConnection() == null
                     || client.getConnection().getConnection() != owner || !owner.isConnected()) return;
             final var state = states.get(payload.kind());
+            // Inputs for another resource generation cannot be resolved with this program.
+            final var program = BedrockUiContext.program(payload.inputs().context());
+            if (program == null) return;
             try {
-                if (!state.accept(payload.message())) return;
+                if (!state.accept(payload.inputs().resolve(program))) return;
                 retainTextCaches();
                 switch (payload.kind()) {
                     case ROOT, CHAT, SCOREBOARD -> {}

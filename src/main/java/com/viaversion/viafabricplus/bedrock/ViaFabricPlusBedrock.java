@@ -108,6 +108,7 @@ import org.apache.logging.log4j.Logger;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockCommandBlockScreen;
 import com.viaversion.viafabricplus.bedrock.screen.CommandBlockEditPayload;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockNativeUiHurt;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockNativeForms;
 import com.viaversion.viafabricplus.bedrock.screen.npc.BedrockNativeNpcs;
@@ -135,6 +136,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback.register();
         BedrockNativeForms.register();
         BedrockHudOverlays.register();
+        BedrockUiContext.register();
         BedrockNativeUiHurt.register();
         BedrockNativeNpcs.register();
         BedrockNativeContainers.register();

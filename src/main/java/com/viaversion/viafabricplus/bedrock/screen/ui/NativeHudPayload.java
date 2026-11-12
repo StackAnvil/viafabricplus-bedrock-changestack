@@ -9,30 +9,18 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.raphimc.viabedrock.api.model.NativeHudMessage;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 
-/** Separate capabilities retain the existing title wire format for older add-ons. */
-public record NativeHudPayload(Kind kind, NativeHudMessage message) implements CustomPacketPayload {
-    public enum Kind {
-        ROOT(NativeHudMessage.ROOT_CHANNEL),
-        SCOREBOARD(NativeHudMessage.SCOREBOARD_CHANNEL),
-        CHAT(NativeHudMessage.CHAT_CHANNEL),
-        TITLE(NativeHudMessage.CHANNEL),
-        ACTIONBAR(NativeHudMessage.ACTIONBAR_CHANNEL);
+/** HUD scene inputs that the client resolves with its confirmed UI program. */
+public record NativeHudPayload(NativeHudInputs inputs) implements CustomPacketPayload {
+    public static final Type<NativeHudPayload> TYPE = new Type<>(Identifier.parse(NativeHudInputs.CHANNEL));
+    public static final StreamCodec<RegistryFriendlyByteBuf, NativeHudPayload> CODEC = CustomPacketPayload.codec(
+        (payload, buffer) -> NativeHudInputs.TYPE.write(buffer, payload.inputs),
+        buffer -> new NativeHudPayload(NativeHudInputs.TYPE.read(buffer)));
 
-        private final Type<NativeHudPayload> type;
-        private final StreamCodec<RegistryFriendlyByteBuf, NativeHudPayload> codec;
+    public enum Kind { ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR }
 
-        Kind(final String channel) {
-            this.type = new Type<>(Identifier.parse(channel));
-            this.codec = CustomPacketPayload.codec(
-                (payload, buffer) -> NativeHudMessage.TYPE.write(buffer, payload.message),
-                buffer -> new NativeHudPayload(this, NativeHudMessage.TYPE.read(buffer)));
-        }
+    public Kind kind() { return Kind.valueOf(this.inputs.kind().name()); }
 
-        public Type<NativeHudPayload> type() { return this.type; }
-        public StreamCodec<RegistryFriendlyByteBuf, NativeHudPayload> codec() { return this.codec; }
-    }
-
-    @Override public Type<NativeHudPayload> type() { return this.kind.type(); }
+    @Override public Type<NativeHudPayload> type() { return TYPE; }
 }

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -295,7 +296,7 @@ class NativeCookingPresentationTest {
                 List.of(new CookingUi.Recipe(7, "test:iron", 0, true, "iron_ingot", 1,
                         Map.of("#container_item_background", new JsonPrimitive(1)))), Set.of(7));
         final var view = new CookingUi.MenuView(5, family, new ContainerUi.Title("", false), slots(), Map.of(), new CookingUi.Progress(0, 0, 0, 0), book);
-        return NativeCookingMessage.create(new ResourcePackStorage(List.of()).getCookingUi(), view, 3, update, 1, 2, 3,
+        return NativeCookingMessage.create(UiProgramFixtures.defaultContext(), new CookingUi(UiProgramFixtures.defaults()), view, 3, update, 1, 2, 3,
                 Map.of(7, new StructuredItem(BuiltInRegistries.ITEM.getId(Items.IRON_INGOT), 3, new StructuredDataContainer())));
     }
 }

@@ -6,16 +6,14 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.SequenceInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Reuses decoded bytes across resource generations without retaining their managers, packs or streams. */
@@ -34,23 +32,24 @@ final class BedrockAcceptedArchiveCache {
         this.maxEncodedBytes = maxEncodedBytes;
     }
 
-    synchronized NativeActorLibrary.Archive decode(final InputStream source) throws IOException {
-        final byte[] bytes = source.readNBytes(this.maxEncodedBytes + 1);
-        if (bytes.length > this.maxEncodedBytes) {
-            // This is a cache limit, not an archive admission limit. The codec still sees the complete stream.
-            return this.decoder.decode(new SequenceInputStream(new ByteArrayInputStream(bytes), source));
-        }
-        final String key;
+    synchronized NativeActorLibrary.Archive decode(final BedrockResourcePackPayloads.Sources sources) throws IOException {
+        final BaseGameVersion version;
         try {
-            key = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (final NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
+            version = BaseGameVersion.parse(sources.baseGameVersion());
+        } catch (final IllegalArgumentException invalid) {
+            throw new IOException("Invalid Bedrock source base version", invalid);
         }
+        return load("packs:" + sources.cacheKey(), () -> new NativeActorLibrary.Archive(version,
+                this.decoder.decode(sources)), sources.encodedBytes() <= this.maxEncodedBytes);
+    }
+
+    private NativeActorLibrary.Archive load(final String key, final Loader loader, final boolean cacheable) throws IOException {
+        if (!cacheable) return loader.load();
         final Entry cached = this.entries.get(key);
         if (cached != null) {
             return copy(cached.archive);
         }
-        final NativeActorLibrary.Archive archive = this.decoder.decode(new ByteArrayInputStream(bytes));
+        final NativeActorLibrary.Archive archive = loader.load();
         final long weight = weight(archive);
         if (weight <= this.budget) {
             this.entries.put(key, new Entry(copy(archive), weight));
@@ -66,28 +65,45 @@ final class BedrockAcceptedArchiveCache {
 
     private static NativeActorLibrary.Archive copy(final NativeActorLibrary.Archive archive) {
         final var layers = new ArrayList<NativeActorLibrary.Layer>(archive.layers().size());
+        final Map<byte[], byte[]> copies = new IdentityHashMap<>();
         for (final var layer : archive.layers()) {
-            final Map<String, byte[]> files = new LinkedHashMap<>();
-            layer.resources().forEach((path, bytes) -> files.put(path, bytes.clone()));
-            layers.add(new NativeActorLibrary.Layer(layer.server(), files));
+            final Map<String, byte[]> files = copyFiles(layer.resources(), copies);
+            final Map<String, byte[]> source = layer.sourceResources() == layer.resources() ? files : copyFiles(layer.sourceResources(), copies);
+            layers.add(new NativeActorLibrary.Layer(layer.server(), files, source, layer.selectedSubpack()));
         }
         return new NativeActorLibrary.Archive(archive.version(), layers);
     }
 
+    private static Map<String, byte[]> copyFiles(final Map<String, byte[]> files, final Map<byte[], byte[]> copies) {
+        final Map<String, byte[]> result = new LinkedHashMap<>();
+        files.forEach((path, bytes) -> result.put(path, copies.computeIfAbsent(bytes, byte[]::clone)));
+        return result;
+    }
+
     private static long weight(final NativeActorLibrary.Archive archive) {
         long weight = 256;
+        final Map<byte[], Boolean> counted = new IdentityHashMap<>();
         for (final var layer : archive.layers()) {
-            weight += 128;
-            for (final var entry : layer.resources().entrySet()) {
-                weight += 128L + entry.getKey().length() * 2L + entry.getValue().length;
+            weight += 128L + layer.selectedSubpack().length() * 2L;
+            final var views = layer.resources() == layer.sourceResources() ? List.of(layer.resources()) : List.of(layer.resources(), layer.sourceResources());
+            for (final var files : views) {
+                for (final var entry : files.entrySet()) {
+                    weight += 128L + entry.getKey().length() * 2L;
+                    if (counted.put(entry.getValue(), Boolean.TRUE) == null) weight += entry.getValue().length;
+                }
             }
         }
         return weight;
     }
 
     @FunctionalInterface
+    private interface Loader {
+        NativeActorLibrary.Archive load() throws IOException;
+    }
+
+    @FunctionalInterface
     interface Decoder {
-        NativeActorLibrary.Archive decode(InputStream input) throws IOException;
+        List<NativeActorLibrary.Layer> decode(BedrockResourcePackPayloads.Sources sources) throws IOException;
     }
 
     private record Entry(NativeActorLibrary.Archive archive, long weight) { }

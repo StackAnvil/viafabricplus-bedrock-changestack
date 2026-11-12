@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.viaversion.viaversion.util.GsonUtil;
 import java.util.ArrayList;
 import java.util.List;
@@ -112,7 +113,7 @@ class NativePlayerInventoryLifetimeTest {
         final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, true, query, "Recipes", "Crafting",
                 List.of(1, 0, 0, 0), List.of(), "", -1);
         final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        return new NativePlayerInventoryMessage(0, opening, generation, 1, ui.exportProgram(false).toString(),
+        return new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, opening, generation, 1,
                 GsonUtil.getGson().toJson(state), Map.of());
     }
 

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -57,31 +58,33 @@ class NativePlayerPresentationTest {
     @Test
     void snapshotUpdatesRetainSearchWhileChangedResourceBytesReplaceTheAuthoredLabel() {
         final var source = message(false, 1, 8, 1, "", false);
-        final var authored = JsonParser.parseString(source.program()).getAsJsonObject();
+        final var authored = UiProgramFixtures.definitions(UiProgramFixtures.defaults());
         final var host = authored.getAsJsonObject("definitions").getAsJsonObject("crafting.inventory_screen").getAsJsonObject("value");
         if (!host.has("controls")) host.add("controls", new JsonArray());
         final var extra = JsonParser.parseString("""
                 {"resource_label":{"type":"label","text":"First resource title","size":[120,20]}}
                 """).getAsJsonObject();
         host.getAsJsonArray("controls").add(extra);
-        final String firstProgram = authored.toString();
-        final var first = new NativePlayerInventoryMessage(0, 1, 8, 1, firstProgram, source.snapshot(), Map.of());
+        final int firstProgram = UiProgramFixtures.publish(UiProgramFixtures.program(authored));
+        final var first = new NativePlayerInventoryMessage(firstProgram, 0, 1, 8, 1, source.snapshot(), Map.of());
         final var presentation = new NativePlayerPresentation(first, Map.of(), Map.of(), () -> 0);
         assertTrue(presentation.resolve(0, "", slots(), Map.of(), false).scene().toString().contains("First resource title"));
         final var searched = message(false, 1, 8, 2, "oak", false);
-        assertTrue(presentation.update(new NativePlayerInventoryMessage(0, 1, 8, 2,
-                new String(firstProgram), searched.snapshot(), Map.of()), Map.of(), Map.of()));
+        assertTrue(presentation.update(new NativePlayerInventoryMessage(firstProgram, 0, 1, 8, 2,
+                searched.snapshot(), Map.of()), Map.of(), Map.of()));
         assertEquals("oak", presentation.query());
         assertTrue(presentation.resolve(0, "", slots(), Map.of(), false).scene().toString().contains("First resource title"));
         extra.getAsJsonObject("resource_label").addProperty("text", "Replacement resource title");
-        assertTrue(presentation.update(new NativePlayerInventoryMessage(0, 1, 8, 3,
-                authored.toString(), searched.snapshot(), Map.of()), Map.of(), Map.of()));
+        // Changed resources arrive as another confirmed program generation.
+        assertTrue(presentation.update(new NativePlayerInventoryMessage(UiProgramFixtures.publish(UiProgramFixtures.program(authored)), 0, 1, 8, 3,
+                searched.snapshot(), Map.of()), Map.of(), Map.of()));
         final String replaced = presentation.resolve(0, "", slots(), Map.of(), false).scene().toString();
         assertTrue(replaced.contains("Replacement resource title"));
         assertFalse(replaced.contains("First resource title"));
         assertEquals("oak", presentation.query());
+        // A message for a retired generation has no program and leaves the current presentation in place.
         assertThrows(RuntimeException.class, () -> presentation.update(new NativePlayerInventoryMessage(
-                0, 1, 8, 4, "{", searched.snapshot(), Map.of()), Map.of(), Map.of()));
+                firstProgram, 0, 1, 8, 4, searched.snapshot(), Map.of()), Map.of(), Map.of()));
         assertEquals(3, presentation.message().revision());
         assertEquals("oak", presentation.query());
         assertTrue(presentation.resolve(0, "", slots(), Map.of(), false).scene().toString().contains("Replacement resource title"));
@@ -93,7 +96,7 @@ class NativePlayerPresentationTest {
         final var wireGhosts = Map.<Integer, Item>of(
                 0, new StructuredItem(320, 4, new StructuredDataContainer()),
                 1, new StructuredItem(321, 1, new StructuredDataContainer()));
-        final var selected = new NativePlayerInventoryMessage(0, 1, 8, 2, source.program(), source.snapshot(), Map.of(), wireGhosts);
+        final var selected = new NativePlayerInventoryMessage(source.context(),0, 1, 8, 2, source.snapshot(), Map.of(), wireGhosts);
         final var output = new ItemStack(Items.IRON_INGOT, 4);
         final var ghosts = Map.of(0, output, 1, new ItemStack(Items.IRON_INGOT));
         final var presentation = new NativePlayerPresentation(selected, Map.of(), ghosts, () -> 0);
@@ -107,7 +110,7 @@ class NativePlayerPresentationTest {
         actual.set(1, new ContainerUi.Slot(1, Map.of("#inventory_stack_count", new JsonPrimitive(3))));
         assertEquals(Set.of(0), presentation.resolve(0, "", actual, Map.of(), false).craftingPreview().keySet());
         final var searched = message(false, 1, 8, 3, "no results", false);
-        assertTrue(presentation.update(new NativePlayerInventoryMessage(0, 1, 8, 3, searched.program(), searched.snapshot(),
+        assertTrue(presentation.update(new NativePlayerInventoryMessage(searched.context(),0, 1, 8, 3, searched.snapshot(),
                 Map.of(), wireGhosts), Map.of(), Map.of(0, new ItemStack(Items.IRON_INGOT, 4), 1, new ItemStack(Items.IRON_INGOT))));
         assertEquals(Set.of(0, 1), presentation.resolve(0, "", slots(), Map.of(), false).craftingPreview().keySet());
         presentation.openHelp();
@@ -296,7 +299,7 @@ class NativePlayerPresentationTest {
         final var state = new PlayerInventoryUi.State(table, false, 2, 2, 5, 2, true, query, "Recipes", "Crafting",
                 List.of(1, 0, 0, 0), cell ? List.of(new PlayerInventoryUi.Cell(0, 1, -1, 0, 1, 44, false, false, "", Map.of())) : List.of(), "", -1);
         final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
-        return new NativePlayerInventoryMessage(table ? 7 : 0, opening, generation, revision, ui.exportProgram(table).toString(),
+        return new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),table ? 7 : 0, opening, generation, revision,
                 GsonUtil.getGson().toJson(state), cell ? Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())) : Map.of());
     }
 }

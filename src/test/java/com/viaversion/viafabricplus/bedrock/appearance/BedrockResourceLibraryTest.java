@@ -37,8 +37,7 @@ final class BedrockResourceLibraryTest {
             content.putString("particles/probe.json", document.toString());
             content.put(path + ".png", encoded.toByteArray());
             final var pack = new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content);
-            final byte[] archive = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.encode(BaseGameVersion.CURRENT, List.of(pack), ignored -> true);
-            final var layers = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.decode(new java.io.ByteArrayInputStream(archive)).layers();
+            final var layers = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.resources(List.of(pack), ignored -> true);
             final var resources = BedrockResourceLibrary.withServerPacks(null, layers.stream()
                     .map(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer::resources).toList());
             final var effect = BedrockParticleEffect.read(resources.particle("test:burst"));

@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import com.viaversion.viafabricplus.bedrock.render.hud.BedrockScoreboardImages;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ReloadableResourceManager;
@@ -23,6 +24,7 @@ public abstract class MixinBedrockRenderingResources {
             ((ReloadableResourceManager) (Object) this).registerReloadListener(new BedrockRenderingMetadata());
             ((ReloadableResourceManager) (Object) this).registerReloadListener(new BedrockScoreboardImages());
             ((ReloadableResourceManager) (Object) this).registerReloadListener(new NativeHudResources());
+            ((ReloadableResourceManager) (Object) this).registerReloadListener(new BedrockUiContext());
         }
     }
 }

@@ -10,7 +10,6 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.mojang.blaze3d.Blaze3D;
 import com.viaversion.viaversion.libs.gson.JsonParser;
-import net.raphimc.viabedrock.api.model.NativeNpcDialogueMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.NpcDialogueUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.NpcEditorState;
 import java.util.Collections;
@@ -31,17 +30,16 @@ final class BedrockNpcController implements NativeUiController, NativeUiControll
     private BedrockNpcScene editorScene;
     private final Set<NativeUiScene.Node> editorControls = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    BedrockNpcController(final ClientPacketListener owner, final BedrockNpcScene scene) {
+    BedrockNpcController(final ClientPacketListener owner, final BedrockNpcScene scene, final NpcDialogueUi resolver) {
         this.owner = owner;
         this.conversation = new BedrockNpcConversation(scene);
         if (scene.editorSource() == null) { this.editor = null; this.resolver = null; }
         else {
-            final var program = JsonParser.parseString(scene.editorSource()).getAsJsonObject().getAsJsonObject("program");
-            final var source = program.getAsJsonObject("editor");
+            final var source = JsonParser.parseString(scene.editorSource()).getAsJsonObject();
             if (!scene.identifier().equals(source.get("response_id").getAsString()))
                 throw new IllegalArgumentException("NPC editor identity does not match its scene");
             this.editor = new NpcEditorState(source);
-            this.resolver = NpcDialogueUi.fromProgram(program);
+            this.resolver = resolver;
             this.editorScene = scene;
             this.collectEditorControls(scene.root());
         }
@@ -104,8 +102,8 @@ final class BedrockNpcController implements NativeUiController, NativeUiControll
 
     @Override public void refresh() {
         if (this.editor != null && !this.editor.closed()) {
-            this.editorScene = BedrockNpcScene.parse(
-                new NativeNpcDialogueMessage(this.identifier(), this.resolver.resolveLocal(this.editor).toString()));
+            this.editorScene = BedrockNpcScene.parse(this.identifier(), this.resolver.resolve(this.editor).toString(),
+                this.editorScene.editorSource());
             this.editorControls.clear();
             this.collectEditorControls(this.editorScene.root());
         }

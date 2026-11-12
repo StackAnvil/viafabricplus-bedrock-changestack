@@ -91,10 +91,9 @@ final class NativeInventoryItemPresentationTest {
         assertEquals(List.of(0, 255, 0, 2), view.contents().amounts());
         assertEquals("Last physical item", view.items().get(3).primaryName());
         assertEquals(255, view.items().get(1).presentation().get("#inventory_stack_count").getAsInt());
-        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
         final var kind = ContainerUi.Kind.CHEST_3_ROWS;
-        final var program = ui.exportProgram(kind, new ContainerUi.Title("Chest", false));
-        final var presentation = new NativeContainerPresentation(ContainerUi.fromProgram(program), kind, List.of());
+        final var ui = ContainerUi.forContext(new ResourcePackStorage(List.of()).getJsonUiProgram(), new ContainerUi.Title("Chest", false), false);
+        final var presentation = new NativeContainerPresentation(ui, kind, List.of());
         final var empty = NativeInventoryItemPresentation.values(ItemStack.EMPTY, false, false);
         final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, empty)).toList();
         final var frame = presentation.resolve(7, "Chest", slots, Map.of(), false, view);

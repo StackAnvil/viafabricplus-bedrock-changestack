@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
@@ -538,7 +539,6 @@ class NativeCookingActionsTest {
     }
 
     private static NativeCookingMessage update(final long update) {
-        return new NativeCookingMessage(first.menuId(), first.sequence(), update, update + 10, update + 20, update + 30,
-                first.program(), first.snapshot(), first.recipeItems());
+        return new NativeCookingMessage(first.context(),first.menuId(), first.sequence(), update, update + 10, update + 20, update + 30, first.snapshot(), first.recipeItems());
     }
 }

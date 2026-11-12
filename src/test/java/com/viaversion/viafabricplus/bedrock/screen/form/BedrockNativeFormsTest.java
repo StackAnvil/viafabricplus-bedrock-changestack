@@ -5,6 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -31,7 +34,7 @@ import org.mockito.ArgumentCaptor;
 
 final class BedrockNativeFormsTest {
     @Test
-    void retainedActionProgramsRebuildTheSameButtonAndRejectNonActionForms() {
+    void largeActionFormsCrossTheWireAsTheFormAndResolveTheBackendSceneLocally() {
         final String ui = """
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
                  "main_screen_content":{"type":"grid","collection_name":"form_buttons","grid_item_template":"server_form.row"},
@@ -48,19 +51,22 @@ final class BedrockNativeFormsTest {
             button.addProperty("text", "Choice " + index);
             form.getAsJsonArray("elements").add(button);
         }
-        final var resolver = new ServerFormUi(List.of(Map.of(
-            "ui/server_form.json", ui.getBytes(StandardCharsets.UTF_8))));
-        final var scene = resolver.resolve(form);
+        final var backend = new ServerFormUi(new JsonUiProgram(List.of(Map.of(
+            "ui/server_form.json", ui.getBytes(StandardCharsets.UTF_8)))));
+        final var scene = backend.resolve(form);
         assertNotNull(scene);
-        final var message = new NativeFormMessage(7, ServerFormUi.transport(scene));
-        final String expanded = BedrockNativeForms.expandProgram(message.scene());
-        final var rebuilt = BedrockFormScene.parse(expanded);
+        // The resolved scene exceeds the wire bound; the message carries only the form.
+        assertTrue(scene.toString().getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES);
+        final int context = UiProgramFixtures.publish(new JsonUiProgram(List.of(Map.of(
+            "ui/server_form.json", ui.getBytes(StandardCharsets.UTF_8)))));
+        final var message = new NativeFormMessage(context, 7, form.toString());
+        final var local = new ServerFormUi(BedrockUiContext.program(message.context()))
+            .resolve(JsonParser.parseString(message.form()).getAsJsonObject());
+        assertEquals(scene, local);
+        final var rebuilt = BedrockFormScene.parse(local.toString());
         assertEquals(159, rebuilt.root().children().get(159).action());
         assertEquals("Choice 159", rebuilt.fallback().buttons().getLast().caption());
-        assertThrows(IllegalArgumentException.class, () -> new NativeFormMessage(7, expanded));
-        final var invalid = JsonParser.parseString(message.scene()).getAsJsonObject();
-        invalid.getAsJsonObject("program").getAsJsonObject("form").addProperty("type", "custom_form");
-        assertThrows(IllegalArgumentException.class, () -> BedrockNativeForms.expandProgram(invalid.toString()));
+        assertThrows(IllegalArgumentException.class, () -> new NativeFormMessage(0, 7, form.toString()));
     }
 
     @Test
@@ -78,8 +84,12 @@ final class BedrockNativeFormsTest {
         final var queue = new ArrayDeque<Runnable>();
         doAnswer(call -> { queue.add(call.getArgument(0)); return null; })
                 .when(game).execute(any(Runnable.class));
-        final var message = new NativeFormMessage(7, """
-                {"format":1,"root":{"type":"panel","size":[100,100]},"fallback":{"buttons":[]}}
+        final int context = UiProgramFixtures.publish(new JsonUiProgram(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form","main_screen_content":{"type":"button","size":[100,100],"collection_index":0,
+                 "$pressed_button_name":"button.form_button_click"}}
+                """.getBytes(StandardCharsets.UTF_8)))));
+        final var message = new NativeFormMessage(context, 7, """
+                {"type":"form","title":"","content":"","elements":[{"type":"button","text":"Open"}]}
                 """);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
@@ -88,8 +98,7 @@ final class BedrockNativeFormsTest {
             verify(game).setScreenAndShow(any(NativeUiSceneScreen.class));
             clearInvocations(game);
             BedrockNativeForms.accept(oldSession, message);
-            BedrockNativeForms.acceptCustom(oldSession, new NativeFormMessage(7, "{}"));
-            BedrockNativeForms.acceptProgram(oldSession, new NativeFormMessage(7, "{}"));
+            BedrockNativeForms.accept(oldSession, new NativeFormMessage(context, 7, "{}"));
             when(game.getConnection()).thenReturn(newSession);
             while (!queue.isEmpty()) queue.removeFirst().run();
             verify(game, never()).setScreenAndShow(any());

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
@@ -117,7 +118,7 @@ class NativePlayerScreenTest {
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
             final var state = new PlayerInventoryUi.State(false, false, 2, 2, 4, 2, false, "", "All", "Crafting",
                     List.of(0, 0, 0, 0), List.of(), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of());
             final var presentation = new NativePlayerPresentation(source, Map.of(), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -246,7 +247,7 @@ class NativePlayerScreenTest {
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
             final var state = new PlayerInventoryUi.State(false, creative, 2, 2, 5, 2, false, "", "All", "Crafting",
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
             final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -322,7 +323,7 @@ class NativePlayerScreenTest {
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
             final var state = new PlayerInventoryUi.State(false, true, 2, 2, 5, 2, false, "", "All", "Crafting",
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
             final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -397,7 +398,7 @@ class NativePlayerScreenTest {
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
             final var state = new PlayerInventoryUi.State(false, true, 2, 2, 5, 2, false, "", "All", "Crafting",
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
             final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -453,7 +454,7 @@ class NativePlayerScreenTest {
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
             final var state = new PlayerInventoryUi.State(false, true, 3, 2, 5, 2, false, "", "All", "Crafting",
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
             final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -509,7 +510,7 @@ class NativePlayerScreenTest {
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
             final var state = new PlayerInventoryUi.State(false, true, layout, 2, 5, 2, false, "", "All", "Crafting",
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
             final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -558,7 +559,7 @@ class NativePlayerScreenTest {
         final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var state = new PlayerInventoryUi.State(false, true, 3, 2, 5, 2, false, "", "All", "Crafting",
                 List.of(0, 0, 0, 0), List.of(), "", -1);
-        final var message = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+        final var message = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                 GsonUtil.getGson().toJson(state), Map.of());
         final var presentation = new NativePlayerPresentation(message, Map.of(), Map.of(), () -> 0L);
         set(BedrockNativePlayerInventory.class, null, "owner", owner);
@@ -613,7 +614,7 @@ class NativePlayerScreenTest {
             final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, true, "", "Recipes", "Crafting",
                     List.of(2, 0, 0, 0), List.of(new PlayerInventoryUi.Cell(0, 1, -1, 0, 2, 0, true, false, "", Map.of()),
                             new PlayerInventoryUi.Cell(1, 1, -1, 0, 2, 0, true, false, "", Map.of())), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer()),
                             1, new StructuredItem(321, 1, new StructuredDataContainer())));
             final var bundle = new ItemStack(Items.BUNDLE);
@@ -706,7 +707,7 @@ class NativePlayerScreenTest {
         final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
         final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "Recipes", "Crafting",
                 List.of(0, 0, 0, 0), List.of(), "", -1);
-        final var message = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+        final var message = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                 GsonUtil.getGson().toJson(state), Map.of());
         final var presentation = new NativePlayerPresentation(message, Map.of(), Map.of(), clock::get);
         set(BedrockNativePlayerInventory.class, null, "owner", owner);
@@ -949,7 +950,7 @@ class NativePlayerScreenTest {
             final Map<Integer, Item> items = IntStream.range(0, 2000).boxed().collect(Collectors.toMap(id -> id,
                     id -> new StructuredItem(320, 1, new StructuredDataContainer())));
             final var previews = IntStream.range(0, 2000).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), items);
             final var presentation = new NativePlayerPresentation(source, previews, Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -1046,7 +1047,7 @@ class NativePlayerScreenTest {
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
             final var state = new PlayerInventoryUi.State(false, creative, creative ? 3 : 2, 2, 5, 2, false, "", "All", "Crafting",
                     List.of(1, 0, 0, 0), List.of(cell), "", -1);
-            final var source = new NativePlayerInventoryMessage(0, 1, 8, 1, ui.exportProgram(false).toString(),
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(),0, 1, 8, 1,
                     GsonUtil.getGson().toJson(state), Map.of(0, new StructuredItem(320, 1, new StructuredDataContainer())));
             final var presentation = new NativePlayerPresentation(source, Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), clock::get);
             final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,

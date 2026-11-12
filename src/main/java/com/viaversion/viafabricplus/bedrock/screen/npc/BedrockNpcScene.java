@@ -9,7 +9,6 @@ import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.net.URI;
 import java.util.Set;
-import net.raphimc.viabedrock.api.model.NativeNpcDialogueMessage;
 
 /** Conversation authority stays separate from forms and their contiguous response indices. */
 record BedrockNpcScene(String identifier, String title, NativeUiScene.Node root, String editorSource) {
@@ -18,14 +17,15 @@ record BedrockNpcScene(String identifier, String title, NativeUiScene.Node root,
     }
     static final Set<String> RENDERERS = Set.of("hover_text_renderer", "actor_portrait_renderer", "live_horse_renderer", "live_player_renderer");
 
-    static BedrockNpcScene parse(final NativeNpcDialogueMessage message) {
-        final var document = JsonParser.parseString(message.scene()).getAsJsonObject();
-        if (!message.responseIdentifier().equals(document.get("response_id").getAsString()))
+    /** A scene the client resolved; an editor scene keeps the editor source its controller edits locally. */
+    static BedrockNpcScene parse(final String identifier, final String scene, final String editorSource) {
+        final var document = JsonParser.parseString(scene).getAsJsonObject();
+        if (!identifier.equals(document.get("response_id").getAsString()))
             throw new IllegalArgumentException("Native NPC response identity does not match its scene");
-        final var root = NativeUiScene.parse(message.scene(), RENDERERS).root();
+        final var root = NativeUiScene.parse(scene, RENDERERS).root();
         validate(root);
-        return new BedrockNpcScene(message.responseIdentifier(), document.getAsJsonObject("conversation").get("title").getAsString(), root,
-            document.get("format").getAsInt() == 2 ? message.scene() : null);
+        return new BedrockNpcScene(identifier, document.getAsJsonObject("conversation").get("title").getAsString(), root,
+            document.get("format").getAsInt() == 2 ? editorSource : null);
     }
 
     private static void validate(final NativeUiScene.Node node) {

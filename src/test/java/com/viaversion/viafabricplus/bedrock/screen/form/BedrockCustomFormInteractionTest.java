@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -144,9 +145,10 @@ final class BedrockCustomFormInteractionTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final var core = com.viaversion.viaversion.libs.gson.JsonParser.parseString(program.toString()).getAsJsonObject();
-        final var source = net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi.fromProgram(core).resolve(core.getAsJsonObject("form"));
+        final var resolver = new net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi(UiProgramFixtures.program(core));
+        final var source = resolver.resolve(core.getAsJsonObject("form"));
         assertNotNull(source);
-        final var state = new BedrockCustomFormState(source.toString());
+        final var state = new BedrockCustomFormState(resolver, core.getAsJsonObject("form"), source);
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         final Minecraft game = mock(Minecraft.class);

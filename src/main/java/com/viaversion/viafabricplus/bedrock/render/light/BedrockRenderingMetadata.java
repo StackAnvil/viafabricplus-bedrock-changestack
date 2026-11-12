@@ -5,10 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import com.viaversion.viafabricplus.bedrock.render.BedrockAcceptedResources;
 import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonParser;
-import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -18,13 +16,14 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Versioned, reload-scoped appearance provenance supplied by a converted server pack. */
+/**
+ * Versioned, reload-scoped appearance provenance supplied by a converted server pack. The accepted-source section in
+ * the server pack's pack.mcmeta carries the format and Bedrock protocol, so no separate marker file is needed.
+ */
 public final class BedrockRenderingMetadata extends SimplePreparableReloadListener<BedrockRenderingMetadata.Prepared> {
     private static final Logger LOGGER = LogManager.getLogger("Bedrock rendering metadata");
-    private static final Identifier LOCATION = Identifier.fromNamespaceAndPath("viabedrock", "client_rendering.json");
     private static final AtomicReference<State> STATE = new AtomicReference<>(new State(false));
 
     public static boolean active() {
@@ -38,17 +37,13 @@ public final class BedrockRenderingMetadata extends SimplePreparableReloadListen
     @Override
     protected Prepared prepare(final ResourceManager resources, final ProfilerFiller profiler) {
         final State pending = STATE.updateAndGet(previous -> new State(previous.active));
-        for (final var resource : resources.getResourceStack(LOCATION)) {
-            if (resource.source().location().source() != PackSource.SERVER) continue;
-            try (final var input = resource.open()) {
-                final byte[] content = input.readNBytes(513);
-                if (content.length > 512) continue;
-                if (supported(JsonParser.parseString(new String(content, StandardCharsets.UTF_8)))) return new Prepared(pending, true);
-            } catch (final IOException | RuntimeException error) {
-                LOGGER.debug("Ignoring invalid Bedrock rendering metadata", error);
-            }
+        try {
+            final var source = BedrockAcceptedResources.source(resources);
+            return new Prepared(pending, source != null && supported(source.index()));
+        } catch (final IOException | RuntimeException error) {
+            LOGGER.debug("Ignoring invalid Bedrock rendering metadata", error);
+            return new Prepared(pending, false);
         }
-        return new Prepared(pending, false);
     }
 
     @Override

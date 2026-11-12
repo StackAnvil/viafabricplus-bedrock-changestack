@@ -32,8 +32,8 @@ class NativeContainerPresentationControllerTest {
                     "source_control_name":"second_tab","source_property_name":"#toggle_state","target_property_name":"#visible"}]}}
                 ]}}
                 """;
-        final var program = new ContainerUi(new JsonUiProgram(List.of(Map.of("ui/chest.json", document.getBytes(StandardCharsets.UTF_8)))));
-        final var ui = ContainerUi.fromProgram(program.exportProgram(ContainerUi.Kind.CHEST_3_ROWS, new ContainerUi.Title("Tabs", false)));
+        final var ui = ContainerUi.forContext(new JsonUiProgram(List.of(Map.of("ui/chest.json", document.getBytes(StandardCharsets.UTF_8)))),
+                new ContainerUi.Title("Tabs", false), false);
         final var presentation = new NativeContainerPresentation(ui, ContainerUi.Kind.CHEST_3_ROWS, List.of());
         final var slots = IntStream.range(0, 63).mapToObj(index -> new ContainerUi.Slot(index,
                 Map.of("#inventory_stack_count", new JsonPrimitive(0)))).toList();

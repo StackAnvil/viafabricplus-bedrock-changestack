@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.npc;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
@@ -41,20 +42,20 @@ final class BedrockNativeNpcsTest {
     @Test
     void ignoresDelayedClosesAndCallbacksFromReplacedConversations() throws Exception {
         try (final var harness = new Harness()) {
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             final var first = (NativeUiSceneScreen) harness.screen.get();
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(2, 255));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(2, 255), false);
             harness.run();
             final var second = harness.screen.get();
             assertNotSame(first, second);
             first.onClose();
             assertSame(second, harness.screen.get());
             verify(harness.owner, never()).send(any());
-            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage("viabedrock:npc/1", null));
+            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage(1, "viabedrock:npc/1", null), false);
             harness.run();
             assertSame(second, harness.screen.get());
-            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage("viabedrock:npc/2", null));
+            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage(1, "viabedrock:npc/2", null), false);
             harness.run();
             assertNull(harness.screen.get());
             verify(harness.owner, never()).send(any());
@@ -64,21 +65,21 @@ final class BedrockNativeNpcsTest {
     @Test
     void doesNotCloseAnUnrelatedScreenAndDropsOldConnectionCallbacks() throws Exception {
         try (final var harness = new Harness()) {
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             final var unrelated = mock(Screen.class);
             harness.screen.set(unrelated);
-            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage("viabedrock:npc/1", null));
+            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage(1, "viabedrock:npc/1", null), false);
             harness.run();
             assertSame(unrelated, harness.screen.get());
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(2, 255));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(2, 255), false);
             final var reconfigured = mock(ClientPacketListener.class);
             when(reconfigured.getConnection()).thenReturn(harness.owner);
             when(harness.game.getConnection()).thenReturn(reconfigured);
             harness.run();
             assertSame(unrelated, harness.screen.get());
             verify(harness.owner, never()).send(any());
-            BedrockNativeNpcs.accept(reconfigured, BedrockNpcConversationTest.message(2, 255));
+            BedrockNativeNpcs.accept(reconfigured, BedrockNpcConversationTest.message(2, 255), false);
             harness.run();
             final var current = harness.screen.get();
             assertNotSame(unrelated, current);
@@ -93,7 +94,7 @@ final class BedrockNativeNpcsTest {
     @Test
     void sendsOneExitForUserCancellationAndDoesNotSendOneForServerClose() throws Exception {
         try (final var harness = new Harness()) {
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             final var screen = (NativeUiSceneScreen) harness.screen.get();
             screen.onClose();
@@ -109,11 +110,11 @@ final class BedrockNativeNpcsTest {
     @Test
     void rejectedReplacementRetiresOldCallbacksAndAllowsTheNextValidScene() throws Exception {
         try (final var harness = new Harness()) {
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             final var first = (NativeUiSceneScreen) harness.screen.get();
             final var invalid = BedrockNpcConversationTest.message(2, 256);
-            BedrockNativeNpcs.accept(harness.listener, invalid);
+            BedrockNativeNpcs.accept(harness.listener, invalid, false);
             harness.run();
             assertNull(harness.screen.get());
             first.onClose();
@@ -121,11 +122,11 @@ final class BedrockNativeNpcsTest {
             verify(harness.owner).send(response.capture());
             assertEquals(invalid.responseIdentifier(), response.getValue().id().toString());
             assertTrue(((net.minecraft.nbt.CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(3, 255));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(3, 255), false);
             harness.run();
             final var next = harness.screen.get();
             first.onClose();
-            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage(invalid.responseIdentifier(), null));
+            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage(invalid.context(), invalid.responseIdentifier(), null), false);
             harness.run();
             assertSame(next, harness.screen.get());
             verify(harness.owner).send(any());
@@ -135,12 +136,12 @@ final class BedrockNativeNpcsTest {
     @Test
     void rejectionAndDisconnectOnlyCloseTheScreenTheyOwn() throws Exception {
         try (final var harness = new Harness()) {
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             final var first = (NativeUiSceneScreen) harness.screen.get();
             final var unrelated = mock(Screen.class);
             harness.screen.set(unrelated);
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(2, -2));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(2, -2), false);
             harness.run();
             assertSame(unrelated, harness.screen.get());
             first.onClose();
@@ -148,7 +149,7 @@ final class BedrockNativeNpcsTest {
             verify(harness.owner).send(response.capture());
             assertEquals(BedrockNpcConversationTest.message(2).responseIdentifier(), response.getValue().id().toString());
 
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(3, 255));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(3, 255), false);
             harness.run();
             final var next = (NativeUiSceneScreen) harness.screen.get();
             BedrockNativeNpcs.disconnected(mock(ClientPacketListener.class));
@@ -166,7 +167,7 @@ final class BedrockNativeNpcsTest {
             final var unrelated = mock(Screen.class);
             harness.screen.set(unrelated);
             doThrow(new IllegalStateException()).when(harness.game).setScreenAndShow(any(NativeUiSceneScreen.class));
-            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177));
+            BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             assertSame(unrelated, harness.screen.get());
             final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
@@ -181,7 +182,7 @@ final class BedrockNativeNpcsTest {
     @Test
     void editorUpdatesUseTypedResponsesAndNestedDismissPreservesTheSession() throws Exception {
         try (final var harness = new Harness()) {
-            BedrockNativeNpcs.accept(harness.listener, editorMessage());
+            BedrockNativeNpcs.accept(harness.listener, editorMessage(), true);
             harness.run();
             final var controller = activeController();
             assertTrue(controller.setText(1, "first\nsecond"));
@@ -214,7 +215,7 @@ final class BedrockNativeNpcsTest {
     @Test
     void editorRejectsOldSceneControlsAndRetiresWithoutSavingOnServerClose() throws Exception {
         try (final var harness = new Harness()) {
-            BedrockNativeNpcs.accept(harness.listener, editorMessage());
+            BedrockNativeNpcs.accept(harness.listener, editorMessage(), true);
             harness.run();
             final var controller = activeController();
             controller.activate(command(controller.root(), "button.advanced_settings"));
@@ -224,7 +225,7 @@ final class BedrockNativeNpcsTest {
             controller.refresh();
             controller.activate(oldDelete);
             assertDoesNotThrow(() -> controller.setText(2, "retained first action"));
-            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage(controller.identifier(), null));
+            BedrockNativeNpcs.accept(harness.listener, new NativeNpcDialogueMessage(1, controller.identifier(), null), true);
             harness.run();
             controller.cancel();
             assertEquals(NativeUiController.Activation.STAY, controller.dismiss());
@@ -265,9 +266,8 @@ final class BedrockNativeNpcsTest {
                  "actor_data":{"skin_list":[{"variant":0}]},
                  "actions":[{"button_name":"Choice","type":1,"mode":0,"text":"say initial","data":[]}]}
                 """).getAsJsonObject();
-        final var program = new ResourcePackStorage(java.util.List.of()).getJsonUiProgram();
-        final var scene = new NpcDialogueUi(program).resolve(new NpcEditorState(source));
-        return new NativeNpcDialogueMessage(source.get("response_id").getAsString(), scene.toString());
+        // The client resolves the editor source with its confirmed default program.
+        return new NativeNpcDialogueMessage(UiProgramFixtures.defaultContext(), source.get("response_id").getAsString(), source.toString());
     }
 
     private static final class Harness implements AutoCloseable {

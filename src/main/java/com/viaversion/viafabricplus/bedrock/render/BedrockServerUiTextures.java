@@ -5,53 +5,49 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
-import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
-import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureAliases;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureSources;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
- * Serves converted UI images that the server pack shares with an identical image.
- * The converter removes the duplicate UI file and records its identifier in an alias table. This lookup returns the
- * shared bytes under the requested UI identifier, read from the same pack that wrote the table, so textures load
- * through their normal identifier and another pack's override of the shared target cannot change UI pixels.
+ * Serves native UI images from the accepted Bedrock packs nested in the server's Java pack.
+ * The backend names each image with a UI texture identifier but does not copy it into the Java pack. This lookup
+ * converts the image from the same bundled UI layer and accepted layers that built the backend's UI program, and
+ * attributes it to the server pack that indexes those layers. A pack that supplies the identifier directly still wins.
  * One instance belongs to one resource manager generation and is discarded with it on reload.
  */
 public final class BedrockServerUiTextures {
-    private static final Identifier ALIASES = Identifier.fromNamespaceAndPath("viabedrock", UiTextureAliases.RESOURCE);
-    private static final int MAX_BYTES = 8 * 1024 * 1024;
-    private PackResources source;
-    private Map<String, String> aliases = Map.of();
+    private static final Logger LOGGER = LogManager.getLogger("Bedrock UI textures");
+    private boolean loaded;
+    private PackResources pack;
+    private UiTextureSources textures;
 
-    /** Returns the found resource unchanged; only an absent server UI image can resolve through the alias table. */
-    public synchronized Optional<Resource> lookup(final Identifier id, final Optional<Resource> found,
-                                                  final Function<Identifier, Optional<Resource>> resources) {
+    /** Returns the found resource unchanged; only an absent server UI image can resolve from accepted sources. */
+    public synchronized Optional<Resource> lookup(final Identifier id, final Optional<Resource> found, final ResourceManager resources) {
         if (found.isPresent() || !id.getNamespace().equals("viabedrock") || !id.getPath().startsWith("textures/server_ui/")) return found;
-        final Resource table = resources.apply(ALIASES).orElse(null);
-        if (table == null) return found;
-        final PackResources pack = table.source();
-        if (pack != this.source) {
-            Map<String, String> loaded;
-            try (final InputStream input = table.open()) {
-                final byte[] bytes = input.readNBytes(MAX_BYTES + 1);
-                loaded = bytes.length > MAX_BYTES ? Map.of() : UiTextureAliases.read(bytes);
+        if (!this.loaded) {
+            this.loaded = true;
+            try {
+                final var source = BedrockAcceptedResources.source(resources);
+                final var archive = source == null ? Optional.<NativeActorLibrary.Archive>empty() : BedrockAcceptedResources.archive(source);
+                if (archive.isPresent()) {
+                    this.pack = source.pack();
+                    this.textures = UiTextureSources.of(archive.get().layers().stream().map(NativeActorLibrary.Layer::resources).toList());
+                }
             } catch (final IOException | RuntimeException invalid) {
-                loaded = Map.of();
+                LOGGER.debug("Ignoring unreadable accepted UI sources", invalid);
             }
-            this.source = pack;
-            this.aliases = loaded;
         }
-        final String target = this.aliases.get(id.getPath());
-        final Identifier shared = target == null ? null : Identifier.tryBuild("viabedrock", target);
-        if (shared == null) return found;
-        final IoSupplier<InputStream> bytes = pack.getResource(PackType.CLIENT_RESOURCES, shared);
-        return bytes == null ? found : Optional.of(new Resource(pack, bytes));
+        if (this.textures == null) return found;
+        final byte[] bytes = this.textures.resolve(id.getPath());
+        return bytes == null ? found : Optional.of(new Resource(this.pack, () -> new ByteArrayInputStream(bytes)));
     }
 }

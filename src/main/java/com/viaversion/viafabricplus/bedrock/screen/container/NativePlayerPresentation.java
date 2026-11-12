@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -66,9 +67,12 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             throw new IllegalArgumentException("Crafting previews differ from the retained recipe");
         final Map<Integer, ItemStack> ghosts = new HashMap<>();
         craftingPreview.forEach((slot, item) -> ghosts.put(slot, item.copy()));
-        // Snapshot revisions can retain the same immutable authored resources.
-        if (this.message == null || !this.message.program().equals(message.program()))
-            this.program = PlayerInventoryUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
+        // Snapshot revisions retain the same program view while the UI context and family are unchanged.
+        if (this.message == null || this.message.context() != message.context() || this.state == null || this.state.workbench() != state.workbench()) {
+            final var context = BedrockUiContext.program(message.context());
+            if (context == null) throw new IllegalArgumentException("Player inventory belongs to another UI program");
+            this.program = message.ui(context);
+        }
         if (this.message != null && !this.state.cells().equals(state.cells())) this.select("", -1);
         this.message = message;
         this.state = state;

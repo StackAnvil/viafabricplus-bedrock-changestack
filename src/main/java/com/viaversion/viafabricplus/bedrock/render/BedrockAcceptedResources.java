@@ -5,12 +5,18 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,7 +24,7 @@ import java.util.Optional;
 public final class BedrockAcceptedResources {
 
     private static final BedrockAcceptedArchiveCache ARCHIVES = new BedrockAcceptedArchiveCache(
-            NativeActorLibrary::decode, 128L << 20, 4, 96 << 20);
+            BedrockResourcePackPayloads::decode, 128L << 20, 4, 96 << 20);
     private static Snapshot snapshot;
 
     private BedrockAcceptedResources() {}
@@ -31,22 +37,54 @@ public final class BedrockAcceptedResources {
     public static synchronized Optional<NativeActorLibrary.Archive> archive(final ResourceManager resources) throws IOException {
         if (snapshot == null || snapshot.resources != resources) {
             try {
-                snapshot = new Snapshot(resources, read(resources), null);
+                final Source source = source(resources);
+                snapshot = source == null ? new Snapshot(resources, null, null, null) : decode(resources, source);
             } catch (IOException | RuntimeException invalid) {
-                snapshot = new Snapshot(resources, null, new IOException("Could not read accepted native resources", invalid));
+                snapshot = new Snapshot(resources, null, null, new IOException("Could not read accepted native resources", invalid));
             }
         }
-        if (snapshot.error != null) throw snapshot.error;
-        return Optional.ofNullable(snapshot.archive);
+        return snapshot.result();
     }
 
-    private static NativeActorLibrary.Archive read(final ResourceManager resources) throws IOException {
-        final var stack = resources.getResourceStack(Identifier.fromNamespaceAndPath("viabedrock", "actor_library.bin"));
-        for (int index = stack.size() - 1; index >= 0; index--) {
-            final var resource = stack.get(index);
-            if (resource.source().location().source() != PackSource.SERVER) continue;
-            try (var input = resource.open()) {
-                return ARCHIVES.decode(input);
+    /** Reuses the archive decoded for the same source pack instance, which belongs to one resource generation. */
+    public static synchronized Optional<NativeActorLibrary.Archive> archive(final Source source) throws IOException {
+        if (snapshot == null || snapshot.pack != source.pack()) {
+            snapshot = decode(null, source);
+        }
+        return snapshot.result();
+    }
+
+    private static Snapshot decode(final ResourceManager resources, final Source source) {
+        if (snapshot != null && snapshot.pack == source.pack()) {
+            return new Snapshot(resources, source.pack(), snapshot.archive, snapshot.error);
+        }
+        try {
+            final var sources = BedrockResourcePackPayloads.prepare(source.index(), sha -> {
+                final var resource = source.pack().getResource(PackType.CLIENT_RESOURCES,
+                        Identifier.fromNamespaceAndPath("viabedrock", BedrockResourcePackPayloads.RESOURCE_DIRECTORY + sha + ".mcpack"));
+                return resource == null ? null : resource.get();
+            });
+            return new Snapshot(resources, source.pack(), ARCHIVES.decode(sources), null);
+        } catch (IOException | RuntimeException invalid) {
+            return new Snapshot(resources, source.pack(), null, new IOException("Could not read accepted native resources", invalid));
+        }
+    }
+
+    /** The highest server pack whose pack.mcmeta indexes accepted Bedrock packs, or null when none does. */
+    public static Source source(final ResourceManager resources) throws IOException {
+        final var packs = resources.listPacks().toList();
+        for (int index = packs.size() - 1; index >= 0; index--) {
+            final var pack = packs.get(index);
+            if (pack.location().source() != PackSource.SERVER) continue;
+            final var metadata = pack.getRootResource("pack.mcmeta");
+            if (metadata == null) continue;
+            try (var input = metadata.get()) {
+                final byte[] bytes = input.readNBytes(BedrockResourcePackPayloads.MAX_METADATA_BYTES + 1);
+                if (bytes.length > BedrockResourcePackPayloads.MAX_METADATA_BYTES) throw new IOException("Native pack metadata exceeds limits");
+                final var root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+                if (root.has(BedrockResourcePackPayloads.METADATA_SECTION)) {
+                    return new Source(pack, root.getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION));
+                }
             }
         }
         return null;
@@ -56,5 +94,13 @@ public final class BedrockAcceptedResources {
         snapshot = null;
     }
 
-    private record Snapshot(ResourceManager resources, NativeActorLibrary.Archive archive, IOException error) {}
+    /** A server pack and the accepted-source index from its pack.mcmeta. */
+    public record Source(PackResources pack, JsonObject index) {}
+
+    private record Snapshot(ResourceManager resources, PackResources pack, NativeActorLibrary.Archive archive, IOException error) {
+        Optional<NativeActorLibrary.Archive> result() throws IOException {
+            if (this.error != null) throw this.error;
+            return Optional.ofNullable(this.archive);
+        }
+    }
 }

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
@@ -182,7 +183,7 @@ final class BedrockActionFormTextTest {
         final var form = com.viaversion.viaversion.libs.gson.JsonParser.parseString("""
             {"type":"form","title":"Wardrobe","content":"","elements":[{"type":"button","text":"Hat"}]}
             """).getAsJsonObject();
-        final var scene = ServerFormUi.fromProgram(program).resolve(form);
+        final var scene = new ServerFormUi(UiProgramFixtures.program(program)).resolve(form);
         assertNotNull(scene);
         assertEquals(List.of(20), ServerFormUi.actionTextLimits(scene));
         final Font font = mock(Font.class);
@@ -198,7 +199,7 @@ final class BedrockActionFormTextTest {
         try (final var singleton = mockStatic(Minecraft.class);
              final var forms = mockStatic(BedrockNativeForms.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
-            final String source = ServerFormUi.transport(scene);
+            final String source = scene.toString();
             final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 7, BedrockFormScene.parse(source), null,
                 BedrockActionFormText.parse(source)));
             screen.width = 240;

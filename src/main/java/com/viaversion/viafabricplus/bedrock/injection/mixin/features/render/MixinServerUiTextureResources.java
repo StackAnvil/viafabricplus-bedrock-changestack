@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Resolves shared converted UI images where every texture and UI lookup reads one namespace's packs. */
+/** Resolves native UI images from accepted sources where every texture and UI lookup reads one namespace's packs. */
 @Mixin(FallbackResourceManager.class)
 public abstract class MixinServerUiTextureResources {
     @Shadow @Final private PackType type;
@@ -29,8 +29,7 @@ public abstract class MixinServerUiTextureResources {
     private void resolveSharedUiTexture(final Identifier id, final CallbackInfoReturnable<Optional<Resource>> cir) {
         if (this.type != PackType.CLIENT_RESOURCES) return;
         final Optional<Resource> found = cir.getReturnValue();
-        final Optional<Resource> resolved = this.viafabricplusbedrock$uiTextures.lookup(id, found,
-            ((FallbackResourceManager) (Object) this)::getResource);
+        final Optional<Resource> resolved = this.viafabricplusbedrock$uiTextures.lookup(id, found, (FallbackResourceManager) (Object) this);
         if (resolved != found) cir.setReturnValue(resolved);
     }
 }

@@ -7,13 +7,15 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockAcceptedResources;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.PackSource;
-import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
-import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Optional;
@@ -85,28 +88,36 @@ class BedrockServerResourcesTest {
     @Test
     void refusesToGuessLatestResourcesWhenTheWorldContextIsAbsent() {
         final var manager = (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
-                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? List.of() : null);
+                (proxy, method, arguments) -> method.getName().equals("listPacks") ? java.util.stream.Stream.empty() : null);
         assertThrows(IOException.class, () -> BedrockServerResources.library(manager, null));
     }
 
-    private static byte[] archive(final byte texture) throws IOException {
+    private static Content archive(final byte texture) throws IOException {
         return archive(texture, BaseGameVersion.CURRENT);
     }
 
-    private static byte[] archive(final byte texture, final BaseGameVersion version) throws IOException {
+    private static Content archive(final byte texture, final BaseGameVersion version) throws IOException {
         final var content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
                 + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
         content.put("textures/shared.png", new byte[]{texture});
-        return NativeActorLibrary.encode(version, List.of(new ResourcePack(content)), ignored -> true);
+        return BedrockResourcePackPayloads.export(version.toString(), List.of(new ResourcePack(content)), ignored -> true);
     }
 
-    private static ResourceManager resources(final AtomicReference<byte[]> bytes) {
+    private static ResourceManager resources(final AtomicReference<Content> bytes) {
         final var location = new PackLocationInfo("test", Component.empty(), PackSource.SERVER, Optional.empty());
-        final var pack = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class[]{PackResources.class},
-                (proxy, method, arguments) -> method.getName().equals("location") ? location : null);
-        final var resource = new Resource(pack, () -> new ByteArrayInputStream(bytes.get()));
+        final var pack = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class[]{PackResources.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("location")) return location;
+            final String path;
+            if (method.getName().equals("getRootResource")) path = String.join("/", (String[]) arguments[0]);
+            else if (method.getName().equals("getResource")) {
+                final var id = (Identifier) arguments[1];
+                path = "assets/" + id.getNamespace() + '/' + id.getPath();
+            } else return null;
+            final byte[] data = bytes.get().get(path);
+            return data == null ? null : (IoSupplier<InputStream>) () -> new ByteArrayInputStream(data);
+        });
         return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
-                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? List.of(resource) : null);
+                (proxy, method, arguments) -> method.getName().equals("listPacks") ? java.util.stream.Stream.of(pack) : null);
     }
 }

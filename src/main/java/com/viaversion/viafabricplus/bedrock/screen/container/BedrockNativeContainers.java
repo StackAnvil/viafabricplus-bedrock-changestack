@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
@@ -148,19 +149,12 @@ public final class BedrockNativeContainers {
                                     message.menuId(),
                                     message.sequence())) return;
                     try {
-                        final var program =
-                                JsonParser.parseString(message.program()).getAsJsonObject();
-                        final boolean nativeActions = program.has("native_actions");
-                        if (format == 1 && nativeActions || format == 2 && !nativeActions
-                                || nativeActions && (!program.get("native_actions").isJsonPrimitive()
-                                    || !program.get("native_actions").getAsJsonPrimitive().isBoolean()
-                                    || !program.get("native_actions").getAsBoolean()))
+                        final var program = BedrockUiContext.program(message.context());
+                        if (program == null)
+                            throw new IllegalArgumentException("Native inventory belongs to another UI program");
+                        final boolean nativeActions = message.nativeActions();
+                        if (format == 1 && nativeActions || format == 2 && !nativeActions)
                             throw new IllegalArgumentException("Native inventory action capability differs");
-                        if (!program.get("condition_title")
-                                .getAsString()
-                                .equals(message.conditionTitle()))
-                            throw new IllegalArgumentException(
-                                    "Native inventory condition identity differs");
                         // Logical slots have no Java menu slot, so only native count-one actions can use them.
                         if (message.kind().logical() && !nativeActions)
                             throw new IllegalArgumentException("Logical native inventory requires native actions");
@@ -174,13 +168,10 @@ public final class BedrockNativeContainers {
                                         menu,
                                         ordinary,
                                         message,
-                                        ContainerUi.fromProgram(program),
+                                        message.ui(program),
                                         nativeActions,
                                         contents);
-                        final boolean awaiting =
-                                nativeActions
-                                        && program.has("awaiting_contents")
-                                        && program.get("awaiting_contents").getAsBoolean();
+                        final boolean awaiting = nativeActions && message.awaitingContents();
                         final var ready =
                                 PRESENTATIONS.offer(
                                         owner,

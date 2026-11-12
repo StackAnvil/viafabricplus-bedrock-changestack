@@ -25,13 +25,13 @@ final class BedrockCustomFormState implements NativeUiController.Inputs {
     private final Set<Integer> expanded = new HashSet<>();
     private final com.viaversion.viaversion.libs.gson.JsonObject[] inputs;
 
-    BedrockCustomFormState(final String source) {
-        final var scene = JsonParser.parseString(source).getAsJsonObject();
+    /** Starts from the scene the same resolver produced for the form's initial values. */
+    BedrockCustomFormState(final ServerFormUi resolver, final com.viaversion.viaversion.libs.gson.JsonObject form,
+                           final com.viaversion.viaversion.libs.gson.JsonObject scene) {
         if (scene.get("format").getAsBigDecimal().intValueExact() != 2)
             throw new IllegalArgumentException("Unsupported custom form scene");
-        final var program = scene.getAsJsonObject("program");
-        this.resolver = ServerFormUi.fromProgram(program);
-        this.form = program.getAsJsonObject("form").deepCopy();
+        this.resolver = resolver;
+        this.form = form.deepCopy();
         final int count = this.form.getAsJsonArray("content").size();
         this.inputs = new com.viaversion.viaversion.libs.gson.JsonObject[count];
         this.values = new JsonArray();

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.ArrayList;
@@ -38,8 +39,8 @@ class NativeCookingPresentationControllerTest {
             final var base = message(CookingUi.Family.FURNACE, 1);
             final var snapshot = JsonParser.parseString(base.snapshot()).getAsJsonObject();
             snapshot.getAsJsonObject("book").addProperty("searchText", "iron");
-            final var first = new NativeCookingMessage(base.menuId(), base.sequence(), base.updateSequence(), base.menuRevision(),
-                    base.inventoryRevision(), base.cursorRevision(), base.program(), snapshot.toString(), base.recipeItems());
+            final var first = new NativeCookingMessage(base.context(),base.menuId(), base.sequence(), base.updateSequence(), base.menuRevision(),
+                    base.inventoryRevision(), base.cursorRevision(), snapshot.toString(), base.recipeItems());
             controller.begin(owner);
             assertTrue(controller.accept(owner, menu, 5, first, _ -> new ItemStack(Items.IRON_INGOT)));
             final var old = controller.current(owner, menu, 5);
@@ -254,7 +255,7 @@ class NativeCookingPresentationControllerTest {
     }
 
     private static NativeCookingMessage sequence(final NativeCookingMessage source, final long sequence) {
-        return new NativeCookingMessage(source.menuId(), sequence, source.updateSequence(), source.menuRevision(),
-                source.inventoryRevision(), source.cursorRevision(), source.program(), source.snapshot(), source.recipeItems());
+        return new NativeCookingMessage(source.context(),source.menuId(), sequence, source.updateSequence(), source.menuRevision(),
+                source.inventoryRevision(), source.cursorRevision(), source.snapshot(), source.recipeItems());
     }
 }

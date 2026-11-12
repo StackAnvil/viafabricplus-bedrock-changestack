@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.HashMap;
@@ -75,7 +76,9 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
     private void replace(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes) {
         if (!recipes.keySet().equals(message.recipeItems().keySet()) || recipes.values().stream().anyMatch(ItemStack::isEmpty))
             throw new IllegalArgumentException("Cooking previews differ from the authoritative catalog");
-        final var program = CookingUi.fromProgram(JsonParser.parseString(message.program()).getAsJsonObject());
+        final var context = BedrockUiContext.program(message.context());
+        if (context == null) throw new IllegalArgumentException("Cooking belongs to another UI program");
+        final var program = message.ui(context);
         final var view = message.view();
         final Map<Integer, ItemStack> copies = new HashMap<>();
         recipes.forEach((id, item) -> copies.put(id, item.copy()));

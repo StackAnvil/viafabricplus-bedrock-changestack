@@ -5,6 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.npc;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.NpcEditorState;
+import net.raphimc.viabedrock.api.resourcepack.ui.NpcDialogueUi;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -25,10 +29,10 @@ public final class BedrockNativeNpcs {
         PayloadTypeRegistry.clientboundPlay().register(NativeNpcEditorPayload.TYPE, NativeNpcEditorPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeNpcEditorPayload.TYPE,
-                (payload, context) -> accept(listener, payload.message())));
+                (payload, context) -> accept(listener, payload.message(), true)));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeNpcDialoguePayload.TYPE,
-                (payload, context) -> accept(listener, payload.message())));
+                (payload, context) -> accept(listener, payload.message(), false)));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> disconnected(listener));
     }
 
@@ -56,11 +60,11 @@ public final class BedrockNativeNpcs {
             client.setScreenAndShow(null);
     }
 
-    static void accept(final ClientPacketListener owner, final NativeNpcDialogueMessage message) {
+    static void accept(final ClientPacketListener owner, final NativeNpcDialogueMessage message, final boolean editor) {
         final var client = Minecraft.getInstance();
         client.execute(() -> {
             if (!connected(owner)) return;
-            if (message.scene() == null) {
+            if (message.inputs() == null) {
                 if (active == null || !active.ownedBy(owner) || !active.identifier().equals(message.responseIdentifier())) return;
                 close(active);
                 return;
@@ -71,7 +75,14 @@ public final class BedrockNativeNpcs {
             active = null;
             final BedrockNpcController next;
             try {
-                next = new BedrockNpcController(owner, BedrockNpcScene.parse(message));
+                // The client resolves the dialogue or editor inputs with its confirmed UI program.
+                final var program = BedrockUiContext.program(message.context());
+                if (program == null) throw new IllegalArgumentException("NPC dialogue belongs to another UI program");
+                final var resolver = new NpcDialogueUi(program);
+                final var inputs = JsonParser.parseString(message.inputs()).getAsJsonObject();
+                final var scene = editor ? resolver.resolve(new NpcEditorState(inputs)) : resolver.resolveDialogue(inputs);
+                next = new BedrockNpcController(owner, BedrockNpcScene.parse(message.responseIdentifier(), scene.toString(),
+                    editor ? message.inputs() : null), resolver);
             } catch (final RuntimeException error) {
                 closeOwnedScreen(previous);
                 BedrockNpcController.reject(owner, message.responseIdentifier());

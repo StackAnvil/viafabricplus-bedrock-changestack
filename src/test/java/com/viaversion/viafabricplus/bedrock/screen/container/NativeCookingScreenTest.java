@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT;
@@ -77,6 +79,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingHoldAction;
 import net.raphimc.viabedrock.api.model.NativeCookingHoldResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -222,7 +225,7 @@ class NativeCookingScreenTest {
             previews.when(() -> BedrockCreativeCatalog.toNative(any(Item.class), any()))
                     .thenAnswer(call -> new ItemStack(Items.IRON_INGOT, ((Item) call.getArgument(0)).amount()));
             final var next = message(2, true);
-            final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
             final var definitions = exported.getAsJsonObject("definitions");
             final var slot = definitions.getAsJsonObject("furnace.slot").deepCopy();
             final var value = slot.getAsJsonObject("value");
@@ -237,8 +240,8 @@ class NativeCookingScreenTest {
             panel.getAsJsonArray("controls").asList().stream().map(element -> element.getAsJsonObject())
                     .filter(control -> control.has("furnace_ingredient_items")).findFirst().orElseThrow()
                     .getAsJsonObject("furnace_ingredient_items").addProperty("grid_item_template", "furnace.bundle_slot");
-            final var custom = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
-                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            final var custom = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, custom, _ -> new ItemStack(Items.IRON_INGOT)));
             f.presentation.bundleCapability(true);
             final var sent = new ArrayList<NativeCookingBundleAction>();
@@ -301,13 +304,13 @@ class NativeCookingScreenTest {
         try (final var f = new Fixture()) {
             f.enablePreferences();
             final var previous = message(2, true);
-            final var program = JsonParser.parseString(previous.program()).getAsJsonObject();
+            final var program = UiProgramFixtures.definitions(BedrockUiContext.program(previous.context()));
             final var definitions = program.getAsJsonObject("definitions");
             final var mappings = definitions.getAsJsonObject("furnace.recipe").getAsJsonObject("value").getAsJsonArray("button_mappings");
             mappings.add(JsonParser.parseString("{\"from_button_id\":\"button.menu_inventory_drop\",\"to_button_id\":\"button.drop_one\",\"mapping_type\":\"pressed\"}"));
             mappings.add(JsonParser.parseString("{\"from_button_id\":\"button.menu_inventory_drop_all\",\"to_button_id\":\"button.drop_all\",\"mapping_type\":\"pressed\"}"));
-            final var source = new NativeCookingMessage(5, previous.sequence(), previous.updateSequence(), previous.menuRevision(),
-                    previous.inventoryRevision(), previous.cursorRevision(), program.toString(), previous.snapshot(), previous.recipeItems());
+            final var source = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(program)),5, previous.sequence(), previous.updateSequence(), previous.menuRevision(),
+                    previous.inventoryRevision(), previous.cursorRevision(), previous.snapshot(), previous.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, source, _ -> new ItemStack(Items.IRON_INGOT)));
             f.presentation.searchCapability(true);
             f.screen.prepare(mock(Font.class), 640, 360);
@@ -348,9 +351,9 @@ class NativeCookingScreenTest {
     void cookingHelpRetainsTheOpeningAndCarriedItemsAcrossUpdatesBackAndEscape() throws Exception {
         try (final var f = new Fixture()) {
             final var next = message(2, true);
-            final var exported = JsonParser.parseString(NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 2).program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(UiProgramFixtures.defaults());
             final var definitions = exported.getAsJsonObject("definitions");
-            JsonParser.parseString(next.program()).getAsJsonObject().getAsJsonObject("definitions").entrySet()
+            UiProgramFixtures.definitions(program()).getAsJsonObject("definitions").entrySet()
                     .forEach(entry -> definitions.add(entry.getKey(), entry.getValue().deepCopy()));
             definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls").add(JsonParser.parseString("""
                     {"help":{"type":"button","anchor_from":"top_left","anchor_to":"top_left",
@@ -358,8 +361,8 @@ class NativeCookingScreenTest {
                     {"from_button_id":"button.menu_select","to_button_id":"button.help","mapping_type":"pressed"},
                     {"from_button_id":"button.menu_ok","to_button_id":"button.help","mapping_type":"focused"}]}}
                     """));
-            final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
-                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            final var bound = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
             f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
             f.screen.prepare(mock(Font.class), 640, 320);
@@ -374,8 +377,8 @@ class NativeCookingScreenTest {
             assertTrue(f.presentation.help().active());
             assertTrue(f.screen.mouseReleased(help));
             assertEquals(9, f.menu.getCarried().getCount());
-            final var update = new NativeCookingMessage(5, next.sequence(), 3, next.menuRevision(), next.inventoryRevision(),
-                    next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            final var update = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),5, next.sequence(), 3, next.menuRevision(), next.inventoryRevision(),
+                    next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, update, _ -> new ItemStack(Items.IRON_INGOT)));
             f.clock.addAndGet(1_000_000_000);
             f.screen.prepare(mock(Font.class), 640, 320);
@@ -681,7 +684,7 @@ class NativeCookingScreenTest {
 
     private static NativeCookingMessage returnSlotMessage(final long update) {
         final var source = message(update, true);
-        final var program = JsonParser.parseString(source.program()).getAsJsonObject();
+        final var program = UiProgramFixtures.definitions(BedrockUiContext.program(source.context()));
         final var definitions = program.getAsJsonObject("definitions");
         definitions.getAsJsonObject("furnace.slot").getAsJsonObject("value").getAsJsonArray("button_mappings")
                 .add(JsonParser.parseString("""
@@ -692,8 +695,8 @@ class NativeCookingScreenTest {
                     {"return_input":{"type":"input_panel","size":[0,0],"button_mappings":[
                      {"from_button_id":"button.return","to_button_id":"button.return","mapping_type":"global"}]}}
                     """));
-        return new NativeCookingMessage(source.menuId(), source.sequence(), source.updateSequence(), source.menuRevision(),
-                source.inventoryRevision(), source.cursorRevision(), program.toString(), source.snapshot(), source.recipeItems());
+        return new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(program)),source.menuId(), source.sequence(), source.updateSequence(), source.menuRevision(),
+                source.inventoryRevision(), source.cursorRevision(), source.snapshot(), source.recipeItems());
     }
 
     @Test
@@ -831,7 +834,7 @@ class NativeCookingScreenTest {
             when(f.window.getGuiScaledHeight()).thenReturn(320);
             f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
             final var next = messageWithHostAction("button.arrow_key", true);
-            final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var program = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
             program.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
                     .add("button_mappings", JsonParser.parseString("""
                     [{"from_button_id":"button.arrow_right","to_button_id":"button.arrow_key","mapping_type":"global"}]
@@ -841,8 +844,8 @@ class NativeCookingScreenTest {
                     {"persistent_text":{"type":"label","text":"Selected","size":[40,10],
                     "bindings":[{"binding_name":"#show_persistent_bundle_hover_text","binding_name_override":"#visible"}]}}
                     """));
-            final var authored = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
-                    next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+            final var authored = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(program)),next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, authored, _ -> new ItemStack(Items.IRON_INGOT)));
             f.screen.containerTick();
             assertSame(f.screen, f.displayed.get());
@@ -870,7 +873,7 @@ class NativeCookingScreenTest {
         try (final var f = new Fixture(NativeCookingControlStyle.TOUCH)) {
             f.presentation.sourceCapability(true);
             final var next = message(2, true);
-            final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var program = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
             final var definitions = program.getAsJsonObject("definitions");
             final var slot = definitions.getAsJsonObject("furnace.slot").getAsJsonObject("value");
             slot.add("bindings", JsonParser.parseString("""
@@ -895,8 +898,8 @@ class NativeCookingScreenTest {
                        {"thumb":{"type":"scrollbar_box","size":[10,"100%"],"min_size":[0,12],"draggable":"vertical",
                          "anchor_from":"top_left","anchor_to":"top_left"}}]}}]}}
                     """));
-            final var authored = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
-                    next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+            final var authored = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(program)),next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, authored, _ -> new ItemStack(Items.IRON_INGOT)));
             f.menu.getSlot(31).set(new ItemStack(Items.IRON_INGOT, 9));
             f.screen.containerTick();
@@ -971,14 +974,14 @@ class NativeCookingScreenTest {
         for (final int button : List.of(MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT)) {
             try (final var f = new Fixture()) {
                 final var next = message(2, true);
-                final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+                final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
                 exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
                         .add("button_mappings", JsonParser.parseString("""
                         [{"from_button_id":"button.menu_select","to_button_id":"button.cursor_drop_all","mapping_type":"pressed"},
                          {"from_button_id":"button.menu_secondary_select","to_button_id":"button.cursor_drop_one","mapping_type":"pressed"}]
                         """));
-                final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
-                        next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+                final var bound = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                        next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
                 assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
                 f.screen.containerTick();
                 assertSame(f.screen, f.displayed.get());
@@ -1078,27 +1081,23 @@ class NativeCookingScreenTest {
     }
 
     @Test
-    void playerHurtPolicyRequiresTheCoreContractBeforeInput() throws Exception {
-        for (final boolean available : List.of(false, true)) {
-            try (final var f = new Fixture()) {
-                f.enablePreferences();
-                f.navigation(2, 1, 4, 2, false, NavigationHost.SCREEN);
-                final var before = f.presentation.message();
-                final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
-                if (available) exported.addProperty("native_hurt_policy", 1);
-                else exported.remove("native_hurt_policy");
-                exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
-                    .addProperty("close_on_player_hurt", true);
-                final var changed = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 3,
-                    before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
-                assertTrue(f.controller.accept(f.owner, f.menu, 5, changed, _ -> new ItemStack(Items.IRON_INGOT)));
-                f.screen.containerTick();
-                assertSame(available ? f.screen : f.ordinary, f.displayed.get());
-                if (available) assertTrue(f.screen.closeOnPlayerHurt());
-                assertTrue(f.preferences.isEmpty());
-                assertTrue(f.sent.isEmpty());
-                verifyNoInteractions(f.game.gameMode);
-            }
+    void sourceProgramRetainsAuthoredCloseOnPlayerHurtPolicy() throws Exception {
+        try (final var f = new Fixture()) {
+            f.enablePreferences();
+            f.navigation(2, 1, 4, 2, false, NavigationHost.SCREEN);
+            final var before = f.presentation.message();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(before.context()));
+            exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
+                .addProperty("close_on_player_hurt", true);
+            final var changed = NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), before.view(), before.sequence(), 3,
+                before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, changed, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertSame(f.screen, f.displayed.get());
+            assertTrue(f.screen.closeOnPlayerHurt());
+            assertTrue(f.preferences.isEmpty());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
         }
     }
 
@@ -1141,10 +1140,10 @@ class NativeCookingScreenTest {
     void globalSlotCommandsRetainTheOrdinaryMenuBeforeAnyAction() throws Exception {
         try (final var f = new Fixture()) {
             final var before = f.presentation.message();
-            final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(before.context()));
             final var slot = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.slot").getAsJsonObject("value");
             slot.getAsJsonArray("button_mappings").get(0).getAsJsonObject().addProperty("scope", "global");
-            final var message = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 2,
+            final var message = NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), before.view(), before.sequence(), 2,
                 before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
             f.screen.containerTick();
@@ -1252,7 +1251,7 @@ class NativeCookingScreenTest {
     void recipeHoverCannotReplaceOrEraseTheAuthoritativeSelectedSource() throws Exception {
         try (final var f = new Fixture()) {
             final var before = f.presentation.message();
-            final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(before.context()));
             final var recipe = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.recipe").getAsJsonObject("value");
             recipe.getAsJsonArray("button_mappings").add(JsonParser.parseString("""
                 {"to_button_id":"button.container_slot_hovered","mapping_type":"pressed"}
@@ -1268,8 +1267,8 @@ class NativeCookingScreenTest {
                 source.addProperty("collection", selected ? "recipe_book" : "");
                 source.addProperty("index", selected ? 0 : -1);
                 snapshot.getAsJsonObject("book").add("selection", source);
-                final var message = new NativeCookingMessage(5, before.sequence(), ++update, before.menuRevision(),
-                        before.inventoryRevision(), before.cursorRevision(), exported.toString(), snapshot.toString(), before.recipeItems());
+                final var message = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),5, before.sequence(), ++update, before.menuRevision(),
+                        before.inventoryRevision(), before.cursorRevision(), snapshot.toString(), before.recipeItems());
                 assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
                 f.screen.containerTick();
                 assertSame(f.screen, f.displayed.get());
@@ -1277,8 +1276,8 @@ class NativeCookingScreenTest {
                 f.screen.mouseMoved(f.recipeX, f.recipeY);
                 f.screen.containerTick();
                 assertEquals(selected, f.recipeSelected(), "Hover cannot select a recipe or replace the primary source");
-                final var refreshed = new NativeCookingMessage(5, before.sequence(), ++update, before.menuRevision(),
-                        before.inventoryRevision(), before.cursorRevision(), exported.toString(), snapshot.toString(), before.recipeItems());
+                final var refreshed = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),5, before.sequence(), ++update, before.menuRevision(),
+                        before.inventoryRevision(), before.cursorRevision(), snapshot.toString(), before.recipeItems());
                 assertTrue(f.controller.accept(f.owner, f.menu, 5, refreshed, _ -> new ItemStack(Items.IRON_INGOT)));
                 f.screen.containerTick();
                 assertEquals(selected, f.recipeSelected());
@@ -1296,7 +1295,7 @@ class NativeCookingScreenTest {
     void unsupportedFocusedQuickMoveRestoresTheOrdinaryMenuBeforeInput() throws Exception {
         try (final var f = new Fixture()) {
             final var before = f.presentation.message();
-            final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(before.context()));
             final var slot = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.slot").getAsJsonObject("value");
             final var mapping = slot.getAsJsonArray("button_mappings").get(0).deepCopy().getAsJsonObject();
             mapping.addProperty("from_button_id", "button.menu_ok");
@@ -1304,7 +1303,7 @@ class NativeCookingScreenTest {
             mapping.addProperty("mapping_type", "focused");
             slot.addProperty("focus_enabled", true);
             slot.getAsJsonArray("button_mappings").add(mapping);
-            final var message = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 2,
+            final var message = NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), before.view(), before.sequence(), 2,
                 before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
             f.screen.containerTick();
@@ -1321,7 +1320,7 @@ class NativeCookingScreenTest {
             f.enablePreferences();
             f.preferences(2, Kind.TAB, 4, false, 2);
             final var before = f.presentation.message();
-            final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(before.context()));
             final var controls = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_panel")
                 .getAsJsonObject("value").getAsJsonArray("controls");
             final var filter = controls.get(controls.size() - 1).getAsJsonObject().getAsJsonObject("preference").deepCopy();
@@ -1332,7 +1331,7 @@ class NativeCookingScreenTest {
             final var wrapper = new JsonObject();
             wrapper.add("filter_preference", filter);
             controls.add(wrapper);
-            final var message = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 3,
+            final var message = NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), before.view(), before.sequence(), 3,
                 before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
             f.screen.containerTick();
@@ -1351,11 +1350,11 @@ class NativeCookingScreenTest {
             f.enablePreferences();
             f.preferences(2, Kind.FILTER, 4, false, 2);
             final var before = f.presentation.message();
-            final var exported = JsonParser.parseString(before.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(before.context()));
             final var controls = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_panel")
                 .getAsJsonObject("value").getAsJsonArray("controls");
             controls.asList().removeIf(control -> control.getAsJsonObject().has("view_navigation"));
-            final var message = NativeCookingMessage.create(CookingUi.fromProgram(exported), before.view(), before.sequence(), 3,
+            final var message = NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), before.view(), before.sequence(), 3,
                 before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
             f.screen.containerTick();
@@ -1515,14 +1514,13 @@ class NativeCookingScreenTest {
             final var snapshot = JsonParser.parseString(before.snapshot()).getAsJsonObject();
             snapshot.getAsJsonObject("book").addProperty("forcedRecipeBookLayout", true);
             final var forced =
-                    new NativeCookingMessage(
+                    new NativeCookingMessage(before.context(),
                             before.menuId(),
                             before.sequence(),
                             3,
                             before.menuRevision(),
                             before.inventoryRevision(),
                             before.cursorRevision(),
-                            before.program(),
                             snapshot.toString(),
                             before.recipeItems());
             assertTrue(
@@ -1877,7 +1875,7 @@ class NativeCookingScreenTest {
     void boundCookingSearchRetainsItsEditorAndLatestTextAcrossAResize() throws Exception {
         try (final var f = new Fixture()) {
             final var next = message(2, true);
-            final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
             final var panel = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value");
             final var control = JsonParser.parseString("""
                     {"search":{"type":"edit_box","text_box_name":"item_name","max_length":128,
@@ -1886,8 +1884,8 @@ class NativeCookingScreenTest {
                     "mapping_type":"pressed","handle_select":true}]}}
                     """);
             panel.getAsJsonArray("controls").add(control);
-            final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
-                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            final var bound = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
             f.presentation.searchCapability(true);
             f.networking.when(() -> ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE)).thenReturn(true);
@@ -1930,7 +1928,7 @@ class NativeCookingScreenTest {
     void unsupportedVisibleControlsCannotInstallAnInertCookingScreen() throws Exception {
         try (final var f = new Fixture()) {
             final var next = message(2, true);
-            final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
             final var panel =
                     exported.getAsJsonObject("definitions")
                             .getAsJsonObject("furnace.furnace_panel")
@@ -1941,14 +1939,13 @@ class NativeCookingScreenTest {
                     JsonParser.parseString("{\"type\":\"edit_box\",\"size\":[20,10]}"));
             panel.getAsJsonArray("controls").add(control);
             final var unsupported =
-                    new NativeCookingMessage(
+                    new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),
                             5,
                             next.sequence(),
                             next.updateSequence(),
                             next.menuRevision(),
                             next.inventoryRevision(),
                             next.cursorRevision(),
-                            exported.toString(),
                             next.snapshot(),
                             next.recipeItems());
             assertTrue(
@@ -2043,7 +2040,7 @@ class NativeCookingScreenTest {
                 return null;
             }).when(f.owner).send(any(ServerboundContainerClickPacket.class));
             final var next = message(2, true);
-            final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var program = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
             program.getAsJsonObject("definitions").getAsJsonObject("furnace.slot").getAsJsonObject("value")
                     .getAsJsonArray("button_mappings").add(JsonParser.parseString("""
                     {"to_button_id":"button.shape_drawing","mapping_type":"pressed"}
@@ -2059,7 +2056,7 @@ class NativeCookingScreenTest {
                 }
             }
             if (quantity) {
-                final var builtin = JsonParser.parseString(NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 2).program()).getAsJsonObject();
+                final var builtin = UiProgramFixtures.definitions(UiProgramFixtures.defaults());
                 builtin.getAsJsonObject("definitions").entrySet().forEach(entry -> {
                     if (!definitions.has(entry.getKey())) definitions.add(entry.getKey(), entry.getValue().deepCopy());
                 });
@@ -2070,8 +2067,8 @@ class NativeCookingScreenTest {
                 definitions.getAsJsonObject("furnace.furnace_panel").getAsJsonObject("value").getAsJsonArray("controls")
                         .add(JsonParser.parseString("{\"selected@common.inventory_selected_icon_button\":{}}"));
             }
-            final var authored = new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
-                    next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+            final var authored = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(program)),next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, authored, _ -> new ItemStack(Items.IRON_INGOT)));
             f.menu.getSlot(31).set(new ItemStack(Items.IRON_INGOT, 9));
             final var font = mock(Font.class);
@@ -2225,9 +2222,9 @@ class NativeCookingScreenTest {
 
         EditBox nativeEditor(final String retained, final boolean exitHost) throws Exception {
             final var next = message(2, true);
-            final var exported = JsonParser.parseString(NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 2).program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(UiProgramFixtures.defaults());
             final var definitions = exported.getAsJsonObject("definitions");
-            JsonParser.parseString(next.program()).getAsJsonObject().getAsJsonObject("definitions").entrySet()
+            UiProgramFixtures.definitions(program()).getAsJsonObject("definitions").entrySet()
                     .forEach(entry -> definitions.add(entry.getKey(), entry.getValue().deepCopy()));
             if (exitHost) definitions.getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
                     .add("button_mappings", JsonParser.parseString("""
@@ -2239,8 +2236,8 @@ class NativeCookingScreenTest {
                     {"editor@common.text_edit_control":{"anchor_from":"top_left","anchor_to":"top_left",
                     "offset":[20,20],"size":[120,20]}}
                     """));
-            final var bound = new NativeCookingMessage(5, next.sequence(), next.updateSequence(), next.menuRevision(),
-                    next.inventoryRevision(), next.cursorRevision(), exported.toString(), next.snapshot(), next.recipeItems());
+            final var bound = new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(exported)),5, next.sequence(), next.updateSequence(), next.menuRevision(),
+                    next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(this.controller.accept(this.owner, this.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
             this.presentation.searchCapability(true);
             this.presentation.restoreQuery(retained);
@@ -2442,7 +2439,7 @@ class NativeCookingScreenTest {
                 final boolean filtering,
                 final int layout) {
             final var next = message(update, true);
-            final var exported = JsonParser.parseString(next.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
             final var panel =
                     exported.getAsJsonObject("definitions")
                             .getAsJsonObject("furnace.furnace_panel")
@@ -2528,10 +2525,11 @@ class NativeCookingScreenTest {
                             view.cursor(),
                             view.progress(),
                             changedBook);
-            final var program = CookingUi.fromProgram(exported);
+            final var authored = UiProgramFixtures.program(exported);
             final var changed =
                     NativeCookingMessage.create(
-                            program,
+                            UiProgramFixtures.publish(authored),
+                            new CookingUi(authored),
                             changedView,
                             next.sequence(),
                             update,
@@ -2570,7 +2568,7 @@ class NativeCookingScreenTest {
         void navigation(final long update, final int delta, final int tab, final int layout, final boolean forced,
                         final NavigationHost host, final String action) {
             final var source = message(update, true);
-            final var exported = JsonParser.parseString(source.program()).getAsJsonObject();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(source.context()));
             final var recipe = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.recipe").getAsJsonObject("value");
             recipe.getAsJsonArray("button_mappings").add(JsonParser.parseString("""
                 {"to_button_id":"button.container_slot_hovered","mapping_type":"pressed"}
@@ -2632,7 +2630,7 @@ class NativeCookingScreenTest {
             final var changedBook = new CookingUi.Book(layout, forced, tab, true, book.foodCount(), book.itemCount(), book.blockCount(),
                 book.tabLabel(), book.searchText(), book.selection(), book.catalog(), book.visibleRecipes());
             final var changedView = new CookingUi.MenuView(view.menuId(), view.family(), view.title(), view.slots(), view.cursor(), view.progress(), changedBook);
-            final var changed = NativeCookingMessage.create(CookingUi.fromProgram(exported), changedView, source.sequence(), update,
+            final var changed = NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), changedView, source.sequence(), update,
                 source.menuRevision(), source.inventoryRevision(), source.cursorRevision(), source.recipeItems());
             assertTrue(this.controller.accept(this.owner, this.menu, 5, changed, _ -> new ItemStack(Items.IRON_INGOT)));
             this.screen.containerTick();
@@ -2641,7 +2639,7 @@ class NativeCookingScreenTest {
 
     private static NativeCookingMessage messageWithHostAction(final String target, final boolean consume) {
         final var next = message(2, true);
-        final var program = JsonParser.parseString(next.program()).getAsJsonObject();
+        final var program = UiProgramFixtures.definitions(BedrockUiContext.program(next.context()));
         final var mappings = new JsonArray();
         for (final String source : List.of("button.menu_select", "button.menu_ok")) {
             final var mapping = new JsonObject();
@@ -2653,13 +2651,13 @@ class NativeCookingScreenTest {
         }
         program.getAsJsonObject("definitions").getAsJsonObject("furnace.furnace_screen").getAsJsonObject("value")
                 .add("button_mappings", mappings);
-        return new NativeCookingMessage(next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
-                next.inventoryRevision(), next.cursorRevision(), program.toString(), next.snapshot(), next.recipeItems());
+        return new NativeCookingMessage(UiProgramFixtures.publish(UiProgramFixtures.program(program)),next.menuId(), next.sequence(), next.updateSequence(), next.menuRevision(),
+                next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
     }
 
     private static NativeCookingMessage resetMessage(final long update, final boolean selected) {
         final var source = message(update, true);
-        final var exported = JsonParser.parseString(source.program()).getAsJsonObject();
+        final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(source.context()));
         final var definitions = exported.getAsJsonObject("definitions");
         definitions.getAsJsonObject("furnace.recipe").getAsJsonObject("value").add("controls", JsonParser.parseString("""
                 [{"selected_recipe":{"type":"panel","bindings":[
@@ -2689,7 +2687,7 @@ class NativeCookingScreenTest {
                 book.foodCount(), book.itemCount(), book.blockCount(), book.tabLabel(), book.searchText(),
                 new CookingUi.Selection(selected ? "recipe_book" : "", selected ? 0 : -1), book.catalog(), book.visibleRecipes());
         final var changedView = new CookingUi.MenuView(view.menuId(), view.family(), view.title(), view.slots(), view.cursor(), view.progress(), changedBook);
-        return NativeCookingMessage.create(CookingUi.fromProgram(exported), changedView, source.sequence(), update,
+        return NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), changedView, source.sequence(), update,
                 source.menuRevision(), source.inventoryRevision(), source.cursorRevision(), source.recipeItems());
     }
 
@@ -2721,7 +2719,8 @@ class NativeCookingScreenTest {
                         previous.progress(),
                         selected);
         return NativeCookingMessage.create(
-                program(),
+                UiProgramFixtures.publish(program()),
+                new CookingUi(program()),
                 view,
                 source.sequence(),
                 update,
@@ -2733,7 +2732,10 @@ class NativeCookingScreenTest {
 
     private enum NavigationHost { BUTTON, PANEL, SCREEN, GLOBAL_PANEL, VIEW_TABS, FOCUSED_VIEW_TABS }
 
-    private static CookingUi program() {
+    private static JsonUiProgram authoredProgram;
+
+    private static JsonUiProgram program() {
+        if (authoredProgram != null) return authoredProgram;
         final var definitions = new JsonObject();
         final var root =
                 JsonParser.parseString("{\"type\":\"panel\",\"size\":[640,320],\"controls\":[]}")
@@ -2816,7 +2818,8 @@ class NativeCookingScreenTest {
         exported.add(
                 "globals",
                 JsonParser.parseString("{\"$container_title\":\"\",\"$localize_title\":false}"));
-        return CookingUi.fromProgram(exported);
+        authoredProgram = UiProgramFixtures.program(exported);
+        return authoredProgram;
     }
 
     private static JsonObject definition(final JsonObject value) {

@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -170,15 +172,18 @@ final class BedrockNativeContainerScreenTest {
             displayed.set(ordinary);
             controller.begin(owner);
             final var title = new ContainerUi.Title("", false);
-            final String valid = program().exportProgram(ContainerUi.Kind.CHEST_3_ROWS, title).toString();
-            BedrockNativeContainers.accept(owner, new NativeContainerMessage(7, 1, ContainerUi.Kind.CHEST_3_ROWS, "", valid, List.of()), 1);
+            final int valid = UiProgramFixtures.publish(jsonProgram(null, false));
+            BedrockNativeContainers.accept(owner, new NativeContainerMessage(valid, 7, 1, ContainerUi.Kind.CHEST_3_ROWS, "", false, false, false,
+                    List.of(), ContainerUi.Kind.CHEST_3_ROWS.containerSlots()), 1);
             final var first = assertInstanceOf(BedrockNativeContainerScreen.class, displayed.get());
-            final String replacement = switch (failure) {
-                case DECODE -> "{";
-                case PREPARE -> program(false).exportProgram(ContainerUi.Kind.CHEST_3_ROWS, title).toString();
+            // A message for another resource generation has no program, like an undecodable presentation.
+            final int replacement = switch (failure) {
+                case DECODE -> valid + 1000;
+                case PREPARE -> UiProgramFixtures.publish(jsonProgram(false, false));
                 case INSTALLED -> valid;
             };
-            BedrockNativeContainers.accept(owner, new NativeContainerMessage(7, 2, ContainerUi.Kind.CHEST_3_ROWS, "", replacement, List.of()), 1);
+            BedrockNativeContainers.accept(owner, new NativeContainerMessage(replacement, 7, 2, ContainerUi.Kind.CHEST_3_ROWS, "", false, false, false,
+                    List.of(), ContainerUi.Kind.CHEST_3_ROWS.containerSlots()), 1);
             if (failure == ReplacementFailure.INSTALLED) {
                 final var second = assertInstanceOf(BedrockNativeContainerScreen.class, displayed.get());
                 assertNotSame(first, second);
@@ -1084,7 +1089,7 @@ final class BedrockNativeContainerScreenTest {
         final String mapping = countOne
                 ? "{\"from_button_id\":\"button.menu_select\",\"to_button_id\":\"button.container_auto_place_one\",\"mapping_type\":\"pressed\"}"
                 : "{\"from_button_id\":\"button.menu_select\",\"to_button_id\":\"button.container_take_all_place_all\",\"mapping_type\":\"pressed\"}";
-        return ContainerUi.fromProgram(JsonParser.parseString("""
+        return UiProgramFixtures.container(JsonParser.parseString("""
                 {"native_actions":true,"definitions":{
                  "chest.small_chest_screen":{"parent":"","value":{"type":"screen","$screen_content":"chest.shop",
                    "controls":[{"content@$screen_content":{}}]}},
@@ -1105,7 +1110,7 @@ final class BedrockNativeContainerScreenTest {
                 {"from_button_id":"button.menu_secondary_select","to_button_id":"button.cursor_drop_one","mapping_type":"pressed"}""";
         final String place = """
                 {"from_button_id":"button.menu_select","to_button_id":"button.container_auto_place_one","mapping_type":"pressed"}""";
-        return ContainerUi.fromProgram(JsonParser.parseString("""
+        return UiProgramFixtures.container(JsonParser.parseString("""
                 {"native_actions":true,"definitions":{
                  "chest.small_chest_screen":{"parent":"","value":{"type":"screen","$screen_content":"chest.manual",
                    "button_mappings":[%s],"controls":[{"content@$screen_content":{}}]}},
@@ -1121,6 +1126,10 @@ final class BedrockNativeContainerScreenTest {
     private static ContainerUi program(final Boolean hiddenUnsupported) { return program(hiddenUnsupported, false); }
 
     private static ContainerUi program(final Boolean hiddenUnsupported, final boolean animated) {
+        return ContainerUi.forContext(jsonProgram(hiddenUnsupported, animated), null, false);
+    }
+
+    private static JsonUiProgram jsonProgram(final Boolean hiddenUnsupported, final boolean animated) {
         final var definitions = new com.viaversion.viaversion.libs.gson.JsonObject();
         final var root =
                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(
@@ -1212,7 +1221,7 @@ final class BedrockNativeContainerScreenTest {
             definitions.add(name, definition.deepCopy());
         final var program = new com.viaversion.viaversion.libs.gson.JsonObject();
         program.add("definitions", definitions);
-        return ContainerUi.fromProgram(program);
+        return UiProgramFixtures.program(program);
     }
 
     private static NativeUiPresentation.Draw slot(final int index, final float x, final float y) {

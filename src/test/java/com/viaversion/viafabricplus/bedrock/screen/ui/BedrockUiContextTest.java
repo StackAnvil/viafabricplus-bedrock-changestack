@@ -1,0 +1,80 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.ui;
+
+import java.util.List;
+import java.util.Optional;
+import com.viaversion.viafabricplus.bedrock.render.BedrockAcceptedResources;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.server.packs.PackResources;
+import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class BedrockUiContextTest {
+    @Test
+    void unavailableProgramWithdrawsTheBackendConfirmation() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var client = mock(Minecraft.class);
+        when(client.getConnection()).thenReturn(mock(ClientPacketListener.class));
+        final int generation = BedrockUiContext.publish("c".repeat(64), new JsonUiProgram(List.of()));
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var networking = mockStatic(ClientPlayNetworking.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(client);
+            new BedrockUiContext().apply(null, mock(ResourceManager.class), null);
+            assertNull(BedrockUiContext.program(generation));
+            networking.verify(() -> ClientPlayNetworking.send(new NativeUiContextPayload(NativeUiContext.Confirmation.withdrawal())));
+        }
+    }
+
+    @Test
+    void matchingSourceIndexCannotReuseProgramWhenCurrentPayloadsAreRejected() throws Exception {
+        final var resources = mock(ResourceManager.class);
+        final var index = new JsonObject();
+        index.addProperty("fixture", "ui-program-reuse-validation");
+        final var source = new BedrockAcceptedResources.Source(mock(PackResources.class), index);
+        final var archive = mock(NativeActorLibrary.Archive.class);
+        when(archive.layers()).thenReturn(List.of());
+        try (final var accepted = mockStatic(BedrockAcceptedResources.class)) {
+            accepted.when(() -> BedrockAcceptedResources.source(resources)).thenReturn(source);
+            accepted.when(() -> BedrockAcceptedResources.archive(source)).thenReturn(Optional.of(archive), Optional.empty());
+            final var listener = new BedrockUiContext();
+            assertNotNull(listener.prepare(resources, null));
+            // The advertised index is unchanged, but the current source owner did not supply accepted bytes.
+            assertNull(listener.prepare(resources, null));
+        }
+    }
+
+    @Test
+    void replacementAndDisconnectPreventResolutionWithAnEarlierProgram() {
+        final var first = new JsonUiProgram(List.of());
+        final int before = BedrockUiContext.publish("a".repeat(64), first);
+        assertSame(first, BedrockUiContext.program(before));
+        final var replacement = new JsonUiProgram(List.of());
+        final int after = BedrockUiContext.publish("b".repeat(64), replacement);
+        assertNull(BedrockUiContext.program(before));
+        assertSame(replacement, BedrockUiContext.program(after));
+        BedrockUiContext.clear();
+        assertNull(BedrockUiContext.program(after));
+        // A reconnect with identical sources still gets another generation.
+        final int reconnect = BedrockUiContext.publish("b".repeat(64), replacement);
+        assertNotEquals(after, reconnect);
+        assertNull(BedrockUiContext.program(after));
+        assertSame(replacement, BedrockUiContext.program(reconnect));
+        BedrockUiContext.clear();
+    }
+}

@@ -6,13 +6,18 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Optional;
@@ -71,7 +77,9 @@ class BedrockAcceptedResourcesTest {
     @Test
     void retainsDecodeErrorsUntilReloadAndThenRetriesTheAcceptedArchive() throws Exception {
         final var opens = new AtomicInteger();
-        final var bytes = new AtomicReference<>(new byte[]{1, 2});
+        final Content invalid = new InMemoryContent();
+        invalid.putString("pack.mcmeta", "{");
+        final var bytes = new AtomicReference<>(invalid);
         final var manager = resources(List.of(resource(PackSource.SERVER, bytes, opens)));
         assertThrows(IOException.class, () -> BedrockAcceptedResources.layers(manager));
         bytes.set(archive((byte) 4).get());
@@ -86,11 +94,60 @@ class BedrockAcceptedResourcesTest {
     void ignoresLocalResourcesAndAllowsNoAcceptedArchive() throws Exception {
         final var opens = new AtomicInteger();
         assertTrue(BedrockAcceptedResources.layers(resources(List.of())).isEmpty());
-        assertTrue(BedrockAcceptedResources.layers(resources(List.of(resource(PackSource.DEFAULT, new AtomicReference<>(new byte[]{1}), opens)))).isEmpty());
+        assertTrue(BedrockAcceptedResources.layers(resources(List.of(resource(PackSource.DEFAULT, new AtomicReference<>(payloads((byte) 1)), opens)))).isEmpty());
         assertEquals(0, opens.get());
     }
 
-    private static AtomicReference<byte[]> archive(final byte texture) throws IOException {
+    @Test
+    void readsNestedBedrockPacksFromTheSameServerPackThatOwnsTheirMetadata() throws Exception {
+        final Content source = payloads((byte) 7);
+        final var ownerOpens = new AtomicInteger();
+        final var overrideOpens = new AtomicInteger();
+        final var manager = resources(List.of(payloadResource(PackSource.SERVER, source, ownerOpens),
+                payloadResource(PackSource.DEFAULT, payloads((byte) 99), overrideOpens)));
+        final var layers = BedrockAcceptedResources.layers(manager);
+        assertArrayEquals(new byte[]{7}, layers.getLast().resources().get("textures/shared.png"));
+        assertArrayEquals(new byte[]{42}, layers.getLast().sourceResources().get("future/context.custom"));
+        assertEquals(0, overrideOpens.get());
+        assertTrue(ownerOpens.get() > 0);
+    }
+
+    @Test
+    void anotherPackCannotSupplyAMissingReferencedBedrockPayload() throws Exception {
+        final Content source = payloads((byte) 8);
+        final Content missing = new InMemoryContent();
+        missing.put("pack.mcmeta", source.get("pack.mcmeta"));
+        final var overrideOpens = new AtomicInteger();
+        final var manager = resources(List.of(payloadResource(PackSource.SERVER, missing, new AtomicInteger()),
+                payloadResource(PackSource.DEFAULT, source, overrideOpens)));
+        assertThrows(IOException.class, () -> BedrockAcceptedResources.layers(manager));
+        assertEquals(0, overrideOpens.get());
+    }
+
+    @Test
+    void decodedCacheCannotHideChangedPayloadBytesUnderTheSameMetadata() throws Exception {
+        final Content source = payloads((byte) 9);
+        assertFalse(BedrockAcceptedResources.layers(resources(List.of(payloadResource(PackSource.SERVER, source, new AtomicInteger())))).isEmpty());
+        final String path = source.getFilesDeep(BedrockResourcePackPayloads.PAYLOAD_DIRECTORY, ".mcpack").getFirst();
+        source.get(path)[0] ^= 1;
+        final var replacement = resources(List.of(payloadResource(PackSource.SERVER, source, new AtomicInteger())));
+        assertThrows(IOException.class, () -> BedrockAcceptedResources.layers(replacement));
+    }
+
+    private static Content payloads(final byte texture) throws IOException {
+        final InMemoryContent content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
+                + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+        content.put("textures/shared.png", new byte[]{texture});
+        content.put("future/context.custom", new byte[]{42});
+        return BedrockResourcePackPayloads.export(ProtocolConstants.BEDROCK_VERSION_NAME, List.of(new ResourcePack(content)), ignored -> true);
+    }
+
+    private static Resource payloadResource(final PackSource source, final Content content, final AtomicInteger opens) {
+        return resource(source, new AtomicReference<>(content), opens);
+    }
+
+    private static AtomicReference<Content> archive(final byte texture) throws IOException {
         final InMemoryContent lower = new InMemoryContent();
         final InMemoryContent upper = new InMemoryContent();
         for (final var content : List.of(lower, upper)) {
@@ -99,21 +156,34 @@ class BedrockAcceptedResourcesTest {
         }
         upper.put("textures/shared.png", new byte[]{texture});
         final var packs = List.of(new ResourcePack(lower), new ResourcePack(upper));
-        return new AtomicReference<>(NativeActorLibrary.encode(BaseGameVersion.CURRENT, packs, pack -> pack == packs.getLast()));
+        return new AtomicReference<>(BedrockResourcePackPayloads.export(ProtocolConstants.BEDROCK_VERSION_NAME, packs, pack -> pack == packs.getLast()));
     }
 
-    private static Resource resource(final PackSource source, final AtomicReference<byte[]> bytes, final AtomicInteger opens) {
+    private static Resource resource(final PackSource source, final AtomicReference<Content> content, final AtomicInteger opens) {
         final var location = new PackLocationInfo("test", Component.empty(), source, Optional.empty());
-        final var pack = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class[]{PackResources.class},
-                (proxy, method, arguments) -> method.getName().equals("location") ? location : null);
-        return new Resource(pack, () -> {
-            opens.incrementAndGet();
-            return new ByteArrayInputStream(bytes.get());
+        final var pack = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class[]{PackResources.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("location")) return location;
+            final String path;
+            if (method.getName().equals("getRootResource")) path = String.join("/", (String[]) arguments[0]);
+            else if (method.getName().equals("getResource")) {
+                final var id = (Identifier) arguments[1];
+                path = "assets/" + id.getNamespace() + '/' + id.getPath();
+            } else return null;
+            final byte[] bytes = content.get().get(path);
+            return bytes == null ? null : (IoSupplier<InputStream>) () -> {
+                if (path.equals("pack.mcmeta")) opens.incrementAndGet();
+                return new ByteArrayInputStream(bytes);
+            };
         });
+        return new Resource(pack, () -> new ByteArrayInputStream(new byte[0]));
     }
 
     private static ResourceManager resources(final List<Resource> stack) {
-        return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
-                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? stack : null);
+        return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("listPacks")) return stack.stream().map(Resource::source);
+            if (method.getName().equals("getResourceStack")) return stack;
+            if (method.getName().equals("getResource")) throw new AssertionError("Referenced payloads must use their owning pack");
+            return null;
+        });
     }
 }

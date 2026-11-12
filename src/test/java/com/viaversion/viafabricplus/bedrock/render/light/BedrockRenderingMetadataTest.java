@@ -5,13 +5,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.PackSource;
-import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -95,13 +97,19 @@ class BedrockRenderingMetadataTest {
     }
 
     private static ResourceManager resources(final PackSource... sources) {
-        final List<Resource> resources = java.util.Arrays.stream(sources).map(source -> {
+        final JsonObject root = new JsonObject();
+        root.add(BedrockResourcePackPayloads.METADATA_SECTION, metadata());
+        final List<PackResources> packs = java.util.Arrays.stream(sources).map(source -> {
             final PackLocationInfo location = new PackLocationInfo("fixture", Component.empty(), source, Optional.empty());
-            final PackResources pack = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{PackResources.class},
-                (proxy, method, args) -> method.getName().equals("location") ? location : null);
-            return new Resource(pack, () -> new ByteArrayInputStream(metadata().toString().getBytes(StandardCharsets.UTF_8)));
+            return (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{PackResources.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "location" -> location;
+                    case "getRootResource" -> args.length == 1 && "pack.mcmeta".equals(((String[]) args[0])[0])
+                        ? (IoSupplier<InputStream>) () -> new ByteArrayInputStream(root.toString().getBytes(StandardCharsets.UTF_8)) : null;
+                    default -> null;
+                });
         }).toList();
         return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class<?>[]{ResourceManager.class},
-            (proxy, method, args) -> method.getName().equals("getResourceStack") ? resources : null);
+            (proxy, method, args) -> method.getName().equals("listPacks") ? packs.stream() : null);
     }
 }

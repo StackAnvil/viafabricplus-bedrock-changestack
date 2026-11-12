@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import java.util.Optional;
@@ -25,56 +26,40 @@ public final class BedrockNativeForms {
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(NativeFormPayload.TYPE, NativeFormPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeCustomFormPayload.TYPE, NativeCustomFormPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeProgramFormPayload.TYPE, NativeProgramFormPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeFormPayload.TYPE,
-                (payload, context) -> accept(listener, payload.message()));
-            ClientPlayNetworking.registerReceiver(NativeProgramFormPayload.TYPE,
-                (payload, context) -> acceptProgram(listener, payload.message()));
-            ClientPlayNetworking.registerReceiver(NativeCustomFormPayload.TYPE,
-                (payload, context) -> acceptCustom(listener, payload.message()));
-        });
+                (payload, context) -> accept(listener, payload.message())));
     }
 
-    static String expandProgram(final String source) {
-        final var message = JsonParser.parseString(source).getAsJsonObject();
-        if (message.get("format").getAsBigDecimal().intValueExact() != 3)
-            throw new IllegalArgumentException("Unsupported action form program");
-        final var program = message.getAsJsonObject("program");
-        final var form = program.getAsJsonObject("form");
-        if (!"form".equals(form.get("type").getAsString()))
-            throw new IllegalArgumentException("Not an action form program");
-        final var scene = ServerFormUi.fromProgram(program).resolve(form);
-        if (scene == null) throw new IllegalArgumentException("Unsupported action form program");
-        return scene.toString();
-    }
-
-    static void acceptProgram(final ClientPacketListener owner, final NativeFormMessage message) {
+    /**
+     * Resolves a server form with the confirmed UI program, exactly as the backend resolved it to choose this path.
+     * Without that program, the backend opens the ordinary form controls instead.
+     */
+    static void accept(final ClientPacketListener owner, final NativeFormMessage message) {
         final Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             if (!current(owner)) return;
-            try {
-                // Expanded scenes are local data, not another network message with the 1 MiB wire bound.
-                final String scene = expandProgram(message.scene());
-                client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(),
-                    BedrockFormScene.parse(scene), null, BedrockActionFormText.parse(scene))));
-            } catch (final RuntimeException error) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not render native action form program; requesting its ordinary controls", error);
+            final var program = BedrockUiContext.program(message.context());
+            if (program == null) {
                 fallback(owner, message.formId());
+                return;
             }
-        });
-    }
-
-    static void acceptCustom(final ClientPacketListener owner, final NativeFormMessage message) {
-        final Minecraft client = Minecraft.getInstance();
-        client.execute(() -> {
-            if (!current(owner)) return;
             try {
-                final BedrockCustomFormState state = new BedrockCustomFormState(message.scene());
-                client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), state.scene(), state)));
+                final var resolver = new ServerFormUi(program);
+                final var form = JsonParser.parseString(message.form()).getAsJsonObject();
+                // Expanded scenes are local data, not another network message with the 1 MiB wire bound.
+                final var scene = resolver.resolve(form);
+                if (scene == null) throw new IllegalArgumentException("Unsupported native form");
+                if ("custom_form".equals(form.get("type").getAsString())) {
+                    final BedrockCustomFormState state = new BedrockCustomFormState(resolver, form, scene);
+                    client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), state.scene(), state)));
+                } else {
+                    final String source = scene.toString();
+                    client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(),
+                        BedrockFormScene.parse(source), null, BedrockActionFormText.parse(source))));
+                }
             } catch (final RuntimeException error) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not render native custom form; requesting its ordinary controls", error);
+                ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; requesting its ordinary controls", error);
                 fallback(owner, message.formId());
             }
         });
@@ -84,24 +69,6 @@ public final class BedrockNativeForms {
         final CompoundTag result = new CompoundTag();
         result.putBoolean("fallback", true);
         respond(owner, formId, result);
-    }
-
-    static void accept(final ClientPacketListener owner, final NativeFormMessage message) {
-        final Minecraft client = Minecraft.getInstance();
-        client.execute(() -> {
-            if (!current(owner)) return;
-            try {
-                client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), BedrockFormScene.parse(message.scene()),
-                    null, BedrockActionFormText.parse(message.scene()))));
-            } catch (final RuntimeException error) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; opening its ordinary controls", error);
-                try {
-                    client.setScreenAndShow(new BedrockFallbackFormScreen(owner, message.formId(), BedrockFormScene.fallback(message.scene())));
-                } catch (final RuntimeException invalid) {
-                    ViaFabricPlusBedrock.impl().logger().warn("Invalid native form fallback", invalid);
-                }
-            }
-        });
     }
 
     static boolean current(final ClientPacketListener owner) {
