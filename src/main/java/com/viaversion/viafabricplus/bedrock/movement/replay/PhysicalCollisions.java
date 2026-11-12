@@ -5,7 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import com.google.common.collect.ImmutableList;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockSneakSupport;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.level.Level;
@@ -26,6 +31,9 @@ import java.util.function.Function;
 /** The native movement request gathers once, including the native step and inset regions. */
 public final class PhysicalCollisions {
     private static final ThreadLocal<Move> CURRENT = new ThreadLocal<>();
+    private static final ThreadLocal<Entity> SNEAK_SUPPORT = new ThreadLocal<>();
+    /** Native ActorMove 0x147b42620 resolves Y, then X, then Z regardless of the dominant axis. */
+    private static final ImmutableList<Direction.Axis> NATIVE_AXIS_ORDER = ImmutableList.of(Direction.Axis.Y, Direction.Axis.X, Direction.Axis.Z);
 
     private PhysicalCollisions() {}
 
@@ -37,15 +45,52 @@ public final class PhysicalCollisions {
         // Preserve precise Java contact boundaries unless the native request actually hits its motion cap.
         final Vec3 effective = capped == motion ? requested : new Vec3(capped.x(), capped.y(), capped.z());
         final Move previous = CURRENT.get();
-        CURRENT.set(new Move(actor, cache, MovementCollisionQuery.bounds(box(actor.getBoundingBox()), capped, actor.maxUpStep())));
+        CURRENT.set(new Move(actor, cache, MovementCollisionQuery.bounds(box(actor.getBoundingBox()), capped, actor.maxUpStep()),
+                actor instanceof LocalPlayer player && BedrockAirMovement.applies(player)));
         try {
             // Native captures a collision request even when its resulting displacement is zero.
-            collect(actor.level());
-            return original.apply(effective);
+            final List<VoxelShape> colliders = collect(actor.level());
+            final boolean sneak = SNEAK_SUPPORT.get() == actor;
+            SNEAK_SUPPORT.remove();
+            return original.apply(sneak ? supported(actor, effective, capped, colliders) : effective);
         } finally {
             if (previous == null) CURRENT.remove();
             else CURRENT.set(previous);
         }
+    }
+
+    /**
+     * Returns whether the native movement request owns edge support for this move. An admitted
+     * probe then runs on the request's gathered colliders, before collision.
+     */
+    public static boolean sneakSupport(final Entity actor, final boolean admitted) {
+        SNEAK_SUPPORT.remove();
+        if (PhysicalReplayContext.collisions(actor) == null) return false;
+        if (admitted) SNEAK_SUPPORT.set(actor);
+        return true;
+    }
+
+    /** Native fixed order applies to the admitted local player's movement and step queries. */
+    public static ImmutableList<Direction.Axis> axisOrder(final ImmutableList<Direction.Axis> java) {
+        final Move move = CURRENT.get();
+        return move != null && move.nativeOrder ? NATIVE_AXIS_ORDER : java;
+    }
+
+    private static Vec3 supported(final Entity actor, final Vec3 effective, final Position3f request, final List<VoxelShape> shapes) {
+        final List<CollisionContact.Box> colliders = new ArrayList<>();
+        if (shapes != null) {
+            for (VoxelShape shape : shapes) {
+                shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> colliders.add(new CollisionContact.Box((float) minX, (float) minY,
+                        (float) minZ, (float) maxX, (float) maxY, (float) maxZ)));
+            }
+        }
+        final var result = BedrockSneakSupport.adjust(box(actor.getBoundingBox()), actor.maxUpStep(), request.x(), request.z(), colliders);
+        if (result.clearMotionX() || result.clearMotionZ()) {
+            final Vec3 motion = actor.getDeltaMovement();
+            actor.setDeltaMovement(result.clearMotionX() ? 0D : motion.x, motion.y, result.clearMotionZ() ? 0D : motion.z);
+        }
+        // Keep Java's double request on an axis the native probe leaves unchanged.
+        return new Vec3(result.x() == request.x() ? effective.x : result.x(), effective.y, result.z() == request.z() ? effective.z : result.z());
     }
 
     public static boolean active(final Entity actor) {
@@ -100,5 +145,5 @@ public final class PhysicalCollisions {
         return new CollisionContact.Box((float) box.minX, (float) box.minY, (float) box.minZ, (float) box.maxX, (float) box.maxY, (float) box.maxZ);
     }
 
-    private record Move(Entity actor, PhysicalCollisionCache cache, CollisionContact.Box query) {}
+    private record Move(Entity actor, PhysicalCollisionCache cache, CollisionContact.Box query, boolean nativeOrder) {}
 }

@@ -26,10 +26,13 @@ import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -55,6 +58,14 @@ public abstract class MixinEntity {
         // Collision has already resolved the request. Java's length gate must not erase native drift.
         return aboveCutoff || (Object) this instanceof LocalPlayer player
                 && BedrockAirMovement.applies(player) && movementLength > 0D;
+    }
+
+    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setOnGroundWithMovement(ZZLnet/minecraft/world/phys/Vec3;)V"))
+    private void finalizeNativeGround(final Entity entity, final boolean ground, final boolean horizontalCollision, final Vec3 movement,
+                                      final Operation<Void> original, @Local(argsOnly = true) final Vec3 requested) {
+        final boolean nativeGround = entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)
+                ? BedrockGroundState.ground(entity.onGround(), (float) requested.y, (float) movement.y) : ground;
+        original.call(entity, nativeGround, horizontalCollision, movement);
     }
 
     @Redirect(method = "makeStuckInBlock", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/Entity;stuckSpeedMultiplier:Lnet/minecraft/world/phys/Vec3;", opcode = Opcodes.PUTFIELD))

@@ -18,6 +18,7 @@ import net.minecraft.network.protocol.PacketUtils;
 import net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.world.entity.Entity;
+import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.entity.Relative;
@@ -29,19 +30,24 @@ import java.util.Set;
 @Mixin(ClientPacketListener.class)
 public abstract class MixinPlayerCorrectionPacketListener {
     @Unique private boolean viaFabricPlusBedrock$playerCorrection;
+    @Unique private boolean viaFabricPlusBedrock$historicalTeleport;
     @Unique private boolean viaFabricPlusBedrock$vehicleCorrection;
 
     @WrapMethod(method = "handleMovePlayer")
     private void queuePlayerCorrection(final ClientboundPlayerPositionPacket packet, final Operation<Void> original) {
         final Minecraft client = Minecraft.getInstance();
         PacketUtils.ensureRunningOnSameThread(packet, (ClientPacketListener) (Object) this, client.packetProcessor());
-        final boolean paired = client.getConnection() == (Object) this && BedrockPlayerCorrections.consumePlayer(packet.id());
+        final PlayerCorrection correction = client.getConnection() == (Object) this ? BedrockPlayerCorrections.consumePlayer(packet.id()) : null;
+        final boolean paired = correction != null;
         final boolean previous = this.viaFabricPlusBedrock$playerCorrection;
+        final boolean previousTeleport = this.viaFabricPlusBedrock$historicalTeleport;
         this.viaFabricPlusBedrock$playerCorrection = paired;
+        this.viaFabricPlusBedrock$historicalTeleport = paired && correction.teleport();
         try {
             original.call(packet);
         } finally {
             this.viaFabricPlusBedrock$playerCorrection = previous;
+            this.viaFabricPlusBedrock$historicalTeleport = previousTeleport;
         }
         if (!paired && client.getConnection() == (Object) this && BedrockInputPermissions.isBedrockConnection()) BedrockPhysicalReplay.teleport(packet.id());
     }
@@ -49,6 +55,14 @@ public abstract class MixinPlayerCorrectionPacketListener {
     @WrapOperation(method = "handleMovePlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;setValuesFromPositionPacket(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;Lnet/minecraft/world/entity/Entity;Z)Z"))
     private boolean deferPlayerTransform(final PositionMoveRotation change, final Set<Relative> relatives, final Entity entity,
                                          final boolean teleport, final Operation<Boolean> original) {
+        if (this.viaFabricPlusBedrock$historicalTeleport) {
+            // History replay places the body; the teleport still turns the live view at once.
+            final var absolute = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(entity), change, relatives);
+            entity.setYRot(absolute.yRot());
+            entity.setXRot(absolute.xRot());
+            entity.yRotO = entity.getYRot();
+            entity.xRotO = entity.getXRot();
+        }
         return !this.viaFabricPlusBedrock$playerCorrection && original.call(change, relatives, entity, teleport);
     }
 

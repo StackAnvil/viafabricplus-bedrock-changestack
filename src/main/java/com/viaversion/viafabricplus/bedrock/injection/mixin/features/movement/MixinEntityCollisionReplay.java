@@ -5,12 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.google.common.collect.ImmutableList;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalCollisions;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -30,6 +32,11 @@ public abstract class MixinEntityCollisionReplay {
             requested.set(effective);
             return original.call(actor, effective);
         });
+    }
+
+    @WrapOperation(method = "collideWithShapes", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/Direction;axisStepOrder(Lnet/minecraft/world/phys/Vec3;)Lcom/google/common/collect/ImmutableList;"))
+    private static ImmutableList<Direction.Axis> nativeAxisOrder(final Vec3 movement, final Operation<ImmutableList<Direction.Axis>> original) {
+        return PhysicalCollisions.axisOrder(original.call(movement));
     }
 
     @WrapOperation(method = "collide", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntityCollisions(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))

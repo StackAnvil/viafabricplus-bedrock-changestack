@@ -29,7 +29,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockCollisionContacts;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalCollisions;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.world.food.FoodData;
@@ -50,6 +52,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -127,6 +130,18 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
     @ModifyReturnValue(method = "isSwimming", at = @At("RETURN"), require = 1, allow = 1)
     private boolean retainSwimmingWhileFlying(final boolean swimming) {
         return BedrockFlightPhysics.retainSwimming((Player) (Object) this, swimming, super.isSwimming());
+    }
+
+    @Shadow
+    protected abstract boolean isStayingOnGroundSurface();
+
+    @Inject(method = "maybeBackOffFromEdge", at = @At("HEAD"), cancellable = true)
+    private void useNativeSneakSupport(final Vec3 delta, final MoverType type, final CallbackInfoReturnable<Vec3> cir) {
+        if (!((Object) this instanceof LocalPlayer player) || !BedrockAirMovement.applies(player)) return;
+        // Native SneakMovementSystem needs ground membership and sneak input; it has no fall-distance window.
+        final boolean admitted = !(delta.y > 0D) && (type == MoverType.SELF || type == MoverType.PLAYER)
+                && this.isStayingOnGroundSurface() && this.onGround();
+        if (PhysicalCollisions.sneakSupport(player, admitted)) cir.setReturnValue(delta);
     }
 
     @Inject(method = "canFallAtLeast", at = @At("HEAD"), cancellable = true)

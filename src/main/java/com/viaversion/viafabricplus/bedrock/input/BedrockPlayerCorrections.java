@@ -41,8 +41,10 @@ public final class BedrockPlayerCorrections {
         });
     }
 
-    public static boolean consumePlayer(final int teleportId) {
-        return submit(TRACKER.consumePlayer(teleportId));
+    /** Returns the paired native correction, or null for an ordinary Java position packet. */
+    public static PlayerCorrection consumePlayer(final int teleportId) {
+        final PlayerCorrection correction = TRACKER.consumePlayer(teleportId);
+        return submit(correction) ? correction : null;
     }
 
     public static boolean consumeVehicle(final ClientboundMoveVehiclePacket packet) {

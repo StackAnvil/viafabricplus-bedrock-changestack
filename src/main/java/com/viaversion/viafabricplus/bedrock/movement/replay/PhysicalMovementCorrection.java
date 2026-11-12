@@ -19,7 +19,8 @@ public final class PhysicalMovementCorrection {
         final var position = correction.javaPosition();
         actor.setPos(position.x(), position.y(), position.z());
         actor.setDeltaMovement(new Vec3(correction.motion().x(), correction.motion().y(), correction.motion().z()));
-        actor.setOnGround(correction.onGround());
+        // A near MovePlayer command leaves ground membership to the replayed frame.
+        if (!correction.teleport()) actor.setOnGround(correction.onGround());
         if (correction.vehicle()) {
             actor.setXRot(correction.rotation().x());
             actor.setYRot(correction.javaYaw());
