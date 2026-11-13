@@ -236,6 +236,22 @@ public final class BedrockBoneAnimation {
         }
     }
 
+    static void weightController(
+            final Map<String, Transform> pose,
+            final Map<String, Transform> previous,
+            final float weight) {
+        final Transform identity = new Transform(ZERO, ZERO, ONE, false);
+        // A native controller weights its completed contribution in addition to its state children.
+        pose.replaceAll((name, next) -> {
+            final Transform before = previous.getOrDefault(name, identity);
+            if (before == next) return next;
+            return new Transform(
+                    before.position.interpolate(next.position, weight),
+                    before.rotation.interpolate(next.rotation, weight),
+                    before.scale.interpolate(next.scale, weight), next.entityRelativeRotation);
+        });
+    }
+
     private static float angle(final float before, final float after, final float fraction) {
         final float shifted = after - before + 180;
         final float remainder = shifted % 360;

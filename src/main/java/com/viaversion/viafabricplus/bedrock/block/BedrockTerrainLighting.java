@@ -58,7 +58,7 @@ public final class BedrockTerrainLighting {
             return new CustomBlockFaceLighting.Sample(nativeLight(level, sample, samplePos), sample.getShadeBrightness(level, samplePos), sample.isSolidRender());
         };
         final boolean outerPlane = CustomBlockFaceLighting.outerPlane(direction, bound);
-        if (!outerPlane && CustomBlockFaceLighting.perVertex(material, vertices)) {
+        if (CustomBlockFaceLighting.perVertex(material, vertices)) {
             final var sampled = CustomBlockFaceLighting.sampleVertices(vertices, normal, neighborhood);
             for (int i = 0; i < 4; i++) {
                 output.corner(i, sampled[i].light(), material.shade(sampled[i].ambient(), directional));

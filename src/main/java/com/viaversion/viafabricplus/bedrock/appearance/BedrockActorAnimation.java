@@ -788,6 +788,8 @@ public final class BedrockActorAnimation {
                     return;
                 }
                 if (this.controller == null) return;
+                final Map<String, BedrockBoneAnimation.Transform> previousPose =
+                        weight == 1F ? null : new LinkedHashMap<>(pose);
                 final var saved = molang.saveVariables(this.controller.variables);
                 StatePlayback entered = null;
                 try {
@@ -840,6 +842,7 @@ public final class BedrockActorAnimation {
                         }
                     }
                     this.applyStates(time, weight, queries, pose);
+                    if (previousPose != null) BedrockBoneAnimation.weightController(pose, previousPose, weight);
                     // The native controller queues entry sounds after its sampled children.
                     if (entered != null && eventsEnabled) {
                         entered.definition.particles.forEach(declaration -> Playback.this.particle(

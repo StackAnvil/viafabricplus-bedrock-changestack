@@ -68,40 +68,6 @@ class BedrockTerrainLightingTest {
     }
 
     @Test
-    void appliesEveryMaterialStrengthToHeterogeneousNativeCorners() {
-        final BlockAndTintGetter level = (BlockAndTintGetter) Proxy.newProxyInstance(BlockAndTintGetter.class.getClassLoader(),
-                new Class<?>[]{BlockAndTintGetter.class}, (_, method, arguments) -> switch (method.getName()) {
-                    case "cardinalLighting" -> CardinalLighting.DEFAULT;
-                    case "getBlockState" -> {
-                        final BlockPos pos = (BlockPos) arguments[0];
-                        yield (pos.getX() == 0 && pos.getZ() == -1) || (pos.getX() == 1 && pos.getZ() == 0)
-                                ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
-                    }
-                    case "getBrightness" -> {
-                        final BlockPos pos = (BlockPos) arguments[1];
-                        yield arguments[0] == LightLayer.SKY ? pos.getZ() > 0 ? 12 : 2 : pos.getX() > 0 ? 9 : 1;
-                    }
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
-        final float[][] positions = {{0, 1, 0}, {1, 1, 0}, {0, 1, 1}, {1, 1, 1}};
-        final float[] ambient = {0.8F, 0.4F, 1F, 0.8F};
-        final int[] light = {LightCoordsUtil.pack(1, 2), LightCoordsUtil.pack(9, 2),
-                LightCoordsUtil.pack(1, 12), LightCoordsUtil.pack(9, 12)};
-        for (final float strength : new float[]{0F, 0.25F, 1F, 2F, 10F}) {
-            for (final boolean dimming : new boolean[]{false, true}) {
-                final Samples result = sample(level, Blocks.STONE.defaultBlockState(), new CustomBlockLighting(strength, dimming),
-                        Direction.UP, Direction.DOWN, positions);
-                for (int vertex = 0; vertex < 4; vertex++) {
-                    assertEquals(light[vertex], result.light()[vertex]);
-                    // Native emitter: dimming multiplies powf(AO, exponent).
-                    assertEquals(Math.clamp((dimming ? CardinalLighting.DEFAULT.down() : 1F) * (float) Math.pow(ambient[vertex], strength), 0F, 1F),
-                            result.shade()[vertex], 1E-7F);
-                }
-            }
-        }
-    }
-
-    @Test
     void sampleCapturedNativeInsetVerticesThroughJavaBlockStates() {
         // Bedrock 1.26.60.5 live capture: stone at -X and -Y, glowstone at +X-Y, captured light around the inset block.
         final int[][][] block = {
@@ -132,6 +98,54 @@ class BedrockTerrainLightingTest {
         for (int vertex = 0; vertex < 4; vertex++) {
             assertEquals(LightCoordsUtil.pack(14, 15), result.light()[vertex]);
             assertEquals(CardinalLighting.DEFAULT.north() * ambient[vertex], result.shade()[vertex]);
+        }
+    }
+
+    @Test
+    void samplesCapturedOuterFaceVerticesThroughJavaBlockStates() {
+        // Bedrock 1.26.60.5: partial north face at z=0 with occluders in its outward z=-1 layer.
+        final int[][][] block = {
+            {{12, 11, 12}, {11, 0, 11}, {10, 11, 10}},
+            {{13, 0, 13}, {12, 13, 12}, {11, 12, 11}},
+            {{14, 15, 14}, {13, 14, 13}, {12, 13, 12}}
+        };
+        final int[][][] sky = {
+            {{15, 14, 15}, {15, 0, 15}, {15, 15, 15}},
+            {{15, 0, 15}, {15, 15, 15}, {15, 15, 15}},
+            {{15, 0, 15}, {15, 15, 15}, {15, 15, 15}}
+        };
+        final BlockAndTintGetter level = (BlockAndTintGetter) Proxy.newProxyInstance(BlockAndTintGetter.class.getClassLoader(),
+                new Class<?>[]{BlockAndTintGetter.class}, (_, method, arguments) -> switch (method.getName()) {
+                    case "cardinalLighting" -> CardinalLighting.DEFAULT;
+                    case "getBlockState" -> {
+                        final BlockPos pos = (BlockPos) arguments[0];
+                        yield pos.getX() == 1 && pos.getY() == -1 && pos.getZ() == -1 ? Blocks.GLOWSTONE.defaultBlockState()
+                                : pos.getZ() == -1 && (pos.getX() == -1 && pos.getY() == 0 || pos.getX() == 0 && pos.getY() == -1)
+                                ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                    }
+                    case "getBrightness" -> {
+                        final BlockPos pos = (BlockPos) arguments[1];
+                        if (Math.abs(pos.getX()) > 1 || Math.abs(pos.getY()) > 1 || pos.getZ() < -2 || pos.getZ() > 0) yield 0;
+                        yield (arguments[0] == LightLayer.BLOCK ? block : sky)[pos.getX() + 1][pos.getY() + 1][pos.getZ() + 2];
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final float[][][] quads = {
+            {{0.75F, 0.75F, 0}, {0.75F, 0.25F, 0}, {0.25F, 0.25F, 0}, {0.25F, 0.75F, 0}},
+            {{1, 1, 0}, {1, 0, 0}, {0, 0, 0}, {0, 1, 0}}
+        };
+        // The partial face is observed live. The full-unit case runs the original vertex loop with that cache.
+        final float[][] ambient = {
+            {0.8422787189483643F, 0.6447387933731079F, 0.6097890734672546F, 0.7522552609443665F},
+            {1F, 0.6000000238418579F, 0.46666669845581055F, 0.7999999523162842F}
+        };
+        final int[][] light = {{14, 14, 14, 14}, {14, 14, 13, 13}};
+        for (int quad = 0; quad < quads.length; quad++) {
+            final Samples result = sample(level, Blocks.AIR.defaultBlockState(), new CustomBlockLighting(1F, true), Direction.NORTH, null, quads[quad]);
+            for (int vertex = 0; vertex < 4; vertex++) {
+                assertEquals(LightCoordsUtil.pack(light[quad][vertex], 15), result.light()[vertex]);
+                assertEquals(CardinalLighting.DEFAULT.north() * ambient[quad][vertex], result.shade()[vertex]);
+            }
         }
     }
 

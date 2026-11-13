@@ -113,6 +113,7 @@
     "features.inventory.MixinBedrockCartographySlot",
     "features.misc.MixinBedrockProtocol",
     "features.misc.MixinClientSuggestionProvider",
+    "features.misc.MixinBedrockMining",
     "features.misc.MixinMinecraft",
     "features.render.MixinNativeActorAttack",
     "features.render.MixinNativeActorPickingEntity",

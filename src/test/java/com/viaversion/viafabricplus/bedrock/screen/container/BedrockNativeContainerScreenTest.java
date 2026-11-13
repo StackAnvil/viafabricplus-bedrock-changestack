@@ -504,8 +504,10 @@ final class BedrockNativeContainerScreenTest {
                 session.clear();
                 session.begin(listener);
                 assertTrue(session.claim(listener, menu, 7, 7, 1));
+                final var ui = ContainerUi.forContext(jsonProgram(null, false,
+                        kind == ContainerUi.Kind.CHEST_6_ROWS ? 6 : 3), null, false);
                 final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory,
-                        Component.empty(), program(), kind, false, 1, kind.initialData());
+                        Component.empty(), ui, kind, false, 1, kind.initialData());
                 minecraft.set(screen, game);
                 screen.prepare(mock(Font.class), 640, 320);
                 assertSame(menu.slots.getFirst(), screen.nativeHoveredSlot(101, 51));
@@ -1130,6 +1132,10 @@ final class BedrockNativeContainerScreenTest {
     }
 
     private static JsonUiProgram jsonProgram(final Boolean hiddenUnsupported, final boolean animated) {
+        return jsonProgram(hiddenUnsupported, animated, 3);
+    }
+
+    private static JsonUiProgram jsonProgram(final Boolean hiddenUnsupported, final boolean animated, final int rows) {
         final var definitions = new com.viaversion.viaversion.libs.gson.JsonObject();
         final var root =
                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(
@@ -1176,6 +1182,10 @@ final class BedrockNativeContainerScreenTest {
                                     """)
                             .getAsJsonObject();
             grid.addProperty("collection_name", collection);
+            if (collection.equals("container_items")) {
+                grid.add("grid_dimensions", JsonParser.parseString("[9," + rows + "]"));
+                grid.add("size", JsonParser.parseString("[162," + (rows * 18) + "]"));
+            }
             final var offset = new com.viaversion.viaversion.libs.gson.JsonArray();
             offset.add(100);
             offset.add(

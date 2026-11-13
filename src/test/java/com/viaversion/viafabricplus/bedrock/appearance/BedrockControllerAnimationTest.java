@@ -117,6 +117,33 @@ final class BedrockControllerAnimationTest {
     }
 
     @Test
+    void appliesControllerWeightDuringShortestTransitionsAndSettledStates() throws IOException {
+        // Native 1.26.60.5 three-row control: a 64-unit position ends at 4, 16 and 64 for these weights.
+        for (final float weight : new float[]{0.25F, 0.5F, 1F}) {
+            final var definition = json("""
+                    {"animations":{"root":"controller.animation.root","a":"animation.a","b":"animation.b"},
+                     "scripts":{"animate":[{"root":1}]}}
+                    """);
+            definition.getAsJsonObject("scripts").getAsJsonArray("animate").get(0).getAsJsonObject().addProperty("root", weight);
+            final var actor = BedrockActorAnimation.read(definition, Map.of(), json("""
+                    {"animation.a":{"loop":true,"bones":{"moving":{"position":[0,0,0]}}},
+                     "animation.b":{"loop":true,"bones":{"moving":{"position":[64,0,0]}}}}
+                    """), json("""
+                    {"controller.animation.root":{"states":{
+                      "default":{"animations":["a"],"blend_transition":10,"blend_via_shortest_path":true,
+                        "transitions":[{"next":"q.variant == 1"}]},
+                      "next":{"animations":["b"]}}}}
+                    """), "1.18.10").playback();
+            assertEquals(0F, actor.sample(0, new BedrockActorAnimation.Frame(Map.of("variant", 0), Map.of()))
+                    .get("moving").position().x());
+            final var after = new BedrockActorAnimation.Frame(Map.of("variant", 1), Map.of());
+            actor.sample(0.1F, after);
+            assertEquals(64F * 0.8F * weight, actor.sample(8, after).get("moving").position().x(), 1E-5F);
+            assertEquals(64F * weight * weight, actor.sample(12, after).get("moving").position().x());
+        }
+    }
+
+    @Test
     void blendsShortestEulerPathsAndMissingBonesIntoExistingPose() throws IOException {
         final var actor =
                 graph(
