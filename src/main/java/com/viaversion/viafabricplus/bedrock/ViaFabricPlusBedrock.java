@@ -90,6 +90,7 @@ import com.viaversion.viafabricplus.bedrock.hud.LocatorBarPayload;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
+import com.viaversion.viafabricplus.bedrock.input.PlayerMiningInputPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerCorrections;
 import com.viaversion.viafabricplus.bedrock.input.BedrockRemotePlayerMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
@@ -221,6 +222,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.serverboundPlay().register(CommandBlockEditPayload.TYPE, CommandBlockEditPayload.CODEC);
         BedrockCommandBlockScreen.register();
         PayloadTypeRegistry.serverboundPlay().register(PlayerPredictionPayload.TYPE, PlayerPredictionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(PlayerMiningInputPayload.TYPE, PlayerMiningInputPayload.CODEC);
         BedrockPlayerCorrections.register();
         BedrockRemotePlayerMovement.register();
         BedrockMovementEffects.register();

@@ -114,6 +114,7 @@
     "features.misc.MixinBedrockProtocol",
     "features.misc.MixinClientSuggestionProvider",
     "features.misc.MixinBedrockMining",
+    "features.misc.MixinBedrockMiningInput",
     "features.misc.MixinMinecraft",
     "features.render.MixinNativeActorAttack",
     "features.render.MixinNativeActorPickingEntity",
