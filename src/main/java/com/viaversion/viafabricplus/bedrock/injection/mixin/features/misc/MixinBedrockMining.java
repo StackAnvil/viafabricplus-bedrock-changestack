@@ -12,6 +12,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.GameType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -24,12 +25,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(MultiPlayerGameMode.class)
 public abstract class MixinBedrockMining {
     @Shadow private boolean isDestroying;
+    @Shadow private BlockPos destroyBlockPos;
+    @Shadow public abstract GameType getPlayerMode();
     @Unique private int viaFabricPlusBedrock$miningPause;
 
     @ModifyReturnValue(method = "sameDestroyTarget", at = @At("RETURN"), require = 1)
-    private boolean requireActiveBedrockGesture(final boolean sameTarget) {
-        // A restored block needs a new Start; continuing an inactive Java target sends none.
-        return sameTarget && (!BedrockInputPermissions.isBedrockConnection() || this.isDestroying);
+    private boolean retainActiveBedrockTarget(final boolean sameTarget, final BlockPos position) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return sameTarget;
+        // Survival tool changes retain native progress. Other modes keep Java's item check.
+        // An inactive restored target still needs a fresh Start and cannot reuse Java's old target.
+        return this.isDestroying && (sameTarget || this.getPlayerMode() == GameType.SURVIVAL
+                && this.destroyBlockPos.equals(position));
     }
 
     @Inject(method = "tick", at = @At("TAIL"), require = 1)
