@@ -253,7 +253,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
             } else {
                 super.updateSwimming();
             }
-            final boolean breathingInAir = this.level().getBlockState(BlockPos.containing(this.getEyePosition(0F))).isAir();
+            final boolean breathingInAir = this.level().getBlockState(BlockPos.containing(this.getEyePosition())).isAir();
             if (!this.input.hasForwardImpulse()) {
                 this.setSwimming(false);
             } else if (this.viaFabricPlusBedrock$wasSwimming && breathingInAir

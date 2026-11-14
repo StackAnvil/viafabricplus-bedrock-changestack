@@ -21,16 +21,89 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class BedrockFluidPhysicsTest {
+
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void lavaContactUsesItsOwnBodyInsetAtSourceEntryAndExit() {
+        final BlockGetter level = mock(BlockGetter.class);
+        final FluidState dry = mock(FluidState.class);
+        final FluidState lava = mock(FluidState.class);
+        when(lava.is(FluidTags.LAVA)).thenReturn(true);
+        when(level.getFluidState(any(BlockPos.class))).thenAnswer(invocation -> {
+            final BlockPos p = invocation.getArgument(0);
+            return p.getX() == 0 && p.getY() == 65 && p.getZ() == 3 ? lava : dry;
+        });
+
+        // Exact native fixture boxes: full-width fluid tracking already overlaps at the first boundary.
+        assertFalse(BedrockFluidPhysics.isInLava(level, new AABB(.35F, 65, 2.4651823F, .95F, 66.8F, 3.0651822F)));
+        assertTrue(BedrockFluidPhysics.isInLava(level, new AABB(.35F, 65, 2.6808898F, .95F, 66.8F, 3.2808897F)));
+        assertFalse(BedrockFluidPhysics.isInLava(level, new AABB(.35F, 65, 3.935642F, .95F, 66.8F, 4.535642F)));
+        assertTrue(BedrockFluidPhysics.isInLava(level, new AABB(0, 65, 2.5F, .6F, 66.8F, 3.1F)),
+                "The native material query includes the cell at an exact maximum edge");
+        when(lava.is(FluidTags.LAVA)).thenReturn(false);
+        when(lava.is(FluidTags.WATER)).thenReturn(true);
+        assertFalse(BedrockFluidPhysics.isInLava(level, new AABB(.35F, 65, 2.6808898F, .95F, 66.8F, 3.2808897F)));
+    }
+
+    @Test
+    void lavaContactCollapsesShortBodiesAndFloorsNegativeCellBounds() {
+        final BlockGetter level = mock(BlockGetter.class);
+        final FluidState dry = mock(FluidState.class);
+        final FluidState lava = mock(FluidState.class);
+        when(lava.is(FluidTags.LAVA)).thenReturn(true);
+        when(level.getFluidState(any(BlockPos.class))).thenAnswer(invocation -> {
+            final BlockPos p = invocation.getArgument(0);
+            return p.getY() == 64 || p.getX() == -1 && p.getY() == 65 && p.getZ() == -4 ? lava : dry;
+        });
+
+        assertFalse(BedrockFluidPhysics.isInLava(level, new AABB(-.3F, 64.75F, -.3F, .3F, 65.25F, .3F)),
+                "A collapsed Y range at 65 must not query the adjacent lava layer at 64");
+        assertTrue(BedrockFluidPhysics.isInLava(level, new AABB(-.95F, 65, -3.28F, -.35F, 66.8F, -2.68F)));
+    }
+
+    @Test
+    void breathingProbeRecognizesTheSourceWaterOnTheEntryFrame() {
+        final BlockGetter level = mock(BlockGetter.class);
+        final FluidState dry = mock(FluidState.class);
+        final FluidState water = mock(FluidState.class);
+        when(water.is(FluidTags.WATER)).thenReturn(true);
+        when(water.getValue(FlowingFluid.FALLING)).thenReturn(false);
+        when(water.getAmount()).thenReturn(8);
+        when(level.getFluidState(any(BlockPos.class))).thenAnswer(invocation -> {
+            final BlockPos position = invocation.getArgument(0);
+            return position.getX() == 0 && position.getY() == 66 && position.getZ() == 3 ? water : dry;
+        });
+
+        // Native entry: previous position is in the open gate, current position has crossed into source water.
+        assertFalse(BedrockFluidPhysics.isHeadInWater(level, new Vec3(0.65, 66.62, 2.8395243)));
+        assertTrue(BedrockFluidPhysics.isHeadInWater(level, new Vec3(0.65, 66.62, 3.0116806)));
+        assertFalse(BedrockFluidPhysics.isHeadInWater(level, new Vec3(0.65, 67, 3.0116806)));
+    }
 
     @Test
     void liquidJumpSuppressionIncludesTheHeadBoundaryAndBothBlendTransitions() {

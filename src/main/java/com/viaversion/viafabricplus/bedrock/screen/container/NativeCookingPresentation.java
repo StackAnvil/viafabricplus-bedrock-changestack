@@ -78,8 +78,9 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
             throw new IllegalArgumentException("Cooking previews differ from the authoritative catalog");
         final var context = BedrockUiContext.program(message.context());
         if (context == null) throw new IllegalArgumentException("Cooking belongs to another UI program");
-        final var program = message.ui(context);
         final var view = message.view();
+        final var program = this.message != null && this.message.context() == message.context() && this.view.family() == view.family()
+                ? this.program.withTitle(view.title()) : message.ui(context);
         final Map<Integer, ItemStack> copies = new HashMap<>();
         recipes.forEach((id, item) -> copies.put(id, item.copy()));
         if (this.view == null || !this.view.book().selection().equals(view.book().selection()))

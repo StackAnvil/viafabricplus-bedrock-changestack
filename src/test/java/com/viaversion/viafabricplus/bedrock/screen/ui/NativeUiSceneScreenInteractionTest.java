@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -295,7 +297,65 @@ final class NativeUiSceneScreenInteractionTest {
         });
     }
 
+    @Test
+    void retainedFormRefreshKeepsMovingAndCompletedAnimationsButNewScreensStartFresh() throws Exception {
+        final var animated = control("button", 20, 20, 0);
+        animated.addProperty("name", "moving_action");
+        animated.addProperty("action", 177);
+        final var program = new JsonObject();
+        final var track = new JsonObject();
+        track.addProperty("anim_type", "offset");
+        final var from = new JsonArray();
+        from.add(0);
+        from.add(0);
+        track.add("from", from);
+        final var to = new JsonArray();
+        to.add(100);
+        to.add(0);
+        track.add("to", to);
+        track.addProperty("duration", 20);
+        final var tracks = new JsonArray();
+        tracks.add(track);
+        program.add("tracks", tracks);
+        final var roots = new JsonArray();
+        roots.add(0);
+        program.add("roots", roots);
+        animated.add("animation_program", program);
+        final var panel = control("panel", 200, 100, 0);
+        final var children = new JsonArray();
+        children.add(animated);
+        panel.add("children", children);
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", panel);
+        final var controller = new Controller(NativeUiController.Activation.STAY,
+                NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        controller.replaceRootOnRefresh = true;
+        controller.values = mock(NativeUiController.Inputs.class);
+        final var clock = new AtomicLong();
+        withScreen(controller, clock::get, (game, screen) -> {
+            assertTrue(screen.getChildAt(5, 5).isPresent());
+            clock.set(10_000_000_000L);
+            assertTrue(screen.mouseClicked(event(55, 5), false));
+            assertEquals(List.of(177), controller.responses);
+            assertTrue(screen.getChildAt(55, 5).isPresent(), "A binding refresh must keep the moving hit target in place");
+            assertTrue(screen.getChildAt(5, 5).isEmpty());
+            clock.set(20_000_000_000L);
+            assertTrue(screen.mouseClicked(event(105, 5), false));
+            assertEquals(List.of(177, 177), controller.responses);
+            assertTrue(screen.getChildAt(105, 5).isPresent(), "Completed animations must stay at their endpoint after refresh");
+        });
+        withScreen(controller, clock::get, (game, screen) -> {
+            assertTrue(screen.getChildAt(5, 5).isPresent(), "A newly created host must start a fresh animation");
+            assertTrue(screen.getChildAt(105, 5).isEmpty());
+        });
+    }
+
     private static void withScreen(final Controller controller, final Interaction interaction) throws Exception {
+        withScreen(controller, System::nanoTime, interaction);
+    }
+
+    private static void withScreen(final Controller controller, final LongSupplier clock, final Interaction interaction) throws Exception {
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
@@ -315,7 +375,7 @@ final class NativeUiSceneScreenInteractionTest {
         field.set(game, font);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
-            final var screen = new NativeUiSceneScreen(controller);
+            final var screen = new NativeUiSceneScreen(controller, clock);
             screen.width = 200;
             screen.height = 100;
             screen.init();

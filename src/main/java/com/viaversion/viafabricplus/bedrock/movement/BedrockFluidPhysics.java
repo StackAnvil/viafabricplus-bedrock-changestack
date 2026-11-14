@@ -78,6 +78,29 @@ public final class BedrockFluidPhysics {
         return lookY < 0.15F || (!breathingInAir && !airAboveBodyCenter);
     }
 
+    /** Native lava travel queries block materials in a float-contracted body, independently of water sensing. */
+    public static boolean isInLava(final BlockGetter level, final AABB body) {
+        final AABB box = lavaInteractionBox(body);
+        for (final BlockPos position : BlockPos.betweenClosed(Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ),
+                Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
+            if (level.getFluidState(position).is(FluidTags.LAVA)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static AABB lavaInteractionBox(final AABB box) {
+        float minX = (float) box.minX + 0.1F, maxX = (float) box.maxX - 0.1F;
+        float minY = (float) box.minY + 0.4F, maxY = (float) box.maxY - 0.4F;
+        float minZ = (float) box.minZ + 0.1F, maxZ = (float) box.maxZ - 0.1F;
+        // The original helper collapses short axes at (min + max) * 0.5F before voxel iteration.
+        if (minX > maxX) minX = maxX = ((float) box.minX + (float) box.maxX) * 0.5F;
+        if (minY > maxY) minY = maxY = ((float) box.minY + (float) box.maxY) * 0.5F;
+        if (minZ > maxZ) minZ = maxZ = ((float) box.minZ + (float) box.maxZ) * 0.5F;
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
     public static AABB interactionBox(final AABB box) {
         final double inset = Math.min(0.4, box.getYsize() * 0.5);
         return new AABB(box.minX, box.minY + inset, box.minZ, box.maxX, box.maxY - inset, box.maxZ);

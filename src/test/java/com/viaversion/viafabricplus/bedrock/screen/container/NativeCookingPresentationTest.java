@@ -11,12 +11,14 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import com.viaversion.viaversion.util.GsonUtil;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +44,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import java.util.concurrent.atomic.AtomicLong;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -50,6 +53,63 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeCookingPresentationTest {
+
+    @Test
+    void cookingSnapshotsRetainFirstCountUntilAnotherOpeningOrProgram() {
+        final String document = """
+                {"namespace":"furnace","furnace_screen":{"type":"screen","controls":[
+                  {"observer":{"type":"grid","grid_dimensions":[1,1],"collection_name":"inventory_items",
+                    "grid_item_template":"furnace.observer_cell"}}]},
+                 "observer_cell":{"type":"panel","controls":[
+                   {"caption":{"type":"label","text":"$container_title"}},
+                   {"once":{"type":"label","text":"#observed_count","bindings":[{
+                     "binding_type":"collection","binding_collection_name":"inventory_items",
+                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"once"}]}},
+                   {"always":{"type":"label","text":"#observed_count","bindings":[{
+                     "binding_type":"collection","binding_collection_name":"inventory_items",
+                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"always"}]}}
+                 ]}}
+                """;
+        final var program = new JsonUiProgram(List.of(Map.of("ui/furnace_screen.json", document.getBytes(StandardCharsets.UTF_8))));
+        final int context = UiProgramFixtures.publish(program);
+        final var presentation = new NativeCookingPresentation(retainedMessage(context, 3, 1, "Furnace"), Map.of());
+        long update = 1;
+        for (final int amount : List.of(2, 5, 0, 7)) {
+            if (update > 1) assertTrue(presentation.update(retainedMessage(context, 3, update, "Furnace"), Map.of()));
+            final var frame = presentation.resolve(5, "Furnace", countedSlots(amount), Map.of(), false);
+            assertEquals("2", observedText(frame.scene(), "once"));
+            assertEquals(amount == 0 ? "" : Integer.toString(amount), observedText(frame.scene(), "always"));
+            update++;
+        }
+        assertTrue(presentation.update(retainedMessage(context, 3, update++, "Renamed"), Map.of()));
+        final var renamed = presentation.resolve(5, "Furnace", countedSlots(7), Map.of(), false).scene();
+        assertEquals("2", observedText(renamed, "once"));
+        assertEquals("Renamed", observedText(renamed, "caption"));
+        assertFalse(presentation.update(retainedMessage(context, 4, update, "Furnace"), Map.of()));
+        final var reopened = new NativeCookingPresentation(retainedMessage(context, 4, 1, "Furnace"), Map.of());
+        assertEquals("7", observedText(reopened.resolve(5, "Furnace", countedSlots(7), Map.of(), false).scene(), "once"));
+        final int replacement = UiProgramFixtures.publish(program);
+        assertTrue(presentation.update(retainedMessage(replacement, 3, update, "Furnace"), Map.of()));
+        assertEquals("7", observedText(presentation.resolve(5, "Furnace", countedSlots(7), Map.of(), false).scene(), "once"));
+    }
+
+    private static NativeCookingMessage retainedMessage(final int context, final long sequence, final long update, final String title) {
+        final var book = new CookingUi.Book(2, false, 5, false, 0, 0, 0, "Inventory", "",
+                new CookingUi.Selection("", -1), List.of(), Set.of());
+        final var view = new CookingUi.MenuView(5, CookingUi.Family.FURNACE, new ContainerUi.Title(title, false), countedSlots(0),
+                Map.of(), new CookingUi.Progress(0, 0, 0, 0), book);
+        return new NativeCookingMessage(context, 5, sequence, update, 1, 2, 3, GsonUtil.getGson().toJson(view), Map.of());
+    }
+
+    private static List<ContainerUi.Slot> countedSlots(final int amount) {
+        return IntStream.range(0, 39).mapToObj(slot -> new ContainerUi.Slot(slot,
+                Map.of("#inventory_stack_count", new JsonPrimitive(slot == 3 ? amount : 0)))).toList();
+    }
+
+    private static String observedText(final JsonObject scene, final String name) {
+        return nodes(scene.getAsJsonObject("root")).stream().filter(node -> name.equals(node.get("name").getAsString()))
+                .findFirst().orElseThrow().get("text").getAsString();
+    }
     @BeforeAll
     static void bootstrap() throws Exception {
         SharedConstants.tryDetectVersion();

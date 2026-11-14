@@ -48,6 +48,12 @@ public abstract class MixinBedrockMining {
         return bedrock && started && this.isDestroying ? mode.continueDestroyBlock(position, direction) : started;
     }
 
+    @ModifyConstant(method = "continueDestroyBlock", constant = @Constant(floatValue = 1F, ordinal = 3), require = 1)
+    private float nativeBedrockCompletionThreshold(final float javaThreshold) {
+        // Java 26.3's fourth 1F is the accumulated-progress comparison, after tutorial/tick constants.
+        return BedrockInputPermissions.isBedrockConnection() ? 0.99999F : javaThreshold;
+    }
+
     @ModifyConstant(method = "continueDestroyBlock", constant = @Constant(intValue = 5, ordinal = 1), require = 1)
     private int closeCompletedBedrockGesture(final int javaDelay) {
         if (!BedrockInputPermissions.isBedrockConnection()) return javaDelay;

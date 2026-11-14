@@ -9,7 +9,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.block.Blocks;
 
-/** Target 1.26.51 climbing stages, before collision and after ordinary gravity. */
+/** Target 1.26.60.5 climbing stages, before collision and after ordinary gravity. */
 public final class BedrockClimbingPhysics {
 
     private static final float CLIMB_SPEED = 0.2F;

@@ -5,13 +5,53 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.Entity;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /** The eight original Bedrock 1.26.60.5 FinalizeMove callback 0x145dd9980 cases. */
 final class BedrockGroundStateTest {
+
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void retainsGroundFinalizationForTheControlledWaterSwimmer() {
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var permissions = mockStatic(BedrockInputPermissions.class)) {
+            final Minecraft minecraft = mock(Minecraft.class);
+            final LocalPlayer player = mock(LocalPlayer.class);
+            singleton.when(Minecraft::getInstance).thenReturn(minecraft);
+            permissions.when(BedrockInputPermissions::isBedrockConnection).thenReturn(true);
+            when(minecraft.getCameraEntity()).thenReturn(player);
+            when(player.isInWater()).thenReturn(true);
+            when(player.isSwimming()).thenReturn(true);
+            assertTrue(BedrockGroundState.applies(player));
+
+            when(player.isPassenger()).thenReturn(true);
+            assertFalse(BedrockGroundState.applies(player));
+            when(player.isPassenger()).thenReturn(false);
+            when(minecraft.getCameraEntity()).thenReturn(mock(Entity.class));
+            assertFalse(BedrockGroundState.applies(player));
+            when(minecraft.getCameraEntity()).thenReturn(player);
+            permissions.when(BedrockInputPermissions::isBedrockConnection).thenReturn(false);
+            assertFalse(BedrockGroundState.applies(player));
+        }
+    }
 
     @Test
     void keepsPriorGroundOnlyForExactlyZeroVerticalRequests() {

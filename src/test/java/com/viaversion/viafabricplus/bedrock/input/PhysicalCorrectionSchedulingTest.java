@@ -54,22 +54,41 @@ final class PhysicalCorrectionSchedulingTest {
             } else {
                 verify(fixture.player, never()).setPos(anyDouble(), anyDouble(), anyDouble());
             }
+            clearInvocations(fixture.player);
+            fixture.history.complete(21);
+            fixture.history.begin(22);
+            assertEquals(example.deferred, fixture.history.needsReplay());
+            assertEquals(example.deferred, fixture.history.replay());
+            if (example.deferred) {
+                verify(fixture.player).setPos((double) example.position, 1D, 2D);
+            } else {
+                verify(fixture.player, never()).setPos(anyDouble(), anyDouble(), anyDouble());
+            }
         }
     }
 
     @ParameterizedTest
     @ValueSource(longs = {100, 105, 106})
-    void aHistoryCommandMaskRetainsMatchingCorrectionsButAnOpenFrameCommandDoesNot(final long priorTick) throws ReflectiveOperationException {
+    void keepsCompletedAndOpenCommandMasksSeparateAcrossRewinds(final long priorTick) throws ReflectiveOperationException {
         try (var fixture = new Fixture()) {
             fixture.schedule(priorTick, 200.25F, false);
             fixture.schedule(105, 200F, false);
+            assertEquals(priorTick == 100, fixture.history.replay());
+            if (priorTick == 100) {
+                verify(fixture.player).setPos(200.25D, 1D, 2D);
+                verify(fixture.player, times(1)).setPos(anyDouble(), anyDouble(), anyDouble());
+            } else {
+                verify(fixture.player, never()).setPos(anyDouble(), anyDouble(), anyDouble());
+            }
+            fixture.history.complete(21);
+            fixture.history.begin(22);
             assertTrue(fixture.history.replay());
             if (priorTick == 100) {
                 final var order = inOrder(fixture.player);
                 order.verify(fixture.player).setPos(200.25D, 1D, 2D);
                 order.verify(fixture.player).setPos(200D, 1D, 2D);
             } else {
-                // A future command waits in history; only the current pending command runs here.
+                // Only the command retained for the now-completed input runs here.
                 verify(fixture.player).setPos(priorTick == 105 ? 200.25D : 200D, 1D, 2D);
             }
             verify(fixture.player, times(priorTick == 100 ? 2 : 1)).setPos(anyDouble(), anyDouble(), anyDouble());
@@ -77,14 +96,21 @@ final class PhysicalCorrectionSchedulingTest {
     }
 
     @Test
-    void aCompletedPendingCorrectionDoesNotRestoreTheMaskClearedByReplay() throws ReflectiveOperationException {
+    void completingTheNextInputDoesNotRestoreAComparisonMaskClearedByReplay() throws ReflectiveOperationException {
         try (var fixture = new Fixture()) {
             fixture.schedule(105, 200.25F, false);
-            assertTrue(fixture.history.replay());
+            assertFalse(fixture.history.replay());
             fixture.history.complete(21);
             fixture.history.begin(22);
+            assertTrue(fixture.history.replay());
+            clearInvocations(fixture.player);
             fixture.schedule(106, 200F, false);
             assertFalse(fixture.history.needsReplay());
+            fixture.history.complete(22);
+            fixture.history.begin(23);
+            fixture.schedule(107, 200F, false);
+            assertFalse(fixture.history.needsReplay());
+            verify(fixture.player, never()).setPos(anyDouble(), anyDouble(), anyDouble());
             fixture.history.clear();
             fixture.seedHistory();
             fixture.schedule(105, 200F, false);
@@ -94,7 +120,7 @@ final class PhysicalCorrectionSchedulingTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void historicalReplayClearsComparisonMasksIncludingCommandsFromTheOpenFrame(final boolean currentCommand) throws ReflectiveOperationException {
+    void historicalReplayClearsOnlyMasksWhoseCommandsWereEligible(final boolean currentCommand) throws ReflectiveOperationException {
         try (var fixture = new Fixture()) {
             fixture.schedule(100, 200.25F, false);
             if (currentCommand) fixture.schedule(105, 200F, false);
@@ -103,10 +129,16 @@ final class PhysicalCorrectionSchedulingTest {
             fixture.history.begin(22);
             clearInvocations(fixture.player);
             fixture.schedule(106, 200F, false);
-            assertFalse(fixture.history.needsReplay());
-            fixture.history.markDirty(22);
-            assertTrue(fixture.history.replay());
-            verify(fixture.player, never()).setPos(anyDouble(), anyDouble(), anyDouble());
+            assertEquals(currentCommand, fixture.history.needsReplay());
+            if (currentCommand) {
+                assertTrue(fixture.history.replay());
+                verify(fixture.player).setPos(200D, 1D, 2D);
+                assertFalse(fixture.history.needsReplay());
+            } else {
+                fixture.history.markDirty(22);
+                assertTrue(fixture.history.replay());
+                verify(fixture.player, never()).setPos(anyDouble(), anyDouble(), anyDouble());
+            }
         }
     }
 
@@ -167,24 +199,26 @@ final class PhysicalCorrectionSchedulingTest {
     }
 
     private enum CorrectionCase {
-        CURRENT_MATCH(105, 200F, false, false),
-        CURRENT_POSITION(105, 200.25F, false, true),
-        CURRENT_GROUND(105, 200F, true, true),
-        HISTORICAL_MATCH(100, 200F, false, false),
-        HISTORICAL_POSITION(100, 200.25F, false, true),
-        FUTURE_POSITION(106, 200.25F, false, false),
-        FUTURE_MATCH(106, 200F, false, false);
+        CURRENT_MATCH(105, 200F, false, false, false),
+        CURRENT_POSITION(105, 200.25F, false, false, true),
+        CURRENT_GROUND(105, 200F, true, false, true),
+        HISTORICAL_MATCH(100, 200F, false, false, false),
+        HISTORICAL_POSITION(100, 200.25F, false, true, false),
+        FUTURE_POSITION(106, 200.25F, false, false, false),
+        FUTURE_MATCH(106, 200F, false, false, false);
 
         private final long tick;
         private final float position;
         private final boolean ground;
         private final boolean replay;
+        private final boolean deferred;
 
-        CorrectionCase(final long tick, final float position, final boolean ground, final boolean replay) {
+        CorrectionCase(final long tick, final float position, final boolean ground, final boolean replay, final boolean deferred) {
             this.tick = tick;
             this.position = position;
             this.ground = ground;
             this.replay = replay;
+            this.deferred = deferred;
         }
     }
 }

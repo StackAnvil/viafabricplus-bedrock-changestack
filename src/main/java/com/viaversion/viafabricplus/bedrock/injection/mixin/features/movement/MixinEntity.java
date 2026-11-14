@@ -63,9 +63,22 @@ public abstract class MixinEntity {
     @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setOnGroundWithMovement(ZZLnet/minecraft/world/phys/Vec3;)V"))
     private void finalizeNativeGround(final Entity entity, final boolean ground, final boolean horizontalCollision, final Vec3 movement,
                                       final Operation<Void> original, @Local(argsOnly = true) final Vec3 requested) {
-        final boolean nativeGround = entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)
+        final boolean nativeGround = entity instanceof LocalPlayer player && BedrockGroundState.applies(player)
                 ? BedrockGroundState.ground(entity.onGround(), (float) requested.y, (float) movement.y) : ground;
         original.call(entity, nativeGround, horizontalCollision, movement);
+    }
+
+    @WrapOperation(method = "updateSwimming", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isUnderWater()Z"), require = 1, allow = 1)
+    private boolean useCurrentNativeSwimmingHead(final Entity entity, final Operation<Boolean> original) {
+        // The native trigger sees this frame's breathing point before travel. Java's cached eye flag is one move old.
+        return entity instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
+                ? BedrockFluidPhysics.isHeadInWater(entity.level(), entity.getEyePosition()) : original.call(entity);
+    }
+
+    @ModifyReturnValue(method = "isInLava", at = @At("RETURN"), require = 1)
+    private boolean useNativeLavaTravelContact(final boolean javaContact) {
+        return (Object) this instanceof LocalPlayer player && BedrockGroundState.applies(player)
+                ? BedrockFluidPhysics.isInLava(player.level(), player.getBoundingBox()) : javaContact;
     }
 
     @Redirect(method = "makeStuckInBlock", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/Entity;stuckSpeedMultiplier:Lnet/minecraft/world/phys/Vec3;", opcode = Opcodes.PUTFIELD))

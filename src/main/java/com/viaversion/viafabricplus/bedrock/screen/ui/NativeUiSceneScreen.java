@@ -15,6 +15,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -37,9 +38,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private final NativeUiController controller;
     private NativeUiScene.Node scene;
     private final NativeUiImages images = new NativeUiImages();
-    private NativeUiAnimationLifecycle lifecycle;
-    private NativeUiAnimations animations;
-    private long animationStarted;
+    private final NativeUiAnimationLifecycle lifecycle;
+    private final NativeUiAnimations animations;
+    private final LongSupplier clock;
+    private final long animationStarted;
     private final Map<NativeUiScene.Node, Float> scroll = new IdentityHashMap<>();
     private final NativeUiFocus.History focusHistory = new NativeUiFocus.History();
     private final Map<NativeUiScene.Node, Action> actions = new IdentityHashMap<>();
@@ -59,19 +61,20 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private boolean initialFocus;
 
     public NativeUiSceneScreen(final NativeUiController controller) {
+        this(controller, System::nanoTime);
+    }
+
+    NativeUiSceneScreen(final NativeUiController controller, final LongSupplier clock) {
         super(NativeUiText.component(controller.title()));
         this.controller = controller;
         this.scene = controller.root();
-        this.resetAnimations();
-    }
-
-    private void resetAnimations() {
+        this.clock = clock;
         this.lifecycle = new NativeUiAnimationLifecycle(this.scene);
         this.animations = this.lifecycle.animations();
-        this.animationStarted = System.nanoTime();
+        this.animationStarted = clock.getAsLong();
     }
 
-    private long animationTime() { return System.nanoTime() - this.animationStarted; }
+    private long animationTime() { return this.clock.getAsLong() - this.animationStarted; }
 
     private void scrollAnimation(final NativeUiScene.Node target, final boolean released) {
         final long now = this.animationTime();
@@ -643,7 +646,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             this.scrollOffsets(this.scene, "", offsets, false);
             this.controller.refresh();
             this.scene = this.controller.root();
-            this.resetAnimations();
+            this.lifecycle.replaceRoot(this.scene, this.animationTime());
             if (this.renderer != null) this.renderer.reset();
             this.scroll.clear();
             this.scrollOffsets(this.scene, "", offsets, true);

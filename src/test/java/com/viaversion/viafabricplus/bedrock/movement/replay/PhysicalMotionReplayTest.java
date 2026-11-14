@@ -39,16 +39,33 @@ class PhysicalMotionReplayTest {
         actor.completeSixInputs();
         final var velocity = new Position3f(-3F, .5F, 0);
         actor.velocity = velocity;
-        actor.history.scheduleMotion(new MovementCorrectionTiming(105, 105, 5, 100, -1), ignored -> true, () -> actor.velocity = velocity);
+        final int[] applications = {0};
+        actor.history.scheduleMotion(new MovementCorrectionTiming(105, 105, 5, 100, -1), ignored -> true, () -> {
+            applications[0]++;
+            actor.velocity = velocity;
+        });
         assertFalse(actor.history.replay());
         actor.history.begin(6);
-        assertTrue(actor.history.replay());
+        assertFalse(actor.history.replay());
         assertEquals(velocity, actor.velocity);
+        assertEquals(0, applications[0]);
+        final Runnable physics = () -> {
+            actor.velocity = actor.velocity.add(1.75F, 0, 0);
+            actor.position = actor.position.add(actor.velocity);
+        };
+        actor.history.record(physics);
+        physics.run();
+        actor.history.complete(6);
+        final var completed = actor.capture();
+        actor.history.begin(7);
+        assertTrue(actor.history.replay());
+        assertEquals(completed, actor.capture());
+        assertEquals(1, applications[0]);
         final boolean[] controlled = {true};
         actor.history.scheduleMotion(new MovementCorrectionTiming(102, 105, 5, 100, -1), ignored -> controlled[0], () -> actor.velocity = Position3f.ZERO);
         controlled[0] = false;
         assertFalse(actor.history.replay());
-        assertEquals(velocity, actor.velocity);
+        assertEquals(completed.velocity(), actor.velocity);
     }
 
     @Test

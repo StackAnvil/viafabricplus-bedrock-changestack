@@ -5,11 +5,22 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+
 /** Native FinalizeMove callback 0x145dd9980 ground membership update. */
 public final class BedrockGroundState {
     private static final float VERTICAL_CONTACT = 0x1.0p-23F;
 
     private BedrockGroundState() {
+    }
+
+    public static boolean applies(final LocalPlayer player) {
+        // FinalizeMove owns ground membership independently of the travel medium.
+        return BedrockInputPermissions.isBedrockConnection() && !player.isPassenger()
+                && PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player;
     }
 
     /**

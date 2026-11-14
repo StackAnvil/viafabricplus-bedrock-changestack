@@ -180,7 +180,7 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         if (!BedrockInputPermissions.isBedrockConnection() || !this.isInWater() || !BedrockFlightPhysics.isJumping((Player) (Object) this)) {
             return;
         }
-        final boolean headInWater = BedrockFluidPhysics.isHeadInWater(this.level(), this.getEyePosition(0F));
+        final boolean headInWater = BedrockFluidPhysics.isHeadInWater(this.level(), this.getEyePosition());
         if (BedrockFluidPhysics.shouldSuppressLiquidJump(this.getSwimAmount(1F), this.isSwimming(), headInWater)) {
             this.setDeltaMovement(this.getDeltaMovement().x(), 0, this.getDeltaMovement().z());
         }
@@ -204,7 +204,7 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         if (instance.getAbilities().flying || instance.isJumping()) {
             return true;
         }
-        final boolean breathingInLiquid = this.level().getBlockState(BlockPos.containing(this.getEyePosition(0F))).liquid();
+        final boolean breathingInLiquid = this.level().getBlockState(BlockPos.containing(this.getEyePosition())).liquid();
         if (BedrockFluidPhysics.shouldCapSwimming(this.getLookAngle().y, breathingInLiquid)) {
             instance.setDeltaMovement(instance.getDeltaMovement().x(), 0, instance.getDeltaMovement().z());
             return false;

@@ -37,7 +37,7 @@ public final class BedrockFlightPhysics {
         if (!applies(player) || !player.isSwimming() || !player.isInWater() || isJumping(player)) {
             return;
         }
-        final var material = player.level().getBlockState(BlockPos.containing(player.getEyePosition(0F)));
+        final var material = player.level().getBlockState(BlockPos.containing(player.getEyePosition()));
         final var motion = player.getDeltaMovement();
         // Normal descent remains WantDown. Java has no independent WantDownSlow binding.
         final float vertical = WaterMovement.swimmingVertical((float) motion.y,

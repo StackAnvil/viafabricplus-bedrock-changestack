@@ -32,6 +32,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockMoveRelative;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
@@ -76,11 +77,13 @@ public abstract class MixinLivingEntity {
     @Unique
     private ItemStack viaFabricPlusBedrock$pendingUseTick;
 
-    @ModifyReturnValue(method = "handleOnClimbable", at = @At("RETURN"))
-    private Vec3 applyNativeClimbingBeforeMovement(final Vec3 javaMotion, final Vec3 requestedMotion) {
-        if ((Object) this instanceof LocalPlayer player && BedrockClimbingPhysics.applies(player)) {
-            return new Vec3(javaMotion.x, BedrockClimbingPhysics.beforeMovement(requestedMotion.y,
-                    player.input.keyPresses.jump(), player.isShiftKeyDown()), javaMotion.z);
+    @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;handleOnClimbable(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"), require = 1, allow = 1)
+    private Vec3 applyNativeClimbingBeforeMovement(final LivingEntity entity, final Vec3 requestedMotion, final Operation<Vec3> original) {
+        final Vec3 javaMotion = original.call(entity, requestedMotion);
+        if (entity instanceof LocalPlayer player && BedrockClimbingPhysics.applies(player)) {
+            // handleOnClimbable overwrites its argument. Capture it at the call before Java clamps X/Z and falling Y.
+            return new Vec3(requestedMotion.x, BedrockClimbingPhysics.beforeMovement(requestedMotion.y,
+                    player.input.keyPresses.jump(), player.isShiftKeyDown()), requestedMotion.z);
         }
         return javaMotion;
     }
@@ -88,7 +91,7 @@ public abstract class MixinLivingEntity {
     @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;moveRelative(FLnet/minecraft/world/phys/Vec3;)V"), require = 1, allow = 1)
     private void applyNativeGroundAndAirAcceleration(final LivingEntity entity, final float speed, final Vec3 input, final Operation<Void> original) {
         if (entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)) {
-            player.setDeltaMovement(BedrockAirMovement.accelerate(player.getDeltaMovement(), input, speed, player.getYRot()));
+            player.setDeltaMovement(BedrockMoveRelative.accelerate(player.getDeltaMovement(), input, speed, player.getYRot()));
         } else {
             original.call(entity, speed, input);
         }
@@ -159,7 +162,8 @@ public abstract class MixinLivingEntity {
             final Float underwaterSpeed = BedrockMovementEffects.underwaterSpeed(player.getId());
             if (underwaterSpeed != null) {
                 final boolean boosted = BedrockMovementEffects.swimSpeedMultiplier(player.getId(), player.isSwimming()) > 1F;
-                original.call(entity, WaterMovement.acceleration(underwaterSpeed, player.getSpeed(), depthStriderLevel(player), player.onGround(), boosted), input);
+                final float acceleration = WaterMovement.acceleration(underwaterSpeed, player.getSpeed(), depthStriderLevel(player), player.onGround(), boosted);
+                player.setDeltaMovement(BedrockMoveRelative.accelerate(player.getDeltaMovement(), input, acceleration, player.getYRot()));
                 return;
             }
         }

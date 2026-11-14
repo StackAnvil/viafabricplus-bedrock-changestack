@@ -13,6 +13,7 @@ import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.util.Mth;
 
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
@@ -107,9 +108,9 @@ public final class BedrockAnimatedModel {
                     part.x += transform.position().x();
                     part.y -= transform.position().y();
                     part.z += transform.position().z();
-                    part.xRot += (float) Math.toRadians(transform.rotation().x());
-                    part.yRot += (float) Math.toRadians(transform.rotation().y());
-                    part.zRot += (float) Math.toRadians(transform.rotation().z());
+                    part.xRot += transform.rotation().x() * Mth.DEG_TO_RAD;
+                    part.yRot += transform.rotation().y() * Mth.DEG_TO_RAD;
+                    part.zRot += transform.rotation().z() * Mth.DEG_TO_RAD;
                     part.xScale *= transform.scale().x();
                     part.yScale *= transform.scale().y();
                     part.zScale *= transform.scale().z();

@@ -73,6 +73,7 @@ public final class PhysicalReplayHistory<S> {
     public void complete(final long frame) {
         if (this.open == null || this.open.id != frame) return;
         this.open.after = this.capture.get();
+        this.open.commands.forEach(command -> this.retainGroup(command.group));
         this.completed = frame;
         this.open = null;
     }
@@ -114,12 +115,12 @@ public final class PhysicalReplayHistory<S> {
     public boolean schedule(final long frame, final Predicate<S> applicable, final Runnable command, final boolean dirty, final Object group) {
         final Frame<S> target = this.frames.get(frame);
         if (target != null) {
-            target.commands.add(new Command<>(applicable, command, dirty));
+            target.commands.add(new Command<>(applicable, command, dirty, group));
             if (target.after != null) this.retainGroup(group);
             return true;
         }
         if (!this.frames.isEmpty() && frame == this.completed + 1 && this.open == null) {
-            this.pending.add(new Command<>(applicable, command, true));
+            this.pending.add(new Command<>(applicable, command, true, group));
             return true;
         }
         return false;
@@ -133,12 +134,13 @@ public final class PhysicalReplayHistory<S> {
 
     public boolean needsReplay() {
         return this.frames.values().stream().anyMatch(frame -> frame.dirty
-                || frame.commands.stream().anyMatch(command -> command.dirty && command.applicable.test(frame.before)));
+                || frame.after != null && frame.commands.stream().anyMatch(command -> command.dirty && command.applicable.test(frame.before)));
     }
 
     /** Refresh each later snapshot after external writes and before that frame's authoritative commands. */
     public boolean replay() {
-        final Frame<S> first = this.frames.values().stream().filter(frame -> frame.dirty || frame.commands.stream().anyMatch(command -> command.dirty && command.applicable.test(frame.before))).findFirst().orElse(null);
+        final Frame<S> first = this.frames.values().stream().filter(frame -> frame.dirty
+                || frame.after != null && frame.commands.stream().anyMatch(command -> command.dirty && command.applicable.test(frame.before))).findFirst().orElse(null);
         if (first == null) return false;
         // Validate the entire suffix before restoring any actor or seat pointer.
         if (this.frames.values().stream().filter(frame -> frame.id >= first.id)
@@ -157,10 +159,14 @@ public final class PhysicalReplayHistory<S> {
                 frame.before = this.recapture.apply(frame.before);
             }
             this.applyFrameCommands.accept(frame.id);
-            frame.commands.forEach(command -> {
-                if (command.applicable.test(frame.before)) command.action.run();
-                command.dirty = false;
-            });
+            // Native rewind precedes the current input's capture. Keep its commands for the next rewind,
+            // even when an older correction refreshes the open frame's baseline here.
+            if (frame.after != null) {
+                frame.commands.forEach(command -> {
+                    if (command.applicable.test(frame.before)) command.action.run();
+                    command.dirty = false;
+                });
+            }
             frame.beforePhysics = this.recapture.apply(frame.before);
             if (frame.after != null) {
                 frame.steps.forEach(Runnable::run);
@@ -183,11 +189,13 @@ public final class PhysicalReplayHistory<S> {
     private static final class Command<S> {
         private final Predicate<S> applicable;
         private final Runnable action;
+        private final Object group;
         private boolean dirty;
 
-        private Command(final Predicate<S> applicable, final Runnable action, final boolean dirty) {
+        private Command(final Predicate<S> applicable, final Runnable action, final boolean dirty, final Object group) {
             this.applicable = applicable;
             this.action = action;
+            this.group = group;
             this.dirty = dirty;
         }
     }

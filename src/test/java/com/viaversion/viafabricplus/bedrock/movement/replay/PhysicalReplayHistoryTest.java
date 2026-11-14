@@ -114,7 +114,7 @@ final class PhysicalReplayHistoryTest {
     }
 
     @Test
-    void transfersCurrentTickCommandsIntoTheNextCaptureAndRetainsFutureCommandsWithoutDirtying() {
+    void retainsPendingCommandsUntilTheirCapturedInputHasCompleted() {
         final Fixture actor = new Fixture(20);
         actor.tick(0);
         actor.tick(1);
@@ -122,14 +122,89 @@ final class PhysicalReplayHistoryTest {
         assertFalse(actor.history.replay());
         assertTrue(actor.history.schedule(2, ignored -> true, () -> actor.motion = 12, true));
         actor.history.begin(2);
+        assertFalse(actor.history.needsReplay());
+        assertFalse(actor.history.replay());
+        actor.history.record(() -> actor.step(2));
+        actor.step(2);
+        actor.history.complete(2);
+        assertEquals(new State(0, -2), actor.capture());
+        actor.history.begin(3);
         assertTrue(actor.history.replay());
-        assertEquals(12, actor.motion);
+        assertEquals(new State(13, 11), actor.capture());
         assertTrue(actor.history.schedule(0, ignored -> true, () -> actor.position = 8, true));
         actor.executed.clear();
         actor.history.replay();
-        assertEquals(List.of(0, 1), actor.executed);
-        assertEquals(16, actor.position);
-        assertEquals(12, actor.motion);
+        assertEquals(List.of(0, 1, 2), actor.executed);
+        assertEquals(new State(28, 11), actor.capture());
+    }
+
+    @Test
+    void publishesTheOrdinaryInputBeforeApplyingAnOpenFrameCorrectionAtTheNextRewind() {
+        final Fixture actor = new Fixture(20);
+        actor.tick(0);
+        actor.tick(1);
+        actor.executed.clear();
+        actor.history.begin(2);
+        final Object group = new Object();
+        final int[] applications = {0};
+        assertTrue(actor.history.schedule(2, ignored -> true, () -> {
+            applications[0]++;
+            actor.position = 100;
+            actor.motion = 10;
+        }, true, group));
+        assertFalse(actor.history.needsReplay());
+        assertFalse(actor.history.replay());
+        actor.history.record(() -> actor.step(2));
+        actor.step(2);
+        actor.history.complete(2);
+        assertEquals(new State(0, -2), actor.capture());
+        assertEquals(0, applications[0]);
+        assertEquals(List.of(2), actor.executed);
+        assertTrue(actor.history.hasHistoricalCommands(group));
+
+        actor.history.begin(3);
+        assertTrue(actor.history.replay());
+        assertEquals(new State(110, 9), actor.capture());
+        assertEquals(1, applications[0]);
+        assertFalse(actor.history.hasHistoricalCommands(group));
+        actor.history.record(() -> actor.step(3));
+        actor.step(3);
+        actor.history.complete(3);
+        assertEquals(new State(119, 8), actor.capture());
+        assertEquals(List.of(2, 2, 3), actor.executed);
+    }
+
+    @Test
+    void replaysOlderCorrectionsWithoutApplyingOrDiscardingTheOpenFramesCommand() {
+        final Fixture actor = new Fixture(20);
+        actor.tick(0);
+        actor.tick(1);
+        actor.history.begin(2);
+        final Object group = new Object();
+        final int[] applications = {0};
+        assertTrue(actor.history.schedule(1, ignored -> true, () -> actor.motion = 5, true));
+        assertTrue(actor.history.schedule(2, ignored -> true, () -> {
+            applications[0]++;
+            actor.motion = 100;
+        }, true, group));
+        actor.executed.clear();
+        assertTrue(actor.history.replay());
+        assertEquals(new State(6, 4), actor.capture());
+        assertEquals(List.of(1), actor.executed);
+        assertEquals(0, applications[0]);
+        assertFalse(actor.history.needsReplay());
+        actor.history.record(() -> actor.step(2));
+        actor.step(2);
+        actor.history.complete(2);
+        assertEquals(new State(10, 3), actor.capture());
+        assertTrue(actor.history.hasHistoricalCommands(group));
+
+        actor.history.begin(3);
+        assertTrue(actor.history.replay());
+        assertEquals(new State(106, 99), actor.capture());
+        assertEquals(1, applications[0]);
+        assertEquals(List.of(1, 2, 2), actor.executed);
+        assertFalse(actor.history.hasHistoricalCommands(group));
     }
 
     @Test

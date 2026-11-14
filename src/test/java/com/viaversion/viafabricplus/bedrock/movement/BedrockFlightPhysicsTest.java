@@ -86,7 +86,7 @@ class BedrockFlightPhysicsTest {
         when(player.getAbilities()).thenReturn(abilities);
         when(client.getCameraEntity()).thenReturn(player);
         when(player.level()).thenReturn(level);
-        when(player.getEyePosition(0F)).thenReturn(Vec3.ZERO);
+        when(player.getEyePosition()).thenReturn(Vec3.ZERO);
         when(level.getBlockState(any())).thenReturn(Blocks.AIR.defaultBlockState());
         when(player.getXRot()).thenReturn(90F);
         when(player.getDeltaMovement()).thenReturn(new Vec3(0.25, 0.2F, -0.5));

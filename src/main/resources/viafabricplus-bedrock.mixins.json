@@ -213,6 +213,7 @@
     "features.movement.MixinGameModePhysicsReplay",
     "features.movement.MixinClientPlayerGameModePhysicsReplay",
     "features.movement.MixinConnectionPhysicsReplay",
+    "features.movement.MixinMinecraftPacketDispatch",
     "features.movement.MixinSoundPhysicsReplay",
     "features.movement.MixinParticlePhysicsReplay",
     "features.movement.MixinVoxelShape",
