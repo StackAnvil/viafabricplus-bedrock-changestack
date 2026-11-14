@@ -24,7 +24,7 @@ final class BedrockFirstPersonItemRenderingTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-        for (final var item : List.of(Items.CROSSBOW, Items.ARROW, Items.FIREWORK_ROCKET, Items.FILLED_MAP)) {
+        for (final var item : List.of(Items.BOW, Items.CROSSBOW, Items.ARROW, Items.FIREWORK_ROCKET, Items.FILLED_MAP)) {
             if (!item.builtInRegistryHolder().areComponentsBound()) item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
         }
     }
@@ -32,13 +32,25 @@ final class BedrockFirstPersonItemRenderingTest {
     @Test
     void distinguishesStandbyAndLoadedProjectileGeometriesWithoutRetainingTheOldCharge() {
         final var crossbow = new ItemStack(Items.CROSSBOW);
-        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(List.of(new ItemStack(Items.ARROW))));
-        assertEquals(4, BedrockFirstPersonItemRendering.animationFrame(crossbow));
+        assertEquals(4, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(List.of(new ItemStack(Items.FIREWORK_ROCKET))));
-        assertEquals(5, BedrockFirstPersonItemRendering.animationFrame(crossbow));
+        assertEquals(5, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
-        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
+    }
+
+    @Test
+    void selectsBowDrawFramesAndResetsWhenUseEnds() {
+        final var bow = new ItemStack(Items.BOW);
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(bow, false, 0F));
+        assertEquals(1, BedrockFirstPersonItemRendering.animationFrame(bow, true, 0F));
+        assertEquals(1, BedrockFirstPersonItemRendering.animationFrame(bow, true, 4.99F));
+        assertEquals(2, BedrockFirstPersonItemRendering.animationFrame(bow, true, 5F));
+        assertEquals(3, BedrockFirstPersonItemRendering.animationFrame(bow, true, 10F));
+        assertEquals(3, BedrockFirstPersonItemRendering.animationFrame(bow, true, 20F));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(bow, false, 20F));
     }
 
     @Test

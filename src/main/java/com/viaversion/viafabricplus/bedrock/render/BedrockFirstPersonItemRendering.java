@@ -17,7 +17,13 @@ final class BedrockFirstPersonItemRendering {
         return main.is(Items.FILLED_MAP) || off.is(Items.FILLED_MAP) || active.is(Items.CROSSBOW);
     }
 
-    static int animationFrame(final ItemStack stack) {
+    static int animationFrame(final ItemStack stack, final boolean using, final float useTicks) {
+        if (stack.is(Items.BOW)) {
+            // Bedrock's authored bow stages split its ten-tick visual charge in half.
+            if (!using) return 0;
+            if (useTicks >= 10F) return 3;
+            return useTicks >= 5F ? 2 : 1;
+        }
         if (!stack.is(Items.CROSSBOW)) return 0;
         final var projectiles = stack.get(DataComponents.CHARGED_PROJECTILES);
         if (projectiles == null || projectiles.isEmpty()) return 0;

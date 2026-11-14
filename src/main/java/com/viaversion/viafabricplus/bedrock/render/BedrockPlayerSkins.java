@@ -723,14 +723,17 @@ public final class BedrockPlayerSkins {
         queries.put("is_spectator", state.isSpectator);
         final Geometry geometry = geometry(appearance, true);
         if (geometry != null) queries.putAll(geometry.queries());
+        final boolean viewBobbing = Minecraft.getInstance().options.bobView().get();
+        final Map<String, Float> variables = actorVariables(player, state, true);
+        variables.put("bob_animation", viewBobbing ? 1F : 0F);
         final var frame = BedrockFirstPersonInput.bind(
-                new BedrockActorAnimation.Frame(queries, actorVariables(player, state, true), Map.of("is_first_person", 1)),
+                new BedrockActorAnimation.Frame(queries, variables, Map.of("is_first_person", 1)),
                 itemAnimation(player, items.mainHandItem, items.offHandItem), items.oldMainHandHeight,
                 items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
         appearance.firstPersonActor.commands(BedrockActorState.animations(player.getUUID()));
         final var pose = appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
                 frame.withParentSetup(BedrockPlayerAttachables.parentSetup(player, state, frame, true, items.mainHandItem, items.offHandItem)), false, null, null);
-        final var camera = Minecraft.getInstance().options.bobView().get()
+        final var camera = viewBobbing
                 ? appearance.firstPersonCamera.sample(player.xRotO, player.getXRot(), player.yRotO, player.getYRot(),
                     partialTick, System.nanoTime() / 1_000_000_000D)
                 : BedrockFirstPersonCamera.Rotation.ZERO;

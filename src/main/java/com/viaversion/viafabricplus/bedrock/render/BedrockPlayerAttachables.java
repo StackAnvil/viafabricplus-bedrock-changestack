@@ -36,8 +36,10 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.joml.Matrix4f;
@@ -166,7 +168,11 @@ public final class BedrockPlayerAttachables {
                     || !BedrockPlayerSkins.options(state.skin).rendering().getOrDefault("enable_attachables", true))) continue;
             final Map<String, Object> context = Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
             final Map<String, Object> itemQueries = new HashMap<>(queries);
-            itemQueries.put("get_animation_frame", BedrockFirstPersonItemRendering.animationFrame(stack));
+            final boolean usingBow = hand && stack.is(Items.BOW) && entity.isUsingItem()
+                    && slot == (entity.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND)
+                    && ItemStack.isSameItemSameComponents(stack, entity.getUseItem());
+            itemQueries.put("get_animation_frame", BedrockFirstPersonItemRendering.animationFrame(
+                    stack, usingBow, usingBow ? entity.getTicksUsingItem(partialTick) : 0F));
             final Map<String, Float> variables = Map.of("is_first_person", firstPerson ? 1F : 0F,
                     "is_enchanted", stack.hasFoil() ? 1F : 0F,
                     "is_patterned", appearance.patterned() ? 1F : 0F);
