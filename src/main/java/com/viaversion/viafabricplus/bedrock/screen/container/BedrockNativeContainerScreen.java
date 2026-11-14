@@ -92,8 +92,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             "button.drop_one", new SlotInput(ContainerInput.THROW, 0),
             "button.drop_all", new SlotInput(ContainerInput.THROW, 1),
             "button.coalesce_stack", new SlotInput(ContainerInput.PICKUP_ALL, 0));
-    /** A logical container's Java menu is the largest chest; its player slots follow these container slots. */
-    private static final int LOGICAL_JAVA_WINDOW = 54;
+    /** Player slots follow the bounded Java prefix of a logical container. */
+    private final int logicalJavaSlots;
     private final ClientPacketListener owner;
     private final AbstractContainerScreen<?> ordinary;
     /** Scene slot order: container slots, then 27 inventory and 9 hotbar slots. */
@@ -223,13 +223,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                                 final boolean nativeActions, final long sequence, final LongSupplier clock, final BooleanSupplier currentOwner,
                                 final NativeLogicalContents<ClientPacketListener, AbstractContainerMenu> logical) {
         super(ordinary.getMenu(), inventory, title);
-        if (logical != null && (!nativeActions || this.menu.slots.size() != LOGICAL_JAVA_WINDOW + 36))
-            throw new IllegalArgumentException("Logical native inventory needs native actions and the largest chest menu");
+        this.logicalJavaSlots = logical == null ? 0 : ContainerUi.Kind.LOGICAL_CHEST.javaContainerSlots(logical.size());
+        if (logical != null && (!nativeActions || this.menu.slots.size() != this.logicalJavaSlots + 36))
+            throw new IllegalArgumentException("Logical native inventory needs native actions and matching chest rows");
         this.logical = logical;
         if (logical == null) this.sceneSlots = this.menu.slots;
         else {
             final List<Slot> slots = new ArrayList<>(logical.slots());
-            slots.addAll(this.menu.slots.subList(LOGICAL_JAVA_WINDOW, LOGICAL_JAVA_WINDOW + 36));
+            slots.addAll(this.menu.slots.subList(this.logicalJavaSlots, this.logicalJavaSlots + 36));
             this.sceneSlots = List.copyOf(slots);
         }
         // Replacements share the original menu host, never a retired native renderer.
@@ -970,8 +971,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     /** The scene index of a slot, or -1 for a Java menu slot that only stands in for a logical one. */
     private int sceneIndex(final Slot slot) {
         if (this.logical == null || slot instanceof NativeLogicalContents.LogicalSlot) return slot.index;
-        return slot.index >= LOGICAL_JAVA_WINDOW && slot.index < LOGICAL_JAVA_WINDOW + 36
-                ? this.logical.size() + slot.index - LOGICAL_JAVA_WINDOW : -1;
+        return slot.index >= this.logicalJavaSlots && slot.index < this.logicalJavaSlots + 36
+                ? this.logical.size() + slot.index - this.logicalJavaSlots : -1;
     }
 
     @Override

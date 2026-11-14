@@ -259,9 +259,11 @@ public final class BedrockNativeContainers {
     }
 
     static boolean matches(final AbstractContainerMenu menu, final NativeContainerMessage message) {
-        // A logical container's Java menu is the largest chest; its other slots arrive as native items.
-        if (message.kind().logical())
-            return menu instanceof ChestMenu chest && chest.getRowCount() == 6 && menu.slots.size() == 54 + 36;
+        // Variable-size actors use the required Java rows, capped at the largest chest.
+        if (message.kind().logical()) {
+            final int slots = message.kind().javaContainerSlots(message.containerSlots());
+            return menu instanceof ChestMenu chest && chest.getRowCount() * 9 == slots && menu.slots.size() == slots + 36;
+        }
         return matches(menu, message.kind());
     }
 

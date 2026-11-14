@@ -964,6 +964,51 @@ final class BedrockNativeContainerScreenTest {
         } finally { session.clear(); }
     }
 
+    @Test
+    void variableActorPresentationMatchesItsJavaRowsInsteadOfAlwaysRequiringSix() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var inventory = new Inventory(mock(LocalPlayer.class), new EntityEquipment());
+        final var profile = new NativeContainerMessage(1, 7, 1, ContainerUi.Kind.LOGICAL_CHEST,
+                "Profile", false, true, true, List.of(), 36);
+        assertTrue(BedrockNativeContainers.matches(ChestMenu.fourRows(7, inventory), profile));
+        assertFalse(BedrockNativeContainers.matches(ChestMenu.threeRows(7, inventory), profile));
+        assertFalse(BedrockNativeContainers.matches(ChestMenu.sixRows(7, inventory), profile));
+        final var shop = new NativeContainerMessage(1, 7, 2, ContainerUi.Kind.LOGICAL_CHEST,
+                "Shop", false, true, true, List.of(), 549);
+        assertTrue(BedrockNativeContainers.matches(ChestMenu.sixRows(7, inventory), shop));
+    }
+
+    @Test
+    void variableLogicalScreenKeepsPlayerSlotsAfterItsActualJavaRows() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var inventory = new Inventory(mock(LocalPlayer.class), new EntityEquipment());
+        final var listener = mock(ClientPacketListener.class);
+        final var game = mock(Minecraft.class);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            for (final int size : new int[]{28, 36}) {
+                final var menu = ChestMenu.fourRows(7, inventory);
+                final var contents = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, size);
+                final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                        inventory, Component.empty(), logicalShopProgram(true), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), size, contents);
+                final var slotsField = BedrockNativeContainerScreen.class.getDeclaredField("sceneSlots");
+                slotsField.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                final var slots = (List<Slot>) slotsField.get(screen);
+                assertEquals(size + 36, slots.size());
+                final var sceneIndex = BedrockNativeContainerScreen.class.getDeclaredMethod("sceneIndex", Slot.class);
+                sceneIndex.setAccessible(true);
+                assertEquals(-1, sceneIndex.invoke(screen, menu.getSlot(35)));
+                for (int index = 0; index < 36; index++) {
+                    assertSame(menu.getSlot(36 + index), slots.get(size + index));
+                    assertEquals(size + index, sceneIndex.invoke(screen, menu.getSlot(36 + index)));
+                }
+            }
+        }
+    }
+
     /**
      * Native 1.26.60.5 EggWars shop control: 549 logical slots, Set Favourite at grid position [1,54] of a nine-wide
      * grid (slot 487). The largest Java chest holds only 54 container slots, so the scene reads the logical items and
