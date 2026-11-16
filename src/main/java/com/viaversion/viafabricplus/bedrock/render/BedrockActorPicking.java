@@ -11,6 +11,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -54,6 +56,10 @@ public final class BedrockActorPicking {
     }
 
     public static Entity owner(final Entity proxy) {
+        if (proxy instanceof EnderDragonPart part) {
+            // Java picks a dragon through its parts; Bedrock attacks the dragon itself.
+            return part.parentMob;
+        }
         final var snapshot = STATE.proxyOwner(proxy.getUUID(), BedrockActorState::lifetime);
         return snapshot == null ? null : proxy.level().getEntity(snapshot.owner());
     }
@@ -63,9 +69,10 @@ public final class BedrockActorPicking {
             return vanilla;
         }
         return candidate -> {
-            if (!STATE.eligible(candidate.getUUID(), BedrockActorState::lifetime, camera.getUUID(), uuid -> {
-                final Entity owner = candidate.getUUID().equals(uuid) ? candidate : candidate.level().getEntity(uuid);
-                return owner != null && !owner.isRemoved() && vanilla.test(owner);
+            final Entity identity = candidate instanceof EnderDragonPart part ? part.parentMob : candidate;
+            if (!STATE.eligible(identity.getUUID(), BedrockActorState::lifetime, camera.getUUID(), uuid -> {
+                final Entity owner = identity.getUUID().equals(uuid) ? candidate : candidate.level().getEntity(uuid);
+                return owner != null && !owner.isRemoved() && vanilla.test(pickedAs(owner));
             })) {
                 return false;
             }
@@ -76,6 +83,11 @@ public final class BedrockActorPicking {
             final AABB bounds = bounds(candidate);
             return bounds != null && withinReach(bounds, snapshot.reachPadding(), start, end);
         };
+    }
+
+    /** Java never picks a dragon itself, only its parts; native picking still targets the dragon. */
+    static Entity pickedAs(final Entity owner) {
+        return owner instanceof EnderDragon dragon ? dragon.getSubEntities()[0] : owner;
     }
 
     static boolean withinReach(final AABB pickedBounds, final float padding, final Vec3 start, final Vec3 end) {

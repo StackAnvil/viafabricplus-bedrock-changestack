@@ -8,6 +8,9 @@ package com.viaversion.viafabricplus.bedrock.render;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -17,6 +20,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 
+import java.lang.reflect.Field;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -54,6 +58,37 @@ class BedrockActorAttackTest {
         assertEquals(owner.getUUID(), attack.owner());
         assertEquals(lifetime, attack.lifetime());
         assertEquals(new Position3f(1F, 2F, 3F), attack.position());
+    }
+
+    @Test
+    void attacksTheDragonThroughItsPickedPart() throws Exception {
+        final EnderDragonPart part = mock(EnderDragonPart.class);
+        when(part.getId()).thenReturn(12);
+        final EnderDragon dragon = mock(EnderDragon.class);
+        when(dragon.getUUID()).thenReturn(UUID.randomUUID());
+        final Field parent = EnderDragonPart.class.getField("parentMob");
+        parent.setAccessible(true);
+        parent.set(part, dragon);
+        final UUID lifetime = UUID.randomUUID();
+        final var attack = BedrockActorPicking.attack(part, new EntityHitResult(part, new Vec3(0D, 67D, 2D)),
+                uuid -> dragon.getUUID().equals(uuid) ? lifetime : null, BedrockActorPicking::owner);
+        assertNotNull(attack);
+        assertEquals(12, attack.target());
+        assertEquals(dragon.getUUID(), attack.owner());
+        assertEquals(lifetime, attack.lifetime());
+    }
+
+    @Test
+    void judgesAPublishedDragonPickableThroughItsParts() {
+        final EnderDragonPart part = mock(EnderDragonPart.class);
+        when(part.isPickable()).thenReturn(true);
+        final EnderDragon dragon = mock(EnderDragon.class);
+        when(dragon.isPickable()).thenReturn(false);
+        when(dragon.getSubEntities()).thenReturn(new EnderDragonPart[]{part});
+        assertFalse(EntitySelector.CAN_BE_PICKED.test(dragon));
+        assertTrue(EntitySelector.CAN_BE_PICKED.test(BedrockActorPicking.pickedAs(dragon)));
+        final Entity ordinary = target(3);
+        assertSame(ordinary, BedrockActorPicking.pickedAs(ordinary));
     }
 
     @Test
