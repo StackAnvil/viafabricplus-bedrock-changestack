@@ -50,11 +50,19 @@ public final class BedrockActorMaterialDefinitions {
 
     public static BedrockActorMaterialDefinitions load(final ResourcePackStorage packs) {
         final List<JsonObject> documents = new ArrayList<>();
+        final Map<String, JsonElement> nativeSources = new HashMap<>();
         for (var pack : packs.getPackStackBottomToTop()) {
             for (String path : pack.content().getFilesDeep("materials/", ".material")) {
                 try {
                     final JsonObject document = pack.content().getJson(path);
-                    documents.add(packs.isServerPack(pack) ? document : nativeDefinitions(document));
+                    if (packs.isServerPack(pack)) {
+                        documents.add(serverDefinitions(document, nativeSources));
+                    } else {
+                        if (document.get("materials") instanceof JsonObject materials) {
+                            materials.asMap().forEach((key, value) -> nativeSources.put(key, value.deepCopy()));
+                        }
+                        documents.add(nativeDefinitions(document));
+                    }
                 } catch (RuntimeException invalid) {
                     ViaFabricPlusBedrock.impl().logger().warn("Could not parse actor material definitions {}", path, invalid);
                 }
@@ -73,12 +81,31 @@ public final class BedrockActorMaterialDefinitions {
         final JsonElement materials = compiled.get("materials");
         if (materials == null || !materials.isJsonObject()) return compiled;
         for (final JsonElement definition : materials.getAsJsonObject().asMap().values()) {
-            if (!definition.isJsonObject()) continue;
-            for (final String field : List.of("vertexFields", "+vertexFields", "-vertexFields", "variants",
-                    "vrGeometryShader", "samplerStates", "+samplerStates", "-samplerStates"))
-                definition.getAsJsonObject().remove(field);
+            if (definition.isJsonObject()) stripNativeLayout(definition.getAsJsonObject());
         }
         return compiled;
+    }
+
+    /**
+     * Servers often ship a verbatim copy of the vanilla entity.material. An entry identical to the native entry under
+     * the same key is that native definition. Changed entries keep their own fields, so unverified GPU layouts and
+     * sampler changes still retain the fallback.
+     */
+    static JsonObject serverDefinitions(final JsonObject document, final Map<String, JsonElement> nativeSources) {
+        final JsonObject result = document.deepCopy();
+        if (!(result.get("materials") instanceof JsonObject materials)) return result;
+        for (final var entry : materials.entrySet()) {
+            if (entry.getValue().isJsonObject() && entry.getValue().equals(nativeSources.get(entry.getKey()))) {
+                stripNativeLayout(entry.getValue().getAsJsonObject());
+            }
+        }
+        return result;
+    }
+
+    private static void stripNativeLayout(final JsonObject definition) {
+        for (final String field : List.of("vertexFields", "+vertexFields", "-vertexFields", "variants",
+                "vrGeometryShader", "samplerStates", "+samplerStates", "-samplerStates"))
+            definition.remove(field);
     }
 
     /** Ordinary actors do not supply the verified held-item glint scale and frame inputs. */

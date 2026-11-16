@@ -5,8 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -191,6 +193,26 @@ final class BedrockActorMaterialDefinitionsTest {
         assertTrue(compiled.material("unsafe").isEmpty());
         assertTrue(BedrockActorMaterialDefinitions.read(List.of(source)).material("custom").isEmpty());
         assertTrue(source.getAsJsonObject("materials").getAsJsonObject("entity_static").has("variants"));
+    }
+
+    @Test
+    void serverCopiesOfNativeDefinitionsResolveWhileChangedSamplersKeepTheFallback() {
+        // Mystrick Games ships a verbatim copy of the vanilla entity.material; its player costumes use entity_alphatest.
+        final String vanilla = """
+            {"entity_static":{"vertexShader":"shaders/entity.vertex","fragmentShader":"shaders/entity.fragment",
+                "vertexFields":[{"field":"Position"},{"field":"Normal"},{"field":"UV0"}],
+                "+samplerStates":[{"samplerIndex":0,"textureFilter":"Point"}]},
+             "entity:entity_static":{"+defines":["USE_OVERLAY"]},
+             "entity_alphatest:entity":{"+defines":["ALPHA_TEST"],"+states":["DisableCulling"]}}
+            """;
+        final var nativeSources = new HashMap<String, JsonElement>();
+        document(vanilla).getAsJsonObject("materials").asMap().forEach(nativeSources::put);
+        final var copy = BedrockActorMaterialDefinitions.serverDefinitions(document(vanilla), nativeSources);
+        assertFalse(BedrockActorMaterialDefinitions.read(List.of(copy)).material("entity_alphatest").orElseThrow().cull());
+
+        final var changed = document(vanilla.replace("\"Point\"", "\"Bilinear\""));
+        final var server = BedrockActorMaterialDefinitions.serverDefinitions(changed, nativeSources);
+        assertTrue(BedrockActorMaterialDefinitions.read(List.of(server)).material("entity_alphatest").isEmpty());
     }
 
     @Test
