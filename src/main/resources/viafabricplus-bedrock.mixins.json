@@ -123,6 +123,7 @@
     "features.render.MixinAbstractClientPlayer",
     "features.render.MixinPlayerInfoSkin",
     "features.render.MixinPlayerSkinRenderCache",
+    "features.render.MixinBossHealthOverlay",
     "features.render.MixinPlayerTabOverlay",
     "features.render.MixinBedrockActorPipelines",
     "features.render.MixinBedrockActorRenderType",
