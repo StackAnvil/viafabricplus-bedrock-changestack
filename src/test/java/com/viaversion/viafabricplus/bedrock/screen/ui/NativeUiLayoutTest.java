@@ -174,6 +174,20 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void unrecognizedAnchorNamesKeepTheDefaultCenteredPlacement() {
+        // Mystrick Games' scoreboard anchors its rows "middle_left"; native centers them like an unanchored panel.
+        final JsonObject owner = node("image", 100, 60);
+        final JsonObject rows = node("panel", 40, 20);
+        rows.addProperty("anchor_from", "middle_left");
+        rows.addProperty("anchor_to", "middle_left");
+        children(owner, rows);
+        final var box = layout(scene(owner), 400, 400);
+        final var bounds = box.children().getFirst().bounds();
+        assertEquals(box.bounds().x() + 30, bounds.x());
+        assertEquals(box.bounds().y() + 20, bounds.y());
+    }
+
+    @Test
     void retainsAnchorsAndOffsetsInsidePanelChildrenOfStacks() {
         final JsonObject stack = node("stack_panel", 372, 100);
         stack.addProperty("orientation", "horizontal");

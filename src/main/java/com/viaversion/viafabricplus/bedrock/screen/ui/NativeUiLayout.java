@@ -292,8 +292,8 @@ public final class NativeUiLayout {
         }
         final String defaultAnchor = container != null && container.type().equals("grid")
                 && container.string("grid_item_template", "").isEmpty() ? "top_left" : "center";
-        final float[] from = anchor(node.string("anchor_from", defaultAnchor));
-        final float[] to = anchor(node.string("anchor_to", defaultAnchor));
+        final float[] from = anchor(node.string("anchor_from", defaultAnchor), defaultAnchor);
+        final float[] to = anchor(node.string("anchor_to", defaultAnchor), defaultAnchor);
         // Stack panels own child positions and only apply anchors when explicitly enabled.
         final boolean stacked = container != null && container.type().equals("stack_panel");
         final boolean anchored = !stacked || container.flag("use_child_anchors", false);
@@ -593,7 +593,11 @@ public final class NativeUiLayout {
         }
     }
 
-    private static float[] anchor(final String name) {
+    /**
+     * An unrecognized name keeps the control's default anchor. Native places a panel anchored as "middle_left"
+     * (Mystrick Games' scoreboard) centered on both axes, the same as an unanchored panel.
+     */
+    private static float[] anchor(final String name, final String fallback) {
         return switch (name) {
             case "top_left" -> new float[]{0, 0};
             case "top_middle" -> new float[]{.5F, 0};
@@ -604,7 +608,7 @@ public final class NativeUiLayout {
             case "bottom_left" -> new float[]{0, 1};
             case "bottom_middle" -> new float[]{.5F, 1};
             case "bottom_right" -> new float[]{1, 1};
-            default -> throw new IllegalArgumentException("Unsupported native UI anchor");
+            default -> anchor(fallback, "center");
         };
     }
 
