@@ -26,4 +26,17 @@ final class BedrockAirMovementTest {
         assertEquals(0x3BE0C9DB, Float.floatToRawIntBits(BedrockAirMovement.afterVerticalDrag(0.007D, 0.98F)));
     }
 
+    @Test
+    void slowFallingFromRestKeepsFullGravityForTheFirstTick() {
+        // Native 1.26.60.5 auth-input motion after a teleport into the air with slow falling.
+        final int[] nativeMotion = {0xBDA0902E, 0xBDB16C1E, 0xBDC1F1BD, 0xBDD222C4, 0xBDE200E5, 0xBDF18DC7};
+        double motion = 0D;
+        for (final int expected : nativeMotion) {
+            final double javaGravity = motion <= 0D ? 0.01D : 0.08D;
+            final float gravity = BedrockAirMovement.afterGravity(motion, BedrockAirMovement.effectiveGravity(motion, 0.08D, javaGravity));
+            motion = BedrockAirMovement.afterVerticalDrag(gravity, 0.98F);
+            assertEquals(expected, Float.floatToRawIntBits((float) motion));
+        }
+    }
+
 }

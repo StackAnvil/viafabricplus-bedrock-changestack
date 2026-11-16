@@ -169,8 +169,10 @@ public abstract class MixinLivingEntity {
 
     @ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"), require = 1, allow = 1)
     private double retainNativeAirGravity(final double gravity, @Share("bedrockAirGravity") final LocalDoubleRef retained) {
-        retained.set(gravity);
-        return gravity;
+        final double effective = (Object) this instanceof LocalPlayer player && BedrockAirMovement.applies(player)
+                ? BedrockAirMovement.effectiveGravity(player.getDeltaMovement().y, player.getGravity(), gravity) : gravity;
+        retained.set(effective);
+        return effective;
     }
 
     @Definition(id = "movementY", local = @Local(type = double.class, name = "movementY"))

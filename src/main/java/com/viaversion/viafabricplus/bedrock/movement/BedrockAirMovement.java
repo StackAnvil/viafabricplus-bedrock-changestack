@@ -29,6 +29,14 @@ public final class BedrockAirMovement {
                 motion.y, MotionFriction.belowCutoff((float) motion.z) ? Math.copySign(0D, motion.z) : motion.z);
     }
 
+    /**
+     * Native slow falling lowers gravity only while the player already moves down. From rest, the first tick keeps
+     * full gravity; Java also lowers it at zero vertical motion.
+     */
+    public static double effectiveGravity(final double motionY, final double baseGravity, final double javaGravity) {
+        return motionY == 0D ? baseGravity : javaGravity;
+    }
+
     public static float afterGravity(final double motionY, final double gravity) {
         // ApplyGravity stores float motion before the separate drag system reads it.
         return (float) motionY - (float) gravity;
