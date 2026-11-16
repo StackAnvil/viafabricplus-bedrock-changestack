@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_25",
   "priority": 1001,
   "client": [
+    "features.chat.MixinInsecureChatToast",
     "features.screen.GuiGraphicsExtractorAccess",
     "compat.moreculling.MixinMoreCullingOcclusion",
     "compat.emf.MixinEmfModelRoots",
