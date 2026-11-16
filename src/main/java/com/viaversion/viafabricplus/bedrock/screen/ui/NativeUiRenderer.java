@@ -173,6 +173,13 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     }
 
     static int color(final NativeUiScene.Node node, final String property, final float alpha) {
+        final var value = node.properties().get(property);
+        if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+            // Labels accept the same color names as images, such as BonfireMC's "yellow" form title.
+            final NativeUiColor named = NativeUiColor.parse(value);
+            return textChannel(alpha) << 24 | textChannel(named.red()) << 16 | textChannel(named.green()) << 8
+                | textChannel(named.blue());
+        }
         final int red = textChannel(NativeUiLayout.vector(node, property, 0, 1));
         final int green = textChannel(NativeUiLayout.vector(node, property, 1, 1));
         final int blue = textChannel(NativeUiLayout.vector(node, property, 2, 1));

@@ -144,7 +144,7 @@ public final class NativeUiLayout {
                 height = dimension(node, "size", 1, environment, width, height, 0, 0, intrinsic.height);
                 height = constrain(node, 1, height, environment, width, height, 0, 0);
             }
-            final List<Size> children = this.children(node, width, height);
+            final List<Size> children = this.activeState(node, this.children(node, width, height));
             final Size content = this.content(node, children, width, height);
             // Native %c sums child dimensions independently of their placement and stack axis.
             // Keep spatial content extents separate for default sizing and scrolling.
@@ -171,6 +171,36 @@ public final class NativeUiLayout {
         }
         final Size result = new Size(width, height);
         cache.put(environment, result);
+        return result;
+    }
+
+    /**
+     * A native Button shows one state control at a time, so only that state counts toward %c and maximum child sizes.
+     * Without retained state visibility, the first visible control in default, hover, pressed, locked order is shown.
+     */
+    private List<Size> activeState(final NativeUiScene.Node node, final List<Size> children) {
+        if (!node.type().equals("button")) return children;
+        final List<String> states = new ArrayList<>();
+        for (final String property : List.of("default_control", "hover_control", "pressed_control", "locked_control")) {
+            final String name = node.string(property, "");
+            if (!name.isEmpty() && !states.contains(name)) states.add(name);
+        }
+        String active = null;
+        for (final String state : states) {
+            for (final var child : node.children()) {
+                if (child.name().equals(state) && this.visibleNodes.getOrDefault(child, true)) {
+                    active = state;
+                    break;
+                }
+            }
+            if (active != null) break;
+        }
+        if (active == null) return children;
+        final List<Size> result = new ArrayList<>(children);
+        for (int i = 0; i < result.size(); i++) {
+            final String name = node.children().get(i).name();
+            if (states.contains(name) && !name.equals(active)) result.set(i, EMPTY);
+        }
         return result;
     }
 

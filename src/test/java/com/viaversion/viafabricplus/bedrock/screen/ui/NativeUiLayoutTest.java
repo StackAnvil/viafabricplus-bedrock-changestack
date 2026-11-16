@@ -174,6 +174,36 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void buttonsSizeTheirChildrenFromOneStateControl() {
+        // BonfireMC's close button is "100%c" around 17x17 default, hover and pressed panels; native shows one state.
+        final JsonObject header = node("panel", 200, 21);
+        final JsonObject close = node("button", "100%c", "100%c");
+        close.addProperty("default_control", "default");
+        close.addProperty("hover_control", "hover");
+        close.addProperty("pressed_control", "pressed");
+        close.addProperty("anchor_from", "top_right");
+        close.addProperty("anchor_to", "top_right");
+        for (final String state : new String[]{"default", "hover", "pressed"}) {
+            final JsonObject panel = node("panel", 17, 17);
+            panel.addProperty("name", state);
+            children(close, panel);
+        }
+        children(header, close);
+        final var button = layout(scene(header), 400, 400).children().getFirst().bounds();
+        assertEquals(17, button.width());
+        assertEquals(17, button.height());
+        assertEquals(layout(scene(header), 400, 400).bounds().x() + 183, button.x());
+        assertEquals(new NativeUiColor(1, 1, 0, 1).argb(1),
+            NativeUiRenderer.color(scene(labelWithColor("yellow")).root(), 1));
+    }
+
+    private static JsonObject labelWithColor(final String color) {
+        final JsonObject label = node("label", 40, 10);
+        label.addProperty("color", color);
+        return label;
+    }
+
+    @Test
     void unrecognizedAnchorNamesKeepTheDefaultCenteredPlacement() {
         // Mystrick Games' scoreboard anchors its rows "middle_left"; native centers them like an unanchored panel.
         final JsonObject owner = node("image", 100, 60);
