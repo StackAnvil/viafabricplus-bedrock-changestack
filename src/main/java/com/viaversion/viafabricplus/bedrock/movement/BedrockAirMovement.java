@@ -28,4 +28,13 @@ public final class BedrockAirMovement {
         return new Vec3(MotionFriction.belowCutoff((float) motion.x) ? Math.copySign(0D, motion.x) : motion.x,
                 motion.y, MotionFriction.belowCutoff((float) motion.z) ? Math.copySign(0D, motion.z) : motion.z);
     }
+
+    public static float afterGravity(final double motionY, final double gravity) {
+        // ApplyGravity stores float motion before the separate drag system reads it.
+        return (float) motionY - (float) gravity;
+    }
+
+    public static float afterVerticalDrag(final double motionY, final float friction) {
+        return (float) motionY * friction;
+    }
 }

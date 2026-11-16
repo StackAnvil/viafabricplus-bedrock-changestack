@@ -14,4 +14,16 @@ final class BedrockAirMovementTest {
         assertEquals(0.002D, motion.z);
     }
 
+    @Test
+    void gravityAndDragKeepSeparateFloatStoresAtTheNativeBoundaries() {
+        // Original 1.26.60.5 ApplyGravity and MobMovementDrag::Air instruction blocks.
+        final float crossingZero = BedrockAirMovement.afterGravity(Float.intBitsToFloat(0x3D9D17FC), 0.08D);
+        assertEquals(0xBB57E1C0, Float.floatToRawIntBits(crossingZero));
+        assertEquals(0xBB539070, Float.floatToRawIntBits(BedrockAirMovement.afterVerticalDrag(crossingZero, 0.98F)));
+        final float fallingFromColumn = BedrockAirMovement.afterGravity(Float.intBitsToFloat(0x3EE1AA38), 0.08D);
+        assertEquals(0x3EB8B476, Float.floatToRawIntBits(fallingFromColumn));
+        assertEquals(0x3EB502C6, Float.floatToRawIntBits(BedrockAirMovement.afterVerticalDrag(fallingFromColumn, 0.98F)));
+        assertEquals(0x3BE0C9DB, Float.floatToRawIntBits(BedrockAirMovement.afterVerticalDrag(0.007D, 0.98F)));
+    }
+
 }

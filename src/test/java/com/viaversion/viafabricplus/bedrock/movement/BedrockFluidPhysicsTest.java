@@ -49,6 +49,21 @@ class BedrockFluidPhysicsTest {
     }
 
     @Test
+    void bubbleContactsRoundBeforeTheNextContactAndCancelExactly() {
+        // Original 1.26.60.5 callback 0x145dcf4e0, supplied at the installed entry-frame motion.
+        final float entering = Float.intBitsToFloat(0xBDA0902E);
+        assertEquals(0x3CB0F27C, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(entering, false, true)));
+        final float firstInside = BedrockFluidPhysics.bubbleColumnY(entering, false, false);
+        assertEquals(0x3D2A64C2, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(firstInside, false, false)));
+        assertEquals(0, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(-0.1F, false, true)));
+        assertEquals(0, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(-0.06F, false, false)));
+        assertEquals(0x3FE66666, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(1.75F, false, true)));
+        assertEquals(0x3F333333, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(0.69F, false, false)));
+        assertEquals(0xBF666666, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(-0.89F, true, true)));
+        assertEquals(0xBE99999A, Float.floatToRawIntBits(BedrockFluidPhysics.bubbleColumnY(-0.29F, true, false)));
+    }
+
+    @Test
     void lavaContactUsesItsOwnBodyInsetAtSourceEntryAndExit() {
         final BlockGetter level = mock(BlockGetter.class);
         final FluidState dry = mock(FluidState.class);

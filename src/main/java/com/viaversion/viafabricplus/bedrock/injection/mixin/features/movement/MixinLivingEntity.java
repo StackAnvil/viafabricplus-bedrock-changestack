@@ -27,6 +27,9 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
@@ -148,6 +151,30 @@ public abstract class MixinLivingEntity {
         }
         return entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)
                 ? BedrockAirMovement.afterCollision(motion) : motion;
+    }
+
+    @ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"), require = 1, allow = 1)
+    private double retainNativeAirGravity(final double gravity, @Share("bedrockAirGravity") final LocalDoubleRef retained) {
+        retained.set(gravity);
+        return gravity;
+    }
+
+    @Definition(id = "movementY", local = @Local(type = double.class, name = "movementY"))
+    @Expression("movementY - ?")
+    @ModifyExpressionValue(method = "travelInAir", at = @At("MIXINEXTRAS:EXPRESSION"), require = 1, allow = 1)
+    private double roundNativeAirGravity(final double difference, @Local(name = "movementY") final double motionY,
+                                         @Share("bedrockAirGravity") final LocalDoubleRef gravity) {
+        return (Object) this instanceof LocalPlayer player && BedrockAirMovement.applies(player)
+                ? BedrockAirMovement.afterGravity(motionY, gravity.get()) : difference;
+    }
+
+    @Definition(id = "movementY", local = @Local(type = double.class, name = "movementY"))
+    @Expression("movementY * ?")
+    @ModifyExpressionValue(method = "travelInAir", at = @At("MIXINEXTRAS:EXPRESSION"), require = 1, allow = 1)
+    private double roundNativeAirDrag(final double result, @Local(name = "movementY") final double motionY,
+                                      @Local(name = "verticalFriction") final float friction) {
+        return (Object) this instanceof LocalPlayer player && BedrockAirMovement.applies(player)
+                ? BedrockAirMovement.afterVerticalDrag(motionY, friction) : result;
     }
 
     @Shadow

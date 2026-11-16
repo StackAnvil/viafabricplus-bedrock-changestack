@@ -13,6 +13,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalCollisions;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockMovementPosition;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -42,6 +44,9 @@ public abstract class MixinEntityCollisionReplay {
     @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"))
     private Vec3 recordCollisionInputs(final Entity actor, final Vec3 motion, final Operation<Vec3> original,
                                        @Local(argsOnly = true) final LocalRef<Vec3> requested) {
+        if (actor instanceof LocalPlayer player && BedrockMovementPosition.applies(player)) {
+            actor.setBoundingBox(BedrockMovementPosition.round(actor.getBoundingBox()));
+        }
         return PhysicalCollisions.collide(actor, motion, effective -> {
             requested.set(effective);
             return original.call(actor, effective);

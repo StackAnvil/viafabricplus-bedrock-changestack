@@ -25,14 +25,16 @@ import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
-import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockMovementPosition;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -54,10 +56,29 @@ public abstract class MixinEntity {
     @Definition(id = "movementLength", local = @Local(type = double.class, ordinal = 0))
     @Expression("movementLength > ?")
     @ModifyExpressionValue(method = "move", at = @At("MIXINEXTRAS:EXPRESSION"), require = 1, allow = 1)
-    private boolean retainNativeSmallDisplacement(final boolean aboveCutoff, @Local(ordinal = 0) final double movementLength) {
-        // Collision has already resolved the request. Java's length gate must not erase native drift.
+    private boolean finalizeNativeDisplacement(final boolean aboveCutoff, @Local(ordinal = 0) final double movementLength) {
+        // Native finalizes the stored box even when collision resolves to zero displacement.
         return aboveCutoff || (Object) this instanceof LocalPlayer player
-                && BedrockAirMovement.applies(player) && movementLength > 0D;
+                && BedrockMovementPosition.applies(player) && Double.isFinite(movementLength);
+    }
+
+    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", ordinal = 1), require = 1, allow = 1)
+    private Vec3 advanceNativeBounds(final Vec3 position, final Vec3 resolved, final Operation<Vec3> original,
+                                     @Share("nativeMovedBox") final LocalRef<AABB> bounds) {
+        if ((Object) this instanceof LocalPlayer player && BedrockMovementPosition.applies(player)) {
+            final var result = BedrockMovementPosition.advance(player.getBoundingBox(), resolved);
+            bounds.set(result.bounds());
+            return result.position();
+        }
+        return original.call(position, resolved);
+    }
+
+    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setPos(Lnet/minecraft/world/phys/Vec3;)V"), require = 1, allow = 1)
+    private void retainNativeBounds(final Entity entity, final Vec3 position, final Operation<Void> original,
+                                     @Share("nativeMovedBox") final LocalRef<AABB> bounds) {
+        original.call(entity, position);
+        // setPos rebuilds Java's box from dimensions. Keep the independently rounded native endpoints.
+        if (bounds.get() != null) entity.setBoundingBox(bounds.get());
     }
 
     @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setOnGroundWithMovement(ZZLnet/minecraft/world/phys/Vec3;)V"))
@@ -66,6 +87,26 @@ public abstract class MixinEntity {
         final boolean nativeGround = entity instanceof LocalPlayer player && BedrockGroundState.applies(player)
                 ? BedrockGroundState.ground(entity.onGround(), (float) requested.y, (float) movement.y) : ground;
         original.call(entity, nativeGround, horizontalCollision, movement);
+    }
+
+    @WrapOperation(method = "handleOnAboveBubbleColumn", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setDeltaMovement(DDD)V"), require = 1, allow = 1)
+    private static void roundNativeSurfaceBubbleImpulse(final Entity entity, final double x, final double y, final double z,
+                                                        final Operation<Void> original, @Local(argsOnly = true) final boolean descending,
+                                                        @Local final Vec3 motion) {
+        original.call(entity, x, nativeBubbleColumnY(entity, motion.y, y, descending, true), z);
+    }
+
+    @WrapOperation(method = "handleOnInsideBubbleColumn", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setDeltaMovement(DDD)V"), require = 1, allow = 1)
+    private static void roundNativeInsideBubbleImpulse(final Entity entity, final double x, final double y, final double z,
+                                                       final Operation<Void> original, @Local(argsOnly = true) final boolean descending,
+                                                       @Local final Vec3 motion) {
+        original.call(entity, x, nativeBubbleColumnY(entity, motion.y, y, descending, false), z);
+    }
+
+    private static double nativeBubbleColumnY(final Entity entity, final double motionY, final double vanillaY,
+                                              final boolean descending, final boolean surface) {
+        return entity instanceof LocalPlayer player && BedrockGroundState.applies(player) && !player.getAbilities().flying
+                ? BedrockFluidPhysics.bubbleColumnY(motionY, descending, surface) : vanillaY;
     }
 
     @WrapOperation(method = "updateSwimming", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isUnderWater()Z"), require = 1, allow = 1)

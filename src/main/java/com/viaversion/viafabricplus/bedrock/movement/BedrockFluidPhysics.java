@@ -35,6 +35,13 @@ public final class BedrockFluidPhysics {
     private BedrockFluidPhysics() {
     }
 
+    public static float bubbleColumnY(final double motionY, final boolean descending, final boolean surface) {
+        // Native InsideBubbleColumn rounds each contact before the next cell reads motion.
+        final float accelerated = (float) motionY + (descending ? -0.03F : surface ? 0.1F : 0.06F);
+        return descending ? Math.max(surface ? -0.9F : -0.3F, accelerated)
+                : Math.min(surface ? 1.8F : 0.7F, accelerated);
+    }
+
     public static BlockPos aboveBodyCenter(final AABB box) {
         // The native trigger calculates its center in single precision before flooring each coordinate.
         final float x = (float) box.minX + ((float) box.maxX - (float) box.minX) * 0.5F;
