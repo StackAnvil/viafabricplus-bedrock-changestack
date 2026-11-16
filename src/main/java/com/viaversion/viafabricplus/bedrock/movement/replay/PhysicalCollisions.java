@@ -6,9 +6,11 @@
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import com.google.common.collect.ImmutableList;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockCollisionContacts;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockSneakSupport;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -47,7 +49,8 @@ public final class PhysicalCollisions {
         final Vec3 effective = capped == motion ? requested : new Vec3(capped.x(), capped.y(), capped.z());
         final Move previous = CURRENT.get();
         CURRENT.set(new Move(actor, cache, MovementCollisionQuery.bounds(box(actor.getBoundingBox()), capped, actor.maxUpStep()),
-                actor instanceof LocalPlayer player && BedrockAirMovement.applies(player)));
+                actor instanceof LocalPlayer player && BedrockAirMovement.applies(player),
+                actor instanceof LocalPlayer local && (BedrockAirMovement.applies(local) || swimmingNatively(local))));
         try {
             // Native captures a collision request even when its resulting displacement is zero.
             final List<VoxelShape> colliders = collect(actor.level());
@@ -74,7 +77,7 @@ public final class PhysicalCollisions {
     /** Native fixed order applies to the admitted local player's movement and step queries. */
     public static ImmutableList<Direction.Axis> axisOrder(final ImmutableList<Direction.Axis> java) {
         final Move move = CURRENT.get();
-        return move != null && move.nativeOrder ? NATIVE_AXIS_ORDER : java;
+        return move != null && move.nativeAxes ? NATIVE_AXIS_ORDER : java;
     }
 
     public static boolean processesZeroRequests() {
@@ -156,5 +159,16 @@ public final class PhysicalCollisions {
         return new CollisionContact.Box((float) box.minX, (float) box.minY, (float) box.minZ, (float) box.maxX, (float) box.maxY, (float) box.maxZ);
     }
 
-    private record Move(Entity actor, PhysicalCollisionCache cache, CollisionContact.Box query, boolean nativeOrder) {}
+    /**
+     * Native ActorMove resolves water movement in the same fixed axis order. A flowing-water crossing pressed against
+     * a wall corner keeps X blocked while Z still overlaps the wall, where Java's larger-axis-first order slides free.
+     * Lava and stationary-overlap recovery keep their separately verified scope.
+     */
+    private static boolean swimmingNatively(final LocalPlayer player) {
+        return BedrockInputPermissions.isBedrockConnection() && player.isInWater() && !player.isInLava()
+                && !player.getAbilities().flying && !player.isPassenger() && !player.isFallFlying()
+                && PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player;
+    }
+
+    private record Move(Entity actor, PhysicalCollisionCache cache, CollisionContact.Box query, boolean nativeOrder, boolean nativeAxes) {}
 }

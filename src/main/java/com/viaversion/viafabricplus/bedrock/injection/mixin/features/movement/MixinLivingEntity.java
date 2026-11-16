@@ -34,6 +34,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockMoveRelative;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
@@ -70,6 +71,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity {
+
+    // Native applies a liquid current once per tick, before travel, from the same contact that admits wet physics.
+    // Java refreshes fluid contact again after landing and would push a player entering water one tick early.
+    @WrapOperation(method = "checkFallDamage", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;updateFluidInteraction()Z"), require = 1, allow = 1)
+    private boolean keepNativeCurrentTiming(final LivingEntity entity, final Operation<Boolean> original) {
+        if (!(entity instanceof LocalPlayer player) || !BedrockGroundState.applies(player)) {
+            return original.call(entity);
+        }
+        final Vec3 motion = entity.getDeltaMovement();
+        final boolean inFluid = original.call(entity);
+        entity.setDeltaMovement(motion);
+        return inFluid;
+    }
 
     @Shadow
     protected abstract void completeUsingItem();
