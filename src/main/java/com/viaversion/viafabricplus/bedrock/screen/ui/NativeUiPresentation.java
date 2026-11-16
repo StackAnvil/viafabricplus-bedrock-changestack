@@ -18,17 +18,20 @@ import java.util.function.Predicate;
 /** Selects native visual states before layout while preserving control identities. */
 public final class NativeUiPresentation {
     private static final List<String> SLIDER_STATES = List.of("default_control", "hover_control");
+    private static final List<String> TOGGLE_STATES = List.of("checked_control", "unchecked_control",
+        "checked_hover_control", "unchecked_hover_control", "checked_locked_control", "unchecked_locked_control",
+        "checked_locked_hover_control", "unchecked_locked_hover_control");
     private static final List<String> THUMB_STATES = List.of("default_control", "hover_control", "locked_control", "indent_control");
 
     private NativeUiPresentation() {}
 
-    public static boolean updateSliderStates(final NativeUiScene.Node root,
+    public static boolean updateStateControls(final NativeUiScene.Node root,
                                       final Predicate<NativeUiScene.Node> hovered,
                                       final Predicate<NativeUiScene.Node> selected) {
-        return updateSliderStates(root, true, true, false, null, hovered, selected);
+        return updateStateControls(root, true, true, false, null, hovered, selected);
     }
 
-    private static boolean updateSliderStates(final NativeUiScene.Node node, final boolean inheritedVisible,
+    private static boolean updateStateControls(final NativeUiScene.Node node, final boolean inheritedVisible,
                                                final boolean inheritedEnabled, final boolean stateBranch,
                                                final Boolean activeState, final Predicate<NativeUiScene.Node> hovered,
                                                final Predicate<NativeUiScene.Node> selected) {
@@ -45,16 +48,22 @@ public final class NativeUiPresentation {
         final List<String> states = switch (node.type()) {
             case "slider" -> SLIDER_STATES;
             case "slider_box" -> THUMB_STATES;
+            case "toggle" -> TOGGLE_STATES;
             default -> List.of();
         };
         final String selectedName;
         if (states.isEmpty()) {
             selectedName = "";
         } else {
-            final String selectedProperty = node.type().equals("slider_box")
+            final String selectedProperty = node.type().equals("toggle")
+                ? (node.flag("toggle_state", false) ? "checked" : "unchecked")
+                    + (!enabled ? "_locked" : "") + (hovered.test(node) ? "_hover" : "") + "_control"
+                : node.type().equals("slider_box")
                 ? !enabled ? "locked_control" : selected.test(node) ? "indent_control" : hovered.test(node) ? "hover_control" : "default_control"
                 : hovered.test(node) ? "hover_control" : "default_control";
-            selectedName = node.string(selectedProperty, "");
+            final String requestedName = node.string(selectedProperty, "");
+            selectedName = !requestedName.isEmpty() || !node.type().equals("toggle") ? requestedName
+                : node.string((node.flag("toggle_state", false) ? "checked" : "unchecked") + "_control", "");
         }
         for (final var child : node.children()) {
             Boolean active = null;
@@ -65,7 +74,7 @@ public final class NativeUiPresentation {
                     break;
                 }
             }
-            changed |= updateSliderStates(child, visible, enabled, stateBranch || active != null, active, hovered, selected);
+            changed |= updateStateControls(child, visible, enabled, stateBranch || active != null, active, hovered, selected);
         }
         return changed;
     }

@@ -10,6 +10,44 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiLayoutTest {
     @Test
+    void contentSizedToggleRowKeepsItsWrappedLabelAboveTheFollowingCaption() {
+        final JsonObject root = node("stack_panel", 200, "100%c");
+        final JsonObject row = node("panel", "100%", "100%c - 16px + 2px");
+        row.add("min_size", pair(0, 16));
+        final JsonObject toggle = node("toggle", 16, 16);
+        final JsonObject label = node("label", 140, 20);
+        label.addProperty("anchor_from", "top_left");
+        label.addProperty("anchor_to", "top_left");
+        label.add("offset", pair(34, 0));
+        children(row, toggle, label);
+        children(root, row, node("label", 200, 12));
+
+        final var box = layout(scene(root), 640, 360);
+        final var toggleRow = box.children().getFirst();
+        final var wrappedLabel = toggleRow.children().get(1).bounds();
+        assertEquals(22, toggleRow.bounds().height());
+        assertTrue(box.children().get(1).bounds().y() >= wrappedLabel.y() + wrappedLabel.height());
+    }
+
+    @Test
+    void childSizeSumsBothAxesIndependentlyOfStackOrientationAndMaximumChildSizing() {
+        for (final String type : new String[]{"panel", "stack_panel"}) {
+            for (final String orientation : new String[]{"vertical", "horizontal"}) {
+                final JsonObject root = node(type, "100%c", "100%c");
+                root.addProperty("orientation", orientation);
+                children(root, node("panel", 16, 16), node("panel", 20, 20));
+                final var summed = layout(scene(root), 640, 360);
+                assertEquals(36, summed.bounds().width());
+                assertEquals(36, summed.bounds().height());
+                root.add("size", pair("100%cm", "100%cm"));
+                final var maximum = layout(scene(root), 640, 360);
+                assertEquals(20, maximum.bounds().width());
+                assertEquals(20, maximum.bounds().height());
+            }
+        }
+    }
+
+    @Test
     void measuresNestedContentAtItsAuthoredWidthWithoutSpeculativeDescendantPasses() {
         JsonObject root = node("label", "100%", 16);
         for (int depth = 0; depth < 20; depth++) {

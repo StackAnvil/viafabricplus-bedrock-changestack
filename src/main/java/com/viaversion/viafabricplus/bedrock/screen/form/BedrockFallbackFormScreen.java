@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,7 +18,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 
 /** Keeps the original form usable when an authored control or asset cannot be rendered. */
-final class BedrockFallbackFormScreen extends Screen {
+final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolicy {
     private final ClientPacketListener owner;
     private final int formId;
     private final BedrockFormScene.Fallback form;
@@ -33,6 +34,9 @@ final class BedrockFallbackFormScreen extends Screen {
         this.form = form;
         this.content = NativeUiText.component(form.content());
     }
+
+    @Override
+    public boolean renderHud() { return this.form.forceRenderBelow(); }
 
     @Override
     protected void init() {
@@ -100,6 +104,12 @@ final class BedrockFallbackFormScreen extends Screen {
         this.responded = true;
         BedrockNativeForms.respond(this.owner, this.formId, action);
         this.minecraft.setScreenAndShow(null);
+    }
+
+    boolean clearDialog(final ClientPacketListener owner) {
+        if (this.owner != owner) return false;
+        this.responded = true;
+        return true;
     }
 
     @Override

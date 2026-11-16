@@ -18,6 +18,12 @@ public interface NativeUiController {
     void cancel();
     void failed(RuntimeException error);
 
+    /** Accept a server-initiated dialog close without sending a user cancellation. */
+    default boolean clearDialog() { return false; }
+
+    /** Keep the game HUD unless the domain's host screen excludes underlying screens. */
+    default boolean renderHud() { return true; }
+
     default Activation dismiss() { this.cancel(); return Activation.CLOSE; }
     default Inputs inputs() { return null; }
     default void refresh() {}

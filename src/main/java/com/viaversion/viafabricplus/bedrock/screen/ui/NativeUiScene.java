@@ -51,9 +51,10 @@ public record NativeUiScene(Node root) {
         final List<Node> children = new ArrayList<>();
         if (value.has("children")) for (final JsonElement child : value.getAsJsonArray("children"))
             children.add(node(child.getAsJsonObject(), depth + 1, count, visible, renderers));
-        final JsonObject properties = new JsonObject();
-        value.entrySet().stream().filter(entry -> !entry.getKey().equals("children"))
-            .forEach(entry -> properties.add(entry.getKey(), entry.getValue().deepCopy()));
+        // The JSON parser created this tree exclusively for this scene. Transfer its properties
+        // after constructing the children rather than duplicating every nested property.
+        final JsonObject properties = value;
+        properties.remove("children");
         final int action = value.has("action") ? value.get("action").getAsBigDecimal().intValueExact() : Integer.MIN_VALUE;
         return new Node(string(value, "name", ""), type, properties, List.copyOf(children), action);
     }

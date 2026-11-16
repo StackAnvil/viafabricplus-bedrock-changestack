@@ -20,16 +20,21 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.InputType;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,6 +50,199 @@ final class NativeUiSceneScreenInteractionTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void selectedEditorKeepsTabInputAndLeavesEditingBeforeClosing() throws Exception {
+        for (final InputType previousInput : List.of(InputType.MOUSE, InputType.KEYBOARD_TAB)) {
+            final var panel = control("panel", 200, 100, 0);
+            final var editors = new JsonArray();
+            for (int index = 0; index < 2; index++) {
+                final var editor = control("edit_box", 100, 20, index * 30);
+                editor.addProperty("focus_enabled", true);
+                editor.addProperty("place_holder_control", "hint");
+                final var hoverColor = new JsonArray();
+                hoverColor.add(0);
+                hoverColor.add(1);
+                hoverColor.add(0);
+                editor.add("place_holder_text_hover_color", hoverColor);
+                final var hint = control("label", 100, 20, 0);
+                hint.addProperty("name", "hint");
+                hint.addProperty("text", "hint");
+                final var hintColor = new JsonArray();
+                hintColor.add(.5F);
+                hintColor.add(.5F);
+                hintColor.add(.5F);
+                hint.add("color", hintColor);
+                final var labels = new JsonArray();
+                labels.add(hint);
+                editor.add("children", labels);
+                final var input = new JsonObject();
+                input.addProperty("index", index);
+                input.addProperty("type", "input");
+                editor.add("input", input);
+                editors.add(editor);
+            }
+            panel.add("children", editors);
+            final var envelope = new JsonObject();
+            envelope.addProperty("format", 1);
+            envelope.add("root", panel);
+            final var controller = new Controller(NativeUiController.Activation.STAY,
+                NativeUiScene.parse(envelope.toString(), Set.of()).root());
+            final String[] values = {null, null};
+            controller.values = mock(NativeUiController.Inputs.class);
+            when(controller.values.maxLength(anyInt())).thenReturn(100);
+            when(controller.values.placeholder(anyInt())).thenReturn("hint");
+            when(controller.values.text(anyInt())).thenAnswer(call -> {
+                final String value = values[(int) call.getArgument(0)];
+                return value == null ? "" : value;
+            });
+            when(controller.values.setText(anyInt(), anyString())).thenAnswer(call -> {
+                values[(int) call.getArgument(0)] = call.getArgument(1);
+                return true;
+            });
+            withScreen(controller, (game, screen) -> {
+                when(game.getLastInputType()).thenReturn(previousInput);
+                screen.setInitialFocus();
+                final var selected = screen.getFocused();
+                assertNotNull(selected);
+                assertNotNull(selected.getCurrentFocusPath());
+                assertTrue(selected.capturesInput());
+                assertFalse(selected.isFocused(), "Initial selection must still show the placeholder without a caret");
+                assertEquals(NarratableEntry.NarrationPriority.FOCUSED,
+                    assertInstanceOf(NarratableEntry.class, selected).narrationPriority());
+                final var graphics = mock(GuiGraphicsExtractor.class);
+                final List<Component> hints = new ArrayList<>();
+                doAnswer(call -> {
+                    hints.add(call.getArgument(1));
+                    return null;
+                }).when(graphics).text(eq(game.font), any(Component.class), anyInt(), anyInt(), anyInt());
+                assertInstanceOf(EditBox.class, selected).extractWidgetRenderState(graphics, -1, -1, 0);
+                assertEquals(List.of("hint"), hints.stream().map(Component::getString).toList());
+                assertEquals(0x00FF00, hints.getFirst().getStyle().getColor().getValue());
+                hints.clear();
+                final var other = screen.children().stream().filter(child -> child != selected && child instanceof EditBox)
+                    .map(EditBox.class::cast).findFirst().orElseThrow();
+                other.extractWidgetRenderState(graphics, -1, -1, 0);
+                assertEquals(List.of("hint"), hints.stream().map(Component::getString).toList());
+                assertEquals(0x7F7F7F, hints.getFirst().getStyle().getColor().getValue());
+                assertArrayEquals(new String[]{null, null}, values);
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', 0)));
+                assertSame(selected, screen.getFocused());
+                assertTrue(screen.charTyped(new CharacterEvent('x')));
+                assertArrayEquals(new String[]{"x", null}, values);
+                assertTrue(selected.isFocused());
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', InputConstants.MOD_SHIFT)));
+                assertTrue(screen.charTyped(new CharacterEvent('y')));
+                assertArrayEquals(new String[]{"xy", null}, values);
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertEquals(0, controller.cancels);
+                assertSame(selected, screen.getFocused());
+                assertNotNull(selected.getCurrentFocusPath());
+                assertFalse(selected.isFocused());
+                assertTrue(selected.capturesInput());
+                assertArrayEquals(new String[]{"xy", null}, values);
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_A, 'a', InputConstants.MOD_CONTROL)));
+                assertTrue(screen.charTyped(new CharacterEvent('z')));
+                assertArrayEquals(new String[]{"z", null}, values);
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertEquals(0, controller.cancels);
+                assertTrue(screen.mouseClicked(event(10, 10), false));
+                assertTrue(selected.isFocused(), "Clicking the already selected editor must enter editing again");
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertEquals(0, controller.cancels);
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertEquals(1, controller.cancels);
+            });
+        }
+    }
+
+    @Test
+    void enterStartsAndEndsEditingBeforeEscapeClosesTheForm() throws Exception {
+        final var fixture = editors();
+        withScreen(fixture.controller(), (game, screen) -> {
+            screen.setInitialFocus();
+            final var editor = screen.getFocused();
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertTrue(editor.isFocused());
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertEquals(0, fixture.controller().cancels);
+            assertSame(editor, screen.getFocused());
+            assertFalse(editor.isFocused());
+
+            assertTrue(screen.charTyped(new CharacterEvent('e')));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertFalse(editor.isFocused());
+            assertArrayEquals(new String[]{"e", null}, fixture.values());
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertEquals(1, fixture.controller().cancels);
+            assertTrue(fixture.controller().responses.isEmpty(), "Enter must change editor state without submitting the form");
+        });
+    }
+
+    @Test
+    void verticalArrowsKeepTypedTextInTheEditingFieldButNavigateASelectedField() throws Exception {
+        final var fixture = editors();
+        withScreen(fixture.controller(), (game, screen) -> {
+            screen.setInitialFocus();
+            final var first = screen.getFocused();
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertNotSame(first, screen.getFocused());
+            assertNotNull(screen.getFocused().getCurrentFocusPath());
+            assertFalse(screen.getFocused().isFocused(), "Keyboard selection must not begin editing");
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0)));
+            assertSame(first, screen.getFocused());
+            assertFalse(first.isFocused());
+            assertTrue(screen.charTyped(new CharacterEvent('a')));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertSame(first, screen.getFocused());
+            assertTrue(screen.charTyped(new CharacterEvent('b')));
+            assertArrayEquals(new String[]{"ab", ""}, fixture.values());
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0)));
+            assertSame(first, screen.getFocused());
+
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertNotSame(first, screen.getFocused());
+            assertTrue(screen.charTyped(new CharacterEvent('c')));
+            assertArrayEquals(new String[]{"ab", "c"}, fixture.values());
+        });
+    }
+
+    @Test
+    void focusedToggleKeepsItsSelectedHoverBranchInLayoutAndDraws() throws Exception {
+        final var toggle = control("toggle", 100, 16, 30);
+        toggle.addProperty("action", 0);
+        toggle.addProperty("focus_enabled", true);
+        toggle.addProperty("toggle_state", true);
+        toggle.addProperty("checked_control", "normal");
+        toggle.addProperty("checked_hover_control", "over");
+        final var states = new JsonArray();
+        for (final String name : List.of("normal", "over")) {
+            final var state = control("panel", 30, 16, 0);
+            state.addProperty("name", name);
+            state.addProperty("visible_when_active", true);
+            states.add(state);
+        }
+        toggle.add("children", states);
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", toggle);
+        final var controller = new Controller(NativeUiController.Activation.STAY,
+            NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        withScreen(controller, (game, screen) -> {
+            screen.setFocused(screen.children().getFirst());
+            final var reflow = NativeUiSceneScreen.class.getDeclaredMethod("layout");
+            reflow.setAccessible(true);
+            reflow.invoke(screen);
+            final var presentation = NativeUiSceneScreen.class.getDeclaredMethod("draws", int.class, int.class);
+            presentation.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            final var draws = (List<NativeUiPresentation.Draw>) presentation.invoke(screen, -1, -1);
+            final var selected = draws.stream().filter(draw -> draw.box().node().name().equals("over")).findFirst().orElseThrow();
+            assertEquals(16, selected.box().bounds().height());
+            assertFalse(draws.stream().anyMatch(draw -> draw.box().node().name().equals("normal")));
+        });
     }
 
     @Test
@@ -108,6 +306,21 @@ final class NativeUiSceneScreenInteractionTest {
             assertEquals(0, controller.cancels);
             assertTrue(controller.validated.stream().anyMatch(node -> node.action() == 177));
         });
+    }
+
+    @Test
+    void serverDialogClearClosesOnlyAnAdmittedDialogWithoutSendingCancellation() throws Exception {
+        for (final boolean dialog : new boolean[]{false, true}) {
+            final var controller = new Controller(NativeUiController.Activation.STAY);
+            controller.dialog = dialog;
+            withScreen(controller, (game, screen) -> {
+                screen.clearDialog();
+                if (dialog) verify(game).setScreenAndShow(null);
+                else verify(game, never()).setScreenAndShow(any());
+                assertEquals(0, controller.cancels);
+                assertTrue(controller.responses.isEmpty());
+            });
+        }
     }
 
     @Test
@@ -238,6 +451,62 @@ final class NativeUiSceneScreenInteractionTest {
         });
     }
 
+    @Test
+    void refreshingRepeatedScrollPanesKeepsTheirIndependentClickTargets() throws Exception {
+        final var children = new JsonArray();
+        for (int pane = 0; pane < 2; pane++) {
+            final var group = control("panel", 90, 70, 0);
+            group.getAsJsonArray("offset").set(0, new JsonPrimitive(pane * 100));
+            final var scroll = control("scroll_view", 90, 70, 0);
+            scroll.addProperty("scroll_view_port", "viewport");
+            scroll.addProperty("scroll_content", "items");
+            final var viewport = control("panel", 90, 70, 0);
+            viewport.addProperty("name", "viewport");
+            final var items = control("stack_panel", 90, 140, 0);
+            items.addProperty("name", "items");
+            final var buttons = new JsonArray();
+            for (int index = 0; index < 4; index++) {
+                final var button = control("button", 90, 35, 0);
+                button.addProperty("action", pane * 100 + index);
+                buttons.add(button);
+            }
+            items.add("children", buttons);
+            final var content = new JsonArray();
+            content.add(items);
+            viewport.add("children", content);
+            final var scrollChildren = new JsonArray();
+            scrollChildren.add(viewport);
+            scroll.add("children", scrollChildren);
+            final var groupChildren = new JsonArray();
+            groupChildren.add(scroll);
+            group.add("children", groupChildren);
+            children.add(group);
+        }
+        final var refresh = control("button", 200, 15, 85);
+        refresh.addProperty("action", 177);
+        children.add(refresh);
+        final var root = control("panel", 200, 100, 0);
+        root.add("children", children);
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", root);
+        final var controller = new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        controller.replaceRootOnRefresh = true;
+        withScreen(controller, (game, screen) -> {
+            assertTrue(screen.mouseScrolled(10, 10, 0, -1));
+            assertTrue(screen.mouseScrolled(110, 10, 0, -3));
+            final var left = screen.getChildAt(10, 5).orElseThrow();
+            final var right = screen.getChildAt(110, 5).orElseThrow();
+            assertTrue(screen.mouseClicked(event(10, 90), false));
+            assertEquals(1, controller.refreshes);
+            assertSame(left, screen.getChildAt(10, 5).orElseThrow());
+            assertSame(right, screen.getChildAt(110, 5).orElseThrow());
+            assertTrue(screen.mouseClicked(event(10, 5), false));
+            assertTrue(screen.mouseClicked(event(110, 5), false));
+            assertEquals(List.of(177, 0, 101), controller.responses);
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void arrowNavigationRevealsAnOffscreenControlWithoutWrappingWithinTheScrollView(final boolean editable) throws Exception {
@@ -286,11 +555,12 @@ final class NativeUiSceneScreenInteractionTest {
             final var last = screen.getFocused();
             assertNotSame(first, last);
             assertSame(last, screen.getChildAt(10, 30).orElseThrow());
-            assertTrue(last.isFocused());
             if (editable) {
+                assertNotNull(last.getCurrentFocusPath());
+                assertFalse(last.isFocused(), "Arrow navigation selects the editor without starting text editing");
                 assertTrue(screen.charTyped(new CharacterEvent('x')));
                 verify(controller.values).setText(2, "x");
-            }
+            } else assertTrue(last.isFocused());
             assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
             assertSame(last, screen.getFocused());
             assertTrue(controller.responses.isEmpty());
@@ -350,6 +620,40 @@ final class NativeUiSceneScreenInteractionTest {
             assertTrue(screen.getChildAt(105, 5).isEmpty());
         });
     }
+
+    private static EditorFixture editors() {
+        final var panel = control("panel", 200, 100, 0);
+        final var children = new JsonArray();
+        for (int index = 0; index < 2; index++) {
+            final var editor = control("edit_box", 100, 20, index * 30);
+            editor.addProperty("focus_enabled", true);
+            final var input = new JsonObject();
+            input.addProperty("index", index);
+            input.addProperty("type", "input");
+            editor.add("input", input);
+            children.add(editor);
+        }
+        panel.add("children", children);
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", panel);
+        final var controller = new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        final String[] values = {null, null};
+        controller.values = mock(NativeUiController.Inputs.class);
+        when(controller.values.maxLength(anyInt())).thenReturn(100);
+        when(controller.values.placeholder(anyInt())).thenReturn("");
+        when(controller.values.text(anyInt())).thenAnswer(call -> {
+            final String value = values[(int) call.getArgument(0)];
+            return value == null ? "" : value;
+        });
+        when(controller.values.setText(anyInt(), anyString())).thenAnswer(call -> {
+            values[(int) call.getArgument(0)] = call.getArgument(1);
+            return true;
+        });
+        return new EditorFixture(controller, values);
+    }
+
+    private record EditorFixture(Controller controller, String[] values) {}
 
     private static void withScreen(final Controller controller, final Interaction interaction) throws Exception {
         withScreen(controller, System::nanoTime, interaction);
@@ -428,6 +732,7 @@ final class NativeUiSceneScreenInteractionTest {
         private final Activation activation;
         private NativeUiScene.Node root;
         private boolean replaceRootOnRefresh;
+        private boolean dialog;
         private Inputs values;
         private final List<Integer> responses = new ArrayList<>();
         private List<NativeUiScene.Node> validated = List.of();
@@ -450,6 +755,7 @@ final class NativeUiSceneScreenInteractionTest {
             return this.activation;
         }
         @Override public void cancel() { this.cancels++; }
+        @Override public boolean clearDialog() { return this.dialog; }
         @Override public void failed(final RuntimeException error) { throw error; }
         @Override public void refresh() {
             this.refreshes++;

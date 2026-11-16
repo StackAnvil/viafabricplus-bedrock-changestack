@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -119,7 +120,7 @@ final class NativeUiPresentationTest {
             for (final boolean alwaysVisible : new boolean[] {false, true, false}) {
                 scroll.properties().addProperty("scrollbar_always_visible", alwaysVisible);
                 for (final int height : new int[] {11, 12, 13, 12}) {
-                    content.properties().getAsJsonArray("size").set(1, new com.google.gson.JsonPrimitive(height));
+                    content.properties().getAsJsonArray("size").set(1, new JsonPrimitive(height));
                     final var draws = NativeUiPresentation.draws(layout(root), _ -> false);
                     final boolean shown = alwaysVisible || height > 12;
                     assertEquals(shown, draws.stream().anyMatch(draw -> draw.box().node() == track));
@@ -153,6 +154,28 @@ final class NativeUiPresentationTest {
     }
 
     @Test
+    void onlyTheSelectedToggleVisualContributesToItsChildSizedRow() {
+        final var off = node("off", "image", true);
+        final var on = node("on", "image", true);
+        final var over = node("over", "image", true);
+        final var toggle = node("toggle", "toggle", true, off, on, over);
+        toggle.properties().getAsJsonArray("size").set(1, new JsonPrimitive("100%c"));
+        toggle.properties().addProperty("unchecked_control", "off");
+        toggle.properties().addProperty("checked_control", "on");
+        toggle.properties().addProperty("checked_hover_control", "over");
+        for (final var child : toggle.children()) child.properties().addProperty("visible_when_active", true);
+        for (final boolean checked : new boolean[]{false, true, false, true}) {
+            toggle.properties().addProperty("toggle_state", checked);
+            NativeUiPresentation.updateStateControls(toggle, _ -> checked, _ -> false);
+            final var box = layout(toggle);
+            assertEquals(12, box.bounds().height());
+            assertEquals(1, box.children().stream().filter(child -> child.bounds().height() > 0).count());
+            assertSame(checked ? over : off, box.children().stream()
+                .filter(child -> child.bounds().height() > 0).findFirst().orElseThrow().node());
+        }
+    }
+
+    @Test
     void restoresOnlyTheSelectedSliderSubtreeBeforeMeasuringAndKeepsItsIdentities() {
         final var normal = state("normal", true);
         final var hover = state("over", false);
@@ -162,8 +185,8 @@ final class NativeUiPresentationTest {
         slider.properties().addProperty("default_control", "normal");
         slider.properties().addProperty("hover_control", "over");
         for (final boolean hovered : new boolean[] {false, true, false, true}) {
-            NativeUiPresentation.updateSliderStates(slider, _ -> hovered, _ -> false);
-            assertFalse(NativeUiPresentation.updateSliderStates(slider, _ -> hovered, _ -> false));
+            NativeUiPresentation.updateStateControls(slider, _ -> hovered, _ -> false);
+            assertFalse(NativeUiPresentation.updateStateControls(slider, _ -> hovered, _ -> false));
             final var box = layout(slider);
             final var active = box.children().get(hovered ? 1 : 0);
             final var inactive = box.children().get(hovered ? 0 : 1);
@@ -182,7 +205,7 @@ final class NativeUiPresentationTest {
             assertEquals(17, slider.properties().get("input").getAsInt());
         }
         hover.children().get(1).properties().addProperty("visible_when_active", true);
-        assertTrue(NativeUiPresentation.updateSliderStates(slider, _ -> true, _ -> false));
+        assertTrue(NativeUiPresentation.updateStateControls(slider, _ -> true, _ -> false));
         assertEquals(30, layout(slider).children().get(1).children().get(1).bounds().width());
         assertEquals(30, layout(slider).children().get(1).children().get(1).children().getFirst().bounds().width());
     }
@@ -194,7 +217,7 @@ final class NativeUiPresentationTest {
                 for (final boolean selected : new boolean[] {false, true}) {
                     final var thumb = thumb();
                     thumb.properties().addProperty("enabled", enabled);
-                    NativeUiPresentation.updateSliderStates(thumb, _ -> hovered, _ -> selected);
+                    NativeUiPresentation.updateStateControls(thumb, _ -> hovered, _ -> selected);
                     final int activeIndex = !enabled ? 2 : selected ? 3 : hovered ? 1 : 0;
                     final var box = layout(thumb);
                     for (int index = 0; index < box.children().size(); index++) {
@@ -214,15 +237,15 @@ final class NativeUiPresentationTest {
         final var thumb = thumb();
         final var owner = node("owner", "panel", true, thumb);
         owner.properties().addProperty("enabled", false);
-        NativeUiPresentation.updateSliderStates(owner, _ -> true, _ -> true);
+        NativeUiPresentation.updateStateControls(owner, _ -> true, _ -> true);
         assertEquals(30, layout(owner).children().getFirst().children().get(2).bounds().width());
         owner.properties().addProperty("visible", false);
-        assertTrue(NativeUiPresentation.updateSliderStates(owner, _ -> true, _ -> true));
+        assertTrue(NativeUiPresentation.updateStateControls(owner, _ -> true, _ -> true));
         assertTrue(thumb.children().stream().noneMatch(child -> child.flag("visible", true)));
         assertTrue(NativeUiPresentation.draws(layout(owner), _ -> true).isEmpty());
         owner.properties().addProperty("visible", true);
         owner.properties().addProperty("enabled", true);
-        assertTrue(NativeUiPresentation.updateSliderStates(owner, _ -> true, _ -> true));
+        assertTrue(NativeUiPresentation.updateStateControls(owner, _ -> true, _ -> true));
         final var box = layout(owner).children().getFirst();
         assertSame(thumb, box.node());
         assertEquals(30, box.children().get(3).bounds().width());
@@ -235,7 +258,7 @@ final class NativeUiPresentationTest {
         final var button = node("button", "button", true, hidden);
         button.properties().addProperty("hover_control", "hidden");
         final var response = new NativeUiScene.Node(button.name(), button.type(), button.properties(), button.children(), 7);
-        assertFalse(NativeUiPresentation.updateSliderStates(response, _ -> true, _ -> true));
+        assertFalse(NativeUiPresentation.updateStateControls(response, _ -> true, _ -> true));
         assertFalse(hidden.flag("visible", true));
         assertEquals(0, layout(response).children().getFirst().bounds().width());
         assertEquals(7, response.action());

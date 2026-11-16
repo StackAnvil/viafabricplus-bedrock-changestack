@@ -50,7 +50,8 @@ public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
             for (int index = 0; index < entries.size(); index++)
                 buttons.add(new FallbackButton(index, string(entries.get(index).getAsJsonObject(), "text", "")));
         }
-        final var original = new Fallback(string(form, "title", ""), string(form, "content", ""), buttons.size(), buttons);
+        final boolean forceRenderBelow = scene.has("force_render_below") && scene.get("force_render_below").getAsBoolean();
+        final var original = new Fallback(string(form, "title", ""), string(form, "content", ""), buttons.size(), buttons, forceRenderBelow);
         if (!scene.has("root") || !scene.get("root").isJsonObject() || !scene.has("format")) return original;
         try {
             // Custom forms retain their title and typed input fallback in the protocol layer.
@@ -64,7 +65,7 @@ public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
                 if (caption != null) projected.add(new FallbackButton(button.responseIndex(),
                         caption.isBlank() ? button.caption() : caption));
             }
-            return new Fallback(presentation.title(), presentation.content(), original.sourceButtonCount(), projected);
+            return new Fallback(presentation.title(), presentation.content(), original.sourceButtonCount(), projected, forceRenderBelow);
         } catch (final RuntimeException unsupported) {
             // A rejected scene can still carry an intact original form.
             return original;
@@ -78,7 +79,11 @@ public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
 
     public record FallbackButton(int responseIndex, String caption) {}
 
-    public record Fallback(String title, String content, int sourceButtonCount, List<FallbackButton> buttons) {
+    public record Fallback(String title, String content, int sourceButtonCount, List<FallbackButton> buttons, boolean forceRenderBelow) {
         public Fallback { buttons = List.copyOf(buttons); }
+
+        public Fallback(final String title, final String content, final int sourceButtonCount, final List<FallbackButton> buttons) {
+            this(title, content, sourceButtonCount, buttons, false);
+        }
     }
 }

@@ -255,6 +255,7 @@
     "features.entities.MixinMinecraftProjectileOwners",
     "features.entities.MixinFishingHookOwner",
     "features.input.MixinNativeUiInput",
+    "features.input.MixinNativeFormConnection",
     "features.render.MixinNativeUiExtraction",
     "features.render.MixinNativeUiScissorArea",
     "features.render.MixinNativeUiScissorRenderer",

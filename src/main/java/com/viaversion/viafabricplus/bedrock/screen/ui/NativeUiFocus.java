@@ -93,7 +93,7 @@ public final class NativeUiFocus {
         return target;
     }
 
-    private static Target initial(final List<Target> targets, final float viewportWidth) {
+    public static Target initial(final List<Target> targets, final float viewportWidth) {
         int maximum = 0;
         for (final var target : targets) maximum = Math.max(maximum, precedence(target.box.node()));
         Target selected = null;

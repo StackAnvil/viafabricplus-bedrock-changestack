@@ -169,9 +169,13 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     }
 
     public static int color(final NativeUiScene.Node node, final float alpha) {
-        final int red = textChannel(NativeUiLayout.vector(node, "color", 0, 1));
-        final int green = textChannel(NativeUiLayout.vector(node, "color", 1, 1));
-        final int blue = textChannel(NativeUiLayout.vector(node, "color", 2, 1));
+        return color(node, "color", alpha);
+    }
+
+    static int color(final NativeUiScene.Node node, final String property, final float alpha) {
+        final int red = textChannel(NativeUiLayout.vector(node, property, 0, 1));
+        final int green = textChannel(NativeUiLayout.vector(node, property, 1, 1));
+        final int blue = textChannel(NativeUiLayout.vector(node, property, 2, 1));
         return textChannel(alpha) << 24 | red << 16 | green << 8 | blue;
     }
 

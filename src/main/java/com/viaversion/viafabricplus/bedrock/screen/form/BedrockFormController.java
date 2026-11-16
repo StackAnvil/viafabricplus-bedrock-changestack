@@ -40,6 +40,9 @@ final class BedrockFormController implements NativeUiController {
     public String title() { return this.scene.fallback().title(); }
 
     @Override
+    public boolean renderHud() { return this.scene.fallback().forceRenderBelow(); }
+
+    @Override
     public NativeUiScene.Node root() { return this.scene.root(); }
 
     @Override
@@ -95,6 +98,12 @@ final class BedrockFormController implements NativeUiController {
         else if (this.custom.type(index).equals("toggle")) this.custom.toggle(index);
         else if (this.custom.isSlider(index)) this.custom.adjust(index, 1);
         return Activation.STAY;
+    }
+
+    @Override
+    public boolean clearDialog() {
+        this.responded = true;
+        return true;
     }
 
     @Override

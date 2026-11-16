@@ -146,6 +146,11 @@ public final class NativeUiLayout {
             }
             final List<Size> children = this.children(node, width, height);
             final Size content = this.content(node, children, width, height);
+            // Native %c sums child dimensions independently of their placement and stack axis.
+            // Keep spatial content extents separate for default sizing and scrolling.
+            final Size childDimensions = node.type().equals("grid") ? content : new Size(
+                children.stream().map(Size::width).reduce(0F, Float::sum),
+                children.stream().map(Size::height).reduce(0F, Float::sum));
             final float maximumWidth = children.stream().map(Size::width).max(Float::compare).orElse(0F);
             final float maximumHeight = children.stream().map(Size::height).max(Float::compare).orElse(0F);
             final boolean stack = node.type().equals("stack_panel");
@@ -153,15 +158,15 @@ public final class NativeUiLayout {
             final float defaultWidth = ratioSize && defaultWidthAxis && !defaultHeightAxis && intrinsic.height > 0
                 ? height * intrinsic.width / intrinsic.height
                 : stack ? vertical ? environment.width : content.width : intrinsic.width;
-            width = dimension(node, "size", 0, environment, width, height, content.width, maximumWidth, defaultWidth);
-            width = constrain(node, 0, width, environment, width, height, content.width, maximumWidth);
+            width = dimension(node, "size", 0, environment, width, height, childDimensions.width, maximumWidth, defaultWidth);
+            width = constrain(node, 0, width, environment, width, height, childDimensions.width, maximumWidth);
             final float intrinsicHeight = container || inventoryButton || stack || image ? intrinsic.height : this.metrics.constrained(node, width).height;
             final float defaultHeight = ratioSize && defaultHeightAxis && !defaultWidthAxis && intrinsic.width > 0
                 ? width * intrinsic.height / intrinsic.width
                 : stack ? vertical ? content.height : environment.height
                 : node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty() ? content.height : intrinsicHeight;
-            height = dimension(node, "size", 1, environment, width, height, content.height, maximumHeight, defaultHeight);
-            height = constrain(node, 1, height, environment, width, height, content.height, maximumHeight);
+            height = dimension(node, "size", 1, environment, width, height, childDimensions.height, maximumHeight, defaultHeight);
+            height = constrain(node, 1, height, environment, width, height, childDimensions.height, maximumHeight);
             if (width == previousWidth && height == previousHeight) break;
         }
         final Size result = new Size(width, height);
@@ -399,6 +404,7 @@ public final class NativeUiLayout {
         if (name.isEmpty()) return null;
         for (final Box child : children) {
             if (child.node.name().equals(name)) return child;
+            if (child.node.scroll()) continue;
             final Box nested = descendant(child.children, name);
             if (nested != null) return nested;
         }

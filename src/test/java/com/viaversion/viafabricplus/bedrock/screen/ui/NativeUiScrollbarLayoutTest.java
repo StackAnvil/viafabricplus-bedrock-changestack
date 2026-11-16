@@ -57,6 +57,34 @@ final class NativeUiScrollbarLayoutTest {
         assertEquals(8, NativeUiScroll.descendant(box.children().get(1), "bar").bounds().width());
     }
 
+    @Test
+    void fittingOuterScrollViewKeepsNestedScrollbarsVisibleAndUsesItsOwnAxis() {
+        for (final boolean horizontal : new boolean[]{false, true}) {
+            final var outer = scroll(false, false, 150);
+            final var content = outer.getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject();
+            final var nested = new JsonArray();
+            nested.add(scroll(horizontal, false, 600));
+            content.add("children", nested);
+            final var box = solver().layout(scene(outer).root(), 210, 210, Map.of());
+            final var outerBar = box.children().getFirst().children().get(1);
+            final var inner = box.children().getFirst().children().getFirst().children().getFirst().children().getFirst();
+            final var innerBar = inner.children().getFirst().children().get(1);
+            assertEquals(0, outerBar.bounds().width());
+            assertEquals(8, horizontal ? innerBar.bounds().height() : innerBar.bounds().width());
+            assertFalse(NativeUiScroll.horizontal(box));
+            assertEquals(0, NativeUiScroll.maximum(box));
+            assertTrue(NativeUiScroll.maximum(inner) > 0);
+            final var outerThumb = outerBar.children().getFirst().children().getFirst();
+            final var innerThumb = innerBar.children().getFirst().children().getFirst();
+            assertSame(outerThumb.node(), NativeUiScroll.model(box, 0).originalThumb().node());
+            final var draws = NativeUiPresentation.draws(box, _ -> false);
+            assertTrue(draws.stream().anyMatch(draw -> draw.box().node() == innerThumb.node()));
+            assertFalse(draws.stream().anyMatch(draw -> draw.box().node() == outerThumb.node()));
+        }
+    }
+
     private static NativeUiLayout solver() {
         return new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0));
     }

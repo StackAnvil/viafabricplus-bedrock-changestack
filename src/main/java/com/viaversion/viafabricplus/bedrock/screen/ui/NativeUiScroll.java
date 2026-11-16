@@ -44,10 +44,16 @@ public final class NativeUiScroll {
     }
 
     public static NativeUiLayout.Box descendant(final NativeUiLayout.Box box, final String name) {
+        return descendant(box, name, box.node().scroll());
+    }
+
+    private static NativeUiLayout.Box descendant(final NativeUiLayout.Box box, final String name, final boolean scrollOwner) {
         if (name.isEmpty()) return null;
         for (final var child : box.children()) {
             if (child.node().name().equals(name)) return child;
-            final var found = descendant(child, name);
+            // A nested scroll view owns a separate set of named content, viewport and scrollbar controls.
+            if (scrollOwner && child.node().scroll()) continue;
+            final var found = descendant(child, name, scrollOwner);
             if (found != null) return found;
         }
         return null;

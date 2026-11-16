@@ -23,6 +23,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.navigation.ScreenDirection;
@@ -30,11 +31,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** Draws authored scenes with native directional focus geometry and Java input, narration and domain responses. */
-public final class NativeUiSceneScreen extends Screen implements NativeUiScreen {
+public final class NativeUiSceneScreen extends Screen implements NativeUiScreen, NativeUiHudPolicy {
     private final NativeUiController controller;
     private NativeUiScene.Node scene;
     private final NativeUiImages images = new NativeUiImages();
@@ -81,6 +83,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         this.animations.event(target, "scrollbar.active", now);
         if (released) this.animations.event(target, "scrollbar.released", now);
     }
+
+    @Override
+    public boolean renderHud() { return this.controller.renderHud(); }
 
     public boolean controlledBy(final NativeUiController controller) {
         return this.controller == controller;
@@ -144,8 +149,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private static void controls(final NativeUiLayout.Box box, final String parent, final int occurrence,
                                  final List<ControlBox> result) {
         // Collection templates repeat authored names. Retain each instance separately across scene refreshes.
-        final String name = box.node().name();
-        final String path = parent + "/" + name.length() + ":" + name + ":" + occurrence;
+        final String path = controlPath(box.node(), parent, occurrence);
         result.add(new ControlBox(box, path + ":" + box.node().type() + ":" + box.node().action()
             + ":" + box.node().properties().get("input") + ":" + box.node().flag("enabled_newline", false)));
         final Map<String, Integer> occurrences = new HashMap<>();
@@ -155,12 +159,17 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         }
     }
 
+    private static String controlPath(final NativeUiScene.Node node, final String parent, final int occurrence) {
+        final String name = node.name();
+        return parent + "/" + name.length() + ":" + name + ":" + occurrence;
+    }
+
     private record ControlBox(NativeUiLayout.Box box, String key) {}
 
     private long layoutRevision = -1;
 
     private void layout() {
-        NativeUiPresentation.updateSliderStates(this.scene, this::sliderHovered, this::sliderSelected);
+        NativeUiPresentation.updateStateControls(this.scene, this::controlHovered, this::sliderSelected);
         this.controller.validateVisibleControls();
         this.renderer().prepare(this.scene);
         this.root = new NativeUiLayout(this.renderer(), this.animations).layout(this.scene, this.width, this.height, this.scroll);
@@ -178,9 +187,18 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         for (final var child : box.children()) this.indexGeometry(child);
     }
 
-    private boolean sliderHovered(final NativeUiScene.Node node) {
-        final var box = this.geometry.get(node);
-        return box != null && box.visibleBounds().contains(this.pointerX, this.pointerY);
+    private boolean controlHovered(final NativeUiScene.Node node) {
+        return this.controlHovered(this.geometry.get(node), this.pointerX, this.pointerY);
+    }
+
+    private boolean controlHovered(final NativeUiLayout.Box box, final double x, final double y) {
+        if (box == null) return false;
+        final var node = box.node();
+        if (node.type().equals("slider") || node.type().equals("slider_box")) return box.visibleBounds().contains(x, y);
+        final Action action = this.actions.get(node);
+        final NativeInput input = this.inputs.get(node);
+        if (input != null) return this.getFocused() == input.widget() || box.visibleBounds().contains(x, y);
+        return action != null && (action.isFocused() || box.visibleBounds().contains(x, y));
     }
 
     private boolean sliderSelected(final NativeUiScene.Node node) {
@@ -207,7 +225,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             this.refreshPendingScene();
             this.pointerX = mouseX;
             this.pointerY = mouseY;
-            if (NativeUiPresentation.updateSliderStates(this.scene, this::sliderHovered, this::sliderSelected))
+            if (NativeUiPresentation.updateStateControls(this.scene, this::controlHovered, this::sliderSelected))
                 this.layout();
             final List<NativeUiPresentation.Draw> draws = this.draws(mouseX, mouseY);
             this.synchronize(draws);
@@ -254,12 +272,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     }
 
     private List<NativeUiPresentation.Draw> currentDraws(final int mouseX, final int mouseY, final long now) {
-        return NativeUiPresentation.draws(this.root, box -> {
-            final Action action = this.actions.get(box.node());
-            return box.node().type().equals("slider") || box.node().type().equals("slider_box")
-                ? box.visibleBounds().contains(mouseX, mouseY)
-                : action != null && (action.isFocused() || box.visibleBounds().contains(mouseX, mouseY));
-        }, node -> this.animations.opacityAt(node, now));
+        return NativeUiPresentation.draws(this.root, box -> this.controlHovered(box, mouseX, mouseY),
+            node -> this.animations.opacityAt(node, now));
     }
 
     private void synchronize(final List<NativeUiPresentation.Draw> draws) {
@@ -442,12 +456,17 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         });
     }
 
-    /** Java's automatic keyboard focus on opening is not a native focus, so it leaves text fields unset. */
+    /** Selecting an initial control does not count as the user entering an unset editor. */
     @Override
     protected void setInitialFocus() {
         this.initialFocus = true;
         try {
-            super.setInitialFocus();
+            final var target = NativeUiFocus.initial(this.focusTargets(), this.width);
+            if (target != null) {
+                final var node = target.box().node();
+                final GuiEventListener widget = this.actions.containsKey(node) ? this.actions.get(node) : this.inputs.get(node).widget();
+                this.changeFocus(ComponentPath.path(this, ComponentPath.leaf(widget)));
+            }
         } finally {
             this.initialFocus = false;
         }
@@ -464,6 +483,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
 
     @Override
     public boolean keyPressed(final KeyEvent event) {
+        // Screen handles Escape before its focused child. Native editors first
+        // leave editing mode and retain their selection, without closing the form.
+        if (event.isEscape() && this.getFocused() instanceof SingleLineInput input && input.endEditing()) {
+            this.refreshFocusedControl();
+            return true;
+        }
         if (this.controller.inputs() != null && this.getFocused() instanceof Action action && action.node.properties().has("input")
             && (event.key() == InputConstants.KEY_LEFT || event.key() == InputConstants.KEY_RIGHT)) {
             this.controller.inputs().adjust(inputIndex(action.node), event.key() == InputConstants.KEY_LEFT ? -1 : 1);
@@ -576,6 +601,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         }
     }
 
+    public void clearDialog() {
+        if (this.controller.current() && this.controller.clearDialog()) this.minecraft.setScreenAndShow(null);
+    }
+
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -643,13 +672,13 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             final Map<String, NativeUiScene.Node> previousNodes = new HashMap<>();
             for (final var control : previousControls) previousNodes.put(control.key, control.box.node());
             final Map<String, Float> offsets = new HashMap<>();
-            this.scrollOffsets(this.scene, "", offsets, false);
+            this.scrollOffsets(this.scene, "", 0, offsets, false);
             this.controller.refresh();
             this.scene = this.controller.root();
             this.lifecycle.replaceRoot(this.scene, this.animationTime());
             if (this.renderer != null) this.renderer.reset();
             this.scroll.clear();
-            this.scrollOffsets(this.scene, "", offsets, true);
+            this.scrollOffsets(this.scene, "", 0, offsets, true);
             this.layout();
             this.reconcileWidgets();
             final List<ControlBox> currentControls = new ArrayList<>();
@@ -665,14 +694,18 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         }
     }
 
-    private void scrollOffsets(final NativeUiScene.Node node, final String parent, final Map<String, Float> offsets,
-                               final boolean restore) {
-        final String key = parent + "/" + node.name();
+    private void scrollOffsets(final NativeUiScene.Node node, final String parent, final int occurrence,
+                               final Map<String, Float> offsets, final boolean restore) {
+        final String key = controlPath(node, parent, occurrence);
         if (node.scroll()) {
             if (restore) this.scroll.put(node, offsets.getOrDefault(key, 0F));
             else offsets.put(key, this.scroll.getOrDefault(node, 0F));
         }
-        for (final var child : node.children()) this.scrollOffsets(child, key, offsets, restore);
+        final Map<String, Integer> occurrences = new HashMap<>();
+        for (final var child : node.children()) {
+            final int childOccurrence = occurrences.merge(child.name(), 1, Integer::sum) - 1;
+            this.scrollOffsets(child, key, childOccurrence, offsets, restore);
+        }
     }
 
     private record InputDrag(int index, NativeUiLayout.Box owner) {}
@@ -733,6 +766,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
     private final class SingleLineInput extends EditBox implements NativeInput {
         private NativeUiScene.Node node;
         private NativeUiLayout.Box box;
+        private boolean editing;
+        private Component normalHint;
+        private Component hoverHint;
 
         SingleLineInput(final NativeUiLayout.Box box) {
             super(NativeUiSceneScreen.this.font, 0, 0, 1, 1, NativeUiText.component(Action.caption(box.node())));
@@ -760,7 +796,11 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
             // The Java hint replaces the authored placeholder label, so it takes that label's colour.
             final var placeholder = NativeUiPresentation.editBoxControl(box, "place_holder_control");
             final var hint = NativeUiText.component(NativeUiSceneScreen.this.controller.inputs().placeholder(inputIndex(this.node))).copy();
-            this.setHint(placeholder == null ? hint : hint.withColor(NativeUiRenderer.color(placeholder.node(), 1) & 0xFFFFFF));
+            this.normalHint = placeholder == null ? hint : hint.withColor(NativeUiRenderer.color(placeholder.node(), 1) & 0xFFFFFF);
+            this.hoverHint = this.node.properties().has("place_holder_text_hover_color")
+                ? hint.copy().withColor(NativeUiRenderer.color(this.node, "place_holder_text_hover_color", 1) & 0xFFFFFF)
+                : this.normalHint;
+            this.setHint(this.normalHint);
             // EditBox calculates horizontal scrolling when its cursor moves, not
             // when its rectangle changes. Reflow without changing the selection.
             this.setCursorPosition(this.getCursorPosition());
@@ -772,12 +812,79 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen 
         @Override
         public AbstractWidget widget() { return this; }
 
+        @Override
+        public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+            this.setHint(this.active && (super.isFocused() || this.isMouseOver(mouseX, mouseY)) ? this.hoverHint : this.normalHint);
+            super.extractWidgetRenderState(graphics, mouseX, mouseY, delta);
+        }
+
         /** Native editors initialize their value when they gain focus, even before any typing. */
         @Override
         public void setFocused(final boolean focused) {
             super.setFocused(focused);
+            if (!focused) this.editing = false;
             if (focused && !NativeUiSceneScreen.this.initialFocus) NativeUiSceneScreen.this.refreshPending |=
                 NativeUiSceneScreen.this.controller.inputs().setText(inputIndex(this.node), this.getValue());
+        }
+
+        // EditBox uses isFocused for its caret and placeholder as well as input.
+        // Keep the native selection in the focus path while rendering editing
+        // focus separately. Capturing text lets a selected editor start typing.
+        @Override
+        public boolean isFocused() { return super.isFocused() && this.editing; }
+
+        @Override
+        public ComponentPath getCurrentFocusPath() { return super.isFocused() ? ComponentPath.leaf(this) : null; }
+
+        @Override
+        public boolean capturesInput() { return this.active && super.isFocused(); }
+
+        @Override
+        public NarratableEntry.NarrationPriority narrationPriority() {
+            return super.isFocused() ? NarratableEntry.NarrationPriority.FOCUSED : super.narrationPriority();
+        }
+
+        @Override
+        public boolean charTyped(final CharacterEvent event) {
+            if (super.isFocused() && this.active && event.isAllowedChatCharacter()) this.editing = true;
+            return super.charTyped(event);
+        }
+
+        @Override
+        public boolean preeditUpdated(final PreeditEvent event) {
+            if (event != null && super.isFocused() && this.active) this.editing = true;
+            return super.preeditUpdated(event);
+        }
+
+        @Override
+        public boolean keyPressed(final KeyEvent event) {
+            if (super.isFocused() && this.active) {
+                if (event.key() == InputConstants.KEY_TAB) return true;
+                if (event.isConfirmation()) {
+                    if (this.editing) this.endEditing();
+                    else {
+                        this.setFocused(true);
+                        this.editing = true;
+                    }
+                    return true;
+                }
+                // Vertical navigation belongs to the selected control only after editing ends.
+                if (this.editing && (event.key() == InputConstants.KEY_UP || event.key() == InputConstants.KEY_DOWN)) return true;
+                if (event.isSelectAll() || event.isCopy() || event.isPaste() || event.isCut()) this.editing = true;
+            }
+            return super.keyPressed(event);
+        }
+
+        @Override
+        public void onClick(final MouseButtonEvent event, final boolean doubleClick) {
+            this.editing = true;
+            super.onClick(event, doubleClick);
+        }
+
+        private boolean endEditing() {
+            if (!this.isFocused()) return false;
+            this.editing = false;
+            return true;
         }
 
         /** The whole authored edit box accepts the pointer, not only the text line. */

@@ -65,6 +65,16 @@ public final class BedrockNativeForms {
         });
     }
 
+    /** Called on the client thread after Java processes the server's clear-dialog packet. */
+    public static void clearDialog(final ClientPacketListener owner) {
+        if (!current(owner)) return;
+        final Minecraft client = Minecraft.getInstance();
+        final var screen = client.gui.screen();
+        if (screen instanceof NativeUiSceneScreen authored) authored.clearDialog();
+        else if (screen instanceof BedrockFallbackFormScreen fallback && fallback.clearDialog(owner))
+            client.setScreenAndShow(null);
+    }
+
     static void fallback(final ClientPacketListener owner, final int formId) {
         final CompoundTag result = new CompoundTag();
         result.putBoolean("fallback", true);

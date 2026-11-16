@@ -12,6 +12,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
+import com.viaversion.viafabricplus.bedrock.injection.mixin.features.render.MixinNativeHudOverlays;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayDeque;
 import java.util.List;
@@ -23,6 +27,10 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.screens.Screen;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
@@ -67,6 +75,104 @@ final class BedrockNativeFormsTest {
         assertEquals(159, rebuilt.root().children().get(159).action());
         assertEquals("Choice 159", rebuilt.fallback().buttons().getLast().caption());
         assertThrows(IllegalArgumentException.class, () -> new NativeFormMessage(0, 7, form.toString()));
+    }
+
+    @Test
+    void resolvedHostPolicyControlsTheHudForAuthoredAndFallbackForms() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var form = JsonParser.parseString("""
+                {"type":"form","title":"Options","content":"","elements":[{"type":"button","text":"Open"}]}
+                """).getAsJsonObject();
+        final var game = mock(Minecraft.class);
+        final var gui = mock(Gui.class);
+        final var field = Minecraft.class.getDeclaredField("gui");
+        field.setAccessible(true);
+        field.set(game, gui);
+        final var hud = new MixinNativeHudOverlays() {};
+        final var extract = MixinNativeHudOverlays.class.getDeclaredMethod("underlyingHud",
+                GuiGraphicsExtractor.class, DeltaTracker.class, CallbackInfo.class);
+        extract.setAccessible(true);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            for (final boolean renderBelow : List.of(false, true)) {
+                final String ui = """
+                        {"namespace":"server_form","third_party_server_screen":{
+                          "$screen_content":"server_form.body","force_render_below":RENDER_BELOW},
+                         "body":{"type":"button","size":[100,20],"collection_index":0,
+                           "$pressed_button_name":"button.form_button_click"}}
+                        """.replace("RENDER_BELOW", Boolean.toString(renderBelow));
+                final var payload = new ServerFormUi(List.of(Map.of("ui/server_form.json", ui.getBytes(StandardCharsets.UTF_8))))
+                        .resolve(form);
+                assertNotNull(payload);
+                final var scene = BedrockFormScene.parse(payload.toString());
+                final var controller = new BedrockFormController(null, 7, scene, null);
+                final var authored = new NativeUiSceneScreen(controller);
+                when(gui.screen()).thenReturn(authored);
+                final var authoredRender = new CallbackInfo("extractRenderState", true);
+                extract.invoke(hud, null, null, authoredRender);
+                assertEquals(!renderBelow, authoredRender.isCancelled());
+                // Even a rejected renderer keeps the same screen policy in its usable fallback.
+                payload.getAsJsonObject("root").addProperty("type", "unsupported_control");
+                assertThrows(IllegalArgumentException.class, () -> BedrockFormScene.parse(payload.toString()));
+                final var fallback = new BedrockFallbackFormScreen(null, 7, BedrockFormScene.fallback(payload.toString()));
+                when(gui.screen()).thenReturn(fallback);
+                final var fallbackRender = new CallbackInfo("extractRenderState", true);
+                extract.invoke(hud, null, null, fallbackRender);
+                assertEquals(!renderBelow, fallbackRender.isCancelled());
+            }
+            when(gui.screen()).thenReturn(mock(Screen.class));
+            final var ordinaryRender = new CallbackInfo("extractRenderState", true);
+            extract.invoke(hud, null, null, ordinaryRender);
+            assertFalse(ordinaryRender.isCancelled());
+        }
+    }
+
+    @Test
+    void serverClearReachesAuthoredFormsAndRetiresFallbacksOnlyOnTheCurrentConnection() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var game = mock(Minecraft.class);
+        final var gui = mock(Gui.class);
+        final var field = Minecraft.class.getDeclaredField("gui");
+        field.setAccessible(true);
+        field.set(game, gui);
+        final var owner = mock(ClientPacketListener.class);
+        final var stale = mock(ClientPacketListener.class);
+        final var transport = mock(Connection.class);
+        when(owner.getConnection()).thenReturn(transport);
+        when(transport.isConnected()).thenReturn(true);
+        when(game.getConnection()).thenReturn(owner);
+        final var authored = mock(NativeUiSceneScreen.class);
+        when(gui.screen()).thenReturn(authored);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            BedrockNativeForms.clearDialog(stale);
+            verify(authored, never()).clearDialog();
+            BedrockNativeForms.clearDialog(owner);
+            verify(authored).clearDialog();
+            when(gui.screen()).thenReturn(mock(Screen.class));
+            BedrockNativeForms.clearDialog(owner);
+            verify(game, never()).setScreenAndShow(any());
+            final var fallback = new BedrockFallbackFormScreen(owner, 7,
+                new BedrockFormScene.Fallback("Options", "", 0, List.of()));
+            assertFalse(fallback.clearDialog(stale));
+            when(gui.screen()).thenReturn(fallback);
+            BedrockNativeForms.clearDialog(owner);
+            verify(game).setScreenAndShow(null);
+            fallback.onClose();
+            verify(owner, never()).send(any());
+        }
+    }
+
+    @Test
+    void serverClearedFormIgnoresLaterCancelAndActionWithoutSendingAnotherResponse() {
+        final var owner = mock(ClientPacketListener.class);
+        final var controller = new BedrockFormController(owner, 7, mock(BedrockFormScene.class), null);
+        assertTrue(controller.clearDialog());
+        controller.cancel();
+        assertEquals(NativeUiController.Activation.STAY, controller.activate(mock(NativeUiScene.Node.class)));
+        verify(owner, never()).send(any());
     }
 
     @Test

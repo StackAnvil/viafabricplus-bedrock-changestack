@@ -6,8 +6,10 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,6 +19,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Hud.class)
 public abstract class MixinNativeHudOverlays {
+    @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 1)
+    private void underlyingHud(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
+        if (Minecraft.getInstance().gui.screen() instanceof NativeUiHudPolicy screen && !screen.renderHud()) ci.cancel();
+    }
+
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void nativeRoot(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
         if (!((Hud) (Object) this).isHidden()) {
