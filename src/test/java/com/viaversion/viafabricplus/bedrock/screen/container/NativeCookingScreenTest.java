@@ -1292,6 +1292,24 @@ class NativeCookingScreenTest {
     }
 
     @Test
+    void doublePressedSlotCoalesceKeepsTheNativeScreenWithoutMovingItems() throws Exception {
+        try (final var f = new Fixture()) {
+            final var before = f.presentation.message();
+            final var exported = UiProgramFixtures.definitions(BedrockUiContext.program(before.context()));
+            final var slot = exported.getAsJsonObject("definitions").getAsJsonObject("furnace.slot").getAsJsonObject("value");
+            slot.getAsJsonArray("button_mappings").add(JsonParser.parseString(
+                    "{\"from_button_id\":\"button.menu_ok\",\"to_button_id\":\"button.coalesce_stack\",\"mapping_type\":\"double_pressed\"}"));
+            final var message = NativeCookingMessage.create(UiProgramFixtures.publish(UiProgramFixtures.program(exported)), new CookingUi(UiProgramFixtures.program(exported)), before.view(), before.sequence(), 2,
+                before.menuRevision(), before.inventoryRevision(), before.cursorRevision(), before.recipeItems());
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.screen.containerTick();
+            assertNotSame(f.ordinary, f.displayed.get());
+            assertTrue(f.sent.isEmpty());
+            verifyNoInteractions(f.game.gameMode);
+        }
+    }
+
+    @Test
     void unsupportedFocusedQuickMoveRestoresTheOrdinaryMenuBeforeInput() throws Exception {
         try (final var f = new Fixture()) {
             final var before = f.presentation.message();

@@ -90,8 +90,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             "button.crafting_output_secondary", new SlotInput(ContainerInput.PICKUP, 1),
             "button.crafting_output_tertiary", new SlotInput(ContainerInput.QUICK_MOVE, 0),
             "button.drop_one", new SlotInput(ContainerInput.THROW, 0),
-            "button.drop_all", new SlotInput(ContainerInput.THROW, 1),
-            "button.coalesce_stack", new SlotInput(ContainerInput.PICKUP_ALL, 0));
+            "button.drop_all", new SlotInput(ContainerInput.THROW, 1));
+    /** The double-press mapping on inventory slots; native 1.26.60.5 consumes it without moving items. */
+    private static final int COALESCE_STACK = NativeUiInput.symbol("button.coalesce_stack");
     /** Player slots follow the bounded Java prefix of a logical container. */
     private final int logicalJavaSlots;
     private final ClientPacketListener owner;
@@ -793,9 +794,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 handled = true;
             } else if (event.button() != null && event.button().pressed() && this.search != null
                     && event.node().type().equals("edit_box") && event.button().target() == NativeUiInput.symbol("button.search_bar_selected")) {
-                if (event.button().handleSelect()) this.focusSearch();
-                else if (event.button().handleDeselect()) this.setFocused(null);
-                handled = true;
+                // The edit box's global deselect mapping sees every press; only a press on the box selects it.
+                // A deselect leaves the press for the slot or control below, as native slot clicks still act.
+                if (event.button().handleSelect()) {
+                    this.focusSearch();
+                    handled = true;
+                } else if (event.button().handleDeselect()) this.setFocused(null);
             }
         }
         if (!options.equals(initial)) BedrockNativePlayerInventory.preferences(this.owner, this.menu, options);
@@ -1352,6 +1356,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             return true;
         }
         final String input = componentSource;
+        if (componentEvent != null && componentEvent.events().stream().anyMatch(control -> control.button() != null
+                && control.button().pressed() && control.button().target() == COALESCE_STACK
+                && control.node().properties().has("inventory_slot"))) {
+            // Native consumes the second press of a slot double-press; the first press already took the stack.
+            this.nativeButtons.add(event.button());
+            return true;
+        }
         if (componentEvent != null && (this.componentEvents(componentEvent) || this.bundleEvents(componentEvent))) {
             this.nativeButtons.add(event.button());
             return true;
@@ -1766,9 +1777,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 handled = true;
             } else if (event.button() != null && event.node().type().equals("edit_box")
                     && event.button().target() == NativeUiInput.symbol("button.search_bar_selected") && event.button().pressed() && this.search != null) {
-                if (event.button().handleSelect()) this.focusSearch();
-                else if (event.button().handleDeselect()) this.setFocused(null);
-                handled = true;
+                // The edit box's global deselect mapping sees every press; only a press on the box selects it.
+                // A deselect leaves the press for the slot or control below, as native slot clicks still act.
+                if (event.button().handleSelect()) {
+                    this.focusSearch();
+                    handled = true;
+                } else if (event.button().handleDeselect()) this.setFocused(null);
             } else if (event.button() != null && event.node().type().equals("edit_box") && event.button().pressed()
                     && event.button().target() == NativeUiInput.symbol("button.search_bar_deselected")) {
                 if (event.button().handleDeselect()) this.setFocused(null);
@@ -2023,6 +2037,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         // A count-one menu has no held selection for the shared scrolling panel to destroy.
         if (this.presentation instanceof NativeContainerPresentation && this.actionScope.subset()
                 && target == NativeUiInput.symbol("button.destroy_selection")) return true;
+        if (target == COALESCE_STACK && node.properties().has("inventory_slot")) return true;
         if (node.type().equals("toggle") || target == NativeUiInput.symbol("button.container_slot_hovered")
                 || NativeCookingNavigation.supports(target)) return true;
         if (node.properties().has("recipe_id")) {
@@ -2130,6 +2145,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     handled = true;
                 }
             } else if (this.bundleEvent(event)) {
+                handled = true;
+            } else if (button.target() == COALESCE_STACK && node.properties().has("inventory_slot")) {
                 handled = true;
             } else if (button.transition() && this.presentation instanceof NativeCookingPresentation && this.cookingKeyboardSlot(event)) {
                 handled = true;
