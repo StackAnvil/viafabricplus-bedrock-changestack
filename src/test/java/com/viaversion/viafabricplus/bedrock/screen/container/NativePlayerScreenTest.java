@@ -9,6 +9,7 @@ import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
@@ -910,6 +912,71 @@ class NativePlayerScreenTest {
             verify(presentation, never()).retire();
             verify(renderer).draw(eq(graphics), any(), any());
             screen.discard();
+        }
+    }
+
+    @Test
+    void recipeWindowsConvergeWhileTheEntranceAnimationAdvances() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var time = new AtomicLong();
+        // Every clock read is a later frame, as when the client reopens the screen on a busy render thread.
+        final LongSupplier clock = () -> time.addAndGet(20_000_000);
+        final var logger = mock(Logger.class);
+        final var impl = mock(ViaFabricPlusBedrock.class);
+        when(impl.logger()).thenReturn(logger);
+        game.player = player;
+        game.gameMode = mock(MultiPlayerGameMode.class);
+        player.containerMenu = menu;
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
+            // Recipe grids at staggered heights enter the viewport at different times during the entrance slide.
+            final var authored = UiProgramFixtures.definitions(UiProgramFixtures.defaults());
+            final var definitions = authored.getAsJsonObject("definitions");
+            definitions.add("crafting.window_probe_cell", JsonParser.parseString("""
+                    {"parent":"","value":{"type":"label","size":[110,14],"text":"CELL"}}
+                    """));
+            final var controls = definitions.getAsJsonObject("crafting.recipe_inventory_screen_content").getAsJsonObject("value")
+                    .getAsJsonArray("controls");
+            for (int row = 0; row < 6; row++) controls.add(JsonParser.parseString("""
+                    {"window_probe_%d":{"type":"grid","size":[45,25],"anchor_from":"top_left","anchor_to":"top_left",
+                      "offset":[226,%d],"grid_item_template":"crafting.window_probe_cell","collection_name":"recipe_book",
+                      "grid_rescaling_type":"horizontal","maximum_grid_items":2}}
+                    """.formatted(row, 122 + row * 44)));
+            final int program = UiProgramFixtures.publish(UiProgramFixtures.program(authored));
+            final var cells = IntStream.range(0, 2).mapToObj(id ->
+                    new PlayerInventoryUi.Cell(id, id + 10, -1, 0, 0, 1, false, false, "", Map.of())).toList();
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "All", "Crafting",
+                    List.of(2, 0, 0, 0), cells, "", -1);
+            final Map<Integer, Item> items = IntStream.range(0, 2).boxed().collect(Collectors.toMap(id -> id,
+                    id -> new StructuredItem(320, 1, new StructuredDataContainer())));
+            final var previews = IntStream.range(0, 2).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
+            final var source = new NativePlayerInventoryMessage(program, 0, 1, 8, 1,
+                    GsonUtil.getGson().toJson(state), items);
+            final var presentation = new NativePlayerPresentation(source, previews, Map.of(), clock);
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            try {
+                screen.prepare(font, 640, 360);
+                final var root = (NativeUiLayout.Box) get(screen, "root");
+                assertFalse(presentation.windows(NativeUiCollectionWindow.visible(root)));
+                assertTrue(mockingDetails(logger).getInvocations().isEmpty());
+            } finally { screen.discard(); }
         }
     }
 

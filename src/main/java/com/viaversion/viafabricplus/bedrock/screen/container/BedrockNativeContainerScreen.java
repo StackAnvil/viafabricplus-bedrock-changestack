@@ -378,8 +378,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (int index = 0; index < this.sceneSlots.size(); index++) slots.add(new ContainerUi.Slot(index,
                 NativeInventoryItemPresentation.values(this.cookingHold.preview(index, this.sceneSlots.get(index).getItem()), false, this.showTags)));
+        // Every window pass lays out the same instant. Entrance animations move cells in and out of view over
+        // time, so later frames update the windows instead of chasing the clock within one refresh.
+        final long instant = this.clock.getAsLong();
         for (int pass = 0; ; pass++) {
-            this.refreshScene(slots);
+            this.refreshScene(slots, instant);
             if (!this.updateWindows()) break;
             if (pass >= 2) throw new IllegalArgumentException("Native inventory collection windows did not converge");
         }
@@ -428,7 +431,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return player.windows(NativeUiCollectionWindow.visible(this.root, focused));
     }
 
-    private void refreshScene(final List<ContainerUi.Slot> slots) {
+    private void refreshScene(final List<ContainerUi.Slot> slots, final long instant) {
         this.retainSelectedSource();
         this.tooltipSources.refresh(source -> this.tooltipData(source) != null);
         this.publishSelectedSource();
@@ -479,11 +482,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.scene.flag("close_on_player_hurt", false) && this.scene.number("native_hurt_policy", 0) != 1)
             throw new IllegalArgumentException("Native player-hurt screen policy is unavailable");
         if (this.lifecycle == null) {
-            this.animationStarted = this.clock.getAsLong();
+            this.animationStarted = instant;
             this.lifecycle = new NativeUiAnimationLifecycle(this.scene);
             this.lifecycle.animations().event(this.scene, "screen.entrance_push", 0);
-        } else this.lifecycle.replaceRoot(this.scene, this.animationTime());
-        this.layout(this.animationTime(), -1, -1);
+        } else this.lifecycle.replaceRoot(this.scene, instant - this.animationStarted);
+        this.layout(instant - this.animationStarted, -1, -1);
         if (enteringHelp) {
             this.draws.stream().map(draw -> draw.box().node())
                     .filter(node -> node.properties().has("help_topic") && node.flag("toggle_state", false))
