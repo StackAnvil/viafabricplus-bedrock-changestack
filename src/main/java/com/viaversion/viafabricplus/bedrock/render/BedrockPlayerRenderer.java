@@ -51,6 +51,12 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
         this.addLayer(new BedrockPlayerCostumeLayer(this));
     }
 
+    /** Draws the installed Bedrock skin even when another mod redirects the inherited Java texture lookup. */
+    @Override
+    public Identifier getTextureLocation(final AvatarRenderState state) {
+        return state.skin.body().texturePath();
+    }
+
     @Override
     protected RenderType getRenderType(final AvatarRenderState state, final boolean visible, final boolean translucent, final boolean glowing) {
         if (!BedrockPlayerSkins.serverBodyVisible(state)) return null;

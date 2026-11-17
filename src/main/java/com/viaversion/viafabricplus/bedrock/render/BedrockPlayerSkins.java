@@ -897,20 +897,20 @@ public final class BedrockPlayerSkins {
     /** Uses native hand updates only for the matching, loaded actor appearance. */
     public static boolean hasNativeFirstPersonAppearance(final net.minecraft.client.player.LocalPlayer player) {
         if (BedrockFirstPersonItemRendering.usesJavaRenderer(player.getMainHandItem(), player.getOffhandItem(), player.getUseItem())) return false;
-        final var skin = player.getSkin();
-        return skin != null && skin.body() != null && firstPersonAppearance(player.getUUID(), skin.body().id()) != null;
+        return firstPersonAppearance(player.getUUID()) != null;
     }
 
     private static Appearance firstPersonAppearance(final AvatarRenderState state) {
         final var player = Minecraft.getInstance().player;
-        if (player == null || state == null || state.skin == null || state.skin.body() == null) return null;
+        if (player == null || state == null || state.id != player.getId()) return null;
         if (BedrockFirstPersonItemRendering.usesJavaRenderer(player.getMainHandItem(), player.getOffhandItem(), player.getUseItem())) return null;
-        return firstPersonAppearance(player.getUUID(), state.skin.body().id());
+        return firstPersonAppearance(player.getUUID());
     }
 
-    private static Appearance firstPersonAppearance(final UUID uuid, final Identifier texture) {
+    /** Keys the local appearance by player UUID; client skin mods can replace the texture returned by getSkin(). */
+    private static Appearance firstPersonAppearance(final UUID uuid) {
         final Appearance appearance = APPEARANCES.get(uuid);
-        return firstPersonActor(appearance) != null && texture.equals(appearance.bodyId) ? appearance : null;
+        return firstPersonActor(appearance) != null ? appearance : null;
     }
 
     static HandVisibility firstPersonHand(final Identifier texture, final boolean right, final boolean hasSleeve) {
