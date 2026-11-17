@@ -475,6 +475,17 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         }
     }
 
+    /**
+     * Native keeps a focused button in its hover state only until the pointer moves. A BonfireMC or Mystrick form
+     * opened without mouse movement shows its initial focus and hover text, and moving the mouse clears both, so the
+     * hover state then follows the pointer. Edit boxes keep their focus while text is entered.
+     */
+    @Override
+    public void mouseMoved(final double x, final double y) {
+        super.mouseMoved(x, y);
+        if (this.getFocused() instanceof Action) this.setFocused(null);
+    }
+
     @Override
     public void setFocused(final GuiEventListener listener) {
         super.setFocused(listener);
