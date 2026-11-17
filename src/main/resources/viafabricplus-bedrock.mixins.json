@@ -60,6 +60,7 @@
     "core.integration.MixinLimitationsImpl",
     "core.integration.MixinProtocolCategory",
     "core.integration.MixinProtocolVersion",
+    "core.integration.MixinProtocolVersionDetector",
     "core.integration.MixinProtocolVersionMetadata",
     "core.integration.MixinServerListsScreen",
     "core.integration.MixinServerStatusPinger",
