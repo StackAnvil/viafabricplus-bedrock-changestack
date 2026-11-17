@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.google.gson.JsonElement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /** Produces the native image component's ordered, signed destination and source regions. */
 public final class NativeUiImageRegions {
@@ -37,6 +39,10 @@ public final class NativeUiImageRegions {
         final boolean pixelPerfect = node.flag("clip_pixelperfect", true);
         final JsonElement slice = node.properties().get(node.properties().has("nine_slice") ? "nine_slice" : "nineslice_size");
         float width = bounds.width(), height = bounds.height();
+        if (slice == null && direction == 0) {
+            final List<Region> tiles = tiles(node, bounds, u, v, sourceWidth, sourceHeight);
+            if (tiles != null) return tiles;
+        }
         if (slice == null && !(direction != 0 && ratio > 0) && node.flag("keep_ratio", true)) {
             final float scale = Math.min(width / sourceWidth, height / sourceHeight);
             width = sourceWidth * scale;
@@ -79,6 +85,40 @@ public final class NativeUiImageRegions {
         // Native pixel clipping divides by each source extent, including zero-width slice interiors.
         // Keep its finite geometry but never submit the resulting NaN coordinates to the Java renderer.
         result.removeIf(region -> !region.finite());
+        return List.copyOf(result);
+    }
+
+    private static final int MAX_TILES = 1024;
+
+    /**
+     * A tiled image repeats its source at one UI unit per texel across its bounds instead of keeping its ratio, and
+     * crops the last tile on each axis. "x" or "y" tiles one axis and stretches the other. Settings dropdown rows draw
+     * their selection band this way from a 1x1 texture.
+     */
+    private static List<Region> tiles(final NativeUiScene.Node node, final NativeUiLayout.Rect bounds, final float u,
+                                      final float v, final float sourceWidth, final float sourceHeight) {
+        final JsonElement tiled = node.properties().get("tiled");
+        if (tiled == null || !tiled.isJsonPrimitive()) return null;
+        final String mode = tiled.getAsJsonPrimitive().isBoolean() ? (tiled.getAsBoolean() ? "xy" : "")
+            : tiled.getAsString().toLowerCase(Locale.ROOT);
+        if (!Set.of("xy", "x", "y").contains(mode) || bounds.width() <= 0 || bounds.height() <= 0) return null;
+        final float tileWidth = mode.contains("x") ? sourceWidth : bounds.width();
+        final float tileHeight = mode.contains("y") ? sourceHeight : bounds.height();
+        final double count = Math.ceil(bounds.width() / tileWidth) * Math.ceil(bounds.height() / tileHeight);
+        if (count > MAX_TILES) {
+            // A one-texel or uniform source tiles to the same pixels as a stretch; keep very fine tiling bounded.
+            return List.of(new Region(bounds.x(), bounds.y(), bounds.x() + bounds.width(), bounds.y() + bounds.height(),
+                u, v, u + sourceWidth, v + sourceHeight));
+        }
+        final List<Region> result = new ArrayList<>();
+        for (float y = 0; y < bounds.height(); y += tileHeight) {
+            final float h = Math.min(tileHeight, bounds.height() - y);
+            for (float x = 0; x < bounds.width(); x += tileWidth) {
+                final float w = Math.min(tileWidth, bounds.width() - x);
+                result.add(new Region(bounds.x() + x, bounds.y() + y, bounds.x() + x + w, bounds.y() + y + h,
+                    u, v, u + sourceWidth * w / tileWidth, v + sourceHeight * h / tileHeight));
+            }
+        }
         return List.copyOf(result);
     }
 

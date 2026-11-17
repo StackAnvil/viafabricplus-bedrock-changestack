@@ -29,6 +29,18 @@ final class NativeUiImageRegionsTest {
     }
 
     @Test
+    void tiledImagesFillTheirBoundsAndCropTheLastTile() {
+        final JsonObject image = new JsonObject();
+        image.addProperty("tiled", true);
+        final var node = new NativeUiScene.Node("highlight", "image", image, List.of(), -1);
+        assertEquals(List.of(new NativeUiImageRegions.Region(10, 20, 220, 38, 0, 0, 1, 1)),
+            NativeUiImageRegions.regions(node, new NativeUiLayout.Rect(10, 20, 210, 18), 1, 1));
+        final var tiles = NativeUiImageRegions.regions(node, new NativeUiLayout.Rect(0, 0, 20, 8), 8, 8);
+        assertEquals(3, tiles.size());
+        assertEquals(new NativeUiImageRegions.Region(16, 0, 20, 8, 0, 0, 4, 8), tiles.get(2));
+    }
+
+    @Test
     void preservesNativeAsymmetricSidesAndSubmissionOrder() {
         final var regions = regions(new NativeUiLayout.Rect(100, 200, 40, 30), 0, 0);
         assertEquals(9, regions.size());
