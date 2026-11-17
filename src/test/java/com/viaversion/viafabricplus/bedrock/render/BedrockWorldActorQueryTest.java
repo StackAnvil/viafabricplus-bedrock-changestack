@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import com.google.gson.JsonParser;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
@@ -141,6 +143,17 @@ final class BedrockWorldActorQueryTest {
             assertFalse(field.get(delta) instanceof Entity);
         }
     }
+    @Test
+    void bindsArmorStandPoseIndexFromNativeMetadata() {
+        final var stand = mock(ArmorStand.class);
+        final var posed = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:armor_stand", "", 1, java.util.Set.of(), 0, 0, null, Map.of(), null, null,
+                Map.of(ActorDataIds.POSE_INDEX, 6), null);
+        assertEquals(6F, BedrockWorldActorRenderer.actorVariables(stand, posed, 0).get("armor_stand.pose_index"));
+        // The vanilla client entity initializes the pose to zero before the server sends one.
+        assertEquals(0F, BedrockWorldActorRenderer.actorVariables(stand, null, 0).get("armor_stand.pose_index"));
+    }
+
     @Test
     void bindsShulkerVariablesToInterpolatedPeekAndAttachmentMetadata() {
         final var shulker = mock(Shulker.class);

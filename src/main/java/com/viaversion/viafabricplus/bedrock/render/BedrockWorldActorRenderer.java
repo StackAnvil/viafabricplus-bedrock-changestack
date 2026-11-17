@@ -46,6 +46,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Shulker;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.minecraft.world.phys.AABB;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -229,6 +231,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     new AABB(bounds.minX(), bounds.minY(), bounds.minZ(), bounds.maxX(), bounds.maxY(), bounds.maxZ()))
                     .stream().anyMatch(Player::isSleeping);
             return animation.variables(snapshot, partial, lieOnPlayer);
+        }
+        if (entity instanceof ArmorStand) {
+            // The native engine copies POSE_INDEX into the variable that the vanilla pose controller reads.
+            final var metadata = snapshot == null ? null : snapshot.integerMetadata();
+            return Map.of("armor_stand.pose_index", metadata == null ? 0F : metadata.getOrDefault(ActorDataIds.POSE_INDEX, 0).floatValue());
         }
         if (entity instanceof Shulker shulker) {
             return Map.of("shulker.peekamount", shulker.getClientPeekAmount(partial),

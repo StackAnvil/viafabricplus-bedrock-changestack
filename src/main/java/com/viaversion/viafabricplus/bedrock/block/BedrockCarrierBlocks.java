@@ -1,0 +1,75 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/florianreuth/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.block;
+
+import net.fabricmc.api.ModInitializer;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Reserves block states at startup so Bedrock custom blocks need not borrow vanilla states. Java cannot add blocks
+ * after its registries freeze, so the pool has a fixed size; set the system property
+ * {@value #SIZE_PROPERTY} to change it.
+ */
+public final class BedrockCarrierBlocks implements ModInitializer {
+
+    public static final String SIZE_PROPERTY = "viafabricplus.bedrock.reservedBlockStates";
+    public static final String NAMESPACE = "viafabricplus-bedrock";
+    public static final String EMPTY_MODEL = NAMESPACE + ":block/reserved_empty";
+    private static final int DEFAULT_SIZE = 16384;
+    private static final List<Block> BLOCKS = new ArrayList<>();
+    private static boolean protocolLoaded;
+    private static boolean reserved;
+
+    @Override
+    public void onInitialize() {
+        final int blocks = Math.max(0, Integer.getInteger(SIZE_PROPERTY, DEFAULT_SIZE) + BedrockCarrierBlock.STATES - 1) / BedrockCarrierBlock.STATES;
+        for (int index = 0; index < blocks; index++) {
+            final ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(NAMESPACE, "custom_carrier_" + index));
+            BLOCKS.add(Registry.register(BuiltInRegistries.BLOCK, key,
+                    new BedrockCarrierBlock(BlockBehaviour.Properties.of().setId(key).noOcclusion().noLootTable())));
+        }
+        reserve();
+    }
+
+    /** ViaFabricPlus can load protocol translation before or after Fabric runs the main entrypoints. */
+    public static synchronized void onProtocolTranslationLoaded() {
+        protocolLoaded = true;
+        reserve();
+    }
+
+    /** Hands the registered state ids to ViaBedrock, which prefers them over vanilla carrier states. */
+    private static synchronized void reserve() {
+        if (reserved || !protocolLoaded || BLOCKS.isEmpty()) {
+            return;
+        }
+        reserved = true;
+        final Map<String, Integer> blocks = new HashMap<>();
+        final Map<BlockState, Integer> states = new HashMap<>();
+        for (final Block block : BLOCKS) {
+            final Identifier identifier = BuiltInRegistries.BLOCK.getKey(block);
+            blocks.put(identifier.toString(), BuiltInRegistries.BLOCK.getId(block));
+            for (final var state : block.getStateDefinition().getPossibleStates()) {
+                states.put(new BlockState(identifier.getNamespace(), identifier.getPath(),
+                        Map.of(BedrockCarrierBlock.SLOT.getName(), state.getValue(BedrockCarrierBlock.SLOT).toString())), Block.getId(state));
+            }
+        }
+        BedrockProtocol.MAPPINGS.reserveJavaBlockStates(blocks, states, EMPTY_MODEL);
+    }
+
+}

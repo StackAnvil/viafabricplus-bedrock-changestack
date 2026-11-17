@@ -58,6 +58,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockSoundPlayback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.block.BedrockCarrierBlocks;
 import com.viaversion.viafabricplus.api.entrypoint.ViaFabricPlusEntrypoint;
 import com.viaversion.viafabricplus.bedrock.features.global.BedrockAccount;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.impl.platform.ViaFabricPlusViaBedrockPlatform;
@@ -289,6 +290,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
     @Override
     public void onPostProtocolTranslationLoading() {
         new ViaFabricPlusViaBedrockPlatform();
+        BedrockCarrierBlocks.onProtocolTranslationLoaded();
         Via.getManager().getProviders().use(NettyPipelineProvider.class, new ViaFabricPlusNettyPipelineProvider());
         Via.getManager().getProviders().use(SkinProvider.class, new ViaFabricPlusSkinProvider());
         final var builtinResources = new ViaFabricPlusBuiltinResourcePackProvider();
