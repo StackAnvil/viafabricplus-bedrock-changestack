@@ -61,6 +61,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     private double pointerX = -1;
     private double pointerY = -1;
     private boolean initialFocus;
+    private boolean pointerMoved;
 
     public NativeUiSceneScreen(final NativeUiController controller) {
         this(controller, System::nanoTime);
@@ -197,8 +198,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         if (node.type().equals("slider") || node.type().equals("slider_box")) return box.visibleBounds().contains(x, y);
         final Action action = this.actions.get(node);
         final NativeInput input = this.inputs.get(node);
-        if (input != null) return this.getFocused() == input.widget() || box.visibleBounds().contains(x, y);
-        return action != null && (action.isFocused() || box.visibleBounds().contains(x, y));
+        final boolean pointed = this.pointerMoved && box.visibleBounds().contains(x, y);
+        if (input != null) return this.getFocused() == input.widget() || pointed;
+        return action != null && (action.isFocused() || pointed);
     }
 
     private boolean sliderSelected(final NativeUiScene.Node node) {
@@ -477,12 +479,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     /**
      * Native keeps a focused button in its hover state only until the pointer moves. A BonfireMC or Mystrick form
-     * opened without mouse movement shows its initial focus and hover text, and moving the mouse clears both, so the
-     * hover state then follows the pointer. Edit boxes keep their focus while text is entered.
+     * opened without mouse movement shows its initial focus and hover text, and does not hover the button under the
+     * still pointer. Moving the mouse clears the focus, and the hover state then follows the pointer. Edit boxes keep
+     * their focus while text is entered.
      */
     @Override
     public void mouseMoved(final double x, final double y) {
         super.mouseMoved(x, y);
+        this.pointerMoved = true;
         if (this.getFocused() instanceof Action) this.setFocused(null);
     }
 
