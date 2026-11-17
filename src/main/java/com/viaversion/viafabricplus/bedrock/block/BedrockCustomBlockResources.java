@@ -55,10 +55,7 @@ public final class BedrockCustomBlockResources extends SimplePreparableReloadLis
             final var resource = stack.get(i);
             if (resource.source().location().source() != PackSource.SERVER) continue;
             try (final var input = resource.open()) {
-                final byte[] content = input.readNBytes(CustomBlockProperties.MAX_BYTES + 1);
-                if (content.length > CustomBlockProperties.MAX_BYTES) {
-                    throw new IOException("Custom block metadata exceeds the byte limit");
-                }
+                final byte[] content = input.readAllBytes();
                 return decoder.apply(JsonParser.parseString(new String(content, StandardCharsets.UTF_8)));
             } catch (IOException | RuntimeException error) {
                 LOGGER.warn("Could not load Bedrock block metadata {}", location, error);

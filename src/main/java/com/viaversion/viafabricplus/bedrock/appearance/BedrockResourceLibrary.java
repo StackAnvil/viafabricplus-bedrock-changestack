@@ -456,12 +456,8 @@ final class BedrockResourceLibrary {
                         if (previous != null && !previous.equals(value) && !field.equals("animations"))
                             throw new IOException("Ambiguous resource identifier in " + pack.name);
                     }
-                    if (local.size() > 4096)
-                        throw new IOException("Too many actor animation resources");
                 }
                 resolved.putAll(local);
-                if (resolved.size() > 4096)
-                    throw new IOException("Too many actor animation resources");
             }
             final var result = Map.copyOf(resolved);
             this.definitions.put(key, result);

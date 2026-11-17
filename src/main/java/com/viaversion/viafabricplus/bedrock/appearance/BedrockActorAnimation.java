@@ -58,8 +58,6 @@ public final class BedrockActorAnimation {
                         if (field.equals("animations")) animations.put(Ascii.toLowerCase(entry.getKey()), entry.getValue().getAsJsonObject());
                         else controllers.put(entry.getKey(), new ControllerResource(entry.getValue().getAsJsonObject(), deferred));
                     }
-                    if (animations.size() > 4096 || controllers.size() > 4096)
-                        throw new IOException("Too many server actor animation resources");
                 }
             }
         }
