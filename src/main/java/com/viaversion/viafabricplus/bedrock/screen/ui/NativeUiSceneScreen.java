@@ -448,12 +448,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     private List<NativeUiFocus.Target> focusTargets() {
-        return NativeUiFocus.targets(this.root, node -> {
-            final Action action = this.actions.get(node);
-            if (action != null) return action.visible && action.eligible;
-            final NativeInput input = this.inputs.get(node);
-            return input != null && this.eligibleInputs.contains(node);
-        });
+        return NativeUiFocus.targets(this.root, this::focusable);
+    }
+
+    private boolean focusable(final NativeUiScene.Node node) {
+        final Action action = this.actions.get(node);
+        if (action != null) return action.visible && action.eligible;
+        final NativeInput input = this.inputs.get(node);
+        return input != null && this.eligibleInputs.contains(node);
     }
 
     /** Selecting an initial control does not count as the user entering an unset editor. */
@@ -461,7 +463,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     protected void setInitialFocus() {
         this.initialFocus = true;
         try {
-            final var target = NativeUiFocus.initial(this.focusTargets(), this.width);
+            final var target = NativeUiFocus.initial(this.root, this::focusable,
+                node -> "button".equals(node.type()) && !this.actions.containsKey(node) && !this.inputs.containsKey(node), this.width);
             if (target != null) {
                 final var node = target.box().node();
                 final GuiEventListener widget = this.actions.containsKey(node) ? this.actions.get(node) : this.inputs.get(node).widget();

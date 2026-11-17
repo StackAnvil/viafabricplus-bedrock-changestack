@@ -93,6 +93,16 @@ public final class NativeUiFocus {
         return target;
     }
 
+    /**
+     * Native initial focus also ranks focusable controls that do nothing, such as the zero-size scroll_to_top_fix
+     * button above BonfireMC's custom form rows. When one of those wins, no visible control starts focused.
+     */
+    public static Target initial(final NativeUiLayout.Box root, final Predicate<NativeUiScene.Node> actionable,
+                                 final Predicate<NativeUiScene.Node> inert, final float viewportWidth) {
+        final Target target = initial(targets(root, node -> actionable.test(node) || inert.test(node)), viewportWidth);
+        return target == null || !actionable.test(target.box().node()) ? null : target;
+    }
+
     public static Target initial(final List<Target> targets, final float viewportWidth) {
         int maximum = 0;
         for (final var target : targets) maximum = Math.max(maximum, precedence(target.box.node()));

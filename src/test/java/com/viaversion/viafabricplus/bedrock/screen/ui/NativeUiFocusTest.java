@@ -26,6 +26,16 @@ final class NativeUiFocusTest {
     }
 
     @Test
+    void inertFocusableButtonAboveTheRowsLeavesNoInitialFocus() {
+        final var spacer = target(10, 0, 0, 0);
+        final var row = target(10, 20, 100, 16);
+        final var root = box(new NativeUiScene.Node("root", "panel", new JsonObject(), List.of(), 0),
+            new NativeUiLayout.Rect(0, 0, 200, 100), List.of(spacer.box(), row.box()));
+        assertNull(NativeUiFocus.initial(root, node -> node == row.box().node(), node -> node == spacer.box().node(), 200));
+        assertSame(row.box().node(), NativeUiFocus.initial(root, node -> node == row.box().node(), _ -> false, 200).box().node());
+    }
+
+    @Test
     void initialFocusUsesFloatScoresAndRetainsTheFirstEqualScore() {
         final var first = target(16_777_216, 1.00001F, 20, 20);
         final var second = target(16_777_216, 1, 20, 20);
