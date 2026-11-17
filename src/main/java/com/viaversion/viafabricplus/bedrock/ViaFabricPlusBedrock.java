@@ -29,6 +29,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 
 import com.viaversion.viafabricplus.bedrock.movement.replay.ActorSpatialPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.render.BedrockNativeResourceTransport;
 import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntitySamplerPayload;
@@ -133,6 +134,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
     @Override
     public void onPreSettingsLoading() {
+        BedrockNativeResourceTransport.register();
         com.viaversion.viafabricplus.bedrock.render.BedrockActorOcclusion.register();
         com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange.register();
         com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback.register();
