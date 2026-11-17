@@ -10,7 +10,6 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,7 +24,6 @@ final class BedrockLanDiscoveryTest {
         final BedrockLanWorld world = BedrockLanDiscovery.readNetherNetAdvertisement(advertisement, 42, RESPONDER);
 
         assertNotNull(world);
-        assertEquals(BedrockLanWorld.Transport.NETHERNET, world.transport());
         assertEquals(RESPONDER, world.responder());
         assertEquals(42, world.networkId());
         assertEquals(2193, world.protocol());
@@ -43,29 +41,6 @@ final class BedrockLanDiscoveryTest {
         assertNull(BedrockLanDiscovery.readNetherNetAdvertisement(valid, 42, RESPONDER));
         assertNull(BedrockLanDiscovery.readNetherNetAdvertisement(new byte[]{7, 50}, 42, RESPONDER));
         assertNull(BedrockLanDiscovery.readNetherNetAdvertisement(advertisement(false, false, ""), 42, RESPONDER));
-    }
-
-    @Test
-    void acceptsOnlyACompleteRakNetPong() {
-        final byte[] magic = HexFormat.of().parseHex("00ffff00fefefefefdfdfdfd12345678");
-        final byte[] advertisement = "MCPE;World;2193;1.26.51;1;8;42;Level;Survival".getBytes(StandardCharsets.UTF_8);
-        final ByteBuf data = Unpooled.buffer();
-        try {
-            data.writeByte(0x1c).writeLong(0).writeLong(42).writeBytes(magic)
-                .writeShort(advertisement.length).writeBytes(advertisement);
-            final byte[] packet = new byte[data.readableBytes()];
-            data.readBytes(packet);
-            final BedrockLanWorld world = BedrockLanDiscovery.readRakNetResponse(packet, packet.length, RESPONDER);
-            assertNotNull(world);
-            assertEquals(BedrockLanWorld.Transport.RAKNET, world.transport());
-            assertEquals(2193, world.protocol());
-            assertFalse(world.acceptsOnlineAuth());
-            assertFalse(world.acceptsSelfSignedAuth());
-            assertNull(world.nonce());
-            assertNull(BedrockLanDiscovery.readRakNetResponse(packet, packet.length - 1, RESPONDER));
-        } finally {
-            data.release();
-        }
     }
 
     private static byte[] advertisement(final boolean online, final boolean selfSigned, final String nonce) {

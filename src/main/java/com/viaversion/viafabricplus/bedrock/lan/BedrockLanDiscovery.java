@@ -19,7 +19,6 @@ import java.net.NetworkInterface;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,38 +31,29 @@ import java.util.concurrent.TimeUnit;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetConstants;
 import org.jetbrains.annotations.Nullable;
 
-/** Probes both Bedrock LAN transports without using an Xbox session. */
+/** Probes NetherNet LAN worlds without using an Xbox session. */
 public final class BedrockLanDiscovery {
 
     private static final int NETHERNET_PORT = 7551;
-    private static final int RAKNET_PORT = 19132;
     private static final int MAX_PACKET_SIZE = 8192;
     private static final long SCAN_DURATION_NANOS = TimeUnit.SECONDS.toNanos(3);
-    private static final byte[] RAKNET_MAGIC = HexFormat.of().parseHex("00ffff00fefefefefdfdfdfd12345678");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private BedrockLanDiscovery() {
     }
 
     public static CompletableFuture<List<BedrockLanWorld>> discover() {
-        final CompletableFuture<List<BedrockLanWorld>> netherNet = CompletableFuture.supplyAsync(() -> probe(true));
-        final CompletableFuture<List<BedrockLanWorld>> rakNet = CompletableFuture.supplyAsync(() -> probe(false));
-        return netherNet.thenCombine(rakNet, (first, second) -> {
-            final List<BedrockLanWorld> worlds = new ArrayList<>(first);
-            worlds.addAll(second);
-            return List.copyOf(worlds);
-        });
+        return CompletableFuture.supplyAsync(BedrockLanDiscovery::probe);
     }
 
-    private static List<BedrockLanWorld> probe(final boolean netherNet) {
+    private static List<BedrockLanWorld> probe() {
         final Map<Long, BedrockLanWorld> worlds = new HashMap<>();
-        final int port = netherNet ? NETHERNET_PORT : RAKNET_PORT;
         try (DatagramSocket socket = new DatagramSocket(0)) {
             socket.setBroadcast(true);
             socket.setSoTimeout(250);
-            final byte[] request = netherNet ? netherNetRequest() : rakNetRequest();
+            final byte[] request = netherNetRequest();
             for (InetAddress target : broadcastAddresses()) {
-                socket.send(new DatagramPacket(request, request.length, target, port));
+                socket.send(new DatagramPacket(request, request.length, target, NETHERNET_PORT));
             }
             final long deadline = System.nanoTime() + SCAN_DURATION_NANOS;
             while (System.nanoTime() < deadline) {
@@ -74,9 +64,7 @@ public final class BedrockLanDiscovery {
                     continue;
                 }
                 final InetSocketAddress responder = new InetSocketAddress(reply.getAddress(), reply.getPort());
-                final BedrockLanWorld world = netherNet
-                    ? readNetherNetResponse(reply.getData(), reply.getLength(), responder)
-                    : readRakNetResponse(reply.getData(), reply.getLength(), responder);
+                final BedrockLanWorld world = readNetherNetResponse(reply.getData(), reply.getLength(), responder);
                 if (world != null) {
                     final BedrockLanWorld previous = worlds.get(world.networkId());
                     if (previous == null || previous.responder().getAddress().isLoopbackAddress()
@@ -86,7 +74,7 @@ public final class BedrockLanDiscovery {
                 }
             }
         } catch (Exception ignored) {
-            // An unavailable interface or transport must not hide results from the other probe.
+            // Preserve replies received before an interface becomes unavailable.
         }
         return List.copyOf(worlds.values());
     }
@@ -114,18 +102,6 @@ public final class BedrockLanDiscovery {
         try {
             data.writeShortLE(0).writeLongLE(RANDOM.nextLong()).writeZero(8);
             return NetherNetConstants.encryptDiscoveryPacket(data);
-        } finally {
-            data.release();
-        }
-    }
-
-    private static byte[] rakNetRequest() {
-        final ByteBuf data = Unpooled.buffer(33);
-        try {
-            data.writeByte(1).writeLong(System.currentTimeMillis()).writeBytes(RAKNET_MAGIC).writeLong(RANDOM.nextLong());
-            final byte[] request = new byte[data.readableBytes()];
-            data.readBytes(request);
-            return request;
         } finally {
             data.release();
         }
@@ -192,47 +168,9 @@ public final class BedrockLanDiscovery {
                 || !online && !selfSigned) {
                 return null;
             }
-            return new BedrockLanWorld(BedrockLanWorld.Transport.NETHERNET, responder, networkId,
+            return new BedrockLanWorld(responder, networkId,
                 levelName.isBlank() ? motd : levelName, version, protocol, players, maxPlayers,
                 online, selfSigned, nonce.isEmpty() ? null : nonce);
-        } catch (RuntimeException ignored) {
-            return null;
-        } finally {
-            data.release();
-        }
-    }
-
-    static @Nullable BedrockLanWorld readRakNetResponse(final byte[] packet, final int length,
-                                                         final InetSocketAddress responder) {
-        final ByteBuf data = Unpooled.wrappedBuffer(packet, 0, length);
-        try {
-            if (length < 37 || data.readUnsignedByte() != 0x1c) {
-                return null;
-            }
-            data.skipBytes(8);
-            final long networkId = data.readLong();
-            for (byte value : RAKNET_MAGIC) {
-                if (data.readByte() != value) {
-                    return null;
-                }
-            }
-            final int textLength = data.readUnsignedShort();
-            if (textLength < 5 || textLength > 1024 || data.readableBytes() != textLength) {
-                return null;
-            }
-            final String[] fields = data.readCharSequence(textLength, StandardCharsets.UTF_8).toString().split(";", -1);
-            if (fields.length < 6 || !fields[0].equals("MCPE")) {
-                return null;
-            }
-            final int protocol = Integer.parseInt(fields[2]);
-            final int players = Integer.parseInt(fields[4]);
-            final int maxPlayers = Integer.parseInt(fields[5]);
-            if (protocol <= 0 || players < 0 || maxPlayers <= 0 || players > maxPlayers) {
-                return null;
-            }
-            // RakNet pongs have no authentication capability or nonce fields. Both capability flags remain unknown.
-            return new BedrockLanWorld(BedrockLanWorld.Transport.RAKNET, responder, networkId,
-                fields[1], fields[3], protocol, players, maxPlayers, false, false, null);
         } catch (RuntimeException ignored) {
             return null;
         } finally {

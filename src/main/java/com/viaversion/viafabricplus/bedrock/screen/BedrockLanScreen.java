@@ -78,16 +78,13 @@ public final class BedrockLanScreen extends VFPScreen {
         final boolean canJoin = world != null && world.compatible(ProtocolConstants.BEDROCK_PROTOCOL_VERSION)
             && !world.full() && Minecraft.getInstance().getConnection() == null
             && (this.authMode == AuthMode.SELF_SIGNED
-                && (world.transport() == BedrockLanWorld.Transport.RAKNET || world.acceptsSelfSignedAuth())
+                && world.acceptsSelfSignedAuth()
                 || this.authMode == AuthMode.ONLINE && accountPresent
-                    && (world.transport() == BedrockLanWorld.Transport.RAKNET || world.acceptsOnlineAuth()));
+                    && world.acceptsOnlineAuth());
         this.joinButton.active = canJoin;
-        this.loginButton.active = world != null && (world.transport() == BedrockLanWorld.Transport.RAKNET
-            || accountPresent && world.acceptsOnlineAuth() && world.acceptsSelfSignedAuth());
-        this.loginButton.setMessage(Component.translatable(world != null && world.transport() == BedrockLanWorld.Transport.RAKNET
-            && this.authMode == AuthMode.ONLINE && !accountPresent ? "bedrock_lan.viafabricplus.try_offline_login"
-            : this.authMode == AuthMode.SELF_SIGNED ? "bedrock_lan.viafabricplus.offline_login"
-                : "bedrock_lan.viafabricplus.xbox_login"));
+        this.loginButton.active = world != null && accountPresent && world.acceptsOnlineAuth() && world.acceptsSelfSignedAuth();
+        this.loginButton.setMessage(Component.translatable(this.authMode == AuthMode.SELF_SIGNED
+            ? "bedrock_lan.viafabricplus.offline_login" : "bedrock_lan.viafabricplus.xbox_login"));
         this.refreshButton.active = !this.scanning;
     }
 
@@ -122,7 +119,7 @@ public final class BedrockLanScreen extends VFPScreen {
     }
 
     private AuthMode preferredMode(final BedrockLanWorld world) {
-        if (world == null || world.transport() == BedrockLanWorld.Transport.RAKNET) {
+        if (world == null) {
             return AuthMode.ONLINE;
         }
         if (world.acceptsSelfSignedAuth()) {
@@ -190,8 +187,7 @@ public final class BedrockLanScreen extends VFPScreen {
         public void mappedRender(final GuiGraphicsExtractor graphics, final int entryWidth, final int entryHeight) {
             final Font font = Minecraft.getInstance().font;
             final String players = this.world.players() + "/" + this.world.maxPlayers();
-            final String transport = this.world.transport() == BedrockLanWorld.Transport.NETHERNET ? "NetherNet" : "RakNet";
-            final String details = transport + "  •  " + this.world.version() + "  •  " + this.world.responder().getAddress().getHostAddress();
+            final String details = "NetherNet" + "  •  " + this.world.version() + "  •  " + this.world.responder().getAddress().getHostAddress();
             graphics.text(font, font.plainSubstrByWidth(this.world.name(), entryWidth - font.width(players) - 22),
                 SLOT_MARGIN, SLOT_MARGIN + 1, -1);
             graphics.text(font, players, entryWidth - font.width(players) - SLOT_MARGIN, SLOT_MARGIN + 1, -1);

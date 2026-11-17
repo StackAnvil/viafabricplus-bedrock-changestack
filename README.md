@@ -35,7 +35,7 @@ To join a NetherNet server, select the Bedrock version and enter an address from
 
 | Address                                | Signaling                     |
 |----------------------------------------|-------------------------------|
-| `host[:port]`                          | RakNet, default port 19132    |
+| `host[:port]`                          | HTTP, default port 19132      |
 | `nethernet://host[:port]`               | HTTP, default port 19132      |
 | `nethernet-lan://host[:port]`          | LAN, default port 7551        |
 | `nethernet-xbox://network-id`          | Xbox WebSocket, needs account |

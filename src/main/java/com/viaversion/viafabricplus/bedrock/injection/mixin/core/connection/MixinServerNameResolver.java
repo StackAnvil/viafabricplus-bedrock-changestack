@@ -23,9 +23,6 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.connection;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.injection.access.IServerAddress;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanInetSocketAddress;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanWorld;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetInetSocketAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -72,10 +69,6 @@ public abstract class MixinServerNameResolver {
 
                 @Override
                 public @NonNull InetSocketAddress asInetSocketAddress() {
-                    if (netherNetAddress instanceof BedrockLanAddress lan
-                        && lan.world().transport() == BedrockLanWorld.Transport.RAKNET) {
-                        return new BedrockLanInetSocketAddress(lan);
-                    }
                     return new NetherNetInetSocketAddress(netherNetAddress);
                 }
             }));

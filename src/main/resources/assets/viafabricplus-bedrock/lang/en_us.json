@@ -47,7 +47,6 @@
   "bedrock_lan.viafabricplus.refresh": "Refresh",
   "bedrock_lan.viafabricplus.offline_login": "Offline login",
   "bedrock_lan.viafabricplus.xbox_login": "Xbox login",
-  "bedrock_lan.viafabricplus.try_offline_login": "Try offline login",
   "bedrock_lan.viafabricplus.scanning": "Looking for LAN worlds...",
   "bedrock_lan.viafabricplus.empty": "No compatible LAN worlds found",
   "bedrock_lan.viafabricplus.scan_failed": "Could not scan the LAN",

@@ -10,13 +10,9 @@ import java.net.InetSocketAddress;
 import org.jetbrains.annotations.Nullable;
 
 /** A verified LAN reply and the connection details supplied by that reply. */
-public record BedrockLanWorld(Transport transport, InetSocketAddress responder, long networkId,
+public record BedrockLanWorld(InetSocketAddress responder, long networkId,
                               String name, String version, int protocol, int players, int maxPlayers,
                               boolean acceptsOnlineAuth, boolean acceptsSelfSignedAuth, @Nullable String nonce) {
-
-    public enum Transport {
-        NETHERNET, RAKNET
-    }
 
     public enum AuthMode {
         ONLINE, SELF_SIGNED

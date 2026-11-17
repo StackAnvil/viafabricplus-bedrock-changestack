@@ -31,6 +31,7 @@ if (bedrockOreUiShaper.isPresent) {
 }
 
 dependencies {
+    compileOnly("dev.kastle.netty:netty-transport-raknet:1.7.0")
     // Optional integration only. EntityCulling supplies the public whitelist API.
     compileOnly("maven.modrinth:entityculling:YuGJTeFm")
     implementation(viaFabricPlusDependency)
@@ -53,9 +54,6 @@ dependencies {
     }
     jarInJar(libs.minecraftauth) {
         exclude(group = "com.google.code.gson", module = "gson")
-    }
-    jarInJar(libs.netty.transport.raknet) {
-        exclude(group = "io.netty")
     }
     jarInJar(libs.netty.transport.nethernet) {
         exclude(group = "io.netty")

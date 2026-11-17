@@ -26,7 +26,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.injection.access.IEventLoopGroupHolder;
 import com.viaversion.viafabricplus.bedrock.injection.access.IConnectScreen;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.ServerBlacklistBypass;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
@@ -36,7 +35,6 @@ import java.security.KeyPair;
 import java.util.UUID;
 import net.minecraft.network.Connection;
 import net.minecraft.client.gui.screens.ConnectScreen;
-import net.minecraft.server.network.EventLoopGroupHolder;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
@@ -46,7 +44,6 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = "net.minecraft.client.gui.screens.ConnectScreen$1")
@@ -56,15 +53,8 @@ public abstract class MixinConnectScreen_1 {
 
     @WrapOperation(method = "run", at = @At(value = "INVOKE", target = "Ljava/lang/Exception;getMessage()Ljava/lang/String;", remap = false))
     private String handleNullExceptionMessage(final Exception instance, final Operation<String> original) {
-        // Vanilla doesn't have these cases, but we do because of RakNet and other modifications to the Netty pipeline
+        // Vanilla doesn't have these cases, but we do because of NetherNet and other modifications to the Netty pipeline
         return instance.getMessage() == null ? "" : original.call(instance);
-    }
-
-    @Redirect(method = "run", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/EventLoopGroupHolder;remote(Z)Lnet/minecraft/server/network/EventLoopGroupHolder;"))
-    private EventLoopGroupHolder markAsConnecting(final boolean allowNativeTransport) {
-        final EventLoopGroupHolder holder = EventLoopGroupHolder.remote(allowNativeTransport);
-        ((IEventLoopGroupHolder) holder).viaFabricPlusBedrock$setConnecting(true);
-        return holder;
     }
 
     @Inject(method = "run", at = @At(value = "INVOKE", target = "Lio/netty/channel/ChannelFuture;syncUninterruptibly()Lio/netty/channel/ChannelFuture;", remap = false, shift = At.Shift.AFTER))
@@ -78,7 +68,7 @@ public abstract class MixinConnectScreen_1 {
             connection.put(new ServerBlacklistBypass());
         }
         if (connection.has(AuthData.class)) {
-            return; // The identity used by NetherNet signaling is already stored for ViaBedrock login.
+            return; // Signaling and game login must retain the same identity and session key.
         }
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         if (account == null) {

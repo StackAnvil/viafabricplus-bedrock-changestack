@@ -48,7 +48,6 @@
     "jjwt.MixinClasses",
     "jjwt.MixinDefaultJwtParserBuilder",
     "core.access.MixinConfirmScreen",
-    "core.access.MixinEventLoopGroupHolder",
     "core.access.MixinServerAddress",
     "core.connection.MixinConnectScreen_1",
     "core.connection.MixinConnectScreen",

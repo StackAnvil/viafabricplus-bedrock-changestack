@@ -62,9 +62,11 @@ public abstract class MixinServerStatusPinger {
         if (!BedrockProtocolVersion.BEDROCK_LATEST.equals(((IServerData) data).viaFabricPlus$forcedVersion())) {
             return;
         }
-        final SocketAddress address = NetherNetAddressParser.parse(data.ip);
+        SocketAddress address = NetherNetAddressParser.parse(data.ip);
         if (address == null) {
-            return;
+            final ServerAddress server = ServerAddress.parseString(ViaFabricPlusBedrock.impl().settings()
+                .replaceDefaultPort(data.ip, BedrockProtocolVersion.BEDROCK_LATEST));
+            address = new NetherNetHttpAddress(server.getHost(), server.getPort());
         }
         ci.cancel();
         data.playerList = List.of();
