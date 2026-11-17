@@ -61,6 +61,7 @@ public final class BedrockItemUse {
             update(false);
         }
         update(true);
+        INPUT.beginAttempt(freshPress);
         successfulAttempt = false;
     }
 

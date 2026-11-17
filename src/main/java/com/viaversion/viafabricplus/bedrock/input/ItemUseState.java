@@ -21,6 +21,7 @@ public final class ItemUseState {
     private boolean blockActive;
     private long blockStartedAt;
     private boolean blockDelayed;
+    private boolean heldRepeat;
 
     public boolean canAttempt(final long now) {
         return !this.airAttempted || now - this.airStartedAt > AIR_DELAY_NANOS;
@@ -89,7 +90,15 @@ public final class ItemUseState {
         this.airStartedAt = now;
     }
 
+    /** Native sends one actor interaction per press; a held button never repeats it. */
+    public void beginAttempt(final boolean freshPress) {
+        this.heldRepeat = !freshPress;
+    }
+
     public HitResult.Type hitType(final long now, final HitResult.Type target, final InteractionHand hand) {
+        if (target == HitResult.Type.ENTITY && this.heldRepeat) {
+            return HitResult.Type.MISS;
+        }
         if (!this.blockActive && target == HitResult.Type.ENTITY && !this.canAttempt(now)) {
             return HitResult.Type.MISS;
         }

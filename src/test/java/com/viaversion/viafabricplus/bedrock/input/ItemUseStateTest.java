@@ -129,6 +129,20 @@ final class ItemUseStateTest {
     }
 
     @Test
+    void heldUseRepeatsNeverInteractWithTheTargetedActorAgain() {
+        final var input = new ItemUseState();
+        input.beginAttempt(true);
+        assertEquals(HitResult.Type.ENTITY, input.hitType(1_000_000_000L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+        input.retainBlockUse();
+        input.beginAttempt(false);
+        assertEquals(HitResult.Type.MISS, input.hitType(1_050_000_000L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+        assertEquals(HitResult.Type.BLOCK, input.hitType(1_050_000_000L, HitResult.Type.BLOCK, InteractionHand.MAIN_HAND));
+        input.release();
+        input.beginAttempt(true);
+        assertEquals(HitResult.Type.ENTITY, input.hitType(1_100_000_000L, HitResult.Type.ENTITY, InteractionHand.MAIN_HAND));
+    }
+
+    @Test
     void foodHoldKeepsAirUseAcrossBlockAndEntityTargetsUntilRelease() {
         final var input = new ItemUseState();
         assertTrue(input.admitLegacyAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, true, false, true));
