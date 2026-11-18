@@ -110,6 +110,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         state.playback = null;
         state.pose = Map.of();
         state.visibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
+        state.scriptScale = UNIT_SCALE;
         final ResourcePackStorage packs = BedrockActorResources.get();
         if (packs == null) {
             this.currentPacks = null;
@@ -244,6 +245,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                     !Minecraft.getInstance().isPaused(), sounds::add, particles::add);
             actor.pose = state.pose;
             state.visibility = actor.playback.visibility();
+            state.scriptScale = actor.playback.scale();
             final Vec3 origin = new Vec3(state.x, state.y, state.z);
             for (final var sound : sounds) sound.play(this.effectPosition(actor, sound.locator(), origin, state.yaw));
             final var owner = new WeakReference<>(state.actor);
@@ -268,7 +270,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         }
         for (RenderedModel rendered : state.models) {
             poseStack.pushPose();
-            applyActorTransform(poseStack, state.yaw, state.scale);
+            applyActorTransform(poseStack, state.yaw, state.scale, state.scriptScale);
             final RenderType type;
             if (rendered.uv != null && state.playback != null) {
                 final MaterialKey key = rendered.material;
@@ -323,6 +325,20 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         poseStack.translate(0F, -1.5F, 0F);
     }
 
+    /**
+     * The authored scripts.scale applies around the native actor origin, on top of the entity scale. Lifeboat's lobby
+     * signs use 8 and its game statues 2.
+     */
+    static void applyActorTransform(final PoseStack poseStack, final float yaw, final float scale,
+                                    final BedrockBoneAnimation.Vector scriptScale) {
+        applyActorTransform(poseStack, yaw, scale);
+        poseStack.translate(0F, 1.5F, 0F);
+        poseStack.scale(scriptScale.x(), scriptScale.y(), scriptScale.z());
+        poseStack.translate(0F, -1.5F, 0F);
+    }
+
+    private static final BedrockBoneAnimation.Vector UNIT_SCALE = new BedrockBoneAnimation.Vector(1F, 1F, 1F);
+
     public static final class State extends EntityRenderState implements BedrockAnimatedEntityState {
         private List<RenderedModel> models = List.of();
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
@@ -332,6 +348,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private NativeActorMessage.Snapshot nativeState;
         private float yaw;
         private float scale = 1F;
+        private BedrockBoneAnimation.Vector scriptScale = UNIT_SCALE;
         public Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }
         public BedrockActorAnimation.Visibility visibility() { return this.visibility; }
     }

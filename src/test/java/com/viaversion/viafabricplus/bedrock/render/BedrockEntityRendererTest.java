@@ -47,4 +47,17 @@ final class BedrockEntityRendererTest {
         }
     }
 
+    @Test
+    void multipliesAuthoredScriptScaleOntoTheEntityScale() {
+        // Lifeboat's lobby sign is a one-block plane with scripts.scale 8; native draws it eight blocks tall.
+        final PoseStack poses = new PoseStack();
+        BedrockEntityRenderer.applyActorTransform(poses, 180F, 1.5F,
+                new com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation.Vector(8F, 8F, 8F));
+        final Vector3f origin = poses.last().pose().transformPosition(new Vector3f(0F, 1.5F, 0F));
+        assertEquals(0F, origin.y, 0.00001F);
+        // One block above the native origin in Java model space.
+        final Vector3f top = poses.last().pose().transformPosition(new Vector3f(0F, 0.5F, 0F));
+        assertEquals(12F, top.y, 0.00001F);
+    }
+
 }
