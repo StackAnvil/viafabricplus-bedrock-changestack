@@ -1147,11 +1147,22 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             return;
         }
         // Bedrock shows an item's tooltip through the scene's hover text renderer, whose binding may transform the
-        // item's hover text. Without a shown renderer with text, the Java item tooltip stands in for the native one.
+        // item's hover text. Without a shown renderer with text, the Java item tooltip stands in for the native one,
+        // unless the hovered slot owns a renderer that its own bindings hide. CubeCraft's profile cards show their
+        // label only for padded names, so native draws no tooltip over a plain card.
         final var authored = this.current() && !this.closing() ? NativeUiPresentation.hoverText(this.draws) : null;
         if (authored != null)
             graphics.setTooltipForNextFrame(this.font, NativeUiText.hoverTextLines(this.font, authored, this.width), mouseX, mouseY);
-        else super.extractTooltip(graphics, mouseX, mouseY);
+        else if (this.hoveredSlot == null || !ownsHoverText(this.scene, this.sceneIndex(this.hoveredSlot)))
+            super.extractTooltip(graphics, mouseX, mouseY);
+    }
+
+    private static boolean ownsHoverText(final NativeUiScene.Node node, final int slot) {
+        if (node == null || slot < 0) return false;
+        if (node.type().equals("custom") && node.string("renderer", "").equals("hover_text_renderer")
+                && node.properties().has("inventory_slot") && node.properties().get("inventory_slot").getAsInt() == slot) return true;
+        for (final var child : node.children()) if (ownsHoverText(child, slot)) return true;
+        return false;
     }
 
     private ItemStack craftingGhost(final Slot slot) {

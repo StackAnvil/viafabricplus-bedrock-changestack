@@ -900,6 +900,24 @@ final class BedrockNativeContainerScreenTest {
                 line.accept((_, _, codePoint) -> { text.appendCodePoint(codePoint); return true; });
                 return text.toString();
             }).toList());
+
+            // The slot's own renderer hides its label, so neither it nor the Java item tooltip is shown.
+            final var hidden = NativeUiScene.parse("""
+                {"format":1,"root":{"name":"card","type":"button","size":[100,40],"inventory_slot":0,"inventory_actions":[],
+                  "default_control":"default","hover_control":"hover","children":[
+                  {"name":"default","type":"panel","inventory_slot":0},
+                  {"name":"hover","type":"panel","inventory_slot":0,"children":[
+                    {"name":"chest_hover_text","type":"custom","renderer":"hover_text_renderer","inventory_slot":0,
+                      "visible":false,"hover_text":"Statistics"}]}]}}
+                """, BedrockNativeContainerScreen.RENDERERS).root();
+            final var sceneField = BedrockNativeContainerScreen.class.getDeclaredField("scene");
+            sceneField.setAccessible(true);
+            sceneField.set(screen, hidden);
+            draws.set(screen, NativeUiPresentation.draws(new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0))
+                .layout(hidden, 100, 100, Map.of()), _ -> true));
+            final var quiet = mock(GuiGraphicsExtractor.class);
+            screen.extractTooltip(quiet, 5, 6);
+            verifyNoInteractions(quiet);
         }
     }
 
