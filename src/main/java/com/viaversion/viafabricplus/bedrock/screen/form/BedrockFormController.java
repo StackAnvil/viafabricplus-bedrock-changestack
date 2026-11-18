@@ -18,6 +18,7 @@ final class BedrockFormController implements NativeUiController {
     private final int formId;
     private final BedrockCustomFormState custom;
     private final BedrockActionFormText text;
+    private final BedrockActionFormSource action;
     private BedrockFormScene scene;
     private boolean responded;
 
@@ -28,12 +29,19 @@ final class BedrockFormController implements NativeUiController {
 
     BedrockFormController(final ClientPacketListener owner, final int formId, final BedrockFormScene scene,
                           final BedrockCustomFormState custom, final BedrockActionFormText text) {
-        if (custom != null && text != null) throw new IllegalArgumentException("Custom forms carry their own inputs");
+        this(owner, formId, scene, custom, text, null);
+    }
+
+    BedrockFormController(final ClientPacketListener owner, final int formId, final BedrockFormScene scene,
+                          final BedrockCustomFormState custom, final BedrockActionFormText text,
+                          final BedrockActionFormSource action) {
+        if (custom != null && (text != null || action != null)) throw new IllegalArgumentException("Custom forms carry their own inputs");
         this.owner = owner;
         this.formId = formId;
         this.scene = scene;
         this.custom = custom;
         this.text = text;
+        this.action = action;
     }
 
     @Override
@@ -63,7 +71,11 @@ final class BedrockFormController implements NativeUiController {
     @Override
     public void refresh() {
         if (this.custom != null) this.scene = this.custom.scene();
+        else if (this.action != null) this.scene = this.action.scene();
     }
+
+    @Override
+    public boolean refreshRequested() { return this.action != null && this.action.takeChanged(); }
 
     @Override
     public Activation activate(final NativeUiScene.Node node) {

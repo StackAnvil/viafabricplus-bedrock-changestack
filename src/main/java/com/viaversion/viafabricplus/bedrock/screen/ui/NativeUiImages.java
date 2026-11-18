@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -55,6 +56,11 @@ public final class NativeUiImages implements AutoCloseable {
             Minecraft.getInstance().gameDirectory.toPath().resolve(".cache/viabedrock/form-images"),
             ProtocolConstants.BEDROCK_VERSION_NAME, HTTP, DOWNLOADS);
         return remoteCache;
+    }
+
+    /** Starts or joins the shared download of a public menu image, which completes when its pixels decode. */
+    public static CompletableFuture<?> preload(final String url) {
+        return remoteCache().load(url);
     }
 
     public Image image(final NativeUiScene.Node node) {

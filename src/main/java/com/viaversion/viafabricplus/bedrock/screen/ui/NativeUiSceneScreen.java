@@ -224,6 +224,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
         try {
+            this.refreshPending |= this.controller.refreshRequested();
             this.refreshPendingScene();
             this.pointerX = mouseX;
             this.pointerY = mouseY;

@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -48,15 +49,17 @@ public final class BedrockNativeForms {
                 final var resolver = new ServerFormUi(program);
                 final var form = JsonParser.parseString(message.form()).getAsJsonObject();
                 // Expanded scenes are local data, not another network message with the 1 MiB wire bound.
-                final var scene = resolver.resolve(form);
+                final boolean custom = "custom_form".equals(form.get("type").getAsString());
+                final var action = custom ? null : new BedrockActionFormSource(resolver, form, NativeUiImages::preload);
+                final var scene = custom ? resolver.resolve(form) : action.resolve();
                 if (scene == null) throw new IllegalArgumentException("Unsupported native form");
-                if ("custom_form".equals(form.get("type").getAsString())) {
+                if (custom) {
                     final BedrockCustomFormState state = new BedrockCustomFormState(resolver, form, scene);
                     client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), state.scene(), state)));
                 } else {
                     final String source = scene.toString();
                     client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(),
-                        BedrockFormScene.parse(source), null, BedrockActionFormText.parse(source))));
+                        BedrockFormScene.parse(source), null, BedrockActionFormText.parse(source), action)));
                 }
             } catch (final RuntimeException error) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; requesting its ordinary controls", error);

@@ -27,6 +27,8 @@ public interface NativeUiController {
     default Activation dismiss() { this.cancel(); return Activation.CLOSE; }
     default Inputs inputs() { return null; }
     default void refresh() {}
+    /** Returns true once when state outside input events, such as a finished image download, changed the scene. */
+    default boolean refreshRequested() { return false; }
 
     enum Activation { STAY, CLOSE, REPLACED }
 
