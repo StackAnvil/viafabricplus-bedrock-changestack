@@ -28,10 +28,17 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
@@ -49,7 +56,12 @@ public final class BedrockAppearanceStore {
     private static final String PERSONA_ATLAS = "persona-atlas.png";
     private static final String PERSONA_MODEL = "persona-model.json";
     private static final String CAPE = "cape.png";
+    private static final String SAVED_SKINS = "saved";
+    private static final String SAVED_SKIN = "saved.json";
+    /** Files that make up the custom skin slot. A saved skin keeps a copy of each present file. */
+    private static final List<String> CUSTOM_FILES = List.of(CUSTOM_SKIN, CLASSIC_APPEARANCE, CLASSIC_CAPE);
     private static final int MAX_FILE_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_SAVED_NAME = 64;
 
     private final Path root;
     private final Function<Selection, BufferedImage> presets;
@@ -72,7 +84,10 @@ public final class BedrockAppearanceStore {
     }
 
     public synchronized Appearance load(final String accountId) throws IOException {
-        final Path directory = this.directory(accountId);
+        return this.load(this.directory(accountId));
+    }
+
+    private Appearance load(final Path directory) throws IOException {
         Selection selection = Selection.STEVE;
         boolean slim = false;
         String skinId = "";
@@ -335,6 +350,127 @@ public final class BedrockAppearanceStore {
         return updated;
     }
 
+    /**
+     * Keeps a copy of the current custom skin so the player can wear it again after importing
+     * another one. Identical skins share one entry because the entry name is a content hash.
+     */
+    public synchronized void saveCustomSkin(final String accountId, final String name) throws IOException {
+        final Path directory = this.directory(accountId);
+        final Appearance current = this.load(accountId);
+        if (current.selection() != Selection.CUSTOM) throw new IOException("Import a custom skin first");
+        final MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException("SHA-256 is unavailable", e);
+        }
+        for (final String file : CUSTOM_FILES) {
+            digest.update(file.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            if (Files.isRegularFile(directory.resolve(file))) digest.update(Files.readAllBytes(directory.resolve(file)));
+            digest.update((byte) 0);
+        }
+        digest.update((byte) (current.slim() ? 1 : 0));
+        final String id = HexFormat.of().formatHex(digest.digest(), 0, 16);
+        final Path saved = directory.resolve(SAVED_SKINS);
+        if (Files.isDirectory(saved.resolve(id))) return;
+        Files.createDirectories(saved);
+        final Path temporary = Files.createTempDirectory(saved, "saving-");
+        try {
+            for (final String file : CUSTOM_FILES) {
+                if (Files.isRegularFile(directory.resolve(file))) Files.copy(directory.resolve(file), temporary.resolve(file));
+            }
+            final JsonObject metadata = new JsonObject();
+            metadata.addProperty("selection", Selection.CUSTOM.name());
+            metadata.addProperty("slim", current.slim());
+            metadata.addProperty("skinId", "");
+            metadata.addProperty("capeId", "");
+            Files.writeString(temporary.resolve(METADATA), metadata.toString(), StandardCharsets.UTF_8);
+            final JsonObject entry = new JsonObject();
+            entry.addProperty("name", savedName(name));
+            entry.addProperty("savedAt", System.currentTimeMillis());
+            Files.writeString(temporary.resolve(SAVED_SKIN), entry.toString(), StandardCharsets.UTF_8);
+            Files.move(temporary, saved.resolve(id), StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            deleteDirectory(temporary);
+        }
+    }
+
+    /** Lists saved custom skins, newest first. */
+    public synchronized List<SavedSkin> savedSkins(final String accountId) throws IOException {
+        final Path saved = this.directory(accountId).resolve(SAVED_SKINS);
+        if (!Files.isDirectory(saved)) return List.of();
+        final List<SavedSkin> skins = new ArrayList<>();
+        try (Stream<Path> entries = Files.list(saved)) {
+            for (final Path entry : entries.toList()) {
+                final String id = entry.getFileName().toString();
+                if (!SavedSkin.ID.matcher(id).matches() || !Files.isRegularFile(entry.resolve(SAVED_SKIN))) continue;
+                try {
+                    final JsonObject metadata = JsonParser.parseString(Files.readString(entry.resolve(SAVED_SKIN))).getAsJsonObject();
+                    skins.add(new SavedSkin(id, savedName(metadata.get("name").getAsString()), metadata.get("savedAt").getAsLong()));
+                } catch (RuntimeException e) {
+                    throw new IOException("A saved skin is invalid", e);
+                }
+            }
+        }
+        skins.sort(Comparator.comparingLong(SavedSkin::savedAt).reversed().thenComparing(SavedSkin::id));
+        return List.copyOf(skins);
+    }
+
+    /** Reads a saved skin for a preview without changing the selected appearance. */
+    public synchronized Appearance savedAppearance(final String accountId, final String id) throws IOException {
+        return this.load(this.savedDirectory(accountId, id));
+    }
+
+    public synchronized Appearance wearSavedSkin(final String accountId, final String id) throws IOException {
+        final Path source = this.savedDirectory(accountId, id);
+        final Appearance saved = this.load(source);
+        if (saved.selection() != Selection.CUSTOM) throw new IOException("The saved skin is incomplete");
+        final Appearance current = this.load(accountId);
+        final Path directory = this.directory(accountId);
+        for (final String file : CUSTOM_FILES) {
+            if (!Files.isRegularFile(source.resolve(file))) {
+                Files.deleteIfExists(directory.resolve(file));
+                continue;
+            }
+            final Path temporary = Files.createTempFile(directory, "saved-", ".tmp");
+            try {
+                Files.copy(source.resolve(file), temporary, StandardCopyOption.REPLACE_EXISTING);
+                moveIntoPlace(temporary, directory.resolve(file));
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        }
+        this.saveMetadata(accountId, new Appearance(Selection.CUSTOM, saved.slim(), saved.skin(), current.cape(),
+            UUID.randomUUID().toString(), current.capeId(), saved.classicModel(), saved.classicOptions(), null));
+        return this.load(accountId);
+    }
+
+    public synchronized void removeSavedSkin(final String accountId, final String id) throws IOException {
+        deleteDirectory(this.savedDirectory(accountId, id));
+    }
+
+    private Path savedDirectory(final String accountId, final String id) throws IOException {
+        if (id == null || !SavedSkin.ID.matcher(id).matches()) throw new IOException("Unknown saved skin");
+        final Path directory = this.directory(accountId).resolve(SAVED_SKINS).resolve(id);
+        if (!Files.isRegularFile(directory.resolve(SAVED_SKIN))) throw new IOException("Unknown saved skin");
+        return directory;
+    }
+
+    private static String savedName(final String name) {
+        final String cleaned = name == null ? "" : name.replaceAll("\\p{Cntrl}", "").strip();
+        if (cleaned.isEmpty()) return "Custom skin";
+        return cleaned.length() > MAX_SAVED_NAME ? cleaned.substring(0, MAX_SAVED_NAME) : cleaned;
+    }
+
+    private static void deleteDirectory(final Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) return;
+        try (Stream<Path> files = Files.list(directory)) {
+            for (final Path file : files.toList()) Files.delete(file);
+        }
+        Files.delete(directory);
+    }
+
     private Path directory(final String accountId) {
         return this.root.resolve(accountId != null && accountId.matches("[0-9]+") ? accountId : "offline");
     }
@@ -449,6 +585,10 @@ public final class BedrockAppearanceStore {
 
     public enum Selection {
         STEVE, ALEX, CUSTOM, PERSONA
+    }
+
+    public record SavedSkin(String id, String name, long savedAt) {
+        static final Pattern ID = Pattern.compile("[0-9a-f]{32}");
     }
 
     public record Appearance(Selection selection, boolean slim, BufferedImage skin, BufferedImage cape,

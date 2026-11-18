@@ -1,0 +1,55 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.viaversion.viafabricplus.bedrock.render;
+
+import net.minecraft.util.RandomSource;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+final class BedrockClassicMeshTest {
+
+    private static final String NAME = "geometry.mesh_skin";
+
+    @Test
+    void rendersLegacyPolyMeshSurfacesOfAClassicSkin() {
+        final var geometry = BedrockPlayerSkins.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[3,3,3]]"));
+
+        assertNotNull(geometry);
+        final var mesh = geometry.meshes().get("body");
+        assertNotNull(mesh, "a body made only of poly_mesh needs its mesh surface");
+        final var body = geometry.model().getParents().stream().filter(parent -> parent.getName().equals("body")).findFirst().orElseThrow();
+        final var face = BedrockGeometry.meshPart(mesh, body, 64, 64).getRandomCube(RandomSource.create()).polygons[0];
+        assertEquals(4, face.vertices().length);
+        // The legacy pack stores pixel UVs. Mesh UVs keep Bedrock's bottom origin, so row 16 of 64 is v = 0.75.
+        assertEquals(0.5F, face.vertices()[0].u());
+        assertEquals(0.75F, face.vertices()[0].v());
+    }
+
+    @Test
+    void keepsTheCubeModelWhenAReceivedMeshHasAnOutOfRangeIndex() {
+        final var geometry = BedrockPlayerSkins.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[9,9,9]]"));
+
+        assertNotNull(geometry);
+        assertTrue(geometry.meshes().isEmpty());
+        assertEquals(1, geometry.model().getParents().stream().filter(parent -> parent.getName().equals("head")).findFirst().orElseThrow().getCubes().size());
+    }
+
+    private static String skin(final String polygon) {
+        return """
+                {"format_version":"1.8.0","%s":{"texturewidth":64,"textureheight":64,"bones":[
+                    {"name":"head","pivot":[0,24,0],"cubes":[{"origin":[-4,24,-4],"size":[8,8,8],"uv":[0,0]}]},
+                    {"name":"body","pivot":[0,24,0],"poly_mesh":{
+                        "positions":[[-4,12,-2],[4,12,-2],[4,24,-2],[-4,24,-2]],
+                        "normals":[[0,0,-1],[0,0,-1],[0,0,-1],[0,0,-1]],
+                        "uvs":[[32,16],[40,16],[40,28],[32,28]],
+                        "polys":[%s]}}]}}
+                """.formatted(NAME, polygon);
+    }
+}

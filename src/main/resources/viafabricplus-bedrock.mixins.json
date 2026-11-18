@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_25",
   "priority": 1001,
   "client": [
+    "features.misc.MixinPauseScreenDressingRoom",
     "features.render.MixinDownloadedPackSourceDownloader",
     "features.chat.MixinInsecureChatToast",
     "features.screen.GuiGraphicsExtractorAccess",

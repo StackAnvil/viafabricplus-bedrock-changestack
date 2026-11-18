@@ -20,6 +20,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicModel;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import net.minecraft.network.Connection;
@@ -1321,16 +1322,44 @@ public final class BedrockPlayerSkins {
             if (parsed.isJsonNull()) {
                 return null;
             }
-            final JsonObject data = parsed.getAsJsonObject();
+            final JsonObject normalized = normalizedClassicGeometry(name, geometryData);
+            final JsonObject data = normalized == null ? parsed.getAsJsonObject() : normalized;
             final List<BedrockGeometryModel> models = BedrockGeometryModel.fromJson(data);
             final BedrockGeometryModel model = models.stream().filter(value -> value.getIdentifier().equals(name)).findFirst()
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());
-            return model == null ? null : new Geometry(model, Map.of(), List.of(), BedrockModelLocators.read(data, model.getIdentifier()),
+            if (model == null) return null;
+            final Map<String, JsonObject> meshes = normalized == null ? Map.of() : classicMeshes(normalized);
+            final Geometry geometry = new Geometry(model, meshes, List.of(), BedrockModelLocators.read(data, model.getIdentifier()),
                     BedrockGeometryQueries.of(model, BedrockModelLocators.nativeOffsets(data, model.getIdentifier())));
+            // Build once so an invalid mesh falls back here instead of failing in the renderer.
+            if (!meshes.isEmpty()) BedrockGeometry.playerModel(model, false, meshes);
+            return geometry;
         } catch (RuntimeException e) {
             LOGGER.warn("Failed to parse Bedrock player geometry", e);
             return null;
         }
+    }
+
+    /**
+     * Classic skins from packs and other players can store their whole surface in legacy
+     * poly_mesh buffers. CubeConverter reads only cubes, so resolve the selected model the same
+     * way as a pack import and pass its validated meshes to the renderer.
+     */
+    private static JsonObject normalizedClassicGeometry(final String name, final String geometryData) {
+        try {
+            return JsonParser.parseString(BedrockClassicModel.read(geometryData, name).geometry()).getAsJsonObject();
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Map<String, JsonObject> classicMeshes(final JsonObject normalized) {
+        final Map<String, JsonObject> meshes = new HashMap<>();
+        for (final var bone : normalized.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones")) {
+            final JsonObject object = bone.getAsJsonObject();
+            if (object.has("poly_mesh")) meshes.put(object.get("name").getAsString(), object.getAsJsonObject("poly_mesh"));
+        }
+        return Map.copyOf(meshes);
     }
 
     static Geometry personaGeometry(final String name, final String faceName, final String geometryData,

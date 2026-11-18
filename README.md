@@ -20,8 +20,9 @@ An imported cape is sent with your Bedrock appearance. It does not unlock an acc
 may choose not to show it.
 
 Skin PNGs must be square, from 64 × 64 to 1024 × 1024 pixels. Cape PNGs must be twice as wide as they are tall,
-from 64 × 32 to 1024 × 512 pixels. The Dressing Room keeps one imported skin per account.
-It saves the appearance separately for each Bedrock account and for offline play.
+from 64 × 32 to 1024 × 512 pixels. Each skin you import, including skins from a skin pack, also goes to
+`Saved skins`. Open it to wear an earlier skin again or remove one.
+The Dressing Room saves appearances and saved skins separately for each Bedrock account and for offline play.
 
 Open `Bedrock Friends` to see your Xbox friends and their online status. The `Requests` tab lets you accept, decline,
 or cancel friend requests. Use `Find players` to search by Gamertag and send a request. Select a player and click

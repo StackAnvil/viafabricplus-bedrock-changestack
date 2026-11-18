@@ -95,6 +95,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private boolean filePickerOpen;
     private boolean packImportPending;
     private boolean accountCharacterRequested;
+    private int actionRows = 2;
 
     public BedrockDressingRoomScreen() {
         super(TITLE, true);
@@ -133,18 +134,20 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_skin"), _ -> this.chooseFile(false)).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_pack"), _ -> this.choosePack()).build(),
             ownedPacks,
+            Button.builder(Component.translatable("bedrock_saved_skins.viafabricplus.title"), _ -> new BedrockSavedSkinsScreen(this).open(this)).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_cape"), _ -> this.chooseFile(true)).build(),
             this.removeCapeButton = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.remove_cape"), _ -> this.removeCape()).build(),
             Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.character_creator"),
                 _ -> new BedrockCharacterSlotsScreen().open(this)).build()
         );
+        this.actionRows = (actions.size() + 2) / 3;
         final int actionWidth = Math.min(120, (this.width - 32) / 3);
         final int actionLeft = (this.width - actionWidth * 3 - 8) / 2;
         for (int index = 0; index < actions.size(); index++) {
             this.addRenderableWidget(actions.get(index));
             actions.get(index).setWidth(actionWidth);
             actions.get(index).setX(actionLeft + index % 3 * (actionWidth + 4));
-            actions.get(index).setY(this.height - 54 + index / 3 * 24);
+            actions.get(index).setY(this.height - 30 - (this.actionRows - 1 - index / 3) * 24);
         }
 
         try {
@@ -216,7 +219,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     }
 
     private int previewHeight() {
-        return Math.min(200, Math.max(60, this.height - this.contentTop() - 114));
+        return Math.min(200, Math.max(60, this.height - this.contentTop() - 66 - this.actionRows * 24));
     }
 
     @Override
@@ -325,7 +328,9 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
                     }
                 }));
             } else {
-                this.applyAppearance(cape ? this.store.importCape(this.accountId, path) : this.store.importSkin(this.accountId, path));
+                final Appearance imported = cape ? this.store.importCape(this.accountId, path) : this.store.importSkin(this.accountId, path);
+                if (!cape) this.saveImportedSkin(path.getFileName().toString().replaceFirst("(?i)\\.png$", ""));
+                this.applyAppearance(imported);
             }
         } catch (IOException e) {
             this.failed(e);
@@ -334,9 +339,28 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     void importSkinPackSkin(final BedrockClassicSkinPack pack, final BedrockClassicSkinPack.Skin skin) {
         try {
-            this.applyAppearance(this.store.importPackSkin(this.accountId, pack, skin, skin.slim()));
+            final Appearance imported = this.store.importPackSkin(this.accountId, pack, skin, skin.slim());
+            this.saveImportedSkin(skin.name());
+            this.applyAppearance(imported);
         } catch (IOException e) {
             this.failed(e);
+        }
+    }
+
+    void wearSavedSkin(final String id) {
+        try {
+            this.applyAppearance(this.store.wearSavedSkin(this.accountId, id));
+        } catch (IOException e) {
+            this.failed(e);
+        }
+    }
+
+    /** A failed copy must not undo the import the player just made. */
+    private void saveImportedSkin(final String name) {
+        try {
+            this.store.saveCustomSkin(this.accountId, name);
+        } catch (IOException e) {
+            ViaFabricPlusBedrock.impl().logger().warn("Could not add the imported skin to saved skins", e);
         }
     }
 

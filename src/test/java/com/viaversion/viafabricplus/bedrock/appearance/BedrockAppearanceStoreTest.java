@@ -226,6 +226,54 @@ final class BedrockAppearanceStoreTest {
         assertNull(net.raphimc.viabedrock.protocol.BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
     }
 
+    @Test
+    void wearsAnEarlierImportedSkinWithItsGeometryAfterAnotherImport() throws IOException {
+        final BedrockAppearanceStore store = this.store();
+        final var model = BedrockClassicModel.read("""
+                {"format_version":"1.12.0","minecraft:geometry":[{
+                  "description":{"identifier":"geometry.saved","texture_width":128,"texture_height":128},
+                  "bones":[{"name":"body","cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[16,16]}]}]}]}
+                """, "geometry.saved");
+        final BufferedImage packTexture = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+        packTexture.setRGB(3, 5, 0xFF336699);
+        store.importSkinImage("123", packTexture, true, model, BedrockClassicOptions.EMPTY);
+        store.saveCustomSkin("123", "Bluebird");
+        store.importSkin("123", this.image(64, 64));
+        store.saveCustomSkin("123", "plain.png");
+        final var cape = store.importCape("123", this.image(64, 32));
+
+        final var saved = store.savedSkins("123");
+        assertEquals(2, saved.size());
+        final String bluebird = saved.stream().filter(skin -> skin.name().equals("Bluebird")).findFirst().orElseThrow().id();
+        final var worn = this.store().wearSavedSkin("123", bluebird);
+
+        assertEquals(Selection.CUSTOM, worn.selection());
+        assertEquals(model, worn.classicModel());
+        assertTrue(worn.effectiveSlim());
+        assertEquals(0xFF336699, worn.skin().getRGB(3, 5));
+        assertEquals(cape.capeId(), worn.capeId());
+        assertEquals(model, this.store().load("123").classicModel());
+        assertTrue(store.savedSkins("456").isEmpty());
+    }
+
+    @Test
+    void keepsOneSavedEntryPerSkinAndRemovingItKeepsTheWornSkin() throws IOException {
+        final BedrockAppearanceStore store = this.store();
+        store.importSkin("123", this.image(64, 64));
+        store.saveCustomSkin("123", "first\u0000name");
+        store.importSkin("123", this.image(64, 64));
+        store.saveCustomSkin("123", "again");
+
+        final var saved = store.savedSkins("123");
+        assertEquals(1, saved.size());
+        assertEquals("firstname", saved.getFirst().name());
+        store.removeSavedSkin("123", saved.getFirst().id());
+
+        assertTrue(store.savedSkins("123").isEmpty());
+        assertEquals(Selection.CUSTOM, store.load("123").selection());
+        assertThrows(IOException.class, () -> store.wearSavedSkin("123", "../../456"));
+    }
+
     private BedrockAppearanceStore store() {
         return new BedrockAppearanceStore(this.directory.resolve("appearances"),
             _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));

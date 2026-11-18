@@ -37,6 +37,12 @@ public final class BedrockSkinChange {
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> SESSION.disconnect(listener.getConnection()));
     }
 
+    /** True while the current connection accepts live skin change requests. */
+    public static boolean available() {
+        final Minecraft client = Minecraft.getInstance();
+        return client.getConnection() != null && client.player != null && ClientPlayNetworking.canSend(NativeSkinChangePayload.TYPE);
+    }
+
     /** A local preview is immediate. Only a matching native server echo confirms synchronization. */
     public static CompletableFuture<Boolean> request(final Appearance appearance) {
         final Minecraft client = Minecraft.getInstance();
