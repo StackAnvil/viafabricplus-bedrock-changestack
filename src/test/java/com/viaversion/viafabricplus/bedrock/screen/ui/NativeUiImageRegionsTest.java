@@ -149,6 +149,19 @@ final class NativeUiImageRegionsTest {
     }
 
     @Test
+    void aFillingImageCoversItsBoundsAndCropsTheSourceEvenly() {
+        final JsonObject image = new JsonObject();
+        image.addProperty("keep_ratio", true);
+        image.addProperty("fill", true);
+        // A 64x32 source in a 40x40 box keeps the middle 32x32 texels; without fill it letterboxes to 40x20.
+        assertEquals(List.of(new NativeUiImageRegions.Region(100, 200, 140, 240, 16, 0, 48, 32)),
+            render(image, new NativeUiLayout.Rect(100, 200, 40, 40)));
+        image.remove("fill");
+        assertEquals(List.of(new NativeUiImageRegions.Region(100, 210, 140, 230, 0, 0, 64, 32)),
+            render(image, new NativeUiLayout.Rect(100, 200, 40, 40)));
+    }
+
+    @Test
     void omitsFullyClippedImagesAndRetainsZeroOrAbsentDirection() {
         final JsonObject image = sliced();
         image.addProperty("clip_direction", "left");

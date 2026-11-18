@@ -24,7 +24,7 @@ public final class NativeUiImageRegions {
     }
 
     static List<Region> regions(final NativeUiScene.Node node, final NativeUiLayout.Rect bounds, final Source source) {
-        final float u = source.u, v = source.v, sourceWidth = source.width, sourceHeight = source.height;
+        float u = source.u, v = source.v, sourceWidth = source.width, sourceHeight = source.height;
         if (sourceWidth <= 0 || sourceHeight <= 0) return List.of();
         final int direction = switch (node.string("clip_direction", "none")) {
             case "left" -> 1;
@@ -44,9 +44,19 @@ public final class NativeUiImageRegions {
             if (tiles != null) return tiles;
         }
         if (slice == null && !(direction != 0 && ratio > 0) && node.flag("keep_ratio", true)) {
-            final float scale = Math.min(width / sourceWidth, height / sourceHeight);
-            width = sourceWidth * scale;
-            height = sourceHeight * scale;
+            if (node.flag("fill", false) && width > 0 && height > 0) {
+                // A filling image covers its bounds and crops the source evenly, as Mineville's game cards show natively.
+                final float scale = Math.max(width / sourceWidth, height / sourceHeight);
+                final float visibleWidth = width / scale, visibleHeight = height / scale;
+                u += (sourceWidth - visibleWidth) / 2;
+                v += (sourceHeight - visibleHeight) / 2;
+                sourceWidth = visibleWidth;
+                sourceHeight = visibleHeight;
+            } else {
+                final float scale = Math.min(width / sourceWidth, height / sourceHeight);
+                width = sourceWidth * scale;
+                height = sourceHeight * scale;
+            }
         }
         final float x = bounds.x() + (bounds.width() - width) / 2;
         final float y = bounds.y() + (bounds.height() - height) / 2;
