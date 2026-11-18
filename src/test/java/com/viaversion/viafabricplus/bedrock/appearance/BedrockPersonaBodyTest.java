@@ -45,6 +45,24 @@ final class BedrockPersonaBodyTest {
     }
 
     @Test
+    void keepsTheSkeletonParentWhenAPieceUsesAnOlderPoseChain() throws Exception {
+        final Map<String, JsonObject> bones = new LinkedHashMap<>();
+        BedrockPersonaGeometry.merge(bones,
+                JsonParser.parseString("{\"name\":\"body\",\"parent\":\"waist\",\"pivot\":[0,24,0]}").getAsJsonObject());
+        // Bushy Beard and other older pieces pose body under hip.
+        BedrockPersonaGeometry.merge(bones, JsonParser.parseString(
+                """
+                {"name":"body","parent":"hip","pivot":[0,22,0],"poly_mesh":{"normalized_uvs":true,
+                 "positions":[[0,0,0],[1,0,0],[0,1,0]],"normals":[[0,0,1]],"uvs":[[0,1],[1,1],[0,0]],
+                 "polys":[[[0,0,0],[1,0,1],[2,0,2]]]}}
+                """).getAsJsonObject());
+        final JsonObject body = bones.get("body");
+        assertEquals("waist", body.get("parent").getAsString());
+        assertEquals(24, body.getAsJsonArray("pivot").get(1).getAsInt());
+        assertEquals(3, body.getAsJsonObject("poly_mesh").getAsJsonArray("positions").size());
+    }
+
+    @Test
     void joinsPolygonLayersWithIndependentVertexNormalAndUvIndices() throws Exception {
         final Map<String, JsonObject> bones = new LinkedHashMap<>();
         for (int surface = 0; surface < 2; surface++) {

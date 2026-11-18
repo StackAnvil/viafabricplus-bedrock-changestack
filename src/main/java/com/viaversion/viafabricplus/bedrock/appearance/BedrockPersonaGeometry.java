@@ -69,10 +69,9 @@ final class BedrockPersonaGeometry {
             bones.put(name, incoming);
             return;
         }
-        if (target.has("parent")
-                && incoming.has("parent")
-                && !target.get("parent").equals(incoming.get("parent")))
-            throw new IOException("Persona surfaces have conflicting bone parents");
+        // The skeleton merges first and owns the hierarchy. Older Marketplace pieces carry their own
+        // pose chain, such as body under hip instead of waist, which the equipped skeleton replaces
+        // like the pivots below.
         for (final var entry : incoming.entrySet()) {
             final String property = entry.getKey();
             if (property.equals("cubes")) {
