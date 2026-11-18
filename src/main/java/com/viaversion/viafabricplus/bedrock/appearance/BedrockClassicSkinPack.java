@@ -240,7 +240,8 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
         }
         final Map<String, String> names = new HashMap<>();
         final String contents = new String(bytes(files, root + "texts/en_US.lang", MAX_METADATA_BYTES), StandardCharsets.UTF_8);
-        for (final String line : contents.split("\\R")) {
+        // Marketplace packs often start their language file with a UTF-8 byte order mark.
+        for (final String line : contents.replaceFirst("^\uFEFF", "").split("\\R")) {
             final int equals = line.indexOf('=');
             if (equals > 0 && !line.startsWith("#")) {
                 names.put(line.substring(0, equals).trim(), line.substring(equals + 1).trim());

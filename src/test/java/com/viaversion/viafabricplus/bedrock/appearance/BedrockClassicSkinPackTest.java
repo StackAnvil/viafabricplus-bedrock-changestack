@@ -135,6 +135,22 @@ final class BedrockClassicSkinPackTest {
     }
 
     @Test
+    void translatesThePackNameWhenTheLanguageFileStartsWithAByteOrderMark() throws IOException {
+        final Path archive = this.directory.resolve("bom.mcpack");
+        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+            put(zip, "skins.json", "{\"localization_name\":\"Archer_s_Strike\",\"skins\":["
+                + "{\"localization_name\":\"one\",\"geometry\":\"geometry.humanoid.custom\",\"texture\":\"one.png\"}]}");
+            put(zip, "texts/en_US.lang", "\uFEFFskinpack.Archer_s_Strike=Archer's Strike\r\n\r\nskin.Archer_s_Strike.one=Archer\r\n");
+            put(zip, "one.png", image(64, 64));
+        }
+
+        final BedrockClassicSkinPack pack = BedrockClassicSkinPack.read(archive);
+        assertEquals("Archer's Strike", pack.name());
+        assertEquals("Archer", pack.skins().getFirst().name());
+    }
+
+    @Test
     void readsSkinModelsNamesAndTexturesFromPack() throws IOException {
         final Path archive = this.directory.resolve("skins.mcpack");
         try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {

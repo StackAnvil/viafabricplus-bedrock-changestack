@@ -47,6 +47,17 @@ final class BedrockPersonaProfileTest {
     }
 
     @Test
+    void resolvesTheBuiltInStraightMouth() throws Exception {
+        final var slot = starterSlot(BedrockCharacterProfiles.Starter.STEVE);
+        // Account characters on Bedrock 1.26.60.5 equip this built-in mouth.
+        slot.profile().getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
+            .add(JsonParser.parseString("{\"id\":\"52dd0726-cd68-4d7d-8561-515a4866de39/d\"}"));
+        final var profile = BedrockPersonaProfile.from(slot, List.of());
+        assertEquals("52dd0726-cd68-4d7d-8561-515a4866de39", profile.pieces().getLast().id());
+        assertEquals("persona_mouth", profile.pieceClaims().getLast().get("PieceType"));
+    }
+
+    @Test
     void convertsCatalogClaimTypesToPacketTypesAndBack() throws Exception {
         for (final String type : List.of("persona_high_pants", "persona_facial_hair", "persona_hand",
             "persona_face_accessory", "persona_arms", "persona_legs")) {
