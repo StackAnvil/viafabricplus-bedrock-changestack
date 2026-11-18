@@ -35,6 +35,8 @@ import javax.imageio.ImageIO;
 public final class NativeUiImageCache {
     public static final int MAX_BYTES = 4 * 1024 * 1024;
     public static final int MAX_PIXELS = 4 * 1024 * 1024;
+    private static final int MAX_SIZE = 2048;
+    private static final int MAX_SOURCE_SIZE = 16384;
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_CACHE_BYTES = 64L * 1024 * 1024;
     private static final Duration AGE = Duration.ofDays(7);
@@ -138,10 +140,18 @@ public final class NativeUiImageCache {
                 if (!reader.getFormatName().equalsIgnoreCase("png") && !reader.getFormatName().equalsIgnoreCase("jpeg"))
                     throw new IOException("Unsupported menu image format");
                 reader.setInput(input, true, true);
-                final int width = reader.getWidth(0), height = reader.getHeight(0);
-                if (width <= 0 || height <= 0 || width > 2048 || height > 2048 || (long) width * height > MAX_PIXELS)
+                final int sourceWidth = reader.getWidth(0), sourceHeight = reader.getHeight(0);
+                if (sourceWidth <= 0 || sourceHeight <= 0 || sourceWidth > MAX_SOURCE_SIZE || sourceHeight > MAX_SOURCE_SIZE)
                     throw new IOException("Menu image exceeds pixel limits");
-                final BufferedImage pixels = reader.read(0);
+                // Native shows larger server images, such as 2560 x 1440 map previews. Subsampling while
+                // decoding keeps the stored texture within the per-image bound without a full-size buffer.
+                final int step = Math.ceilDiv(Math.max(sourceWidth, sourceHeight), MAX_SIZE);
+                final var parameters = reader.getDefaultReadParam();
+                if (step > 1) parameters.setSourceSubsampling(step, step, 0, 0);
+                final BufferedImage pixels = reader.read(0, parameters);
+                final int width = pixels.getWidth(), height = pixels.getHeight();
+                if (width > MAX_SIZE || height > MAX_SIZE || (long) width * height > MAX_PIXELS)
+                    throw new IOException("Menu image exceeds pixel limits");
                 final var output = new ByteArrayOutputStream();
                 if (!ImageIO.write(pixels, "png", output) || output.size() > MAX_BYTES)
                     throw new IOException("Decoded menu image exceeds byte limits");

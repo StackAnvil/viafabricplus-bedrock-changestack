@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -118,11 +119,20 @@ final class NativeUiImageCacheTest {
             task -> { throw new java.util.concurrent.RejectedExecutionException(); });
         assertTrue(busy.load("https://example.invalid/image").isCompletedExceptionally());
         assertThrows(java.io.IOException.class, () -> NativeUiImageCache.decode(new byte[] {0}));
-        assertThrows(java.io.IOException.class, () -> NativeUiImageCache.decode(png(2049, 1)));
+        assertThrows(java.io.IOException.class, () -> NativeUiImageCache.decode(png(16385, 1)));
         try (final var executor = Executors.newSingleThreadExecutor()) {
             final var production = new NativeUiImageCache(this.cache, "test", http(), executor);
             assertTrue(production.load("http://127.0.0.1/image").isCompletedExceptionally());
         }
+    }
+
+    @Test
+    void aMapPreviewLargerThanTheTextureBoundIsScaledDown() throws Exception {
+        // Mystrick sends 2560 x 1440 Bedwars map previews, which native Bedrock 1.26.60.5 shows in Map Voting.
+        final var preview = NativeUiImageCache.decode(png(2560, 1440));
+        assertEquals(1280, preview.width());
+        assertEquals(720, preview.height());
+        assertEquals(1280, ImageIO.read(new ByteArrayInputStream(preview.bytes())).getWidth());
     }
 
     private NativeUiImageCache fixture(final java.util.concurrent.Executor executor) {
