@@ -121,7 +121,7 @@ public final class NativeUiLayout {
         if (previous != null) return previous;
         if (++this.work > 65536) throw new IllegalArgumentException("Native UI layout exceeds work limits");
         final boolean container = switch (node.type()) {
-            case "screen", "panel", "input_panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box", "button", "toggle" -> true;
+            case "screen", "panel", "input_panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box", "button", "toggle", "edit_box" -> true;
             default -> false;
         };
         final boolean inventoryButton = node.type().equals("button") && node.properties().has("inventory_actions");

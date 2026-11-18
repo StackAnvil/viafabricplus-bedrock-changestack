@@ -30,6 +30,19 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void anEditBoxWithoutASizeFillsItsParent() {
+        // Mystrick's cosmetics search field declares only its wrapper size; native Bedrock draws it across that wrapper.
+        final JsonObject root = node("panel", 200, 24);
+        final JsonObject edit = new JsonObject();
+        edit.addProperty("type", "edit_box");
+        children(root, edit);
+
+        final var field = layout(scene(root), 640, 360).children().getFirst().bounds();
+        assertEquals(200, field.width());
+        assertEquals(24, field.height());
+    }
+
+    @Test
     void childSizeSumsBothAxesIndependentlyOfStackOrientationAndMaximumChildSizing() {
         for (final String type : new String[]{"panel", "stack_panel"}) {
             for (final String orientation : new String[]{"vertical", "horizontal"}) {
