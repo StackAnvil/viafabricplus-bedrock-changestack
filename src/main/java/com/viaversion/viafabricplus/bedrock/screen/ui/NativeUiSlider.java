@@ -5,6 +5,11 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /** Applies the native slider component's completed-layout thumb and image updates. */
 public final class NativeUiSlider {
     private NativeUiSlider() {}
@@ -14,8 +19,36 @@ public final class NativeUiSlider {
         final var result = withChildren(box, children);
         if (!box.node().type().equals("slider")) return result;
         final float value = fraction(box.node());
-        return withChildren(result, result.children().stream()
-                .map(child -> update(child, result, result, value)).toList());
+        return placeSteps(withChildren(result, result.children().stream()
+                .map(child -> update(child, result, result, value)).toList()));
+    }
+
+    /**
+     * Native slider_step_factory adds a control for each interior step 1..steps-2 at
+     * (i * width / (steps - 1) - width / 2, 0), using the progress variant past the value. The program expands each
+     * variant once at the slider center; hover selection happens with the other slider states.
+     */
+    private static NativeUiLayout.Box placeSteps(final NativeUiLayout.Box slider) {
+        final Map<String, NativeUiLayout.Box> templates = new HashMap<>();
+        final List<NativeUiLayout.Box> children = new ArrayList<>();
+        for (final var child : slider.children()) {
+            final String variant = child.node().string("slider_step_variant", "");
+            if (variant.isEmpty()) children.add(child);
+            else templates.putIfAbsent(variant, child);
+        }
+        if (templates.isEmpty()) return slider;
+        final int count = steps(slider.node());
+        final int value = (int) slider.node().number("slider_value", 0);
+        final float width = slider.bounds().width();
+        for (int step = 1; step < count - 1; step++) {
+            final String kind = step > value ? "slider_step_progress" : "slider_step";
+            final float offset = step * width / (count - 1) - width * .5F;
+            for (final String variant : List.of(kind, kind + "_hover")) {
+                final var template = templates.get(variant);
+                if (template != null) children.add(translate(template, offset, 0, slider.clip()));
+            }
+        }
+        return withChildren(slider, children);
     }
 
     /** Continuous values are normalized; stepped values are native option ordinals. */
@@ -101,7 +134,7 @@ public final class NativeUiSlider {
     }
 
     private static NativeUiLayout.Box withChildren(final NativeUiLayout.Box box,
-                                                     final java.util.List<NativeUiLayout.Box> children) {
+                                                     final List<NativeUiLayout.Box> children) {
         return new NativeUiLayout.Box(box.node(), box.bounds(), box.clip(), box.content(), box.scrollViewport(),
                 box.layer(), children);
     }

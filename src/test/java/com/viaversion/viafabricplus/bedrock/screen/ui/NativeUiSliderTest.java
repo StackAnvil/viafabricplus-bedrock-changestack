@@ -59,6 +59,21 @@ final class NativeUiSliderTest {
     }
 
     @Test
+    void placesInteriorStepMarksAndSwitchesToProgressMarksPastTheValue() {
+        // Native draws CubeCraft's three-option sliders with one mark in the middle of the track.
+        final var step = box("plain", "image", "{\"slider_step_variant\":\"slider_step\"}", 139, 47, 2, 6);
+        final var stepHover = box("plain_hover", "image", "{\"slider_step_variant\":\"slider_step_hover\"}", 139, 47, 2, 6);
+        final var progress = box("progress", "image", "{\"slider_step_variant\":\"slider_step_progress\"}", 139, 47, 2, 6);
+        final var track = box("track", "image", "{}", 100, 20, 80, 60);
+        final var placed = NativeUiSlider.apply(owner("{\"slider_steps\":5,\"slider_value\":1}", track, step, stepHover, progress))
+                .children();
+        assertEquals(List.of("track", "plain", "plain_hover", "progress", "progress"),
+                placed.stream().map(child -> child.node().name()).toList());
+        assertEquals(List.of(100F, 119F, 119F, 139F, 159F), placed.stream().map(child -> child.bounds().x()).toList());
+        assertEquals(1, NativeUiSlider.apply(owner("{\"slider_steps\":2,\"slider_value\":0}", track, step)).children().size());
+    }
+
+    @Test
     void usesFloatHalfStepRoundingAndFullOwnerPointerBounds() {
         assertEquals(1, NativeUiSlider.stepIndex(Math.nextDown(.25F), 3));
         assertEquals(0, NativeUiSlider.stepIndex(1, 1));

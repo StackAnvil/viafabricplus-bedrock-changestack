@@ -155,6 +155,8 @@ public final class NativeUiPresentation {
         }
         for (final var child : box.children()) {
             if (excluded.contains(child.node().name())) continue;
+            final String step = child.node().string("slider_step_variant", "");
+            if (!step.isEmpty() && step.endsWith("_hover") != isHovered) continue;
             collect(child, childAlpha, enabled, hovered, opacity, retainedButtons, hidden, result);
         }
     }
