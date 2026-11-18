@@ -36,6 +36,24 @@ final class BedrockActorMaterialDefinitionsTest {
     }
 
     @Test
+    void drawsOneOneBlendingMaterialsAdditivelyAndKeepsOtherBlendFactorsOnTheFallback() {
+        // CubeCraft's lobby logo adds a reflection map through this material over its emissive cube.
+        final var materials = read("""
+            {"reflection:entity_emissive":{"+defines":["USE_UV_ANIM","ALPHA_TEST"],"+states":["Blending","DisableCulling"],
+               "blendSrc":"One","blendDst":"One"},
+             "faded:entity":{"+states":["Blending"],"blendSrc":"SourceAlpha","blendDst":"OneMinusSrcAlpha"}}
+            """);
+        final var additive = materials.material("reflection").orElseThrow();
+        assertTrue(additive.additive()); assertTrue(additive.emissive()); assertFalse(additive.cull());
+        final var blend = BedrockActorRenderTypes.selectPipeline(additive, true, false)
+                .getColorTargetStates().getFirst().blendFunction().orElseThrow();
+        assertEquals(new com.mojang.renderpearl.api.pipeline.BlendFunction(
+                com.mojang.renderpearl.api.pipeline.BlendFactor.ONE, com.mojang.renderpearl.api.pipeline.BlendFactor.ONE), blend);
+        assertFalse(materials.material("entity_emissive").orElseThrow().additive());
+        assertTrue(materials.material("faded").isEmpty());
+    }
+
+    @Test
     void admitsColorMasksOnlyWithNativeTintAndWithoutUnsupportedMaterialCombinations() {
         final var materials = read("""
             {"tinted:entity_alphatest":{"+defines":["USE_COLOR_MASK"],"+states":["DisableAlphaWrite"]},

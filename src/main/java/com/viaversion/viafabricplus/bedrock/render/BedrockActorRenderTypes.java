@@ -6,9 +6,9 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.viaversion.viafabricplus.ViaFabricPlus;
@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 public final class BedrockActorRenderTypes {
     private static final java.util.Map<PipelineKey, RenderPipeline> MATERIAL_PIPELINES = pipelines();
     public static final List<RenderPipeline> PIPELINES = List.copyOf(MATERIAL_PIPELINES.values());
+    private static final java.util.Map<PipelineKey, RenderPipeline> ADDITIVE_PIPELINES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<RenderType, java.util.function.Supplier<RenderType>> GUI_TYPES = new java.util.WeakHashMap<>();
 
     private static final Map<RenderType, Supplier<RenderType>> PLAYER_TYPES = new WeakHashMap<>();
@@ -54,6 +55,15 @@ public final class BedrockActorRenderTypes {
     }
 
     private static RenderPipeline pipeline(final PipelineKey key) {
+        return pipeline(key, false);
+    }
+
+    /** Native One/One Blending adds the shaded fragment to the target and keeps the authored depth state. */
+    private static RenderPipeline additivePipeline(final PipelineKey key) {
+        return pipeline(key, true);
+    }
+
+    private static RenderPipeline pipeline(final PipelineKey key, final boolean additive) {
         final var builder = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_" + key.alphaTest + "_" + key.cull + "_" + key.unlit + "_" + key.emissive + "_" + key.nether + (key.gui ? "_gui" : "") + (key.playerFade ? "_player_fade" : "") + (key.pattern ? "_pattern" : "") + (key.masked ? "_masked" : "") + (key.colorMask ? "_tint" : "") + (key.alphaWrite ? "" : "_no_alpha") + (key.glint == GlintLighting.NONE ? "" : key.glint == GlintLighting.LIGHTMAP ? "_glint_lightmap" : "_glint") + (key.depth.equals(BedrockActorDepth.DEFAULT) ? "" : "_depth_" + key.depth.suffix())))
             .withVertexShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
@@ -63,6 +73,11 @@ public final class BedrockActorRenderTypes {
                 ColorTargetState.DEFAULT.format(), key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR))
             .withCull(key.cull)
             .withDepthStencilState(key.depth.state());
+        if (additive) builder.withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_additive_"
+                + key.alphaTest + "_" + key.cull + "_" + key.unlit + "_" + key.emissive + "_" + key.nether + (key.playerFade ? "_player_fade" : "")
+                + (key.alphaWrite ? "" : "_no_alpha") + (key.depth.equals(BedrockActorDepth.DEFAULT) ? "" : "_depth_" + key.depth.suffix())))
+            .withColorTargetState(new ColorTargetState(java.util.Optional.of(new BlendFunction(BlendFactor.ONE, BlendFactor.ONE)),
+                ColorTargetState.DEFAULT.format(), key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR));
         if (key.gui) builder.withShaderDefine("GUI_PORTRAIT").withColorTargetState(new ColorTargetState(
                 new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA,
                         BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA)));
@@ -85,7 +100,7 @@ public final class BedrockActorRenderTypes {
         if (key.nether) builder.withShaderDefine("NETHER_LIGHTING");
         if (key.emissive) builder.withShaderDefine("USE_EMISSIVE");
         final var shaderPipeline = key.gui ? (key.alphaTest ? RenderPipelines.ENTITY_TRANSLUCENT : RenderPipelines.ENTITY_SOLID)
-            : key.emissive ? RenderPipelines.EYES
+            : key.emissive || additive ? RenderPipelines.EYES
             : !key.alphaTest ? RenderPipelines.ENTITY_SOLID
             : key.unlit ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
             : key.cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
@@ -175,7 +190,8 @@ public final class BedrockActorRenderTypes {
         ((IBedrockActorRenderType) type).bedrock$glint(glint);
         ((IBedrockActorRenderType) type).bedrock$pattern(pattern);
         ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() ? tint : null);
-        if (material.emissive()) BedrockShaderEmission.register(type, textures.getFirst(), material, ignoreLighting, multiplier, uv, netherLighting, playerFade);
+        // An additive draw adds its own radiance, so it has no separate emission pass.
+        if (material.emissive() && !material.additive()) BedrockShaderEmission.register(type, textures.getFirst(), material, ignoreLighting, multiplier, uv, netherLighting, playerFade);
         final var bindings = List.copyOf(textures);
         GUI_TYPES.put(type, com.google.common.base.Suppliers.memoize(() -> createGui(bindings, material, ignoreLighting, multiplier, uv, glint, tint, pattern)));
         if (!playerFade) {
@@ -233,8 +249,10 @@ public final class BedrockActorRenderTypes {
     static RenderPipeline selectPipeline(final BedrockActorMaterialDefinitions.Material material,
             final boolean ignoreLighting, final boolean netherLighting, final boolean playerFade) {
         if (material.glint()) throw new IllegalArgumentException("Native glint requires caller-owned frame inputs");
-        return MATERIAL_PIPELINES.computeIfAbsent(new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting,
-                material.emissive(), netherLighting && !ignoreLighting, false, material.masked(), material.colorMask(), GlintLighting.NONE, material.depth(), material.alphaWrite(), playerFade, material.pattern()), BedrockActorRenderTypes::pipeline);
+        final var key = new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting,
+                material.emissive(), netherLighting && !ignoreLighting, false, material.masked(), material.colorMask(), GlintLighting.NONE, material.depth(), material.alphaWrite(), playerFade, material.pattern());
+        return material.additive() ? ADDITIVE_PIPELINES.computeIfAbsent(key, BedrockActorRenderTypes::additivePipeline)
+                : MATERIAL_PIPELINES.computeIfAbsent(key, BedrockActorRenderTypes::pipeline);
     }
 
     static RenderPipeline selectGlintPipeline(final BedrockActorMaterialDefinitions.Material material,
