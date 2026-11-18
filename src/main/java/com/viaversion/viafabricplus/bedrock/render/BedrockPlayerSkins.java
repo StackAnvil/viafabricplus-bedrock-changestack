@@ -1357,6 +1357,9 @@ public final class BedrockPlayerSkins {
         try {
             return JsonParser.parseString(BedrockClassicModel.read(geometryData, name).geometry()).getAsJsonObject();
         } catch (IOException | RuntimeException e) {
+            // The cube-only fallback drops poly meshes, so say why a 4D skin lost its shape.
+            LOGGER.warn("Could not normalize Bedrock player geometry {} ({} characters): {}", name,
+                geometryData.length(), e.getCause() == null ? e.getMessage() : e.getMessage() + ": " + e.getCause().getMessage());
             return null;
         }
     }

@@ -21,6 +21,10 @@ import java.util.regex.Pattern;
 /** Selected custom geometry from a Classic Skin pack, normalized for persistence and transport. */
 public record BedrockClassicModel(String geometry, String identifier) {
     static final Pattern IDENTIFIER = Pattern.compile("geometry\\.[a-zA-Z0-9_.'-]{1,128}");
+    /** A selected model; detailed 4D Classic Skins exceed 1.6 MiB of compact JSON. */
+    static final int MAX_MODEL_CHARS = 4 * 1024 * 1024;
+    /** A pack geometry file, which can hold several such models. */
+    static final int MAX_DOCUMENT_CHARS = 16 * 1024 * 1024;
 
     public static BedrockClassicModel read(final String data, final String identifier)
             throws IOException {
@@ -35,7 +39,7 @@ public record BedrockClassicModel(String geometry, String identifier) {
     public static BedrockClassicModel read(
             final String data, final String identifier, final ModelSource source)
             throws IOException {
-        if (data.length() > 1024 * 1024 || !IDENTIFIER.matcher(identifier).matches())
+        if (data.length() > MAX_DOCUMENT_CHARS || !IDENTIFIER.matcher(identifier).matches())
             throw new IOException("The classic skin geometry is too large or has an invalid name");
         try {
             final JsonObject document = JsonParser.parseString(data).getAsJsonObject();
@@ -97,7 +101,7 @@ public record BedrockClassicModel(String geometry, String identifier) {
             normalized.addProperty("format_version", "1.12.0");
             normalized.add("minecraft:geometry", models);
             final String geometry = normalized.toString();
-            if (geometry.length() > 1024 * 1024)
+            if (geometry.length() > MAX_MODEL_CHARS)
                 throw new IOException("The assembled skin geometry is too large");
             if (BedrockGeometryModel.fromJson(geometry).size() != 1)
                 throw new IOException("The skin geometry could not be decoded");
@@ -109,15 +113,25 @@ public record BedrockClassicModel(String geometry, String identifier) {
 
     private static void validateNumbers(final JsonElement element, final int depth)
             throws IOException {
+        validateNumbers(element, depth, false);
+    }
+
+    /**
+     * Bounds coordinates and sizes. Poly mesh indices only need to be vertex numbers: detailed
+     * meshes exceed 32768 vertices, and the mesh builder checks each index against its list.
+     */
+    private static void validateNumbers(final JsonElement element, final int depth, final boolean indices)
+            throws IOException {
         if (depth > 32) throw new IOException("The skin geometry is nested too deeply");
         if (element.isJsonObject()) {
             for (final var entry : element.getAsJsonObject().entrySet())
-                validateNumbers(entry.getValue(), depth + 1);
+                validateNumbers(entry.getValue(), depth + 1, "polys".equals(entry.getKey()));
         } else if (element.isJsonArray()) {
-            for (final var item : element.getAsJsonArray()) validateNumbers(item, depth + 1);
+            for (final var item : element.getAsJsonArray()) validateNumbers(item, depth + 1, indices);
         } else if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
             final double value = element.getAsDouble();
-            if (!Double.isFinite(value) || Math.abs(value) > 32768)
+            if (indices ? value < 0 || value > Integer.MAX_VALUE || value != Math.rint(value)
+                    : !Double.isFinite(value) || Math.abs(value) > 32768)
                 throw new IOException("The skin geometry contains an invalid coordinate");
         }
     }

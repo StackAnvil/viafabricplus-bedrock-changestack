@@ -79,7 +79,7 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
             final String packId = manifest.has("header") && manifest.get("header").isJsonObject()
                 ? string(manifest.getAsJsonObject("header"), "uuid") : "";
             final String canonicalPackId = packId.isBlank() ? "" : UUID.fromString(packId).toString();
-            final JsonObject models = !files.containsKey(root + "geometry.json") ? null : json(files, root + "geometry.json");
+            final JsonObject models = !files.containsKey(root + "geometry.json") ? null : json(files, root + "geometry.json", BedrockClassicModel.MAX_DOCUMENT_CHARS);
             final String key = string(definitions, "localization_name");
             final Map<String, String> names = translations(files, root);
             final String packName = names.getOrDefault("skinpack." + key, key);
@@ -227,8 +227,12 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
     }
 
     private static JsonObject json(final Map<String, byte[]> files, final String name) throws IOException {
+        return json(files, name, MAX_METADATA_BYTES);
+    }
+
+    private static JsonObject json(final Map<String, byte[]> files, final String name, final int limit) throws IOException {
         try {
-            return JsonParser.parseString(new String(bytes(files, name, MAX_METADATA_BYTES), StandardCharsets.UTF_8)).getAsJsonObject();
+            return JsonParser.parseString(new String(bytes(files, name, limit), StandardCharsets.UTF_8)).getAsJsonObject();
         } catch (RuntimeException e) {
             throw new IOException("Invalid " + name + " in skin pack", e);
         }

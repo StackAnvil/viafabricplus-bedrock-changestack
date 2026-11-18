@@ -250,6 +250,39 @@ final class BedrockClassicSkinPackTest {
     }
 
     @Test
+    void importsAndStoresDetailedMeshSkinsBeyondFormerSizeAndIndexLimits() throws IOException {
+        final StringBuilder positions = new StringBuilder();
+        final StringBuilder polys = new StringBuilder();
+        for (int index = 0; index < 48_000; index += 4) {
+            for (int corner = 0; corner < 4; corner++) {
+                positions.append(positions.isEmpty() ? "" : ",").append('[').append(index % 16 + corner * 0.125)
+                    .append(',').append(index / 4 % 32 + 0.25).append(",-2.0625]");
+            }
+            polys.append(polys.isEmpty() ? "" : ",").append("[[").append(index).append(",0,0],[").append(index + 1)
+                .append(",0,1],[").append(index + 2).append(",0,2],[").append(index + 3).append(",0,3]]");
+        }
+        final String geometry = "{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[{\"description\":{"
+            + "\"identifier\":\"geometry.detailed\",\"texture_width\":256,\"texture_height\":256},\"bones\":[{"
+            + "\"name\":\"body\",\"pivot\":[0,24,0],\"poly_mesh\":{\"normalized_uvs\":true,\"positions\":[" + positions
+            + "],\"normals\":[[0,0,-1]],\"uvs\":[[0,0],[1,0],[1,1],[0,1]],\"polys\":[" + polys + "]}}]}]}";
+        assertTrue(geometry.length() > 1024 * 1024, "fixture must exceed the former size limit");
+        assertTrue(positions.length() > 0 && polys.indexOf("[47999,") > 0, "fixture must use indices above 32768");
+        final Path archive = this.directory.resolve("detailed.mcpack");
+        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
+            put(zip, "skins.json", "{\"skins\":[{\"geometry\":\"geometry.detailed\",\"texture\":\"detailed.png\"}]}");
+            put(zip, "geometry.json", geometry);
+            put(zip, "detailed.png", image(256, 256));
+        }
+        final var pack = BedrockClassicSkinPack.read(archive);
+        final var skin = pack.skins().getFirst();
+        final var store = new BedrockAppearanceStore(this.directory.resolve("appearances"),
+            _ -> new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB));
+        store.importSkinImage("123", pack.image(skin), skin.slim(), skin.model(), skin.options());
+        assertEquals(skin.model(), store.load("123").classicModel());
+    }
+
+    @Test
     void rejectsCyclesAndMissingGeometryWithoutReplacingTheStoredSkin() throws IOException {
         final String cyclic = """
             {"minecraft:geometry":[{"description":{"identifier":"geometry.cycle","texture_width":64,"texture_height":64},

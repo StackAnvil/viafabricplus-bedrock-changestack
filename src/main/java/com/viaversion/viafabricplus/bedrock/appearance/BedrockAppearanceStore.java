@@ -111,7 +111,7 @@ public final class BedrockAppearanceStore {
         String classicCapeId = "";
         final Path modelPath = directory.resolve(CLASSIC_APPEARANCE);
         if (selection == Selection.CUSTOM && Files.isRegularFile(modelPath)) {
-            if (Files.size(modelPath) > 2 * 1024 * 1024) throw new IOException("The saved skin geometry is too large");
+            if (Files.size(modelPath) > MAX_FILE_BYTES) throw new IOException("The saved skin geometry is too large");
             try {
                 final JsonObject model = JsonParser.parseString(Files.readString(modelPath)).getAsJsonObject();
                 if (model.has("geometry")) classicModel = BedrockClassicModel.read(model.get("geometry").getAsString(), model.get("identifier").getAsString());

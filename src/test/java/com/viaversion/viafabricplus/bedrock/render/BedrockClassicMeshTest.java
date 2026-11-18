@@ -6,6 +6,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.util.RandomSource;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +40,22 @@ final class BedrockClassicMeshTest {
         assertNotNull(geometry);
         assertTrue(geometry.meshes().isEmpty());
         assertEquals(1, geometry.model().getParents().stream().filter(parent -> parent.getName().equals("head")).findFirst().orElseThrow().getCubes().size());
+    }
+
+    @Test
+    void skipsCollapsedMeshFacesWithoutNormalsInsteadOfDroppingTheMesh() {
+        // Converted 4D skins can contain zero-area faces whose normals are all zero.
+        final var geometry = BedrockPlayerSkins.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[3,3,3]],[[4,4,0],[4,4,1],[4,4,2],[4,4,3]]")
+            .replace("[-4,24,-2]]", "[-4,24,-2],[0,18,-2]]").replace("[0,0,-1]]", "[0,0,-1],[0,0,0]]"));
+
+        assertNotNull(geometry);
+        final var mesh = geometry.meshes().get("body");
+        assertNotNull(mesh);
+        final var body = geometry.model().getParents().stream().filter(parent -> parent.getName().equals("body")).findFirst().orElseThrow();
+        final var part = BedrockGeometry.meshPart(mesh, body, 64, 64);
+        final int[] faces = {0};
+        part.visit(new PoseStack(), (pose, path, index, cube) -> faces[0]++);
+        assertEquals(1, faces[0], "only the visible face is drawn");
     }
 
     private static String skin(final String polygon) {

@@ -229,7 +229,7 @@ public final class BedrockGeometry {
                 throw new IllegalArgumentException("Bedrock poly mesh exceeds face limit");
             }
             for (var face : faces.getAsJsonArray()) {
-                cubes.add(meshFace(face.getAsJsonArray(), positions, normals, uvs, bone,
+                addFace(cubes, meshFace(face.getAsJsonArray(), positions, normals, uvs, bone,
                     normalized ? 1F : textureWidth, normalized ? 1F : textureHeight));
             }
         } else {
@@ -253,11 +253,15 @@ public final class BedrockGeometry {
                     indices.add(start + i);
                     face.add(indices);
                 }
-                cubes.add(meshFace(face, positions, normals, uvs, bone,
+                addFace(cubes, meshFace(face, positions, normals, uvs, bone,
                     normalized ? 1F : textureWidth, normalized ? 1F : textureHeight));
             }
         }
         return new ModelPart(cubes, Map.of());
+    }
+
+    private static void addFace(final List<ModelPart.Cube> cubes, final ModelPart.Cube face) {
+        if (face != null) cubes.add(face);
     }
 
     private static ModelPart.Cube meshFace(final JsonArray face, final JsonArray positions, final JsonArray normals,
@@ -287,7 +291,12 @@ public final class BedrockGeometry {
             vertices[3] = vertices[2];
         }
         if (normal.lengthSquared() == 0F) {
-            throw new IllegalArgumentException("Bedrock poly mesh face has no normal");
+            // Mesh converters emit zero normals for collapsed faces. Bedrock draws such a face
+            // as nothing, so skip it; otherwise light the face by its own winding.
+            final ModelPart.Vertex a = vertices[0], b = vertices[1], c = vertices[2];
+            new Vector3f(b.worldX() - a.worldX(), a.worldY() - b.worldY(), b.worldZ() - a.worldZ())
+                .cross(c.worldX() - a.worldX(), a.worldY() - c.worldY(), c.worldZ() - a.worldZ(), normal);
+            if (normal.lengthSquared() == 0F) return null;
         }
         normal.normalize();
         final ModelPart.Cube cube = new BedrockModelCube(0, 0, 0, 0, 0, 0, 0, false, 1, 1, Set.of(Direction.NORTH));
