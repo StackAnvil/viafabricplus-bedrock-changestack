@@ -35,6 +35,16 @@ final class BedrockActorQuerySnapshotTest {
     }
 
     @Test
+    void ownersWithoutBedrockSkinGeometryHaveNoArmorLocatorOffsets() {
+        // Vanilla armor attachables animate with get_root_locator_offset('armor_offset.*', axis). InPVP players
+        // without a Bedrock skin geometry lost every armor attachable because the query was missing.
+        final var state = new AvatarRenderState();
+        final var query = (BedrockActorAnimation.Query) BedrockPlayerSkins.geometryQueries(state).get("get_root_locator_offset");
+        assertNotNull(query);
+        assertEquals(0F, ((Number) query.evaluate(List.of("armor_offset.chestplate", 1F))).floatValue());
+    }
+
+    @Test
     void retainsFrameValuesAndActorIdentityWithoutKeepingTheAvatarAlive() throws Exception {
         final var avatar = mock(Avatar.class);
         final UUID uuid = UUID.randomUUID();

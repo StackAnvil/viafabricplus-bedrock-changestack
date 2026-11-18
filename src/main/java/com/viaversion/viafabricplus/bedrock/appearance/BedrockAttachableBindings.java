@@ -38,7 +38,7 @@ public final class BedrockAttachableBindings {
             final var value = molang.value(entry.getValue());
             if (value.isString()) targets.put(entry.getKey(), value.getAsString());
         }
-        if (!molang.hasCompleteQueries()) throw new IOException("Attachable binding requires unsupported queries");
+        if (!molang.hasCompleteQueries()) throw new IOException("Attachable binding requires unsupported queries " + molang.missingQueries());
         return new Resolved(this.programs.keySet(), targets);
     }
 

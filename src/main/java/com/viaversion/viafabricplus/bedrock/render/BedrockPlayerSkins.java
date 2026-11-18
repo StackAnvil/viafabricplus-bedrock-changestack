@@ -953,10 +953,18 @@ public final class BedrockPlayerSkins {
                                     BedrockFirstPersonCamera.Rotation camera, List<FirstPersonSurface> surfaces,
                                     List<BedrockPlayerAttachables.Surface> attachables, org.joml.Matrix4f root) {}
 
+    /**
+     * Without a Bedrock skin geometry the owner keeps its default humanoid model, which declares no armor_offset
+     * locators. Vanilla armor attachables read those offsets through get_root_locator_offset, so the query still
+     * answers 0 instead of rejecting every armor piece on such players.
+     */
     static Map<String, Object> geometryQueries(final AvatarRenderState state) {
         final Geometry geometry = geometry(appearance(state.skin), true);
-        return geometry == null ? Map.of() : geometry.queries();
+        return geometry == null ? DEFAULT_GEOMETRY_QUERIES : geometry.queries();
     }
+
+    private static final Map<String, Object> DEFAULT_GEOMETRY_QUERIES =
+            Map.of("get_root_locator_offset", (BedrockActorAnimation.Query) arguments -> 0F);
 
     public static void extractPitch(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         if (BedrockActorState.state(entity.getUUID()) == null) return;

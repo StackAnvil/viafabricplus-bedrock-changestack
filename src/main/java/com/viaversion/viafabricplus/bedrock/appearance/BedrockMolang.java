@@ -102,6 +102,9 @@ final class BedrockMolang {
 
     boolean hasCompleteQueries() { return this.missingQueries.isEmpty(); }
 
+    /** The queries this frame read without a supplied value, sorted for diagnostics. */
+    java.util.List<String> missingQueries() { return this.missingQueries.stream().sorted().toList(); }
+
     BedrockMolang copy() {
         final BedrockMolang copy = new BedrockMolang();
         copy.variables.setAllFrom(this.variables);
