@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import org.joml.Matrix4f;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -73,4 +75,46 @@ public final class BedrockNameTags {
 
     public record Line(Component text, int baseline) {
     }
+
+    /** One line's background-bearing name tag pass: its transformed pose, left edge, baseline and text width. */
+    public record Part(Matrix4f pose, float x, float y, int width, int color, Font.DisplayMode mode, int light) {
+    }
+
+    /** The background rectangle a pass shares across lines: Java's per-line box, widened to the widest line. */
+    public record Box(float x0, float y0, float x1, float y1) {
+    }
+
+    /**
+     * Native draws one background behind every line of a multi-line name, as wide as the widest line, with
+     * the rows abutting. Java sizes each line's box from x - 1 to x + width and y - 1 to y + 9.
+     */
+    public static Box sharedBackground(final List<Part> parts) {
+        float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+        for (final Part part : parts) {
+            x0 = Math.min(x0, part.x() - 1);
+            x1 = Math.max(x1, part.x() + part.width());
+            y0 = Math.min(y0, part.y() - 1);
+            y1 = Math.max(y1, part.y() + 9);
+        }
+        return new Box(x0, y0, x1, y1);
+    }
+
+    private static boolean capturing;
+    private static boolean suppressing;
+    private static final List<Part> CAPTURED = new ArrayList<>();
+
+    /** Render-thread state for the two submission passes of one multi-line name. */
+    public static boolean capturing() { return capturing; }
+    public static boolean suppressing() { return suppressing; }
+    public static void capture(final Part part) { CAPTURED.add(part); }
+
+    public static List<Part> beginCapture() {
+        CAPTURED.clear();
+        capturing = true;
+        return CAPTURED;
+    }
+
+    public static void endCapture() { capturing = false; }
+
+    public static void suppress(final boolean value) { suppressing = value; }
 }

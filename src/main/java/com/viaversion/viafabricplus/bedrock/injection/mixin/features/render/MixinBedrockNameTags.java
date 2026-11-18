@@ -5,6 +5,11 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.feature.phase.TranslucentFeatureRenderPhase;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -28,6 +33,13 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(SubmitNodeCollection.class)
 public abstract class MixinBedrockNameTags {
+    @Shadow @Final private TranslucentFeatureRenderPhase seeThrough;
+
+    @Shadow
+    private void submitNameTagPart(final TextFeatureRenderer.Submit submit) {
+        throw new AssertionError();
+    }
+
     @WrapOperation(method = "submitNameTag", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/SubmitNodeCollection;nameTag(Lorg/joml/Matrix4f;FFLnet/minecraft/util/FormattedCharSequence;IIILnet/minecraft/client/gui/Font$DisplayMode;)Lnet/minecraft/client/renderer/feature/TextFeatureRenderer$Submit;"))
     private TextFeatureRenderer.Submit submitNativeNamePart(final Matrix4f pose, final float x, final float y,
@@ -38,8 +50,16 @@ public abstract class MixinBedrockNameTags {
                                                            @Local(argsOnly = true) final boolean seeThrough) {
         final boolean nativeContext = BedrockNameTagAnchors.enabled(
                 ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST));
-        return original.call(pose, nativeContext ? BedrockNameTags.centerX(x) : x, y, name, light,
-                BedrockNameTags.foregroundColor(nativeContext, seeThrough, mode, color), background, mode);
+        final float left = nativeContext ? BedrockNameTags.centerX(x) : x;
+        if (BedrockNameTags.capturing()) {
+            // The first pass only measures; it submits nothing visible.
+            if (background != 0) BedrockNameTags.capture(new BedrockNameTags.Part(new Matrix4f(pose), left, y,
+                    Minecraft.getInstance().font.width(name), background, mode, light));
+            return original.call(pose, left, y, FormattedCharSequence.EMPTY, light, 0, 0, mode);
+        }
+        return original.call(pose, left, y, name, light,
+                BedrockNameTags.foregroundColor(nativeContext, seeThrough, mode, color),
+                BedrockNameTags.suppressing() ? 0 : background, mode);
     }
 
     @WrapOperation(method = "submitNameTag", at = @At(value = "INVOKE",
@@ -65,8 +85,30 @@ public abstract class MixinBedrockNameTags {
         final var lines = BedrockNameTags.layout(name, offset);
         final Vec3 lifted = attachment == null || lines.size() <= 1 ? attachment
                 : attachment.add(0, BedrockNameTags.rowLift(lines.size()), 0);
-        for (final var line : lines) {
-            original.call(poses, lifted, line.baseline(), line.text(), seeThrough, light, camera);
+        if (lines.size() <= 1) {
+            for (final var line : lines) original.call(poses, lifted, line.baseline(), line.text(), seeThrough, light, camera);
+            return;
+        }
+        final List<BedrockNameTags.Part> parts = BedrockNameTags.beginCapture();
+        try {
+            for (final var line : lines) original.call(poses, lifted, line.baseline(), line.text(), seeThrough, light, camera);
+        } finally {
+            BedrockNameTags.endCapture();
+        }
+        if (!parts.isEmpty()) {
+            final var box = BedrockNameTags.sharedBackground(parts);
+            final var first = parts.getFirst();
+            final var submit = new TextFeatureRenderer.Submit(first.pose(), first.mode(), first.light(),
+                    new TextFeatureRenderer.Content.StandaloneBackground(box.x0(), box.y0(), box.x1(), box.y1(), first.color()));
+            // Submit the shared box before the text, in the phase that carried each line's own background.
+            if (first.mode() == Font.DisplayMode.SEE_THROUGH) this.seeThrough.submit(submit);
+            else this.submitNameTagPart(submit);
+        }
+        BedrockNameTags.suppress(true);
+        try {
+            for (final var line : lines) original.call(poses, lifted, line.baseline(), line.text(), seeThrough, light, camera);
+        } finally {
+            BedrockNameTags.suppress(false);
         }
     }
 }

@@ -124,4 +124,14 @@ final class BedrockNameTagsTest {
         });
         return styles;
     }
+
+    @Test
+    void multiLineNamesShareOneBackgroundAsWideAsTheWidestLine() {
+        // CubeCraft's Discord NPC: "Discord" over the wider "Click to join.", one native box behind both rows.
+        final var pose = new org.joml.Matrix4f();
+        final var box = BedrockNameTags.sharedBackground(List.of(
+                new BedrockNameTags.Part(pose, -21, 0, 42, 0x40000000, Font.DisplayMode.NORMAL, 0),
+                new BedrockNameTags.Part(pose, -35, 10, 70, 0x40000000, Font.DisplayMode.NORMAL, 0)));
+        assertEquals(new BedrockNameTags.Box(-36, -1, 35, 19), box);
+    }
 }
