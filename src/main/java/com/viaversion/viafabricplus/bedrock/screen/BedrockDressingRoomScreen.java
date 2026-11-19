@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.PlayerSkinWidget;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.jspecify.annotations.NonNull;
@@ -95,7 +95,6 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     private boolean filePickerOpen;
     private boolean packImportPending;
     private boolean accountCharacterRequested;
-    private int actionRows = 2;
 
     public BedrockDressingRoomScreen() {
         super(TITLE, true);
@@ -114,54 +113,62 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         super.init();
         this.wallet = new BedrockMinecoinWallet(this);
         this.wallet.buttons().forEach(this::addRenderableWidget);
-        final int left = this.width / 2 - 150;
-        final int top = this.contentTop();
-        final int buttonWidth = 96;
-        this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.steve"), _ -> this.select(Selection.STEVE))
-            .bounds(left, top, buttonWidth, 20).build());
-        this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.alex"), _ -> this.select(Selection.ALEX))
-            .bounds(left + 102, top, buttonWidth, 20).build());
-        this.customButton = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.custom"),
-            _ -> this.select(Selection.CUSTOM)).bounds(left + 204, top, buttonWidth, 20).build());
-
-        this.modelButton = this.addRenderableWidget(Button.builder(Component.empty(), _ -> this.toggleModel())
-            .bounds(left + 157, top + 53, 143, 20).build());
-
-        final Button ownedPacks = Button.builder(Component.translatable("bedrock_owned_skin_packs.viafabricplus.title"),
-            _ -> new BedrockOwnedSkinPacksScreen(this).open(this)).build();
+        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, false, 220);
+        final Button steve = this.choice(Selection.STEVE);
+        final Button alex = this.choice(Selection.ALEX);
+        this.customButton = this.choice(Selection.CUSTOM);
+        this.customButton.setTooltip(Tooltip.create(Component.translatable("bedrock_dressing_room.viafabricplus.custom_hint")));
+        this.modelButton = this.addRenderableWidget(Button.builder(Component.empty(), _ -> this.toggleModel()).build());
+        final Button importSkin = this.addRenderableWidget(Button.builder(
+            Component.translatable("bedrock_dressing_room.viafabricplus.import_skin"), _ -> this.chooseFile(false)).build());
+        final Button importPack = this.addRenderableWidget(Button.builder(
+            Component.translatable("bedrock_dressing_room.viafabricplus.import_pack"), _ -> this.choosePack()).build());
+        final Button ownedPacks = this.addRenderableWidget(Button.builder(
+            Component.translatable("bedrock_owned_skin_packs.viafabricplus.title"),
+            _ -> new BedrockOwnedSkinPacksScreen(this).open(this)).build());
         ownedPacks.active = ViaFabricPlusBedrock.impl().account().get() != null;
-        final List<Button> actions = List.of(
-            Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_skin"), _ -> this.chooseFile(false)).build(),
-            Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_pack"), _ -> this.choosePack()).build(),
-            ownedPacks,
-            Button.builder(Component.translatable("bedrock_saved_skins.viafabricplus.title"), _ -> new BedrockSavedSkinsScreen(this).open(this)).build(),
-            Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.import_cape"), _ -> this.chooseFile(true)).build(),
-            this.removeCapeButton = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.remove_cape"), _ -> this.removeCape()).build(),
-            Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.character_creator"),
-                _ -> new BedrockCharacterSlotsScreen().open(this)).build()
-        );
-        this.actionRows = (actions.size() + 2) / 3;
-        final int actionWidth = Math.min(120, (this.width - 32) / 3);
-        final int actionLeft = (this.width - actionWidth * 3 - 8) / 2;
-        for (int index = 0; index < actions.size(); index++) {
-            this.addRenderableWidget(actions.get(index));
-            actions.get(index).setWidth(actionWidth);
-            actions.get(index).setX(actionLeft + index % 3 * (actionWidth + 4));
-            actions.get(index).setY(this.height - 30 - (this.actionRows - 1 - index / 3) * 24);
-        }
+        final Button savedSkins = this.addRenderableWidget(Button.builder(
+            Component.translatable("bedrock_saved_skins.viafabricplus.title"), _ -> new BedrockSavedSkinsScreen(this).open(this)).build());
+        final Button importCape = this.addRenderableWidget(Button.builder(
+            Component.translatable("bedrock_dressing_room.viafabricplus.import_cape"), _ -> this.chooseFile(true)).build());
+        this.removeCapeButton = this.addRenderableWidget(Button.builder(
+            Component.translatable("bedrock_dressing_room.viafabricplus.remove_cape"), _ -> this.removeCape()).build());
+        final Button characters = this.addRenderableWidget(Button.builder(
+            Component.translatable("bedrock_dressing_room.viafabricplus.character_creator"),
+            _ -> new BedrockCharacterSlotsScreen().open(this)).build());
 
+        // Four groups: the worn skin, other skins, the cape, and the account character.
+        final int x = split.contentX();
+        final int width = split.contentWidth();
+        final int rows = 6;
+        final int groupGap = 6;
+        final int blockHeight = rows * BedrockDressingRoomUi.ROW - BedrockDressingRoomUi.GAP + 3 * groupGap;
+        int y = split.top() + Math.max(0, (split.height() - blockHeight) / 2);
+        BedrockDressingRoomUi.row(x, y, width, steve, alex, this.customButton);
+        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW, width, this.modelButton);
+        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW + groupGap, width, importSkin, importPack);
+        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW, width, ownedPacks, savedSkins);
+        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW + groupGap, width, importCape, this.removeCapeButton);
+        BedrockDressingRoomUi.row(x, y + BedrockDressingRoomUi.ROW + groupGap, width, characters);
+
+        this.previewWidget = this.addRenderableWidget(new PlayerSkinWidget(split.previewWidth() - 8, split.height() - 20,
+            this.minecraft.getEntityModels(), () -> this.previewSkin));
+        this.previewWidget.setX(split.previewX() + 4);
+        this.previewWidget.setY(split.top() + 4);
+        this.previewWidget.visible = false;
         try {
             this.showAppearance(this.store.load(this.accountId));
-            this.previewWidget = new PlayerSkinWidget(145, this.previewHeight(), this.minecraft.getEntityModels(), () -> this.previewSkin);
-            this.previewWidget.setX(left);
-            this.previewWidget.setY(top + 30);
-            this.previewWidget.visible = true;
-            this.addRenderableWidget(this.previewWidget);
             this.loadAccountCharacter();
         } catch (IOException e) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not load the selected Bedrock appearance", e);
             this.status = Component.translatable("bedrock_dressing_room.viafabricplus.load_failed");
         }
+    }
+
+    private Button choice(final Selection selection) {
+        return this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+            Component.translatable("bedrock_dressing_room.viafabricplus." + selection.name().toLowerCase(Locale.ROOT)),
+            _ -> this.select(selection)).build(), () -> this.appearance != null && this.appearance.selection() == selection));
     }
 
     private void loadAccountCharacter() {
@@ -180,46 +187,37 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             } catch (IOException e) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not initialize the Dressing Room account character", e);
                 if (this.minecraft.gui.screen() == this) {
-                    this.status = Component.translatable("bedrock_dressing_room.viafabricplus.account_failed");
+                    this.status = Component.translatable("bedrock_dressing_room.viafabricplus.account_failed", reason(e));
                 }
             }
         }));
     }
 
+    /** The innermost message, which names what was missing rather than the wrapping task. */
+    private static String reason(final Throwable error) {
+        Throwable cause = error;
+        while (cause.getCause() != null) cause = cause.getCause();
+        return cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+    }
+
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        super.renderTitle(graphics);
-        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
     public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, false, 220);
+        BedrockDressingRoomUi.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-
-        final int left = this.width / 2 - 150;
-        final int previewTop = this.contentTop() + 30;
         if (this.appearance != null) {
-            graphics.text(this.font, Component.translatable("bedrock_dressing_room.viafabricplus.selected",
-                Component.translatable("bedrock_dressing_room.viafabricplus." + this.appearance.selection().name().toLowerCase(Locale.ROOT))),
-                left + 157, previewTop + 4, -1);
-            graphics.text(this.font, Component.translatable(this.appearance.cape() == null
-                ? "bedrock_dressing_room.viafabricplus.no_cape" : "bedrock_dressing_room.viafabricplus.cape_selected"),
-                left + 157, previewTop + 56, -1);
-            if (this.previewSkin != null && this.previewSkin.cape() != null && this.previewHeight() >= 130) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, this.previewSkin.cape().id(), left + 157, previewTop + 74, 0, 0,
-                    64, 32, this.appearance.cape().getWidth(), this.appearance.cape().getHeight(),
-                    this.appearance.cape().getWidth(), this.appearance.cape().getHeight());
-            }
+            final Component worn = Component.translatable("bedrock_dressing_room.viafabricplus."
+                + this.appearance.selection().name().toLowerCase(Locale.ROOT));
+            graphics.centeredText(this.font, BedrockDressingRoomUi.ellipsize(this.font, this.appearance.cape() == null ? worn
+                    : Component.translatable("bedrock_dressing_room.viafabricplus.with_cape", worn), split.previewWidth() - 8),
+                split.previewX() + split.previewWidth() / 2, split.bottom() - 13, BedrockDressingRoomUi.MUTED);
         }
-        graphics.textWithWordWrap(this.font, this.status, left, previewTop + this.previewHeight() + 6, 300, ACCENT_COLOR);
-    }
-
-    private int contentTop() {
-        return Math.max(CONTENT_TOP, (this.height - 250) / 2);
-    }
-
-    private int previewHeight() {
-        return Math.min(200, Math.max(60, this.height - this.contentTop() - 66 - this.actionRows * 24));
+        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, false, this.status);
     }
 
     @Override
@@ -369,9 +367,11 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         this.releasePreview();
         this.preview = BedrockPlayerSkins.preview(appearance.skinData(""));
         this.previewSkin = this.preview.skin();
-        if (this.previewWidget != null) this.previewWidget.visible = true;
+        this.previewWidget.visible = this.previewSkin != null;
         this.customButton.active = appearance.selection() == Selection.CUSTOM || this.store.hasCustomSkin(this.accountId);
         this.modelButton.active = appearance.selection() == Selection.CUSTOM && appearance.classicModel() == null;
+        this.modelButton.setTooltip(this.modelButton.active ? null
+            : Tooltip.create(Component.translatable("bedrock_dressing_room.viafabricplus.model_hint")));
         this.modelButton.setMessage(Component.translatable(appearance.effectiveSlim()
             ? "bedrock_dressing_room.viafabricplus.slim" : "bedrock_dressing_room.viafabricplus.wide"));
         this.removeCapeButton.active = appearance.cape() != null;

@@ -30,10 +30,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -59,6 +60,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private final Button[] limbSideButtons = new Button[BedrockLimbSide.values().length];
     private Category loadedCategory;
     private String activeAvatar;
+    private boolean avatarFailed;
     private long avatarRequest;
     private long colorRequest;
     private ColorContext colorContext;
@@ -90,11 +92,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private boolean confirmDelete;
     private final Button[] slotButtons = new Button[5];
     private final Button[] presetButtons = new Button[Starter.values().length];
-    private final Button[] categoryButtons = new Button[Category.values().length];
     private final Button[] emoteSlotButtons = new Button[4];
     private final Button[] heightButtons = new Button[Height.values().length];
     private final Button[] armSizeButtons = new Button[2];
-    private CycleButton<Category> compactCategory;
+    private CategoryList categories;
     private Button slotsTab;
     private Button wardrobeTab;
     private Button sizeTab;
@@ -133,81 +134,70 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         super.init();
         this.wallet = new BedrockMinecoinWallet(this);
         this.wallet.buttons().forEach(this::addRenderableWidget);
-        final int left = this.width / 2 - 150;
-        final int top = this.contentTop();
-        this.slotsTab = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.slots"),
-            _ -> this.changeView(View.SLOTS)).bounds(left, top, 96, 20).build());
-        this.wardrobeTab = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.wardrobe"),
-            _ -> this.changeView(View.WARDROBE)).bounds(left + 102, top, 96, 20).build());
-        this.sizeTab = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.size"),
-            _ -> this.changeView(View.SIZE)).bounds(left + 204, top, 96, 20).build());
+        final int left = this.blockLeft();
+        final int width = this.blockWidth();
+        final int tabsTop = this.tabsTop();
+        this.slotsTab = this.tab(View.SLOTS, "bedrock_character_slots.viafabricplus.slots");
+        this.wardrobeTab = this.tab(View.WARDROBE, "bedrock_character_slots.viafabricplus.wardrobe");
+        this.sizeTab = this.tab(View.SIZE, "bedrock_character_slots.viafabricplus.size");
+        BedrockDressingRoomUi.row(left, tabsTop, width, this.slotsTab, this.wardrobeTab, this.sizeTab);
         for (int index = 0; index < 5; index++) {
             final int slot = index;
-            this.slotButtons[index] = this.addRenderableWidget(Button.builder(
+            this.slotButtons[index] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
                 Component.translatable("bedrock_character_slots.viafabricplus.slot", index + 1),
                 _ -> {
                     this.selectedSlot = slot;
                     this.selectionFailed = false;
                     this.confirmDelete = false;
                     this.updateControls();
-                }).bounds(left + index * 61, top + 24, 56, 20).build());
+                }).build(), () -> this.selectedSlot == slot));
         }
+        BedrockDressingRoomUi.row(left, tabsTop + BedrockDressingRoomUi.ROW, width, this.slotButtons);
         final Starter[] starters = Starter.values();
+        final int starterWidth = (width - 2 * BedrockDressingRoomUi.GAP) / 3;
         for (int index = 0; index < starters.length; index++) {
             final Starter starter = starters[index];
             this.presetButtons[index] = this.addRenderableWidget(Button.builder(Component.literal(starter.label()),
                 _ -> this.createCharacter(false, starter))
-                .bounds(left + index % 3 * 102, top + 92 + index / 3 * 36, 96, 26).build());
+                .bounds(left + index % 3 * (starterWidth + BedrockDressingRoomUi.GAP), this.starterTop(index), starterWidth, 20).build());
         }
-        final Category[] categories = Category.values();
-        for (int index = 0; index < categories.length; index++) {
-            final Category option = categories[index];
-            this.categoryButtons[index] = this.addRenderableWidget(Button.builder(Component.literal(option.label()),
-                _ -> this.selectCategory(option)).bounds(this.wardrobeLeft(), top + 52 + index * 19, this.categoryWidth(), 18).build());
-        }
-        this.compactCategory = this.addRenderableWidget(CycleButton.builder(
-            (Category value) -> Component.literal(value.label()), this.category)
-            .withValues(Category.values()).displayOnlyValue()
-            .create(this.wardrobeLeft(), top + 52, this.categoryWidth(), 20, Component.translatable("bedrock_character_slots.viafabricplus.wardrobe"),
-                (_, value) -> this.selectCategory(value)));
-        final boolean inlineWheel = this.compactDetails()
-            || this.contentTop() + 332 > this.height - FOOTER_HEIGHT;
-        final int wheelLeft = this.gridLeft() + this.gridWidth() + (inlineWheel ? 16 : 22);
-        final int wheelTop = this.limbControlsTop();
-        final int wheelButtonWidth = inlineWheel
-            ? Math.min(32, (this.width - wheelLeft - this.wardrobeLeft() - 12) / 4) : 44;
-        final int[] wheelX = {52, 104, 52, 0};
-        final int[] wheelY = {0, 25, 50, 25};
+        this.categories = this.addRenderableWidget(new CategoryList());
+        final int controlsTop = this.contentTop(View.WARDROBE);
         for (int index = 0; index < this.emoteSlotButtons.length; index++) {
             final int slot = index;
-            this.emoteSlotButtons[index] = this.addRenderableWidget(Button.builder(Component.literal(Integer.toString(index + 1)),
+            this.emoteSlotButtons[index] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+                Component.literal(Integer.toString(index + 1)),
                 _ -> {
                     this.selectedEmoteSlot = slot;
                     this.updateControls();
-                }).bounds(wheelLeft + (inlineWheel ? index * (wheelButtonWidth + 4) : wheelX[index]),
-                    wheelTop + (inlineWheel ? 0 : wheelY[index]), wheelButtonWidth, 20).build());
+                }).bounds(this.gridLeft() + index * 24, controlsTop, 20, 20)
+                .tooltip(Tooltip.create(Component.translatable("bedrock_character_slots.viafabricplus.emote_wheel", index + 1)))
+                .build(), () -> this.selectedEmoteSlot == slot));
         }
         for (final BedrockLimbSide side : BedrockLimbSide.values()) {
-            this.limbSideButtons[side.ordinal()] = this.addRenderableWidget(Button.builder(
+            this.limbSideButtons[side.ordinal()] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
                 Component.translatable("bedrock_character_slots.viafabricplus.limb_" + side.name().toLowerCase(Locale.ROOT)),
                 _ -> {
                     this.limbSide = side;
                     this.updateControls();
-                })
-                .bounds(this.gridLeft() + this.gridWidth() + 16 + side.ordinal() * (this.limbButtonWidth() + 4), this.limbControlsTop(), this.limbButtonWidth(), 20).build());
+                }).bounds(this.gridLeft() + side.ordinal() * 50, controlsTop, 46, 20).build(), () -> this.limbSide == side));
         }
+        final int sizeTop = this.contentTop(View.SIZE);
         final Height[] heights = Height.values();
         for (int index = 0; index < heights.length; index++) {
             final Height height = heights[index];
-            this.heightButtons[index] = this.addRenderableWidget(Button.builder(Component.literal(height.label()),
-                _ -> this.changeHeight(height)).bounds(left + index * 76, top + 75, 70, 20).build());
+            this.heightButtons[index] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(
+                Button.builder(Component.literal(height.label()), _ -> this.changeHeight(height)).build(),
+                () -> this.currentHeight() == height));
         }
-        this.armSizeButtons[0] = this.addRenderableWidget(Button.builder(
+        BedrockDressingRoomUi.row(left, sizeTop + 14, width, this.heightButtons);
+        this.armSizeButtons[0] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
             Component.translatable("bedrock_character_slots.viafabricplus.narrow"),
-            _ -> this.changeArmSize("slim")).bounds(left, top + 137, 146, 20).build());
-        this.armSizeButtons[1] = this.addRenderableWidget(Button.builder(
+            _ -> this.changeArmSize("slim")).build(), () -> "slim".equals(this.currentArm())));
+        this.armSizeButtons[1] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
             Component.translatable("bedrock_character_slots.viafabricplus.wide"),
-            _ -> this.changeArmSize("wide")).bounds(left + 154, top + 137, 146, 20).build());
+            _ -> this.changeArmSize("wide")).build(), () -> "wide".equals(this.currentArm())));
+        BedrockDressingRoomUi.row(left, sizeTop + 14 + BedrockDressingRoomUi.ROW + 18, width, this.armSizeButtons);
         this.previousItem = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.previous"),
             _ -> this.changePage(-1)).build();
         this.nextItem = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.next"),
@@ -223,7 +213,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             _ -> new BedrockEmotePreviewScreen(this.items.get(this.selectedItem)).open(this)).build();
         this.colorButton = Button.builder(Component.empty(), _ -> this.toggleColors()).build();
         this.colorChannelButton = this.addRenderableWidget(Button.builder(Component.empty(), _ -> this.nextColorChannel())
-            .bounds(left + 154, top + 52, 146, 20).build());
+            .bounds(left + width - 120, this.contentTop(View.COLORS), 120, 20).build());
         this.refreshButton = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.refresh"),
             _ -> this.refresh()).build();
         this.presetBackButton = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.back"),
@@ -248,348 +238,380 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         }
     }
 
+    private Button tab(final View tab, final String key) {
+        return this.addRenderableWidget(BedrockDressingRoomUi.selectable(
+            Button.builder(Component.translatable(key), _ -> this.changeView(tab)).build(), () -> this.view == tab));
+    }
+
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        super.renderTitle(graphics);
-        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
     public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+        final int left = this.blockLeft();
+        final int top = this.contentTop();
+        if (this.wardrobe != null && this.view == View.SLOTS) {
+            BedrockDressingRoomUi.panel(graphics, left, top, this.previewWidth(), this.contentBottom() - top);
+        } else if (this.wardrobe != null && this.view == View.WARDROBE && this.showDetails()) {
+            BedrockDressingRoomUi.panel(graphics, this.detailLeft(), top, this.detailWidth(), this.contentBottom() - top);
+        }
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        final int left = this.width / 2 - 150;
-        final int top = this.contentTop() + 52;
-        if (this.purchaseStatus != null) {
-            graphics.centeredText(this.font, this.purchaseStatus, this.width / 2, this.contentTop() - 12, ACCENT_COLOR);
-        }
-        if (this.loading && this.wardrobe == null) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.loading"), left, top, ACCENT_COLOR);
-            return;
-        }
+        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, true, this.statusLine());
         if (this.wardrobe == null) {
-            graphics.textWithWordWrap(this.font, Component.translatable(this.failed
-                ? "bedrock_character_slots.viafabricplus.failed" : "bedrock_character_slots.viafabricplus.sign_in"),
-                left, top, 300, ACCENT_COLOR);
+            graphics.textWithWordWrap(this.font, Component.translatable(this.loading ? "bedrock_character_slots.viafabricplus.loading"
+                    : this.failed ? "bedrock_character_slots.viafabricplus.failed" : "bedrock_character_slots.viafabricplus.sign_in"),
+                left, top + 4, this.blockWidth(), BedrockDressingRoomUi.MUTED);
             return;
         }
-        if (this.view == View.COLORS) {
-            this.renderColors(graphics, left, this.contentTop() + 8);
-            return;
+        switch (this.view) {
+            case COLORS -> this.renderColors(graphics, left, top);
+            case PRESETS -> this.renderPresets(graphics, left, top);
+            case WARDROBE -> this.renderWardrobe(graphics);
+            case SIZE -> this.renderSize(graphics, left, top);
+            case SLOTS -> this.renderSlot(graphics, left, top);
         }
-        if (this.view == View.PRESETS) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.choose_starter"),
-                left, top, 300, ACCENT_COLOR);
-            for (int index = 0; index < Starter.values().length; index++) {
-                final int x = left + index % 3 * 102;
-                final int y = top + 76 + index / 3 * 36;
-                graphics.fill(x, y, x + 96, y + 10,
-                    (int) Long.parseLong(Starter.values()[index].skinColor().substring(1), 16));
-            }
-            if (this.selectionFailed) {
-                graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.select_failed"),
-                    left, top + 210, 300, ACCENT_COLOR);
-            }
-            return;
-        }
-        if (this.view == View.WARDROBE) {
-            this.renderWardrobe(graphics, left, top);
-            return;
-        }
-        if (this.view == View.SIZE) {
-            this.renderSize(graphics, left, top);
-            return;
-        }
-        final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", slot.number()),
-            left, top, -1);
-        graphics.text(this.font, Component.translatable(slot.occupied()
-            ? "bedrock_character_slots.viafabricplus.saved" : "bedrock_character_slots.viafabricplus.empty"),
-            left, top + 16, -1);
-        if (slot.occupied()) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.pieces", slot.pieceIds().size()),
-                left, top + 32, -1);
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.arms", slot.arm()),
-                left, top + 48, -1);
-        }
+    }
+
+    /** One line under the content for progress, failures and the selected piece when there is no detail column. */
+    private Component statusLine() {
+        if (this.purchaseStatus != null) return this.purchaseStatus;
+        if (this.wardrobe == null) return null;
         if (this.saving) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.saving"),
-                left, top + 64, ACCENT_COLOR);
-        } else if (this.modelFailed) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.model_failed"),
-                left, top + 64, 300, ACCENT_COLOR);
-        } else if (this.liveFailed) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.live_failed"),
-                left, top + 64, 300, ACCENT_COLOR);
-        } else if (this.selectionFailed) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.select_failed"),
-                left, top + 64, 300, ACCENT_COLOR);
-        } else if (this.wardrobe.activeSlot() == slot.number()) {
-            graphics.text(this.font, Component.translatable(this.characterSelected
-                ? "bedrock_character_slots.viafabricplus.world_active" : "bedrock_character_slots.viafabricplus.active"),
-                left, top + 64, ACCENT_COLOR);
+            return Component.translatable(this.acquiring ? "bedrock_character_slots.viafabricplus.acquiring"
+                : this.view == View.SLOTS || this.view == View.PRESETS ? "bedrock_character_slots.viafabricplus.saving"
+                : "bedrock_character_slots.viafabricplus.saving_piece");
         }
+        if (this.editFailed) return Component.translatable("bedrock_character_slots.viafabricplus.edit_failed");
+        if (this.acquisitionFailed) return Component.translatable("bedrock_character_slots.viafabricplus.acquire_failed");
+        return switch (this.view) {
+            case SLOTS -> this.modelFailed ? Component.translatable("bedrock_character_slots.viafabricplus.model_failed")
+                : this.liveFailed ? Component.translatable("bedrock_character_slots.viafabricplus.live_failed")
+                : this.selectionFailed ? Component.translatable("bedrock_character_slots.viafabricplus.select_failed") : null;
+            case PRESETS -> this.selectionFailed ? Component.translatable("bedrock_character_slots.viafabricplus.select_failed")
+                : Component.translatable("bedrock_character_slots.viafabricplus.choose_starter");
+            case SIZE -> this.selectedSlotData().occupied() && this.currentHeight() == null
+                ? Component.translatable("bedrock_character_slots.viafabricplus.unknown_height") : null;
+            case COLORS -> this.selectedColor >= 0 ? Component.literal(this.palette().get(this.selectedColor))
+                : Component.translatable("bedrock_character_slots.viafabricplus.choose_color");
+            case WARDROBE -> this.showDetails() || this.items == null || this.items.isEmpty() ? null
+                : Component.translatable("bedrock_character_slots.viafabricplus.piece_status",
+                    this.items.get(this.selectedItem).name(), this.pieceStatus(this.items.get(this.selectedItem)));
+        };
+    }
+
+    private void renderSlot(final GuiGraphicsExtractor graphics, final int left, final int top) {
+        final Slot slot = this.selectedSlotData();
+        final int previewWidth = this.previewWidth();
+        final int bottom = this.contentBottom();
         if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null) {
-            BedrockImageCache.drawEncoded(graphics, slot.profileHash(), this.activeAvatar,
-                left + 188, top, 108, 144);
+            this.drawAvatar(graphics, slot, left, top, previewWidth, bottom - top);
+        } else {
+            graphics.textWithWordWrap(this.font, Component.translatable(!slot.occupied() ? "bedrock_character_slots.viafabricplus.empty"
+                    : this.wardrobe.activeSlot() != slot.number() ? "bedrock_character_slots.viafabricplus.no_preview"
+                    : this.avatarFailed ? "bedrock_character_slots.viafabricplus.preview_failed"
+                    : "bedrock_character_slots.viafabricplus.preview_loading"),
+                left + 6, top + (bottom - top) / 2 - 10, previewWidth - 12, BedrockDressingRoomUi.MUTED);
         }
-        graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.recipe_notice"),
-            left, top + 160, 300, ACCENT_COLOR);
+        final int x = left + previewWidth + BedrockDressingRoomUi.MARGIN;
+        final int width = this.blockWidth() - previewWidth - BedrockDressingRoomUi.MARGIN;
+        int y = top + 4;
+        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", slot.number()), x, y, -1);
+        graphics.text(this.font, Component.translatable(!slot.occupied() ? "bedrock_character_slots.viafabricplus.empty"
+                : this.wardrobe.activeSlot() != slot.number() ? "bedrock_character_slots.viafabricplus.saved"
+                : this.characterSelected ? "bedrock_character_slots.viafabricplus.world_active"
+                : "bedrock_character_slots.viafabricplus.active"), x, y += 12, ACCENT_COLOR);
+        if (slot.occupied()) {
+            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.arms",
+                this.armLabel(slot.arm())), x, y += 16, BedrockDressingRoomUi.MUTED);
+            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.height_value",
+                BedrockCharacterProfiles.height(slot).map(Height::label).orElse("?")), x, y += 12, BedrockDressingRoomUi.MUTED);
+        }
+        final Component notice = Component.translatable("bedrock_character_slots.viafabricplus.recipe_notice");
+        if (y + 16 + this.font.split(notice, width).size() * 9 <= bottom) {
+            graphics.textWithWordWrap(this.font, notice, x, y + 16, width, BedrockDressingRoomUi.MUTED);
+        }
+    }
+
+    private void renderPresets(final GuiGraphicsExtractor graphics, final int left, final int top) {
+        final int width = (this.blockWidth() - 2 * BedrockDressingRoomUi.GAP) / 3;
+        for (int index = 0; index < Starter.values().length; index++) {
+            final int x = left + index % 3 * (width + BedrockDressingRoomUi.GAP);
+            final int y = this.starterTop(index) - 5;
+            graphics.fill(x + 2, y, x + width - 2, y + 3,
+                (int) Long.parseLong(Starter.values()[index].skinColor().substring(1), 16));
+        }
+    }
+
+    private void drawAvatar(final GuiGraphicsExtractor graphics, final Slot slot, final int x, final int y, final int width, final int height) {
+        // The account render is 3:4. Fit it inside the panel without stretching.
+        final int drawHeight = Math.min(height - 8, (width - 8) * 4 / 3);
+        final int drawWidth = drawHeight * 3 / 4;
+        BedrockImageCache.drawEncoded(graphics, slot.profileHash(), this.activeAvatar,
+            x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
+    }
+
+    private Slot selectedSlotData() {
+        return this.wardrobe.slots().get(this.selectedSlot);
+    }
+
+    private Height currentHeight() {
+        return this.wardrobe == null ? null : BedrockCharacterProfiles.height(this.selectedSlotData()).orElse(null);
+    }
+
+    private String currentArm() {
+        return this.wardrobe == null ? "" : this.selectedSlotData().arm();
+    }
+
+    private Component armLabel(final String arm) {
+        return "slim".equals(arm) ? Component.translatable("bedrock_character_slots.viafabricplus.narrow")
+            : "wide".equals(arm) ? Component.translatable("bedrock_character_slots.viafabricplus.wide") : Component.literal("?");
+    }
+
+    private int blockWidth() {
+        return Math.min(this.width - BedrockDressingRoomUi.MARGIN * 2, 360);
+    }
+
+    private int blockLeft() {
+        return (this.width - this.blockWidth()) / 2;
+    }
+
+    private int previewWidth() {
+        return Math.clamp(this.blockWidth() / 3, 80, 120);
+    }
+
+    private int tabsTop() {
+        return BedrockDressingRoomUi.TOP_BAR + 2;
     }
 
     private int contentTop() {
-        return CONTENT_TOP;
+        return this.contentTop(this.view);
     }
 
-    private boolean compactDetails() {
-        return this.height < this.contentTop() + 52 + 228;
+    /** The color and starter pickers hide the tabs and slots, so their content starts right below the title. */
+    private int contentTop(final View view) {
+        return view == View.COLORS || view == View.PRESETS ? this.tabsTop() : this.tabsTop() + 2 * BedrockDressingRoomUi.ROW + 4;
     }
 
-    private boolean compactCategories() {
-        return this.contentTop() + 52 + Category.values().length * 19 > this.height - FOOTER_HEIGHT;
+    private int contentBottom() {
+        return BedrockDressingRoomUi.contentBottom(this.height, true);
     }
 
-    private int limbControlsTop() {
-        return Math.min(this.contentTop() + 250, this.height - FOOTER_HEIGHT - 32);
+    private int starterTop(final int index) {
+        return this.contentTop(View.PRESETS) + 8 + index / 3 * 30;
+    }
+
+    private int wardrobeWidth() {
+        return Math.min(this.width - BedrockDressingRoomUi.MARGIN * 2, 720);
     }
 
     private int wardrobeLeft() {
-        return Math.max(12, (this.width - 1000) / 2);
+        return (this.width - this.wardrobeWidth()) / 2;
     }
 
     private int categoryWidth() {
-        return Math.min(112, Math.max(72, this.width - 240));
+        return Math.clamp(this.wardrobeWidth() / 4, 80, 110);
+    }
+
+    private boolean showDetails() {
+        return this.wardrobeWidth() >= 520;
+    }
+
+    private int detailWidth() {
+        return this.showDetails() ? Math.clamp(this.wardrobeWidth() / 4, 120, 160) : 0;
+    }
+
+    private int detailLeft() {
+        return this.wardrobeLeft() + this.wardrobeWidth() - this.detailWidth();
     }
 
     private int gridLeft() {
-        return this.wardrobeLeft() + this.categoryWidth() + 8;
-    }
-
-    private int limbButtonWidth() {
-        final int available = this.width - this.gridLeft() - this.gridWidth() - 16 - this.wardrobeLeft();
-        return Math.min(48, (available - 8) / 3);
-    }
-
-    private int gridWidth() {
-        return Math.max(70, Math.min(420, this.width - this.gridLeft() - 272));
+        return this.wardrobeLeft() + this.categoryWidth() + BedrockDressingRoomUi.MARGIN;
     }
 
     private int gridTop() {
-        return this.contentTop() + 75;
+        return this.contentTop(View.WARDROBE) + BedrockDressingRoomUi.ROW;
+    }
+
+    private int gridWidth() {
+        return (this.showDetails() ? this.detailLeft() - BedrockDressingRoomUi.MARGIN
+            : this.wardrobeLeft() + this.wardrobeWidth()) - this.gridLeft();
+    }
+
+    /** Large windows get 56 pixel cells. Smaller ones shrink the cells so at least two rows fit. */
+    private int cellSize() {
+        final int available = this.contentBottom() - this.gridTop();
+        return Math.clamp((available - BedrockDressingRoomUi.GAP) / 2 - BedrockDressingRoomUi.GAP / 2, 28, 56);
+    }
+
+    private int cellStep() {
+        return this.cellSize() + BedrockDressingRoomUi.GAP;
     }
 
     private int gridColumns() {
-        return Math.max(1, this.gridWidth() / 70);
+        return Math.max(1, (this.gridWidth() + BedrockDressingRoomUi.GAP) / this.cellStep());
+    }
+
+    private int gridRows() {
+        return Math.max(1, (this.contentBottom() - this.gridTop() + BedrockDressingRoomUi.GAP) / this.cellStep());
     }
 
     private int pageSize() {
-        return this.gridColumns() * Math.max(1, (this.height - FOOTER_HEIGHT - this.gridTop() - 12) / 72);
+        return this.gridColumns() * this.gridRows();
     }
 
-    private void renderWardrobe(final GuiGraphicsExtractor graphics, final int left, final int top) {
+    private void renderWardrobe(final GuiGraphicsExtractor graphics) {
         final int gridLeft = this.gridLeft();
-        final int gridTop = this.gridTop();
+        final int top = this.contentTop();
         if (this.items == null) {
             graphics.textWithWordWrap(this.font, Component.translatable(this.itemsFailed
                 ? "bedrock_character_slots.viafabricplus.items_failed" : "bedrock_character_slots.viafabricplus.items_loading"),
-                gridLeft, top, this.gridWidth(), ACCENT_COLOR);
+                gridLeft, this.gridTop(), this.gridWidth(), BedrockDressingRoomUi.MUTED);
             return;
-        }
-        if (!this.compactCategories()) {
-            graphics.text(this.font, Component.literal(this.category.label() + " (" + this.items.size() + ")"), gridLeft, top, -1);
         }
         if (this.items.isEmpty()) {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.no_pieces"),
-                gridLeft, gridTop, this.gridWidth(), ACCENT_COLOR);
+                gridLeft, this.gridTop(), this.gridWidth(), BedrockDressingRoomUi.MUTED);
             return;
         }
         final int pageSize = this.pageSize();
         final int pages = (this.items.size() + pageSize - 1) / pageSize;
-        graphics.text(this.font, Component.literal((this.itemPage + 1) + " / " + pages),
-            gridLeft + this.gridWidth() - 42, top, ACCENT_COLOR);
+        final Component page = Component.translatable("bedrock_character_slots.viafabricplus.page", this.itemPage + 1, pages);
+        graphics.text(this.font, page, gridLeft + this.gridWidth() - this.font.width(page), top + 6, BedrockDressingRoomUi.MUTED);
+        if (this.category != Category.EMOTES && !this.isLimbCategory()) {
+            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.category_count",
+                this.category.label(), this.items.size()), gridLeft, top + 6, -1);
+        }
+        final Slot slot = this.selectedSlotData();
+        final int cell = this.cellSize();
         for (int index = this.itemPage * pageSize; index < Math.min(this.items.size(), (this.itemPage + 1) * pageSize); index++) {
             final WardrobeItem item = this.items.get(index);
             final int offset = index - this.itemPage * pageSize;
-            final int x = gridLeft + offset % this.gridColumns() * 70;
-            final int y = gridTop + offset / this.gridColumns() * 72;
-            final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
+            final int x = gridLeft + offset % this.gridColumns() * this.cellStep();
+            final int y = this.gridTop() + offset / this.gridColumns() * this.cellStep();
             final int border = index == this.selectedItem ? 0xFFFFFFFF
-                : this.isEquipped(item, slot) ? 0xFF67C878 : this.isSaved(item) ? 0xFF719ED2 : 0xFF646464;
-            graphics.fill(x, y, x + 64, y + 64, border);
-            graphics.fill(x + 2, y + 2, x + 62, y + 62, 0xFF202428);
-            BedrockImageCache.drawRemote(graphics, item.thumbnailUrl(), x + 4, y + 4, 56, 56);
+                : this.isEquippedHere(item, slot) ? 0xFF67C878 : 0xFF3C3C3C;
+            graphics.fill(x, y, x + cell, y + cell, border);
+            graphics.fill(x + 1, y + 1, x + cell - 1, y + cell - 1, 0xFF202428);
+            BedrockImageCache.drawRemote(graphics, item.thumbnailUrl(), x + 2, y + 2, cell - 4, cell - 4);
+            if (!item.canEquip() && !this.isEquippedHere(item, slot)) {
+                graphics.fill(x + 1, y + 1, x + cell - 1, y + cell - 1, 0x80000000);
+            }
         }
-        final WardrobeItem item = this.items.get(this.selectedItem);
-        final int detailLeft = gridLeft + this.gridWidth() + 16;
-        final int detailWidth = Math.max(120, this.width - detailLeft - this.wardrobeLeft());
-        final boolean compact = this.compactDetails();
-        final boolean showAvatar = !compact && this.wardrobe.activeSlot() == this.selectedSlot + 1
-            && this.activeAvatar != null && detailWidth >= 220;
-        final int statusLeft = compact ? detailLeft + 40 : detailLeft;
-        final int statusTop = top + (compact ? 32 : 152);
-        final int statusWidth = compact ? detailWidth - 40 : showAvatar ? detailWidth - 116 : detailWidth;
-        graphics.textWithWordWrap(this.font, Component.literal(item.name()), detailLeft, top, detailWidth, -1);
-        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.item_number",
-            this.selectedItem + 1, this.items.size()), detailLeft, top + (compact ? 16 : 28), ACCENT_COLOR);
-        final int thumbnailSize = compact ? 32 : 80;
-        BedrockImageCache.drawRemote(graphics, item.thumbnailUrl(), detailLeft, top + (compact ? 32 : 44), thumbnailSize, thumbnailSize);
-        if (!compact) {
-            graphics.textWithWordWrap(this.font, Component.literal(item.type().replace("persona_", "").replace('_', ' ')),
-                detailLeft + 88, top + 44, Math.max(32, statusWidth - 88), ACCENT_COLOR);
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", this.selectedSlot + 1),
-                detailLeft, top + 136, -1);
+        if (this.showDetails()) this.renderDetails(graphics, this.items.get(this.selectedItem), slot);
+    }
+
+    private void renderDetails(final GuiGraphicsExtractor graphics, final WardrobeItem item, final Slot slot) {
+        final int x = this.detailLeft() + 6;
+        final int width = this.detailWidth() - 12;
+        int y = this.contentTop() + 6;
+        final int thumbnail = Math.min(width, 64);
+        BedrockImageCache.drawRemote(graphics, item.thumbnailUrl(), x + (width - thumbnail) / 2, y, thumbnail, thumbnail);
+        y += thumbnail + 6;
+        graphics.textWithWordWrap(this.font, Component.literal(item.name()), x, y, width, -1);
+        y += this.font.split(Component.literal(item.name()), width).size() * 9 + 2;
+        graphics.text(this.font, BedrockDressingRoomUi.ellipsize(this.font,
+            Component.translatable("bedrock_character_slots.viafabricplus.item_number", this.selectedItem + 1, this.items.size()),
+            width), x, y, BedrockDressingRoomUi.MUTED);
+        y += 14;
+        graphics.textWithWordWrap(this.font, this.pieceStatus(item), x, y, width, ACCENT_COLOR);
+        y += this.font.split(this.pieceStatus(item), width).size() * 9 + 6;
+        final int avatarHeight = this.contentBottom() - y - 4;
+        if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null && avatarHeight >= 60) {
+            this.drawAvatar(graphics, slot, this.detailLeft(), y, this.detailWidth(), avatarHeight);
         }
-        final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        if (this.saving) {
-            graphics.textWithWordWrap(this.font, Component.translatable(this.acquiring ? "bedrock_character_slots.viafabricplus.acquiring"
-                    : "bedrock_character_slots.viafabricplus.saving_piece"),
-                statusLeft, statusTop, statusWidth, ACCENT_COLOR);
-        } else if (this.acquisitionFailed) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.acquire_failed"),
-                statusLeft, statusTop, statusWidth, ACCENT_COLOR);
-        } else if (this.editFailed) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.edit_failed"),
-                statusLeft, statusTop, statusWidth, ACCENT_COLOR);
-        } else if (this.isEquippedHere(item, slot)) {
-            final Component status = this.category == Category.EMOTES
+    }
+
+    private Component pieceStatus(final WardrobeItem item) {
+        final Slot slot = this.selectedSlotData();
+        if (this.isEquippedHere(item, slot)) {
+            return this.category == Category.EMOTES
                 ? Component.translatable("bedrock_character_slots.viafabricplus.emote_equipped", this.selectedEmoteSlot + 1)
                 : Component.translatable("bedrock_character_slots.viafabricplus.equipped");
-            graphics.textWithWordWrap(this.font, status, statusLeft, statusTop, statusWidth, ACCENT_COLOR);
-        } else if (!item.canEquip()) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.piece_locked"),
-                statusLeft, statusTop, statusWidth, ACCENT_COLOR);
-        } else if (this.isSaved(item)) {
-            graphics.textWithWordWrap(this.font, Component.translatable(this.category == Category.EMOTES
-                    ? "bedrock_character_slots.viafabricplus.emote_available"
-                    : this.category == Category.CAPES ? "bedrock_character_slots.viafabricplus.cape_available"
-                        : "bedrock_character_slots.viafabricplus.saved_piece"),
-                statusLeft, statusTop, statusWidth, ACCENT_COLOR);
-        } else {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.piece_available"),
-                statusLeft, statusTop, statusWidth, ACCENT_COLOR);
         }
-        if (showAvatar) {
-            BedrockImageCache.drawEncoded(graphics, slot.profileHash(), this.activeAvatar,
-                detailLeft + detailWidth - 110, top + 44, 108, 144);
+        if (!item.canEquip()) return Component.translatable("bedrock_character_slots.viafabricplus.piece_locked");
+        if (this.isSaved(item)) {
+            return Component.translatable(this.category == Category.EMOTES
+                ? "bedrock_character_slots.viafabricplus.emote_available"
+                : this.category == Category.CAPES ? "bedrock_character_slots.viafabricplus.cape_available"
+                : "bedrock_character_slots.viafabricplus.saved_piece");
         }
-        if (this.category == Category.EMOTES && !compact) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.emote_wheel",
-                    this.selectedEmoteSlot + 1),
-                detailLeft, this.emoteSlotButtons[0].getY() - 14, -1);
-        }
+        return Component.translatable("bedrock_character_slots.viafabricplus.piece_available");
     }
 
     private void renderSize(final GuiGraphicsExtractor graphics, final int left, final int top) {
-        final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        if (!slot.occupied()) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.empty"),
-                left, top, ACCENT_COLOR);
+        if (!this.selectedSlotData().occupied()) {
+            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.empty"), left, top + 4,
+                BedrockDressingRoomUi.MUTED);
             return;
         }
-        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.height"), left, top, -1);
-        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", slot.number()),
-            left + 170, top, ACCENT_COLOR);
+        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.height"), left, top + 2, -1);
         graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.arm_size"),
-            left, top + 62, -1);
-        final String height = BedrockCharacterProfiles.height(slot).map(Height::label).orElse("?");
-        final Component armSize = "slim".equals(slot.arm())
-            ? Component.translatable("bedrock_character_slots.viafabricplus.narrow")
-            : "wide".equals(slot.arm()) ? Component.translatable("bedrock_character_slots.viafabricplus.wide")
-                : Component.literal("?");
-        graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.current_size",
-            height, armSize), left, top + 116, ACCENT_COLOR);
-        if (this.saving) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.saving_piece"),
-                left, top + 138, ACCENT_COLOR);
-        } else if (this.editFailed) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.edit_failed"),
-                left, top + 138, 300, ACCENT_COLOR);
-        } else if (slot.occupied() && BedrockCharacterProfiles.height(slot).isEmpty()) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.unknown_height"),
-                left, top + 138, 300, ACCENT_COLOR);
-        }
-        if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null) {
-            BedrockImageCache.drawEncoded(graphics, slot.profileHash(), this.activeAvatar,
-                left + 188, top + 180, 108, 144);
-        }
+            left, top + 14 + BedrockDressingRoomUi.ROW + 6, -1);
     }
 
     private void renderColors(final GuiGraphicsExtractor graphics, final int left, final int top) {
-        graphics.text(this.font, Component.translatable(this.colorLabel()),
-            left, top, -1);
-        final Slot slot = this.wardrobe.slots().get(this.selectedSlot);
-        if (!this.colorChannelButton.visible) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", slot.number()),
-                left + 158, top, ACCENT_COLOR);
-        }
-        if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null
-            && left + 428 <= this.width - 10) {
-            BedrockImageCache.drawEncoded(graphics, slot.profileHash(), this.activeAvatar,
-                left + 320, top + 18, 108, 144);
-        }
-        final List<String> colors = this.palette();
-        graphics.text(this.font, this.selectedColor >= 0 ? Component.literal(colors.get(this.selectedColor))
-            : Component.translatable("bedrock_character_slots.viafabricplus.choose_color"),
-            left, this.colorGridBottom() + 8, ACCENT_COLOR);
-        if (this.saving) {
-            graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.saving_piece"),
-                left, this.colorGridBottom() + 24, ACCENT_COLOR);
-        } else if (this.editFailed) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.edit_failed"),
-                left, this.colorGridBottom() + 24, 300, ACCENT_COLOR);
-        }
+        graphics.text(this.font, Component.translatable(this.colorLabel()), left, top + 6, -1);
     }
 
     @Override
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
         if (this.view == View.WARDROBE && !this.saving && this.items != null && !this.items.isEmpty()
             && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            final int column = ((int) event.x() - this.gridLeft()) / 70;
-            final int row = ((int) event.y() - this.gridTop()) / 72;
-            if (event.x() >= this.gridLeft() && event.y() >= this.gridTop()
-                && column >= 0 && column < this.gridColumns() && row >= 0
-                && row < this.pageSize() / this.gridColumns()
-                && (int) event.x() - this.gridLeft() - column * 70 < 64
-                && (int) event.y() - this.gridTop() - row * 72 < 64) {
-                final int index = this.itemPage * this.pageSize() + row * this.gridColumns() + column;
-                if (index < this.items.size()) {
-                    this.selectedItem = index;
-                    this.editFailed = false;
-                    this.acquisitionFailed = false;
-                    this.updateControls();
-                    return true;
-                }
+            final int index = this.itemAt(event.x(), event.y());
+            if (index >= 0) {
+                this.selectedItem = index;
+                this.editFailed = false;
+                this.acquisitionFailed = false;
+                this.updateControls();
+                if (doubleClick && this.editPiece.active) this.changePiece();
+                return true;
             }
         }
         return super.mouseClicked(event, doubleClick);
     }
 
-    private int colorGridTop() {
-        return this.contentTop() + 32;
+    @Override
+    public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
+        if (this.view == View.WARDROBE && vertical != 0 && x >= this.gridLeft() && x < this.gridLeft() + this.gridWidth()
+            && y >= this.gridTop() && y < this.contentBottom() && this.items != null && this.items.size() > this.pageSize()) {
+            this.changePage(vertical > 0 ? -1 : 1);
+            return true;
+        }
+        return super.mouseScrolled(x, y, horizontal, vertical);
     }
 
-    private int colorRowHeight() {
-        final int rows = Math.max(1, (this.palette().size() + 5) / 6);
-        return Math.max(8, Math.min(30, (this.height - FOOTER_HEIGHT - this.colorGridTop() - 32) / rows - 4));
+    private int itemAt(final double x, final double y) {
+        final int column = (int) Math.floor((x - this.gridLeft()) / this.cellStep());
+        final int row = (int) Math.floor((y - this.gridTop()) / this.cellStep());
+        if (column < 0 || column >= this.gridColumns() || row < 0 || row >= this.gridRows()
+            || x - this.gridLeft() - column * this.cellStep() >= this.cellSize()
+            || y - this.gridTop() - row * this.cellStep() >= this.cellSize()) return -1;
+        final int index = this.itemPage * this.pageSize() + row * this.gridColumns() + column;
+        return index < this.items.size() ? index : -1;
     }
 
-    private int colorGridBottom() {
-        return this.colorGridTop() + (this.palette().size() + 5) / 6 * (this.colorRowHeight() + 4) - 4;
+    private int swatchSize() {
+        return this.height >= 320 ? 24 : 18;
     }
 
     private void updateColorSwatches() {
         final List<String> colors = this.palette();
-        final int rowHeight = this.colorRowHeight();
+        final int size = this.swatchSize();
+        final int step = size + BedrockDressingRoomUi.GAP;
+        final int columns = Math.max(1, Math.min(colors.size(), (this.blockWidth() + BedrockDressingRoomUi.GAP) / step));
+        final int left = this.blockLeft() + (this.blockWidth() - columns * step + BedrockDressingRoomUi.GAP) / 2;
+        final int top = this.contentTop(View.COLORS) + BedrockDressingRoomUi.ROW + 4;
         for (final ColorSwatch swatch : this.colorSwatches) {
             swatch.visible = this.view == View.COLORS && this.wardrobe != null && swatch.index < colors.size();
             swatch.active = !this.saving && !this.loading;
             if (swatch.index < colors.size()) {
-                swatch.setRectangle(42, rowHeight, this.width / 2 - 150 + swatch.index % 6 * 48,
-                    this.colorGridTop() + swatch.index / 6 * (rowHeight + 4));
+                swatch.setRectangle(size, size, left + swatch.index % columns * step, top + swatch.index / columns * step);
                 swatch.setMessage(Component.literal(colors.get(swatch.index)));
                 swatch.setTooltip(Tooltip.create(swatch.getMessage()));
             }
         }
-        this.colorChannelButton.setY(this.contentTop() + 8);
     }
 
     private final class ColorSwatch extends AbstractButton {
@@ -597,7 +619,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         private final int index;
 
         private ColorSwatch(final int index) {
-            super(0, 0, 42, 30, Component.empty());
+            super(0, 0, 18, 18, Component.empty());
             this.index = index;
         }
 
@@ -609,16 +631,88 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
         @Override
         protected void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-            final int border = this.index == BedrockCharacterSlotsScreen.this.selectedColor ? 0xFFFFFFFF
-                : this.isHoveredOrFocused() ? ACCENT_COLOR : 0xFF555555;
+            final BedrockCharacterSlotsScreen screen = BedrockCharacterSlotsScreen.this;
+            final int border = this.index == screen.selectedColor ? 0xFFFFFFFF
+                : this.isHoveredOrFocused() ? 0xFFA0A0A0 : 0xFF000000;
             graphics.fill(this.getX(), this.getY(), this.getRight(), this.getBottom(), border);
             graphics.fill(this.getX() + 2, this.getY() + 2, this.getRight() - 2, this.getBottom() - 2,
                 (int) Long.parseLong(this.getMessage().getString().substring(1), 16));
+            // Mark the color the character wears now, so a new choice is easy to compare.
+            if (this.index == screen.colorTarget.paletteIndex(screen.currentColor())) {
+                final int centerX = (this.getX() + this.getRight()) / 2;
+                final int centerY = (this.getY() + this.getBottom()) / 2;
+                graphics.fill(centerX - 3, centerY - 3, centerX + 3, centerY + 3, 0xFF000000);
+                graphics.fill(centerX - 2, centerY - 2, centerX + 2, centerY + 2, 0xFFFFFFFF);
+            }
         }
 
         @Override
         protected void updateWidgetNarration(final NarrationElementOutput output) {
             this.defaultButtonNarrationText(output);
+        }
+    }
+
+    private final class CategoryList extends ObjectSelectionList<CategoryRow> {
+        private CategoryList() {
+            super(BedrockCharacterSlotsScreen.this.minecraft, BedrockCharacterSlotsScreen.this.categoryWidth(),
+                BedrockCharacterSlotsScreen.this.contentBottom() - BedrockCharacterSlotsScreen.this.contentTop(View.WARDROBE),
+                BedrockCharacterSlotsScreen.this.contentTop(View.WARDROBE), 14);
+            this.setX(BedrockCharacterSlotsScreen.this.wardrobeLeft());
+            for (final Category category : Category.values()) this.addEntry(new CategoryRow(category));
+        }
+
+        @Override
+        public int getRowWidth() {
+            return this.getWidth() - 10;
+        }
+
+        @Override
+        protected int scrollBarX() {
+            return this.getRight() - 6;
+        }
+
+        private void show(final Category category) {
+            for (final CategoryRow row : this.children()) {
+                if (row.category == category && this.getSelected() != row) {
+                    super.setSelected(row);
+                    this.scrollToEntry(row);
+                }
+            }
+        }
+
+        @Override
+        public void setSelected(final CategoryRow row) {
+            super.setSelected(row);
+            if (row != null) BedrockCharacterSlotsScreen.this.selectCategory(row.category);
+        }
+    }
+
+    private final class CategoryRow extends ObjectSelectionList.Entry<CategoryRow> {
+        private final Category category;
+
+        private CategoryRow(final Category category) {
+            this.category = category;
+        }
+
+        @Override
+        public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY,
+                                   final boolean hovered, final float delta) {
+            final CategoryList list = BedrockCharacterSlotsScreen.this.categories;
+            graphics.text(BedrockCharacterSlotsScreen.this.font, BedrockDressingRoomUi.ellipsize(BedrockCharacterSlotsScreen.this.font,
+                    Component.literal(this.category.label()), list.getRowWidth() - 6),
+                list.getRowLeft() + 3, this.getY() + 2, list.getSelected() == this ? -1 : 0xFFD0D0D0);
+        }
+
+        @Override
+        public boolean mouseClicked(final MouseButtonEvent click, final boolean doubled) {
+            if (BedrockCharacterSlotsScreen.this.saving) return false;
+            BedrockCharacterSlotsScreen.this.categories.setSelected(this);
+            return true;
+        }
+
+        @Override
+        public Component getNarration() {
+            return Component.translatable("narrator.select", this.category.label());
         }
     }
 
@@ -779,6 +873,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     private void loadAvatar(final BedrockAuthManager account) {
         this.activeAvatar = null;
+        this.avatarFailed = false;
         final long request = ++this.avatarRequest;
         BedrockCharacterProfiles.loadActiveAvatar(account).whenComplete((encoded, error) -> this.minecraft.execute(() -> {
             if (this.minecraft.gui.screen() != this || this.avatarRequest != request) {
@@ -786,6 +881,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
             }
             if (error != null) {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock character preview", error);
+                this.avatarFailed = true;
             } else {
                 this.activeAvatar = encoded;
             }
@@ -860,45 +956,45 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.slotsTab.visible = this.view != View.COLORS && this.view != View.PRESETS;
         this.wardrobeTab.visible = this.view != View.COLORS && this.view != View.PRESETS;
         this.sizeTab.visible = this.view != View.COLORS && this.view != View.PRESETS;
-        this.slotsTab.active = this.view != View.SLOTS;
-        this.wardrobeTab.active = this.view != View.WARDROBE;
-        this.sizeTab.active = this.view != View.SIZE;
-        for (final Button button : this.slotButtons) {
+        for (int index = 0; index < this.slotButtons.length; index++) {
+            final Button button = this.slotButtons[index];
             button.visible = this.view != View.COLORS && this.view != View.PRESETS;
+            final Slot slot = this.wardrobe == null ? null : this.wardrobe.slots().get(index);
+            final Component label = Component.translatable("bedrock_character_slots.viafabricplus.slot", index + 1);
+            // Green marks the account's active character and gray marks an empty slot.
+            button.setMessage(slot == null ? label : this.wardrobe.activeSlot() == index + 1 ? label.copy().withStyle(ChatFormatting.GREEN)
+                : slot.occupied() ? label : label.copy().withStyle(ChatFormatting.GRAY));
+            button.setTooltip(slot == null ? null : Tooltip.create(Component.translatable(!slot.occupied()
+                ? "bedrock_character_slots.viafabricplus.empty" : this.wardrobe.activeSlot() == index + 1
+                ? "bedrock_character_slots.viafabricplus.active" : "bedrock_character_slots.viafabricplus.saved")));
         }
         for (final Button button : this.presetButtons) {
             button.visible = this.view == View.PRESETS;
             button.active = !this.saving;
         }
-        for (int index = 0; index < this.categoryButtons.length; index++) {
-            this.categoryButtons[index].visible = this.view == View.WARDROBE && !this.compactCategories();
-            this.categoryButtons[index].active = this.category != Category.values()[index];
-        }
-        this.compactCategory.visible = this.view == View.WARDROBE && this.compactCategories();
-        this.compactCategory.active = !this.saving;
-        this.compactCategory.setValue(this.category);
+        this.categories.visible = this.view == View.WARDROBE;
+        this.categories.active = !this.saving;
+        this.categories.show(this.category);
         for (int index = 0; index < this.emoteSlotButtons.length; index++) {
             this.emoteSlotButtons[index].visible = this.view == View.WARDROBE && this.category == Category.EMOTES;
-            this.emoteSlotButtons[index].active = !this.saving && index != this.selectedEmoteSlot;
+            this.emoteSlotButtons[index].active = !this.saving;
         }
         for (final BedrockLimbSide side : BedrockLimbSide.values()) {
             final Button button = this.limbSideButtons[side.ordinal()];
             button.visible = this.view == View.WARDROBE && this.isLimbCategory();
-            button.active = !this.saving && side != this.limbSide && (side == BedrockLimbSide.BOTH
-                || canEditSides);
+            button.active = !this.saving && (side == BedrockLimbSide.BOTH || canEditSides);
         }
         final Slot sizeSlot = this.wardrobe == null ? null : this.wardrobe.slots().get(this.selectedSlot);
         final Height currentHeight = sizeSlot == null ? null : BedrockCharacterProfiles.height(sizeSlot).orElse(null);
         for (int index = 0; index < this.heightButtons.length; index++) {
             this.heightButtons[index].visible = this.view == View.SIZE;
             this.heightButtons[index].active = !this.saving && !this.loading && sizeSlot != null && sizeSlot.occupied()
-                && currentHeight != null && currentHeight != Height.values()[index];
+                && currentHeight != null;
         }
         for (int index = 0; index < this.armSizeButtons.length; index++) {
             this.armSizeButtons[index].visible = this.view == View.SIZE;
             this.armSizeButtons[index].active = !this.saving && !this.loading && sizeSlot != null && sizeSlot.occupied()
-                && ("wide".equals(sizeSlot.arm()) || "slim".equals(sizeSlot.arm()))
-                && !sizeSlot.arm().equals(index == 0 ? "slim" : "wide");
+                && ("wide".equals(sizeSlot.arm()) || "slim".equals(sizeSlot.arm()));
         }
         this.previewEmote.visible = this.view == View.WARDROBE && this.category == Category.EMOTES;
         this.previewEmote.active = this.items != null && !this.items.isEmpty()
@@ -997,7 +1093,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private void changeArmSize(final String armSize) {
-        if (this.wardrobe == null || this.saving) {
+        if (this.wardrobe == null || this.saving || armSize.equals(this.currentArm())) {
             return;
         }
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
@@ -1010,7 +1106,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private void changeHeight(final Height height) {
-        if (this.wardrobe == null || this.saving) {
+        if (this.wardrobe == null || this.saving || height == this.currentHeight()) {
             return;
         }
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();

@@ -11,6 +11,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -1192,14 +1193,24 @@ public final class BedrockCharacterProfiles {
                     throw new IOException("The active character has no saved appearance");
                 }
                 if (active.classic()) {
-                    final var owned = BedrockOwnedSkinPacks.list(account).join();
                     final var candidates = active.pieceIds().stream().map(CLASSIC_ID::matcher)
                         .filter(java.util.regex.Matcher::matches).toList();
                     if (candidates.size() != 1) throw new IOException("This classic selection has no downloadable skin-pack reference");
                     final var reference = candidates.getFirst();
-                    final var selected = owned.stream().filter(item -> item.packId().equalsIgnoreCase(reference.group(1)))
-                        .findFirst().orElseThrow(() -> new IOException("The active classic skin pack is not available on this account"));
-                    final var pack = BedrockOwnedSkinPacks.load(account, selected).join();
+                    final BedrockClassicSkinPack pack;
+                    if (BedrockClassicAssets.STANDARD_PACK.equalsIgnoreCase(reference.group(1))) {
+                        // Starter skins come with the game, so the Store never lists their pack.
+                        pack = BedrockClassicAssets.loadStandard().join();
+                    } else {
+                        final var selected = BedrockOwnedSkinPacks.list(account).join().stream()
+                            .filter(item -> item.packId().equalsIgnoreCase(reference.group(1))).findFirst().orElse(null);
+                        if (selected == null) {
+                            ViaFabricPlusBedrock.impl().logger().warn("The active classic skin pack {} is not in the owned pack list",
+                                reference.group(1));
+                            throw new IOException("Its skin pack is not in this account's owned packs");
+                        }
+                        pack = BedrockOwnedSkinPacks.load(account, selected).join();
+                    }
                     final int index = Integer.parseInt(reference.group(2));
                     final var skin = pack.skins().stream().filter(value -> value.index() == index).findFirst()
                         .orElseThrow(() -> new IOException("The saved classic skin is not supported by this pack"));

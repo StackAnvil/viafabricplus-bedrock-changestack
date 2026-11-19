@@ -23,6 +23,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 
 /** Browses owned account packs and opens the shared classic skin preview. */
 public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
@@ -39,6 +40,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
     private boolean downloading;
     private boolean loading;
     private int request;
+    private String query = "";
 
     public BedrockOwnedSkinPacksScreen(final BedrockDressingRoomScreen dressingRoom) {
         super(Component.translatable("bedrock_owned_skin_packs.viafabricplus.title"), true);
@@ -58,6 +60,10 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
         super.init();
         this.wallet = new BedrockMinecoinWallet(this);
         this.wallet.buttons().forEach(this::addRenderableWidget);
+        this.addSearchBar(query -> {
+            this.query = query;
+            if (this.items != null) this.packs.populate();
+        }).setValue(this.query);
         this.packs = this.addRenderableWidget(new PackList());
         this.open =
                 Button.builder(
@@ -82,8 +88,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        super.renderTitle(graphics);
-        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
@@ -93,9 +98,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
             final int mouseY,
             final float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        final int width = Math.min(360, this.width - 24);
-        graphics.textWithWordWrap(
-                this.font, this.status, (this.width - width) / 2, 54, width, ACCENT_COLOR);
+        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, true, this.status);
     }
 
     @Override
@@ -215,6 +218,12 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
                                         }));
     }
 
+    private boolean matches(final Item item) {
+        return this.query.isEmpty()
+                || item.name().toLowerCase(Locale.ROOT).contains(this.query)
+                || item.creator().toLowerCase(Locale.ROOT).contains(this.query);
+    }
+
     private void updateControls() {
         if (this.open != null)
             this.open.active = this.selected != null && !this.downloading && !this.loading && this.account != null;
@@ -227,9 +236,10 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
             super(
                     BedrockOwnedSkinPacksScreen.this.minecraft,
                     Math.min(360, BedrockOwnedSkinPacksScreen.this.width - 24),
-                    Math.max(36, BedrockOwnedSkinPacksScreen.this.height - 112),
-                    72,
-                    36);
+                    Math.max(36, BedrockDressingRoomUi.contentBottom(BedrockOwnedSkinPacksScreen.this.height, true)
+                            - CONTENT_TOP),
+                    CONTENT_TOP,
+                    30);
             this.setX((BedrockOwnedSkinPacksScreen.this.width - this.getWidth()) / 2);
         }
 
@@ -242,6 +252,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
             final Item selected = BedrockOwnedSkinPacksScreen.this.selected;
             this.clearEntries();
             for (final Item item : BedrockOwnedSkinPacksScreen.this.items) {
+                if (!BedrockOwnedSkinPacksScreen.this.matches(item)) continue;
                 final var entry = new PackEntry(item);
                 this.addEntry(entry);
                 if (item.equals(selected)) this.setSelected(entry);
@@ -277,15 +288,15 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
                     BedrockOwnedSkinPacksScreen.this.font.plainSubstrByWidth(
                             this.item.name(), width),
                     left,
-                    this.getY() + 5,
+                    this.getY() + 4,
                     -1);
             graphics.text(
                     BedrockOwnedSkinPacksScreen.this.font,
                     BedrockOwnedSkinPacksScreen.this.font.plainSubstrByWidth(
                             this.item.creator(), width),
                     left,
-                    this.getY() + 18,
-                    0xFFAAAAAA);
+                    this.getY() + 15,
+                    BedrockDressingRoomUi.MUTED);
         }
 
         @Override

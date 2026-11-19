@@ -24,6 +24,10 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Sa
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.io.IOException;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -34,14 +38,15 @@ import org.jspecify.annotations.NonNull;
 
 /** Browses custom skins imported earlier on this account. */
 public final class BedrockSavedSkinsScreen extends VFPScreen {
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
 
     private final BedrockDressingRoomScreen dressingRoom;
     private final BedrockAppearanceStore store = ViaFabricPlusBedrock.impl().appearances();
     private final String accountId = BedrockAppearanceStore.accountId(ViaFabricPlusBedrock.impl().account().get());
     private List<SavedSkin> skins = List.of();
     private int selected;
-    private Button previous;
-    private Button next;
+    private BedrockSkinList list;
+    private PlayerSkinWidget previewWidget;
     private Button use;
     private Button remove;
     private PlayerSkin previewSkin;
@@ -56,44 +61,39 @@ public final class BedrockSavedSkinsScreen extends VFPScreen {
     @Override
     protected void init() {
         super.init();
-        final int left = this.width / 2 - 150;
-        final int top = Math.max(CONTENT_TOP, (this.height - 250) / 2);
-        this.previous = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.previous_skin"),
-            _ -> this.changeSkin(-1)).bounds(left, top, 146, 20).build());
-        this.next = this.addRenderableWidget(Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.next_skin"),
-            _ -> this.changeSkin(1)).bounds(left + 154, top, 146, 20).build());
+        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, true, 260);
+        this.list = this.addRenderableWidget(new BedrockSkinList(this.minecraft, split.contentX(), split.top(),
+            split.contentWidth(), split.height(), this::selectSkin, _ -> this.wear()));
         this.use = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.use_pack_skin"), _ -> this.wear()).build();
         this.remove = Button.builder(Component.translatable("bedrock_saved_skins.viafabricplus.remove"), _ -> this.removeSelected()).build();
         this.addFooter(this.use, this.remove);
-        final PlayerSkinWidget preview = new PlayerSkinWidget(145, Math.min(200, Math.max(60, this.height - top - 90)),
-            this.minecraft.getEntityModels(), () -> this.previewSkin);
-        preview.setX(left);
-        preview.setY(top + 30);
-        this.addRenderableWidget(preview);
+        this.previewWidget = this.addRenderableWidget(new PlayerSkinWidget(split.previewWidth() - 8, split.height() - 8,
+            this.minecraft.getEntityModels(), () -> this.previewSkin));
+        this.previewWidget.setX(split.previewX() + 4);
+        this.previewWidget.setY(split.top() + 4);
         this.reload();
     }
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        super.renderTitle(graphics);
-        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
     public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, true, 260);
+        if (!this.skins.isEmpty()) {
+            BedrockDressingRoomUi.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
+        }
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        final int left = this.width / 2 - 150;
-        final int top = Math.max(CONTENT_TOP, (this.height - 250) / 2) + 30;
         if (this.skins.isEmpty()) {
-            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_saved_skins.viafabricplus.empty"), left + 157, top + 4, 143, -1);
-        } else {
-            graphics.textWithWordWrap(this.font, Component.literal(this.skins.get(this.selected).name()), left + 157, top + 4, 143, -1);
-            graphics.text(this.font, Component.translatable("bedrock_dressing_room.viafabricplus.pack_skin_number",
-                this.selected + 1, this.skins.size()), left + 157, top + 38, ACCENT_COLOR);
+            final int width = Math.min(260, this.width - 32);
+            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_saved_skins.viafabricplus.empty"),
+                (this.width - width) / 2, split.top() + split.height() / 2 - 10, width, BedrockDressingRoomUi.MUTED);
         }
-        if (this.error != null) {
-            graphics.textWithWordWrap(this.font, this.error, left, top + 110, 300, ACCENT_COLOR);
-        }
+        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, true, this.error != null ? this.error
+            : this.skins.isEmpty() ? null : Component.translatable("bedrock_dressing_room.viafabricplus.pack_skin_number",
+                this.selected + 1, this.skins.size()));
     }
 
     @Override
@@ -110,12 +110,15 @@ public final class BedrockSavedSkinsScreen extends VFPScreen {
             this.error = Component.literal(e.getMessage());
         }
         this.selected = this.skins.isEmpty() ? 0 : Math.min(this.selected, this.skins.size() - 1);
+        this.list.show(this.skins.stream().map(skin -> new BedrockSkinList.Entry(Component.literal(skin.name()),
+            Component.translatable("bedrock_saved_skins.viafabricplus.saved_at",
+                DATE.format(Instant.ofEpochMilli(skin.savedAt()).atZone(ZoneId.systemDefault()))))).toList(), this.selected);
         this.showSkin();
     }
 
-    private void changeSkin(final int offset) {
-        if (this.skins.isEmpty()) return;
-        this.selected = Math.floorMod(this.selected + offset, this.skins.size());
+    private void selectSkin(final int index) {
+        if (index == this.selected || index >= this.skins.size()) return;
+        this.selected = index;
         this.showSkin();
     }
 
@@ -131,8 +134,8 @@ public final class BedrockSavedSkinsScreen extends VFPScreen {
                 this.error = Component.literal(e.getMessage());
             }
         }
-        this.previous.active = this.skins.size() > 1;
-        this.next.active = this.skins.size() > 1;
+        this.previewWidget.visible = this.previewSkin != null;
+        this.list.visible = !this.skins.isEmpty();
         this.use.active = this.previewSkin != null && this.currentAccount();
         this.remove.active = !this.skins.isEmpty() && this.currentAccount();
     }
