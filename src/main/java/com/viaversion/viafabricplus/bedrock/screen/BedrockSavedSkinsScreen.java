@@ -61,7 +61,7 @@ public final class BedrockSavedSkinsScreen extends VFPScreen {
     @Override
     protected void init() {
         super.init();
-        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, true, 260);
+        final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, true, 260);
         this.list = this.addRenderableWidget(new BedrockSkinList(this.minecraft, split.contentX(), split.top(),
             split.contentWidth(), split.height(), this::selectSkin, _ -> this.wear()));
         this.use = Button.builder(Component.translatable("bedrock_dressing_room.viafabricplus.use_pack_skin"), _ -> this.wear()).build();
@@ -76,22 +76,22 @@ public final class BedrockSavedSkinsScreen extends VFPScreen {
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
+        BedrockScreenLayout.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
     public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, true, 260);
+        final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, true, 260);
         if (!this.skins.isEmpty()) {
-            BedrockDressingRoomUi.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
+            BedrockScreenLayout.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
         }
         super.extractRenderState(graphics, mouseX, mouseY, delta);
         if (this.skins.isEmpty()) {
             final int width = Math.min(260, this.width - 32);
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_saved_skins.viafabricplus.empty"),
-                (this.width - width) / 2, split.top() + split.height() / 2 - 10, width, BedrockDressingRoomUi.MUTED);
+                (this.width - width) / 2, split.top() + split.height() / 2 - 10, width, BedrockScreenLayout.MUTED);
         }
-        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, true, this.error != null ? this.error
+        BedrockScreenLayout.status(graphics, this.font, this.width, this.height, true, this.error != null ? this.error
             : this.skins.isEmpty() ? null : Component.translatable("bedrock_dressing_room.viafabricplus.pack_skin_number",
                 this.selected + 1, this.skins.size()));
     }

@@ -29,6 +29,7 @@
   "bedrock_servers.viafabricplus.join": "Join server",
   "bedrock_servers.viafabricplus.sign_in_button": "Sign in",
   "bedrock_servers.viafabricplus.details": "Details",
+  "bedrock_servers.viafabricplus.select_server": "Select a server to see its details.",
   "bedrock_servers.viafabricplus.refresh": "Refresh",
   "bedrock_servers.viafabricplus.sign_in": "Sign in to your Bedrock account to see servers.",
   "bedrock_servers.viafabricplus.loading": "Loading servers...",

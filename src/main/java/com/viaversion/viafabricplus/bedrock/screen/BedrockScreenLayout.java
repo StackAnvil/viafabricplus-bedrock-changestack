@@ -28,51 +28,51 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * Shared frame for the Dressing Room screens. The title sits in the top row between Back and the Minecoin
- * balance, content fills the space above the footer, and one reserved status line keeps messages off buttons.
+ * Shared frame for Bedrock screens built from Java widgets. The title sits in the top row between Back and the
+ * Minecoin balance, content fills the space above the footer, and reserved status lines keep messages off buttons.
  */
-final class BedrockDressingRoomUi {
-    static final int TOP_BAR = 30;
-    static final int MARGIN = 8;
-    static final int GAP = 4;
-    static final int ROW = 20 + GAP;
-    static final int FOOTER = 30;
-    static final int STATUS_LINES = 2;
-    static final int PANEL = 0x66000000;
-    static final int PANEL_BORDER = 0x33FFFFFF;
-    static final int MUTED = 0xFFA0A0A0;
+public final class BedrockScreenLayout {
+    public static final int TOP_BAR = 30;
+    public static final int MARGIN = 8;
+    public static final int GAP = 4;
+    public static final int ROW = 20 + GAP;
+    public static final int FOOTER = 30;
+    public static final int STATUS_LINES = 2;
+    public static final int PANEL = 0x66000000;
+    public static final int PANEL_BORDER = 0x33FFFFFF;
+    public static final int MUTED = 0xFFA0A0A0;
 
     private static final int BACK_RIGHT = 69;
     private static final int WALLET_LEFT_MARGIN = 140;
 
-    private BedrockDressingRoomUi() {
+    private BedrockScreenLayout() {
     }
 
     /** Draws the screen title in the top row, shortened to the space between Back and the balance. */
-    static void title(final GuiGraphicsExtractor graphics, final Font font, final int width, final Component title) {
+    public static void title(final GuiGraphicsExtractor graphics, final Font font, final int width, final Component title) {
         final int walletLeft = width - Math.min(120, Math.max(24, (width - WALLET_LEFT_MARGIN) / 2 - 38)) - 34;
         final int half = Math.max(20, Math.min(width / 2 - BACK_RIGHT, walletLeft - width / 2));
         graphics.centeredText(font, ellipsize(font, title, half * 2), width / 2, 11, -1);
     }
 
     /** Shows a chosen option with the vanilla highlighted button sprite instead of the disabled one. */
-    static <T extends AbstractButton> T selectable(final T button, final BooleanSupplier selected) {
+    public static <T extends AbstractButton> T selectable(final T button, final BooleanSupplier selected) {
         button.setOverrideRenderHighlightedSprite(selected::getAsBoolean);
         return button;
     }
 
     /** The top of the area left for status text, which sits directly above the footer. */
-    static int statusTop(final int height, final boolean footer) {
+    public static int statusTop(final int height, final boolean footer) {
         return height - (footer ? FOOTER : 4) - STATUS_LINES * 10 - 2;
     }
 
     /** The bottom edge for content, leaving room for the status lines and the footer. */
-    static int contentBottom(final int height, final boolean footer) {
+    public static int contentBottom(final int height, final boolean footer) {
         return statusTop(height, footer) - GAP;
     }
 
     /** Centers up to two lines of status text above the footer, shortening the second line if needed. */
-    static void status(final GuiGraphicsExtractor graphics, final Font font, final int width, final int height,
+    public static void status(final GuiGraphicsExtractor graphics, final Font font, final int width, final int height,
                        final boolean footer, final Component status) {
         if (status == null || status.getString().isEmpty()) return;
         final int lineWidth = Math.min(width - MARGIN * 2, 400);
@@ -90,7 +90,7 @@ final class BedrockDressingRoomUi {
     }
 
     /** A dark frame behind a preview or list, matching the translucent in-game menu lists. */
-    static void panel(final GuiGraphicsExtractor graphics, final int x, final int y, final int width, final int height) {
+    public static void panel(final GuiGraphicsExtractor graphics, final int x, final int y, final int width, final int height) {
         graphics.fill(x, y, x + width, y + height, PANEL);
         graphics.fill(x, y, x + width, y + 1, PANEL_BORDER);
         graphics.fill(x, y + height - 1, x + width, y + height, PANEL_BORDER);
@@ -99,14 +99,14 @@ final class BedrockDressingRoomUi {
     }
 
     /** A preview column beside a content column, centered and capped so wide windows do not stretch it. */
-    record Split(int previewX, int previewWidth, int contentX, int contentWidth, int top, int bottom) {
-        int height() {
+    public record Split(int previewX, int previewWidth, int contentX, int contentWidth, int top, int bottom) {
+        public int height() {
             return this.bottom - this.top;
         }
     }
 
     /** Tall windows get a capped, vertically centered block so the preview keeps a player-like shape. */
-    static Split split(final int width, final int height, final boolean footer, final int maxContentWidth) {
+    public static Split split(final int width, final int height, final boolean footer, final int maxContentWidth) {
         final int available = width - MARGIN * 2;
         final int top = TOP_BAR + 2;
         final int bottom = contentBottom(height, footer);
@@ -119,7 +119,7 @@ final class BedrockDressingRoomUi {
     }
 
     /** Lays out buttons in one row with equal widths. */
-    static void row(final int x, final int y, final int width, final AbstractButton... buttons) {
+    public static void row(final int x, final int y, final int width, final AbstractButton... buttons) {
         final int buttonWidth = (width - (buttons.length - 1) * GAP) / buttons.length;
         for (int index = 0; index < buttons.length; index++) {
             buttons[index].setRectangle(index == buttons.length - 1 ? width - index * (buttonWidth + GAP) : buttonWidth, 20,
@@ -127,7 +127,7 @@ final class BedrockDressingRoomUi {
         }
     }
 
-    static FormattedCharSequence ellipsize(final Font font, final Component text, final int width) {
+    public static FormattedCharSequence ellipsize(final Font font, final Component text, final int width) {
         if (font.width(text) <= width) return text.getVisualOrderText();
         final String shortened = font.plainSubstrByWidth(text.getString(), Math.max(0, width - font.width("...")));
         return Component.literal(shortened.stripTrailing() + "...").withStyle(text.getStyle()).getVisualOrderText();

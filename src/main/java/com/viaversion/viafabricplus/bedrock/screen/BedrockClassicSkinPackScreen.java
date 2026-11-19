@@ -64,7 +64,7 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
         super.init();
         this.wallet = new BedrockMinecoinWallet(this);
         this.wallet.buttons().forEach(this::addRenderableWidget);
-        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, true, 260);
+        final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, true, 260);
         this.skins = this.addRenderableWidget(new BedrockSkinList(this.minecraft, split.contentX(), split.top(),
             split.contentWidth(), split.height(), this::changeSkin, _ -> this.importSkin()));
         this.skins.show(this.pack.skins().stream().map(skin -> new BedrockSkinList.Entry(Component.literal(skin.name()),
@@ -85,15 +85,15 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
+        BedrockScreenLayout.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
     public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, true, 260);
-        BedrockDressingRoomUi.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
+        final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, true, 260);
+        BedrockScreenLayout.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, true, this.error != null ? this.error
+        BedrockScreenLayout.status(graphics, this.font, this.width, this.height, true, this.error != null ? this.error
             : Component.translatable("bedrock_dressing_room.viafabricplus.pack_skin_number", this.selected + 1, this.pack.skins().size()));
     }
 

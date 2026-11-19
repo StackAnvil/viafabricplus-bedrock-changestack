@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.SharedConstants;
@@ -101,7 +102,7 @@ class BedrockNativeFormWidgetIdentityTest {
             screen.width = 320;
             screen.height = 200;
             screen.init();
-            assertEquals(2, screen.children().size());
+            assertEquals(3, screen.children().size());
             assertEquals("Close", ((Button) screen.children().get(1)).getMessage().getString());
             assertTrue(screen.mouseClicked(new MouseButtonEvent(160, 70,
                     new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false));
@@ -110,6 +111,36 @@ class BedrockNativeFormWidgetIdentityTest {
                     new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
             forms.verifyNoMoreInteractions();
             verify(game).setScreenAndShow(null);
+        }
+    }
+
+    @Test
+    void cancelClosesALongFallbackFormEvenOverAScrolledButton() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final Font font = mock(Font.class);
+        when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
+        final Minecraft game = mock(Minecraft.class);
+        when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
+        final var fontField = Minecraft.class.getField("font");
+        fontField.setAccessible(true);
+        fontField.set(game, font);
+        try (final var singleton = mockStatic(Minecraft.class); final var forms = mockStatic(BedrockNativeForms.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final List<BedrockFormScene.FallbackButton> buttons = new ArrayList<>();
+            for (int index = 0; index < 10; index++) buttons.add(new BedrockFormScene.FallbackButton(index, "Choice " + index));
+            final var screen = new BedrockFallbackFormScreen(null, 27, new BedrockFormScene.Fallback("Menu", "", 10, buttons));
+            screen.width = 320;
+            screen.height = 200;
+            screen.init();
+            final Button cancel = (Button) screen.children().getLast();
+            // Lifeboat's Navigator put its last button below the panel, under Cancel.
+            assertTrue(screen.children().stream().anyMatch(child -> child != cancel && child instanceof Button button
+                && button.isMouseOver(cancel.getX() + 4, cancel.getY() + 4)));
+            assertTrue(screen.mouseClicked(new MouseButtonEvent(cancel.getX() + 4, cancel.getY() + 4,
+                    new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false));
+            forms.verify(() -> BedrockNativeForms.respond(null, 27, -1));
+            forms.verifyNoMoreInteractions();
         }
     }
 

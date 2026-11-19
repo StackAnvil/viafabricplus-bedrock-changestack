@@ -88,7 +88,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
+        BedrockScreenLayout.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
@@ -98,7 +98,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
             final int mouseY,
             final float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, true, this.status);
+        BedrockScreenLayout.status(graphics, this.font, this.width, this.height, true, this.status);
     }
 
     @Override
@@ -236,7 +236,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
             super(
                     BedrockOwnedSkinPacksScreen.this.minecraft,
                     Math.min(360, BedrockOwnedSkinPacksScreen.this.width - 24),
-                    Math.max(36, BedrockDressingRoomUi.contentBottom(BedrockOwnedSkinPacksScreen.this.height, true)
+                    Math.max(36, BedrockScreenLayout.contentBottom(BedrockOwnedSkinPacksScreen.this.height, true)
                             - CONTENT_TOP),
                     CONTENT_TOP,
                     30);
@@ -296,7 +296,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
                             this.item.creator(), width),
                     left,
                     this.getY() + 15,
-                    BedrockDressingRoomUi.MUTED);
+                    BedrockScreenLayout.MUTED);
         }
 
         @Override

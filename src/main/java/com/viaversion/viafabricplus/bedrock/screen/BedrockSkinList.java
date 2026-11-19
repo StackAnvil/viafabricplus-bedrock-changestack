@@ -81,9 +81,9 @@ final class BedrockSkinList extends ObjectSelectionList<BedrockSkinList.Row> {
             final var font = BedrockSkinList.this.minecraft.font;
             final int left = BedrockSkinList.this.getRowLeft() + 4;
             final int width = BedrockSkinList.this.getRowWidth() - 8;
-            graphics.text(font, BedrockDressingRoomUi.ellipsize(font, this.entry.name(), width), left, this.getY() + 3, -1);
-            graphics.text(font, BedrockDressingRoomUi.ellipsize(font, this.entry.detail(), width), left, this.getY() + 14,
-                BedrockDressingRoomUi.MUTED);
+            graphics.text(font, BedrockScreenLayout.ellipsize(font, this.entry.name(), width), left, this.getY() + 3, -1);
+            graphics.text(font, BedrockScreenLayout.ellipsize(font, this.entry.detail(), width), left, this.getY() + 14,
+                BedrockScreenLayout.MUTED);
         }
 
         @Override

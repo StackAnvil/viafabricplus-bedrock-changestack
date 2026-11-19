@@ -113,7 +113,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         super.init();
         this.wallet = new BedrockMinecoinWallet(this);
         this.wallet.buttons().forEach(this::addRenderableWidget);
-        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, false, 220);
+        final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, false, 220);
         final Button steve = this.choice(Selection.STEVE);
         final Button alex = this.choice(Selection.ALEX);
         this.customButton = this.choice(Selection.CUSTOM);
@@ -142,14 +142,14 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         final int width = split.contentWidth();
         final int rows = 6;
         final int groupGap = 6;
-        final int blockHeight = rows * BedrockDressingRoomUi.ROW - BedrockDressingRoomUi.GAP + 3 * groupGap;
+        final int blockHeight = rows * BedrockScreenLayout.ROW - BedrockScreenLayout.GAP + 3 * groupGap;
         int y = split.top() + Math.max(0, (split.height() - blockHeight) / 2);
-        BedrockDressingRoomUi.row(x, y, width, steve, alex, this.customButton);
-        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW, width, this.modelButton);
-        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW + groupGap, width, importSkin, importPack);
-        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW, width, ownedPacks, savedSkins);
-        BedrockDressingRoomUi.row(x, y += BedrockDressingRoomUi.ROW + groupGap, width, importCape, this.removeCapeButton);
-        BedrockDressingRoomUi.row(x, y + BedrockDressingRoomUi.ROW + groupGap, width, characters);
+        BedrockScreenLayout.row(x, y, width, steve, alex, this.customButton);
+        BedrockScreenLayout.row(x, y += BedrockScreenLayout.ROW, width, this.modelButton);
+        BedrockScreenLayout.row(x, y += BedrockScreenLayout.ROW + groupGap, width, importSkin, importPack);
+        BedrockScreenLayout.row(x, y += BedrockScreenLayout.ROW, width, ownedPacks, savedSkins);
+        BedrockScreenLayout.row(x, y += BedrockScreenLayout.ROW + groupGap, width, importCape, this.removeCapeButton);
+        BedrockScreenLayout.row(x, y + BedrockScreenLayout.ROW + groupGap, width, characters);
 
         this.previewWidget = this.addRenderableWidget(new PlayerSkinWidget(split.previewWidth() - 8, split.height() - 20,
             this.minecraft.getEntityModels(), () -> this.previewSkin));
@@ -166,7 +166,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     }
 
     private Button choice(final Selection selection) {
-        return this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+        return this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
             Component.translatable("bedrock_dressing_room.viafabricplus." + selection.name().toLowerCase(Locale.ROOT)),
             _ -> this.select(selection)).build(), () -> this.appearance != null && this.appearance.selection() == selection));
     }
@@ -202,22 +202,22 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
+        BedrockScreenLayout.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
     public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-        final BedrockDressingRoomUi.Split split = BedrockDressingRoomUi.split(this.width, this.height, false, 220);
-        BedrockDressingRoomUi.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
+        final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, false, 220);
+        BedrockScreenLayout.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
         super.extractRenderState(graphics, mouseX, mouseY, delta);
         if (this.appearance != null) {
             final Component worn = Component.translatable("bedrock_dressing_room.viafabricplus."
                 + this.appearance.selection().name().toLowerCase(Locale.ROOT));
-            graphics.centeredText(this.font, BedrockDressingRoomUi.ellipsize(this.font, this.appearance.cape() == null ? worn
+            graphics.centeredText(this.font, BedrockScreenLayout.ellipsize(this.font, this.appearance.cape() == null ? worn
                     : Component.translatable("bedrock_dressing_room.viafabricplus.with_cape", worn), split.previewWidth() - 8),
-                split.previewX() + split.previewWidth() / 2, split.bottom() - 13, BedrockDressingRoomUi.MUTED);
+                split.previewX() + split.previewWidth() / 2, split.bottom() - 13, BedrockScreenLayout.MUTED);
         }
-        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, false, this.status);
+        BedrockScreenLayout.status(graphics, this.font, this.width, this.height, false, this.status);
     }
 
     @Override

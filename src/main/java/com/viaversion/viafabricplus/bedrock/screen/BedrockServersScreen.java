@@ -25,7 +25,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import org.jetbrains.annotations.Nullable;
@@ -36,10 +38,11 @@ public final class BedrockServersScreen extends VFPScreen {
 
     public static final Component TITLE = Component.translatable("screen.viafabricplus.bedrock_servers");
 
-    private static final int TABS_TOP = 48;
-    private static final int LIST_TOP = 76;
+    private static final int TABS_TOP = BedrockScreenLayout.TOP_BAR + 2;
+    private static final int LIST_TOP = TABS_TOP + BedrockScreenLayout.ROW + 4;
     private static final int ROW_WIDTH = 360;
-    private static final int SECONDARY = 0xFFB8B8B8;
+    private static final int DETAILS_MIN_WIDTH = 150;
+    private static final int SECONDARY = BedrockScreenLayout.MUTED;
 
     private enum Tab {
         FEATURED, CREATOR
@@ -70,8 +73,28 @@ public final class BedrockServersScreen extends VFPScreen {
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        super.renderTitle(graphics);
-        graphics.centeredText(this.font, this.title, this.width / 2, 32, -1);
+        BedrockScreenLayout.title(graphics, this.font, this.width, this.title);
+    }
+
+    /** The list and, on windows wide enough, a details column beside it, centered as one block. */
+    private int blockWidth() {
+        return Math.min(this.width - BedrockScreenLayout.MARGIN * 2, 760);
+    }
+
+    private boolean showDetails() {
+        return this.blockWidth() >= ROW_WIDTH / 2 + DETAILS_MIN_WIDTH + BedrockScreenLayout.MARGIN + 160;
+    }
+
+    private int listWidth() {
+        return this.showDetails() ? Math.min(ROW_WIDTH + 20, this.blockWidth() * 11 / 20) : this.blockWidth();
+    }
+
+    private int listLeft() {
+        return (this.width - this.blockWidth()) / 2;
+    }
+
+    private int detailsLeft() {
+        return this.listLeft() + this.listWidth() + BedrockScreenLayout.MARGIN;
     }
 
     @Override
@@ -90,17 +113,17 @@ public final class BedrockServersScreen extends VFPScreen {
 
     @Override
     protected void init() {
-        final int tabWidth = Math.min(112, (this.width - 20) / Tab.values().length);
-        final int left = (this.width - tabWidth * Tab.values().length) / 2;
+        final Button[] tabs = new Button[Tab.values().length];
         for (final Tab choice : Tab.values()) {
-            final Button button = Button.builder(Component.translatable("bedrock_servers.viafabricplus.tab."
-                    + choice.name().toLowerCase()), _ -> this.show(choice))
-                .pos(left + choice.ordinal() * tabWidth, TABS_TOP).size(tabWidth, 20).build();
-            button.active = choice != this.tab;
-            this.addRenderableWidget(button);
+            tabs[choice.ordinal()] = this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
+                Component.translatable("bedrock_servers.viafabricplus.tab." + choice.name().toLowerCase()),
+                _ -> this.show(choice)).build(), () -> this.tab == choice));
         }
+        final int tabsWidth = Math.min(240, this.blockWidth());
+        BedrockScreenLayout.row((this.width - tabsWidth) / 2, TABS_TOP, tabsWidth, tabs);
         this.list = this.addRenderableWidget(new ServerList(this.minecraft, this.width, this.height, LIST_TOP,
             FOOTER_HEIGHT, this.font.lineHeight * 2 + 16));
+        this.list.updateSizeAndPosition(this.listWidth(), this.height - LIST_TOP - FOOTER_HEIGHT, this.listLeft(), LIST_TOP);
         this.addRenderableOnly((graphics, mouseX, mouseY, delta) -> this.renderDetails(graphics));
         this.joinButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.join"), _ -> this.joinOrSignIn()).build();
         this.detailsButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.details"), _ -> this.details()).build();
@@ -273,56 +296,78 @@ public final class BedrockServersScreen extends VFPScreen {
     }
 
     private void renderDetails(final GuiGraphicsExtractor graphics) {
-        if (this.width < 780) {
+        if (!this.showDetails()) {
             return;
         }
+        final int panelLeft = this.detailsLeft();
+        final int panelWidth = this.listLeft() + this.blockWidth() - panelLeft;
+        final int bottom = this.height - FOOTER_HEIGHT - 4;
+        BedrockScreenLayout.panel(graphics, panelLeft, LIST_TOP, panelWidth, bottom - LIST_TOP);
         final Server selected = this.selected();
+        final int left = panelLeft + 8;
+        final int width = panelWidth - 16;
         if (selected == null) {
+            graphics.textWithWordWrap(this.font, Component.translatable("bedrock_servers.viafabricplus.select_server"),
+                left, LIST_TOP + 8, width, SECONDARY);
             return;
         }
-        final int left = this.width / 2 + ROW_WIDTH / 2 + 16;
-        final int width = this.width - left - 14;
-        final int top = LIST_TOP + 4;
-        int y = top;
+        int y = LIST_TOP + 8;
         if (!selected.banner().isBlank()) {
-            final int bannerHeight = Math.min(96, Math.max(48, width / 3));
+            final int bannerHeight = Math.min(96, Math.max(40, width / 3));
             BedrockImageCache.drawRemote(graphics, selected.banner(), left, y, width, bannerHeight);
-            y += bannerHeight + 9;
+            y += bannerHeight + 8;
         }
         graphics.text(this.font, fit(selected.name(), width), left, y, -1);
-        y += this.font.lineHeight + 5;
+        y += this.font.lineHeight + 3;
         graphics.text(this.font, fit(selected.creator(), width), left, y, SECONDARY);
-        y += this.font.lineHeight + 10;
+        y += this.font.lineHeight + 8;
         final Status status = this.statuses.get(selected.id());
-        if (this.counts.containsKey(selected.experienceId())) {
-            graphics.text(this.font, Component.translatable("bedrock_servers.viafabricplus.players_online",
-                this.counts.get(selected.experienceId())), left, y, -1);
-            y += this.font.lineHeight + 4;
-        } else if (status != null) {
-            graphics.text(this.font, Component.translatable("bedrock_servers.viafabricplus.players",
-                status.players(), status.maxPlayers()), left, y, -1);
-            y += this.font.lineHeight + 4;
+        final Component players = this.counts.containsKey(selected.experienceId())
+            ? Component.translatable("bedrock_servers.viafabricplus.players_online", this.counts.get(selected.experienceId()))
+            : status != null ? Component.translatable("bedrock_servers.viafabricplus.players", status.players(), status.maxPlayers())
+            : null;
+        if (players != null) {
+            graphics.text(this.font, players, left, y, -1);
         }
         if (status != null) {
-            graphics.text(this.font, Component.translatable("bedrock_servers.viafabricplus.ping", status.latencyMillis()),
-                left, y, SECONDARY);
-            y += this.font.lineHeight + 10;
+            final Component ping = Component.translatable("bedrock_servers.viafabricplus.ping", status.latencyMillis());
+            final int pingX = left + width - PING_WIDTH;
+            drawPing(graphics, status, pingX, y);
+            graphics.text(this.font, ping, pingX - 4 - this.font.width(ping), y, SECONDARY);
         }
-        final int bottom = this.height - FOOTER_HEIGHT - 5;
+        if (players != null || status != null) {
+            y += this.font.lineHeight + 8;
+        }
         for (final FormattedCharSequence line : this.font.split(Component.literal(selected.description()), width)) {
-            if (y + this.font.lineHeight >= bottom) {
+            if (y + this.font.lineHeight >= bottom - 4) {
                 return;
             }
             graphics.text(this.font, line, left, y, SECONDARY);
             y += this.font.lineHeight + 2;
         }
-        if (!selected.newsTitle().isBlank() && y + this.font.lineHeight * 2 + 14 < bottom) {
-            y += 10;
+        if (!selected.newsTitle().isBlank() && y + this.font.lineHeight * 2 + 12 < bottom - 4) {
+            y += 8;
             graphics.text(this.font, fit(selected.newsTitle(), width), left, y, -1);
             y += this.font.lineHeight + 3;
             graphics.text(this.font, fit(selected.news(), width), left, y, SECONDARY);
         }
     }
+
+    private static final int PING_WIDTH = 10;
+
+    /** Draws the vanilla server list ping bars, using the Java thresholds for the measured latency. */
+    private static void drawPing(final GuiGraphicsExtractor graphics, final Status status, final int x, final int y) {
+        final long latency = status.latencyMillis();
+        final int bars = latency < 0 ? 0 : latency < 150 ? 5 : latency < 300 ? 4 : latency < 600 ? 3 : latency < 1000 ? 2 : 1;
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, bars == 0 ? PING_UNKNOWN : PING[bars - 1], x, y, PING_WIDTH, 8);
+    }
+
+    private static final Identifier PING_UNKNOWN = Identifier.withDefaultNamespace("icon/ping_unknown");
+    private static final Identifier[] PING = {
+        Identifier.withDefaultNamespace("icon/ping_1"), Identifier.withDefaultNamespace("icon/ping_2"),
+        Identifier.withDefaultNamespace("icon/ping_3"), Identifier.withDefaultNamespace("icon/ping_4"),
+        Identifier.withDefaultNamespace("icon/ping_5")
+    };
 
     private String fit(final String value, final int width) {
         return this.font.plainSubstrByWidth(value, Math.max(0, width));
@@ -378,6 +423,13 @@ public final class BedrockServersScreen extends VFPScreen {
         @Override
         public void mappedRender(final GuiGraphicsExtractor graphics, final int entryWidth, final int entryHeight) {
             final Font font = Minecraft.getInstance().font;
+            if (this.parent.getFocused() == this) {
+                // The Java server list outlines the selected server.
+                graphics.fill(0, 0, entryWidth, 1, -1);
+                graphics.fill(0, entryHeight - 1, entryWidth, entryHeight, -1);
+                graphics.fill(0, 1, 1, entryHeight - 1, -1);
+                graphics.fill(entryWidth - 1, 1, entryWidth, entryHeight - 1, -1);
+            }
             final int icon = Math.min(32, entryHeight - 6);
             final int textX = icon + 9;
             BedrockImageCache.drawRemote(graphics, this.server.icon(), SLOT_MARGIN, (entryHeight - icon) / 2, icon, icon);
@@ -385,11 +437,15 @@ public final class BedrockServersScreen extends VFPScreen {
             final Integer count = BedrockServersScreen.this.counts.get(this.server.experienceId());
             final String right = count != null ? Integer.toString(count)
                 : status == null ? "" : status.players() + "/" + status.maxPlayers();
-            final int nameWidth = entryWidth - textX - font.width(right) - SLOT_MARGIN * 2 - 5;
-            graphics.text(font, font.plainSubstrByWidth(this.server.name(), Math.max(0, nameWidth)),
-                textX, SLOT_MARGIN + 1, this.parent.getFocused() == this ? ACCENT_COLOR : -1);
+            final int pingX = entryWidth - PING_WIDTH - SLOT_MARGIN - 2;
+            final int rightX = (status == null ? entryWidth - SLOT_MARGIN : pingX - 4) - font.width(right);
+            final int nameWidth = rightX - textX - 5;
+            graphics.text(font, font.plainSubstrByWidth(this.server.name(), Math.max(0, nameWidth)), textX, SLOT_MARGIN + 1, -1);
             if (!right.isEmpty()) {
-                graphics.text(font, right, entryWidth - font.width(right) - SLOT_MARGIN, SLOT_MARGIN + 1, SECONDARY);
+                graphics.text(font, right, rightX, SLOT_MARGIN + 1, SECONDARY);
+            }
+            if (status != null) {
+                drawPing(graphics, status, pingX, SLOT_MARGIN + 1);
             }
             final String subtitle = this.server.creator().isBlank() ? this.server.description() : this.server.creator();
             graphics.text(font, font.plainSubstrByWidth(subtitle, Math.max(0, entryWidth - textX - SLOT_MARGIN)),

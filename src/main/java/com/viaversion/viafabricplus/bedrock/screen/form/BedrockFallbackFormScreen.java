@@ -5,12 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.screen.BedrockScreenLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -23,7 +25,9 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
     private final int formId;
     private final BedrockFormScene.Fallback form;
     private final Component content;
+    private static final int TOP = 30;
     private final List<Button> buttons = new ArrayList<>();
+    private Button close;
     private int scroll, contentHeight, panelWidth;
     private boolean responded;
 
@@ -47,33 +51,52 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
             this.buttons.add(this.addRenderableWidget(Button.builder(NativeUiText.component(button.caption()),
                 _ -> this.respond(button.responseIndex())).bounds((this.width - this.panelWidth) / 2, 0, this.panelWidth, 20).build()));
         }
+        // Drawn outside the scrolled area, so it stays reachable without Escape however long the form is.
+        this.close = this.addWidget(Button.builder(CommonComponents.GUI_CANCEL, _ -> this.onClose())
+            .bounds((this.width - 150) / 2, this.height - BedrockScreenLayout.FOOTER + 5, 150, 20).build());
         this.position();
     }
 
+    private int bottom() {
+        return this.height - BedrockScreenLayout.FOOTER;
+    }
+
     private int maximumScroll() {
-        return Math.max(0, this.contentHeight + 10 + this.buttons.size() * 24 - Math.max(1, this.height - 60));
+        return Math.max(0, this.contentHeight + 14 + this.buttons.size() * 24 - Math.max(1, this.bottom() - TOP - 4));
     }
 
     private void position() {
         this.scroll = Math.clamp(this.scroll, 0, this.maximumScroll());
         for (int i = 0; i < this.buttons.size(); i++) {
             final Button button = this.buttons.get(i);
-            button.setY(36 + this.contentHeight + i * 24 - this.scroll);
+            button.setY(TOP + 10 + this.contentHeight + i * 24 - this.scroll);
         }
     }
 
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics, final int x, final int y, final float delta) {
         this.extractTransparentBackground(graphics);
-        graphics.text(this.font, this.title, (this.width - this.font.width(this.title)) / 2, 12, 0xFFFFFFFF);
-        graphics.enableScissor(0, 30, this.width, this.height - 24);
+        final int left = (this.width - this.panelWidth) / 2;
+        graphics.centeredText(this.font, BedrockScreenLayout.ellipsize(this.font, this.title, this.width - 16), this.width / 2, 12, -1);
+        BedrockScreenLayout.panel(graphics, left - 8, TOP - 4, this.panelWidth + 16, this.bottom() - TOP + 4);
+        graphics.enableScissor(0, TOP, this.width, this.bottom() - 4);
         try {
-            graphics.textWithWordWrap(this.font, this.content, (this.width - this.panelWidth) / 2,
-                30 - this.scroll, this.panelWidth, 0xFFFFFFFF, false);
+            graphics.textWithWordWrap(this.font, this.content, left, TOP + 2 - this.scroll, this.panelWidth, 0xFFFFFFFF, false);
             super.extractRenderState(graphics, x, y, delta);
         } finally {
             graphics.disableScissor();
         }
+        final int maximum = this.maximumScroll();
+        if (maximum > 0) {
+            // A Java-style scroll bar at the panel edge shows that more buttons are below.
+            final int track = this.bottom() - TOP - 4;
+            final int thumb = Math.max(16, track * track / (track + maximum));
+            final int thumbY = TOP + (track - thumb) * this.scroll / maximum;
+            final int barX = left + this.panelWidth + 3;
+            graphics.fill(barX, TOP, barX + 3, TOP + track, 0x40000000);
+            graphics.fill(barX, thumbY, barX + 3, thumbY + thumb, 0xFFC0C0C0);
+        }
+        this.close.extractRenderState(graphics, x, y, delta);
     }
 
     @Override
@@ -87,8 +110,9 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
     public boolean keyPressed(final KeyEvent event) {
         final boolean result = super.keyPressed(event);
         if (this.getFocused() instanceof Button button) {
-            if (button.getY() < 30) this.scroll += button.getY() - 30;
-            else if (button.getBottom() > this.height - 24) this.scroll += button.getBottom() - (this.height - 24);
+            if (button == this.close) return result;
+            if (button.getY() < TOP) this.scroll += button.getY() - TOP;
+            else if (button.getBottom() > this.bottom() - 4) this.scroll += button.getBottom() - (this.bottom() - 4);
             this.position();
         }
         return result;
@@ -96,7 +120,10 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
 
     @Override
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-        return event.y() >= 30 && event.y() < this.height - 24 && super.mouseClicked(event, doubleClick);
+        // Scrolled buttons respond only inside the panel. One scrolled below it can lie under Cancel,
+        // so Cancel takes its own clicks first.
+        if (this.close.isMouseOver(event.x(), event.y())) return this.close.mouseClicked(event, doubleClick);
+        return event.y() >= TOP && event.y() < this.bottom() - 4 && super.mouseClicked(event, doubleClick);
     }
 
     private void respond(final int action) {

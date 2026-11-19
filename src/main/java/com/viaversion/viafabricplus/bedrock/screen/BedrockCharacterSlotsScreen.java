@@ -140,10 +140,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.slotsTab = this.tab(View.SLOTS, "bedrock_character_slots.viafabricplus.slots");
         this.wardrobeTab = this.tab(View.WARDROBE, "bedrock_character_slots.viafabricplus.wardrobe");
         this.sizeTab = this.tab(View.SIZE, "bedrock_character_slots.viafabricplus.size");
-        BedrockDressingRoomUi.row(left, tabsTop, width, this.slotsTab, this.wardrobeTab, this.sizeTab);
+        BedrockScreenLayout.row(left, tabsTop, width, this.slotsTab, this.wardrobeTab, this.sizeTab);
         for (int index = 0; index < 5; index++) {
             final int slot = index;
-            this.slotButtons[index] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+            this.slotButtons[index] = this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
                 Component.translatable("bedrock_character_slots.viafabricplus.slot", index + 1),
                 _ -> {
                     this.selectedSlot = slot;
@@ -152,20 +152,20 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                     this.updateControls();
                 }).build(), () -> this.selectedSlot == slot));
         }
-        BedrockDressingRoomUi.row(left, tabsTop + BedrockDressingRoomUi.ROW, width, this.slotButtons);
+        BedrockScreenLayout.row(left, tabsTop + BedrockScreenLayout.ROW, width, this.slotButtons);
         final Starter[] starters = Starter.values();
-        final int starterWidth = (width - 2 * BedrockDressingRoomUi.GAP) / 3;
+        final int starterWidth = (width - 2 * BedrockScreenLayout.GAP) / 3;
         for (int index = 0; index < starters.length; index++) {
             final Starter starter = starters[index];
             this.presetButtons[index] = this.addRenderableWidget(Button.builder(Component.literal(starter.label()),
                 _ -> this.createCharacter(false, starter))
-                .bounds(left + index % 3 * (starterWidth + BedrockDressingRoomUi.GAP), this.starterTop(index), starterWidth, 20).build());
+                .bounds(left + index % 3 * (starterWidth + BedrockScreenLayout.GAP), this.starterTop(index), starterWidth, 20).build());
         }
         this.categories = this.addRenderableWidget(new CategoryList());
         final int controlsTop = this.contentTop(View.WARDROBE);
         for (int index = 0; index < this.emoteSlotButtons.length; index++) {
             final int slot = index;
-            this.emoteSlotButtons[index] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+            this.emoteSlotButtons[index] = this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
                 Component.literal(Integer.toString(index + 1)),
                 _ -> {
                     this.selectedEmoteSlot = slot;
@@ -175,7 +175,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 .build(), () -> this.selectedEmoteSlot == slot));
         }
         for (final BedrockLimbSide side : BedrockLimbSide.values()) {
-            this.limbSideButtons[side.ordinal()] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+            this.limbSideButtons[side.ordinal()] = this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
                 Component.translatable("bedrock_character_slots.viafabricplus.limb_" + side.name().toLowerCase(Locale.ROOT)),
                 _ -> {
                     this.limbSide = side;
@@ -186,18 +186,18 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         final Height[] heights = Height.values();
         for (int index = 0; index < heights.length; index++) {
             final Height height = heights[index];
-            this.heightButtons[index] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(
+            this.heightButtons[index] = this.addRenderableWidget(BedrockScreenLayout.selectable(
                 Button.builder(Component.literal(height.label()), _ -> this.changeHeight(height)).build(),
                 () -> this.currentHeight() == height));
         }
-        BedrockDressingRoomUi.row(left, sizeTop + 14, width, this.heightButtons);
-        this.armSizeButtons[0] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+        BedrockScreenLayout.row(left, sizeTop + 14, width, this.heightButtons);
+        this.armSizeButtons[0] = this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
             Component.translatable("bedrock_character_slots.viafabricplus.narrow"),
             _ -> this.changeArmSize("slim")).build(), () -> "slim".equals(this.currentArm())));
-        this.armSizeButtons[1] = this.addRenderableWidget(BedrockDressingRoomUi.selectable(Button.builder(
+        this.armSizeButtons[1] = this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
             Component.translatable("bedrock_character_slots.viafabricplus.wide"),
             _ -> this.changeArmSize("wide")).build(), () -> "wide".equals(this.currentArm())));
-        BedrockDressingRoomUi.row(left, sizeTop + 14 + BedrockDressingRoomUi.ROW + 18, width, this.armSizeButtons);
+        BedrockScreenLayout.row(left, sizeTop + 14 + BedrockScreenLayout.ROW + 18, width, this.armSizeButtons);
         this.previousItem = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.previous"),
             _ -> this.changePage(-1)).build();
         this.nextItem = Button.builder(Component.translatable("bedrock_character_slots.viafabricplus.next"),
@@ -239,13 +239,13 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private Button tab(final View tab, final String key) {
-        return this.addRenderableWidget(BedrockDressingRoomUi.selectable(
+        return this.addRenderableWidget(BedrockScreenLayout.selectable(
             Button.builder(Component.translatable(key), _ -> this.changeView(tab)).build(), () -> this.view == tab));
     }
 
     @Override
     public void renderTitle(final GuiGraphicsExtractor graphics) {
-        BedrockDressingRoomUi.title(graphics, this.font, this.width, this.title);
+        BedrockScreenLayout.title(graphics, this.font, this.width, this.title);
     }
 
     @Override
@@ -253,16 +253,16 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         final int left = this.blockLeft();
         final int top = this.contentTop();
         if (this.wardrobe != null && this.view == View.SLOTS) {
-            BedrockDressingRoomUi.panel(graphics, left, top, this.previewWidth(), this.contentBottom() - top);
+            BedrockScreenLayout.panel(graphics, left, top, this.previewWidth(), this.contentBottom() - top);
         } else if (this.wardrobe != null && this.view == View.WARDROBE && this.showDetails()) {
-            BedrockDressingRoomUi.panel(graphics, this.detailLeft(), top, this.detailWidth(), this.contentBottom() - top);
+            BedrockScreenLayout.panel(graphics, this.detailLeft(), top, this.detailWidth(), this.contentBottom() - top);
         }
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        BedrockDressingRoomUi.status(graphics, this.font, this.width, this.height, true, this.statusLine());
+        BedrockScreenLayout.status(graphics, this.font, this.width, this.height, true, this.statusLine());
         if (this.wardrobe == null) {
             graphics.textWithWordWrap(this.font, Component.translatable(this.loading ? "bedrock_character_slots.viafabricplus.loading"
                     : this.failed ? "bedrock_character_slots.viafabricplus.failed" : "bedrock_character_slots.viafabricplus.sign_in"),
-                left, top + 4, this.blockWidth(), BedrockDressingRoomUi.MUTED);
+                left, top + 4, this.blockWidth(), BedrockScreenLayout.MUTED);
             return;
         }
         switch (this.view) {
@@ -312,10 +312,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                     : this.wardrobe.activeSlot() != slot.number() ? "bedrock_character_slots.viafabricplus.no_preview"
                     : this.avatarFailed ? "bedrock_character_slots.viafabricplus.preview_failed"
                     : "bedrock_character_slots.viafabricplus.preview_loading"),
-                left + 6, top + (bottom - top) / 2 - 10, previewWidth - 12, BedrockDressingRoomUi.MUTED);
+                left + 6, top + (bottom - top) / 2 - 10, previewWidth - 12, BedrockScreenLayout.MUTED);
         }
-        final int x = left + previewWidth + BedrockDressingRoomUi.MARGIN;
-        final int width = this.blockWidth() - previewWidth - BedrockDressingRoomUi.MARGIN;
+        final int x = left + previewWidth + BedrockScreenLayout.MARGIN;
+        final int width = this.blockWidth() - previewWidth - BedrockScreenLayout.MARGIN;
         int y = top + 4;
         graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.selected", slot.number()), x, y, -1);
         graphics.text(this.font, Component.translatable(!slot.occupied() ? "bedrock_character_slots.viafabricplus.empty"
@@ -324,20 +324,20 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 : "bedrock_character_slots.viafabricplus.active"), x, y += 12, ACCENT_COLOR);
         if (slot.occupied()) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.arms",
-                this.armLabel(slot.arm())), x, y += 16, BedrockDressingRoomUi.MUTED);
+                this.armLabel(slot.arm())), x, y += 16, BedrockScreenLayout.MUTED);
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.height_value",
-                BedrockCharacterProfiles.height(slot).map(Height::label).orElse("?")), x, y += 12, BedrockDressingRoomUi.MUTED);
+                BedrockCharacterProfiles.height(slot).map(Height::label).orElse("?")), x, y += 12, BedrockScreenLayout.MUTED);
         }
         final Component notice = Component.translatable("bedrock_character_slots.viafabricplus.recipe_notice");
         if (y + 16 + this.font.split(notice, width).size() * 9 <= bottom) {
-            graphics.textWithWordWrap(this.font, notice, x, y + 16, width, BedrockDressingRoomUi.MUTED);
+            graphics.textWithWordWrap(this.font, notice, x, y + 16, width, BedrockScreenLayout.MUTED);
         }
     }
 
     private void renderPresets(final GuiGraphicsExtractor graphics, final int left, final int top) {
-        final int width = (this.blockWidth() - 2 * BedrockDressingRoomUi.GAP) / 3;
+        final int width = (this.blockWidth() - 2 * BedrockScreenLayout.GAP) / 3;
         for (int index = 0; index < Starter.values().length; index++) {
-            final int x = left + index % 3 * (width + BedrockDressingRoomUi.GAP);
+            final int x = left + index % 3 * (width + BedrockScreenLayout.GAP);
             final int y = this.starterTop(index) - 5;
             graphics.fill(x + 2, y, x + width - 2, y + 3,
                 (int) Long.parseLong(Starter.values()[index].skinColor().substring(1), 16));
@@ -370,7 +370,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private int blockWidth() {
-        return Math.min(this.width - BedrockDressingRoomUi.MARGIN * 2, 360);
+        return Math.min(this.width - BedrockScreenLayout.MARGIN * 2, 360);
     }
 
     private int blockLeft() {
@@ -382,7 +382,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private int tabsTop() {
-        return BedrockDressingRoomUi.TOP_BAR + 2;
+        return BedrockScreenLayout.TOP_BAR + 2;
     }
 
     private int contentTop() {
@@ -391,11 +391,11 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
 
     /** The color and starter pickers hide the tabs and slots, so their content starts right below the title. */
     private int contentTop(final View view) {
-        return view == View.COLORS || view == View.PRESETS ? this.tabsTop() : this.tabsTop() + 2 * BedrockDressingRoomUi.ROW + 4;
+        return view == View.COLORS || view == View.PRESETS ? this.tabsTop() : this.tabsTop() + 2 * BedrockScreenLayout.ROW + 4;
     }
 
     private int contentBottom() {
-        return BedrockDressingRoomUi.contentBottom(this.height, true);
+        return BedrockScreenLayout.contentBottom(this.height, true);
     }
 
     private int starterTop(final int index) {
@@ -403,7 +403,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private int wardrobeWidth() {
-        return Math.min(this.width - BedrockDressingRoomUi.MARGIN * 2, 720);
+        return Math.min(this.width - BedrockScreenLayout.MARGIN * 2, 720);
     }
 
     private int wardrobeLeft() {
@@ -427,34 +427,34 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private int gridLeft() {
-        return this.wardrobeLeft() + this.categoryWidth() + BedrockDressingRoomUi.MARGIN;
+        return this.wardrobeLeft() + this.categoryWidth() + BedrockScreenLayout.MARGIN;
     }
 
     private int gridTop() {
-        return this.contentTop(View.WARDROBE) + BedrockDressingRoomUi.ROW;
+        return this.contentTop(View.WARDROBE) + BedrockScreenLayout.ROW;
     }
 
     private int gridWidth() {
-        return (this.showDetails() ? this.detailLeft() - BedrockDressingRoomUi.MARGIN
+        return (this.showDetails() ? this.detailLeft() - BedrockScreenLayout.MARGIN
             : this.wardrobeLeft() + this.wardrobeWidth()) - this.gridLeft();
     }
 
     /** Large windows get 56 pixel cells. Smaller ones shrink the cells so at least two rows fit. */
     private int cellSize() {
         final int available = this.contentBottom() - this.gridTop();
-        return Math.clamp((available - BedrockDressingRoomUi.GAP) / 2 - BedrockDressingRoomUi.GAP / 2, 28, 56);
+        return Math.clamp((available - BedrockScreenLayout.GAP) / 2 - BedrockScreenLayout.GAP / 2, 28, 56);
     }
 
     private int cellStep() {
-        return this.cellSize() + BedrockDressingRoomUi.GAP;
+        return this.cellSize() + BedrockScreenLayout.GAP;
     }
 
     private int gridColumns() {
-        return Math.max(1, (this.gridWidth() + BedrockDressingRoomUi.GAP) / this.cellStep());
+        return Math.max(1, (this.gridWidth() + BedrockScreenLayout.GAP) / this.cellStep());
     }
 
     private int gridRows() {
-        return Math.max(1, (this.contentBottom() - this.gridTop() + BedrockDressingRoomUi.GAP) / this.cellStep());
+        return Math.max(1, (this.contentBottom() - this.gridTop() + BedrockScreenLayout.GAP) / this.cellStep());
     }
 
     private int pageSize() {
@@ -467,18 +467,18 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         if (this.items == null) {
             graphics.textWithWordWrap(this.font, Component.translatable(this.itemsFailed
                 ? "bedrock_character_slots.viafabricplus.items_failed" : "bedrock_character_slots.viafabricplus.items_loading"),
-                gridLeft, this.gridTop(), this.gridWidth(), BedrockDressingRoomUi.MUTED);
+                gridLeft, this.gridTop(), this.gridWidth(), BedrockScreenLayout.MUTED);
             return;
         }
         if (this.items.isEmpty()) {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_character_slots.viafabricplus.no_pieces"),
-                gridLeft, this.gridTop(), this.gridWidth(), BedrockDressingRoomUi.MUTED);
+                gridLeft, this.gridTop(), this.gridWidth(), BedrockScreenLayout.MUTED);
             return;
         }
         final int pageSize = this.pageSize();
         final int pages = (this.items.size() + pageSize - 1) / pageSize;
         final Component page = Component.translatable("bedrock_character_slots.viafabricplus.page", this.itemPage + 1, pages);
-        graphics.text(this.font, page, gridLeft + this.gridWidth() - this.font.width(page), top + 6, BedrockDressingRoomUi.MUTED);
+        graphics.text(this.font, page, gridLeft + this.gridWidth() - this.font.width(page), top + 6, BedrockScreenLayout.MUTED);
         if (this.category != Category.EMOTES && !this.isLimbCategory()) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.category_count",
                 this.category.label(), this.items.size()), gridLeft, top + 6, -1);
@@ -511,9 +511,9 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         y += thumbnail + 6;
         graphics.textWithWordWrap(this.font, Component.literal(item.name()), x, y, width, -1);
         y += this.font.split(Component.literal(item.name()), width).size() * 9 + 2;
-        graphics.text(this.font, BedrockDressingRoomUi.ellipsize(this.font,
+        graphics.text(this.font, BedrockScreenLayout.ellipsize(this.font,
             Component.translatable("bedrock_character_slots.viafabricplus.item_number", this.selectedItem + 1, this.items.size()),
-            width), x, y, BedrockDressingRoomUi.MUTED);
+            width), x, y, BedrockScreenLayout.MUTED);
         y += 14;
         graphics.textWithWordWrap(this.font, this.pieceStatus(item), x, y, width, ACCENT_COLOR);
         y += this.font.split(this.pieceStatus(item), width).size() * 9 + 6;
@@ -543,12 +543,12 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private void renderSize(final GuiGraphicsExtractor graphics, final int left, final int top) {
         if (!this.selectedSlotData().occupied()) {
             graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.empty"), left, top + 4,
-                BedrockDressingRoomUi.MUTED);
+                BedrockScreenLayout.MUTED);
             return;
         }
         graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.height"), left, top + 2, -1);
         graphics.text(this.font, Component.translatable("bedrock_character_slots.viafabricplus.arm_size"),
-            left, top + 14 + BedrockDressingRoomUi.ROW + 6, -1);
+            left, top + 14 + BedrockScreenLayout.ROW + 6, -1);
     }
 
     private void renderColors(final GuiGraphicsExtractor graphics, final int left, final int top) {
@@ -599,10 +599,10 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private void updateColorSwatches() {
         final List<String> colors = this.palette();
         final int size = this.swatchSize();
-        final int step = size + BedrockDressingRoomUi.GAP;
-        final int columns = Math.max(1, Math.min(colors.size(), (this.blockWidth() + BedrockDressingRoomUi.GAP) / step));
-        final int left = this.blockLeft() + (this.blockWidth() - columns * step + BedrockDressingRoomUi.GAP) / 2;
-        final int top = this.contentTop(View.COLORS) + BedrockDressingRoomUi.ROW + 4;
+        final int step = size + BedrockScreenLayout.GAP;
+        final int columns = Math.max(1, Math.min(colors.size(), (this.blockWidth() + BedrockScreenLayout.GAP) / step));
+        final int left = this.blockLeft() + (this.blockWidth() - columns * step + BedrockScreenLayout.GAP) / 2;
+        final int top = this.contentTop(View.COLORS) + BedrockScreenLayout.ROW + 4;
         for (final ColorSwatch swatch : this.colorSwatches) {
             swatch.visible = this.view == View.COLORS && this.wardrobe != null && swatch.index < colors.size();
             swatch.active = !this.saving && !this.loading;
@@ -698,7 +698,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY,
                                    final boolean hovered, final float delta) {
             final CategoryList list = BedrockCharacterSlotsScreen.this.categories;
-            graphics.text(BedrockCharacterSlotsScreen.this.font, BedrockDressingRoomUi.ellipsize(BedrockCharacterSlotsScreen.this.font,
+            graphics.text(BedrockCharacterSlotsScreen.this.font, BedrockScreenLayout.ellipsize(BedrockCharacterSlotsScreen.this.font,
                     Component.literal(this.category.label()), list.getRowWidth() - 6),
                 list.getRowLeft() + 3, this.getY() + 2, list.getSelected() == this ? -1 : 0xFFD0D0D0);
         }
