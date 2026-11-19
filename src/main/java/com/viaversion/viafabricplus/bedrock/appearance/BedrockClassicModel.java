@@ -63,6 +63,8 @@ public record BedrockClassicModel(String geometry, String identifier) {
                 throw new IOException("The pack is missing the selected skin geometry");
             final JsonObject description = selected.getAsJsonObject("description");
             for (final String dimension : new String[] {"texture_width", "texture_height"}) {
+                // Like the legacy format, a model without a texture size uses the 64x64 skin layout.
+                if (!description.has(dimension)) description.addProperty(dimension, 64);
                 final int size = description.get(dimension).getAsInt();
                 if (size < 1 || size > 1024)
                     throw new IOException("The skin geometry texture size is invalid");

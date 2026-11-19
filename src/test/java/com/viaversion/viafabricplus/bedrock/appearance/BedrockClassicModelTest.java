@@ -337,6 +337,19 @@ final class BedrockClassicModelTest {
         assertTrue(inherited >= 7);
     }
 
+    @Test
+    void aModelWithoutATextureSizeUsesTheSkinLayout() throws IOException {
+        // Lifeboat sends player skins whose 1.21.0 geometry omits the texture size.
+        final var model = BedrockClassicModel.read("""
+                {"format_version":"1.21.0","minecraft:geometry":[{"description":{"identifier":"geometry.humanoid.custom"},
+                  "bones":[{"name":"root"},{"name":"leftSleeve","parent":"root",
+                   "cubes":[{"origin":[4,12,-2],"size":[4,12,4],"uv":[48,48],"inflate":0.25}]}]}]}
+                """, "geometry.humanoid.custom");
+        final JsonObject description = selected(model).getAsJsonObject("description");
+        assertEquals(64, description.get("texture_width").getAsInt());
+        assertEquals(64, description.get("texture_height").getAsInt());
+    }
+
     private static JsonObject selected(final BedrockClassicModel model) {
         return JsonParser.parseString(model.geometry())
                 .getAsJsonObject()
