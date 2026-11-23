@@ -144,14 +144,34 @@ final class BedrockWorldActorQueryTest {
         }
     }
     @Test
-    void bindsArmorStandPoseIndexFromNativeMetadata() {
+    void bindsArmorStandPoseAndHurtTimeFromNativeMetadata() {
         final var stand = mock(ArmorStand.class);
         final var posed = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "minecraft:armor_stand", "", 1, java.util.Set.of(), 0, 0, null, Map.of(), null, null,
-                Map.of(ActorDataIds.POSE_INDEX, 6), null);
-        assertEquals(6F, BedrockWorldActorRenderer.actorVariables(stand, posed, 0).get("armor_stand.pose_index"));
-        // The vanilla client entity initializes the pose to zero before the server sends one.
-        assertEquals(0F, BedrockWorldActorRenderer.actorVariables(stand, null, 0).get("armor_stand.pose_index"));
+                Map.of(ActorDataIds.POSE_INDEX, 6, ActorDataIds.HURT, 7), null);
+        final var variables = BedrockWorldActorRenderer.actorVariables(stand, posed, 0);
+        assertEquals(6F, variables.get("armor_stand.pose_index"));
+        assertEquals(7F, variables.get("armor_stand.hurt_time"));
+        // The vanilla client entity initializes both variables to zero before the server sends actor data.
+        assertEquals(Map.of("armor_stand.pose_index", 0F, "armor_stand.hurt_time", 0F),
+                BedrockWorldActorRenderer.actorVariables(stand, null, 0));
+    }
+
+    @Test
+    void suppliesFrameAlphaAndHurtQueriesFromThePartialTickAndNativeMetadata() {
+        final var entity = mock(Entity.class);
+        when(entity.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        final var hurt = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:minecart", "", 1, java.util.Set.of(), 0, 0, null, Map.of(), null, null,
+                Map.of(ActorDataIds.HURT, 9, ActorDataIds.HURT_DIR, -1), null);
+        final var queries = BedrockWorldActorRenderer.actorQueries(entity, hurt, .375F, 0, Map.of());
+        assertEquals(.375F, queries.get("frame_alpha"));
+        assertEquals(9F, queries.get("hurt_time"));
+        assertEquals(-1F, queries.get("hurt_direction"));
+        // Snapshots from older revisions carry no integer metadata, and native reads absent data as zero.
+        final var unhurt = BedrockWorldActorRenderer.actorQueries(entity, actor(java.util.Set.of()), 0, 0, Map.of());
+        assertEquals(0F, unhurt.get("hurt_time"));
+        assertEquals(0F, unhurt.get("hurt_direction"));
     }
 
     @Test

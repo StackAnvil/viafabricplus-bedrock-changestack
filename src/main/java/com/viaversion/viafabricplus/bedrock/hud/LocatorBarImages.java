@@ -8,18 +8,29 @@ package com.viaversion.viafabricplus.bedrock.hud;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureSources;
 
-/** Uses accepted converted pack resources, including native defaults and server texture overrides. */
+/**
+ * Uses accepted converted pack resources, including native defaults and server texture overrides. Without an
+ * accepted pack, for example after a declined pack or with resource-pack translation off, the bundled native UI
+ * images draw the bar, as Bedrock always has its built-in textures.
+ */
 final class LocatorBarImages {
+    static final String BACKGROUND = "textures/ui/locator_bg";
+    private static final Object BUILTIN = new Object();
     private final Map<Identifier, Image> images = new LinkedHashMap<>(16, 0.75F, true);
     private final Map<Identifier, Object> failures = new LinkedHashMap<>();
+    private final Map<Identifier, Image> builtinImages = new HashMap<>();
 
     Image image(final String texture) {
         final Identifier id;
@@ -29,7 +40,7 @@ final class LocatorBarImages {
             return null;
         }
         final var resource = Minecraft.getInstance().getResourceManager().getResource(id).orElse(null);
-        if (resource == null) return null;
+        if (resource == null) return this.builtinImage(id);
         final var cached = this.images.get(id);
         if (cached != null && cached.source() == resource.source()) return cached;
         if (this.failures.get(id) == resource.source()) return null;
@@ -48,8 +59,41 @@ final class LocatorBarImages {
         }
     }
 
+    private Image builtinImage(final Identifier id) {
+        final var cached = this.builtinImages.get(id);
+        if (cached != null) return cached;
+        if (this.failures.get(id) == BUILTIN) return null;
+        final byte[] bytes = builtin(id);
+        if (bytes == null) {
+            this.failures.put(id, BUILTIN);
+            return null;
+        }
+        try {
+            final NativeImage pixels = NativeImage.read(bytes);
+            final Identifier texture = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "locator_builtin/" + id.getPath());
+            Minecraft.getInstance().getTextureManager().register(texture, new DynamicTexture(texture::toString, pixels));
+            final var image = new Image(texture, pixels.getWidth(), pixels.getHeight(), BUILTIN);
+            this.builtinImages.put(id, image);
+            return image;
+        } catch (final IOException | RuntimeException failure) {
+            this.failures.put(id, BUILTIN);
+            ViaFabricPlusBedrock.impl().logger().warn("Could not load bundled locator texture {}", id, failure);
+            return null;
+        }
+    }
+
+    /** Returns the bundled native UI image for a converted UI texture identifier, or null when the add-on lacks it. */
+    static byte[] builtin(final Identifier id) {
+        return id.getNamespace().equals("viabedrock") ? Builtin.TEXTURES.resolve(id.getPath()) : null;
+    }
+
+    /** Returns whether the background resolves; without it the Java locator bar stays in place. */
+    boolean hasBackground() {
+        return this.image(BACKGROUND) != null;
+    }
+
     void background(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float height) {
-        final var image = this.image("textures/ui/locator_bg");
+        final var image = this.image(BACKGROUND);
         if (image == null) return;
         // The pinned native locator background uses [5, 1, 5, 1] nine-slice borders.
         final float borderX = Math.min(5, Math.min(width / 2, image.width() / 2F));
@@ -68,6 +112,13 @@ final class LocatorBarImages {
     void clear() {
         this.images.clear();
         this.failures.clear();
+        for (final Image image : this.builtinImages.values()) Minecraft.getInstance().getTextureManager().release(image.id());
+        this.builtinImages.clear();
+    }
+
+    private static final class Builtin {
+        // The bundled layer alone: the same conversion the accepted lookup applies below server packs.
+        private static final UiTextureSources TEXTURES = UiTextureSources.of(List.of());
     }
 
     record Image(Identifier id, int width, int height, Object source) {

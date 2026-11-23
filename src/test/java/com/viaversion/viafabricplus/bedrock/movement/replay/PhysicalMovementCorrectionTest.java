@@ -64,18 +64,22 @@ final class PhysicalMovementCorrectionTest {
     }
 
     @Test
-    void appliesNearTeleportAsPositionWithZeroMotionAndLeavesGround() {
-        final Entity actor = mock(Entity.class);
-        when(actor.getBbWidth()).thenReturn(0.6F);
-        when(actor.getBbHeight()).thenReturn(1.8F);
-        // Native MovePlayer command core 0x1410ea600 writes position and clears motion; it has no ground write.
-        PhysicalMovementCorrection.apply(actor, PlayerCorrection.teleport(42, UUID.randomUUID(), UUID.randomUUID(), 5,
-                new MovementCorrectionTiming(102, 105, 25, 100, -1), new Position3f(5.75F, 66.62F, 0F), 1.62F));
-        verify(actor).setPos(5.75, 65.0, 0);
-        verify(actor).setDeltaMovement(Vec3.ZERO);
-        verify(actor, never()).setOnGround(anyBoolean());
-        verify(actor, never()).setXRot(anyFloat());
-        verify(actor, never()).setYRot(anyFloat());
+    void appliesNearTeleportAsPositionWithZeroMotionAndPacketGround() {
+        for (boolean onGround : new boolean[]{false, true}) {
+            final Entity actor = mock(Entity.class);
+            when(actor.getBbWidth()).thenReturn(0.6F);
+            when(actor.getBbHeight()).thenReturn(1.8F);
+            // Native MovePlayer command core 0x1410ea600 writes position, clears motion and sets or erases OnGround
+            // from the packet (0x1410ea691 -> 0x1410e9680).
+            PhysicalMovementCorrection.apply(actor, new PlayerCorrection(42, UUID.randomUUID(), UUID.randomUUID(), 5, -1,
+                    new MovementCorrectionTiming(102, 105, 25, 100, -1), new Position3f(5.75F, 66.62F, 0F), Position3f.ZERO,
+                    new Position2f(0F, 0F), null, 1.62F, 0F, onGround, true));
+            verify(actor).setPos(5.75, 65.0, 0);
+            verify(actor).setDeltaMovement(Vec3.ZERO);
+            verify(actor).setOnGround(onGround);
+            verify(actor, never()).setXRot(anyFloat());
+            verify(actor, never()).setYRot(anyFloat());
+        }
     }
 
     @Test

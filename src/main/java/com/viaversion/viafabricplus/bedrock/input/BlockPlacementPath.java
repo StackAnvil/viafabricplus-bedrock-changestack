@@ -17,17 +17,18 @@ public final class BlockPlacementPath {
     private Direction direction;
     private boolean succeeded;
 
-    public void attempted(final BlockPos position, final boolean success, final boolean atUpperBuildLimit) {
-        if (this.next == null && this.succeeded && this.previous != null && this.previous.distManhattan(position) == 1) {
+    public void attempted(final BlockPos position, final boolean success, final boolean outsideHeight, final boolean sneaking) {
+        // Sneaking freezes the line: it neither starts nor advances, but attempts still record their position.
+        if (!sneaking && this.next == null && this.succeeded && this.previous != null && this.previous.distManhattan(position) == 1) {
             final BlockPos delta = position.subtract(this.previous);
             this.direction = Direction.getNearest(delta, Direction.UP);
             this.next = position.immutable();
         }
-        if (success && position.equals(this.next)) {
+        if (!sneaking && success && position.equals(this.next)) {
             this.next = position.relative(this.direction);
         }
-        // Ordinary failure preserves the last build position; the upper height limit records its attempt.
-        if (success || atUpperBuildLimit) {
+        // Ordinary failure preserves the last build position; an attempt outside the build height records it.
+        if (success || outsideHeight) {
             this.previous = position.immutable();
         }
         this.succeeded |= success;

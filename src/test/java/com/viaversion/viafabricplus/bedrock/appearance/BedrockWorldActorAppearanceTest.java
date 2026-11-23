@@ -315,6 +315,31 @@ final class BedrockWorldActorAppearanceTest {
             assertNull(actor.sample(0, new BedrockActorAnimation.Frame(Map.of("show_bottom", true), Map.of()), false));
         }
     }
+
+    @Test
+    void bundledArmorStandWigglesItsBaseplateWhileHurt() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var packs = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:armor_stand");
+        final var definition = new BedrockWorldActorAppearance(packs, "minecraft:armor_stand");
+        final Map<String, Object> queries = new HashMap<>(Map.of("is_in_ui", false,
+                "is_item_name_any", (BedrockActorAnimation.Query) _ -> false));
+        // The wiggle controller reads query.frame_alpha on every frame, so the stand needs it even while unhurt.
+        assertNull(definition.playback().sample(0, new BedrockActorAnimation.Frame(queries,
+                Map.of("armor_stand.pose_index", 0F, "armor_stand.hurt_time", 0F)), false));
+        queries.put("frame_alpha", .25F);
+        final var actor = definition.playback();
+        final var still = actor.sample(0, new BedrockActorAnimation.Frame(queries,
+                Map.of("armor_stand.pose_index", 0F, "armor_stand.hurt_time", 0F)), false);
+        assertNotNull(still);
+        final var plate = still.pose().get("baseplate");
+        assertEquals(0F, plate == null ? 0F : plate.rotation().y(), .001F);
+        // Vanilla animation.armor_stand.wiggle: sin((hurt_time - frame_alpha) * 120) * 3 degrees of baseplate yaw.
+        final var hurt = actor.sample(.05F, new BedrockActorAnimation.Frame(queries,
+                Map.of("armor_stand.pose_index", 0F, "armor_stand.hurt_time", 10F)), false);
+        assertNotNull(hurt);
+        assertEquals((float) Math.sin(Math.toRadians(9.75F * 120F)) * 3F, hurt.pose().get("baseplate").rotation().y(), .001F);
+    }
+
     @Test
     void bundledShulkerUsesAttachmentAndPeekVariablesForEveryFace() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);

@@ -30,6 +30,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef;
+import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
@@ -44,11 +45,13 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTra
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -243,10 +246,22 @@ public abstract class MixinLivingEntity {
         cir.setReturnValue(new Vec3(nativeMotion.x(), nativeMotion.y(), nativeMotion.z()));
     }
 
+    @Unique
+    private int viaFabricPlusBedrock$useSlot = -1;
+
+    @Inject(method = "startUsingItem", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;useItem:Lnet/minecraft/world/item/ItemStack;", opcode = Opcodes.PUTFIELD), require = 1, allow = 1)
+    private void recordNativeUseSlot(final InteractionHand hand, final CallbackInfo ci) {
+        if ((Object) this instanceof LocalPlayer player) {
+            this.viaFabricPlusBedrock$useSlot = BedrockUsedItem.slot(hand, player.getInventory().getSelectedSlot());
+        }
+    }
+
     @WrapOperation(method = {"updatingUsingItem", "releaseUsingItem"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isSameItem(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"))
     private boolean retainNativeUseIdentity(final ItemStack held, final ItemStack active, final Operation<Boolean> original) {
-        return (Object) this instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
-                ? BedrockUsedItem.matches(held, active) : original.call(held, active);
+        return (Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()
+                ? BedrockUsedItem.continues(held, active, this.viaFabricPlusBedrock$useSlot,
+                        BedrockUsedItem.slot(player.getUsedItemHand(), player.getInventory().getSelectedSlot()))
+                : original.call(held, active);
     }
 
     @WrapOperation(method = "completeUsingItem", at = @At(value = "INVOKE", target = "Ljava/lang/Object;equals(Ljava/lang/Object;)Z"))
@@ -309,6 +324,13 @@ public abstract class MixinLivingEntity {
         if (BedrockInputPermissions.isBedrockConnection() && effect != null) {
             cir.setReturnValue(new Vec3(movement.x, movement.y + (((effect.getAmplifier() + 1) * 0.05) - movement.y) * 0.2, movement.z));
         }
+    }
+
+    @ModifyReturnValue(method = "maxUpStep", at = @At("RETURN"))
+    private float useNativeRiddenHorseStep(final float original) {
+        // Java raises a player-ridden horse to at least one block. Native selects its own ridden step height.
+        return (Object) this instanceof AbstractHorse horse && BedrockHorseMovement.applies(horse)
+                ? BedrockHorseMovement.maxUpStep(horse) : original;
     }
 
 }

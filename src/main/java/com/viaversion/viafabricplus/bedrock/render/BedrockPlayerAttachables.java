@@ -47,6 +47,7 @@ import org.joml.Matrix4f;
 /** Native equipped pack models, with independent equipment lifetimes and connection-owned resources. */
 public final class BedrockPlayerAttachables {
     private static final List<EquipmentSlot> SLOTS = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
+    private static final List<EquipmentSlot> HANDS = List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
     private static final Map<Avatar, BedrockEquipmentCache<Equipped>> EQUIPPED = new WeakHashMap<>();
     private static final Map<Avatar, BedrockAttachableSelection> SELECTORS = new WeakHashMap<>();
     private static final Map<String, Optional<Resource>> RESOURCES = new HashMap<>();
@@ -113,7 +114,7 @@ public final class BedrockPlayerAttachables {
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
-        for (final EquipmentSlot slot : firstPerson ? List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND) : SLOTS) {
+        for (final EquipmentSlot slot : firstPerson ? HANDS : SLOTS) {
             final var stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
             final var context = Map.<String, Object>of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
             try {
@@ -160,12 +161,11 @@ public final class BedrockPlayerAttachables {
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
-        for (final EquipmentSlot slot : firstPerson ? List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND) : SLOTS) {
+        for (final EquipmentSlot slot : admittedSlots(firstPerson, BedrockPlayerSkins.options(state.skin).rendering())) {
             final ItemStack stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
             final var appearance = BedrockShieldPatterns.get(stack);
-            if (hand && (requiresBannerAtlas(stack) && !appearance.patterned()
-                    || !BedrockPlayerSkins.options(state.skin).rendering().getOrDefault("enable_attachables", true))) continue;
+            if (hand && requiresBannerAtlas(stack) && !appearance.patterned()) continue;
             final Map<String, Object> context = Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
             final Map<String, Object> itemQueries = new HashMap<>(queries);
             final boolean usingBow = hand && stack.is(Items.BOW) && entity.isUsingItem()
@@ -336,8 +336,22 @@ public final class BedrockPlayerAttachables {
         } catch (IOException invalid) { throw new IllegalArgumentException("Invalid native binding", invalid); }
     }
 
-    private static String slotName(final EquipmentSlot slot) {
-        return switch (slot) { case MAINHAND -> "main_hand"; case OFFHAND -> "off_hand"; default -> slot.getName(); };
+    /** Native attachable admission returns before every equipment slot when the owner disables attachables. */
+    static List<EquipmentSlot> admittedSlots(final boolean firstPerson, final Map<String, Boolean> rendering) {
+        if (!rendering.getOrDefault("enable_attachables", true)) return List.of();
+        return firstPerson ? HANDS : SLOTS;
+    }
+
+    /** Native context.item_slot names; legs and feet have empty names. */
+    static String slotName(final EquipmentSlot slot) {
+        return switch (slot) {
+            case HEAD -> "head";
+            case CHEST -> "torso";
+            case BODY -> "body";
+            case MAINHAND -> "main_hand";
+            case OFFHAND -> "off_hand";
+            default -> "";
+        };
     }
 
     static boolean requiresBannerAtlas(final ItemStack stack) {

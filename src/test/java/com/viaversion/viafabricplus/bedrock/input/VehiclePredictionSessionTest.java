@@ -209,6 +209,23 @@ final class VehiclePredictionSessionTest {
     }
 
     @Test
+    void predictsOnlyTheControlledVehicleOfTheCurrentLeaseWithoutConsumingFrames() {
+        final Fixture f = new Fixture(true);
+        assertTrue(f.session.predicts(f.listener, f.player, f.actor, f.mount));
+        assertFalse(f.session.predicts(f.listener, f.player, f.actor, mock(AbstractHorse.class)));
+        assertFalse(f.session.predicts(mock(ClientPacketListener.class), f.player, f.actor, f.mount));
+        final var a = f.actor;
+        assertFalse(f.session.predicts(f.listener, f.player, actor(a.uuid(), a.lifetime(), a.runtimeId(), a.uniqueId(), Set.of(ActorFlags.TAMED)), f.mount));
+        when(f.mount.getControllingPassenger()).thenReturn(null);
+        assertFalse(f.session.predicts(f.listener, f.player, f.actor, f.mount));
+        when(f.mount.getControllingPassenger()).thenReturn(f.player);
+        assertNotNull(f.sample(1));
+        assertTrue(f.session.predicts(f.listener, f.player, f.actor, f.mount));
+        f.session.accept(f.listener, new VehiclePredictionContext(2, null));
+        assertFalse(f.session.predicts(f.listener, f.player, f.actor, f.mount));
+    }
+
+    @Test
     void rejectsNonfiniteOrOverflowingFloatCoordinatesWithoutConsumingFrame() {
         final Fixture f = new Fixture(false);
         when(f.mount.getX()).thenReturn(Double.MAX_VALUE);

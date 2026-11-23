@@ -21,7 +21,7 @@ public abstract class MixinHeldBlockPlacement {
     private void retainTrapdoorOrientation(final BlockPlaceContext context, final CallbackInfoReturnable<InteractionResult> cir) {
         if (context.getPlayer() == Minecraft.getInstance().player) {
             BedrockItemUse.buildAttempt(context.getClickedPos(), cir.getReturnValue().consumesAction(),
-                    context.getClickedPos().getY() > context.getLevel().getMaxY());
+                    context.getLevel().isOutsideBuildHeight(context.getClickedPos()), context.getPlayer().isShiftKeyDown());
         }
         if (cir.getReturnValue().consumesAction() && context.getPlayer() == Minecraft.getInstance().player) {
             final var support = context.replacingClickedOnBlock() ? context.getClickedPos()

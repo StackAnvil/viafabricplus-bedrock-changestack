@@ -37,11 +37,11 @@ final class BlockPlacementPathTest {
     @Test
     void successfulBuildsAdvanceTheCellWhileRejectedBuildsKeepRetryingIt() {
         final var path = northPath();
-        path.attempted(new BlockPos(0, -60, -3), true, false);
+        path.attempted(new BlockPos(0, -60, -3), true, false, false);
         final var hit = new BlockHitResult(new Vec3(.5000479817390442F, -59.09409713745117F, -3F),
                 Direction.NORTH, new BlockPos(0, -60, -3), false);
         assertEquals(new BlockPos(0, -60, -3), path.select(EYE, hit).getBlockPos());
-        path.attempted(new BlockPos(0, -60, -4), false, false);
+        path.attempted(new BlockPos(0, -60, -4), false, false, false);
         assertEquals(new BlockPos(0, -60, -3), path.select(EYE, hit).getBlockPos());
         path.clear();
         assertSame(hit, path.select(EYE, hit));
@@ -51,11 +51,11 @@ final class BlockPlacementPathTest {
     void aRejectedFirstBuildOrNonadjacentTargetsDoNotStartAPlacementLine() {
         final var path = new BlockPlacementPath();
         final var hit = new BlockHitResult(Vec3.ZERO, Direction.UP, BlockPos.ZERO, false);
-        path.attempted(BlockPos.ZERO, false, false);
-        path.attempted(new BlockPos(1, 0, 0), false, false);
+        path.attempted(BlockPos.ZERO, false, false, false);
+        path.attempted(new BlockPos(1, 0, 0), false, false, false);
         assertSame(hit, path.select(EYE, hit));
-        path.attempted(new BlockPos(4, 0, 0), true, false);
-        path.attempted(new BlockPos(6, 0, 0), true, false);
+        path.attempted(new BlockPos(4, 0, 0), true, false, false);
+        path.attempted(new BlockPos(6, 0, 0), true, false, false);
         assertSame(hit, path.select(EYE, hit));
     }
 
@@ -63,8 +63,8 @@ final class BlockPlacementPathTest {
     void retainsTheAxisForUpwardDownwardAndHorizontalLines() {
         for (final Direction direction : Direction.values()) {
             final var path = new BlockPlacementPath();
-            path.attempted(BlockPos.ZERO, true, false);
-            path.attempted(BlockPos.ZERO.relative(direction), true, false);
+            path.attempted(BlockPos.ZERO, true, false, false);
+            path.attempted(BlockPos.ZERO.relative(direction), true, false, false);
             final BlockPos next = BlockPos.ZERO.relative(direction, 2);
             final var point = Vec3.atCenterOf(next);
             final var hit = new BlockHitResult(point, Direction.UP, next, false);
@@ -79,14 +79,31 @@ final class BlockPlacementPathTest {
     void anEstablishedLineUsesTheStrictShorterDelayAfterTheSecondBuild() {
         final var path = new BlockPlacementPath();
         final var input = new ItemUseState();
-        path.attempted(new BlockPos(0, -60, -1), true, false);
+        path.attempted(new BlockPos(0, -60, -1), true, false, false);
         input.attemptedBlock(1_000_000_000L, true);
-        assertFalse(input.frameReady(1_300_000_000L, path.active()));
-        assertTrue(input.frameReady(1_300_000_001L, path.active()));
-        path.attempted(new BlockPos(0, -60, -2), true, false);
+        input.pace(path.active(), false, 0F, false);
+        assertFalse(input.frameReady(1_300_000_000L));
+        assertTrue(input.frameReady(1_300_000_001L));
+        path.attempted(new BlockPos(0, -60, -2), true, false, false);
         input.attemptedBlock(1_310_000_000L, true);
-        assertFalse(input.frameReady(1_510_000_000L, path.active()));
-        assertTrue(input.frameReady(1_510_000_001L, path.active()));
+        input.pace(path.active(), false, 0F, false);
+        assertFalse(input.frameReady(1_510_000_000L));
+        assertTrue(input.frameReady(1_510_000_001L));
+    }
+
+    @Test
+    void sneakingFreezesTheLineWithoutDroppingItsBuildHistory() {
+        final var path = new BlockPlacementPath();
+        path.attempted(new BlockPos(0, -60, -1), true, false, false);
+        path.attempted(new BlockPos(0, -60, -2), true, false, true);
+        assertFalse(path.active());
+        path.attempted(new BlockPos(0, -60, -3), true, false, false);
+        assertTrue(path.active());
+        final var hit = new BlockHitResult(new Vec3(.5000479817390442F, -59.09409713745117F, -3F),
+                Direction.NORTH, new BlockPos(0, -60, -3), false);
+        assertEquals(new BlockPos(0, -60, -3), path.select(EYE, hit).getBlockPos());
+        path.attempted(new BlockPos(0, -60, -4), true, false, true);
+        assertEquals(new BlockPos(0, -60, -3), path.select(EYE, hit).getBlockPos());
     }
 
     @Test
@@ -98,20 +115,20 @@ final class BlockPlacementPathTest {
     @Test
     void aFailedDistantAttemptDoesNotReplaceTheLastSuccessfulBuildPosition() {
         final var path = new BlockPlacementPath();
-        path.attempted(new BlockPos(0, -60, -1), true, false);
-        path.attempted(new BlockPos(2, -60, -1), false, false);
-        path.attempted(new BlockPos(0, -60, -2), true, false);
+        path.attempted(new BlockPos(0, -60, -1), true, false, false);
+        path.attempted(new BlockPos(2, -60, -1), false, false, false);
+        path.attempted(new BlockPos(0, -60, -2), true, false, false);
         final var top = new BlockHitResult(new Vec3(.5001634359359741F, -59F, -1.7961400747299194F),
                 Direction.UP, new BlockPos(0, -60, -2), false);
         assertNull(path.select(EYE, top));
     }
 
     @Test
-    void theUpperBuildLimitKeepsItsSeparateAttemptHistoryException() {
+    void anAttemptOutsideTheBuildHeightKeepsItsSeparateAttemptHistoryException() {
         final var path = new BlockPlacementPath();
-        path.attempted(BlockPos.ZERO, true, false);
-        path.attempted(new BlockPos(3, 320, 0), false, true);
-        path.attempted(new BlockPos(3, 319, 0), true, false);
+        path.attempted(BlockPos.ZERO, true, false, false);
+        path.attempted(new BlockPos(3, 320, 0), false, true, false);
+        path.attempted(new BlockPos(3, 319, 0), true, false, false);
         final Vec3 point = Vec3.atCenterOf(new BlockPos(3, 318, 0));
         final var hit = new BlockHitResult(point, Direction.UP, new BlockPos(3, 318, 0), false);
         final var selected = path.select(point, hit);
@@ -121,8 +138,8 @@ final class BlockPlacementPathTest {
 
     private static BlockPlacementPath northPath() {
         final var path = new BlockPlacementPath();
-        path.attempted(new BlockPos(0, -60, -1), true, false);
-        path.attempted(new BlockPos(0, -60, -2), true, false);
+        path.attempted(new BlockPos(0, -60, -1), true, false, false);
+        path.attempted(new BlockPos(0, -60, -2), true, false, false);
         return path;
     }
 }

@@ -113,10 +113,23 @@ public final class BedrockFog {
     static @Nullable Range range(final @Nullable Dimension dimension, final boolean livingDragon,
                                  final @Nullable FogState.Distance setting, final float renderDistance) {
         if (dimension == null) return null;
-        // Native 1.26.60.5 uniforms establish 0..100 blocks, capped by the effective render distance.
-        // The dragon replaces distances even without a command, while the ordinary color path remains intact.
-        if (dimension == Dimension.END && livingDragon) return new Range(0, Math.min(100, renderDistance));
-        return setting == null ? null : new Range(setting.start(renderDistance), setting.end(renderDistance));
+        final float distance = fogDistance(renderDistance);
+        // The dragon replaces distances with 0..100 even without a command, before the render distance cap.
+        // The ordinary color path remains intact.
+        if (dimension == Dimension.END && livingDragon) return cap(0, 100, distance);
+        return setting == null ? null : cap(setting.start(distance), setting.end(distance), distance);
+    }
+
+    /** Native fog reaches the render distance in blocks less a margin of 1/16, 8 or 16 blocks. */
+    static float fogDistance(final float renderDistance) {
+        final float margin = renderDistance <= 64 ? renderDistance / 16F : renderDistance <= 80 ? 8F : 16F;
+        return renderDistance - margin;
+    }
+
+    /** Native final fog keeps the end within 0..distance and starts at least 4 to 96 blocks before it. */
+    private static Range cap(final float start, final float end, final float distance) {
+        final float startLimit = distance - Mth.clamp((distance - 40F) * 0.5F, 4F, 96F);
+        return new Range(Math.min(start, startLimit), Mth.clamp(end, 0F, distance));
     }
 
     record Range(float start, float end) {

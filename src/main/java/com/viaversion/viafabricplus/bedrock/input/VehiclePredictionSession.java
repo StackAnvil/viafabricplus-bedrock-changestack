@@ -56,8 +56,31 @@ final class VehiclePredictionSession {
     }
 
     @Nullable VehiclePrediction sample(final ClientPacketListener listener, final LocalPlayer player, final NativeActorMessage.Snapshot actor, final long frame) {
+        if (frame < 0 || frame <= this.lastFrame) {
+            return null;
+        }
+        final Entity mount = this.controlled(listener, player, actor);
+        if (mount == null) {
+            return null;
+        }
+        final Vec3 motion = mount.getDeltaMovement();
+        final Position3f position = finitePosition(mount.getX(), mount.getY(), mount.getZ());
+        final Position3f velocity = finitePosition(motion.x, motion.y, motion.z);
+        if (position == null || velocity == null || !player.level().hasChunkAt(BlockPos.containing(position.x(), position.y(), position.z()))) {
+            return null;
+        }
+        this.lastFrame = frame;
+        return new VehiclePrediction(frame, this.context, position, velocity);
+    }
+
+    /** Whether the local player's client-predicted Bedrock vehicle is this entity. */
+    boolean predicts(final ClientPacketListener listener, final LocalPlayer player, final NativeActorMessage.Snapshot actor, final Entity vehicle) {
+        return vehicle != null && this.controlled(listener, player, actor) == vehicle;
+    }
+
+    private @Nullable Entity controlled(final ClientPacketListener listener, final LocalPlayer player, final NativeActorMessage.Snapshot actor) {
         if (this.owner == null || this.owner != listener || this.context == null || this.context.vehicle() == null
-                || frame < 0 || frame <= this.lastFrame || !player.isAlive() || player.isSpectator()) {
+                || !player.isAlive() || player.isSpectator()) {
             return null;
         }
         final Entity mount = player.getVehicle();
@@ -74,14 +97,7 @@ final class VehiclePredictionSession {
                 || mount instanceof AbstractHorse && (!actor.flags().contains(ActorFlags.TAMED) || !actor.flags().contains(ActorFlags.SADDLED))) {
             return null;
         }
-        final Vec3 motion = mount.getDeltaMovement();
-        final Position3f position = finitePosition(mount.getX(), mount.getY(), mount.getZ());
-        final Position3f velocity = finitePosition(motion.x, motion.y, motion.z);
-        if (position == null || velocity == null || !player.level().hasChunkAt(BlockPos.containing(position.x(), position.y(), position.z()))) {
-            return null;
-        }
-        this.lastFrame = frame;
-        return new VehiclePrediction(frame, this.context, position, velocity);
+        return mount;
     }
 
     private static @Nullable Position3f finitePosition(final double x, final double y, final double z) {

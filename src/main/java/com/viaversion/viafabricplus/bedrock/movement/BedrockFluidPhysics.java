@@ -23,12 +23,18 @@ package com.viaversion.viafabricplus.bedrock.movement;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class BedrockFluidPhysics {
 
@@ -95,6 +101,55 @@ public final class BedrockFluidPhysics {
             }
         }
         return false;
+    }
+
+    /**
+     * Returns the cells whose flow pushes the body, or null when native applies no liquid push.
+     * Native 1.26.60.5 0x14ad2c200 collects lava in the lava body first and lets water collect only without lava.
+     */
+    public static @Nullable CurrentContact currentContact(final BlockGetter level, final AABB body, final AABB waterBox) {
+        final FluidCells lava = fluidCells(level, lavaInteractionBox(body), FluidTags.LAVA);
+        if (!lava.cells().isEmpty()) {
+            return lava.flowing() ? new CurrentContact(FluidTags.LAVA, lava.cells()) : null;
+        }
+        final FluidCells water = fluidCells(level, waterBox, FluidTags.WATER);
+        return water.flowing() ? new CurrentContact(FluidTags.WATER, water.cells()) : null;
+    }
+
+    private static FluidCells fluidCells(final BlockGetter level, final AABB box, final TagKey<Fluid> fluid) {
+        final int minX = Mth.floor(box.minX), minY = Mth.floor(box.minY), minZ = Mth.floor(box.minZ);
+        final int maxX = Mth.floor(box.maxX), maxY = Mth.floor(box.maxY), maxZ = Mth.floor(box.maxZ);
+        final List<BlockPos> cells = new ArrayList<>();
+        boolean flowing = false;
+        // Collector 0x14ad354e0 visits Y, then Z, then X. The float flow sum depends on this order.
+        for (int y = minY; y <= maxY; y++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int x = minX; x <= maxX; x++) {
+                    final BlockPos position = new BlockPos(x, y, z);
+                    final FluidState state = level.getFluidState(position);
+                    if (!state.is(fluid)) {
+                        continue;
+                    }
+                    cells.add(position);
+                    // The push needs liquid_depth != 0 in a contacted cell or in a same-fluid outward neighbor of an edge cell.
+                    flowing = flowing || !state.isSource()
+                            || x == minX && isFlowing(level, position.west(), fluid) || x == maxX && isFlowing(level, position.east(), fluid)
+                            || z == minZ && isFlowing(level, position.north(), fluid) || z == maxZ && isFlowing(level, position.south(), fluid);
+                }
+            }
+        }
+        return new FluidCells(cells, flowing);
+    }
+
+    private static boolean isFlowing(final BlockGetter level, final BlockPos position, final TagKey<Fluid> fluid) {
+        final FluidState state = level.getFluidState(position);
+        return state.is(fluid) && !state.isSource();
+    }
+
+    public record CurrentContact(TagKey<Fluid> fluid, List<BlockPos> cells) {
+    }
+
+    private record FluidCells(List<BlockPos> cells, boolean flowing) {
     }
 
     public static AABB lavaInteractionBox(final AABB box) {

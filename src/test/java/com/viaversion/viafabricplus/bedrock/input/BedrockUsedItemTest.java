@@ -10,6 +10,7 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -47,6 +48,22 @@ final class BedrockUsedItemTest {
         updated.setCount(12);
         updated.set(DataComponents.CUSTOM_DATA, updated.get(DataComponents.CUSTOM_DATA).update(tag -> tag.putInt("network_id", 42)));
         assertTrue(BedrockUsedItem.matches(updated, active));
+    }
+
+    @Test
+    void identicalStackInAnotherHotbarSlotEndsTheUseCycle() {
+        final var active = food("fixture:food", 32);
+        final var held = active.copy();
+        final int useSlot = BedrockUsedItem.slot(InteractionHand.MAIN_HAND, 2);
+        assertFalse(BedrockUsedItem.continues(held, active, useSlot, BedrockUsedItem.slot(InteractionHand.MAIN_HAND, 3)));
+        assertTrue(BedrockUsedItem.continues(held, active, useSlot, BedrockUsedItem.slot(InteractionHand.MAIN_HAND, 2)));
+    }
+
+    @Test
+    void offhandUseContinuesAcrossHotbarSelection() {
+        final var active = food("fixture:food", 32);
+        final int useSlot = BedrockUsedItem.slot(InteractionHand.OFF_HAND, 2);
+        assertTrue(BedrockUsedItem.continues(active.copy(), active, useSlot, BedrockUsedItem.slot(InteractionHand.OFF_HAND, 5)));
     }
 
     @Test

@@ -12,6 +12,7 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -50,6 +51,28 @@ final class BedrockEquippedAttachableTest {
         assertTrue(BedrockPlayerAttachables.requiresBannerAtlas(stack));
         stack.set(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
         assertFalse(BedrockPlayerAttachables.requiresBannerAtlas(stack));
+    }
+
+    @Test
+    void disabledAttachablesAdmitNoArmorOrHeldSlot() {
+        final var disabled = Map.of("enable_attachables", false);
+        assertEquals(List.of(), BedrockPlayerAttachables.admittedSlots(false, disabled));
+        assertEquals(List.of(), BedrockPlayerAttachables.admittedSlots(true, disabled));
+        assertTrue(BedrockPlayerAttachables.admittedSlots(false, Map.of()).containsAll(List.of(
+                EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+                EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)));
+        assertEquals(List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND),
+                BedrockPlayerAttachables.admittedSlots(true, Map.of("enable_attachables", true)));
+    }
+
+    @Test
+    void exposesNativeItemSlotContextNames() {
+        assertEquals("head", BedrockPlayerAttachables.slotName(EquipmentSlot.HEAD));
+        assertEquals("torso", BedrockPlayerAttachables.slotName(EquipmentSlot.CHEST));
+        assertEquals("", BedrockPlayerAttachables.slotName(EquipmentSlot.LEGS));
+        assertEquals("", BedrockPlayerAttachables.slotName(EquipmentSlot.FEET));
+        assertEquals("main_hand", BedrockPlayerAttachables.slotName(EquipmentSlot.MAINHAND));
+        assertEquals("off_hand", BedrockPlayerAttachables.slotName(EquipmentSlot.OFFHAND));
     }
 
     @Test

@@ -40,8 +40,9 @@ public final class BedrockLocatorBar {
         });
     }
 
+    /** Native groups replace the Java bar only when their background resolves from accepted or bundled images. */
     public static boolean active() {
-        return SESSION.snapshot() != null;
+        return SESSION.snapshot() != null && IMAGES.hasBackground();
     }
 
     public static boolean hasWaypoints(final boolean javaWaypoints) {

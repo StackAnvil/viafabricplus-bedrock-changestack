@@ -9,7 +9,9 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import org.jetbrains.annotations.Nullable;
@@ -44,5 +46,13 @@ public final class BedrockVehiclePredictions {
             return null;
         }
         return SESSION.sample(player.connection, player, BedrockActorState.state(player.getVehicle().getUUID()), frame);
+    }
+
+    /** Whether the local player controls this entity as its client-predicted Bedrock vehicle. */
+    public static boolean predicts(final Entity vehicle) {
+        final LocalPlayer player = Minecraft.getInstance().player;
+        return player != null && player.getVehicle() == vehicle && BedrockInputPermissions.isBedrockConnection()
+                && BedrockActorState.supportsUniqueIds()
+                && SESSION.predicts(player.connection, player, BedrockActorState.state(vehicle.getUUID()), vehicle);
     }
 }

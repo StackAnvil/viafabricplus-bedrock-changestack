@@ -5,13 +5,19 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.phys.Vec2;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.Objects;
 import java.util.function.UnaryOperator;
@@ -32,6 +38,13 @@ public abstract class MixinHorsePhysicsState implements PhysicalStateAccess.Hors
     @Shadow private float mouthAnim;
     @Shadow private float mouthAnimO;
     @Shadow @Final private static EntityDataAccessor<Byte> DATA_ID_FLAGS;
+
+    @WrapOperation(method = "tickRidden", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/animal/equine/AbstractHorse;getRiddenRotation(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/phys/Vec2;"), require = 1, allow = 1)
+    private Vec2 easeNativeRiddenYaw(final AbstractHorse horse, final LivingEntity controller, final Operation<Vec2> original) {
+        final Vec2 rotation = original.call(horse, controller);
+        // Native eases a locally simulated rider's horse toward the rider yaw instead of snapping to it.
+        return BedrockHorseMovement.applies(horse) ? new Vec2(rotation.x, BedrockHorseMovement.easeYaw(horse.getYRot(), rotation.y)) : rotation;
+    }
 
     @Override
     public void captureHorsePhysics(final PhysicalState.Builder state) {

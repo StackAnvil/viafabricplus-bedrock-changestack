@@ -148,6 +148,10 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         queries.put("is_in_lava", entity.isInLava());
         queries.put("vertical_speed", (float) entity.getDeltaMovement().y * 20F);
         queries.put("is_in_ui", false); queries.put("is_first_person", false);
+        queries.put("frame_alpha", partial);
+        // Native query.hurt_time and query.hurt_direction read the HURT and HURT_DIR actor data as floats.
+        queries.put("hurt_time", actorData(snapshot, ActorDataIds.HURT));
+        queries.put("hurt_direction", actorData(snapshot, ActorDataIds.HURT_DIR));
         queries.put("property", (BedrockActorAnimation.Query) args -> {
             if (args.size() != 1 || !snapshot.properties().containsKey(String.valueOf(args.getFirst())))
                 throw new IllegalArgumentException("Missing native entity property");
@@ -233,15 +237,21 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             return animation.variables(snapshot, partial, lieOnPlayer);
         }
         if (entity instanceof ArmorStand) {
-            // The native engine copies POSE_INDEX into the variable that the vanilla pose controller reads.
-            final var metadata = snapshot == null ? null : snapshot.integerMetadata();
-            return Map.of("armor_stand.pose_index", metadata == null ? 0F : metadata.getOrDefault(ActorDataIds.POSE_INDEX, 0).floatValue());
+            // The native engine copies POSE_INDEX and HURT into the variables that the vanilla pose and wiggle controllers read.
+            return Map.of("armor_stand.pose_index", actorData(snapshot, ActorDataIds.POSE_INDEX),
+                    "armor_stand.hurt_time", actorData(snapshot, ActorDataIds.HURT));
         }
         if (entity instanceof Shulker shulker) {
             return Map.of("shulker.peekamount", shulker.getClientPeekAmount(partial),
                     "shulker.facingdirection", (float) shulker.getAttachFace().get3DDataValue());
         }
         return Map.of();
+    }
+
+    /** Integer actor data as the native float input, or zero when the server did not send an integer value. */
+    private static float actorData(final NativeActorMessage.Snapshot snapshot, final ActorDataIds id) {
+        final var metadata = snapshot == null ? null : snapshot.integerMetadata();
+        return metadata == null ? 0F : metadata.getOrDefault(id, 0).floatValue();
     }
 
     static BedrockActorAnimation.Query positionDeltaQuery(final Entity entity) {

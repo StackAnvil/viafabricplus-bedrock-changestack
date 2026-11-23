@@ -25,16 +25,22 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -99,6 +105,67 @@ class BedrockFluidPhysicsTest {
         assertFalse(BedrockFluidPhysics.isInLava(level, new AABB(-.3F, 64.75F, -.3F, .3F, 65.25F, .3F)),
                 "A collapsed Y range at 65 must not query the adjacent lava layer at 64");
         assertTrue(BedrockFluidPhysics.isInLava(level, new AABB(-.95F, 65, -3.28F, -.35F, 66.8F, -2.68F)));
+    }
+
+    @Test
+    void lavaInTheNarrowBodySuppressesTheWaterCurrent() {
+        // Native 0x14ad2c200: the lava query runs first, and a lava hit gives water no output cells.
+        final AABB body = new AABB(.2F, 64, .2F, .8F, 65.8F, .8F);
+        final BlockPos lavaCell = new BlockPos(0, 65, 0);
+        final BedrockFluidPhysics.CurrentContact contact = currentContact(body, Map.of(
+                lavaCell, fluid(FluidTags.LAVA, false),
+                new BlockPos(0, 64, 0), fluid(FluidTags.WATER, false)));
+        assertEquals(FluidTags.LAVA, contact.fluid());
+        assertEquals(List.of(lavaCell), contact.cells());
+
+        assertNull(currentContact(body, Map.of(
+                lavaCell, fluid(FluidTags.LAVA, true),
+                new BlockPos(0, 64, 0), fluid(FluidTags.WATER, false))),
+                "Still lava still claims the contact, so flowing water beside it does not push");
+    }
+
+    @Test
+    void lavaOutsideTheNarrowBodyLeavesTheWaterCurrent() {
+        // The water body (0.001 inset) reaches cell x = 0. The lava body (0.1 inset) starts at x = 1.05.
+        final AABB body = new AABB(.95F, 64, .2F, 1.55F, 65.8F, .8F);
+        final BlockPos waterCell = new BlockPos(1, 64, 0);
+        final BedrockFluidPhysics.CurrentContact contact = currentContact(body, Map.of(
+                new BlockPos(0, 64, 0), fluid(FluidTags.LAVA, false),
+                waterCell, fluid(FluidTags.WATER, false)));
+        assertEquals(FluidTags.WATER, contact.fluid());
+        assertEquals(List.of(waterCell), contact.cells());
+    }
+
+    @Test
+    void stillContactPushesOnlyWithFlowingLiquidBehindAnEdge() {
+        final AABB body = new AABB(.95F, 64, .2F, 1.55F, 65.8F, .8F);
+        final BlockPos lower = new BlockPos(1, 64, 0);
+        final BlockPos upper = new BlockPos(1, 65, 0);
+        assertNull(currentContact(body, Map.of(lower, fluid(FluidTags.WATER, true), upper, fluid(FluidTags.WATER, true),
+                new BlockPos(2, 64, 0), fluid(FluidTags.WATER, true))));
+        assertNull(currentContact(body, Map.of(lower, fluid(FluidTags.WATER, true), upper, fluid(FluidTags.WATER, true),
+                new BlockPos(2, 64, 1), fluid(FluidTags.WATER, false))), "A diagonal cell is not an edge neighbor");
+        assertNull(currentContact(body, Map.of(lower, fluid(FluidTags.WATER, true), upper, fluid(FluidTags.WATER, true),
+                new BlockPos(2, 64, 0), fluid(FluidTags.LAVA, false))), "The neighbor must hold the same liquid");
+
+        final BedrockFluidPhysics.CurrentContact contact = currentContact(body, Map.of(lower, fluid(FluidTags.WATER, true),
+                upper, fluid(FluidTags.WATER, true), new BlockPos(2, 64, 0), fluid(FluidTags.WATER, false)));
+        assertEquals(FluidTags.WATER, contact.fluid());
+        assertEquals(List.of(lower, upper), contact.cells(), "The flowing neighbor gates the push but adds no flow");
+    }
+
+    private static BedrockFluidPhysics.CurrentContact currentContact(final AABB body, final Map<BlockPos, FluidState> fluids) {
+        final BlockGetter level = mock(BlockGetter.class);
+        final FluidState dry = mock(FluidState.class);
+        when(level.getFluidState(any(BlockPos.class))).thenAnswer(invocation -> fluids.getOrDefault(invocation.getArgument(0), dry));
+        return BedrockFluidPhysics.currentContact(level, body, BedrockFluidPhysics.interactionBox(body.deflate(0.001)));
+    }
+
+    private static FluidState fluid(final TagKey<Fluid> tag, final boolean source) {
+        final FluidState state = mock(FluidState.class);
+        when(state.is(tag)).thenReturn(true);
+        when(state.isSource()).thenReturn(source);
+        return state;
     }
 
     @Test

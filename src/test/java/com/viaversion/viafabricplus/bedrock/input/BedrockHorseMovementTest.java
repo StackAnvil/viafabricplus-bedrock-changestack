@@ -1,0 +1,87 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.input;
+
+import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.animal.camel.Camel;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.animal.equine.Llama;
+import net.minecraft.world.entity.animal.equine.Mule;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+final class BedrockHorseMovementTest {
+    private static final BlockPos FEET = new BlockPos(3, 64, -2);
+    private static final BlockPos BELOW = FEET.below();
+
+    @BeforeAll
+    static void initializeGame() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void riddenHorseStepsHigherThanJavaExceptOnJumpReducingBlocks() {
+        assertEquals(1.0625F, BedrockHorseMovement.maxUpStep(horseOn(Blocks.AIR, Blocks.STONE)));
+        assertEquals(0.5625F, BedrockHorseMovement.maxUpStep(horseOn(Blocks.HONEY_BLOCK, Blocks.STONE)));
+        assertEquals(0.5625F, BedrockHorseMovement.maxUpStep(horseOn(Blocks.AIR, Blocks.HONEY_BLOCK)));
+    }
+
+    @Test
+    void easesSmallTurnsFasterThanLargeTurns() {
+        assertEquals(10F * (35F / 90F) * 0.7F, BedrockHorseMovement.easeYaw(0F, 10F), 1.0E-5F);
+        assertEquals(90F * 0.18F * 0.7F, BedrockHorseMovement.easeYaw(0F, 90F), 1.0E-5F);
+        assertEquals(-90F * 0.18F * 0.7F, BedrockHorseMovement.easeYaw(0F, -90F), 1.0E-5F);
+        assertEquals(30F, BedrockHorseMovement.easeYaw(30F, 30F));
+    }
+
+    @Test
+    void turnsThroughTheShortestWrappedArc() {
+        final float step = 20F * (25F / 90F) * 0.7F;
+        assertEquals(-170F - step, BedrockHorseMovement.easeYaw(-170F, 170F), 1.0E-4F);
+        assertEquals(170F + step, BedrockHorseMovement.easeYaw(170F, -170F), 1.0E-4F);
+        assertEquals(-80F, BedrockHorseMovement.easeYaw(280F, 1000F), 1.0E-4F);
+    }
+
+    @Test
+    void approachesRiderYawOverSeveralTicksWithoutOvershooting() {
+        float yaw = 0F;
+        for (int tick = 0; tick < 40; tick++) {
+            final float next = BedrockHorseMovement.easeYaw(yaw, 120F);
+            assertTrue(next >= yaw && next <= 120F);
+            yaw = next;
+        }
+        assertEquals(120F, yaw, 0.01F);
+    }
+
+    @Test
+    void limitsNativeRiddenMovementToBedrockHorseTypes() {
+        assertTrue(BedrockHorseMovement.isNativeHorse(mock(Horse.class)));
+        assertTrue(BedrockHorseMovement.isNativeHorse(mock(Mule.class)));
+        assertFalse(BedrockHorseMovement.isNativeHorse(mock(Camel.class)));
+        assertFalse(BedrockHorseMovement.isNativeHorse(mock(Llama.class)));
+    }
+
+    private static AbstractHorse horseOn(final Block feet, final Block below) {
+        final AbstractHorse horse = mock(Horse.class);
+        final Level level = mock(Level.class);
+        when(horse.level()).thenReturn(level);
+        when(horse.blockPosition()).thenReturn(FEET);
+        when(horse.getBlockPosBelowThatAffectsMyMovement()).thenReturn(BELOW);
+        when(level.getBlockState(FEET)).thenReturn(feet.defaultBlockState());
+        when(level.getBlockState(BELOW)).thenReturn(below.defaultBlockState());
+        return horse;
+    }
+}

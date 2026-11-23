@@ -11,8 +11,12 @@ import net.minecraft.world.phys.HitResult;
 /** A physical hold retains its air or placement route until release. */
 public final class ItemUseState {
     private static final long AIR_DELAY_NANOS = 200_000_000L;
-    private static final long BLOCK_DELAY_NANOS = 300_000_000L;
-    private static final long LINE_DELAY_NANOS = 200_000_000L;
+    private static final float BLOCK_DELAY_MILLIS = 300F;
+    private static final float LINE_DELAY_MILLIS = 200F;
+    private static final float MOVING_DELAY_MILLIS = 900F;
+    private static final float MAX_MOVING_DELAY_MILLIS = 180F;
+    private static final float MIN_DELAY_MILLIS = 100F;
+    private static final long MOVING_ANCHOR_NANOS = 180_000_000L;
     private int releaseSlot = -1;
     private String releaseDefinition;
     private boolean airActive;
@@ -21,6 +25,8 @@ public final class ItemUseState {
     private boolean blockActive;
     private long blockStartedAt;
     private boolean blockDelayed;
+    private long blockDelay = (long) BLOCK_DELAY_MILLIS * 1_000_000L;
+    private boolean moving;
     private boolean heldRepeat;
 
     public boolean canAttempt(final long now) {
@@ -111,9 +117,16 @@ public final class ItemUseState {
         }
     }
 
-    public void attemptedBlock(final long now, final boolean success) {
-        if (!this.airActive && (!this.blockActive || success)) {
-            this.blockStartedAt = now;
+    /** A repeat records its attempt on success or outside the build height; other failures keep the deadline. */
+    public void attemptedBlock(final long now, final boolean recorded) {
+        if (!this.airActive && (!this.blockActive || recorded)) {
+            long recordedAt = now;
+            if (this.blockActive && this.blockDelayed && this.moving) {
+                // A moving repeat keeps its previous deadline, falling at most 180 ms behind the clock.
+                final long deadline = this.blockStartedAt + this.blockDelay;
+                recordedAt = deadline - (now - MOVING_ANCHOR_NANOS) > 0 ? deadline : now - MOVING_ANCHOR_NANOS;
+            }
+            this.blockStartedAt = recordedAt;
             this.blockDelayed = true;
             this.blockActive = true;
         }
@@ -127,9 +140,26 @@ public final class ItemUseState {
         return this.airActive || this.blockActive;
     }
 
-    public boolean frameReady(final long now, final boolean placementLine) {
+    /**
+     * Native continueBuildBlock derives each repeat delay from sneaking, the build line and post-tick speed.
+     * Sneaking keeps 300 ms. A moving line waits 900 ms divided by its speed in blocks per second, at most 180 ms.
+     * Only Creative skips the 100 ms floor.
+     */
+    public void pace(final boolean placementLine, final boolean sneaking, final float speedSquared, final boolean creative) {
+        float delay = sneaking || !placementLine ? BLOCK_DELAY_MILLIS : LINE_DELAY_MILLIS;
+        if (!sneaking && placementLine && speedSquared > 0F) {
+            delay = Math.min(MOVING_DELAY_MILLIS / (float) Math.sqrt(speedSquared), MAX_MOVING_DELAY_MILLIS);
+        }
+        if (!creative) {
+            delay = Math.max(MIN_DELAY_MILLIS, delay);
+        }
+        this.blockDelay = (int) delay * 1_000_000L;
+        this.moving = speedSquared > 0F;
+    }
+
+    public boolean frameReady(final long now) {
         return this.blockActive
-            ? !this.blockDelayed || now - this.blockStartedAt > (placementLine ? LINE_DELAY_NANOS : BLOCK_DELAY_NANOS)
+            ? !this.blockDelayed || now - this.blockStartedAt > this.blockDelay
             : this.canAttempt(now) && this.airActive;
     }
 

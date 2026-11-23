@@ -18,6 +18,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,9 +32,11 @@ import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 public final class BedrockItemUse {
     private static final TrapdoorPlacement PLACEMENT = new TrapdoorPlacement();
     private static final BlockPlacementPath PATH = new BlockPlacementPath();
+    private static final float TICKS_PER_SECOND = 20F;
     private static boolean held;
     private static boolean placedBlock;
     private static boolean successfulAttempt;
+    private static boolean outsideHeightAttempt;
     private static boolean airAllowed;
     private static Boolean pendingAirPredicate;
     private static boolean pendingAirItem;
@@ -63,6 +66,7 @@ public final class BedrockItemUse {
         update(true);
         INPUT.beginAttempt(freshPress);
         successfulAttempt = false;
+        outsideHeightAttempt = false;
     }
 
     public static boolean beginAirUse(final InteractionHand hand, final ItemStack item) {
@@ -192,7 +196,7 @@ public final class BedrockItemUse {
             INPUT.retainBlockUse();
         }
         if (held && (successfulAttempt || INPUT.blockActive())) {
-            INPUT.attemptedBlock(System.nanoTime(), successfulAttempt);
+            INPUT.attemptedBlock(System.nanoTime(), successfulAttempt || outsideHeightAttempt);
         }
     }
 
@@ -201,7 +205,20 @@ public final class BedrockItemUse {
     }
 
     public static boolean frameReady() {
-        return repeatsFromFrames() && INPUT.frameReady(System.nanoTime(), PATH.active());
+        if (!repeatsFromFrames()) {
+            return false;
+        }
+        final var client = Minecraft.getInstance();
+        final var player = client.player;
+        if (player != null) {
+            // Native reads PostTickPositionDeltaComponent in blocks per tick, including vertical movement.
+            final float x = (float) (player.getX() - player.xo) * TICKS_PER_SECOND;
+            final float y = (float) (player.getY() - player.yo) * TICKS_PER_SECOND;
+            final float z = (float) (player.getZ() - player.zo) * TICKS_PER_SECOND;
+            INPUT.pace(PATH.active(), player.isShiftKeyDown(), z * z + (y * y + x * x),
+                client.gameMode != null && client.gameMode.getPlayerMode() == GameType.CREATIVE);
+        }
+        return INPUT.frameReady(System.nanoTime());
     }
 
     public static void refresh() {
@@ -230,9 +247,10 @@ public final class BedrockItemUse {
                 ? PATH.select(player.getEyePosition(1F), hit) : hit;
     }
 
-    public static void buildAttempt(final BlockPos position, final boolean success, final boolean atUpperBuildLimit) {
+    public static void buildAttempt(final BlockPos position, final boolean success, final boolean outsideHeight, final boolean sneaking) {
         if (held) {
-            PATH.attempted(position, success, atUpperBuildLimit);
+            PATH.attempted(position, success, outsideHeight, sneaking);
+            outsideHeightAttempt |= outsideHeight;
         }
     }
 

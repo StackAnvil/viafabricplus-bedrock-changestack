@@ -19,8 +19,8 @@ public final class PhysicalMovementCorrection {
         final var position = correction.javaPosition();
         actor.setPos(position.x(), position.y(), position.z());
         actor.setDeltaMovement(new Vec3(correction.motion().x(), correction.motion().y(), correction.motion().z()));
-        // A near MovePlayer command leaves ground membership to the replayed frame.
-        if (!correction.teleport()) actor.setOnGround(correction.onGround());
+        // Near MovePlayer commands also write the packet ground state (native 0x1410ea691 -> 0x1410e9680).
+        actor.setOnGround(correction.onGround());
         if (correction.vehicle()) {
             actor.setXRot(correction.rotation().x());
             actor.setYRot(correction.javaYaw());
