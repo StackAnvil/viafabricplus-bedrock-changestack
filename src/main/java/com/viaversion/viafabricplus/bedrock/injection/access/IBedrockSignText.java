@@ -11,5 +11,7 @@ import net.minecraft.world.level.storage.ValueInput;
 public interface IBedrockSignText {
     boolean viaFabricPlusBedrock$persistFormatting();
 
+    boolean viaFabricPlusBedrock$fullBright();
+
     void viaFabricPlusBedrock$readFlags(ValueInput face);
 }

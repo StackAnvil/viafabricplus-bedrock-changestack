@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.Unique;
 @Mixin(SignText.class)
 public abstract class MixinSignText implements IBedrockSignText {
     @Unique private boolean viaFabricPlusBedrock$persistFormatting = true;
+    @Unique private boolean viaFabricPlusBedrock$fullBright;
 
     @Override
     public boolean viaFabricPlusBedrock$persistFormatting() {
@@ -21,8 +22,14 @@ public abstract class MixinSignText implements IBedrockSignText {
     }
 
     @Override
+    public boolean viaFabricPlusBedrock$fullBright() {
+        return this.viaFabricPlusBedrock$fullBright;
+    }
+
+    @Override
     public void viaFabricPlusBedrock$readFlags(final ValueInput face) {
-        // Matches SignBlockEntityRewriter.PERSIST_FORMATTING_TAG in ViaBedrock.
+        // Match SignBlockEntityRewriter.PERSIST_FORMATTING_TAG and FULL_BRIGHT_TAG in ViaBedrock.
         this.viaFabricPlusBedrock$persistFormatting = face.getBooleanOr("viabedrock:persist_formatting", true);
+        this.viaFabricPlusBedrock$fullBright = face.getBooleanOr("viabedrock:full_bright", false);
     }
 }

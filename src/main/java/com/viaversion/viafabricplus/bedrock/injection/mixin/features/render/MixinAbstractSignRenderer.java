@@ -8,23 +8,29 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockSignText;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockSignText;
 import java.util.function.Function;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
 import net.minecraft.client.renderer.blockentity.state.HangingSignRenderState;
 import net.minecraft.client.renderer.blockentity.state.SignRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.block.entity.SignText;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Bedrock wraps long sign lines into the following rows. Java clips each line at the sign's width. */
+/**
+ * Bedrock wraps long sign lines into the following rows. Java clips each line at the sign's width. A Bedrock face that
+ * ignores lighting but hides the glow outline is drawn at full brightness without an outline.
+ */
 @Mixin(AbstractSignRenderer.class)
 public abstract class MixinAbstractSignRenderer {
     @Shadow @Final private Font font;
@@ -40,5 +46,17 @@ public abstract class MixinAbstractSignRenderer {
         final int width = state instanceof HangingSignRenderState ? BedrockSignText.HANGING_WIDTH : BedrockSignText.STANDING_WIDTH;
         final boolean persistFormatting = ((IBedrockSignText) text).viaFabricPlusBedrock$persistFormatting();
         return original.call(text, filtered, BedrockSignText.rows(this.font, text.getMessages(filtered), width, persistFormatting));
+    }
+
+    @WrapOperation(method = "submitSignText", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitText(Lcom/mojang/blaze3d/vertex/PoseStack;FFLnet/minecraft/util/FormattedCharSequence;ZLnet/minecraft/client/gui/Font$DisplayMode;IIII)V"),
+            require = 1, allow = 1)
+    private void lightFullBrightBedrockText(final SubmitNodeCollector collector, final PoseStack poseStack, final float x, final float y,
+                                            final FormattedCharSequence line, final boolean shadow, final Font.DisplayMode mode,
+                                            final int light, final int color, final int background, final int outline,
+                                            final Operation<Void> original, @Local(argsOnly = true) final SignText text) {
+        // ViaBedrock sends these faces without has_glowing_text, so Java already omits the outline.
+        final boolean fullBright = BedrockInputPermissions.isBedrockConnection() && ((IBedrockSignText) text).viaFabricPlusBedrock$fullBright();
+        original.call(collector, poseStack, x, y, line, shadow, mode, fullBright ? LightCoordsUtil.FULL_BRIGHT : light, color, background, outline);
     }
 }
