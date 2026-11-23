@@ -177,6 +177,7 @@
     "features.screen.MixinBedrockDeathScreenUpdates",
     "features.screen.MixinBedrockRespawnScreen",
     "features.screen.MixinBedrockAutomaticRespawn",
+    "features.screen.MixinBedrockDeathScreenForms",
     "features.render.MixinBedrockCameraShake",
     "features.render.MixinBedrockCameraPerspective",
     "features.render.MixinBedrockFollowInput",

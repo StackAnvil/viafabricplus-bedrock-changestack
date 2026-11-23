@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenUpdates;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import java.util.Optional;
@@ -40,6 +41,8 @@ public final class BedrockNativeForms {
         final Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             if (!current(owner)) return;
+            if (owner instanceof BedrockDeathScreenUpdates.Owner deaths
+                    && deaths.bedrockDeathScreens().deferForm(client.player, () -> accept(owner, message))) return;
             final var program = BedrockUiContext.program(message.context());
             if (program == null) {
                 fallback(owner, message.formId());

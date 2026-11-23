@@ -10,10 +10,12 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
@@ -305,6 +307,35 @@ class BedrockDeathScreenUpdatesTest {
 
         fixture.updates.respawn(fixture.owner, fixture.owner, fixture.player, screen);
         assertFalse(fixture.updates.gameMenu(fixture.owner, fixture.player, screen), "A pending respawn keeps the route");
+    }
+
+    @Test
+    void formsWaitBehindTheDeathScreenUntilThePlayerIsAliveAndInGame() {
+        final var fixture = new Fixture();
+        final var opened = new AtomicInteger();
+        final var screen = fixture.screen("Reason");
+        assertTrue(fixture.updates.deferForm(fixture.player, opened::incrementAndGet));
+        fixture.tick(0, screen);
+        assertEquals(0, opened.get(), "The death route outranks forms");
+
+        final var respawned = mock(LocalPlayer.class);
+        fixture.updates.tick(fixture.owner, respawned, mock(LevelLoadingScreen.class));
+        assertEquals(0, opened.get(), "Java's terrain screen is still loading");
+        fixture.updates.tick(fixture.owner, respawned, null);
+        fixture.updates.tick(fixture.owner, respawned, null);
+        assertEquals(1, opened.get());
+        assertFalse(fixture.updates.deferForm(respawned, opened::incrementAndGet), "Alive players see forms at once");
+    }
+
+    @Test
+    void closeFormRequestDropsAFormHeldBehindTheDeathScreen() {
+        final var fixture = new Fixture();
+        final var opened = new AtomicInteger();
+        fixture.updates.deferForm(fixture.player, opened::incrementAndGet);
+        fixture.updates.clearForm();
+        fixture.dead.set(false);
+        fixture.updates.tick(fixture.owner, fixture.player, null);
+        assertEquals(0, opened.get());
     }
 
     private static String key(final Component component) {
