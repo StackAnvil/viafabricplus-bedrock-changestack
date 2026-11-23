@@ -70,7 +70,7 @@ record NativeUiDimension(List<Term> terms) {
             case WIDTH -> width / 100;
             case HEIGHT -> height / 100;
             case SIBLING -> sibling / 100;
-            case DEFAULT -> Math.max(0, fallback);
+            case DEFAULT -> fallback;
             case FILL -> Math.max(0, parent);
         };
         return result;

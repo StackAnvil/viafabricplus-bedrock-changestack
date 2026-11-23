@@ -18,8 +18,11 @@ import java.util.function.Function;
 /** Resolves authored anchors and content dimensions independently of the rendering backend. */
 public final class NativeUiLayout {
     private static final float LIMIT = 16384;
-    /** Native clamps each computed size to this range unless an authored min_size or max_size replaces a bound. */
-    private static final float MINIMUM_SIZE = -32768, MAXIMUM_SIZE = 32767;
+    /**
+     * Native clamps each computed size and position to this range. An authored min_size or max_size replaces a size
+     * bound; a position has none.
+     */
+    private static final float MINIMUM_VALUE = -32768, MAXIMUM_VALUE = 32767;
     /**
      * Native computes a size only after all of its dependencies. It leaves a cyclic size, and every size that
      * depends on it, unsolved without error, and the control keeps its stored size: 0 for a new control.
@@ -134,19 +137,19 @@ public final class NativeUiLayout {
         final boolean defaultWidthAxis = defaultSize(node, 0);
         final boolean defaultHeightAxis = defaultSize(node, 1);
         // A size that depends on its children starts unsolved, so a child that depends on it stays unsolved too.
-        float width = childDimension(node, 0) ? UNSOLVED : intrinsic.width;
-        float height = childDimension(node, 1) ? UNSOLVED : intrinsic.height;
+        float width = pin(environment.pinnedWidth, childDimension(node, 0) ? UNSOLVED : intrinsic.width);
+        float height = pin(environment.pinnedHeight, childDimension(node, 1) ? UNSOLVED : intrinsic.height);
         for (int pass = 0; pass < 3; pass++) {
             final float previousWidth = width, previousHeight = height;
             // Resolve dimensions independent of children before descending. Measuring at the
             // inherited extent first multiplies speculative passes through nested content panels.
             if (!defaultWidthAxis && !childDimension(node, 0)) {
                 width = dimension(node, "size", 0, environment, width, height, 0, 0, intrinsic.width);
-                width = constrain(node, 0, width, environment, width, height, 0, 0);
+                width = pin(environment.pinnedWidth, constrain(node, 0, width, environment, width, height, 0, 0));
             }
             if (!defaultHeightAxis && !childDimension(node, 1)) {
                 height = dimension(node, "size", 1, environment, width, height, 0, 0, intrinsic.height);
-                height = constrain(node, 1, height, environment, width, height, 0, 0);
+                height = pin(environment.pinnedHeight, constrain(node, 1, height, environment, width, height, 0, 0));
             }
             final List<Size> children = this.activeState(node, this.children(node, width, height));
             final Size content = this.content(node, children, width, height);
@@ -163,7 +166,7 @@ public final class NativeUiLayout {
                 ? height * intrinsic.width / intrinsic.height
                 : stack ? vertical ? environment.width : content.width : intrinsic.width;
             width = dimension(node, "size", 0, environment, width, height, childDimensions.width, maximumWidth, defaultWidth);
-            width = constrain(node, 0, width, environment, width, height, childDimensions.width, maximumWidth);
+            width = pin(environment.pinnedWidth, constrain(node, 0, width, environment, width, height, childDimensions.width, maximumWidth));
             final float intrinsicHeight = container || inventoryButton || stack || image ? intrinsic.height
                 : Float.isNaN(width) ? UNSOLVED : this.metrics.constrained(node, width).height;
             final float defaultHeight = ratioSize && defaultHeightAxis && !defaultWidthAxis && intrinsic.width > 0
@@ -171,7 +174,7 @@ public final class NativeUiLayout {
                 : stack ? vertical ? content.height : environment.height
                 : node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty() ? content.height : intrinsicHeight;
             height = dimension(node, "size", 1, environment, width, height, childDimensions.height, maximumHeight, defaultHeight);
-            height = constrain(node, 1, height, environment, width, height, childDimensions.height, maximumHeight);
+            height = pin(environment.pinnedHeight, constrain(node, 1, height, environment, width, height, childDimensions.height, maximumHeight));
             if (Float.compare(width, previousWidth) == 0 && Float.compare(height, previousHeight) == 0) break;
         }
         final Size result = new Size(width, height);
@@ -228,17 +231,21 @@ public final class NativeUiLayout {
         final float availableWidth = width;
         final float availableHeight = height;
         final List<Size> result = new ArrayList<>();
+        final List<Measurement> environments = new ArrayList<>();
         final Grid collection = node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty()
             ? this.grid(node, width, height) : null;
         final float defaultWidth = collection == null ? width : width / collection.columns;
         final float defaultHeight = collection == null ? height : height / collection.rows;
-        for (final var child : node.children())
-            result.add(this.measure(child, new Measurement(availableWidth, availableHeight, 0, 0, defaultWidth, defaultHeight)));
+        for (final var child : node.children()) {
+            environments.add(new Measurement(availableWidth, availableHeight, 0, 0, defaultWidth, defaultHeight));
+            result.add(this.measure(child, environments.getLast()));
+        }
         for (int i = 0; i < result.size(); i++) {
             final var child = node.children().get(i);
             if (!siblingDimension(child)) continue;
             final Size sibling = this.siblingExtent(node, result, i);
-            result.set(i, this.measure(child, new Measurement(availableWidth, availableHeight, sibling.width, sibling.height, defaultWidth, defaultHeight)));
+            environments.set(i, new Measurement(availableWidth, availableHeight, sibling.width, sibling.height, defaultWidth, defaultHeight));
+            result.set(i, this.measure(child, environments.get(i)));
         }
         if (node.type().equals("stack_panel")) {
             final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
@@ -258,25 +265,59 @@ public final class NativeUiLayout {
                     final Size sibling = siblingDimension(child) ? this.siblingExtent(node, result, i) : EMPTY;
                     final float fillWidth = vertical ? availableWidth : remainder;
                     final float fillHeight = vertical ? remainder : availableHeight;
-                    result.set(i, this.measure(child, new Measurement(fillWidth, fillHeight,
-                        sibling.width, sibling.height, fillWidth, fillHeight)));
+                    environments.set(i, new Measurement(fillWidth, fillHeight, sibling.width, sibling.height, fillWidth, fillHeight));
+                    result.set(i, this.measure(child, environments.get(i)));
                 }
             }
         }
+        this.inheritMaximumSiblingSizes(node, result, environments);
         return result;
     }
 
     /**
-     * Native %sm takes the largest size among the parent's children, skipping each child whose own size on that axis
-     * starts with %sm. Sibling %sm controls therefore never size each other.
+     * After the solve, native raises each solved size flagged inherit_max_sibling_width or _height to the largest
+     * size on that axis among all of the parent's children, using the sizes from before any of them changed
+     * (0x140509cd0 with 0x14051b220). The control keeps that size, and native solves its dependents again.
+     */
+    private void inheritMaximumSiblingSizes(final NativeUiScene.Node node, final List<Size> sizes,
+                                            final List<Measurement> environments) {
+        final List<Size> solved = List.copyOf(sizes);
+        for (int i = 0; i < solved.size(); i++) {
+            final var child = node.children().get(i);
+            if (!this.visibleNodes.getOrDefault(child, true)) continue;
+            final Size own = solved.get(i);
+            final boolean inheritWidth = child.flag("inherit_max_sibling_width", false) && !Float.isNaN(own.width);
+            final boolean inheritHeight = child.flag("inherit_max_sibling_height", false) && !Float.isNaN(own.height);
+            if (!inheritWidth && !inheritHeight) continue;
+            float width = own.width, height = own.height;
+            for (final Size sibling : solved) {
+                width = Math.max(width, stored(sibling.width));
+                height = Math.max(height, stored(sibling.height));
+            }
+            final Measurement environment = environments.get(i);
+            sizes.set(i, this.measure(child, new Measurement(environment.width, environment.height, environment.siblingWidth,
+                environment.siblingHeight, environment.defaultWidth, environment.defaultHeight,
+                inheritWidth ? width : UNSOLVED, inheritHeight ? height : UNSOLVED)));
+        }
+    }
+
+    private static float pin(final float pinned, final float value) {
+        return Float.isNaN(pinned) ? value : pinned;
+    }
+
+    /**
+     * Native %sm takes the largest size among all of the parent's children, skipping each child whose own size on
+     * that axis starts with %sm (term builder 0x14050ef34). Sibling %sm controls therefore never size each other.
+     * The control itself counts unless its own size starts with %sm, so a "10px + 100%sm" size depends on itself
+     * and stays unsolved, as does every %sm size that depends on it.
      */
     private Size siblingExtent(final NativeUiScene.Node node, final List<Size> sizes, final int index) {
         float width = 0, height = 0;
         for (int other = 0; other < sizes.size(); other++) {
-            if (other == index) continue;
             final var sibling = node.children().get(other);
-            if (!this.siblingSized(sibling, 0)) width = Math.max(width, sizes.get(other).width);
-            if (!this.siblingSized(sibling, 1)) height = Math.max(height, sizes.get(other).height);
+            final Size size = other == index ? new Size(UNSOLVED, UNSOLVED) : sizes.get(other);
+            if (!this.siblingSized(sibling, 0)) width = Math.max(width, size.width);
+            if (!this.siblingSized(sibling, 1)) height = Math.max(height, size.height);
         }
         return new Size(width, height);
     }
@@ -347,8 +388,8 @@ public final class NativeUiLayout {
         final boolean anchored = !stacked || container.flag("use_child_anchors", false);
         final float offsetX = stacked ? 0 : offset(node, 0, parent.width, size);
         final float offsetY = stacked ? 0 : offset(node, 1, parent.height, size);
-        final float x = parent.x + (anchored ? parent.width * from[0] - size.width * to[0] : 0) + offsetX;
-        final float y = parent.y + (anchored ? parent.height * from[1] - size.height * to[1] : 0) + offsetY;
+        final float x = parent.x + position((anchored ? parent.width * from[0] - size.width * to[0] : 0) + offsetX);
+        final float y = parent.y + position((anchored ? parent.height * from[1] - size.height * to[1] : 0) + offsetY);
         final NativeUiCursorPlacement placement = this.placements.apply(node);
         if (placement != null) this.cursorOffsets.put(node, new CursorOffset(placement, offsetX, offsetY));
         final Rect bounds = new Rect(x, y, size.width, size.height);
@@ -477,13 +518,14 @@ public final class NativeUiLayout {
 
     /**
      * Applies the native bounds: a larger sum takes the maximum, and a smaller one rises to the minimum. A minimum
-     * above the maximum therefore wins only when the sum is at or below the maximum.
+     * above the maximum therefore wins only when the sum is at or below the maximum. Nothing raises a negative size
+     * to zero; such a control has no visible area, so it draws nothing and takes no input.
      */
     private float constrain(final NativeUiScene.Node node, final int axis, final float size,
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum) {
-        final float lower = this.bound(node, "min_size", axis, environment, width, height, content, maximum, MINIMUM_SIZE);
-        final float upper = this.bound(node, "max_size", axis, environment, width, height, content, maximum, MAXIMUM_SIZE);
+        final float lower = this.bound(node, "min_size", axis, environment, width, height, content, maximum, MINIMUM_VALUE);
+        final float upper = this.bound(node, "max_size", axis, environment, width, height, content, maximum, MAXIMUM_VALUE);
         if (Float.isNaN(size) || Float.isNaN(lower) || Float.isNaN(upper)) return UNSOLVED;
         return size > upper ? upper : Math.max(size, lower);
     }
@@ -500,11 +542,12 @@ public final class NativeUiLayout {
                                    final Measurement environment, final float width, final float height,
                                    final float content, final float maximum, final float fallback) {
         final NativeUiDimension dimension = this.dimensionValue(node, key, axis);
-        if (dimension == null) return Math.max(0, fallback);
+        if (dimension == null) return fallback;
         final float parent = axis == 0 ? environment.width : environment.height;
         final float sibling = axis == 0 ? environment.siblingWidth : environment.siblingHeight;
-        // Math.max keeps NaN, so an unsolved dependency stays unsolved. Overflow reaches the native range in constrain.
-        return Math.max(0, dimension.resolve(parent, content, maximum, width, height, sibling, fallback));
+        // Native stores a negative sum as computed (setter 0x140512a30), so dependents see it. NaN stays unsolved,
+        // and overflow reaches the native range in constrain.
+        return dimension.resolve(parent, content, maximum, width, height, sibling, fallback);
     }
 
     public static float dimension(final JsonElement value, final float parent, final float content, final float maximum) {
@@ -523,7 +566,15 @@ public final class NativeUiLayout {
 
     private float offset(final NativeUiScene.Node node, final int axis, final float parent, final Size size) {
         final var dimension = this.dimensionValue(node, "offset", axis);
-        return dimension == null ? 0 : signed(dimension.resolve(parent, 0, 0, size.width, size.height, 0, 0));
+        return dimension == null ? 0 : dimension.resolve(parent, 0, 0, size.width, size.height, 0, 0);
+    }
+
+    /**
+     * Native solves a control's position like its size (binder 0x1405196c0, solver 0x14051a6d0): the parent
+     * anchor point, less the control's own anchor point, plus the authored offset, clamped to the native range.
+     */
+    private static float position(final float value) {
+        return value > MAXIMUM_VALUE ? MAXIMUM_VALUE : Math.max(value, MINIMUM_VALUE);
     }
 
     private boolean contentDimension(final NativeUiScene.Node node, final int axis) {
@@ -540,12 +591,8 @@ public final class NativeUiLayout {
     }
 
     private static float bounded(final float value) {
-        return Math.max(0, signed(value));
-    }
-
-    private static float signed(final float value) {
         if (!Float.isFinite(value) || Math.abs(value) > LIMIT) throw new IllegalArgumentException("Native UI dimension exceeds layout limits");
-        return value;
+        return Math.max(0, value);
     }
 
     private Grid grid(final NativeUiScene.Node node, final float width, final float height) {
@@ -668,7 +715,14 @@ public final class NativeUiLayout {
         }
     }
 
-    private record Measurement(float width, float height, float siblingWidth, float siblingHeight, float defaultWidth, float defaultHeight) {}
+    /** A pinned size (not NaN) replaces the computed one, as an inherited maximum sibling size does natively. */
+    private record Measurement(float width, float height, float siblingWidth, float siblingHeight, float defaultWidth,
+                               float defaultHeight, float pinnedWidth, float pinnedHeight) {
+        Measurement(final float width, final float height, final float siblingWidth, final float siblingHeight,
+                    final float defaultWidth, final float defaultHeight) {
+            this(width, height, siblingWidth, siblingHeight, defaultWidth, defaultHeight, UNSOLVED, UNSOLVED);
+        }
+    }
 
     private static Size stored(final Size size) {
         return Float.isNaN(size.width) || Float.isNaN(size.height) ? new Size(stored(size.width), stored(size.height)) : size;

@@ -22,6 +22,7 @@ public final class BedrockLocatorBar {
     private static final LocatorBarSession SESSION = new LocatorBarSession();
     private static final LocatorBarImages IMAGES = new LocatorBarImages();
     private static final LocatorBarMotion MOTION = new LocatorBarMotion();
+    private static final LocatorBarExperience EXPERIENCE = new LocatorBarExperience();
     private static final int WIDTH = 182;
     private static final int HEIGHT = 5;
     private static final long ANIMATION_START = Util.getNanos();
@@ -45,8 +46,15 @@ public final class BedrockLocatorBar {
         return SESSION.snapshot() != null && IMAGES.hasBackground();
     }
 
-    public static boolean hasWaypoints(final boolean javaWaypoints) {
-        return active() ? !SESSION.snapshot().waypoints().isEmpty() : javaWaypoints;
+    /**
+     * Native 1.26.60.5 predicate 0x144b64630 shows groups in Creative and otherwise only after five quiet seconds of
+     * experience, including in Spectator. The experience bar or an empty slot takes its place meanwhile.
+     */
+    public static boolean hasWaypoints(final boolean javaWaypoints, final boolean creative, final int level,
+            final float progress) {
+        if (!active()) return javaWaypoints;
+        return !SESSION.snapshot().waypoints().isEmpty()
+                && EXPERIENCE.showsLocator(Util.getNanos(), creative, level, progress);
     }
 
     public static void background(final GuiGraphicsExtractor graphics) {
@@ -116,6 +124,7 @@ public final class BedrockLocatorBar {
         SESSION.clear();
         IMAGES.clear();
         MOTION.clear();
+        EXPERIENCE.clear();
         previousFrame = 0;
     }
 

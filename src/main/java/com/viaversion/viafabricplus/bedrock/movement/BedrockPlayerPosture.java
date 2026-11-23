@@ -5,16 +5,21 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 
+import java.util.regex.Pattern;
+
 /** Native block-space probes. Entity overlap does not prevent a native posture change. */
 public final class BedrockPlayerPosture {
 
-    public static final float CROUCHING_HEIGHT = 1.49F;
     private static final float PROBE_INSET = 0.01F;
+    // Matches the native SemVersion grammar: numeric core components with optional pre-release and build parts.
+    private static final Pattern VERSION = Pattern.compile("(0|[1-9]\\d{0,4})(?:\\.(0|[1-9]\\d{0,4})(?:\\.(0|[1-9]\\d{0,4})"
+            + "(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?");
 
     private BedrockPlayerPosture() {
     }
@@ -26,7 +31,7 @@ public final class BedrockPlayerPosture {
     }
 
     public static boolean fits(final Player player, final Pose pose) {
-        final AABB probe = probe(player.getBoundingBox(), pose);
+        final AABB probe = probe(player.getBoundingBox(), pose, sneakShape());
         for (final var collision : player.level().getBlockCollisions(player, probe)) {
             if (!collision.isEmpty()) {
                 return false;
@@ -35,10 +40,16 @@ public final class BedrockPlayerPosture {
         return true;
     }
 
-    static AABB probe(final AABB body, final Pose pose) {
+    /** The sneaking body and camera for the current world, or the current shape before its StartGame version arrives. */
+    public static SneakShape sneakShape() {
+        final String version = BedrockNativeBlocks.baseGameVersion();
+        return version == null ? SneakShape.CURRENT : SneakShape.forBaseGameVersion(version);
+    }
+
+    static AABB probe(final AABB body, final Pose pose, final SneakShape sneak) {
         final float height = switch (pose) {
             case STANDING -> 1.8F;
-            case CROUCHING -> CROUCHING_HEIGHT;
+            case CROUCHING -> sneak.height();
             case SWIMMING -> 0.6F;
             default -> throw new IllegalArgumentException("Unsupported posture probe");
         };
@@ -58,6 +69,29 @@ public final class BedrockPlayerPosture {
             minZ = maxZ = (minZ + maxZ) * 0.5F;
         }
         return new AABB(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /**
+     * Native Player construction (0x1402b5670) keeps the 1.8 block sneaking body and 0.125 camera drop when the world's
+     * base game version is a valid version below 1.20.10. A wildcard or unparsable version uses the current shape.
+     */
+    public record SneakShape(float height, float eyeHeight) {
+
+        public static final SneakShape CURRENT = new SneakShape(1.49F, 1.27F);
+        public static final SneakShape LEGACY = new SneakShape(1.8F, 1.62F - 0.125F);
+
+        static SneakShape forBaseGameVersion(final String version) {
+            final var matcher = VERSION.matcher(version);
+            if (!matcher.matches()) {
+                return CURRENT;
+            }
+            final int major = Integer.parseInt(matcher.group(1));
+            final int minor = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
+            final int patch = matcher.group(3) == null ? 0 : Integer.parseInt(matcher.group(3));
+            final boolean legacy = major != 1 ? major < 1 : minor != 20 ? minor < 20 : patch < 10;
+            return legacy ? LEGACY : CURRENT;
+        }
+
     }
 
 }

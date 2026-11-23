@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockSignText;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockSignText;
 import java.util.function.Function;
@@ -37,6 +38,7 @@ public abstract class MixinAbstractSignRenderer {
                                                     @Local(argsOnly = true) final SignRenderState state) {
         if (!BedrockInputPermissions.isBedrockConnection()) return original.call(text, filtered, prepare);
         final int width = state instanceof HangingSignRenderState ? BedrockSignText.HANGING_WIDTH : BedrockSignText.STANDING_WIDTH;
-        return original.call(text, filtered, BedrockSignText.rows(this.font, text.getMessages(filtered), width));
+        final boolean persistFormatting = ((IBedrockSignText) text).viaFabricPlusBedrock$persistFormatting();
+        return original.call(text, filtered, BedrockSignText.rows(this.font, text.getMessages(filtered), width, persistFormatting));
     }
 }

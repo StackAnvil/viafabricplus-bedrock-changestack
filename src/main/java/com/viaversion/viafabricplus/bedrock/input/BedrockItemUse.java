@@ -244,9 +244,23 @@ public final class BedrockItemUse {
 
     public static BlockHitResult blockHit(final BlockHitResult hit, final boolean frameRepeat) {
         final var player = Minecraft.getInstance().player;
-        return held && frameRepeat && INPUT.blockActive() && player != null
-                && player.getMainHandItem().getItem() instanceof BlockItem
-                ? PATH.select(player.getEyePosition(1F), hit) : hit;
+        // Native reads the actor's motion here, not the post-tick position delta that paces the repeat.
+        return frameRepeat && repeatsBuild(player)
+            ? PATH.select(player.getEyePosition(1F), hit, player.getDeltaMovement(), player.isShiftKeyDown()) : hit;
+    }
+
+    /** A held repeat with an established line can build while the crosshair shows air or an entity. */
+    public static HitResult repeatHit(final HitResult hit) {
+        final var player = Minecraft.getInstance().player;
+        if (hit == null || hit.getType() == HitResult.Type.BLOCK || !repeatsBuild(player)) {
+            return hit;
+        }
+        final BlockHitResult line = PATH.lineHit(player.getEyePosition(1F), hit);
+        return line == null ? hit : line;
+    }
+
+    private static boolean repeatsBuild(final Player player) {
+        return held && INPUT.blockActive() && player != null && player.getMainHandItem().getItem() instanceof BlockItem;
     }
 
     /**

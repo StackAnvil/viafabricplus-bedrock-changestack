@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.client.gui.Font;
@@ -19,7 +20,8 @@ import net.minecraft.util.StringDecomposer;
 /**
  * Wraps sign text into rows like the Bedrock 1.26.60.5 client. The native layout (0x140e69dd0) breaks lines at spaces
  * and line breaks, and all lines share one budget of four rows. A word wider than the row is broken with a hyphen
- * (0x140e6b010). Java clips each line at the row width instead.
+ * (0x140e6b010). Java clips each line at the row width instead. Without PersistFormatting, the native client draws each
+ * row without the formatting of the rows before it, including the rows of a wrapped line (0x146a94fe0).
  */
 public final class BedrockSignText {
     public static final int STANDING_WIDTH = 89;
@@ -32,39 +34,66 @@ public final class BedrockSignText {
      * Prepares the messages of one sign face for {@code SignText.getRenderMessages}, which caches the result. The
      * first message lays out the whole face. Each call then returns the next row.
      */
-    public static Function<Component, FormattedCharSequence> rows(final Font font, final List<Component> messages, final int width) {
+    public static Function<Component, FormattedCharSequence> rows(final Font font, final List<Component> messages, final int width,
+                                                                  final boolean persistFormatting) {
         final FormattedCharSequence[][] rows = {null};
         final int[] next = {0};
         return message -> {
-            if (rows[0] == null) rows[0] = rows(messages, width, glyphs -> font.width(sequence(glyphs)));
+            if (rows[0] == null) rows[0] = rows(messages, width, persistFormatting, glyphs -> font.width(sequence(glyphs)));
             return next[0] < rows[0].length ? rows[0][next[0]++] : FormattedCharSequence.EMPTY;
         };
     }
 
-    static FormattedCharSequence[] rows(final List<Component> messages, final int width, final ToIntFunction<List<Glyph>> measure) {
+    static FormattedCharSequence[] rows(final List<Component> messages, final int width, final boolean persistFormatting,
+                                        final ToIntFunction<List<Glyph>> measure) {
         final List<List<Glyph>> lines = new ArrayList<>(messages.size());
+        final List<Style> bases = new ArrayList<>(messages.size());
         for (final Component message : messages) {
             final List<Glyph> line = new ArrayList<>();
-            StringDecomposer.iterateFormatted(message, Style.EMPTY, (index, style, codePoint) -> line.add(new Glyph(codePoint, style)));
+            // Each styled part starts where a formatting code stood in the Bedrock text.
+            message.visit((style, text) -> {
+                final int start = line.size();
+                StringDecomposer.iterateFormatted(text, style, (index, glyphStyle, codePoint) -> line.add(new Glyph(codePoint, glyphStyle, line.size() == start)));
+                return Optional.empty();
+            }, Style.EMPTY);
             lines.add(line);
+            bases.add(message.getStyle());
         }
         final FormattedCharSequence[] result = new FormattedCharSequence[messages.size()];
         Arrays.fill(result, FormattedCharSequence.EMPTY);
-        final List<List<Glyph>> rows = layout(lines, width, measure);
+        final List<List<Glyph>> rows = layout(lines, persistFormatting ? null : bases, width, measure);
         for (int i = 0; i < Math.min(result.length, rows.size()); i++) result[i] = sequence(rows.get(i));
         return result;
     }
 
-    /** Lays out the lines into at most four rows of at most {@code width} units. */
-    static List<List<Glyph>> layout(final List<List<Glyph>> lines, final int width, final ToIntFunction<List<Glyph>> measure) {
+    /**
+     * Lays out the lines into at most four rows of at most {@code width} units. With {@code bases}, the rows that
+     * continue a wrapped line start again from the base style of their line.
+     */
+    static List<List<Glyph>> layout(final List<List<Glyph>> lines, final List<Style> bases, final int width,
+                                    final ToIntFunction<List<Glyph>> measure) {
         final List<List<Glyph>> rows = new ArrayList<>(ROWS);
-        final int hyphenWidth = measure.applyAsInt(List.of(new Glyph('-', Style.EMPTY)));
-        for (final List<Glyph> line : lines) {
-            if (rows.size() == ROWS) break;
+        final int hyphenWidth = measure.applyAsInt(List.of(new Glyph('-', Style.EMPTY, false)));
+        for (int i = 0; i < lines.size() && rows.size() < ROWS; i++) {
+            final List<Glyph> line = lines.get(i);
+            final int first = rows.size();
             if (line.isEmpty()) rows.add(line);
             else wrap(line, width, hyphenWidth, measure, rows);
+            if (bases == null) continue;
+            for (int row = first + 1; row < rows.size(); row++) rows.set(row, restart(rows.get(row), bases.get(i)));
         }
         return rows;
+    }
+
+    /** Drops the formatting carried in from the previous row. Formatting that starts within the row still applies. */
+    private static List<Glyph> restart(final List<Glyph> row, final Style base) {
+        final List<Glyph> result = new ArrayList<>(row.size());
+        boolean carried = true;
+        for (final Glyph glyph : row) {
+            carried &= !glyph.styleStart();
+            result.add(carried ? new Glyph(glyph.codePoint(), base, false) : glyph);
+        }
+        return result;
     }
 
     private static void wrap(final List<Glyph> line, final int width, final int hyphenWidth,
@@ -110,7 +139,7 @@ public final class BedrockSignText {
         final int hyphenated = fit(text, width, hyphenWidth, measure);
         if (!hyphenates(text, hyphenated)) return new Split(text.subList(0, plain), text.size() - plain);
         final List<Glyph> head = new ArrayList<>(text.subList(0, hyphenated));
-        head.add(new Glyph('-', head.getLast().style()));
+        head.add(new Glyph('-', head.getLast().style(), false));
         return new Split(head, text.size() - hyphenated);
     }
 
@@ -157,7 +186,8 @@ public final class BedrockSignText {
         };
     }
 
-    record Glyph(int codePoint, Style style) {}
+    /** {@code styleStart} marks the first glyph after a formatting code. */
+    record Glyph(int codePoint, Style style, boolean styleStart) {}
 
     private record Split(List<Glyph> head, int tail) {}
 }

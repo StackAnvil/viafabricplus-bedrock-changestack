@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.input;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.equine.Horse;
@@ -37,6 +38,14 @@ final class BedrockHorseMovementTest {
         assertEquals(1.0625F, BedrockHorseMovement.maxUpStep(horseOn(Blocks.AIR, Blocks.STONE)));
         assertEquals(0.5625F, BedrockHorseMovement.maxUpStep(horseOn(Blocks.HONEY_BLOCK, Blocks.STONE)));
         assertEquals(0.5625F, BedrockHorseMovement.maxUpStep(horseOn(Blocks.AIR, Blocks.HONEY_BLOCK)));
+    }
+
+    @Test
+    void jumpReducingBlocksAlsoReduceTheRiddenJumpBoost() {
+        final float onStone = BedrockHorseMovement.jumpPower(jumpingHorse(horseOn(Blocks.AIR, Blocks.STONE)), 0.5F);
+        final float onHoney = BedrockHorseMovement.jumpPower(jumpingHorse(horseOn(Blocks.AIR, Blocks.HONEY_BLOCK)), 0.5F);
+        assertEquals(0.7F * 0.5F + 0.2F, onStone, 1.0E-6F);
+        assertEquals(Blocks.HONEY_BLOCK.getJumpFactor() * onStone, onHoney, 1.0E-6F);
     }
 
     @Test
@@ -72,6 +81,12 @@ final class BedrockHorseMovementTest {
         assertTrue(BedrockHorseMovement.isNativeHorse(mock(Mule.class)));
         assertFalse(BedrockHorseMovement.isNativeHorse(mock(Camel.class)));
         assertFalse(BedrockHorseMovement.isNativeHorse(mock(Llama.class)));
+    }
+
+    private static AbstractHorse jumpingHorse(final AbstractHorse horse) {
+        when(horse.getAttributeValue(Attributes.JUMP_STRENGTH)).thenReturn(0.7D);
+        when(horse.getJumpBoostPower()).thenReturn(0.2F);
+        return horse;
     }
 
     private static AbstractHorse horseOn(final Block feet, final Block below) {

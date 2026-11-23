@@ -31,16 +31,31 @@ final class BedrockSignTextTest {
         final var red = Style.EMPTY.withColor(ChatFormatting.RED);
         final FormattedCharSequence[] rows = BedrockSignText.rows(
             List.of(Component.literal("abcdefghijkl").setStyle(red), Component.empty(), Component.empty(), Component.empty()),
-            30, BedrockSignTextTest::width);
+            30, true, BedrockSignTextTest::width);
         assertEquals(List.of("abcd-", "efgh-", "ijkl", ""), text(rows));
         final Set<TextColor> colors = new HashSet<>();
-        for (final FormattedCharSequence row : rows) {
-            row.accept((index, style, codePoint) -> {
-                colors.add(style.getColor());
-                return true;
-            });
-        }
+        for (final FormattedCharSequence row : rows) colors.addAll(colors(row));
         assertEquals(Set.of(red.getColor()), colors);
+    }
+
+    @Test
+    void withoutPersistFormattingWrappedRowsKeepOnlyTheirOwnFormatting() {
+        // ViaBedrock gives the line's root the sign color and each formatting code its own part.
+        final Style black = Style.EMPTY.withColor(0x000000);
+        final Style red = Style.EMPTY.withColor(ChatFormatting.RED);
+        final List<Component> messages = List.of(
+            Component.empty().setStyle(black).append(Component.literal("abcdefgh").setStyle(red)),
+            Component.empty().setStyle(black).append(Component.literal("aa ")).append(Component.literal("bbbb").setStyle(red)),
+            Component.empty(), Component.empty());
+        final FormattedCharSequence[] reset = BedrockSignText.rows(messages, 30, false, BedrockSignTextTest::width);
+        assertEquals(List.of("abcd-", "efgh", "aa ", "bbbb"), text(reset));
+        assertEquals(Set.of(red.getColor()), colors(reset[0]));
+        assertEquals(Set.of(black.getColor()), colors(reset[1]));
+        // A code inside a continuation row still applies, as the native row keeps that code.
+        assertEquals(Set.of(red.getColor()), colors(reset[3]));
+
+        final FormattedCharSequence[] persisted = BedrockSignText.rows(messages, 30, true, BedrockSignTextTest::width);
+        assertEquals(Set.of(red.getColor()), colors(persisted[1]));
     }
 
     @Test
@@ -63,7 +78,7 @@ final class BedrockSignTextTest {
         final List<Component> messages = new ArrayList<>();
         for (final String line : lines) messages.add(Component.literal(line));
         while (messages.size() < 4) messages.add(Component.empty());
-        return text(BedrockSignText.rows(messages, width, BedrockSignTextTest::width));
+        return text(BedrockSignText.rows(messages, width, true, BedrockSignTextTest::width));
     }
 
     private static List<String> text(final FormattedCharSequence[] rows) {
@@ -77,6 +92,15 @@ final class BedrockSignTextTest {
             result.add(text.toString());
         }
         return result;
+    }
+
+    private static Set<TextColor> colors(final FormattedCharSequence row) {
+        final Set<TextColor> colors = new HashSet<>();
+        row.accept((index, style, codePoint) -> {
+            colors.add(style.getColor());
+            return true;
+        });
+        return colors;
     }
 
     /** Spaces are 4 units, wide characters 9 and other glyphs 6, as in the Bedrock bitmap font. */

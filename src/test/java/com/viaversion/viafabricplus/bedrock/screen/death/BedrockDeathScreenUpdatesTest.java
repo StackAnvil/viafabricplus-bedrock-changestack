@@ -19,6 +19,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -234,6 +235,82 @@ class BedrockDeathScreenUpdatesTest {
         }
     }
 
+    @Test
+    void controlsAppearAfterOneSecondAndJavaWidgetRebuildsDoNotRestartTheStage() {
+        final var fixture = new Fixture();
+        final var screen = fixture.screen("Initial reason");
+        screen.rebuild(0, false);
+        for (int tick = 0; tick < BedrockDeathScreenStages.MESSAGE_TICKS; tick++) {
+            assertFalse(BedrockDeathScreenStages.messageShown(screen, false), "Tick " + tick);
+            screen.tickStage(false);
+        }
+        assertTrue(BedrockDeathScreenStages.messageShown(screen, false));
+        for (int tick = BedrockDeathScreenStages.MESSAGE_TICKS; tick < BedrockDeathScreenStages.BUTTON_TICKS; tick++) {
+            assertFalse(screen.exitButtons().getFirst().visible, "Tick " + tick);
+            screen.tickStage(false);
+        }
+        assertEquals(List.of("deathScreen.respawn", "menu.game"), screen.labels());
+        assertTrue(screen.exitButtons().stream().allMatch(button -> button.visible && button.active));
+
+        // Java restarts delayTicker in init after a resize or when the game menu returns to the screen.
+        screen.rebuild((int) screen.field("delayTicker"), false);
+        assertTrue(screen.exitButtons().stream().allMatch(button -> button.visible && button.active));
+    }
+
+    @Test
+    void hardcorePlacesExitWorldAboveSpectateWorld() {
+        final var fixture = new Fixture();
+        final var screen = new TestDeathScreen("Reason", fixture.player, true);
+        screen.rebuild(BedrockDeathScreenStages.BUTTON_TICKS, false);
+        final var spectate = screen.exitButtons().get(0);
+        final var exit = screen.exitButtons().get(1);
+        assertEquals(List.of("deathScreen.spectate", "death_screen.viafabricplus.exit_world"), screen.labels());
+        assertTrue(exit.getY() < spectate.getY(), "Exit world is the primary action");
+        assertEquals("death_screen.viafabricplus.saving", key(BedrockDeathScreenStages.progress(screen)));
+    }
+
+    @Test
+    void respawnRequestHidesTheContentThenShowsProgressAfterTheInitialWait() {
+        final var fixture = new Fixture();
+        final var client = Minecraft.getInstance();
+        client.player = fixture.player;
+        when(client.getConnection()).thenReturn(fixture.owner);
+        final var screen = fixture.screen("Reason");
+        screen.rebuild(BedrockDeathScreenStages.BUTTON_TICKS, false);
+        fixture.updates.respawn(fixture.owner, fixture.owner, fixture.player, screen);
+        assertTrue(BedrockDeathScreenUpdates.respawning(screen));
+        screen.tickStage(true);
+        assertFalse(BedrockDeathScreenStages.messageShown(screen, true));
+        assertTrue(screen.exitButtons().stream().noneMatch(button -> button.visible || button.active));
+        assertFalse(BedrockDeathScreenUpdates.loading(screen));
+        fixture.tick(500, screen);
+        assertTrue(BedrockDeathScreenUpdates.loading(screen));
+        assertEquals("death_screen.viafabricplus.respawning", key(BedrockDeathScreenStages.progress(screen)));
+        verify(fixture.player).respawn();
+    }
+
+    @Test
+    void gameMenuNeedsEnabledControlsAndReturnsToTheRetainedScreen() {
+        final var fixture = new Fixture();
+        final var screen = fixture.screen("Initial reason");
+        screen.rebuild(BedrockDeathScreenStages.BUTTON_TICKS - 1, false);
+        assertFalse(fixture.updates.gameMenu(fixture.owner, fixture.player, screen), "Controls are not shown yet");
+        screen.tickStage(false);
+        assertTrue(fixture.updates.gameMenu(fixture.owner, fixture.player, screen));
+        assertTrue(fixture.receive(mock(Screen.class), fixture.screen("Late reason")), "The menu stays open");
+
+        final var reentry = fixture.updates.automaticScreen(fixture.owner, fixture.player, fixture.screen(""));
+        assertSame(screen, reentry, "Closing the menu returns to the same death screen");
+        assertEquals("Late reason", screen.bedrockDeathReason().getString());
+
+        fixture.updates.respawn(fixture.owner, fixture.owner, fixture.player, screen);
+        assertFalse(fixture.updates.gameMenu(fixture.owner, fixture.player, screen), "A pending respawn keeps the route");
+    }
+
+    private static String key(final Component component) {
+        return ((TranslatableContents) component.getContents()).getKey();
+    }
+
     private static final class Fixture {
         private long time;
         private final BedrockDeathScreenUpdates updates = new BedrockDeathScreenUpdates(() -> this.time);
@@ -270,7 +347,28 @@ class BedrockDeathScreenUpdatesTest {
     /** Headless bridge for the fields supplied by DeathScreenAccess in the installed client. */
     private static final class TestDeathScreen extends DeathScreen implements DeathScreenAccess {
         private TestDeathScreen(final String reason, final LocalPlayer player) {
-            super(Component.literal(reason), false, player);
+            this(reason, player, false);
+        }
+
+        private TestDeathScreen(final String reason, final LocalPlayer player, final boolean hardcore) {
+            super(Component.literal(reason), hardcore, player);
+        }
+
+        /** Mirrors Java's rebuildWidgets plus the installed init injections. */
+        private void rebuild(final int previousDelay, final boolean pending) {
+            this.clearWidgets();
+            this.init();
+            BedrockDeathScreenStages.arrange(this, previousDelay, pending);
+        }
+
+        /** Mirrors Java's tick plus the installed tick injection. */
+        private void tickStage(final boolean pending) {
+            this.tick();
+            BedrockDeathScreenStages.update(this, pending);
+        }
+
+        private List<String> labels() {
+            return this.exitButtons().stream().map(button -> key(button.getMessage())).toList();
         }
 
         private Object field(final String name) {
@@ -287,14 +385,18 @@ class BedrockDeathScreenUpdatesTest {
         private List<Button> exitButtons() { return (List<Button>) this.field("exitButtons"); }
 
         @Override public List<Button> bedrockDeathButtons() { return this.exitButtons(); }
+        @Override public int bedrockDeathDelay() { return (int) this.field("delayTicker"); }
+        @Override public void bedrockDeathDelay(final int delay) { this.set("delayTicker", delay); }
         @Override public LocalPlayer bedrockDeathPlayer() { return (LocalPlayer) this.field("player"); }
         @Override public boolean bedrockDeathHardcore() { return (boolean) this.field("hardcore"); }
         @Override public Component bedrockDeathReason() { return (Component) this.field("causeOfDeath"); }
-        @Override public void bedrockDeathReason(final Component reason) {
+        @Override public void bedrockDeathReason(final Component reason) { this.set("causeOfDeath", reason); }
+
+        private void set(final String name, final Object value) {
             try {
-                final Field field = DeathScreen.class.getDeclaredField("causeOfDeath");
+                final Field field = DeathScreen.class.getDeclaredField(name);
                 field.setAccessible(true);
-                field.set(this, reason);
+                field.set(this, value);
             } catch (ReflectiveOperationException error) {
                 throw new AssertionError(error);
             }

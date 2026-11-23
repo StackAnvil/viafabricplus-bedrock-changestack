@@ -35,6 +35,17 @@ class FogStackTest {
     }
 
     @Test
+    void partialBiomeCoverageWithoutDataDefaultFadesToBlackAtDistanceZero() {
+        final var state = new FogState(List.of(), Map.of("minecraft:the_end", RED_BIOME), Map.of());
+        final List<String> samples = new ArrayList<>();
+        for (int i = 0; i < FogStack.BIOME_SAMPLES.length; i++) {
+            samples.add(i % 3 == 0 ? "minecraft:the_end" : "minecraft:plains");
+        }
+        // The undefined two thirds take native's zeroed setting instead of repeating the red End fog.
+        assertEquals(new FogSetting(1F / 3F, 0, 0, 0, 32F / 3F), FogStack.resolve(state, "air", samples, 176));
+    }
+
+    @Test
     void topmostCommandDefiningTheMediumReplacesBiomesAndDefaults() {
         final var blue = new FogState.Distance(8, 16, 0x0000FF, false);
         final var state = new FogState(List.of(

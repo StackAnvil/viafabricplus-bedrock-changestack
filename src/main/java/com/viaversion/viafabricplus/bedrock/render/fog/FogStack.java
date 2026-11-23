@@ -31,7 +31,8 @@ final class FogStack {
      * Native FogManager::calculateCurrentDistanceSetting (0x142148a80) walks the layers from the top. Each layer adds
      * the remaining weight times the sum of its defined samples divided by its sample count, then keeps the weight of
      * its undefined samples for the layers below. A command layer holds one sample, so the topmost command that
-     * defines the medium takes all weight. The biome layer holds one sample per biome position.
+     * defines the medium takes all weight. The biome layer holds one sample per biome position. The data default
+     * comes last (fallback lambda 0x1421c9ad0) and any weight left after it adds black at distance 0.
      *
      * @param biomes the biome key at each sample position, or null where none is known
      * @param distance the native fog distance that scales render-relative settings
@@ -75,9 +76,10 @@ final class FogStack {
             if (defined == layer.size()) return new FogSetting(red, green, blue, start, end);
             weight *= 1F - (float) defined / layer.size();
         }
+        // Native would resolve black fog at distance 0 here. No defined layer usually means the world's fog data has
+        // not arrived, so keep Java fog instead.
         if (weight >= 1F) return null;
-        // Native fills the rest from an engine fallback whose values are not established; spread it proportionally.
-        final float resolved = 1F - weight;
-        return new FogSetting(red / resolved, green / resolved, blue / resolved, start / resolved, end / resolved);
+        // Native fills the rest with a zeroed setting: black, start and end 0 (0x152945670, set by 0x1421ccd30).
+        return new FogSetting(red, green, blue, start, end);
     }
 }

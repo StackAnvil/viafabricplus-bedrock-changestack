@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.equine.Donkey;
 import net.minecraft.world.entity.animal.equine.Horse;
@@ -30,10 +32,25 @@ public final class BedrockHorseMovement {
 
     /** The ridden step height, limited on blocks that also reduce the native jump factor. */
     public static float maxUpStep(final AbstractHorse horse) {
+        return blockJumpFactor(horse) < 1F ? JUMP_REDUCED_STEP : RIDDEN_STEP;
+    }
+
+    /** The ridden jump velocity; native applies the block jump factor to the jump boost as well. */
+    public static float jumpPower(final AbstractHorse horse, final float scale) {
+        final float factor = blockJumpFactor(horse);
+        return (float) horse.getAttributeValue(Attributes.JUMP_STRENGTH) * scale * factor + horse.getJumpBoostPower() * factor;
+    }
+
+    /** Whether native keeps counting this vehicle's jump charge from the cooldown when jump is pressed again. */
+    public static boolean chargesFromCooldown(final Entity vehicle) {
+        return vehicle instanceof AbstractHorse horse && applies(horse);
+    }
+
+    private static float blockJumpFactor(final AbstractHorse horse) {
         final var level = horse.level();
         final float here = level.getBlockState(horse.blockPosition()).getBlock().getJumpFactor();
         final float below = level.getBlockState(horse.getBlockPosBelowThatAffectsMyMovement()).getBlock().getJumpFactor();
-        return (here == 1F ? below : here) < 1F ? JUMP_REDUCED_STEP : RIDDEN_STEP;
+        return here == 1F ? below : here;
     }
 
     /** Move the horse yaw part of the way toward the rider yaw, as native ground rotation does each tick. */

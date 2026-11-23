@@ -426,5 +426,9 @@
   "cartography.viafabricplus.lock": "Lock Map",
   "cartography.viafabricplus.locator": "Map that Shows Players",
   "cartography.viafabricplus.loading_images": "Loading images…",
-  "cartography.viafabricplus.missing_images": "Built-in images unavailable"
+  "cartography.viafabricplus.missing_images": "Built-in images unavailable",
+
+  "death_screen.viafabricplus.exit_world": "Exit World",
+  "death_screen.viafabricplus.respawning": "Respawning...",
+  "death_screen.viafabricplus.saving": "Saving..."
 }

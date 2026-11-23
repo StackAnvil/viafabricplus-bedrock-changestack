@@ -93,14 +93,19 @@ public abstract class MixinItemUseControl {
         target = "Lnet/minecraft/client/MouseHandler;handleAccumulatedMovement()V", shift = At.Shift.AFTER))
     private void repeatAfterCameraInput(final boolean renderLevel, final CallbackInfo ci) {
         BedrockItemUse.refresh();
-        final var player = ((Minecraft) (Object) this).player;
+        final var client = (Minecraft) (Object) this;
+        final var player = client.player;
         if (player != null && !player.isUsingItem() && BedrockItemUse.frameReady()) {
             this.pick(1F);
+            // Use a line target for this repeat only; the crosshair keeps showing the air or entity hit.
+            final HitResult visible = client.hitResult;
+            client.hitResult = BedrockItemUse.repeatHit(visible);
             this.viaFabricPlusBedrock$frameRepeat = true;
             try {
                 this.startUseItem();
             } finally {
                 this.viaFabricPlusBedrock$frameRepeat = false;
+                client.hitResult = visible;
             }
         }
     }

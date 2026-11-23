@@ -46,6 +46,11 @@ public abstract class MixinHorsePhysicsState implements PhysicalStateAccess.Hors
         return BedrockHorseMovement.applies(horse) ? new Vec2(rotation.x, BedrockHorseMovement.easeYaw(horse.getYRot(), rotation.y)) : rotation;
     }
 
+    @WrapOperation(method = "executeRidersJump", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/animal/equine/AbstractHorse;getJumpPower(F)F"), require = 1, allow = 1)
+    private float reduceNativeJumpBoostOnHoney(final AbstractHorse horse, final float scale, final Operation<Float> original) {
+        return BedrockHorseMovement.applies(horse) ? BedrockHorseMovement.jumpPower(horse, scale) : original.call(horse, scale);
+    }
+
     @Override
     public void captureHorsePhysics(final PhysicalState.Builder state) {
         final var data = ((AbstractHorse) (Object) this).getEntityData();

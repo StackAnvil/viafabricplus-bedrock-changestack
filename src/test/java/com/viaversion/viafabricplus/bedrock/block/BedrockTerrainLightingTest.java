@@ -168,6 +168,38 @@ class BedrockTerrainLightingTest {
     }
 
     @Test
+    void fallbackFacesUseOneLightWithoutAmbientOcclusion() {
+        // Native callback 0x146acea60: a face without an AO exponent takes the per-channel maximum of its cell
+        // and the next cell along the normal for all four vertices, with AO 1. The bright opaque neighbors
+        // around the face cell must not raise or darken any corner.
+        final BlockAndTintGetter level = (BlockAndTintGetter) Proxy.newProxyInstance(BlockAndTintGetter.class.getClassLoader(),
+                new Class<?>[]{BlockAndTintGetter.class}, (_, method, arguments) -> switch (method.getName()) {
+                    case "cardinalLighting" -> CardinalLighting.DEFAULT;
+                    case "getBlockState" -> {
+                        final BlockPos pos = (BlockPos) arguments[0];
+                        yield pos.getX() == 0 && pos.getY() == 0 ? Blocks.AIR.defaultBlockState() : Blocks.STONE.defaultBlockState();
+                    }
+                    case "getBrightness" -> {
+                        final BlockPos pos = (BlockPos) arguments[1];
+                        final boolean sky = arguments[0] == LightLayer.SKY;
+                        if (pos.getX() != 0 || pos.getY() != 0) yield 15;
+                        yield switch (pos.getZ()) {
+                            case 0 -> sky ? 1 : 6;
+                            case -1 -> sky ? 12 : 2;
+                            default -> 15;
+                        };
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final float[][] positions = {{1, 1, 0.5F}, {1, 0, 0.5F}, {0, 0, 0.5F}, {0, 1, 0.5F}};
+        final Samples result = sample(level, Blocks.AIR.defaultBlockState(), new CustomBlockLighting(0F, true), Direction.NORTH, null, positions);
+        for (int vertex = 0; vertex < 4; vertex++) {
+            assertEquals(LightCoordsUtil.pack(6, 12), result.light()[vertex]);
+            assertEquals(CardinalLighting.DEFAULT.north(), result.shade()[vertex]);
+        }
+    }
+
+    @Test
     void shadesTiltedFacesFromTheirContinuousNormal() {
         // A north face tilted 30 degrees upward: native dimming factor 0.8544004 instead of the cardinal 0.8.
         final float sin = 0.5F;

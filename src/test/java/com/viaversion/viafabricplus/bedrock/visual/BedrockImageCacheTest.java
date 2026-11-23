@@ -12,6 +12,20 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockImageCacheTest {
 
     @Test
+    void failedImagesAreForgottenOldestFirstInsteadOfGrowingWithoutBound() {
+        try {
+            for (int i = 0; i <= 256; i++) BedrockImageCache.FAILED.add("encoded:realm-" + i);
+            assertEquals(256, BedrockImageCache.FAILED.size());
+            // The oldest failure may load again; recent failures are still not requested every frame.
+            assertFalse(BedrockImageCache.FAILED.contains("encoded:realm-0"));
+            assertTrue(BedrockImageCache.FAILED.contains("encoded:realm-1"));
+            assertTrue(BedrockImageCache.FAILED.contains("encoded:realm-256"));
+        } finally {
+            BedrockImageCache.FAILED.clear();
+        }
+    }
+
+    @Test
     void emptyTargetBoxesDrawNothingInsteadOfDividingByZero() {
         for (final boolean contain : new boolean[]{false, true}) {
             assertNull(BedrockImageCache.place(64, 32, 0, 0, contain));

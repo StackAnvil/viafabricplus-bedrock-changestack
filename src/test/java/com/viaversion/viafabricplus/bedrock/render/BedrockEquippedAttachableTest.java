@@ -58,27 +58,63 @@ final class BedrockEquippedAttachableTest {
         final var disabled = Map.of("enable_attachables", false);
         for (final var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
                 EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)) {
-            assertFalse(BedrockPlayerAttachables.admits(slot, false, disabled));
-            assertTrue(BedrockPlayerAttachables.admits(slot, false, Map.of()));
-            assertTrue(BedrockPlayerAttachables.admits(slot, false, Map.of("enable_attachables", true)));
+            assertFalse(admits(slot, false, disabled));
+            assertTrue(admits(slot, false, Map.of()));
+            assertTrue(admits(slot, false, Map.of("enable_attachables", true)));
+        }
+    }
+
+    @Test
+    void spectatorsAdmitNoAttachableInAnySlot() {
+        for (final var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)) {
+            assertFalse(BedrockPlayerAttachables.admits(slot, false, false, false, true, Map.of()));
+            assertFalse(BedrockPlayerAttachables.admits(slot, false, false, true, true, Map.of()));
         }
     }
 
     @Test
     void hiddenArmorAdmitsOnlyItemsThatAreNotArmor() {
         final var hidden = Map.of("hide_armor", true);
-        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, true, hidden));
-        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.HEAD, true, hidden));
-        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, false, hidden));
-        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, true, Map.of()));
-        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, true, Map.of("hide_armor", false)));
+        assertFalse(admits(EquipmentSlot.CHEST, true, hidden));
+        assertFalse(admits(EquipmentSlot.HEAD, true, hidden));
+        assertTrue(admits(EquipmentSlot.CHEST, false, hidden));
+        assertTrue(admits(EquipmentSlot.CHEST, true, Map.of()));
+        assertTrue(admits(EquipmentSlot.CHEST, true, Map.of("hide_armor", false)));
     }
 
     @Test
     void heldArmorNeverUsesAnAttachable() {
-        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.MAINHAND, true, Map.of()));
-        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.OFFHAND, true, Map.of()));
-        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.MAINHAND, false, Map.of()));
+        assertFalse(admits(EquipmentSlot.MAINHAND, true, Map.of()));
+        assertFalse(admits(EquipmentSlot.OFFHAND, true, Map.of()));
+        assertTrue(admits(EquipmentSlot.MAINHAND, false, Map.of()));
+    }
+
+    @Test
+    void firstPersonSkipsWornArmorAndTransparentAttachables() {
+        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.HEAD, true, false, true, false, Map.of()));
+        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.HEAD, false, false, true, false, Map.of()));
+        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.MAINHAND, false, true, true, false, Map.of()));
+        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.MAINHAND, false, true, false, false, Map.of()));
+        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.MAINHAND, false, false, true, false, Map.of()));
+    }
+
+    @Test
+    void nativeArmorCheckFollowsArmorItemsWolfArmorAndHarnessTag() {
+        for (final String identifier : List.of("minecraft:copper_helmet", "minecraft:netherite_boots",
+                "minecraft:turtle_helmet", "minecraft:elytra", "minecraft:wolf_armor")) {
+            assertTrue(BedrockPlayerAttachables.armor(identifier, List.of()), identifier);
+        }
+        assertTrue(BedrockPlayerAttachables.armor("minecraft:black_harness", List.of("minecraft:harness")));
+        assertTrue(BedrockPlayerAttachables.armor("example:saddlebag", List.of("minecraft:harness")));
+        for (final String identifier : List.of("minecraft:black_harness", "minecraft:iron_horse_armor",
+                "minecraft:carved_pumpkin", "minecraft:skull", "example:crown")) {
+            assertFalse(BedrockPlayerAttachables.armor(identifier, List.of()), identifier);
+        }
+        assertFalse(BedrockPlayerAttachables.armor(null, List.of("minecraft:is_armor")));
+    }
+
+    private static boolean admits(final EquipmentSlot slot, final boolean armor, final Map<String, Boolean> rendering) {
+        return BedrockPlayerAttachables.admits(slot, armor, false, false, false, rendering);
     }
 
     @Test

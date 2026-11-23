@@ -21,4 +21,6 @@ public interface DeathScreenAccess {
     @Accessor("causeOfDeath") Component bedrockDeathReason();
     @Mutable @Accessor("causeOfDeath") void bedrockDeathReason(Component reason);
     @Accessor("exitButtons") List<Button> bedrockDeathButtons();
+    @Accessor("delayTicker") int bedrockDeathDelay();
+    @Accessor("delayTicker") void bedrockDeathDelay(int delay);
 }

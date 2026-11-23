@@ -30,6 +30,7 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPostu
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import com.mojang.authlib.GameProfile;
+import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
@@ -62,6 +63,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.UseEffects;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.PlayerRideableJumping;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -71,6 +73,7 @@ import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.SneakingInputState;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -391,6 +394,23 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V"))
     private void pollRecordedPhysicalInput(final ClientInput input, final Operation<Void> original) {
         PhysicalReplayContext.poll(input, () -> original.call(input));
+    }
+
+    // The press-edge branch is the third jumpRidingTicks write and the second jumpRidingScale write in aiStep.
+    @WrapWithCondition(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/client/player/LocalPlayer;jumpRidingTicks:I", opcode = Opcodes.PUTFIELD, ordinal = 2), require = 1, allow = 1)
+    private boolean keepNativeRidingJumpTicksOnPress(final LocalPlayer player, final int ticks) {
+        return !BedrockHorseMovement.chargesFromCooldown(player.getVehicle());
+    }
+
+    @WrapWithCondition(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/client/player/LocalPlayer;jumpRidingScale:F", opcode = Opcodes.PUTFIELD, ordinal = 1), require = 1, allow = 1)
+    private boolean keepNativeRidingJumpScaleOnPress(final LocalPlayer player, final float scale) {
+        return !BedrockHorseMovement.chargesFromCooldown(player.getVehicle());
+    }
+
+    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/PlayerRideableJumping;onPlayerJump(I)V"), require = 1, allow = 1)
+    private boolean skipNativeRidingJumpDuringCooldown(final PlayerRideableJumping vehicle, final int power) {
+        // Native requests a ridden jump only for a non-negative power; Java would turn it into a 0.4 jump.
+        return power >= 0 || !BedrockHorseMovement.chargesFromCooldown(this.getVehicle());
     }
 
     @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;handlePortalTransitionEffect(Z)V"))

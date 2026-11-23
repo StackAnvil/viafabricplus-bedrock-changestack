@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -50,7 +51,17 @@ public final class BedrockImageCache {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private static final Map<String, Image> IMAGES = new LinkedHashMap<>(16, 0.75F, true);
     private static final Set<String> LOADING = new HashSet<>();
-    private static final Set<String> FAILED = new HashSet<>();
+    private static final int MAX_FAILURES = 256;
+    /**
+     * Keys that failed to load and are not requested again. Remote and encoded images can supply any number of
+     * distinct keys, so only the latest failures are kept.
+     */
+    static final Set<String> FAILED = Collections.newSetFromMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<String, Boolean> eldest) {
+            return this.size() > MAX_FAILURES;
+        }
+    });
 
     private BedrockImageCache() {
     }

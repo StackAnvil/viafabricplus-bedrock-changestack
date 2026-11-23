@@ -18,10 +18,12 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MixinAvatar {
 
     @ModifyReturnValue(method = "getDefaultDimensions", at = @At("RETURN"))
-    private EntityDimensions useNativeCrouchingHeight(final EntityDimensions dimensions, final Pose pose) {
-        return pose == Pose.CROUCHING && BedrockInputPermissions.isBedrockConnection()
-                ? new EntityDimensions(dimensions.width(), BedrockPlayerPosture.CROUCHING_HEIGHT,
-                        dimensions.eyeHeight(), dimensions.attachments(), dimensions.fixed()) : dimensions;
+    private EntityDimensions useNativeCrouchingShape(final EntityDimensions dimensions, final Pose pose) {
+        if (pose != Pose.CROUCHING || !BedrockInputPermissions.isBedrockConnection()) {
+            return dimensions;
+        }
+        final var sneak = BedrockPlayerPosture.sneakShape();
+        return new EntityDimensions(dimensions.width(), sneak.height(), sneak.eyeHeight(), dimensions.attachments(), dimensions.fixed());
     }
 
 }

@@ -8,9 +8,10 @@ package com.viaversion.viafabricplus.bedrock.input;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Retains the next cell after adjacent build attempts establish a placement direction. */
+/** Selects each held build target from the last build position, an established line and the player's motion. */
 public final class BlockPlacementPath {
     private BlockPos previous;
     private BlockPos next;
@@ -38,12 +39,48 @@ public final class BlockPlacementPath {
         return this.next != null;
     }
 
-    public BlockHitResult select(final Vec3 origin, final BlockHitResult hit) {
-        if (this.next == null) {
-            return hit;
+    /**
+     * Native held repeat 14376b8d0 retargets a block hit. A line builds only when the ray crosses its next cell.
+     * Before a line, motion above 0.1 blocks per tick builds on its dominant face, from the last build position
+     * or, while sneaking, from the hit block.
+     */
+    public BlockHitResult select(final Vec3 origin, final BlockHitResult hit, final Vec3 motion, final boolean sneaking) {
+        if (this.next != null) {
+            return this.lineHit(origin, hit);
         }
-        return intersects(this.next, origin, hit.getLocation())
-                ? hit.withPosition(this.next.relative(this.direction.getOpposite())).withDirection(this.direction) : null;
+        final Direction face = this.succeeded ? motionFace(motion) : null;
+        return face == null ? hit : hit.withPosition(sneaking ? hit.getBlockPos() : this.previous).withDirection(face);
+    }
+
+    /** Native clips an air or entity aim against the next cell too; the visible hit keeps its world location. */
+    public BlockHitResult lineHit(final Vec3 origin, final HitResult hit) {
+        if (this.next == null || !intersects(this.next, origin, hit.getLocation())) {
+            return null;
+        }
+        final BlockPos support = this.next.relative(this.direction.getOpposite());
+        return hit instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK
+            ? block.withPosition(support).withDirection(this.direction)
+            : new BlockHitResult(hit.getLocation(), this.direction, support, false);
+    }
+
+    // Native compares squared float motion with 0.01 (14f0b7770); ties fall through to the Z axis.
+    static Direction motionFace(final Vec3 motion) {
+        final float x = (float) motion.x;
+        final float y = (float) motion.y;
+        final float z = (float) motion.z;
+        if (z * z + (x * x + y * y) <= .01F) {
+            return null;
+        }
+        final float ax = Math.abs(x);
+        final float ay = Math.abs(y);
+        final float az = Math.abs(z);
+        if (ay > ax && ay > az) {
+            return y > 0F ? Direction.UP : Direction.DOWN;
+        }
+        if (ax > ay && ax > az) {
+            return x > 0F ? Direction.EAST : Direction.WEST;
+        }
+        return z > 0F ? Direction.SOUTH : Direction.NORTH;
     }
 
     // Native 1.26.60.5 segment/box SAT uses float midpoints, half extents and 0.0001 cross-axis tolerance.

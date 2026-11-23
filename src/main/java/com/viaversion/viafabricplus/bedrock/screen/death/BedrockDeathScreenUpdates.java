@@ -44,6 +44,20 @@ public final class BedrockDeathScreenUpdates {
                 && owner.bedrockDeathScreens().pending(client.getConnection(), client.player, screen);
     }
 
+    /** True after the pending request's initial wait, when native shows its progress line. */
+    public static boolean loading(final DeathScreen screen) {
+        final var client = Minecraft.getInstance();
+        return client.getConnection() instanceof Owner owner && owner.bedrockDeathScreens().loading
+                && owner.bedrockDeathScreens().pending(client.getConnection(), client.player, screen);
+    }
+
+    /** True if the screen's game menu action may open the game menu now. */
+    public static boolean openGameMenu(final DeathScreen screen) {
+        final var client = Minecraft.getInstance();
+        return client.getConnection() instanceof Owner owner
+                && owner.bedrockDeathScreens().gameMenu(client.getConnection(), client.player, screen);
+    }
+
     /** True consumes an update; false admits the supplied screen through the ordinary screen path. */
     public boolean receive(final ClientPacketListener source, final ClientPacketListener current,
                            final LocalPlayer player, final Screen foreground, final DeathScreen incoming) {
@@ -115,11 +129,25 @@ public final class BedrockDeathScreenUpdates {
         player.respawn();
     }
 
-    /** Java's null-screen path must not replace a screen whose respawn is still pending. */
+    /**
+     * Native keeps the death route behind the game menu and returns to it with its controls enabled. Retain the
+     * screen so Java's automatic re-entry restores it with its reason and stage.
+     */
+    public boolean gameMenu(final ClientPacketListener current, final LocalPlayer player, final DeathScreen screen) {
+        this.tick(current, player);
+        if (current == null || !current.getConnection().isConnected() || player == null || !player.isDeadOrDying()
+                || this.respawning || !(screen instanceof DeathScreenAccess access) || access.bedrockDeathPlayer() != player
+                || !BedrockDeathScreenStages.buttonsShown(screen, false)) return false;
+        this.owner = current;
+        this.player = player;
+        this.screen = screen;
+        return true;
+    }
+
+    /** Java's null-screen path must not replace the retained screen, its reason, stage or pending respawn. */
     public DeathScreen automaticScreen(final ClientPacketListener current, final LocalPlayer player, final DeathScreen incoming) {
         this.tick(current, player);
-        if (this.pending(current, player, this.screen) && this.screen != null
-                && incoming instanceof DeathScreenAccess next && next.bedrockDeathPlayer() == player
+        if (this.screen != null && incoming instanceof DeathScreenAccess next && next.bedrockDeathPlayer() == player
                 && next.bedrockDeathHardcore() == ((DeathScreenAccess) this.screen).bedrockDeathHardcore()) return this.screen;
         return incoming;
     }

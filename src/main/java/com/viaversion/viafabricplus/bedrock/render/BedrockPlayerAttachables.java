@@ -35,7 +35,6 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -49,6 +48,8 @@ import org.joml.Matrix4f;
 public final class BedrockPlayerAttachables {
     private static final List<EquipmentSlot> SLOTS = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
     private static final List<EquipmentSlot> HANDS = List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
+    private static final Set<String> ARMOR_ITEMS = armorItems();
+    private static final String TRANSPARENT_TAG = "transparentattachable";
     private static final Map<Avatar, BedrockEquipmentCache<Equipped>> EQUIPPED = new WeakHashMap<>();
     private static final Map<Avatar, BedrockAttachableSelection> SELECTORS = new WeakHashMap<>();
     private static final Map<String, Optional<Resource>> RESOURCES = new HashMap<>();
@@ -118,7 +119,7 @@ public final class BedrockPlayerAttachables {
         final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
         for (final EquipmentSlot slot : firstPerson ? HANDS : SLOTS) {
             final var stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
-            if (!admits(slot, armor(stack), rendering)) continue;
+            if (!admits(entity, slot, stack, firstPerson, rendering)) continue;
             final var context = Map.<String, Object>of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
             try {
                 final var identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()),
@@ -167,7 +168,7 @@ public final class BedrockPlayerAttachables {
         final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
         for (final EquipmentSlot slot : firstPerson ? HANDS : SLOTS) {
             final ItemStack stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
-            if (!admits(slot, armor(stack), rendering)) continue;
+            if (!admits(entity, slot, stack, firstPerson, rendering)) continue;
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
             final var appearance = BedrockShieldPatterns.get(stack);
             if (hand && requiresBannerAtlas(stack) && !appearance.patterned()) continue;
@@ -341,20 +342,43 @@ public final class BedrockPlayerAttachables {
         } catch (IOException invalid) { throw new IllegalArgumentException("Invalid native binding", invalid); }
     }
 
-    /**
-     * Native admission precedes the per-slot setup, which alone runs parent_setup. An owner that disables
-     * attachables admits no slot. Armor never uses a held attachable, and hide_armor removes it from armor slots.
-     */
-    static boolean admits(final EquipmentSlot slot, final boolean armor, final Map<String, Boolean> rendering) {
-        if (!rendering.getOrDefault("enable_attachables", true)) return false;
-        if (!armor) return true;
-        return slot != EquipmentSlot.MAINHAND && slot != EquipmentSlot.OFFHAND && !rendering.getOrDefault("hide_armor", false);
+    private static boolean admits(final Avatar entity, final EquipmentSlot slot, final ItemStack stack, final boolean firstPerson,
+                                  final Map<String, Boolean> rendering) {
+        final var item = BedrockItemMetadata.get(stack == null ? null : stack.get(DataComponents.CUSTOM_DATA));
+        final List<String> tags = item.animation().tags();
+        return admits(slot, armor(item.identifier(), tags), tags.contains(TRANSPARENT_TAG), firstPerson, entity.isSpectator(), rendering);
     }
 
-    /** Native admission treats humanoid armor, wolf armor and harnesses as armor. */
-    private static boolean armor(final ItemStack stack) {
-        return stack.is(ItemTags.HEAD_ARMOR) || stack.is(ItemTags.CHEST_ARMOR) || stack.is(ItemTags.LEG_ARMOR)
-                || stack.is(ItemTags.FOOT_ARMOR) || stack.is(Items.WOLF_ARMOR) || stack.is(ItemTags.HARNESSES);
+    /**
+     * Native admission precedes the per-slot setup, which alone runs parent_setup. An owner that disables
+     * attachables or is a spectator admits no slot. A transparentattachable item has no first-person attachable.
+     * Armor never uses a held attachable, and hide_armor or the first-person view removes it from armor slots.
+     */
+    static boolean admits(final EquipmentSlot slot, final boolean armor, final boolean transparent, final boolean firstPerson,
+                          final boolean spectator, final Map<String, Boolean> rendering) {
+        if (!rendering.getOrDefault("enable_attachables", true) || spectator) return false;
+        if (firstPerson && transparent) return false;
+        if (!armor) return true;
+        return slot != EquipmentSlot.MAINHAND && slot != EquipmentSlot.OFFHAND && !firstPerson
+                && !rendering.getOrDefault("hide_armor", false);
+    }
+
+    /**
+     * The native armor check accepts ArmorItem, wolf armor by name and items tagged minecraft:harness. A component
+     * item also counts when its minecraft:wearable slot is an armor slot, which the Java item data does not retain.
+     */
+    static boolean armor(final String identifier, final List<String> tags) {
+        return identifier != null && (ARMOR_ITEMS.contains(identifier) || identifier.equals("minecraft:wolf_armor"))
+                || tags.contains("minecraft:harness");
+    }
+
+    /** Every vanilla item constructed as a native ArmorItem. */
+    private static Set<String> armorItems() {
+        final Set<String> items = new HashSet<>(Set.of("minecraft:turtle_helmet", "minecraft:elytra"));
+        for (final String material : List.of("leather", "chainmail", "iron", "diamond", "golden", "netherite", "copper")) {
+            for (final String piece : List.of("helmet", "chestplate", "leggings", "boots")) items.add("minecraft:" + material + "_" + piece);
+        }
+        return Set.copyOf(items);
     }
 
     /** Native context.item_slot names; legs and feet have empty names. */

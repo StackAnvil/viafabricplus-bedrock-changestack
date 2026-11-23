@@ -12,11 +12,10 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
-import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.model.CustomBlockFaceLighting;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 
-/** Adapts client world and physical quad coordinates to the shared native corner calculation. */
+/** Adapts client world and physical quad coordinates to the shared native face lighting calculation. */
 public final class BedrockTerrainLighting {
 
     private BedrockTerrainLighting() {
@@ -25,19 +24,6 @@ public final class BedrockTerrainLighting {
     public static void prepare(final BlockAndTintGetter level, final BlockState state, final BlockPos pos,
                                final CustomBlockLighting material, final Direction faceDirection, final Direction shadeDirection,
                                final Positions positions, final Corners output) {
-        final var direction = CustomBlockCulling.Direction.values()[faceDirection.ordinal()];
-        final int innerAxis = direction.axis() == 0 ? 2 : 0;
-        final int outerAxis = direction.axis() == 1 ? 2 : 1;
-        float minInner = Float.POSITIVE_INFINITY, maxInner = Float.NEGATIVE_INFINITY;
-        float minOuter = Float.POSITIVE_INFINITY, maxOuter = Float.NEGATIVE_INFINITY;
-        float bound = direction.positive() ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
-        for (int i = 0; i < 4; i++) {
-            minInner = Math.min(minInner, positions.coordinate(i, innerAxis));
-            maxInner = Math.max(maxInner, positions.coordinate(i, innerAxis));
-            minOuter = Math.min(minOuter, positions.coordinate(i, outerAxis));
-            maxOuter = Math.max(maxOuter, positions.coordinate(i, outerAxis));
-            bound = direction.positive() ? Math.max(bound, positions.coordinate(i, direction.axis())) : Math.min(bound, positions.coordinate(i, direction.axis()));
-        }
         final float[][] vertices = new float[4][3];
         for (int i = 0; i < 4; i++) {
             for (int axis = 0; axis < 3; axis++) {
@@ -50,14 +36,12 @@ public final class BedrockTerrainLighting {
         final float directional = CustomBlockLighting.directional(normal[0], normal[1], normal[2],
                 cardinal.byFace(Direction.WEST), cardinal.byFace(Direction.EAST), cardinal.byFace(Direction.DOWN),
                 cardinal.byFace(Direction.UP), cardinal.byFace(Direction.NORTH), cardinal.byFace(Direction.SOUTH));
-        final int sourceLight = nativeLight(level, state, pos);
         final BlockPos.MutableBlockPos samplePos = new BlockPos.MutableBlockPos();
         final CustomBlockFaceLighting.Neighborhood neighborhood = (x, y, z) -> {
             samplePos.setWithOffset(pos, x, y, z);
             final BlockState sample = x == 0 && y == 0 && z == 0 ? state : level.getBlockState(samplePos);
             return new CustomBlockFaceLighting.Sample(nativeLight(level, sample, samplePos), sample.getShadeBrightness(level, samplePos), sample.isSolidRender());
         };
-        final boolean outerPlane = CustomBlockFaceLighting.outerPlane(direction, bound);
         if (CustomBlockFaceLighting.perVertex(material, vertices)) {
             final var sampled = CustomBlockFaceLighting.sampleVertices(vertices, normal, neighborhood);
             for (int i = 0; i < 4; i++) {
@@ -65,11 +49,11 @@ public final class BedrockTerrainLighting {
             }
             return;
         }
-        final var face = CustomBlockFaceLighting.sample(direction, outerPlane, state.isSolidRender(), sourceLight, material, directional, neighborhood);
-        final float middleInner = (minInner + maxInner) * 0.5F, middleOuter = (minOuter + maxOuter) * 0.5F;
+        // Native fallback faces share one light and use AO 1, so only directional dimming shades them.
+        final int light = CustomBlockFaceLighting.faceLight(vertices, normal, neighborhood);
+        final float shade = material.shade(1F, directional);
         for (int i = 0; i < 4; i++) {
-            final float inner = positions.coordinate(i, innerAxis), outer = positions.coordinate(i, outerAxis);
-            output.corner(i, face.corner(inner > middleInner, outer > middleOuter).light(), Math.clamp(face.shade(inner, outer), 0F, 1F));
+            output.corner(i, light, shade);
         }
     }
 

@@ -96,9 +96,19 @@ final class NativeUiLayoutTest {
         child.add("max_size", pair(100000, 100000));
         child.add("size", pair(100000, 20));
         assertEquals(100000, layout(scene(root), 640, 360).children().getFirst().bounds().width());
-        child.add("size", pair(20, 20));
-        child.add("offset", pair(100000, 0));
-        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 640, 360));
+    }
+
+    @Test
+    void clampsOffsetPositionsToTheNativeRangeInsteadOfRejectingTheScreen() {
+        final JsonObject root = node("panel", 200, 100);
+        final JsonObject child = node("panel", 20, 20);
+        child.addProperty("anchor_from", "center");
+        child.addProperty("anchor_to", "center");
+        child.add("offset", pair(32700, -100000));
+        children(root, child);
+        assertEquals(new NativeUiLayout.Rect(32767, -32768, 20, 20), layout(scene(root), 640, 360).children().getFirst().bounds());
+        child.add("offset", pair(20000, "-50%"));
+        assertEquals(new NativeUiLayout.Rect(20090, -10, 20, 20), layout(scene(root), 640, 360).children().getFirst().bounds());
     }
 
     @Test
@@ -140,6 +150,25 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void keepsNegativeSizesForPlacementAndDependentsButShowsNothing() {
+        final JsonObject root = node("panel", 150, 100);
+        final JsonObject child = node("panel", "100% - 200px", 20);
+        child.addProperty("anchor_from", "center");
+        child.addProperty("anchor_to", "center");
+        final JsonObject nested = node("panel", "50%", "100%");
+        children(child, nested);
+        children(root, child);
+
+        final var box = layout(scene(root), 640, 360).children().getFirst();
+        assertEquals(new NativeUiLayout.Rect(100, 40, -50, 20), box.bounds());
+        assertEquals(-25, box.children().getFirst().bounds().width());
+        assertEquals(0, box.visibleBounds().width());
+        assertFalse(box.visibleBounds().contains(90, 50));
+        child.add("min_size", pair(10, 0));
+        assertEquals(new NativeUiLayout.Rect(70, 40, 10, 20), layout(scene(root), 640, 360).children().getFirst().bounds());
+    }
+
+    @Test
     void appliesAMinimumAboveTheMaximumOnlyWhenTheSizeFitsTheMaximum() {
         final JsonObject root = node("panel", 200, 100);
         final JsonObject child = node("panel", 20, 20);
@@ -158,6 +187,41 @@ final class NativeUiLayoutTest {
         final var children = layout(scene(root), 640, 360).children();
         assertEquals(60, children.get(1).bounds().width());
         assertEquals(60, children.get(2).bounds().width());
+    }
+
+    @Test
+    void maximumSiblingSizeAfterAnotherTermDependsOnItselfAndStaysUnsolved() {
+        final JsonObject root = node("panel", 200, 100);
+        final JsonObject trailing = node("panel", "10px + 100%sm", 10);
+        children(root, node("panel", 50, 10), trailing, node("panel", "100%sm", 10));
+        var children = layout(scene(root), 640, 360).children();
+        assertEquals(0, children.get(1).bounds().width());
+        assertEquals(0, children.get(2).bounds().width());
+        trailing.add("size", pair("100%sm + 10px", 10));
+        children = layout(scene(root), 640, 360).children();
+        assertEquals(60, children.get(1).bounds().width());
+        assertEquals(50, children.get(2).bounds().width());
+    }
+
+    @Test
+    void inheritsTheLargestSiblingSizeAndResizesDependentsAfterTheSolve() {
+        final JsonObject root = node("stack_panel", "100%c", "100%cm");
+        root.addProperty("orientation", "horizontal");
+        final JsonObject tall = node("panel", 20, "100%c");
+        children(tall, node("panel", 5, 40));
+        final JsonObject inheriting = node("panel", 25, 10);
+        inheriting.addProperty("inherit_max_sibling_width", true);
+        inheriting.addProperty("inherit_max_sibling_height", true);
+        children(inheriting, node("panel", "100%", "100%"));
+        children(root, node("panel", 30, 10), tall, inheriting);
+
+        final var box = layout(scene(root), 640, 360);
+        final var inherited = box.children().get(2);
+        assertEquals(new NativeUiLayout.Rect(50, 0, 30, 40), inherited.bounds());
+        assertEquals(30, inherited.children().getFirst().bounds().width(), .0001F);
+        assertEquals(40, inherited.children().getFirst().bounds().height());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 80, 40), box.bounds());
+        assertEquals(10, box.children().getFirst().bounds().height());
     }
 
     @Test
@@ -635,7 +699,7 @@ final class NativeUiLayoutTest {
         }
         root.add("grid_dimensions", pair(1, 1));
         root.add("offset", pair(1000000, 0));
-        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 320, 200));
+        assertEquals(32767, layout(scene(root), 320, 200).bounds().x());
         final var props = node("grid", 100, 100);
         final var child = new NativeUiScene.Node("child", "panel", new JsonObject(), java.util.List.of(), Integer.MIN_VALUE);
         final var direct = new NativeUiScene.Node("grid", "grid", props,
