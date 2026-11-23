@@ -37,11 +37,12 @@ class FogSessionTest {
     void emptyUpdatesRemoveEarlierLayersWithinOneConnection() {
         final var session = new FogSession();
         final long generation = session.begin();
-        assertTrue(session.accept(generation, new FogState(List.of(new FogState.Layer("test:air", Map.of(
-                "air", new FogState.Distance(0, 16, 0, false)))), Map.of(), Map.of())));
-        assertNotNull(session.snapshot().resolve("air", "the_end"));
+        final var air = new FogState(List.of(new FogState.Layer("test:air", Map.of(
+                "air", new FogState.Distance(0, 16, 0, false)))), Map.of(), Map.of());
+        assertTrue(session.accept(generation, air));
+        assertSame(air, session.snapshot());
         assertTrue(session.accept(generation, FogState.EMPTY));
-        assertNull(session.snapshot().resolve("air", "the_end"));
+        assertEquals(FogState.EMPTY, session.snapshot());
     }
     @Test
     void replacingWorldResourcesRetiresBaseSettingsAndEmptyCommandsRetainTheCurrentBiome() {
@@ -51,15 +52,15 @@ class FogSessionTest {
         final long first = session.begin();
         final var old = new FogState(List.of(), Map.of("the_end", new FogState.Layer("test:old", Map.of("air", oldAir))), Map.of());
         assertTrue(session.accept(first, old));
-        assertSame(oldAir, session.snapshot().resolve("air", "the_end"));
+        assertSame(old, session.snapshot());
         final long second = session.begin();
-        assertNull(session.snapshot().resolve("air", "the_end"));
+        assertEquals(FogState.EMPTY, session.snapshot());
         assertFalse(session.accept(first, old));
         final var current = new FogState(List.of(), Map.of("the_end", new FogState.Layer("test:new", Map.of("air", currentAir))), Map.of());
         assertTrue(session.accept(second, current));
-        assertSame(currentAir, session.snapshot().resolve("air", "the_end"));
+        assertSame(current, session.snapshot());
         session.clear();
-        assertNull(session.snapshot().resolve("air", "the_end"));
+        assertEquals(FogState.EMPTY, session.snapshot());
         assertFalse(session.accept(second, current));
     }
 
