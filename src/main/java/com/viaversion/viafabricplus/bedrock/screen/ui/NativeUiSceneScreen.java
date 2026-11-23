@@ -15,6 +15,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -311,6 +312,52 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     @Override
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
+        return this.guarded(() -> this.scrolled(x, y, horizontal, vertical));
+    }
+
+    @Override
+    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
+        return this.guarded(() -> this.clicked(event, doubleClick));
+    }
+
+    @Override
+    public boolean mouseDragged(final MouseButtonEvent event, final double deltaX, final double deltaY) {
+        return this.guarded(() -> this.dragged(event, deltaX, deltaY));
+    }
+
+    @Override
+    public boolean mouseReleased(final MouseButtonEvent event) {
+        return this.guarded(() -> this.released(event));
+    }
+
+    @Override
+    public boolean keyPressed(final KeyEvent event) {
+        return this.guarded(() -> this.pressed(event));
+    }
+
+    @Override
+    public boolean charTyped(final CharacterEvent event) {
+        return this.guarded(() -> {
+            final boolean result = super.charTyped(event);
+            this.refreshFocusedControl();
+            return result;
+        });
+    }
+
+    /**
+     * Input can reflow the scene and reveal a state branch that cannot be drawn. Such a failure takes the same
+     * controller fallback as a failed frame, and the consumed event does not reach the world after the screen closes.
+     */
+    private boolean guarded(final BooleanSupplier input) {
+        try {
+            return input.getAsBoolean();
+        } catch (final RuntimeException error) {
+            this.controller.failed(error);
+            return true;
+        }
+    }
+
+    private boolean scrolled(final double x, final double y, final double horizontal, final double vertical) {
         for (final NativeInput input : this.inputs.values()) {
             if (input instanceof MultilineInput && input.widget().mouseScrolled(x, y, horizontal, vertical)) return true;
         }
@@ -324,8 +371,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         return true;
     }
 
-    @Override
-    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
+    private boolean clicked(final MouseButtonEvent event, final boolean doubleClick) {
         if (this.controller.inputs() != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             for (final var draw : this.draws((int) event.x(), (int) event.y()).reversed()) {
                 final var box = draw.box();
@@ -358,8 +404,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         return super.mouseClicked(event, doubleClick);
     }
 
-    @Override
-    public boolean mouseDragged(final MouseButtonEvent event, final double deltaX, final double deltaY) {
+    private boolean dragged(final MouseButtonEvent event, final double deltaX, final double deltaY) {
         if (this.inputDrag != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             final InputDrag current = this.inputDrag;
             this.slide(current, event.x(), event.y());
@@ -381,8 +426,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         return super.mouseDragged(event, deltaX, deltaY);
     }
 
-    @Override
-    public boolean mouseReleased(final MouseButtonEvent event) {
+    private boolean released(final MouseButtonEvent event) {
         if (this.inputDrag != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             this.inputDrag = null;
             this.setDragging(false);
@@ -500,8 +544,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         this.focusHistory.select(this.focusTargets().stream().filter(target -> target.box().node() == selected).findFirst().orElse(null));
     }
 
-    @Override
-    public boolean keyPressed(final KeyEvent event) {
+    private boolean pressed(final KeyEvent event) {
         // Screen handles Escape before its focused child. Native editors first
         // leave editing mode and retain their selection, without closing the form.
         if (event.isEscape() && this.getFocused() instanceof SingleLineInput input && input.endEditing()) {
@@ -566,13 +609,6 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         this.refreshPendingScene();
         if (this.getFocused() instanceof Action action) this.reveal(this.root, action.node);
         else if (this.getFocused() instanceof NativeInput input) this.reveal(this.root, input.node());
-    }
-
-    @Override
-    public boolean charTyped(final CharacterEvent event) {
-        final boolean result = super.charTyped(event);
-        this.refreshFocusedControl();
-        return result;
     }
 
     private NativeUiLayout.Box keyboardScroll(final NativeUiLayout.Box box, final NativeUiScene.Node focused) {
@@ -706,6 +742,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             for (final var control : currentControls) {
                 final var previous = previousNodes.get(control.key);
                 if (previous != null) replacements.put(previous, control.box.node());
+            }
+            // A refresh, such as a finished menu image download, must not end a held scrollbar drag.
+            if (this.drag != null) {
+                final var node = replacements.get(this.drag.node);
+                this.drag = node == null ? null : new Drag(node, this.drag.grab);
+                if (this.drag == null) this.setDragging(false);
             }
             this.focusHistory.remap(replacements, this.focusTargets());
         } catch (final RuntimeException error) {

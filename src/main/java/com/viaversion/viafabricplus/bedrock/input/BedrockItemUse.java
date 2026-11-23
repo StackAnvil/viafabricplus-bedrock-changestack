@@ -16,8 +16,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.raphimc.viabedrock.api.model.BlockUsePrediction;
@@ -247,14 +249,31 @@ public final class BedrockItemUse {
                 ? PATH.select(player.getEyePosition(1F), hit) : hit;
     }
 
-    public static void buildAttempt(final BlockPos position, final boolean success, final boolean outsideHeight, final boolean sneaking) {
+    /**
+     * Records a block item placement by the local player. Other placers are ignored, including a dispenser on the
+     * integrated server, which places without a player and can run while the client has no player either.
+     */
+    public static void placementAttempt(final BlockPlaceContext context, final boolean success) {
+        final Player placer = context.getPlayer();
+        if (placer == null || placer != Minecraft.getInstance().player) {
+            return;
+        }
+        final BlockPos position = context.getClickedPos();
+        buildAttempt(position, success, context.getLevel().isOutsideBuildHeight(position), placer.isShiftKeyDown());
+        if (success) {
+            final var support = context.replacingClickedOnBlock() ? position : position.relative(context.getClickedFace().getOpposite());
+            placed(context.getLevel().getBlockState(position), support, context.getClickLocation());
+        }
+    }
+
+    private static void buildAttempt(final BlockPos position, final boolean success, final boolean outsideHeight, final boolean sneaking) {
         if (held) {
             PATH.attempted(position, success, outsideHeight, sneaking);
             outsideHeightAttempt |= outsideHeight;
         }
     }
 
-    public static void placed(final BlockState state, final BlockPos support, final Vec3 hit) {
+    private static void placed(final BlockState state, final BlockPos support, final Vec3 hit) {
         placedBlock = true;
         if (held) {
             PLACEMENT.remember(state, support, hit);

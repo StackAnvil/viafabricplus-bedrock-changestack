@@ -568,6 +568,109 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
+    void arrowRevealOfAnUnrenderableHoverBranchFallsBackInsteadOfEscapingTheKeyHandler() throws Exception {
+        final var root = control("scroll_view", 100, 50, 0);
+        root.addProperty("scroll_view_port", "viewport");
+        root.addProperty("scroll_content", "items");
+        final var viewport = control("panel", 100, 50, 0);
+        viewport.addProperty("name", "viewport");
+        final var items = control("stack_panel", 100, 80, 0);
+        items.addProperty("name", "items");
+        final var toggles = new JsonArray();
+        for (int index = 0; index < 2; index++) {
+            final var toggle = control("toggle", 100, 40, 0);
+            toggle.addProperty("action", index);
+            toggle.addProperty("focus_enabled", true);
+            toggle.addProperty("unchecked_hover_control", "over");
+            // A pack can hide a control the screen cannot draw until the toggle is hovered or selected.
+            final var hover = control("unsupported_widget", 100, 40, 0);
+            hover.addProperty("name", "over");
+            hover.addProperty("visible", false);
+            final var states = new JsonArray();
+            states.add(hover);
+            toggle.add("children", states);
+            toggles.add(toggle);
+        }
+        items.add("children", toggles);
+        final var content = new JsonArray();
+        content.add(items);
+        viewport.add("children", content);
+        final var children = new JsonArray();
+        children.add(viewport);
+        root.add("children", children);
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", root);
+        final var controller = new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        controller.recordFailures = true;
+        withScreen(controller, (game, screen) -> {
+            screen.setFocused(screen.getChildAt(10, 10).orElseThrow());
+            // Selecting the partly hidden second toggle scrolls it into view and reflows its hover branch.
+            assertTrue(assertDoesNotThrow(() -> screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0))));
+            assertEquals(1, controller.failures.size());
+            assertTrue(controller.failures.getFirst().getMessage().contains("unsupported_widget"));
+            assertTrue(controller.responses.isEmpty());
+        });
+    }
+
+    @Test
+    void scrollbarDragContinuesAcrossASceneRefresh() throws Exception {
+        final var items = named(control("stack_panel", 192, 400, 0), "items");
+        final var buttons = new JsonArray();
+        for (int index = 0; index < 4; index++) {
+            final var button = control("button", 192, 100, 0);
+            button.addProperty("action", index);
+            buttons.add(button);
+        }
+        items.add("children", buttons);
+        final var thumb = named(control("scrollbar_box", 8, 16, 0), "thumb");
+        thumb.addProperty("draggable", "vertical");
+        final var track = named(control("scroll_track", 8, 100, 0), "track");
+        track.add("children", children(thumb));
+        final var bar = named(control("panel", 8, 100, 0), "bar");
+        bar.add("children", children(track));
+        final var viewport = named(control("panel", 192, 100, 0), "viewport");
+        viewport.add("children", children(items));
+        final var stack = named(control("stack_panel", 200, 100, 0), "stack");
+        stack.addProperty("orientation", "horizontal");
+        stack.add("children", children(viewport, bar));
+        final var root = named(control("scroll_view", 200, 100, 0), "view");
+        root.addProperty("scroll_content", "items");
+        root.addProperty("scroll_view_port", "viewport");
+        root.addProperty("scrollbar_track", "track");
+        root.addProperty("scrollbar_box", "thumb");
+        root.add("children", children(stack));
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", root);
+        final var controller = new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        controller.replaceRootOnRefresh = true;
+        withScreen(controller, (game, screen) -> {
+            assertTrue(screen.mouseClicked(event(196, 10), false));
+            // A finished menu image download refreshes the scene while the pointer still holds the thumb.
+            final var refresh = NativeUiSceneScreen.class.getDeclaredMethod("refreshScene");
+            refresh.setAccessible(true);
+            refresh.invoke(screen);
+            assertEquals(1, controller.refreshes);
+            assertTrue(screen.mouseDragged(event(196, 90), 0, 80));
+            assertTrue(screen.mouseReleased(event(196, 90)));
+            assertTrue(screen.mouseClicked(event(50, 50), false));
+            assertEquals(List.of(3), controller.responses);
+        });
+    }
+
+    private static JsonObject named(final JsonObject control, final String name) {
+        control.addProperty("name", name);
+        return control;
+    }
+
+    private static JsonArray children(final JsonObject... controls) {
+        final var result = new JsonArray();
+        for (final var control : controls) result.add(control);
+        return result;
+    }
+
+    @Test
     void retainedFormRefreshKeepsMovingAndCompletedAnimationsButNewScreensStartFresh() throws Exception {
         final var animated = control("button", 20, 20, 0);
         animated.addProperty("name", "moving_action");
@@ -738,6 +841,8 @@ final class NativeUiSceneScreenInteractionTest {
         private List<NativeUiScene.Node> validated = List.of();
         private int refreshes, cancels;
         private boolean current = true;
+        private boolean recordFailures;
+        private final List<RuntimeException> failures = new ArrayList<>();
 
         private Controller(final Activation activation) { this(activation, NativeUiSceneScreenInteractionTest.root()); }
         private Controller(final Activation activation, final NativeUiScene.Node root) {
@@ -756,7 +861,10 @@ final class NativeUiSceneScreenInteractionTest {
         }
         @Override public void cancel() { this.cancels++; }
         @Override public boolean clearDialog() { return this.dialog; }
-        @Override public void failed(final RuntimeException error) { throw error; }
+        @Override public void failed(final RuntimeException error) {
+            if (!this.recordFailures) throw error;
+            this.failures.add(error);
+        }
         @Override public void refresh() {
             this.refreshes++;
             if (this.replaceRootOnRefresh) this.root = copy(this.root);
