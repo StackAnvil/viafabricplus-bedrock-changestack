@@ -32,6 +32,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.BedrockVehicleAuthority;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockMovementPosition;
@@ -145,6 +146,12 @@ public abstract class MixinEntity {
         } else {
             return box;
         }
+    }
+
+    // A controlled vehicle that native Bedrock does not predict follows server positions instead of local physics.
+    @ModifyReturnValue(method = "isLocalClientAuthoritative", at = @At("RETURN"), require = 1, allow = 1)
+    private boolean leaveServerMovedVehicleToServer(final boolean controlledHere) {
+        return controlledHere && !(BedrockInputPermissions.isBedrockConnection() && BedrockVehicleAuthority.serverMoves((Entity) (Object) this));
     }
 
 }

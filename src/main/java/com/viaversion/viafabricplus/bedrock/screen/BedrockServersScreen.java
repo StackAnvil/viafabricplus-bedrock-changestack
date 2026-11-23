@@ -16,11 +16,8 @@ import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;
 import com.viaversion.viafabricplus.screen.base.list.VFPTextEntry;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -50,9 +47,9 @@ public final class BedrockServersScreen extends VFPScreen {
 
     private Tab tab = Tab.FEATURED;
     private List<Server> servers = List.of();
-    private final Map<String, Status> statuses = new HashMap<>();
+    private final BedrockServerPings pings = new BedrockServerPings(BedrockServerStatus::ping,
+        task -> Minecraft.getInstance().execute(task));
     private Map<String, Integer> counts = Map.of();
-    private final Set<String> pendingPings = new HashSet<>();
     private boolean requested;
     private boolean loading;
     private boolean failed;
@@ -161,7 +158,7 @@ public final class BedrockServersScreen extends VFPScreen {
             }
             if (now - this.lastStatusRefresh > 30_000_000_000L) {
                 this.lastStatusRefresh = now;
-                this.pingServers(this.generation);
+                this.pings.ping(this.servers);
             }
         }
     }
@@ -184,7 +181,7 @@ public final class BedrockServersScreen extends VFPScreen {
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         if (account == null) {
             this.servers = List.of();
-            this.statuses.clear();
+            this.pings.clear();
             this.counts = Map.of();
             this.failed = false;
             this.requested = true;
@@ -195,6 +192,7 @@ public final class BedrockServersScreen extends VFPScreen {
         this.loading = true;
         this.failed = false;
         final int currentGeneration = ++this.generation;
+        this.pings.restart();
         this.countsLoading = false;
         BedrockServerCatalog.load(account).whenComplete((results, error) -> Minecraft.getInstance().execute(() -> {
             if (currentGeneration != this.generation) {
@@ -204,11 +202,10 @@ public final class BedrockServersScreen extends VFPScreen {
             this.failed = error != null;
             if (error == null) {
                 this.servers = results;
-                this.statuses.clear();
-                this.pendingPings.clear();
+                this.pings.clear();
                 this.counts = Map.of();
                 this.lastStatusRefresh = System.nanoTime();
-                this.pingServers(currentGeneration);
+                this.pings.ping(results);
                 this.refreshCounts(currentGeneration);
             } else {
                 ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock server catalog", error);
@@ -222,23 +219,6 @@ public final class BedrockServersScreen extends VFPScreen {
         }));
         if (this.list != null) {
             this.rebuildWidgets();
-        }
-    }
-
-    private void pingServers(final int currentGeneration) {
-        for (final Server server : this.servers) {
-            if (!server.hasAddress() || !this.pendingPings.add(server.id())) {
-                continue;
-            }
-            BedrockServerStatus.ping(server).whenComplete((status, error) -> Minecraft.getInstance().execute(() -> {
-                if (currentGeneration != this.generation) {
-                    return;
-                }
-                this.pendingPings.remove(server.id());
-                if (status != null) {
-                    this.statuses.put(server.id(), status);
-                }
-            }));
         }
     }
 
@@ -291,7 +271,7 @@ public final class BedrockServersScreen extends VFPScreen {
     private void details() {
         final Server selected = this.selected();
         if (selected != null) {
-            new BedrockServerDetailsScreen(selected, this.statuses.get(selected.id()), this.counts.get(selected.experienceId())).open(this);
+            new BedrockServerDetailsScreen(selected, this.pings.status(selected.id()), this.counts.get(selected.experienceId())).open(this);
         }
     }
 
@@ -321,7 +301,7 @@ public final class BedrockServersScreen extends VFPScreen {
         y += this.font.lineHeight + 3;
         graphics.text(this.font, fit(selected.creator(), width), left, y, SECONDARY);
         y += this.font.lineHeight + 8;
-        final Status status = this.statuses.get(selected.id());
+        final Status status = this.pings.status(selected.id());
         final Component players = this.counts.containsKey(selected.experienceId())
             ? Component.translatable("bedrock_servers.viafabricplus.players_online", this.counts.get(selected.experienceId()))
             : status != null ? Component.translatable("bedrock_servers.viafabricplus.players", status.players(), status.maxPlayers())
@@ -433,7 +413,7 @@ public final class BedrockServersScreen extends VFPScreen {
             final int icon = Math.min(32, entryHeight - 6);
             final int textX = icon + 9;
             BedrockImageCache.drawRemote(graphics, this.server.icon(), SLOT_MARGIN, (entryHeight - icon) / 2, icon, icon);
-            final Status status = BedrockServersScreen.this.statuses.get(this.server.id());
+            final Status status = BedrockServersScreen.this.pings.status(this.server.id());
             final Integer count = BedrockServersScreen.this.counts.get(this.server.experienceId());
             final String right = count != null ? Integer.toString(count)
                 : status == null ? "" : status.players() + "/" + status.maxPlayers();

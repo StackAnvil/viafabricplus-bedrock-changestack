@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
@@ -30,6 +31,10 @@ final class BedrockItemUseReleaseTest {
     static void initializeGame() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        // The client normally receives holder defaults from the server, so bind them when this class runs alone.
+        if (!Items.PAPER.builtInRegistryHolder().areComponentsBound()) {
+            Items.PAPER.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        }
     }
 
     @Test

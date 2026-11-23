@@ -47,10 +47,22 @@ record NativeUiDimension(List<Term> terms) {
 
     boolean uses(final Unit unit) { return this.terms.stream().anyMatch(term -> term.unit == unit); }
 
+    /** Native builds no dependency term for a zero coefficient, so a bound made only of zeros is absent. */
+    boolean hasTerms() { return this.terms.stream().anyMatch(term -> term.amount != 0); }
+
+    /** The unit of the first term that native keeps, or null when every coefficient is zero. */
+    Unit leadingUnit() {
+        return this.terms.stream().filter(term -> term.amount != 0).map(Term::unit).findFirst().orElse(null);
+    }
+
+    /**
+     * Sums the terms, skipping zero coefficients as native does. An unsolved (NaN) input yields NaN only when a
+     * term depends on it, and an overflow stays infinite so the layout can apply its native range.
+     */
     float resolve(final float parent, final float content, final float maximum, final float width,
                   final float height, final float sibling, final float fallback) {
         float result = 0;
-        for (final var term : this.terms) result += term.amount * switch (term.unit) {
+        for (final var term : this.terms) if (term.amount != 0) result += term.amount * switch (term.unit) {
             case PIXELS -> 1;
             case PARENT -> parent / 100;
             case CHILDREN -> content / 100;
@@ -61,7 +73,7 @@ record NativeUiDimension(List<Term> terms) {
             case DEFAULT -> Math.max(0, fallback);
             case FILL -> Math.max(0, parent);
         };
-        return finite(result);
+        return result;
     }
 
     NativeUiDimension interpolate(final NativeUiDimension to, final float factor) {

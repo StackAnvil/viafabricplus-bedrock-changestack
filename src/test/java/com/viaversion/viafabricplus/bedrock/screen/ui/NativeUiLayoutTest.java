@@ -95,10 +95,69 @@ final class NativeUiLayoutTest {
         assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 640, 360));
         child.add("max_size", pair(100000, 100000));
         child.add("size", pair(100000, 20));
-        assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 640, 360));
+        assertEquals(100000, layout(scene(root), 640, 360).children().getFirst().bounds().width());
         child.add("size", pair(20, 20));
         child.add("offset", pair(100000, 0));
         assertThrows(IllegalArgumentException.class, () -> layout(scene(root), 640, 360));
+    }
+
+    @Test
+    void leavesCyclicContentSizesUnsolvedWithoutRejectingTheScreen() {
+        // Four 100% children of a 100%c panel grew past the old layout limit before the solver gave up on the cycle.
+        final JsonObject root = node("panel", 300, 200);
+        final JsonObject row = node("stack_panel", "100%c", 40);
+        row.addProperty("orientation", "horizontal");
+        final JsonObject cyclic = node("panel", "100%c", 20);
+        final JsonObject nested = node("panel", "100% + 10px", 10);
+        children(nested, node("panel", "100%", 5));
+        children(cyclic, nested, node("panel", "100%", 10), node("panel", "100%", 10), node("panel", "100%", 10));
+        children(row, cyclic, node("panel", 30, 20));
+        children(root, row, node("panel", 50, 50));
+
+        final var box = layout(scene(root), 640, 360);
+        final var stack = box.children().getFirst();
+        final var unsolved = stack.children().getFirst();
+        assertEquals(0, unsolved.bounds().width());
+        assertEquals(20, unsolved.bounds().height());
+        for (final var child : unsolved.children()) assertEquals(0, child.bounds().width());
+        assertEquals(0, unsolved.children().getFirst().children().getFirst().bounds().width());
+        // A content size that depends on an unsolved child stays unsolved, while its solved children keep their size.
+        assertEquals(0, stack.bounds().width());
+        assertEquals(new NativeUiLayout.Rect(0, 0, 30, 20), stack.children().get(1).bounds());
+        assertEquals(50, box.children().get(1).bounds().width());
+    }
+
+    @Test
+    void clampsLargeSumsToTheNativeRangeUnlessAnAuthoredMaximumAllowsMore() {
+        final JsonObject root = node("stack_panel", 100, "100%c");
+        final JsonObject wide = node("panel", 50000, 20000);
+        children(root, wide, node("panel", 100, 20000));
+        final var box = layout(scene(root), 640, 360);
+        assertEquals(32767, box.bounds().height());
+        assertEquals(32767, box.children().getFirst().bounds().width());
+        wide.add("max_size", pair(40000, 0));
+        assertEquals(40000, layout(scene(root), 640, 360).children().getFirst().bounds().width());
+    }
+
+    @Test
+    void appliesAMinimumAboveTheMaximumOnlyWhenTheSizeFitsTheMaximum() {
+        final JsonObject root = node("panel", 200, 100);
+        final JsonObject child = node("panel", 20, 20);
+        child.add("min_size", pair(60, 0));
+        child.add("max_size", pair(40, 0));
+        children(root, child);
+        assertEquals(60, layout(scene(root), 640, 360).children().getFirst().bounds().width());
+        child.add("size", pair(50, 20));
+        assertEquals(40, layout(scene(root), 640, 360).children().getFirst().bounds().width());
+    }
+
+    @Test
+    void maximumSiblingSizeSkipsSiblingsThatAlsoUseIt() {
+        final JsonObject root = node("panel", 200, 100);
+        children(root, node("panel", 50, 10), node("panel", "100%sm + 10px", 10), node("panel", "100%sm + 10px", 10));
+        final var children = layout(scene(root), 640, 360).children();
+        assertEquals(60, children.get(1).bounds().width());
+        assertEquals(60, children.get(2).bounds().width());
     }
 
     @Test

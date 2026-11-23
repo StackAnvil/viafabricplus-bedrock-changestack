@@ -40,6 +40,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.Nullable;
 
 /** Loads Xbox and Realm imagery without blocking the game thread. */
 public final class BedrockImageCache {
@@ -219,37 +220,12 @@ public final class BedrockImageCache {
             final boolean contain) {
         final Image image = IMAGES.get(key);
         if (image != null) {
-            if (contain) {
-                final double scale =
-                        Math.min((double) width / image.width(), (double) height / image.height());
-                final int fittedWidth = Math.max(1, (int) (image.width() * scale));
-                final int fittedHeight = Math.max(1, (int) (image.height() * scale));
-                graphics.blit(
-                        RenderPipelines.GUI_TEXTURED,
-                        image.id(),
-                        x + (width - fittedWidth) / 2,
-                        y + (height - fittedHeight) / 2,
-                        0,
-                        0,
-                        fittedWidth,
-                        fittedHeight,
-                        image.width(),
-                        image.height(),
-                        image.width(),
-                        image.height());
-                return true;
+            final Placement placement = place(image.width(), image.height(), width, height, contain);
+            if (placement != null) {
+                graphics.blit(RenderPipelines.GUI_TEXTURED, image.id(), x + placement.x(), y + placement.y(),
+                    placement.u(), placement.v(), placement.width(), placement.height(),
+                    placement.sourceWidth(), placement.sourceHeight(), image.width(), image.height());
             }
-            int sourceWidth = image.width();
-            int sourceHeight = image.height();
-            if ((long) sourceWidth * height > (long) sourceHeight * width) {
-                sourceWidth = Math.max(1, sourceHeight * width / height);
-            } else {
-                sourceHeight = Math.max(1, sourceWidth * height / width);
-            }
-            final float u = (image.width() - sourceWidth) / 2F;
-            final float v = (image.height() - sourceHeight) / 2F;
-            graphics.blit(RenderPipelines.GUI_TEXTURED, image.id(), x, y, u, v,
-                width, height, sourceWidth, sourceHeight, image.width(), image.height());
             return true;
         }
         if (!FAILED.contains(key) && LOADING.add(key)) {
@@ -303,6 +279,31 @@ public final class BedrockImageCache {
         return false;
     }
 
+    /**
+     * Places an image in a target box: scaled to fit inside it when contained, otherwise cropped from the center to
+     * cover it. Returns null for an empty box, such as a thumbnail in a window too small for it.
+     */
+    static @Nullable Placement place(final int imageWidth, final int imageHeight, final int width, final int height,
+                                     final boolean contain) {
+        if (width <= 0 || height <= 0) return null;
+        if (contain) {
+            final double scale = Math.min((double) width / imageWidth, (double) height / imageHeight);
+            final int fittedWidth = Math.max(1, (int) (imageWidth * scale));
+            final int fittedHeight = Math.max(1, (int) (imageHeight * scale));
+            return new Placement((width - fittedWidth) / 2, (height - fittedHeight) / 2, fittedWidth, fittedHeight,
+                0, 0, imageWidth, imageHeight);
+        }
+        int sourceWidth = imageWidth;
+        int sourceHeight = imageHeight;
+        if ((long) sourceWidth * height > (long) sourceHeight * width) {
+            sourceWidth = Math.max(1, sourceHeight * width / height);
+        } else {
+            sourceHeight = Math.max(1, sourceWidth * height / width);
+        }
+        return new Placement(0, 0, width, height, (imageWidth - sourceWidth) / 2F, (imageHeight - sourceHeight) / 2F,
+            sourceWidth, sourceHeight);
+    }
+
     private static boolean isPng(final byte[] bytes) {
         return bytes.length >= 8 && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P'
             && bytes[2] == 'N' && bytes[3] == 'G';
@@ -336,6 +337,10 @@ public final class BedrockImageCache {
     }
 
     private record Image(Identifier id, int width, int height) {
+    }
+
+    /** A blit offset from the target box's top-left corner. */
+    record Placement(int x, int y, int width, int height, float u, float v, int sourceWidth, int sourceHeight) {
     }
 
 }

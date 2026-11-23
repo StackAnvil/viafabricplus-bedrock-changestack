@@ -56,13 +56,29 @@ final class BedrockEquippedAttachableTest {
     @Test
     void disabledAttachablesAdmitNoArmorOrHeldSlot() {
         final var disabled = Map.of("enable_attachables", false);
-        assertEquals(List.of(), BedrockPlayerAttachables.admittedSlots(false, disabled));
-        assertEquals(List.of(), BedrockPlayerAttachables.admittedSlots(true, disabled));
-        assertTrue(BedrockPlayerAttachables.admittedSlots(false, Map.of()).containsAll(List.of(
-                EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
-                EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)));
-        assertEquals(List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND),
-                BedrockPlayerAttachables.admittedSlots(true, Map.of("enable_attachables", true)));
+        for (final var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+                EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)) {
+            assertFalse(BedrockPlayerAttachables.admits(slot, false, disabled));
+            assertTrue(BedrockPlayerAttachables.admits(slot, false, Map.of()));
+            assertTrue(BedrockPlayerAttachables.admits(slot, false, Map.of("enable_attachables", true)));
+        }
+    }
+
+    @Test
+    void hiddenArmorAdmitsOnlyItemsThatAreNotArmor() {
+        final var hidden = Map.of("hide_armor", true);
+        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, true, hidden));
+        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.HEAD, true, hidden));
+        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, false, hidden));
+        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, true, Map.of()));
+        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.CHEST, true, Map.of("hide_armor", false)));
+    }
+
+    @Test
+    void heldArmorNeverUsesAnAttachable() {
+        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.MAINHAND, true, Map.of()));
+        assertFalse(BedrockPlayerAttachables.admits(EquipmentSlot.OFFHAND, true, Map.of()));
+        assertTrue(BedrockPlayerAttachables.admits(EquipmentSlot.MAINHAND, false, Map.of()));
     }
 
     @Test

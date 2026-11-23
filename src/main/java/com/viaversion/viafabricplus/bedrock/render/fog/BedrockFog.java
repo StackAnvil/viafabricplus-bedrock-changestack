@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.render.fog;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEndSkyTexture;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -17,10 +19,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.material.FogType;
-import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -28,6 +30,8 @@ import org.joml.Vector3f;
 public final class BedrockFog {
     private static final FogSession SESSION = new FogSession();
     private static @Nullable ClientPacketListener owner;
+    /** Dry-air fog after the latest frame's blend, or null when that frame used Java fog. */
+    private static @Nullable FogSetting frame;
 
     private BedrockFog() {
     }
@@ -40,6 +44,7 @@ public final class BedrockFog {
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             BedrockEndSkyTexture.clear();
             owner = listener;
+            frame = null;
             final long generation = SESSION.begin();
             ClientPlayNetworking.registerReceiver(FogPayload.TYPE, (payload, context) -> {
                 if (client.getConnection() == listener) SESSION.accept(generation, payload.state());
@@ -49,19 +54,52 @@ public final class BedrockFog {
             // Disconnect can run on Netty; retire GPU resources on the client thread, for this listener only.
             if (owner == listener) {
                 owner = null;
+                frame = null;
                 SESSION.clear();
                 BedrockEndSkyTexture.clear();
             }
         }));
     }
 
-    public static @Nullable FogState.Distance air(final Camera camera, final ClientLevel level) {
-        return active(BedrockLightmapExtractor.dimension(Minecraft.getInstance()), camera, level)
-            ? SESSION.snapshot().resolve("air", biome(camera, level)) : null;
+    /**
+     * Advances the dry-air fog once per frame, before vision and camera modifiers, and returns its color.
+     *
+     * @return the blended color, or null to keep Java's fog for this frame
+     */
+    public static @Nullable Vector3f frameColor(final Camera camera, final ClientLevel level, final int renderChunks) {
+        final Dimension dimension = BedrockLightmapExtractor.dimension(Minecraft.getInstance());
+        FogSetting target = null;
+        if (active(dimension, camera, level)) {
+            target = FogStack.resolve(SESSION.snapshot(), "air", biomes(camera, level), fogDistance(renderChunks * 16F));
+        }
+        if (target != null) {
+            // Native blends the clock-modulated color (0x145373c82 precedes the blend at 0x145373e20).
+            final Vector3f rgb = color(new Vector3f(target.red(), target.green(), target.blue()), dimension, level.getOverworldClockTime());
+            target = target.withColor(rgb.x, rgb.y, rgb.z);
+        }
+        frame = advance(frame, target);
+        return frame == null ? null : new Vector3f(frame.red(), frame.green(), frame.blue());
     }
 
-    private static @Nullable String biome(final Camera camera, final ClientLevel level) {
-        return level.getBiome(camera.blockPosition()).unwrapKey().map(key -> key.identifier().toString()).orElse(null);
+    /**
+     * Native 1.26.60.5 keeps the previous frame's air fog and moves it toward each new target. The first frame and a
+     * frame after a camera medium change take the target directly (0x145373cd6..0x145373d0f).
+     */
+    static @Nullable FogSetting advance(final @Nullable FogSetting previous, final @Nullable FogSetting target) {
+        if (target == null) return null;
+        return previous == null ? target : previous.toward(target, FogSetting.AIR_RATE);
+    }
+
+    /** The camera biome at each native sample position around the floored camera position. */
+    private static List<@Nullable String> biomes(final Camera camera, final ClientLevel level) {
+        final BlockPos origin = camera.blockPosition();
+        final var position = new BlockPos.MutableBlockPos();
+        final List<@Nullable String> biomes = new ArrayList<>(FogStack.BIOME_SAMPLES.length);
+        for (final int[] offset : FogStack.BIOME_SAMPLES) {
+            position.setWithOffset(origin, offset[0], offset[1], offset[2]);
+            biomes.add(level.getBiome(position).unwrapKey().map(key -> key.identifier().toString()).orElse(null));
+        }
+        return biomes;
     }
 
     private static boolean active(final @Nullable Dimension dimension, final Camera camera, final ClientLevel level) {
@@ -71,16 +109,14 @@ public final class BedrockFog {
 
     public static boolean endSky() {
         final var minecraft = Minecraft.getInstance();
-        return minecraft.level != null && BedrockLightmapExtractor.dimension(minecraft) == Dimension.END
-            && air(minecraft.gameRenderer.mainCamera(), minecraft.level) != null;
+        return minecraft.level != null && BedrockLightmapExtractor.dimension(minecraft) == Dimension.END && frame != null;
     }
 
     static boolean supported(final @Nullable Dimension dimension, final FogType medium, final float rain, final float thunder) {
         return dimension != null && medium == FogType.NONE && rain <= 0 && thunder <= 0;
     }
 
-    public static Vector3f color(final int color, final Dimension dimension, final long time) {
-        final Vector3f rgb = new Vector3f((color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F, (color & 255) / 255F);
+    public static Vector3f color(final Vector3f rgb, final Dimension dimension, final long time) {
         if (dimension == Dimension.OVERWORLD) {
             final float angle = BedrockLightmapMath.overworldAngle(time, 0F);
             final float daylight = Mth.clamp((float) Math.cos(angle * ((float) Math.PI * 2F)) * 2F + 0.5F, 0F, 1F);
@@ -102,7 +138,7 @@ public final class BedrockFog {
                 }
             }
         }
-        final Range range = range(dimension, livingDragon, SESSION.snapshot().resolve("air", biome(camera, level)), renderDistance);
+        final Range range = range(dimension, livingDragon, frame, renderDistance);
         if (range == null) return;
         fog.environmentalStart = range.start;
         fog.environmentalEnd = range.end;
@@ -111,13 +147,13 @@ public final class BedrockFog {
     }
 
     static @Nullable Range range(final @Nullable Dimension dimension, final boolean livingDragon,
-                                 final @Nullable FogState.Distance setting, final float renderDistance) {
+                                 final @Nullable FogSetting setting, final float renderDistance) {
         if (dimension == null) return null;
         final float distance = fogDistance(renderDistance);
         // The dragon replaces distances with 0..100 even without a command, before the render distance cap.
         // The ordinary color path remains intact.
         if (dimension == Dimension.END && livingDragon) return cap(0, 100, distance);
-        return setting == null ? null : cap(setting.start(distance), setting.end(distance), distance);
+        return setting == null ? null : cap(setting.start(), setting.end(), distance);
     }
 
     /** Native fog reaches the render distance in blocks less a margin of 1/16, 8 or 16 blocks. */

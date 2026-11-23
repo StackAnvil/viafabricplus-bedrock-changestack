@@ -18,6 +18,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /** Keeps the original form usable when an authored control or asset cannot be rendered. */
 final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolicy {
@@ -86,17 +87,25 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
         } finally {
             graphics.disableScissor();
         }
-        final int maximum = this.maximumScroll();
-        if (maximum > 0) {
+        final int track = this.bottom() - TOP - 4;
+        final Thumb thumb = thumb(track, this.maximumScroll(), this.scroll);
+        if (thumb != null) {
             // A Java-style scroll bar at the panel edge shows that more buttons are below.
-            final int track = this.bottom() - TOP - 4;
-            final int thumb = Math.max(16, track * track / (track + maximum));
-            final int thumbY = TOP + (track - thumb) * this.scroll / maximum;
             final int barX = left + this.panelWidth + 3;
             graphics.fill(barX, TOP, barX + 3, TOP + track, 0x40000000);
-            graphics.fill(barX, thumbY, barX + 3, thumbY + thumb, 0xFFC0C0C0);
+            graphics.fill(barX, TOP + thumb.offset(), barX + 3, TOP + thumb.offset() + thumb.length(), 0xFFC0C0C0);
         }
         this.close.extractRenderState(graphics, x, y, delta);
+    }
+
+    /** The scroll bar thumb within its track, or null when nothing scrolls or the window leaves no room for a track. */
+    static @Nullable Thumb thumb(final int track, final int maximum, final int scroll) {
+        if (track <= 0 || maximum <= 0) return null;
+        final int length = Math.min(track, Math.max(16, track * track / (track + maximum)));
+        return new Thumb((track - length) * scroll / maximum, length);
+    }
+
+    record Thumb(int offset, int length) {
     }
 
     @Override

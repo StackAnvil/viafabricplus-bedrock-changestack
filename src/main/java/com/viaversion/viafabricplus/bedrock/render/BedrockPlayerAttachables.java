@@ -35,6 +35,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -114,8 +115,10 @@ public final class BedrockPlayerAttachables {
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
+        final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
         for (final EquipmentSlot slot : firstPerson ? HANDS : SLOTS) {
             final var stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
+            if (!admits(slot, armor(stack), rendering)) continue;
             final var context = Map.<String, Object>of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
             try {
                 final var identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()),
@@ -161,8 +164,10 @@ public final class BedrockPlayerAttachables {
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
-        for (final EquipmentSlot slot : admittedSlots(firstPerson, BedrockPlayerSkins.options(state.skin).rendering())) {
+        final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
+        for (final EquipmentSlot slot : firstPerson ? HANDS : SLOTS) {
             final ItemStack stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
+            if (!admits(slot, armor(stack), rendering)) continue;
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
             final var appearance = BedrockShieldPatterns.get(stack);
             if (hand && requiresBannerAtlas(stack) && !appearance.patterned()) continue;
@@ -336,10 +341,20 @@ public final class BedrockPlayerAttachables {
         } catch (IOException invalid) { throw new IllegalArgumentException("Invalid native binding", invalid); }
     }
 
-    /** Native attachable admission returns before every equipment slot when the owner disables attachables. */
-    static List<EquipmentSlot> admittedSlots(final boolean firstPerson, final Map<String, Boolean> rendering) {
-        if (!rendering.getOrDefault("enable_attachables", true)) return List.of();
-        return firstPerson ? HANDS : SLOTS;
+    /**
+     * Native admission precedes the per-slot setup, which alone runs parent_setup. An owner that disables
+     * attachables admits no slot. Armor never uses a held attachable, and hide_armor removes it from armor slots.
+     */
+    static boolean admits(final EquipmentSlot slot, final boolean armor, final Map<String, Boolean> rendering) {
+        if (!rendering.getOrDefault("enable_attachables", true)) return false;
+        if (!armor) return true;
+        return slot != EquipmentSlot.MAINHAND && slot != EquipmentSlot.OFFHAND && !rendering.getOrDefault("hide_armor", false);
+    }
+
+    /** Native admission treats humanoid armor, wolf armor and harnesses as armor. */
+    private static boolean armor(final ItemStack stack) {
+        return stack.is(ItemTags.HEAD_ARMOR) || stack.is(ItemTags.CHEST_ARMOR) || stack.is(ItemTags.LEG_ARMOR)
+                || stack.is(ItemTags.FOOT_ARMOR) || stack.is(Items.WOLF_ARMOR) || stack.is(ItemTags.HARNESSES);
     }
 
     /** Native context.item_slot names; legs and feet have empty names. */

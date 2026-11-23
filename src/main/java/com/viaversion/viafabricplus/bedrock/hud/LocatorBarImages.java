@@ -29,7 +29,13 @@ final class LocatorBarImages {
     static final String BACKGROUND = "textures/ui/locator_bg";
     private static final Object BUILTIN = new Object();
     private final Map<Identifier, Image> images = new LinkedHashMap<>(16, 0.75F, true);
-    private final Map<Identifier, Object> failures = new LinkedHashMap<>();
+    // Server waypoints name their textures, so a stream of distinct names that never resolve must not grow this.
+    private final Map<Identifier, Object> failures = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<Identifier, Object> eldest) {
+            return this.size() > 256;
+        }
+    };
     private final Map<Identifier, Image> builtinImages = new HashMap<>();
 
     Image image(final String texture) {
@@ -53,7 +59,6 @@ final class LocatorBarImages {
             return image;
         } catch (final IOException | RuntimeException failure) {
             this.failures.put(id, resource.source());
-            if (this.failures.size() > 256) this.failures.remove(this.failures.keySet().iterator().next());
             ViaFabricPlusBedrock.impl().logger().warn("Could not load native locator texture {}", id, failure);
             return null;
         }
