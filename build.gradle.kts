@@ -17,6 +17,18 @@ val viaBedrockDependency = if (stackAnvilMavenRepo.isPresent) {
     libs.viabedrock.get().toString()
 }
 
+// StackAnvil builds bundle the natives of its pinned libdatachannel-java fork release
+val stackAnvilLibDataChannelVersion = providers.gradleProperty("stackanvilLibDataChannelVersion")
+if (stackAnvilLibDataChannelVersion.isPresent) {
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "dev.opencollab" && requested.name.startsWith("libdatachannel-java")) {
+                useVersion(stackAnvilLibDataChannelVersion.get())
+            }
+        }
+    }
+}
+
 tasks.withType<Jar>().configureEach {
     manifest.attributes["Implementation-Vendor"] = "StackAnvil"
 }
