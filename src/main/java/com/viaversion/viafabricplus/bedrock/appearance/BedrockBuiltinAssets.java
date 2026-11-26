@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.IntUnaryOperator;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** Loads the versioned built-in resource libraries shipped with the add-on. */
@@ -30,6 +31,8 @@ final class BedrockBuiltinAssets {
     private static final int MAX_LOGICAL_FILES = 32768;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final String ROOT = "/assets/viafabricplus-bedrock/builtin/";
+    /** ViaBedrock's image bundle, which a shared library reads instead of repeating its textures. */
+    static final String CORE_IMAGES = "/assets/viabedrock/builtin_images.zip";
     private static Contents bundled;
 
     private BedrockBuiltinAssets() {}
@@ -88,22 +91,30 @@ final class BedrockBuiltinAssets {
                 }
                 final int previousFiles = files.size();
                 final long previousBytes = total;
-                try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
-                    for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
-                        validPath(entry.getName());
-                        if (entry.isDirectory() || files.size() >= expectedFiles) {
-                            throw new IOException("Invalid bundled Bedrock archive entry");
-                        }
-                        final byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);
-                        if (content.length > MAX_FILE_BYTES || (total += content.length) > expectedBytes
-                                || files.putIfAbsent(entry.getName(), content) != null) {
-                            throw new IOException("Invalid bundled Bedrock asset size or duplicate entry");
-                        }
-                    }
-                }
+                total = readArchive(bytes, files, expectedFiles, expectedBytes, total, false);
                 if (files.size() - previousFiles != archive.get("files").getAsInt()
                         || total - previousBytes != archive.get("expandedBytes").getAsLong()) {
                     throw new IOException("Incomplete bundled Bedrock archive");
+                }
+            }
+            // A shared library leaves its textures in the core image bundle. That bundle is derived
+            // from the same archives, so its paths complete the manifest totals.
+            if (manifest.has("images")) {
+                final JsonObject images = manifest.getAsJsonObject("images");
+                final byte[] bytes;
+                try (InputStream input = resources.open(CORE_IMAGES)) {
+                    if (input == null) throw new IOException("Missing core Bedrock image bundle");
+                    bytes = input.readNBytes(MAX_ARCHIVE_BYTES + 1);
+                }
+                if (bytes.length > MAX_ARCHIVE_BYTES || !hash(bytes).equals(images.get("sha256").getAsString())) {
+                    throw new IOException("Core Bedrock image bundle checksum mismatch");
+                }
+                final int previousFiles = files.size();
+                final long previousBytes = total;
+                total = readArchive(bytes, files, expectedFiles, expectedBytes, total, true);
+                if (files.size() - previousFiles != images.get("files").getAsInt()
+                        || total - previousBytes != images.get("expandedBytes").getAsLong()) {
+                    throw new IOException("Incomplete core Bedrock image bundle");
                 }
             }
             if (files.size() != expectedFiles || total != expectedBytes) {
@@ -115,13 +126,38 @@ final class BedrockBuiltinAssets {
         }
     }
 
+    /** Adds one archive's entries and returns the running expanded size. */
+    private static long readArchive(final byte[] bytes, final Map<String, byte[]> files, final int expectedFiles,
+            final long expectedBytes, long total, final boolean skipManifest) throws IOException {
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+                // The core image bundle describes itself in its own manifest, which is not a library file.
+                if (skipManifest && entry.getName().equals("manifest.json")) continue;
+                validPath(entry.getName());
+                if (entry.isDirectory() || files.size() >= expectedFiles) {
+                    throw new IOException("Invalid bundled Bedrock archive entry");
+                }
+                final byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);
+                if (content.length > MAX_FILE_BYTES || (total += content.length) > expectedBytes
+                        || files.putIfAbsent(entry.getName(), content) != null) {
+                    throw new IOException("Invalid bundled Bedrock asset size or duplicate entry");
+                }
+            }
+        }
+        return total;
+    }
+
+    /** Opens a library file by name, or a core resource by its absolute path. */
     @FunctionalInterface
     interface ResourceOpener {
         InputStream open(String name) throws IOException;
     }
 
     private static InputStream openResource(final String name) throws IOException {
-        final InputStream input = BedrockBuiltinAssets.class.getResourceAsStream(ROOT + name);
+        // Core resources live in the ViaBedrock JAR, so resolve them through one of its classes.
+        final InputStream input = name.startsWith("/")
+                ? BedrockProtocol.class.getResourceAsStream(name)
+                : BedrockBuiltinAssets.class.getResourceAsStream(ROOT + name);
         if (input == null) throw new IOException("The add-on does not include " + name);
         return input;
     }
