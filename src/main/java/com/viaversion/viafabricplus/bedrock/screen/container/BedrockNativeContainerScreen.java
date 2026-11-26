@@ -92,6 +92,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             "button.drop_one", new SlotInput(ContainerInput.THROW, 0),
             "button.drop_all", new SlotInput(ContainerInput.THROW, 1));
     /** The double-press mapping on inventory slots; native 1.26.60.5 consumes it without moving items. */
+    private static final int MAX_STRATUM_DRAWS = 32;
     private static final int COALESCE_STACK = NativeUiInput.symbol("button.coalesce_stack");
     /** Player slots follow the bounded Java prefix of a logical container. */
     private final int logicalJavaSlots;
@@ -1018,16 +1019,21 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             }
             this.previews.clear();
             float layer = Float.NaN;
+            int stratumDraws = 0;
             for (final var draw : this.draws) {
                 final var box = draw.box();
                 if (this.vanillaCursor.contains(box.node()) && !(this.cookingHold.selecting()
                         && box.node().string("renderer", "").equals("progress_bar_renderer"))) continue;
                 if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
-                // Authored layers already establish painter order. Bound Java's overlap search to each layer.
-                if (layer != box.layer()) {
+                // The draw list is already in painter order. Java searches every earlier element of a stratum for
+                // overlap on each blit, so one large layer such as a full item grid costs quadratic time per frame.
+                // A new stratum draws after all earlier ones, which keeps the order and bounds that search.
+                if (layer != box.layer() || stratumDraws >= MAX_STRATUM_DRAWS) {
                     graphics.nextStratum();
                     layer = box.layer();
+                    stratumDraws = 0;
                 }
+                stratumDraws++;
                 final var clip = box.clip();
                 NativeUiScissor.enable(graphics, clip);
                 try {
