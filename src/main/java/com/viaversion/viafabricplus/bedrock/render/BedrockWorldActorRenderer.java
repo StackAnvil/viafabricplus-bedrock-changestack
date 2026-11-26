@@ -29,6 +29,7 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -78,8 +79,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         this.accepted = null; this.level = null;
     }
 
-    /** A native draw never replaces a Java renderer until its graph, material and bindings resolve. */
-    public boolean prepare(final Entity entity, final EntityRenderer<Entity, ?> original) {
+    /**
+     * A native draw never replaces a Java renderer until its graph, material and bindings resolve.
+     * Vanilla asks for the renderer before its frustum test. With a {@code culling} context, an actor
+     * outside that view keeps animating but reuses its last draw selection.
+     */
+    public boolean prepare(final Entity entity, final EntityRenderer<Entity, ?> original, final Culling culling) {
         final var accepted = BedrockActorResources.get();
         if (this.accepted != accepted || this.level != entity.level()) {
             this.clear(); this.accepted = accepted; this.level = entity.level();
@@ -114,7 +119,20 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         actor.inputs = snapshot;
         final float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
         final float age = entity.tickCount + partial;
-        if (actor.age == age && !changed) return actor.active = actor.frame != null;
+        if (actor.age == age && !changed) {
+            // A later view in the same frame, such as extraction or a shadow pass, may see a skipped actor.
+            if (actor.frame != null && !actor.selected && this.visible(entity, culling)) {
+                try {
+                    final var draws = actor.playback.select();
+                    if (draws == null) { actor.failed = true; actor.frame = null; return false; }
+                    actor.frame = actor.frame.withDraws(draws);
+                    this.selected(entity, original, actor, packs, partial);
+                } catch (IOException | RuntimeException unsupported) {
+                    actor.failed = true; actor.frame = null; return false;
+                }
+            }
+            return actor.active = actor.frame != null;
+        }
         actor.age = age;
         final float yaw = entity instanceof LivingEntity living ? Mth.rotLerp(partial, living.yBodyRotO, living.yBodyRot)
                 : Mth.rotLerp(partial, entity.yRotO, entity.getYRot());
@@ -124,20 +142,32 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         try {
             actor.playback.commands(BedrockActorState.animations(entity.getUUID()));
             actor.playback.colors(snapshot.colors());
-            actor.shadowRadius = original.createRenderState(entity, partial).shadowRadius;
+            final boolean select = actor.frame == null || this.visible(entity, culling);
             actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, actorVariables(entity, snapshot, partial)),
-                    !Minecraft.getInstance().isPaused());
+                    !Minecraft.getInstance().isPaused(), select);
             actor.yaw = yaw; actor.scale = snapshot.scale();
             actor.queries = Map.copyOf(queries);
             if (actor.frame == null) { actor.failed = true; return false; }
-            // Complete texture registration before selecting the renderer, so missing images keep Java visible.
-            for (final var draw : actor.frame.draws()) this.texture(packs, draw);
+            if (select) this.selected(entity, original, actor, packs, partial);
+            else actor.selected = false;
             actor.active = true;
             this.effects(entity, actor, entity.getPosition(partial));
             return true;
         } catch (IOException | RuntimeException unsupported) {
             actor.failed = true; actor.frame = null; return false;
         }
+    }
+
+    private boolean visible(final Entity entity, final Culling culling) {
+        return culling == null || this.shouldRender(entity, culling.frustum(), culling.x(), culling.y(), culling.z(), culling.partial());
+    }
+
+    private void selected(final Entity entity, final EntityRenderer<Entity, ?> original, final Actor actor,
+                          final ResourcePackStorage packs, final float partial) {
+        actor.selected = true;
+        actor.shadowRadius = original.createRenderState(entity, partial).shadowRadius;
+        // Complete texture registration before selecting the renderer, so missing images keep Java visible.
+        for (final var draw : actor.frame.draws()) this.texture(packs, draw);
     }
 
     static Map<String, Object> actorQueries(final Entity entity, final NativeActorMessage.Snapshot snapshot,
@@ -337,7 +367,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private final UUID lifetime;
         private final BedrockWorldActorAppearance.Playback playback;
         private float age = Float.NaN, yaw, scale, shadowRadius;
-        private boolean failed, active;
+        private boolean failed, active, selected;
         private NativeActorMessage.Snapshot inputs;
         private BedrockWorldActorAppearance.Frame frame;
         private Map<String, Object> queries = Map.of();
@@ -345,6 +375,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             this.packs = packs; this.lifetime = lifetime; this.playback = playback;
         }
     }
+    /** The view of the vanilla visibility test that asked for this renderer. */
+    public record Culling(Frustum frustum, double x, double y, double z, float partial) {}
     private record MaterialKey(List<Identifier> textures, BedrockActorMaterialDefinitions.Material material, boolean ignoreLighting, float multiplier, BedrockActorUvTransform uv, boolean nether, BedrockActorTint tint) {}
     private record ModelKey(ResourcePackStorage packs, String geometry, Set<String> bones) {}
     private record TextureKey(ResourcePackStorage packs, String path) {}

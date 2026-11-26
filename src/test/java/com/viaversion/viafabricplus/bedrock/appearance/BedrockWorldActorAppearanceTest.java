@@ -82,6 +82,25 @@ final class BedrockWorldActorAppearanceTest {
     }
 
     @Test
+    void anActorOutsideTheViewKeepsItsLastDrawsUntilSelectedAgain() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:cat");
+        final var actor = new BedrockWorldActorAppearance(resources, "minecraft:cat").playback();
+        final Map<String, Object> queries = new HashMap<>(villagerInput(0, 0, true).queries());
+        queries.put("is_tamed", true);
+        final var input = new BedrockActorAnimation.Frame(queries, Map.of("state", 3F, "liedownamount", 0F, "liedownamounttail", 0F, "lieonplayer", 0F));
+        actor.colors(new NativeActorMessage.Colors(14, 0));
+        // The first sample selects even outside the view, so the renderer can decide whether to replace Java.
+        final var red = actor.sample(0, input, false, false);
+        assertNotNull(red);
+        assertEquals(176 / 255F, red.draws().getFirst().tint().red());
+        actor.colors(new NativeActorMessage.Colors(0, 15));
+        final var outside = actor.sample(.25F, input, false, false);
+        assertSame(red.draws(), outside.draws());
+        assertEquals(1F, actor.sample(.5F, input, false, true).draws().getFirst().tint().red());
+    }
+
+    @Test
     void bundledVillagerRetainsNativeDrawsAcrossBiomeAndAgeChanges() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:villager_v2");

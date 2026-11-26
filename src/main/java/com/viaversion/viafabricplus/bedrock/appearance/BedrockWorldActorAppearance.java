@@ -41,6 +41,7 @@ public final class BedrockWorldActorAppearance {
                 packs.getRenderControllers().renderControllers());
 
         private BedrockActorTint tint;
+        private List<Draw> draws;
 
         public void colors(final net.raphimc.viabedrock.api.model.NativeActorMessage.Colors colors) {
             this.tint = BedrockActorTint.palette(colors).orElse(null);
@@ -49,12 +50,30 @@ public final class BedrockWorldActorAppearance {
         public void commands(final net.raphimc.viabedrock.api.model.NativeAnimationControllers commands) { this.animation.commands(commands); }
 
         public Frame sample(final float seconds, final BedrockActorAnimation.Frame input, final boolean emit) throws IOException {
+            return this.sample(seconds, input, emit, true);
+        }
+
+        /**
+         * Samples animation state, sounds and particles. Without {@code select}, an actor that already has a
+         * selection keeps its last draws: render controllers only choose what is drawn, and they cost more
+         * than the animation itself, so an actor outside the view does not need them every frame.
+         */
+        public Frame sample(final float seconds, final BedrockActorAnimation.Frame input, final boolean emit,
+                            final boolean select) throws IOException {
             final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
             final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
             final var pose = this.animation.sample(seconds, input, emit, sounds::add, particles::add);
-            final var selection = this.animation.renderControllers(this.controllers);
+            final var draws = select || this.draws == null ? this.select() : this.draws;
             final var scale = this.animation.scale();
-            if (!this.animation.hasCompleteQueries() || selection.surfaces().isEmpty()) return null;
+            if (!this.animation.hasCompleteQueries() || draws == null) return null;
+            return new Frame(pose, scale, draws, List.copyOf(sounds), List.copyOf(particles));
+        }
+
+        /** Selects draws from the most recently sampled animation state, or null when a draw is unsupported. */
+        public List<Draw> select() throws IOException {
+            this.draws = null;
+            final var selection = this.animation.renderControllers(this.controllers);
+            if (selection.surfaces().isEmpty()) return null;
             final List<Draw> draws = new ArrayList<>();
             for (final var surface : selection.surfaces()) {
                 final var geometry = packs.getModels().entityModels().get(surface.geometry());
@@ -76,13 +95,18 @@ public final class BedrockWorldActorAppearance {
                     draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue(), material.colorMask() ? this.tint : null));
                 }
             }
-            return new Frame(pose, scale, List.copyOf(draws), List.copyOf(sounds), List.copyOf(particles));
+            this.draws = List.copyOf(draws);
+            return this.draws;
         }
     }
 
     public record Frame(Map<String, BedrockBoneAnimation.Transform> pose, BedrockBoneAnimation.Vector scale,
                         List<Draw> draws, List<BedrockActorAnimation.SoundCue> sounds,
-                        List<BedrockActorAnimation.ParticleCue> particles) {}
+                        List<BedrockActorAnimation.ParticleCue> particles) {
+        public Frame withDraws(final List<Draw> draws) {
+            return new Frame(this.pose, this.scale, draws, this.sounds, this.particles);
+        }
+    }
     public record Draw(BedrockPlayerControllers.Surface surface, BedrockGeometryModel geometry,
                        List<BufferedImage> images, BedrockActorMaterialDefinitions.Material material, Set<String> bones, BedrockActorTint tint) {}
 }

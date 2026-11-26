@@ -18,6 +18,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockEntityRenderer;
@@ -28,6 +29,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import java.util.Map;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -51,6 +53,8 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     private BedrockEntityRenderer stackanvil$bedrockRenderer;
 
     @Unique private BedrockWorldActorRenderer stackanvil$worldActorRenderer;
+
+    @Unique private BedrockWorldActorRenderer.Culling stackanvil$culling;
 
     @Unique
     private BedrockGuiActorRenderer stackanvil$guiActorRenderer;
@@ -94,10 +98,23 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
         }
     }
 
+    /** Lets the native world actor renderer know which view asked for it before vanilla's frustum test. */
+    @WrapMethod(method = "shouldRender")
+    private boolean nativeWorldActorCulling(final Entity entity, final Frustum frustum, final double x, final double y, final double z,
+                                            final float partialTicks, final Operation<Boolean> original) {
+        final var previous = this.stackanvil$culling;
+        this.stackanvil$culling = new BedrockWorldActorRenderer.Culling(frustum, x, y, z, partialTicks);
+        try {
+            return original.call(entity, frustum, x, y, z, partialTicks);
+        } finally {
+            this.stackanvil$culling = previous;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     @Inject(method = "getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("RETURN"), cancellable = true)
     private <T extends Entity> void nativeWorldActor(final T entity, final CallbackInfoReturnable<EntityRenderer<? super T, ?>> callback) {
-        if (this.stackanvil$worldActorRenderer != null && this.stackanvil$worldActorRenderer.prepare(entity, (EntityRenderer<Entity, ?>) callback.getReturnValue()))
+        if (this.stackanvil$worldActorRenderer != null && this.stackanvil$worldActorRenderer.prepare(entity, (EntityRenderer<Entity, ?>) callback.getReturnValue(), this.stackanvil$culling))
             callback.setReturnValue((EntityRenderer<? super T, ?>) this.stackanvil$worldActorRenderer);
     }
 
