@@ -347,8 +347,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         try {
             BedrockEntityRenderer.applyActorTransform(poses, state.yaw, state.scale);
             poses.translate(0,1.5F,0); poses.scale(state.scriptScale.x(),state.scriptScale.y(),state.scriptScale.z()); poses.translate(0,-1.5F,0);
-            for (final var draw : state.draws) nodes.submitModel(draw.model(), state, poses, draw.type(),
-                    BedrockActorRenderTypes.lightCoords(state.lightCoords, draw.ignoreLighting()), state.overlay, state.outlineColor);
+            // Draw render controllers in order: a later layer covers an earlier one at equal depth.
+            for (int order = 0; order < state.draws.size(); order++) {
+                final var draw = state.draws.get(order);
+                nodes.order(order).submitModel(draw.model(), state, poses, draw.type(),
+                        BedrockActorRenderTypes.lightCoords(state.lightCoords, draw.ignoreLighting()), state.overlay, state.outlineColor);
+            }
         } finally { poses.popPose(); }
         super.submit(state, poses, nodes, camera);
     }

@@ -268,6 +268,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 });
             }
         }
+        int order = 0;
         for (RenderedModel rendered : state.models) {
             poseStack.pushPose();
             applyActorTransform(poseStack, state.yaw, state.scale, state.scriptScale);
@@ -279,7 +280,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             } else {
                 type = rendered.renderType;
             }
-            nodes.submitModel(rendered.model, state, poseStack, type, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+            // Draw render controllers in order: a later layer covers an earlier one at equal depth.
+            nodes.order(order++).submitModel(rendered.model, state, poseStack, type, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
             poseStack.popPose();
         }
         super.submit(renderState, poseStack, nodes, camera);

@@ -118,8 +118,11 @@ public final class BedrockGuiActorRenderer extends EntityRenderer<Entity, Bedroc
         pose.pushPose();
         try {
             pose.mulPose(state.modelTransform);
-            for (final var draw : state.draws)
-                nodes.submitModel(draw.model(), state, pose, draw.type(), state.lightCoords, OverlayTexture.NO_OVERLAY, state.color, null, 0);
+            // Draw render controllers in order: a later layer covers an earlier one at equal depth.
+            for (int order = 0; order < state.draws.size(); order++) {
+                final var draw = state.draws.get(order);
+                nodes.order(order).submitModel(draw.model(), state, pose, draw.type(), state.lightCoords, OverlayTexture.NO_OVERLAY, state.color, null, 0);
+            }
         } finally {
             pose.popPose();
         }
