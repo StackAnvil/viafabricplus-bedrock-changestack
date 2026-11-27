@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonObject;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -71,7 +72,7 @@ public final class BedrockGuiActorAppearance {
         if (cached != null) return cached;
         final var definition = this.library.model(identifier);
         if (definition == null) throw new IOException("Missing native GUI actor geometry " + identifier);
-        final var document = com.viaversion.viaversion.libs.gson.JsonParser.parseString(definition.toString()).getAsJsonObject();
+        final var document = GsonTrees.toViaVersion(definition).getAsJsonObject();
         final var model = BedrockGeometryModel.fromJson(document).stream().filter(value -> value.getIdentifier().equals(identifier)).findFirst()
             .orElseThrow(() -> new IOException("Invalid native GUI actor geometry " + identifier));
         this.models.put(identifier, model);

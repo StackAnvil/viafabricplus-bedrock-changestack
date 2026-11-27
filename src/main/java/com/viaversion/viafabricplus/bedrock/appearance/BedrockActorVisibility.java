@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
@@ -64,7 +65,7 @@ final class BedrockActorVisibility {
                         normalized.add(values);
                     }
                     final var declarations = org.cube.converter.parser.bedrock.controller.BedrockControllerParser.partVisibility(
-                            com.viaversion.viaversion.libs.gson.JsonParser.parseString(normalized.toString()));
+                            GsonTrees.toViaVersion(normalized));
                     for (final var declaration : declarations) {
                         rules.add(new Rule(BedrockBonePattern.wildcard(declaration.pattern()),
                                 expression(new com.google.gson.JsonPrimitive(declaration.expression()))));

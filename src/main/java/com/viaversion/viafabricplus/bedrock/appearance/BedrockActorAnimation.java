@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.common.base.Ascii;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -89,7 +90,7 @@ public final class BedrockActorAnimation {
         final var resources = serverResources(packs);
         final var definition = packs.getEntities().getDescription("minecraft:player");
         return definition == null ? null : new BedrockActorAnimation(
-                JsonParser.parseString(definition.toString()).getAsJsonObject(), options.animations(),
+                GsonTrees.toMinecraft(definition).getAsJsonObject(), options.animations(),
                 resources.animations(), resources.controllers(), resources.effects());
     }
 
@@ -101,7 +102,7 @@ public final class BedrockActorAnimation {
     public static BedrockActorAnimation serverEntity(final ResourcePackStorage packs,
                                                      final String identifier) throws IOException {
         final var effective = packs.getEntities().getDescription(identifier);
-        return effective == null ? null : serverActor(packs, JsonParser.parseString(effective.toString()).getAsJsonObject());
+        return effective == null ? null : serverActor(packs, GsonTrees.toMinecraft(effective).getAsJsonObject());
     }
 
     /** Runs on the equipment preparation worker before the immutable storage is published. */

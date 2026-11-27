@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
@@ -333,7 +334,7 @@ public final class BedrockPlayerAttachables {
 
     private static void binding(final String identifier, final com.viaversion.viaversion.libs.gson.JsonObject geometry) {
         try {
-            BINDINGS.put(identifier, new BedrockAttachableBindings(com.google.gson.JsonParser.parseString(geometry.toString()).getAsJsonObject()));
+            BINDINGS.put(identifier, new BedrockAttachableBindings(GsonTrees.toMinecraft(geometry).getAsJsonObject()));
             TEXTURE_MESHES.remove(identifier);
             if (geometry.has("bones") && geometry.getAsJsonArray("bones").asList().stream()
                     .anyMatch(value -> value.getAsJsonObject().has("texture_meshes"))) {

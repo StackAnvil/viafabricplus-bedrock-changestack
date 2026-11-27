@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -534,13 +535,12 @@ final class BedrockResourceLibrary {
                 if (conflictingVersion) throw new IOException("Ambiguous client entity version in " + pack.name);
                 if (local != null) {
                     // Cross the Gson boundary once per layer and share core's description inheritance.
-                    final var lower = resolved == null ? null : com.viaversion.viaversion.libs.gson.JsonParser
-                            .parseString(resolved.getAsJsonObject("description").toString()).getAsJsonObject();
-                    final var higher = com.viaversion.viaversion.libs.gson.JsonParser
-                            .parseString(local.getAsJsonObject("description").toString()).getAsJsonObject();
+                    final var lower = resolved == null ? null
+                            : GsonTrees.toViaVersion(resolved.getAsJsonObject("description")).getAsJsonObject();
+                    final var higher = GsonTrees.toViaVersion(local.getAsJsonObject("description")).getAsJsonObject();
                     final var description = EntityDefinitions.mergeDescriptions(lower, higher);
                     resolved = local.deepCopy();
-                    resolved.add("description", JsonParser.parseString(description.toString()));
+                    resolved.add("description", GsonTrees.toMinecraft(description));
                 }
             }
             if (resolved == null)

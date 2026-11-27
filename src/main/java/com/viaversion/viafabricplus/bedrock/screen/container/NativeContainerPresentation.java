@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
-import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
@@ -65,7 +65,7 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
                     ? node.get("toggle_view_binding_name").getAsString() : node.get("name").getAsString();
             if (!alias.isEmpty() && !this.toggles.containsKey(alias)) {
                 final int index = node.has("collection_index") ? node.get("collection_index").getAsInt() : 0;
-                this.toggles.put(alias, NativeUiToggle.parse(JsonParser.parseString(node.toString()).getAsJsonObject()).initialChecked(index));
+                this.toggles.put(alias, NativeUiToggle.parse(GsonTrees.toMinecraft(node).getAsJsonObject()).initialChecked(index));
                 added = true;
             }
         }

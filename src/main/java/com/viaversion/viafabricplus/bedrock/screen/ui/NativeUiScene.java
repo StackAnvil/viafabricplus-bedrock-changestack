@@ -5,13 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
-import com.google.gson.JsonArray;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
-import com.google.gson.internal.LazilyParsedNumber;
 import java.math.BigInteger;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import java.util.ArrayList;
@@ -33,27 +30,7 @@ public record NativeUiScene(Node root) {
 
     /** Reads a scene resolved by ViaBedrock without serializing its shaded Gson tree to text and parsing it again. */
     public static NativeUiScene parse(final com.viaversion.viaversion.libs.gson.JsonObject scene, final Set<String> renderers) {
-        return parse(copy(scene, 0).getAsJsonObject(), renderers);
-    }
-
-    private static JsonElement copy(final com.viaversion.viaversion.libs.gson.JsonElement value, final int depth) {
-        if (depth > 512) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
-        if (value.isJsonObject()) {
-            final JsonObject object = new JsonObject();
-            for (final var entry : value.getAsJsonObject().entrySet()) object.add(entry.getKey(), copy(entry.getValue(), depth + 1));
-            return object;
-        }
-        if (value.isJsonArray()) {
-            final JsonArray array = new JsonArray();
-            for (final var element : value.getAsJsonArray()) array.add(copy(element, depth + 1));
-            return array;
-        }
-        if (value.isJsonNull()) return JsonNull.INSTANCE;
-        final var primitive = value.getAsJsonPrimitive();
-        if (primitive.isBoolean()) return new JsonPrimitive(primitive.getAsBoolean());
-        if (primitive.isString()) return new JsonPrimitive(primitive.getAsString());
-        // Text keeps the exact decimal digits, as the serialized round trip did.
-        return new JsonPrimitive(new LazilyParsedNumber(primitive.getAsString()));
+        return parse(GsonTrees.toMinecraft(scene).getAsJsonObject(), renderers);
     }
 
     private static NativeUiScene parse(final JsonObject scene, final Set<String> renderers) {

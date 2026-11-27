@@ -5,10 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonDeserializationContext;
 import com.viaversion.viafabricplus.bedrock.block.BedrockBlockFace;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.minecraft.client.resources.model.cuboid.CuboidFace;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
@@ -25,11 +25,11 @@ public abstract class MixinBlockFaceDeserializer {
                                    final CallbackInfoReturnable<CuboidFace> cir) {
         final JsonElement rules = json.getAsJsonObject().get(CustomBlockCulling.KEY);
         if (rules != null) {
-            ((BedrockBlockFace) (Object) cir.getReturnValue()).viaFabricPlusBedrock$cullingRules(CustomBlockCulling.rules(JsonParser.parseString(rules.toString())));
+            ((BedrockBlockFace) (Object) cir.getReturnValue()).viaFabricPlusBedrock$cullingRules(CustomBlockCulling.rules(GsonTrees.toViaVersion(rules)));
         }
         final JsonElement lighting = json.getAsJsonObject().get(CustomBlockLighting.KEY);
         if (lighting != null) {
-            ((BedrockBlockFace) (Object) cir.getReturnValue()).viaFabricPlusBedrock$lighting(CustomBlockLighting.fromJson(JsonParser.parseString(lighting.toString()).getAsJsonObject()));
+            ((BedrockBlockFace) (Object) cir.getReturnValue()).viaFabricPlusBedrock$lighting(CustomBlockLighting.fromJson(GsonTrees.toViaVersion(lighting).getAsJsonObject()));
         }
     }
 }
