@@ -427,9 +427,10 @@ public final class BedrockPlayerSkins {
             // A uniform ordinary skin keeps its existing renderer; authored bone materials need their own draws.
             if (surface.nativeBody() && surface.materials().keySet().equals(Set.of("*"))
                     && (global == null || !global.masked())) continue;
-            final var geometry = appearance.serverPacks.getModels().entityModels().get(surface.geometry());
             final boolean nativeBody = surface.geometry().equals("geometry.humanoid.custom") || surface.geometry().equals("geometry.humanoid.customSlim");
-            final Geometry skinGeometry = geometry == null && nativeBody ? geometry(appearance, true) : null;
+            // The skin's geometry replaces the player's default geometry, so it shadows the vanilla humanoid model.
+            final Geometry skinGeometry = nativeBody ? geometry(appearance, true) : null;
+            final var geometry = skinGeometry != null ? null : appearance.serverPacks.getModels().entityModels().get(surface.geometry());
             if (geometry == null && skinGeometry == null) {
                 unresolvedCostume(appearance, "geometry", surface.geometry());
                 continue;
@@ -776,9 +777,9 @@ public final class BedrockPlayerSkins {
             for (final var surface : selection.surfaces()) {
                 final var visibility = costumeVisibility(surface);
                 controllers.add(visibility.controllers().getFirst());
-                final var geometry = appearance.serverPacks.getModels().entityModels().get(surface.geometry());
                 final boolean skinModel = surface.geometry().equals("geometry.humanoid.custom") || surface.geometry().equals("geometry.humanoid.customSlim");
-                final Geometry original = geometry == null && skinModel ? geometry(appearance, true) : null;
+                final Geometry original = skinModel ? geometry(appearance, true) : null;
+                final var geometry = original != null ? null : appearance.serverPacks.getModels().entityModels().get(surface.geometry());
                 if (geometry == null && original == null) {
                     unresolvedCostume(appearance, "geometry", surface.geometry());
                     return null;

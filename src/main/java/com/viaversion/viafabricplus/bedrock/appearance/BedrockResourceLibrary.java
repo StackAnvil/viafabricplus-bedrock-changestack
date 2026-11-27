@@ -102,8 +102,15 @@ final class BedrockResourceLibrary {
                     }
                 }
             }
-            // Identifier overrides replace the entire lower-pack definition.
-            models.putAll(local);
+            // Identifier overrides replace the entire lower-pack definition, except that Windows 1.26.60.5 keeps a
+            // legacy (1.8.0) definition over a higher "minecraft:geometry" one. The vanilla_1.21.90 villager_v2 copy
+            // omits the brim's bind_pose_rotation, and native farmers keep the base pack's flat brim.
+            local.forEach((identifier, documents) -> {
+                final List<JsonObject> lower = models.get(identifier);
+                if (lower != null && lower.stream().noneMatch(document -> document.has("minecraft:geometry"))
+                        && documents.stream().allMatch(document -> document.has("minecraft:geometry"))) return;
+                models.put(identifier, documents);
+            });
         }
         models.replaceAll((name, documents) -> List.copyOf(documents));
         this.models = Map.copyOf(models);
