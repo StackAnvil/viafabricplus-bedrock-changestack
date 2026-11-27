@@ -68,17 +68,31 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         final Map<Integer, ItemStack> ghosts = new HashMap<>();
         craftingPreview.forEach((slot, item) -> ghosts.put(slot, item.copy()));
         // Snapshot revisions retain the same program view while the UI context and family are unchanged.
-        if (this.message == null || this.message.context() != message.context() || this.state == null || this.state.workbench() != state.workbench()) {
+        final boolean sameProgram = this.message != null && this.message.context() == message.context()
+                && this.state != null && this.state.workbench() == state.workbench();
+        if (!sameProgram) {
             final var context = BedrockUiContext.program(message.context());
             if (context == null) throw new IllegalArgumentException("Player inventory belongs to another UI program");
             this.program = message.ui(context);
         }
+        // A republished but identical snapshot keeps the revision, so the screen does not rebuild its scene.
+        final boolean unchanged = sameProgram && this.state.equals(state)
+                && sameStacks(this.previews, owned) && sameStacks(this.craftingPreview, ghosts);
         if (this.message != null && !this.state.cells().equals(state.cells())) this.select("", -1);
         this.message = message;
         this.state = state;
         this.previews = Map.copyOf(owned);
         this.craftingPreview = Map.copyOf(ghosts);
-        this.revision++;
+        if (!unchanged) this.revision++;
+    }
+
+    private static boolean sameStacks(final Map<Integer, ItemStack> first, final Map<Integer, ItemStack> second) {
+        if (first.size() != second.size()) return false;
+        for (final var entry : first.entrySet()) {
+            final ItemStack other = second.get(entry.getKey());
+            if (other == null || !ItemStack.matches(entry.getValue(), other)) return false;
+        }
+        return true;
     }
 
     boolean update(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,

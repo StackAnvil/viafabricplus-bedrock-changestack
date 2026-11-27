@@ -462,7 +462,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean help = this.helping();
         final boolean enteringHelp = help && !this.helpView;
         if (help) NativeInventoryHelpText.resolve(resolved, this::nativeHelpKey);
-        this.scene = NativeUiScene.parse(resolved.toString(), RENDERERS).root();
+        this.scene = NativeUiScene.parse(resolved, RENDERERS).root();
         final Map<Source, Integer> sourceSlots = new HashMap<>();
         this.tooltipSlots(this.scene, sourceSlots);
         this.tooltipSlots = Map.copyOf(sourceSlots);

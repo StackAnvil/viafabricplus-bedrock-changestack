@@ -154,6 +154,21 @@ class NativePlayerPresentationTest {
     }
 
     @Test
+    void anIdenticalRepublishKeepsTheRevisionSoTheScreenDoesNotRebuild() {
+        final var presentation = new NativePlayerPresentation(message(false, 1, 8, 1, "", true),
+                Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of(), () -> 0);
+        final long revision = presentation.revision();
+        assertTrue(presentation.update(message(false, 1, 8, 2, "", true), Map.of(0, new ItemStack(Items.IRON_INGOT)), Map.of()));
+        assertEquals(revision, presentation.revision());
+        assertEquals(2, presentation.message().revision());
+        assertTrue(presentation.update(message(false, 1, 8, 3, "", true), Map.of(0, new ItemStack(Items.IRON_INGOT, 2)), Map.of()));
+        assertNotEquals(revision, presentation.revision());
+        final long counted = presentation.revision();
+        assertTrue(presentation.update(message(false, 1, 8, 4, "oak", true), Map.of(0, new ItemStack(Items.IRON_INGOT, 2)), Map.of()));
+        assertNotEquals(counted, presentation.revision());
+    }
+
+    @Test
     void aStaleHoverExitCannotClearTheNewlySelectedSlot() {
         final var presentation = new NativePlayerPresentation(message(false, 1, 0, 1, "", false), Map.of(), Map.of(), () -> 0);
         presentation.select("recipe_book", 0);

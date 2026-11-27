@@ -37,4 +37,15 @@ final class NativeUiSceneTest {
     private static NativeUiScene.Node node(final String encoded) {
         return new NativeUiScene.Node("", "button", JsonParser.parseString("{\"enabled\":" + encoded + "}").getAsJsonObject(), List.of(), Integer.MIN_VALUE);
     }
+
+    @Test
+    void readsAResolvedViaBedrockTreeLikeItsSerializedText() {
+        final String json = """
+                {"format":2,"root":{"name":"root","type":"panel","size":[176.0,"100%c + 2px"],"alpha":0.50,
+                 "layer":12345678901234567890,"visible":true,"bindings":null,"children":[
+                  {"name":"label","type":"label","text":"Crafting","offset":[-1,2.25]}]}}
+                """;
+        final var shaded = com.viaversion.viaversion.libs.gson.JsonParser.parseString(json).getAsJsonObject();
+        assertEquals(NativeUiScene.parse(json, Set.of()).root(), NativeUiScene.parse(shaded, Set.of()).root());
+    }
 }
