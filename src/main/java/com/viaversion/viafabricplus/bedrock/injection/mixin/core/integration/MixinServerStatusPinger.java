@@ -21,8 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 
-import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetAddressParser;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetHttpAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetServerStatus;
@@ -58,11 +58,7 @@ public abstract class MixinServerStatusPinger {
     @Inject(method = "pingServer", at = @At("HEAD"), cancellable = true)
     private void pingNetherNet(final ServerData data, final Runnable onPersistentDataChange, final Runnable onPongResponse,
                                final EventLoopGroupHolder eventLoopGroupHolder, final CallbackInfo ci) {
-        final IServerData mixinServerData = (IServerData) data;
-        // Mirrors how ViaFabricPlus picks the version of the ping connection
-        final ProtocolVersion version = mixinServerData.viaFabricPlus$forcedVersion() != null && !mixinServerData.viaFabricPlus$passedDirectConnectScreen()
-            ? mixinServerData.viaFabricPlus$forcedVersion()
-            : ViaFabricPlus.api().targetVersion();
+        final ProtocolVersion version = BedrockConnectionUtil.connectionVersion(data);
         if (!BedrockProtocolVersion.BEDROCK_LATEST.equals(version)) {
             return;
         }
@@ -73,7 +69,7 @@ public abstract class MixinServerStatusPinger {
         }
         ci.cancel();
         data.playerList = List.of();
-        mixinServerData.viaFabricPlus$setTranslatingVersion(BedrockProtocolVersion.BEDROCK_LATEST);
+        ((IServerData) data).viaFabricPlus$setTranslatingVersion(BedrockProtocolVersion.BEDROCK_LATEST);
         if (!(address instanceof NetherNetHttpAddress httpAddress)) {
             data.motd = Component.translatable("bedrock_nethernet.viafabricplus.status_unavailable");
             data.status = Component.empty();

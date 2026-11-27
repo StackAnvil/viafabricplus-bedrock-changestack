@@ -24,13 +24,11 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IServerAddress;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetAddressParser;
 import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
-import com.viaversion.viafabricplus.injection.access.core.IServerData;
-import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -42,15 +40,7 @@ public abstract class MixinJoinMultiplayerScreen {
 
     @WrapOperation(method = "join(Lnet/minecraft/client/multiplayer/ServerData;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/resolver/ServerAddress;parseString(Ljava/lang/String;)Lnet/minecraft/client/multiplayer/resolver/ServerAddress;"))
     private ServerAddress replaceDefaultPort(final String input, final Operation<ServerAddress> original, @Local(argsOnly = true) final ServerData data) {
-        final IServerData mixinServerInfo = (IServerData) data;
-
-        final ProtocolVersion version;
-        if (mixinServerInfo.viaFabricPlus$passedDirectConnectScreen()) {
-            version = ViaFabricPlus.api().targetVersion();
-        } else {
-            version = mixinServerInfo.viaFabricPlus$forcedVersion();
-        }
-        return original.call(ViaFabricPlusBedrock.impl().settings().replaceDefaultPort(input, version));
+        return original.call(ViaFabricPlusBedrock.impl().settings().replaceDefaultPort(input, BedrockConnectionUtil.connectionVersion(data)));
     }
 
 }

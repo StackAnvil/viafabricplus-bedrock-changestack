@@ -21,9 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.protocoltranslator.network;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.injection.access.IServerAddress;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
 import com.viaversion.viafabricplus.injection.access.core.IServerData;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.net.SocketAddress;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
@@ -32,6 +34,18 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 
 public final class BedrockConnectionUtil {
+
+    /**
+     * The version a server entry connects with, matching ViaFabricPlus: the entry's forced version, or the
+     * global target when the entry has none or came from Direct Connect. Joins and status pings must agree,
+     * or a saved Bedrock entry pings port 19132 but joins the Java default port 25565.
+     */
+    public static ProtocolVersion connectionVersion(final ServerData data) {
+        final IServerData entry = (IServerData) data;
+        return entry.viaFabricPlus$forcedVersion() != null && !entry.viaFabricPlus$passedDirectConnectScreen()
+            ? entry.viaFabricPlus$forcedVersion()
+            : ViaFabricPlus.api().targetVersion();
+    }
 
     public static void connectNetherNet(final SocketAddress address) {
         connect(address, "Bedrock NetherNet " + address);
