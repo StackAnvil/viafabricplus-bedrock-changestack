@@ -46,6 +46,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -198,6 +199,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             queries.put("get_equipped_item_name", (BedrockActorAnimation.Query) _ -> "");
             queries.put("is_item_name_any", (BedrockActorAnimation.Query) _ -> false);
         } else if (entity instanceof EndCrystal crystal) queries.put("show_bottom", crystal.showsBottom());
+        // Native query.swell_amount interpolates the client swell (0..30) and divides by 28, like Creeper.getSwelling.
+        if (entity instanceof Creeper creeper) queries.put("swell_amount", creeper.getSwelling(partial));
         return queries;
     }
 

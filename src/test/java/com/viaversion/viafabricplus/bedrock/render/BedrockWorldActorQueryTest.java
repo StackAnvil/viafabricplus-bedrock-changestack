@@ -116,6 +116,21 @@ final class BedrockWorldActorQueryTest {
         }
     }
 
+    @Test
+    void feedsNativeCreeperSwellFromTheInterpolatedJavaSwell() throws Exception {
+        final var creeper = mock(net.minecraft.world.entity.monster.Creeper.class);
+        final var walk = net.minecraft.world.entity.LivingEntity.class.getDeclaredField("walkAnimation");
+        walk.setAccessible(true);
+        walk.set(creeper, new net.minecraft.world.entity.WalkAnimationState());
+        when(creeper.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        when(creeper.getItemBySlot(any())).thenReturn(net.minecraft.world.item.ItemStack.EMPTY);
+        when(creeper.getSwelling(.25F)).thenReturn(.5F);
+        final var queries = BedrockWorldActorRenderer.actorQueries(creeper, actor(java.util.Set.of(ActorFlags.IGNITED)), .25F, 0, Map.of());
+        assertEquals(.5F, queries.get("swell_amount"));
+        assertFalse(BedrockWorldActorRenderer.actorQueries(mock(Entity.class, RETURNS_DEEP_STUBS), actor(java.util.Set.of()), .25F, 0, Map.of())
+                .containsKey("swell_amount"));
+    }
+
     private static NativeActorMessage.Snapshot actor(final java.util.Set<ActorFlags> flags) {
         return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "minecraft:camel", "", 1, flags, 0, 0, null, Map.of());
