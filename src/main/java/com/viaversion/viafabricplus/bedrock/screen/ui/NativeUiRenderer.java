@@ -22,6 +22,8 @@ import net.minecraft.util.FormattedCharSequence;
 
 /** Shared accepted-pack text, image and intrinsic metrics, independent of screen authority. */
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
+    /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
+    public static final String GRADIENT_RENDERER = "gradient_renderer";
     private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
     private final Font font;
     private final NativeUiImages images;
@@ -65,6 +67,26 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         if (node.type().equals("image") && !node.string("texture", "").isEmpty())
             this.images.draw(graphics, draw.box(), imageColor(node, draw.alpha(), animations), animations);
         else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
+        else if (node.type().equals("custom") && node.string("renderer", "").equals(GRADIENT_RENDERER))
+            gradient(graphics, draw.box(), draw.alpha());
+    }
+
+    /**
+     * Fills the control from color1 at the top to color2 at the bottom. The vanilla death screen uses
+     * [0.313, 0, 0, 0.37] to [0.5, 0.188, 0.188, 0.627], Java's own death gradient 0x60500000 to 0xA0803030.
+     */
+    static void gradient(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        final var bounds = box.bounds();
+        if (bounds.width() <= 0 || bounds.height() <= 0) return;
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(bounds.x(), bounds.y());
+            graphics.pose().scale(bounds.width(), bounds.height());
+            graphics.fillGradient(0, 0, 1, 1, NativeUiColor.parse(box.node().properties().get("color1")).argb(alpha),
+                NativeUiColor.parse(box.node().properties().get("color2")).argb(alpha));
+        } finally {
+            graphics.pose().popMatrix();
+        }
     }
 
     public NativeUiLayout.Size intrinsic(final NativeUiScene.Node node) {

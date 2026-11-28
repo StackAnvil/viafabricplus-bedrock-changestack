@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +17,8 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 
 /** A bounded, core-resolved scene. Layout never interprets server response indices. */
 public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
-    private static final Set<String> RENDERERS = Set.of("hover_text_renderer", "live_horse_renderer", "live_player_renderer");
+    private static final Set<String> RENDERERS = Set.of("hover_text_renderer", "live_horse_renderer", "live_player_renderer",
+        NativeUiRenderer.GRADIENT_RENDERER);
 
     public static BedrockFormScene parse(final String json) {
         final JsonObject scene = JsonParser.parseString(json).getAsJsonObject();

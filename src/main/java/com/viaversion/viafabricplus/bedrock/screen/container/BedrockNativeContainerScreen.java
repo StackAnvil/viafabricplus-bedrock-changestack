@@ -80,7 +80,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     "hover_text_renderer",
                     "progress_bar_renderer",
                     "flying_item_renderer",
-                    "live_horse_renderer", "live_player_renderer", "bundle_tooltip_renderer");
+                    "live_horse_renderer", "live_player_renderer", "bundle_tooltip_renderer",
+                    NativeUiRenderer.GRADIENT_RENDERER);
     private static final Map<String, SlotInput> PLAYER_SLOT_INPUTS = Map.of(
             "button.container_take_all_place_all", new SlotInput(ContainerInput.PICKUP, 0),
             "button.container_take_half_place_one", new SlotInput(ContainerInput.PICKUP, 1),

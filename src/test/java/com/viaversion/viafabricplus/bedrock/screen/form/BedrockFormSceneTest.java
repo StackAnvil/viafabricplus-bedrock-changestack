@@ -32,6 +32,20 @@ final class BedrockFormSceneTest {
     }
 
     @Test
+    void theHivesGradientPanelsKeepTheAuthoredForm() {
+        // Hive UI 1.1.0 draws store and MOTD form panels with gradient_renderer.
+        final JsonObject gradient = node("custom", 200, 100);
+        gradient.addProperty("renderer", "gradient_renderer");
+        final JsonArray top = new JsonArray();
+        top.add(0); top.add(0); top.add(0); top.add(0.79);
+        gradient.add("color1", top);
+        final JsonArray bottom = new JsonArray();
+        bottom.add(0.2); bottom.add(0); bottom.add(0.21); bottom.add(0.79);
+        gradient.add("color2", bottom);
+        assertEquals("gradient_renderer", scene(gradient).root().string("renderer", ""));
+    }
+
+    @Test
     void failedAuthoredControlsKeepResolvedFallbackCaptionsAndSparseResponses() {
         final JsonObject root = node("panel", 200, 100);
         final JsonObject title = node("label", 200, 20);
