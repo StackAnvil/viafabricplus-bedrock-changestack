@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BedrockCharacterProfilesTest {
@@ -26,6 +28,25 @@ final class BedrockCharacterProfilesTest {
         assertTrue(BedrockCharacterProfiles.catalogItem(item).owned());
     }
 
+
+    @Test
+    void aNewAccountWithoutSavedCharactersHasFiveEmptySlotsAndItsClassicSkin() throws Exception {
+        // Shape returned for a new account: only the settings profile, pointing at the default Steve skin.
+        final JsonObject profiles = JsonParser.parseString("""
+            {"result":[
+              {"slotname":"personaProfile","version":"0.0.0","profileHash":"settings","personaCollection":{"universalApp":[
+                {"id":"c18e65aa-7b21-4637-9b63-8ad63622ef01_Steve","isPlatformLocked":false,"isTiltleLocked":false,
+                 "packId":"c18e65aa-7b21-4637-9b63-8ad63622ef01","typeId":"skin"}]}}
+            ],"profileVersion":13}
+            """).getAsJsonObject();
+        final var wardrobe = BedrockCharacterProfiles.parse(profiles);
+
+        assertEquals(5, wardrobe.slots().size());
+        assertTrue(wardrobe.slots().stream().noneMatch(BedrockCharacterProfiles.Slot::occupied));
+        assertEquals("personaProfile4", wardrobe.slots().get(3).profile().get("slotname").getAsString());
+        assertEquals(0, wardrobe.activeSlot());
+        assertThrows(IOException.class, () -> BedrockCharacterProfiles.selectionRequest(wardrobe, 1));
+    }
 
     @Test
     void separatesCharacterSlotsFromTheAccountSettingsProfile() throws Exception {

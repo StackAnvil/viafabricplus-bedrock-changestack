@@ -1307,7 +1307,8 @@ public final class BedrockCharacterProfiles {
                 }
             }
             if (slot == null) {
-                throw new IOException("Bedrock character slot " + (index + 1) + " is missing");
+                // A new account has never saved a character, so the service returns only its settings profile.
+                slot = emptySlot(expectedName);
             }
             final JsonObject collection = object(slot, "personaCollection");
             final JsonArray pieces = array(collection, "universalApp");
@@ -1330,6 +1331,16 @@ public final class BedrockCharacterProfiles {
         }
         return new ParsedProfiles(List.copyOf(slots), activeSlot,
             profiles.has("profileVersion") ? profiles.get("profileVersion").getAsInt() : 0, settings);
+    }
+
+    private static JsonObject emptySlot(final String name) {
+        final JsonObject collection = new JsonObject();
+        collection.add("universalApp", new JsonArray());
+        final JsonObject slot = new JsonObject();
+        slot.addProperty("slotname", name);
+        slot.addProperty("version", "0.0.0");
+        slot.add("personaCollection", collection);
+        return slot;
     }
 
     static List<WardrobeItem> catalogItems(final JsonObject response) {
