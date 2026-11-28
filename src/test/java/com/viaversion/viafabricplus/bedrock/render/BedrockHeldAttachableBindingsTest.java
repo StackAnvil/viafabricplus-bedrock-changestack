@@ -45,7 +45,7 @@ final class BedrockHeldAttachableBindingsTest {
         final var owners = Map.of("rightitem", right, "leftitem", left, "customanchor", custom);
         final var slots = Map.of("main_hand", right, "off_hand", left, "custom_anchor", custom);
         for (int pass = 0; pass < 2; pass++) for (final var slot : slots.entrySet()) {
-            playback.sample(frame++, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(),
+            playback.sample(frame++, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(0),
                 Map.of(), Map.of("item_slot", slot.getKey())));
             final var bindings = playback.bindings(resolver);
             assertTrue(ancestry.hasBindingPath(bindings.declared()));
@@ -57,7 +57,7 @@ final class BedrockHeldAttachableBindingsTest {
             assertArrayEquals(expected.get(new float[16]), model.drawingMatrices().get(blade).get(new float[16]), .000002F);
         }
         for (final var slot : List.of("missing", "", " ")) {
-            playback.sample(frame++, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(), Map.of(), Map.of("item_slot", slot)));
+            playback.sample(frame++, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(0), Map.of(), Map.of("item_slot", slot)));
             final var bindings = playback.bindings(resolver);
             assertTrue(ancestry.hasBindingPath(bindings.declared()));
             model.pose(Map.of());

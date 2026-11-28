@@ -53,7 +53,12 @@ public final class BedrockAttachableBindings {
         }
     }
 
-    public static Map<String, Object> queries() {
+    /**
+     * Queries the equipped owner supplies to its attachables. Target 1.26.60.5 registers query.time_stamp with
+     * callback 142cb8120, which returns the owner's level tick as a float. Hive's Chroma Crown cycles its colour
+     * frames with it.
+     */
+    public static Map<String, Object> queries(final long levelTick) {
         return Map.of("item_slot_to_bone_name", (BedrockActorAnimation.Query) arguments -> {
             if (arguments.isEmpty() || !(arguments.getFirst() instanceof String slot)) return "";
             return switch (slot) {
@@ -61,6 +66,6 @@ public final class BedrockAttachableBindings {
                 case "off_hand" -> "leftitem";
                 default -> slot;
             };
-        });
+        }, "time_stamp", (float) levelTick);
     }
 }

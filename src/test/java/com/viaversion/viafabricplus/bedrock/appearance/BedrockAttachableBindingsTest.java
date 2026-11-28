@@ -44,7 +44,7 @@ final class BedrockAttachableBindingsTest {
             """).getAsJsonObject());
         final var transforms = Map.of("rightitem", 5F, "leftitem", -5F, "head", 0F, "waist", 13F, "scope_anchor", 27F);
         for (final boolean leftHanded : new boolean[]{false, true}) {
-            final var queries = new java.util.HashMap<>(BedrockAttachableBindings.queries());
+            final var queries = new java.util.HashMap<>(BedrockAttachableBindings.queries(0));
             queries.put("is_left_handed", leftHanded);
             queries.put("main_hand_item_use_duration", 0F);
             final var slots = Map.of("main_hand", 5F, "off_hand", -5F, "head", 0F, "waist", 13F, "scope_anchor", 27F);
@@ -62,7 +62,7 @@ final class BedrockAttachableBindingsTest {
         final var binding = new BedrockAttachableBindings(JsonParser.parseString("""
             {"bones":[{"name":"grip","binding":"q.item_slot_to_bone_name(c.item_slot, 17)"}]}
             """).getAsJsonObject());
-        final var queries = BedrockAttachableBindings.queries();
+        final var queries = BedrockAttachableBindings.queries(0);
         final var ownerOffsets = Map.of("custom_anchor", 19F);
         assertEquals(19F, ownerOffsets.get(evaluate(binding, new BedrockActorAnimation.Frame(queries, Map.of(),
             Map.of("item_slot", "custom_anchor"))).get("grip")));
@@ -76,7 +76,7 @@ final class BedrockAttachableBindingsTest {
     void matchesTheUnchangedNativeSlotCallback() throws Exception {
         final var reference = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_ATTACHABLE_SLOTS")))).getAsJsonObject();
         assertEquals("537c0aee2e79afbdc94b44b28e00f466ae62bc50e2733d953b430db9dbaa9ee7", reference.get("sha256").getAsString());
-        final var query = (BedrockActorAnimation.Query) BedrockAttachableBindings.queries().get("item_slot_to_bone_name");
+        final var query = (BedrockActorAnimation.Query) BedrockAttachableBindings.queries(0).get("item_slot_to_bone_name");
         int checked = 0;
         for (final var value : reference.getAsJsonArray("rows")) {
             final var row = value.getAsJsonObject();

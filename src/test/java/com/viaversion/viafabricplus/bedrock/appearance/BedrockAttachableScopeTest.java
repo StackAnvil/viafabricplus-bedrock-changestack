@@ -109,6 +109,29 @@ final class BedrockAttachableScopeTest {
         }
     }
 
+    @Test
+    void cyclesFramesFromTheOwnersLevelTick() throws Exception {
+        // Hive's Chroma Crown picks one of 20 colour frames every 3 level ticks.
+        final var packs = ResourcePackStorage.nativeActors(List.of(new NativeActorLibrary.Layer(true, Map.of(
+            "manifest.json", ("{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID()
+                + "\",\"version\":\"1.0.0\",\"name\":\"fixture\"}}").getBytes(StandardCharsets.UTF_8),
+            "attachables/crown.json", """
+                {"format_version":"1.10.0","minecraft:attachable":{"description":{
+                 "identifier":"test:crown","scripts":{"pre_animation":["v.chroma_frame = math.floor(math.mod(query.time_stamp, 60) / 3);"]},
+                 "geometry":{"default":"geometry.crown"},"textures":{"default":"textures/crown"},
+                 "materials":{"default":"entity_alphatest"}}}}
+                """.getBytes(StandardCharsets.UTF_8)))), BaseGameVersion.CURRENT);
+        final var playback = BedrockActorAnimation.serverAttachable(packs, "test:crown").playback();
+        final var crown = new BedrockAttachableBindings(JsonParser.parseString("""
+            {"bones":[{"name":"crown","binding":"q.item_slot_to_bone_name(c.item_slot)"}]}
+            """).getAsJsonObject());
+        playback.sample(0, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(125), Map.of(), Map.of("item_slot", "head")));
+        assertEquals(Map.of("crown", "head"), playback.bindings(crown).targets());
+        assertEquals(1F, playback.expression("v.chroma_frame", -1));
+        playback.sample(1, new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(179), Map.of(), Map.of("item_slot", "head")));
+        assertEquals(19F, playback.expression("v.chroma_frame", -1));
+    }
+
     private static BedrockAttachableBindings bindings() throws IOException {
         return new BedrockAttachableBindings(JsonParser.parseString("""
             {"bones":[
@@ -118,7 +141,7 @@ final class BedrockAttachableScopeTest {
     }
 
     private static BedrockActorAnimation.Frame frame(final boolean firstPerson, final String slot) {
-        return new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(), Map.of(),
+        return new BedrockActorAnimation.Frame(BedrockAttachableBindings.queries(0), Map.of(),
                 Map.of("item_slot", slot, "is_first_person", firstPerson ? 1 : 0));
     }
 

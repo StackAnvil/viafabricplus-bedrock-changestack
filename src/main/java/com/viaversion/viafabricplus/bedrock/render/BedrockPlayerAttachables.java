@@ -112,7 +112,7 @@ public final class BedrockPlayerAttachables {
                 : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final List<BedrockActorAnimation.ParentSetup> result = new ArrayList<>();
         final Map<String, Object> queries = new HashMap<>(input.queries());
-        queries.putAll(BedrockAttachableBindings.queries());
+        queries.putAll(BedrockAttachableBindings.queries(entity.level().getGameTime()));
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
         final var actor = BedrockActorState.state(entity.getUUID());
@@ -160,7 +160,7 @@ public final class BedrockPlayerAttachables {
         final Map<String, Object> queries = new HashMap<>(input == null ? BedrockPlayerSkins.actorQueries(entity, state, partialTick) : input.queries());
         queries.putAll(BedrockPlayerSkins.geometryQueries(state));
         queries.put("is_invisible", state.isInvisible);
-        queries.putAll(BedrockAttachableBindings.queries());
+        queries.putAll(BedrockAttachableBindings.queries(entity.level().getGameTime()));
         if (gui != null) queries.put("is_in_ui", true);
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
