@@ -53,8 +53,6 @@
     "core.access.MixinConfirmScreen",
     "core.access.MixinServerAddress",
     "core.connection.MixinConnectScreen_1",
-    "core.connection.MixinConnectScreen",
-    "core.connection.MixinLoginPackets",
     "core.connection.MixinConnection",
     "core.connection.MixinConnection_1",
     "core.connection.MixinNetherNetDiscovery",
