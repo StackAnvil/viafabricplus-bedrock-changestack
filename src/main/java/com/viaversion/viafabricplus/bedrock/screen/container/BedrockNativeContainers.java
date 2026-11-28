@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 public final class BedrockNativeContainers {
     private static final NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, Presentation>
             PRESENTATIONS = new NativeContainerPresentationController<>();
+    private static final long AWAITING_CONTENTS_TICKS = 10;
     private static AbstractContainerMenu replacing;
     private static NativeLogicalContents<ClientPacketListener, AbstractContainerMenu> logical;
     private static long ticks;
@@ -195,6 +196,18 @@ public final class BedrockNativeContainers {
                                         error);
                     }
                 });
+    }
+
+    /**
+     * Native shows no Java-style menu while a container opens. The native presentation waits for the contents, so the
+     * ordinary screen stays undrawn for that short wait instead of flashing an empty Java chest.
+     */
+    public static boolean awaitingContents(final Screen screen) {
+        final Minecraft client = Minecraft.getInstance();
+        if (!(screen instanceof AbstractContainerScreen<?> ordinary) || screen instanceof BedrockNativeContainerScreen
+                || client.player == null || ordinary.getMenu() != client.player.containerMenu || !enabled()) return false;
+        final var menu = ordinary.getMenu();
+        return PRESENTATIONS.awaiting(client.getConnection(), menu, menu.containerId, ticks, AWAITING_CONTENTS_TICKS);
     }
 
     /** Called after vanilla applied a real content packet on the client thread. */

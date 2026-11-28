@@ -61,7 +61,7 @@ final class BedrockNativePlayerInventory {
             }));
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> { if (owner == listener) clear(); });
-        ClientTickEvents.END_CLIENT_TICK.register(BedrockNativePlayerInventory::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(BedrockNativePlayerInventory::present);
     }
 
     private static void clear() {
@@ -115,10 +115,10 @@ final class BedrockNativePlayerInventory {
         }
     }
 
-    private static void tick(final Minecraft client) {
-        if (!BedrockNativeContainers.enabled()) return;
+    /** Replaces the installed ordinary screen with the current presentation; runs every tick and on deferred admission. */
+    static void present(final Minecraft client) {
         final var active = presentation;
-        if (active == null) return;
+        if (active == null || !BedrockNativeContainers.enabled()) return;
         if (!current(owner, menu) || active.expired()) {
             retire(active);
             return;

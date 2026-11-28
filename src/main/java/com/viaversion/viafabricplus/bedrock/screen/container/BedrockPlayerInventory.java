@@ -105,6 +105,8 @@ final class BedrockPlayerInventory {
         admitting = true;
         try { client.gui.setScreen(screen); }
         finally { admitting = false; }
+        // ViaBedrock sends ready after the native presentation, so it replaces the screen before a Java frame draws.
+        BedrockNativePlayerInventory.present(client);
     }
 
     private static void send(final PlayerInventoryScreenRequest request) {

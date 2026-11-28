@@ -54,6 +54,13 @@ final class NativeContainerPresentationController<C, M, P> {
         return presentation;
     }
 
+    /** Whether the current menu's presentation still waits for contents, within the given number of ticks. */
+    boolean awaiting(final C owner, final M menu, final int menuId, final long now, final long limit) {
+        return this.pending != null
+                && this.current(owner, menu, menuId)
+                && this.pending.awaiting(owner, menu, menuId, this.session.sequence(), now, limit);
+    }
+
     P contents(final C owner, final M menu, final int menuId, final long now) {
         if (owner == null || this.owner != owner || menu == null) return null;
         this.contentOwner = owner;

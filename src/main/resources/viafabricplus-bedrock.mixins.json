@@ -108,6 +108,7 @@
     "features.creative.MixinCreativeModeTabs",
     "features.inventory.MixinNativeContainerGeometry",
     "features.inventory.MixinNativeContainerScreenAdmission",
+    "features.inventory.MixinNativeContainerAwaitingContents",
     "features.inventory.MixinBucketInteraction",
     "features.inventory.MixinCartographyTableMenu",
     "features.inventory.MixinCartographyPacketListener",

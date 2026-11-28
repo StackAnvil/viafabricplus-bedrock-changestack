@@ -71,6 +71,23 @@ class NativeContainerPresentationControllerTest {
     }
 
     @Test
+    void theOrdinaryMenuStaysHiddenOnlyWhileItsPresentationBrieflyAwaitsContents() {
+        final var controller = new NativeContainerPresentationController<Object, Object, Object>();
+        final var connection = new Object();
+        final var menu = new Object();
+        controller.begin(connection);
+        assertFalse(controller.awaiting(connection, menu, 6, 0, 10));
+        assertTrue(controller.claim(connection, menu, 6, 6, 1));
+        assertNull(controller.offer(connection, menu, 6, 1, true, 5, new Object()));
+        assertTrue(controller.awaiting(connection, menu, 6, 14, 10));
+        assertFalse(controller.awaiting(connection, new Object(), 6, 14, 10));
+        // A server that never sends contents must not hide the ordinary menu for the full presentation timeout.
+        assertFalse(controller.awaiting(connection, menu, 6, 15, 10));
+        assertNotNull(controller.contents(connection, menu, 6, 14));
+        assertFalse(controller.awaiting(connection, menu, 6, 14, 10));
+    }
+
+    @Test
     void closeReuseDisconnectAndExpiryNeverAdoptContentsForAnotherMenu() {
         final var connection = new Object();
         final var menu = new Object();

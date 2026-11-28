@@ -14,6 +14,7 @@ final class NativeContainerPending<C, M, P> {
     private final M menu;
     private final int menuId;
     private final long sequence;
+    private final long since;
     private final long deadline;
     private P presentation;
 
@@ -30,6 +31,7 @@ final class NativeContainerPending<C, M, P> {
         this.menu = menu;
         this.menuId = menuId;
         this.sequence = sequence;
+        this.since = now;
         this.deadline = Math.addExact(now, 100);
         this.presentation = presentation;
     }
@@ -46,6 +48,16 @@ final class NativeContainerPending<C, M, P> {
                 && this.menuId == menuId
                 && this.sequence == sequence
                 && now < this.deadline;
+    }
+
+    boolean awaiting(
+            final C connection,
+            final M menu,
+            final int menuId,
+            final long sequence,
+            final long now,
+            final long limit) {
+        return this.current(connection, menu, menuId, sequence, now) && now - this.since < limit;
     }
 
     P contents(
