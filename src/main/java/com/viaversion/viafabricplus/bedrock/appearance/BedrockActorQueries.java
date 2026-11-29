@@ -209,7 +209,7 @@ public final class BedrockActorQueries {
     /** Refresh native metadata even when the actor has not produced another render frame. */
     public static Map<String, Object> nativeState(final NativeActorMessage.Snapshot state) {
         final Map<String, Object> queries = new HashMap<>();
-        queries.putAll(NativeActorIntegerQueries.values(state == null ? null : state.integerMetadata()));
+        queries.putAll(state == null ? Map.of() : NativeActorIntegerQueries.values(state.identifier(), state.integerMetadata()));
         final Set<ActorFlags> flags = state == null ? Set.of() : state.flags();
         if (state != null && state.targetId() != null) queries.put("has_target", state.targetId() != 0);
         NativeActorFlagQueries.put(queries, flags);
