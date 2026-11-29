@@ -26,6 +26,7 @@ import net.minecraft.world.entity.animal.equine.SkeletonHorse;
 import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -84,6 +85,10 @@ public final class BedrockActorQueries {
         // query.swelling_dir (0x142cb9340) reads the swell component's direction, 0 without the component. Creepers
         // mirror it in Java. The wither's death system grows its swell without writing a direction, so it stays 0.
         queries.put("swelling_dir", actor instanceof Creeper creeper ? (float) creeper.getSwellDir() : 0F);
+        // query.ticks_since_last_kinetic_weapon_hit (0x143f6b410) answers -1 for actors other than players. For a player it
+        // is the whole ticks since the latest kinetic weapon hit (0x1437d9ed0), or -1 before the first hit.
+        queries.put("ticks_since_last_kinetic_weapon_hit", actor instanceof Player player && actor.level() != null
+                ? kineticHitTicks(player.lastKineticHitFeedbackTime, actor.level().getGameTime()) : -1F);
         // query.vertical_speed (0x142cb3b80) is the actor's per-tick vertical position change in blocks per second.
         queries.put("vertical_speed", (float) positionDelta(actor).y * 20F);
         final float pitch = Mth.rotLerp(partial, actor.xRotO, actor.getXRot());
@@ -127,6 +132,10 @@ public final class BedrockActorQueries {
         if (args.size() != count || !(args.getFirst() instanceof Number slot)) return null;
         final int index = (int) slot.floatValue();
         return index < 0 || index >= armor.length || armor[index].isEmpty() ? null : armor[index];
+    }
+
+    static float kineticHitTicks(final long lastHit, final long gameTime) {
+        return lastHit < 0L ? -1F : gameTime - lastHit;
     }
 
     private enum ArmorOwner { EQUINE, NAUTILUS, OTHER }

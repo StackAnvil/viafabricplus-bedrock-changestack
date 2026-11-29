@@ -350,4 +350,11 @@ final class BedrockActorQueriesTest {
                 0, 0, null, Map.of(), 1L, 0L, Map.of(), new NativeActorMessage.Colors(0, 0), data);
     }
 
+    @Test
+    void countsWholeTicksSinceTheLastKineticHitAndAnswersMinusOneBeforeIt() {
+        assertEquals(-1F, BedrockActorQueries.kineticHitTicks(Integer.MIN_VALUE, 100L));
+        assertEquals(0F, BedrockActorQueries.kineticHitTicks(100L, 100L));
+        assertEquals(5F, BedrockActorQueries.kineticHitTicks(95L, 100L));
+    }
+
 }
