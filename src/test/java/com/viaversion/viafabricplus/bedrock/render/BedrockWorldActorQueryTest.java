@@ -133,6 +133,13 @@ final class BedrockWorldActorQueryTest {
                 .containsKey("swell_amount"));
     }
 
+    @Test
+    void swellsTheWitherOnlyDuringItsDeathAnimation() {
+        assertEquals(0F, BedrockWorldActorRenderer.witherSwell(0, .5F));
+        assertEquals(.5F / 28F, BedrockWorldActorRenderer.witherSwell(1, .5F));
+        assertEquals(1F, BedrockWorldActorRenderer.witherSwell(28, 1F));
+    }
+
     private static NativeActorMessage.Snapshot actor(final java.util.Set<ActorFlags> flags) {
         return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "minecraft:camel", "", 1, flags, 0, 0, null, Map.of());

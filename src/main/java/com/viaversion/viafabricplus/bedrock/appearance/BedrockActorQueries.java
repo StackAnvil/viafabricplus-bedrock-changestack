@@ -19,6 +19,7 @@ import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.Donkey;
+import net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.animal.equine.Mule;
 import net.minecraft.world.entity.animal.equine.SkeletonHorse;
@@ -80,10 +81,8 @@ public final class BedrockActorQueries {
         queries.put("yaw_speed", actor instanceof LivingEntity living
                 ? Mth.wrapDegrees(living.yBodyRot - living.yBodyRotO) * 20F : 0F);
         // query.swelling_dir (0x142cb9340) reads the swell component's direction, 0 without the component. Creepers
-        // mirror it in Java. The wither also swells natively but has no Java counterpart, so it stays unsupplied and
-        // the wither keeps Java rendering instead of a guessed value.
-        if (actor instanceof Creeper creeper) queries.put("swelling_dir", (float) creeper.getSwellDir());
-        else if (!(actor instanceof WitherBoss)) queries.put("swelling_dir", 0F);
+        // mirror it in Java. The wither's death system grows its swell without writing a direction, so it stays 0.
+        queries.put("swelling_dir", actor instanceof Creeper creeper ? (float) creeper.getSwellDir() : 0F);
         // query.vertical_speed (0x142cb3b80) is the actor's per-tick vertical position change in blocks per second.
         queries.put("vertical_speed", (float) positionDelta(actor).y * 20F);
         final float pitch = Mth.rotLerp(partial, actor.xRotO, actor.getXRot());
@@ -129,18 +128,37 @@ public final class BedrockActorQueries {
         return index < 0 || index >= armor.length || armor[index].isEmpty() ? null : armor[index];
     }
 
+    private enum ArmorOwner { EQUINE, NAUTILUS, OTHER }
+
     /**
-     * Target 1.26.60.5 query.armor_texture_slot (Actor vtable +0x248, 0x142c33410) returns the slot item's armor texture
-     * type. Vanilla content fixes only these values: the cape hides for an elytra (5), and the horse armor array is
-     * none, leather, iron, gold, diamond. Other items answer 0 like an empty slot.
+     * Target 1.26.60.5 query.armor_texture_slot (Actor vtable +0x248, 0x142c33410). EquineAnimal (0x205300) actors read
+     * their horse armor index, which the vanilla horse array orders none, leather, iron, gold, diamond. Nautilus
+     * (0x2395) and ZombieNautilus (0x12396) read their own armor index. Other actors return the armor texture type,
+     * which follows the native armor texture registration order (0x145945660): leather, chain, iron, diamond, gold,
+     * elytra, turtle. They answer -1 for an empty slot or an item outside that list.
      */
-    private static int armorTextureType(final ItemStack item) {
-        if (item.is(Items.ELYTRA)) return 5;
-        if (item.is(Items.LEATHER_HORSE_ARMOR)) return 1;
-        if (item.is(Items.IRON_HORSE_ARMOR)) return 2;
-        if (item.is(Items.GOLDEN_HORSE_ARMOR)) return 3;
-        if (item.is(Items.DIAMOND_HORSE_ARMOR)) return 4;
-        return 0;
+    private static int armorTextureType(final ArmorOwner owner, final ItemStack item) {
+        return switch (owner) {
+            case EQUINE -> item == null ? 0 : item.is(Items.LEATHER_HORSE_ARMOR) ? 1 : item.is(Items.IRON_HORSE_ARMOR) ? 2
+                    : item.is(Items.GOLDEN_HORSE_ARMOR) ? 3 : item.is(Items.DIAMOND_HORSE_ARMOR) ? 4 : 0;
+            case NAUTILUS -> 0;
+            case OTHER -> {
+                if (item == null) yield -1;
+                if (item.is(Items.LEATHER_HELMET) || item.is(Items.LEATHER_CHESTPLATE) || item.is(Items.LEATHER_LEGGINGS)
+                        || item.is(Items.LEATHER_BOOTS)) yield 0;
+                if (item.is(Items.CHAINMAIL_HELMET) || item.is(Items.CHAINMAIL_CHESTPLATE) || item.is(Items.CHAINMAIL_LEGGINGS)
+                        || item.is(Items.CHAINMAIL_BOOTS)) yield 1;
+                if (item.is(Items.IRON_HELMET) || item.is(Items.IRON_CHESTPLATE) || item.is(Items.IRON_LEGGINGS)
+                        || item.is(Items.IRON_BOOTS)) yield 2;
+                if (item.is(Items.DIAMOND_HELMET) || item.is(Items.DIAMOND_CHESTPLATE) || item.is(Items.DIAMOND_LEGGINGS)
+                        || item.is(Items.DIAMOND_BOOTS)) yield 3;
+                if (item.is(Items.GOLDEN_HELMET) || item.is(Items.GOLDEN_CHESTPLATE) || item.is(Items.GOLDEN_LEGGINGS)
+                        || item.is(Items.GOLDEN_BOOTS)) yield 4;
+                if (item.is(Items.ELYTRA)) yield 5;
+                if (item.is(Items.TURTLE_HELMET)) yield 6;
+                yield -1;
+            }
+        };
     }
 
     /**
@@ -160,9 +178,11 @@ public final class BedrockActorQueries {
             queries.put("has_head_gear", !living.getItemBySlot(EquipmentSlot.HEAD).isEmpty());
             final ItemStack[] armor = new ItemStack[ARMOR_SLOTS.length];
             for (int slot = 0; slot < armor.length; slot++) armor[slot] = living.getItemBySlot(ARMOR_SLOTS[slot]).copy();
+            final ArmorOwner owner = equine(actor) ? ArmorOwner.EQUINE
+                    : actor instanceof AbstractNautilus ? ArmorOwner.NAUTILUS : ArmorOwner.OTHER;
             queries.put("armor_texture_slot", (BedrockActorAnimation.Query) args -> {
-                final ItemStack item = armorItem(armor, args, 1);
-                return item == null ? 0F : (float) armorTextureType(item);
+                if (args.size() != 1) return 0F;
+                return (float) armorTextureType(owner, armorItem(armor, args, 1));
             });
             queries.put("armor_color_slot", (BedrockActorAnimation.Query) args -> {
                 final ItemStack item = armorItem(armor, args, 2);

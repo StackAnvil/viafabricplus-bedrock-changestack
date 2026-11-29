@@ -47,6 +47,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -206,9 +207,17 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             queries.put("get_equipped_item_name", (BedrockActorAnimation.Query) _ -> "");
             queries.put("is_item_name_any", (BedrockActorAnimation.Query) _ -> false);
         } else if (entity instanceof EndCrystal crystal) queries.put("show_bottom", crystal.showsBottom());
-        // Native query.swell_amount interpolates the client swell (0..30) and divides by 28, like Creeper.getSwelling.
+        // Native query.swell_amount (0x142cb4fe0) interpolates the client swell and divides by 28. Creepers swell like
+        // Creeper.getSwelling. Only ClientWitherBossTickDeathSystem (0x144ae8ee0) grows a wither's swell, by 1 per tick
+        // of its death animation, so it follows the Java client death ticks.
         if (entity instanceof Creeper creeper) queries.put("swell_amount", creeper.getSwelling(partial));
+        else if (entity instanceof WitherBoss wither) queries.put("swell_amount", witherSwell(wither.deathTime, partial));
         return queries;
+    }
+
+    /** The previous swell is one death tick behind while the wither dies, and both stay 0 before that. */
+    static float witherSwell(final int deathTicks, final float partial) {
+        return deathTicks <= 0 ? 0F : (deathTicks - 1 + partial) / 28F;
     }
 
     private void effects(final Entity entity, final Actor actor, final net.minecraft.world.phys.Vec3 origin) {

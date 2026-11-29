@@ -289,10 +289,19 @@ final class BedrockActorQueriesTest {
         final var queries = BedrockActorQueries.equipmentAndVehicle(actor);
         final var texture = (BedrockActorAnimation.Query) queries.get("armor_texture_slot");
         final var color = (BedrockActorAnimation.Query) queries.get("armor_color_slot");
-        // The vanilla cape controller hides the cape for 5 in the torso slot, and horses index armor by slot 4.
+        // Native order: leather 0 ... elytra 5. The vanilla cape controller hides the cape for 5 in the torso slot.
+        assertEquals(0F, texture.evaluate(List.of(0F)));
         assertEquals(5F, texture.evaluate(List.of(1F)));
-        assertEquals(4F, texture.evaluate(List.of(4F)));
-        assertEquals(0F, texture.evaluate(List.of(2F)));
+        assertEquals(-1F, texture.evaluate(List.of(2F)));
+        assertEquals(-1F, texture.evaluate(List.of(4F)));
+        assertEquals(0F, texture.evaluate(List.of()));
+        final var horse = mock(Horse.class);
+        when(horse.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
+        when(horse.getItemBySlot(EquipmentSlot.BODY)).thenReturn(new ItemStack(Items.DIAMOND_HORSE_ARMOR));
+        final var horseTexture = (BedrockActorAnimation.Query) BedrockActorQueries.equipmentAndVehicle(horse).get("armor_texture_slot");
+        // The vanilla horse armor array is none, leather, iron, gold, diamond.
+        assertEquals(4F, horseTexture.evaluate(List.of(4F)));
+        assertEquals(0F, horseTexture.evaluate(List.of(1F)));
         assertEquals(0xA0 / 255F, (float) color.evaluate(List.of(0F, 0F)), 1.0E-6F);
         assertEquals(1F, color.evaluate(List.of(0F, 3F)));
         assertEquals(1F, color.evaluate(List.of(1F, 0F)));
