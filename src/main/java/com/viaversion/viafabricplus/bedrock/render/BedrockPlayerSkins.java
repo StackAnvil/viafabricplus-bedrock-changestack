@@ -62,6 +62,8 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.effect.MobEffectUtil;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -663,6 +665,12 @@ public final class BedrockPlayerSkins {
                 true, gui::sound, gui::particle);
     }
 
+    /** Haste or conduit power shorten the swing by their level. Otherwise mining fatigue lengthens it by twice its level. */
+    static int modifiedSwingTicks(final int baseTicks, final int digSpeedAmplifier, final int fatigueAmplifier) {
+        if (digSpeedAmplifier >= 0) return baseTicks - (1 + digSpeedAmplifier);
+        return fatigueAmplifier >= 0 ? baseTicks + (1 + fatigueAmplifier) * 2 : baseTicks;
+    }
+
     private static Map<String, Float> actorVariables(final Avatar entity, final AvatarRenderState state,
                                                      final boolean firstPerson) {
         final Map<String, Float> variables = new HashMap<>();
@@ -1052,6 +1060,13 @@ public final class BedrockPlayerSkins {
                         mainRight ? state.rightHandItemStack : state.leftHandItemStack,
                         mainRight ? state.leftHandItemStack : state.rightHandItemStack)
                         .queries());
+        // Target 1.26.60.5 query.modified_swing_duration (0x143f6d7f0, helper 0x142c24e10) applies haste or conduit power
+        // and mining fatigue to the held item's swing ticks, like Java's LivingEntity.getModifiedSwingDuration.
+        if (queries.get("base_swing_duration") instanceof Float base) {
+            queries.put("modified_swing_duration", modifiedSwingTicks(Math.round(base / 0.05F),
+                    MobEffectUtil.hasDigSpeed(entity) ? MobEffectUtil.getDigSpeedAmplification(entity) : -1,
+                    entity.hasEffect(MobEffects.MINING_FATIGUE) ? entity.getEffect(MobEffects.MINING_FATIGUE).getAmplifier() : -1) * 0.05F);
+        }
         queries.putAll(BedrockItemAnimation.equipmentQueries(Map.of(
                 "slot.weapon.mainhand", item(entity.getMainHandItem(), entity),
                 "slot.weapon.offhand", item(entity.getOffhandItem(), entity),
