@@ -164,8 +164,10 @@ final class BedrockMolang {
         this.delta = delta;
     }
 
-    void variables(final Map<String, Float> values) {
-        values.forEach((name, value) -> this.variables.setPath(name, NumberValue.of(value)));
+    /** Native actor variables hold numbers or strings, such as the trimmed armor texture path. */
+    void variables(final Map<String, ?> values) {
+        values.forEach((name, value) -> this.variables.setPath(name,
+                value instanceof Number number ? NumberValue.of(number.floatValue()) : Value.of(value)));
     }
 
     void variables(final MolangVariables values) {

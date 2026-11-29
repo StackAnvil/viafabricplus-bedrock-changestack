@@ -101,7 +101,11 @@ public final class BedrockNativeForms {
     }
 
     static void respond(final ClientPacketListener owner, final int formId, final CompoundTag result) {
+        respond(owner, "form/" + formId, result);
+    }
+
+    static void respond(final ClientPacketListener owner, final String path, final CompoundTag result) {
         if (!current(owner)) return;
-        owner.send(new ServerboundCustomClickActionPacket(Identifier.fromNamespaceAndPath("viabedrock", "form/" + formId), Optional.of(result)));
+        owner.send(new ServerboundCustomClickActionPacket(Identifier.fromNamespaceAndPath("viabedrock", path), Optional.of(result)));
     }
 }

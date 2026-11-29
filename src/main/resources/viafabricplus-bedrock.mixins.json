@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_25",
   "priority": 1001,
   "client": [
+    "features.misc.MixinOptionsScreenServerSettings",
     "features.misc.MixinPauseScreenDressingRoom",
     "features.render.MixinDownloadedPackSourceDownloader",
     "features.render.MixinDownloadedPackSourceProgress",
@@ -121,6 +122,7 @@
     "features.misc.MixinSocialInteractionsPlayerList",
     "features.misc.MixinBedrockMining",
     "features.misc.MixinBedrockMiningInput",
+    "features.misc.MixinNativeMinePermission",
     "features.misc.MixinMinecraft",
     "features.render.MixinNativeActorAttack",
     "features.render.MixinNativeActorPickingEntity",
@@ -257,6 +259,7 @@
     "features.sound.JOrbisStaticCodeBookAccess",
     "features.sound.MixinJOrbisCodeBook",
     "features.sound.MixinBedrockCameraListener",
+    "features.sound.MixinBedrockCustomMusic",
     "features.particle.MixinBedrockParticleEngine",
     "features.particle.MixinBedrockParticlePipelines",
     "features.particle.MixinBedrockParticleRenderType",

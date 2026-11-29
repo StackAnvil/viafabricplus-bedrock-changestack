@@ -18,8 +18,11 @@ import net.minecraft.client.sounds.AudioStream;
 import net.minecraft.client.sounds.ChannelAccess;
 import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.sounds.SoundSource;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.api.model.CustomMusic;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.api.model.SoundListenerRange;
+import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.SoundUpdate;
 import net.minecraft.world.phys.Vec3;
@@ -170,6 +173,8 @@ public final class BedrockSoundPlayback {
                     });
                 }
             });
+        } else if (message instanceof SoundPlaybackMessage.Music music) {
+            BedrockCustomMusic.accept(music);
         } else if (message instanceof SoundPlaybackMessage.Stop stop) {
             STATES.values().forEach(state -> {
                 if (stop.music()) state.musicStops.incrementAndGet();
@@ -182,7 +187,44 @@ public final class BedrockSoundPlayback {
         }
     }
 
+    /**
+     * Plays a custom music track on the music channel. {@code ended} runs once when the request ends for any reason,
+     * including a failed load.
+     */
+    static Object playMusic(final CustomMusic.Track track, final String fallback, final Runnable ended) {
+        // No server handle: server sound updates must not reach custom music.
+        final PlaySound sound = new PlaySound(track.name(), new BlockPosition(0, 0, 0), track.volume(), 1,
+                track.loop() ? -1 : 0, true, null, null);
+        final ServerRequest request = new ServerRequest(new SoundPlaybackMessage.Play(sound, fallback, SoundSource.MUSIC.ordinal()));
+        request.music = true;
+        request.ended = ended;
+        play(track.name(), Vec3.ZERO, () -> BedrockServerSounds.resolve(request.play), request);
+        return request;
+    }
+
+    /** Fades custom music to silence, then stops it. */
+    static void fadeOutMusic(final float seconds) {
+        final long now = System.nanoTime();
+        STATES.values().forEach(state -> state.requests.forEach(request -> {
+            if (!request.music) return;
+            request.ended = null;
+            if (seconds <= 0) { cancel(state, request); return; }
+            synchronized (request) {
+                request.envelope.fade(seconds, 0, now);
+                request.stopAt = now + (long) (seconds * 1_000_000_000D);
+            }
+        }));
+    }
+
+    static void setMusicVolume(final Object music, final float volume) {
+        if (!Float.isFinite(volume) || volume < 0) return;
+        STATES.values().forEach(state -> state.requests.forEach(request -> {
+            if (request == music && request.stopAt == 0) synchronized (request) { request.envelope.set(volume); }
+        }));
+    }
+
     public static void stopServer() {
+        BedrockCustomMusic.clear();
         BedrockSoundCaptions.clear();
         STATES.values().forEach(state -> state.requests.forEach(request -> cancel(state, request)));
         BedrockServerResources.clear();
@@ -196,6 +238,9 @@ public final class BedrockSoundPlayback {
     private static void cancel(final State state, final ServerRequest request) {
         if (request == null) return;
         request.cancelled = true;
+        final Runnable ended = request.ended;
+        request.ended = null;
+        if (ended != null) ended.run();
         state.requests.remove(request);
         if (request.play.sound().serverHandle() != null) state.handles.remove(request.play.sound().serverHandle(), request);
         if (request.handle != null) request.handle.execute(Channel::stop);
@@ -236,7 +281,9 @@ public final class BedrockSoundPlayback {
         private final SoundPlaybackMessage.Play play;
         private final BedrockSoundEnvelope envelope;
         private final java.util.ArrayDeque<SoundUpdate.Event> commands = new java.util.ArrayDeque<>();
-        private volatile boolean cancelled, paused;
+        private volatile boolean cancelled, paused, music;
+        private volatile Runnable ended;
+        private volatile long stopAt;
         private long musicGeneration;
         private volatile ChannelAccess.ChannelHandle handle;
         private volatile BedrockBuiltinAssets.Contents.ResolvedSound sound;
@@ -260,7 +307,10 @@ public final class BedrockSoundPlayback {
             final IBedrockSoundEngine engine, final ServerRequest request) {
         final var audio = sound.audio();
         final var selection = sound.selection();
-        final SoundSource category = sound.event().group(CATEGORIES, SoundSource.MASTER);
+        final boolean music = request != null && request.music;
+        final SoundSource category = music ? SoundSource.MUSIC : sound.event().group(CATEGORIES, SoundSource.MASTER);
+        // The native client plays custom music on its music channel, not at a position.
+        final boolean positional = selection.positional() && !music;
         final AudioFormat format = new AudioFormat(audio.sampleRate(), 16, audio.channels(), true, false);
         SoundBuffer buffer = null;
         try {
@@ -278,10 +328,10 @@ public final class BedrockSoundPlayback {
             }
             channel.setPitch(selection.pitch());
             channel.setLooping(false);
-            channel.setRelative(!selection.positional());
-            channel.setSelfPosition(selection.positional() ? position : Vec3.ZERO);
+            channel.setRelative(!positional);
+            channel.setSelfPosition(positional ? position : Vec3.ZERO);
             final int source = ((MixinBedrockChannel) channel).viaFabricPlusBedrock$source();
-            if (selection.positional()) {
+            if (positional) {
                 final var attenuation = sound.event().attenuation(BedrockSoundEvent.Rolloff.INVERSE);
                 AL10.alSourcei(source, AL10.AL_DISTANCE_MODEL,
                         attenuation.rolloff() == BedrockSoundEvent.Rolloff.INVERSE
@@ -326,8 +376,13 @@ public final class BedrockSoundPlayback {
     }
 
     public static void tick(final SoundEngine engine) {
+        BedrockCustomMusic.tick();
         final State state = STATES.get(engine);
         if (state == null) return;
+        final long now = System.nanoTime();
+        state.requests.forEach(request -> {
+            if (request.stopAt != 0 && now - request.stopAt >= 0) cancel(state, request);
+        });
         final var access = (IBedrockSoundEngine) engine;
         state.voices.forEach((handle, voice) -> {
             if (handle.isStopped()) {
@@ -352,6 +407,7 @@ public final class BedrockSoundPlayback {
 
     /** Called after vanilla releases every channel, while its OpenAL context still exists. */
     public static void cleared(final SoundEngine engine) {
+        BedrockCustomMusic.restart();
         final State state = STATES.remove(engine);
         if (state == null) return;
         state.generation.incrementAndGet();

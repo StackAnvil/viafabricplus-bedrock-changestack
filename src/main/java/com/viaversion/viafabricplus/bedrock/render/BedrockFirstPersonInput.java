@@ -9,6 +9,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Supplies the native hand renderer's inputs to its independent actor graph. */
 final class BedrockFirstPersonInput {
@@ -22,7 +23,7 @@ final class BedrockFirstPersonInput {
         final var queries = new HashMap<>(actor.queries());
         // Hand rendering retains the previous stack while the equipped slot changes.
         queries.putAll(items.queries());
-        final var variables = new HashMap<>(actor.variables());
+        final Map<String, Object> variables = new HashMap<>(actor.variables());
         final var context = new HashMap<>(actor.context());
         // Java's hand submission has no native VR pose source.
         variables.put("is_using_vr", 0F);

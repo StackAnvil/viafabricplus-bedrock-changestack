@@ -163,6 +163,22 @@ class BedrockPlayerModesTest {
         }
     }
 
+    @Test
+    void miningStartNeedsTheMineAbilityOrAHeldItemThatMayBreakTheBlock() {
+        final var abilities = new PlayerAbilities(10, (byte) 0, (byte) 0);
+        abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Mine, true);
+        final var miner = PlayerModeMessage.State.capture(0, 0, 0, abilities);
+        assertFalse(BedrockPlayerModes.miningRestricted(miner, false));
+
+        // A visitor-style policy layer turns Mine off above the survival Base layer.
+        abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Commands).setAbility(AbilitiesIndex.Mine, false);
+        final var visitor = PlayerModeMessage.State.capture(0, 0, 0, abilities);
+        assertTrue(BedrockPlayerModes.miningRestricted(visitor, false));
+        assertFalse(BedrockPlayerModes.miningRestricted(visitor, true));
+        // Without a native mode update, Java's own restriction stays in charge.
+        assertFalse(BedrockPlayerModes.miningRestricted((PlayerModeMessage.State) null, false));
+    }
+
     private static PlayerModeMessage.State state() {
         final var abilities = new PlayerAbilities(10, (byte) 0, (byte) 0);
         abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.Flying, true);

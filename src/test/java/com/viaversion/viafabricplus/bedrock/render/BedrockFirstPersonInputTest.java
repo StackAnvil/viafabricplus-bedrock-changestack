@@ -35,7 +35,7 @@ final class BedrockFirstPersonInputTest {
                 Map.of("attack_time", .25F, "player_x_rotation", 37F), Map.of("is_first_person", 1));
         final var hands = BedrockFirstPersonInput.bind(actor, EMPTY_ITEMS, .1F, .9F, .8F, .2F, .5F);
         assertEquals(.25F, hands.variables().get("attack_time"));
-        assertEquals(.5F, hands.variables().get("player_arm_height"), .00001F);
+        assertEquals(.5F, ((Number) hands.variables().get("player_arm_height")).floatValue(), .00001F);
         assertEquals(.5F, ((Number) hands.context().get("player_offhand_arm_height")).floatValue(), .00001F);
         assertEquals(1, hands.context().get("is_first_person"));
         assertEquals(2.75F, hands.variables().get("short_arm_offset_right"));
@@ -87,15 +87,15 @@ final class BedrockFirstPersonInputTest {
             final var row = entry.getAsJsonObject();
             final var frame = BedrockFirstPersonInput.bind(new BedrockActorAnimation.Frame(Map.of(), Map.of()), EMPTY_ITEMS,
                     bits(row, "main_old"), bits(row, "main"), bits(row, "off_old"), bits(row, "off"), bits(row, "alpha"));
-            assertEquals(row.get("main_result").getAsInt(), Float.floatToRawIntBits(frame.variables().get("player_arm_height")));
+            assertEquals(row.get("main_result").getAsInt(), Float.floatToRawIntBits(((Number) frame.variables().get("player_arm_height")).floatValue()));
             assertEquals(row.get("off_result").getAsInt(), Float.floatToRawIntBits(((Number) frame.context().get("player_offhand_arm_height")).floatValue()));
         }
         for (final var entry : fixture.getAsJsonArray("arms")) {
             final var row = entry.getAsJsonObject();
             final var actor = new BedrockActorAnimation.Frame(pivots(row.get("right").getAsFloat(), row.get("left").getAsFloat()), Map.of());
             final var frame = BedrockFirstPersonInput.bind(actor, EMPTY_ITEMS, 0, 0, 0, 0, 0);
-            assertEquals(row.get("right_result").getAsInt(), Float.floatToRawIntBits(frame.variables().get("short_arm_offset_right")));
-            assertEquals(row.get("left_result").getAsInt(), Float.floatToRawIntBits(frame.variables().get("short_arm_offset_left")));
+            assertEquals(row.get("right_result").getAsInt(), Float.floatToRawIntBits(((Number) frame.variables().get("short_arm_offset_right")).floatValue()));
+            assertEquals(row.get("left_result").getAsInt(), Float.floatToRawIntBits(((Number) frame.variables().get("short_arm_offset_left")).floatValue()));
         }
     }
 

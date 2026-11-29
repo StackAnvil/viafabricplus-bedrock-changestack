@@ -50,6 +50,7 @@
   "bedrock_lan.viafabricplus.scan_failed": "Could not scan the LAN",
   "screen.viafabricplus.bedrock_party": "Bedrock Party",
   "screen.viafabricplus.bedrock_dressing_room": "Bedrock Dressing Room",
+  "screen.viafabricplus.bedrock_server_settings": "Server Settings",
   "bedrock_character_slots.viafabricplus.limb_both": "Both",
   "bedrock_character_slots.viafabricplus.default_limb": "Default",
   "bedrock_character_slots.viafabricplus.limb_left": "Left",

@@ -10,6 +10,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 
 /** Original form identities and typed values, independent of the shared authored-screen renderer. */
@@ -19,6 +20,8 @@ final class BedrockFormController implements NativeUiController {
     private final BedrockCustomFormState custom;
     private final BedrockActionFormText text;
     private final BedrockActionFormSource action;
+    /** The settings screen that shows a server settings form, or null for an ordinary server form. */
+    private Screen settings;
     private BedrockFormScene scene;
     private boolean responded;
 
@@ -42,6 +45,17 @@ final class BedrockFormController implements NativeUiController {
         this.custom = custom;
         this.text = text;
         this.action = action;
+    }
+
+    /**
+     * A server settings form, shown from the settings screen. Leaving it submits its values and returns to that screen,
+     * as leaving the native settings screen submits the form.
+     */
+    static BedrockFormController serverSettings(final ClientPacketListener owner, final int formId,
+                                                final BedrockCustomFormState custom, final Screen settings) {
+        final BedrockFormController controller = new BedrockFormController(owner, formId, custom.scene(), custom);
+        controller.settings = settings;
+        return controller;
     }
 
     @Override
@@ -92,6 +106,8 @@ final class BedrockFormController implements NativeUiController {
             return Activation.CLOSE;
         }
         final String command = node.string("command", "");
+        if (this.settings != null && (command.equals("cancel") || command.equals("submit") || node.action() == -1))
+            return this.dismiss();
         if (command.equals("cancel") || node.action() == -1) {
             this.cancel();
             return Activation.CLOSE;
@@ -119,7 +135,22 @@ final class BedrockFormController implements NativeUiController {
     }
 
     @Override
-    public void cancel() { this.respond(-1); }
+    public Activation dismiss() {
+        if (this.settings == null) return NativeUiController.super.dismiss();
+        this.cancel();
+        Minecraft.getInstance().setScreenAndShow(this.settings);
+        return Activation.REPLACED;
+    }
+
+    @Override
+    public void cancel() {
+        if (this.settings == null) {
+            this.respond(-1);
+        } else if (!this.responded) {
+            this.responded = true;
+            BedrockServerSettings.respond(this.owner, this.formId, this.custom.response());
+        }
+    }
 
     private void respond(final int action) {
         if (this.responded) return;
@@ -133,7 +164,10 @@ final class BedrockFormController implements NativeUiController {
         ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; requesting its ordinary controls", error);
         this.responded = true;
         final Minecraft client = Minecraft.getInstance();
-        if (this.custom == null)
+        if (this.settings != null) {
+            BedrockServerSettings.fallback(this.owner, this.formId);
+            client.setScreenAndShow(null);
+        } else if (this.custom == null)
             client.setScreenAndShow(new BedrockFallbackFormScreen(this.owner, this.formId, this.scene.fallback()));
         else {
             BedrockNativeForms.fallback(this.owner, this.formId);

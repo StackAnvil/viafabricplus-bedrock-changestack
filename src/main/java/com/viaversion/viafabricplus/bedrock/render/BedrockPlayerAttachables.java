@@ -209,12 +209,17 @@ public final class BedrockPlayerAttachables {
             });
             if (entry == null) continue;
             final Equipped equipped = entry.value();
+            final Map<String, Object> slotVariables = new HashMap<>(variables);
+            final String trimPath = hand ? null : BedrockArmorTrims.register(stack, slot == EquipmentSlot.LEGS,
+                    equipped.resource.definition.getTextures().get("default"));
+            slotVariables.put("has_trim", trimPath == null ? 0F : 1F);
+            if (trimPath != null) slotVariables.put("trim_path", trimPath);
             try {
                 final float elapsed = entry.elapsed(state.ageInTicks);
                 final Map<String, BedrockBoneAnimation.Transform> pose = equipped.playback == null ? Map.of()
-                        : equipped.playback.sample(elapsed, new BedrockActorAnimation.Frame(itemQueries, variables, context), false, null);
+                        : equipped.playback.sample(elapsed, new BedrockActorAnimation.Frame(itemQueries, slotVariables, context), false, null);
                 final var selection = equipped.playback == null
-                        ? equipped.controllers.select(elapsed, properties, itemQueries, variables, context)
+                        ? equipped.controllers.select(elapsed, properties, itemQueries, slotVariables, context)
                         : equipped.playback.renderControllers(equipped.controllers);
                 final List<Surface> slotSurfaces = new ArrayList<>();
                 boolean supported = true;
@@ -485,7 +490,8 @@ public final class BedrockPlayerAttachables {
             final var atlas = shieldAtlas(packs);
             return atlas == null ? null : uploadTexture(path, atlas.image());
         }
-        final var pixels = texturePixels(path, packs);
+        final var trimmed = BedrockArmorTrims.pixels(path, layer -> texturePixels(layer, packs));
+        final var pixels = trimmed != null ? trimmed : texturePixels(path, packs);
         return pixels == null ? null : uploadTexture(path, pixels);
     }
 
@@ -537,6 +543,7 @@ public final class BedrockPlayerAttachables {
         OWNER_VARIABLES.clear();
         FAILED_SELECTIONS.clear();
         TEXTURES.clear();
+        BedrockArmorTrims.clear();
         currentPacks = null;
         currentLevel = null;
         materials = null;

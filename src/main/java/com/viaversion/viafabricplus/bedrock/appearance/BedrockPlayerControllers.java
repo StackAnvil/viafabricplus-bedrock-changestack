@@ -65,19 +65,19 @@ public final class BedrockPlayerControllers {
             final float time,
             final Map<String, Object> properties,
             final Map<String, Object> queries,
-            final Map<String, Float> variables)
+            final Map<String, ?> variables)
             throws IOException {
         return this.select(time, properties, queries, variables, Map.of());
     }
 
     public Selection select(final float time, final Map<String, Object> properties,
-                            final Map<String, Object> queries, final Map<String, Float> variables,
+                            final Map<String, Object> queries, final Map<String, ?> variables,
                             final Map<String, Object> context) throws IOException {
         return this.select(time, properties, queries, variables, context, false);
     }
 
     public Selection select(final float time, final Map<String, Object> properties,
-                            final Map<String, Object> queries, final Map<String, Float> variables,
+                            final Map<String, Object> queries, final Map<String, ?> variables,
                             final Map<String, Object> context, final boolean includeBody) throws IOException {
         this.molang.context(context);
         final Map<String, Object> frame = new HashMap<>(queries);

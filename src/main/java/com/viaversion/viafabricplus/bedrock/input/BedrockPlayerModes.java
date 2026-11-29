@@ -129,6 +129,19 @@ public final class BedrockPlayerModes {
         return state == null ? fallback : state.abilities().getBooleanValue(AbilitiesIndex.NoClip);
     }
 
+    /**
+     * The native client asks its destroy permission check before it starts breaking. Without the Mine ability only a
+     * held item that may break the block passes, as in Java adventure mode. A refused start records no target or
+     * progress, so no crack overlay appears and no start action reaches the server.
+     */
+    public static boolean miningRestricted(final Player player, final boolean heldItemMayBreak) {
+        return miningRestricted(current(player), heldItemMayBreak);
+    }
+
+    static boolean miningRestricted(final PlayerModeMessage.State state, final boolean heldItemMayBreak) {
+        return state != null && !state.abilities().getBooleanValue(AbilitiesIndex.Mine) && !heldItemMayBreak;
+    }
+
     public static int portalDuration(final Player player, final int fallback) {
         final var state = current(player);
         return state == null ? fallback : state.portalDuration();

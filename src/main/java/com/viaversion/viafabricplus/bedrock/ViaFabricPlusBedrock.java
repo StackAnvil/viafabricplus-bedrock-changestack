@@ -115,6 +115,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockNativeUiHurt;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockNativeForms;
+import com.viaversion.viafabricplus.bedrock.screen.form.BedrockServerSettings;
 import com.viaversion.viafabricplus.bedrock.screen.npc.BedrockNativeNpcs;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainers;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockFurnacePreferences;
@@ -140,6 +141,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange.register();
         com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback.register();
         BedrockNativeForms.register();
+        BedrockServerSettings.register();
         BedrockHudOverlays.register();
         BedrockUiContext.register();
         BedrockNativeUiHurt.register();

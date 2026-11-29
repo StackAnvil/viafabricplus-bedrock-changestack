@@ -162,13 +162,13 @@ public final class BedrockActorAnimation {
         }
     }
 
-    public record Frame(Map<String, Object> queries, Map<String, Float> variables, Map<String, Object> context,
+    public record Frame(Map<String, Object> queries, Map<String, ?> variables, Map<String, Object> context,
                         List<ParentSetup> parentSetup) {
-        public Frame(final Map<String, Object> queries, final Map<String, Float> variables, final Map<String, Object> context) {
+        public Frame(final Map<String, Object> queries, final Map<String, ?> variables, final Map<String, Object> context) {
             this(queries, variables, context, List.of());
         }
         public Frame withParentSetup(final List<ParentSetup> setup) { return new Frame(this.queries, this.variables, this.context, setup); }
-        public Frame(final Map<String, Object> queries, final Map<String, Float> variables) {
+        public Frame(final Map<String, Object> queries, final Map<String, ?> variables) {
             this(queries, variables, Map.of());
         }
         public Frame {

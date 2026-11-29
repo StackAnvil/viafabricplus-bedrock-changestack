@@ -59,7 +59,7 @@ final class BedrockGeometryQueriesTest {
                 BedrockItemAnimation.Item.EMPTY,
                 BedrockItemAnimation.Item.EMPTY,
                 BedrockItemAnimation.Item.EMPTY, 0), 1, 1, 1, 1, .5F);
-        assertEquals(0, inputs.variables().get("short_arm_offset_right"));
+        assertEquals(0F, inputs.variables().get("short_arm_offset_right"));
     }
 
     @Test
