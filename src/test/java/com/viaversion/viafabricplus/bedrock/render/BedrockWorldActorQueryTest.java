@@ -134,6 +134,14 @@ final class BedrockWorldActorQueryTest {
     }
 
     @Test
+    void interpolatesThePandaSitAmountBetweenClampedNativeFloats() {
+        assertEquals(.75F, BedrockWorldActorRenderer.sitAmount(Map.of(ActorDataIds.SITTING_AMOUNT_PREVIOUS, .5F,
+                ActorDataIds.SITTING_AMOUNT, 3F), .5F));
+        assertEquals(0F, BedrockWorldActorRenderer.sitAmount(Map.of(ActorDataIds.SITTING_AMOUNT, -1F), 1F));
+        assertEquals(0F, BedrockWorldActorRenderer.sitAmount(null, 1F));
+    }
+
+    @Test
     void swellsTheWitherOnlyDuringItsDeathAnimation() {
         assertEquals(0F, BedrockWorldActorRenderer.witherSwell(0, .5F));
         assertEquals(.5F / 28F, BedrockWorldActorRenderer.witherSwell(1, .5F));

@@ -30,6 +30,7 @@ import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorIntegerQueries;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 /** Immutable live actor inputs shared by animation frames and attached particle contexts. */
@@ -210,6 +211,13 @@ public final class BedrockActorQueries {
     public static Map<String, Object> nativeState(final NativeActorMessage.Snapshot state) {
         final Map<String, Object> queries = new HashMap<>();
         queries.putAll(state == null ? Map.of() : NativeActorIntegerQueries.values(state.identifier(), state.integerMetadata()));
+        final Map<ActorDataIds, Number> data = state == null || state.numericMetadata() == null ? Map.of() : state.numericMetadata();
+        // Target 1.26.60.5 query.has_owner (0x142cb7fa0) reads the OWNER long and answers 1 unless it is -1 or absent.
+        queries.put("has_owner", data.get(ActorDataIds.OWNER) instanceof Long owner && owner != -1L);
+        // query.is_shield_powered (0x142cb78b0) answers 0 for actors other than the wither. A wither answers 0 only while
+        // its AERIAL_ATTACK short is nonzero.
+        queries.put("is_shield_powered", state != null && "minecraft:wither".equals(state.identifier())
+                && !(data.get(ActorDataIds.AERIAL_ATTACK) instanceof Short attack && attack != 0));
         final Set<ActorFlags> flags = state == null ? Set.of() : state.flags();
         if (state != null && state.targetId() != null) queries.put("has_target", state.targetId() != 0);
         NativeActorFlagQueries.put(queries, flags);

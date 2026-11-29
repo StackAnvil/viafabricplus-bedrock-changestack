@@ -333,4 +333,21 @@ final class BedrockActorQueriesTest {
         return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "test:carrier", "", 1, flags, 0, 0, null, Map.of());
     }
+    @Test
+    void readsWitherShieldAndOwnerFromTheirNativeDataTypes() {
+        final var shielded = BedrockActorQueries.nativeState(typedState("minecraft:wither", Map.of(ActorDataIds.OWNER, 42L)));
+        assertEquals(true, shielded.get("is_shield_powered"));
+        assertEquals(true, shielded.get("has_owner"));
+        final var attacking = BedrockActorQueries.nativeState(typedState("minecraft:wither",
+                Map.of(ActorDataIds.AERIAL_ATTACK, (short) 1, ActorDataIds.OWNER, -1L)));
+        assertEquals(false, attacking.get("is_shield_powered"));
+        assertEquals(false, attacking.get("has_owner"));
+        assertEquals(false, BedrockActorQueries.nativeState(typedState("minecraft:zombie", Map.of())).get("is_shield_powered"));
+    }
+
+    private static NativeActorMessage.Snapshot typedState(final String identifier, final Map<ActorDataIds, Number> data) {
+        return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1, identifier, "", 1F, Set.of(),
+                0, 0, null, Map.of(), 1L, 0L, Map.of(), new NativeActorMessage.Colors(0, 0), data);
+    }
+
 }

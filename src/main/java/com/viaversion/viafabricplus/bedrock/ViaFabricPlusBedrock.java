@@ -39,6 +39,7 @@ import com.viaversion.viafabricplus.bedrock.render.NativeActorIdentityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorQueryPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorMetadataPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorColorPayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeActorDataPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPickingPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorAttackPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
@@ -194,6 +195,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(NativeActorColorPayload.TYPE, NativeActorColorPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeActorColorPayload.TYPE,
+                (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
+        PayloadTypeRegistry.clientboundPlay().register(NativeActorDataPayload.TYPE, NativeActorDataPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeActorDataPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockActorState.clear());
         PayloadTypeRegistry.clientboundPlay().register(NativeActorBoundsPayload.TYPE, NativeActorBoundsPayload.CODEC);

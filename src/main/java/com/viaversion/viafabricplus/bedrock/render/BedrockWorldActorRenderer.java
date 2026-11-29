@@ -210,9 +210,20 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         // Native query.swell_amount (0x142cb4fe0) interpolates the client swell and divides by 28. Creepers swell like
         // Creeper.getSwelling. Only ClientWitherBossTickDeathSystem (0x144ae8ee0) grows a wither's swell, by 1 per tick
         // of its death animation, so it follows the Java client death ticks.
+        // query.sit_amount (0x142cb4aa0) answers only for the panda. Its helper 0x149a89730 clamps SITTING_AMOUNT and
+        // SITTING_AMOUNT_PREVIOUS to [0, 1] and interpolates them with the frame alpha.
+        queries.put("sit_amount", snapshot != null && "minecraft:panda".equals(snapshot.identifier())
+                ? sitAmount(snapshot.numericMetadata(), partial) : 0F);
         if (entity instanceof Creeper creeper) queries.put("swell_amount", creeper.getSwelling(partial));
         else if (entity instanceof WitherBoss wither) queries.put("swell_amount", witherSwell(wither.deathTime, partial));
         return queries;
+    }
+
+    static float sitAmount(final Map<ActorDataIds, Number> data, final float partial) {
+        if (data == null) return 0F;
+        final float previous = data.get(ActorDataIds.SITTING_AMOUNT_PREVIOUS) instanceof Float value ? Math.clamp(value, 0F, 1F) : 0F;
+        final float current = data.get(ActorDataIds.SITTING_AMOUNT) instanceof Float value ? Math.clamp(value, 0F, 1F) : 0F;
+        return previous + (current - previous) * partial;
     }
 
     /** The previous swell is one death tick behind while the wither dies, and both stay 0 before that. */
