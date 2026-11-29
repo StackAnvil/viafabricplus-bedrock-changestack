@@ -225,7 +225,7 @@ final class BedrockActorQueriesTest {
     }
 
     @Test
-    void remoteActorsKeepTheirNativeStatusFlagsOverJavaState() {
+    void remoteActorsKeepTheirNativeStatusFlagsOverJavaState() throws Exception {
         final var actor = mock(LivingEntity.class);
         when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
         when(actor.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
@@ -233,8 +233,12 @@ final class BedrockActorQueriesTest {
         when(actor.isSwimming()).thenReturn(true);
         final var queries = BedrockActorQueries.sample(actor, state(Set.of(ActorFlags.SLEEPING, ActorFlags.SHEARED)), Map.of());
         assertEquals(true, queries.get("is_sleeping"));
-        assertEquals(false, queries.get("is_swimming"));
         assertEquals(true, queries.get("is_sheared"));
+        // A clear flag reads as 0 without counting as a missing query, as the native callback returns 0.0.
+        final var environment = new BedrockMolang();
+        environment.resetQueries(queries);
+        assertEquals(0, environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"q.is_swimming\""), 1), 1));
+        assertTrue(environment.hasCompleteQueries());
         // Target 1.26.60.5 registers these three names on one TIMER_FLAG_2 callback.
         final var timer = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.TIMER_FLAG_2)));
         assertEquals(true, timer.get("is_feeling_happy"));
@@ -318,14 +322,15 @@ final class BedrockActorQueriesTest {
     }
 
     @Test
-    void readsAngryAndPoweredFromTheirNativeStatusFlags() {
+    void readsAngryAndPoweredFromTheirNativeStatusFlags() throws Exception {
         // Galaxite blasters start reloading on is_angry and choose the team texture from is_powered.
-        final var both = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.ANGRY, ActorFlags.POWERED)));
-        assertEquals(true, both.get("is_angry"));
-        assertEquals(true, both.get("is_powered"));
-        final var neither = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.CHARGED, ActorFlags.IGNITED)));
-        assertEquals(false, neither.get("is_angry"));
-        assertEquals(false, neither.get("is_powered"));
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString("\"q.is_angry+2*q.is_powered\""), 0);
+        final var environment = new BedrockMolang();
+        environment.resetQueries(BedrockActorQueries.nativeState(state(Set.of(ActorFlags.ANGRY, ActorFlags.POWERED))));
+        assertEquals(3, environment.evaluate(expression, 0));
+        environment.resetQueries(BedrockActorQueries.nativeState(state(Set.of(ActorFlags.CHARGED, ActorFlags.IGNITED))));
+        assertEquals(0, environment.evaluate(expression, 0));
+        assertTrue(environment.hasCompleteQueries());
     }
 
     private static NativeActorMessage.Snapshot localState(final Set<ActorFlags> flags) {

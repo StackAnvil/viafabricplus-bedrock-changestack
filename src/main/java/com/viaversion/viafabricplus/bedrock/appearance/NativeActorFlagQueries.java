@@ -111,8 +111,23 @@ final class NativeActorFlagQueries {
     private NativeActorFlagQueries() {
     }
 
+    /** Marks a query map that carries native flags, so an absent flag query reads as clear instead of missing. */
+    static final String PRESENT = "\0native_flags";
+
+    /**
+     * Adds the set flags only. Every actor frame copies its query map several times, and writing all of these names
+     * as false made those copies dominate per-frame allocation. A clear flag is read as 0 through {@link #PRESENT}.
+     */
     static void put(final Map<String, Object> queries, final Set<ActorFlags> flags) {
-        FLAGS.forEach((name, flag) -> queries.put(name, flags.contains(flag)));
+        queries.put(PRESENT, true);
+        FLAGS.forEach((name, flag) -> {
+            if (flags.contains(flag)) queries.put(name, true);
+        });
+    }
+
+    /** Whether an absent query reads as a clear native flag in this query map. */
+    static boolean clear(final Map<String, ?> queries, final String name) {
+        return FLAGS.containsKey(name) && queries.containsKey(PRESENT);
     }
 
 }

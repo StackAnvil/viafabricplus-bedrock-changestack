@@ -47,6 +47,8 @@ public final class BedrockActorQueries {
         queries.remove("has_head_gear");
         queries.remove("is_riding_any_entity_of_type");
         NativeActorIntegerQueries.names().forEach(queries::remove);
+        // Native state now adds only set flags, so flags from the rendered frame must not outlive it.
+        NativeActorFlagQueries.FLAGS.keySet().forEach(queries::remove);
         queries.putAll(nativeState(state));
         queries.put("is_emoting", isEmoting(actor.getUUID(), state));
         queries.put("is_alive", actor.isAlive());

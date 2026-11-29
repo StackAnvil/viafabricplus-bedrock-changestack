@@ -92,7 +92,8 @@ final class BedrockMolang {
                 values = List.of(evaluated);
             }
             final Object supplied = this.queries.get(name);
-            if (supplied == null && !CLOCK_QUERIES.contains(name)) this.missingQueries.add(name);
+            if (supplied == null && !CLOCK_QUERIES.contains(name) && !NativeActorFlagQueries.clear(this.queries, name))
+                this.missingQueries.add(name);
             if (supplied instanceof BedrockActorAnimation.Query function) return Value.of(function.evaluate(values));
             return Value.of(switch (name) {
                 case "anim_time" -> this.time;
