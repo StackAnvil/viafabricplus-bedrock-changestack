@@ -609,9 +609,10 @@ final class BedrockResourceLibrary {
         if (!definitions.contains(document)) definitions.add(document);
     }
 
+    // The bytes are already in memory, so a size cap only drops content. SunRealms ships a 16 MB
+    // models/blocks/merged_geometries.json that native loads, and one rejected file disables every pack.
     private static JsonObject json(final byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length > 8 * 1024 * 1024)
-            throw new IOException("Missing or oversized vanilla resource");
+        if (bytes == null) throw new IOException("Missing vanilla resource");
         try {
             return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
                     .getAsJsonObject();

@@ -157,6 +157,15 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void aServerModelFileLargerThanEightMegabytesStillLoads() throws Exception {
+        final String model = "{\"format_version\":\"1.12.0\",\"minecraft:geometry\":[{\"description\":"
+                + "{\"identifier\":\"geometry.merged\"},\"bones\":[]}]" + " ".repeat(9 * 1024 * 1024) + "}";
+        final var library = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(
+                "models/blocks/merged_geometries.json", model.getBytes(StandardCharsets.UTF_8))));
+        assertNotNull(library.model("geometry.merged"));
+    }
+
+    @Test
     void keepsTheLegacyVillagerWhenAHigherLayerUsesTheModernFormat() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         put(files, "vanilla", "models/entity/villager_v2.geo.json",
