@@ -29,6 +29,8 @@ import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Guardian;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
@@ -123,6 +125,12 @@ public final class BedrockActorQueries {
         // query.vertical_speed (0x142cb3b80) is the actor's per-tick vertical position change in blocks per second.
         queries.put("vertical_speed", (float) positionDelta(actor).y * 20F);
         final float pitch = Mth.rotLerp(partial, actor.xRotO, actor.getXRot());
+        // query.eye_target_x_rotation (0x142cb9c60) and query.eye_target_y_rotation (0x142cb9d20) return the guardian eye
+        // offset from 0x14acd6bc0: twice the root of the horizontal turn toward the look target, and 1 when the target
+        // is below the eye. Java's GuardianModel computes the same offset; both answer 0 without a target.
+        final float[] eye = actor instanceof Guardian guardian ? guardianEye(guardian, partial) : new float[2];
+        queries.put("eye_target_x_rotation", eye[0]);
+        queries.put("eye_target_y_rotation", eye[1]);
         // query.body_x_rotation (0x142cb4470) interpolates the actor pitch with the delta wrapped to [-180, 180).
         queries.put("body_x_rotation", pitch);
         // query.time_stamp (0x142cb8120) is the level tick.
@@ -206,6 +214,23 @@ public final class BedrockActorQueries {
             }
             return gameTime - this.starts.computeIfAbsent(actor, _ -> gameTime) + 1L;
         }
+    }
+
+    private static float[] guardianEye(final Guardian guardian, final float partial) {
+        Entity target = guardian.getActiveAttackTarget();
+        if (target == null) {
+            final Minecraft client = Minecraft.getInstance();
+            target = client == null ? null : client.getCameraEntity();
+        }
+        if (target == null) return new float[2];
+        return guardianEye(guardian.getEyePosition(partial), guardian.getViewVector(partial), target.getEyePosition(partial));
+    }
+
+    static float[] guardianEye(final Vec3 eye, final Vec3 view, final Vec3 lookAt) {
+        final Vec3 horizontal = new Vec3(view.x, 0D, view.z);
+        final Vec3 side = new Vec3(eye.x - lookAt.x, 0D, eye.z - lookAt.z).normalize().yRot((float) Math.PI / 2F);
+        final double turn = horizontal.dot(side);
+        return new float[]{Mth.sqrt((float) Math.abs(turn)) * 2F * (float) Math.signum(turn), lookAt.y - eye.y > 0D ? 0F : 1F};
     }
 
     static float wolfTailAngle(final Set<ActorFlags> flags, final float health, final float maxHealth) {
@@ -329,6 +354,8 @@ public final class BedrockActorQueries {
         queries.put("is_riding", flags.contains(ActorFlags.RIDING));
         // Target 1.26.60.5 query.model_scale (0x142cbfaa0) returns the render scale, which follows the actor's SCALE data.
         queries.put("model_scale", state == null ? 1F : state.scale());
+        // query.is_ghost (0x142cb9be0) is 1 only for the elder guardian ghost; real guardians keep their ghost field false.
+        queries.put("is_ghost", state != null && "minecraft:elder_guardian_ghost".equals(state.identifier()));
         // query.get_name (0x142cc0410) returns the actor's name tag as a string.
         queries.put("get_name", state == null ? "" : state.name());
         final Map<String, Object> properties = state == null ? Map.of() : state.properties();

@@ -533,8 +533,10 @@ public final class BedrockBoneAnimation {
         }
 
         private Vector sample(final float time, final BedrockMolang molang, final Vector current) {
-            if (time < this.keyframes.getFirst().time)
+            if (time < this.keyframes.getFirst().time) {
+                molang.keyFrameLerpTime(0F);
                 return this.keyframes.getFirst().pre.evaluate(molang, current);
+            }
             // Search sorted times so dense native emotes do not scan every keyframe per frame.
             int low = 0, high = this.keyframes.size();
             while (low < high) {
@@ -544,10 +546,12 @@ public final class BedrockBoneAnimation {
             }
             final int previousIndex = low - 1;
             final Keyframe previous = this.keyframes.get(previousIndex);
+            final Keyframe next = low == this.keyframes.size() ? null : this.keyframes.get(low);
+            // Keyframe expressions read the segment's interpolation fraction as query.key_frame_lerp_time.
+            final float fraction = next == null ? 0F : (time - previous.time) / (next.time - previous.time);
+            molang.keyFrameLerpTime(fraction);
             final Vector value = previous.post.evaluate(molang, current);
-            if (low == this.keyframes.size() || time == previous.time) return value;
-            final Keyframe next = this.keyframes.get(low);
-            final float fraction = (time - previous.time) / (next.time - previous.time);
+            if (next == null || time == previous.time) return value;
             final Vector nextValue = next.pre.evaluate(molang, current);
             if (!previous.catmull && !next.catmull) return value.interpolate(nextValue, fraction);
             final Vector before =

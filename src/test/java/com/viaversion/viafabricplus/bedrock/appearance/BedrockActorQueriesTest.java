@@ -412,4 +412,14 @@ final class BedrockActorQueriesTest {
         assertEquals((float) Math.PI / 5F, BedrockActorQueries.wolfTailAngle(Set.of(), 8F, 8F));
     }
 
+    @Test
+    void turnsTheGuardianEyeTowardItsTargetAndDropsItForTargetsBelow() {
+        final float[] ahead = BedrockActorQueries.guardianEye(new Vec3(0, 1, 0), new Vec3(0, 0, 1), new Vec3(0, 3, 5));
+        assertEquals(0F, ahead[0], 1.0E-6F);
+        assertEquals(0F, ahead[1]);
+        final float[] side = BedrockActorQueries.guardianEye(new Vec3(0, 1, 0), new Vec3(0, 0, 1), new Vec3(5, 0, 0));
+        assertEquals(2F, Math.abs(side[0]), 1.0E-5F);
+        assertEquals(1F, side[1]);
+    }
+
 }

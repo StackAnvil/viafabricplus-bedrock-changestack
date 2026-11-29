@@ -41,6 +41,20 @@ final class BedrockBoneAnimationTest {
     }
 
     @Test
+    void exposesTheKeyframeSegmentFractionToKeyframeExpressions() throws Exception {
+        final var playback =
+                animation(
+                                """
+                                {"animation_length":2,"bones":{"head":{"position":{
+                                  "0":{"post":["q.key_frame_lerp_time * 10",0,0]},"2":{"pre":["q.key_frame_lerp_time * 10",0,0]}
+                                }}}}
+                                """)
+                        .playback();
+        // Both ends read the same fraction, so the interpolated value equals it times 10.
+        assertEquals(2.5F, playback.sample(.5F, Map.of()).get("head").position().x(), 1.0E-5F);
+    }
+
+    @Test
     void samplesSplineControlPointsAndScaleWithoutExtendingThePlaybackLength() throws Exception {
         final var playback =
                 animation(

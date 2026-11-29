@@ -48,11 +48,13 @@ final class BedrockMolang {
     /** The holder's variables, which owner variable reads use in place of the attachable's own. */
     static final String OWNING_ENTITY_VARIABLES = "owning_entity_variables";
     /** Queries that read this runtime's clocks when a frame does not supply them. */
-    private static final Set<String> CLOCK_QUERIES = Set.of("anim_time", "life_time", "delta_time", "spellcolor");
+    private static final Set<String> CLOCK_QUERIES = Set.of("anim_time", "life_time", "delta_time", "spellcolor", "key_frame_lerp_time");
     private final MolangInterpreter<?> engine = MolangInterpreter.standard();
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
+    /** Target query.key_frame_lerp_time (0x142cbfb40) reads the keyframe interpolation time the animation sets. */
+    private float keyFrameLerpTime;
     private MoLangEngine.Evaluation evaluation;
     // A fresh evaluator per expression rebuilt its function table, math binding and temporaries every time,
     // which made per-frame actor animation the client's largest allocation source.
@@ -99,11 +101,14 @@ final class BedrockMolang {
                 case "anim_time" -> this.time;
                 case "life_time" -> supplied == null ? this.elapsed : supplied;
                 case "delta_time" -> this.delta;
+                case "key_frame_lerp_time" -> this.keyFrameLerpTime;
                 case "spellcolor" -> supplied == null ? BedrockMolangColor.ZERO : supplied;
                 default -> supplied == null ? 0F : supplied;
             });
         }, true);
     }
+
+    void keyFrameLerpTime(final float fraction) { this.keyFrameLerpTime = fraction; }
 
     boolean hasCompleteQueries() { return this.missingQueries.isEmpty(); }
 

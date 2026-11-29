@@ -219,6 +219,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         // of its death animation, so it follows the Java client death ticks.
         if (entity instanceof Creeper creeper) queries.put("swell_amount", creeper.getSwelling(partial));
         else if (entity instanceof WitherBoss wither) queries.put("swell_amount", witherSwell(wither.deathTime, partial));
+        // query.overlay_alpha (0x142cb7a40) reads the wither's overlay component. The same death system adds 0.005 per
+        // tick, while the living wither tick (0x1438b5720) fades it by 0.0075 per tick toward 0.
+        if (entity instanceof WitherBoss wither) queries.put("overlay_alpha", Math.min(1F, wither.deathTime * .005F));
         return queries;
     }
 
