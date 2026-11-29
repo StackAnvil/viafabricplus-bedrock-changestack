@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.settings.impl;
 
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
+import com.viaversion.viafabricplus.bedrock.settings.base.ResourceReloadingBooleanSetting;
 
 
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionDuration;
@@ -52,6 +53,9 @@ public final class BedrockSettings {
     private final BooleanSetting allowCameraShake;
     private final EnumSetting<NativeUiScale> nativeUiScale;
     private final BooleanSetting nativeInventoryScreens;
+    private final ResourceReloadingBooleanSetting bedrockFonts;
+    private final BooleanSetting nativeNameTags;
+    private final BooleanSetting nativeSidebar;
     private final EnumSetting<NativeCookingControlStyle> nativeCookingControls;
     private final ParticleViewDistanceSetting particleViewDistance;
     private final BooleanSetting captions;
@@ -72,6 +76,10 @@ public final class BedrockSettings {
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
         this.nativeUiScale = group.registerEnum("native_ui_scale", NativeUiScale.DEFAULT);
         this.nativeInventoryScreens = group.registerBoolean("native_inventory_screens", true);
+        this.bedrockFonts = new ResourceReloadingBooleanSetting("bedrock_fonts", true);
+        group.register("bedrock_fonts", this.bedrockFonts);
+        this.nativeNameTags = group.registerBoolean("native_name_tags", true);
+        this.nativeSidebar = group.registerBoolean("native_sidebar", true);
         this.nativeCookingControls = group.registerEnum("native_cooking_controls", NativeCookingControlStyle.MOUSE_AND_KEYBOARD);
         this.particleViewDistance = new ParticleViewDistanceSetting();
         group.register("particle_view_distance", this.particleViewDistance);
@@ -104,6 +112,12 @@ public final class BedrockSettings {
     public EnumSetting<NativeUiScale> nativeUiScale() { return this.nativeUiScale; }
 
     public BooleanSetting nativeInventoryScreens() { return this.nativeInventoryScreens; }
+
+    public BooleanSetting bedrockFonts() { return this.bedrockFonts; }
+
+    public BooleanSetting nativeNameTags() { return this.nativeNameTags; }
+
+    public BooleanSetting nativeSidebar() { return this.nativeSidebar; }
 
     public EnumSetting<NativeCookingControlStyle> nativeCookingControls() { return this.nativeCookingControls; }
 

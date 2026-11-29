@@ -48,7 +48,7 @@ public abstract class MixinBedrockNameTags {
                                                            final Font.DisplayMode mode,
                                                            final Operation<TextFeatureRenderer.Submit> original,
                                                            @Local(argsOnly = true) final boolean seeThrough) {
-        final boolean nativeContext = BedrockNameTagAnchors.enabled(
+        final boolean nativeContext = BedrockNameTagAnchors.styled(
                 ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST));
         final float left = nativeContext ? BedrockNameTags.centerX(x) : x;
         if (BedrockNameTags.capturing()) {
@@ -66,7 +66,7 @@ public abstract class MixinBedrockNameTags {
             target = "Lcom/mojang/blaze3d/vertex/PoseStack;scale(FFF)V"))
     private void scaleNativeName(final PoseStack poses, final float x, final float y, final float z,
                                  final Operation<Void> original) {
-        if (BedrockNameTagAnchors.enabled(ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST))) {
+        if (BedrockNameTagAnchors.styled(ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST))) {
             final float scale = BedrockNameTags.pixelScale(1F);
             original.call(poses, scale, -scale, scale);
         } else {

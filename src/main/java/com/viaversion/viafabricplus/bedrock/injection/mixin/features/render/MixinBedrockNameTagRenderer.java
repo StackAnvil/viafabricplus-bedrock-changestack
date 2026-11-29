@@ -32,7 +32,7 @@ public abstract class MixinBedrockNameTagRenderer {
     private void extractNativeNameTag(final Entity entity, final EntityRenderState state,
                                      final float partialTicks, final CallbackInfo ci) {
         final boolean directBedrock = ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST);
-        if (!BedrockNameTagAnchors.enabled(directBedrock)) return;
+        if (!BedrockNameTagAnchors.styled(directBedrock)) return;
         if (directBedrock) {
             final var snapshot = BedrockNameTagAnchors.get(ViaFabricPlus.api().userConnection(), entity.getId(), entity.getUUID());
             if (snapshot != null) state.nameTagAttachment = snapshot.attachment(state.nameTagAttachment);
@@ -49,7 +49,7 @@ public abstract class MixinBedrockNameTagRenderer {
                                     final @Nullable Vec3 attachment, final int offset, final Component name,
                                     final boolean seeThrough, final int light, final CameraRenderState camera,
                                     final Operation<Void> original) {
-        final boolean bedrock = BedrockNameTagAnchors.enabled(ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST));
+        final boolean bedrock = BedrockNameTagAnchors.styled(ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST));
         original.call(collector, poses, attachment, offset, name, seeThrough,
                 bedrock ? BedrockNameTagAnchors.light(!seeThrough, light) : light, camera);
     }

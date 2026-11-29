@@ -157,6 +157,7 @@
     "features.render.MixinBedrockLightmapPipelines",
     "features.render.MixinBedrockVisionFog",
     "features.render.MixinBedrockFog",
+    "features.render.MixinBedrockFontDefinitions",
     "features.render.MixinBedrockEndSky",
     "features.render.MixinBedrockEndSkyPipeline",
     "features.render.MixinBedrockRidingMetadata",

@@ -75,19 +75,27 @@ public final class BedrockAcceptedResources {
         final var packs = resources.listPacks().toList();
         for (int index = packs.size() - 1; index >= 0; index--) {
             final var pack = packs.get(index);
-            if (pack.location().source() != PackSource.SERVER) continue;
-            final var metadata = pack.getRootResource("pack.mcmeta");
-            if (metadata == null) continue;
-            try (var input = metadata.get()) {
-                final byte[] bytes = input.readNBytes(BedrockResourcePackPayloads.MAX_METADATA_BYTES + 1);
-                if (bytes.length > BedrockResourcePackPayloads.MAX_METADATA_BYTES) throw new IOException("Native pack metadata exceeds limits");
-                final var root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-                if (root.has(BedrockResourcePackPayloads.METADATA_SECTION)) {
-                    return new Source(pack, root.getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION));
-                }
-            }
+            final JsonObject sources = acceptedIndex(pack);
+            if (sources != null) return new Source(pack, sources);
         }
         return null;
+    }
+
+    /** Whether this pack is a server pack converted from accepted Bedrock packs. */
+    public static boolean converted(final PackResources pack) throws IOException {
+        return acceptedIndex(pack) != null;
+    }
+
+    private static JsonObject acceptedIndex(final PackResources pack) throws IOException {
+        if (pack.location().source() != PackSource.SERVER) return null;
+        final var metadata = pack.getRootResource("pack.mcmeta");
+        if (metadata == null) return null;
+        try (var input = metadata.get()) {
+            final byte[] bytes = input.readNBytes(BedrockResourcePackPayloads.MAX_METADATA_BYTES + 1);
+            if (bytes.length > BedrockResourcePackPayloads.MAX_METADATA_BYTES) throw new IOException("Native pack metadata exceeds limits");
+            final var root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+            return root.has(BedrockResourcePackPayloads.METADATA_SECTION) ? root.getAsJsonObject(BedrockResourcePackPayloads.METADATA_SECTION) : null;
+        }
     }
 
     public static synchronized void clear() {

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -46,6 +47,11 @@ public final class BedrockNameTagAnchors implements StorableObject {
 
     public static boolean enabled(final boolean directBedrock) {
         return directBedrock || BedrockRenderingMetadata.active();
+    }
+
+    /** Whether name tags use the native anchor, scale, colors and light. Server name lines keep their layout either way. */
+    public static boolean styled(final boolean directBedrock) {
+        return enabled(directBedrock) && ViaFabricPlusBedrock.impl().settings().nativeNameTags().isActive();
     }
 
     public static Vec3 proxyAttachment(final boolean nativeContext, final boolean interaction, final boolean markerArmorStand,

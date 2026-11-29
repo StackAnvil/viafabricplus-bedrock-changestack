@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.hud.BedrockScoreboardRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload;
@@ -35,6 +36,8 @@ public abstract class MixinBedrockScoreboardSidebar {
             ci.cancel();
             return;
         }
-        if (BedrockScoreboardRenderer.render(this.minecraft, graphics, this.getFont(), objective, SCORE_DISPLAY_ORDER)) ci.cancel();
+        // A server pack's HUD screen owns the sidebar. The setting only selects the native layout for image titles.
+        if (ViaFabricPlusBedrock.impl().settings().nativeSidebar().isActive()
+                && BedrockScoreboardRenderer.render(this.minecraft, graphics, this.getFont(), objective, SCORE_DISPLAY_ORDER)) ci.cancel();
     }
 }
