@@ -20,6 +20,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -33,6 +34,8 @@ public final class BedrockAnimatedModel {
     private final boolean humanoidNames;
     private final Map<String, ModelPart> parts;
     private final Map<ModelPart, String> names = new HashMap<>();
+    private List<ModelPart> allParts;
+    private Map<ModelPart, List<ModelPart>> surfaces;
     private final Map<ModelPart, ModelPart> parents = new HashMap<>();
     private final Set<ModelPart> entityRelative = new HashSet<>();
     private final Map<ModelPart, Matrix4f> bindMatrices = new HashMap<>();
@@ -97,7 +100,9 @@ public final class BedrockAnimatedModel {
     }
 
     public void pose(final Map<String, BedrockBoneAnimation.Transform> transforms) {
-        this.model.root().getAllParts().forEach(ModelPart::resetPose);
+        // The part tree is fixed after construction; collecting it walks and copies the tree every frame.
+        if (this.allParts == null) this.allParts = List.copyOf(this.model.root().getAllParts());
+        for (final ModelPart part : this.allParts) part.resetPose();
         this.entityRelative.clear();
         this.boundMatrices.clear();
         transforms.forEach(
@@ -118,11 +123,20 @@ public final class BedrockAnimatedModel {
     }
 
     void visibility(final com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility) {
+        if (this.surfaces == null) {
+            final Map<ModelPart, List<ModelPart>> surfaces = new HashMap<>();
+            this.names.forEach((part, _) -> {
+                final List<ModelPart> children = new ArrayList<>();
+                for (int cube = 0; part.hasChild("cube_" + cube); cube++) children.add(part.getChild("cube_" + cube));
+                if (part.hasChild("mesh")) children.add(part.getChild("mesh"));
+                surfaces.put(part, List.copyOf(children));
+            });
+            this.surfaces = surfaces;
+        }
         this.names.forEach((part, name) -> {
             final boolean visible = visibility.visible(name, this.humanoidNames);
             // A hidden surface does not hide separately controlled child bones.
-            for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
-            if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
+            for (final ModelPart surface : this.surfaces.get(part)) surface.visible = visible;
         });
     }
 

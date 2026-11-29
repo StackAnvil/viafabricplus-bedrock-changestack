@@ -47,11 +47,18 @@ final class BedrockMolang {
     private static final String OWNING_ENTITY = "owning_entity";
     /** The holder's variables, which owner variable reads use in place of the attachable's own. */
     static final String OWNING_ENTITY_VARIABLES = "owning_entity_variables";
+    /** Queries that read this runtime's clocks when a frame does not supply them. */
+    private static final Set<String> CLOCK_QUERIES = Set.of("anim_time", "life_time", "delta_time", "spellcolor");
     private final MolangInterpreter<?> engine = MolangInterpreter.standard();
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
     private MoLangEngine.Evaluation evaluation;
+    // A fresh evaluator per expression rebuilt its function table, math binding and temporaries every time,
+    // which made per-frame actor animation the client's largest allocation source.
+    private final MoLangEngine.Evaluation single;
+    private final Map<Map<String, ?>, MutableObjectBinding> bindings = new HashMap<>();
+    private MutableObjectBinding context;
     private Set<String> missingQueries = new java.util.HashSet<>();
 
     BedrockMolang() {
@@ -60,48 +67,41 @@ final class BedrockMolang {
                 .set(
                         "math",
                         MoLangMath.extend((ObjectValue) this.engine.scope().get("math")));
-        final ObjectValue query =
-                name ->
-                        ObjectProperty.property(
-                                (Function<Object>)
-                                        (_, arguments) -> {
-                                            final List<Object> values = new ArrayList<>();
-                                            for (int index = 0;
-                                                    index < arguments.length();
-                                                    index++) {
-                                                final Value value = arguments.next().eval();
-                                                values.add(
-                                                        value != null && value.isString()
-                                                                ? value.getAsString()
-                                                                : value == null
-                                                                        ? 0D
-                                                                        : value.getAsNumber());
-                                            }
-                                            final Object supplied = this.queries.get(name);
-                                            if (supplied == null && !Set.of("anim_time", "life_time", "delta_time", "spellcolor").contains(name))
-                                                this.missingQueries.add(name);
-                                            if (supplied
-                                                    instanceof BedrockActorAnimation.Query function)
-                                                return Value.of(
-                                                        function.evaluate(List.copyOf(values)));
-                                            return Value.of(
-                                                    switch (name) {
-                                                        case "anim_time" -> this.time;
-                                                        case "life_time" ->
-                                                                supplied == null
-                                                                        ? this.elapsed
-                                                                        : supplied;
-                                                        case "delta_time" -> this.delta;
-                                                        case "spellcolor" -> supplied == null ? BedrockMolangColor.ZERO : supplied;
-                                                        default -> supplied == null ? 0F : supplied;
-                                                    });
-                                        },
-                                true);
+        // Mocha resolves a property on every read, so each query name keeps one bound function.
+        final Map<String, ObjectProperty> bound = new HashMap<>();
+        final ObjectValue query = name -> bound.computeIfAbsent(name, this::queryProperty);
         this.engine.scope().set("query", query);
         this.engine.scope().set("q", query);
         this.engine.scope().set("variable", this.variables);
         this.engine.scope().set("v", this.variables);
+        this.single = MoLangEngine.createReusableEvaluation(this.engine.scope());
+    }
 
+    private ObjectProperty queryProperty(final String name) {
+        return ObjectProperty.property((Function<Object>) (_, arguments) -> {
+            final List<Object> values;
+            if (arguments.length() == 0) {
+                values = List.of();
+            } else {
+                final Object[] evaluated = new Object[arguments.length()];
+                for (int index = 0; index < evaluated.length; index++) {
+                    final Value value = arguments.next().eval();
+                    evaluated[index] = value != null && value.isString() ? value.getAsString()
+                            : value == null ? 0D : value.getAsNumber();
+                }
+                values = List.of(evaluated);
+            }
+            final Object supplied = this.queries.get(name);
+            if (supplied == null && !CLOCK_QUERIES.contains(name)) this.missingQueries.add(name);
+            if (supplied instanceof BedrockActorAnimation.Query function) return Value.of(function.evaluate(values));
+            return Value.of(switch (name) {
+                case "anim_time" -> this.time;
+                case "life_time" -> supplied == null ? this.elapsed : supplied;
+                case "delta_time" -> this.delta;
+                case "spellcolor" -> supplied == null ? BedrockMolangColor.ZERO : supplied;
+                default -> supplied == null ? 0F : supplied;
+            });
+        }, true);
     }
 
     boolean hasCompleteQueries() { return this.missingQueries.isEmpty(); }
@@ -177,21 +177,41 @@ final class BedrockMolang {
     }
 
     void binding(final String name, final Map<String, ?> values) {
-        final MutableObjectBinding binding = new MutableObjectBinding();
-        values.forEach((key, value) -> binding.set(key.toLowerCase(java.util.Locale.ROOT), Value.of(value)));
-        this.engine.scope().set(name, binding);
+        this.engine.scope().set(name, this.cachedBinding(values, values));
+    }
+
+    /**
+     * Frames rebind the same geometry, texture, material, array and context maps on every sample. Building a binding
+     * lowercases and wraps every entry, so equal maps share one binding. Native Molang cannot write these
+     * structs, so a blocked binding behaves like a fresh one.
+     */
+    private MutableObjectBinding cachedBinding(final Map<String, ?> key, final Map<String, ?> values) {
+        MutableObjectBinding binding = this.bindings.get(key);
+        if (binding == null) {
+            binding = new MutableObjectBinding();
+            final MutableObjectBinding target = binding;
+            values.forEach((name, value) -> target.set(name.toLowerCase(java.util.Locale.ROOT), Value.of(value)));
+            binding.block();
+            if (this.bindings.size() >= 64) this.bindings.clear();
+            this.bindings.put(new HashMap<>(key), binding);
+        }
+        return binding;
     }
 
     void context(final Map<String, ?> values) {
+        // A sample switches between the actor's context and each attachable's parent setup context.
+        Map<String, ?> owned = values;
         if (values.containsKey(OWNING_ENTITY) && !values.containsKey(OWNING_ENTITY_VARIABLES)) {
             // Parent setup runs in the holder's own runtime, so its owner variables are this runtime's variables.
-            final Map<String, Object> owned = new HashMap<>(values);
-            owned.put(OWNING_ENTITY_VARIABLES, this.variables);
-            this.binding("context", owned);
-        } else {
-            this.binding("context", values);
+            final Map<String, Object> withOwner = new HashMap<>(values);
+            withOwner.put(OWNING_ENTITY_VARIABLES, this.variables);
+            owned = withOwner;
         }
-        this.engine.scope().set("c", this.engine.scope().get("context"));
+        final MutableObjectBinding binding = this.cachedBinding(owned, owned);
+        if (binding == this.context) return;
+        this.context = binding;
+        this.engine.scope().set("context", binding);
+        this.engine.scope().set("c", binding);
     }
 
     <T> T evaluateGroup(final Supplier<T> expressions) {
@@ -207,8 +227,7 @@ final class BedrockMolang {
     Value value(final Program program) {
         return program.expressions() == null
                 ? NumberValue.of(program.constant())
-                : this.evaluation == null ? MoLangEngine.eval(this.engine.scope(), program.expressions())
-                : this.evaluation.eval(program.expressions());
+                : (this.evaluation == null ? this.single : this.evaluation).eval(program.expressions());
     }
 
     Map<String, Value> saveVariables(final Set<String> names) {
@@ -227,10 +246,8 @@ final class BedrockMolang {
     float evaluate(final Program program, final float current) {
         if (program == null) return current;
         if (program.expressions() == null) return program.constant();
-        this.engine.scope().set("this", NumberValue.of(current));
-        final float value = (this.evaluation == null
-                ? MoLangEngine.eval(this.engine.scope(), program.expressions())
-                : this.evaluation.eval(program.expressions(), current)).getAsNumber();
+        final float value = (this.evaluation == null ? this.single : this.evaluation)
+                .eval(program.expressions(), current).getAsNumber();
         // Native Molang converts bad arithmetic results to zero.
         return Float.isFinite(value) ? value : 0;
     }

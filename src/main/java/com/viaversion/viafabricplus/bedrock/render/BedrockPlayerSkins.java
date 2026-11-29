@@ -633,11 +633,10 @@ public final class BedrockPlayerSkins {
         }
         if (actor == null) return Map.of();
         actor.commands(BedrockActorState.animations(entity.getUUID()));
-        final Map<String, Float> variables = actorVariables(entity, state, false);
+        final var frame = new BedrockActorAnimation.Frame(queries, actorVariables(entity, state, false));
         final var pose = actor.sample(
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
-                new BedrockActorAnimation.Frame(queries, variables).withParentSetup(BedrockPlayerAttachables.parentSetup(
-                        entity, state, new BedrockActorAnimation.Frame(queries, variables), false, null, null)),
+                frame.withParentSetup(BedrockPlayerAttachables.parentSetup(entity, state, frame, false, null, null)),
                 eventsEnabled, sounds::add, particles::add);
         BedrockPlayerAttachables.ownerVariables(entity, actor.variables());
         playEffects(appearance, entity, state, pose, sounds, particles);

@@ -119,6 +119,8 @@ public final class BedrockPlayerAttachables {
         queries.putAll(BedrockAttachableBindings.queries(entity.level().getGameTime()));
         queries.put("owner_identifier", "minecraft:player");
         queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
+        // Every slot's frame shares these queries, so they are copied once instead of once per slot.
+        final Map<String, Object> slotQueries = Map.copyOf(queries);
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
         final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
@@ -128,7 +130,7 @@ public final class BedrockPlayerAttachables {
             final var context = context(firstPerson, slot);
             try {
                 final var identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()),
-                        properties, new BedrockActorAnimation.Frame(queries, input.variables(), context));
+                        properties, new BedrockActorAnimation.Frame(slotQueries, input.variables(), context));
                 if (identity == null || !identity.variant().equals("default")) continue;
                 final var resource = RESOURCES.computeIfAbsent(identity.identifier(), _ -> load(identity.identifier(), packs)).orElse(null);
                 if (resource == null) continue;

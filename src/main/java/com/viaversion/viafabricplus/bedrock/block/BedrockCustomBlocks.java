@@ -38,8 +38,25 @@ public final class BedrockCustomBlocks {
 
     public static @Nullable Visual current(final BlockState state) {
         final Snapshot current = currentSnapshot();
-        return current == null ? null : current.visuals().get(Block.getId(state));
+        if (current == null) return null;
+        // Chunk meshing asks every state for its shapes and light, so each state remembers its lookup per snapshot.
+        // One immutable holder keeps the snapshot and its result together across meshing threads.
+        final var holder = (CachedState) state;
+        final CachedVisual cached = holder.viaFabricPlusBedrock$customVisual();
+        if (cached != null && cached.snapshot() == current) return cached.visual();
+        final Visual visual = current.visuals().isEmpty() ? null : current.visuals().get(Block.getId(state));
+        holder.viaFabricPlusBedrock$customVisual(new CachedVisual(current, visual));
+        return visual;
     }
+
+    /** Block state storage for its custom visual, implemented on BlockStateBase. */
+    public interface CachedState {
+        @Nullable CachedVisual viaFabricPlusBedrock$customVisual();
+
+        void viaFabricPlusBedrock$customVisual(CachedVisual visual);
+    }
+
+    public record CachedVisual(Object snapshot, @Nullable Visual visual) {}
 
     public static boolean hasExtendedCollision() {
         final Snapshot current = currentSnapshot();

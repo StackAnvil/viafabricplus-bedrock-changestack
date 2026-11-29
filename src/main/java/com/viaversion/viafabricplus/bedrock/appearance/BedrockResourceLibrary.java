@@ -48,6 +48,7 @@ final class BedrockResourceLibrary {
     private final List<Pack> packs;
     private final BedrockResourceLibrary inherited;
     private final Map<DefinitionKey, Map<String, Definition>> definitions = new java.util.HashMap<>();
+    private final Map<String, JsonObject> entities = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<byte[], JsonObject> documents = new java.util.IdentityHashMap<>();
     private List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> resourcePacks;
     private List<net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer> actorLayers;
@@ -503,6 +504,16 @@ final class BedrockResourceLibrary {
     }
 
     JsonObject entity(final String identifier) throws IOException {
+        // Resolution parses every entity file in every pack. Renderer rebuilds ask again on the render thread,
+        // so each identifier is resolved once and callers get their own copy.
+        final JsonObject cached = this.entities.get(identifier);
+        if (cached != null) return cached.deepCopy();
+        final JsonObject resolved = this.resolveEntity(identifier);
+        this.entities.put(identifier, resolved);
+        return resolved.deepCopy();
+    }
+
+    private JsonObject resolveEntity(final String identifier) throws IOException {
         try {
             JsonObject resolved = null;
             final int[] engineVersion = this.entityEngineVersion();

@@ -15,21 +15,37 @@ import org.redlance.mocha.runtime.value.Value;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Native hashed variables copy struct values and retain case-sensitive members. */
 // Mocha assignments dispatch only to MutableObjectBinding, including nested member writes.
 final class BedrockMolangVariables extends MutableObjectBinding {
+    // Expressions use a fixed set of names, and every variable read otherwise built and hashed a new string.
+    private static final Map<String, Long> ROOT_HASHES = new ConcurrentHashMap<>();
+    private static final Map<String, Long> MEMBER_HASHES = new ConcurrentHashMap<>();
     private final Map<Long, ObjectProperty> properties = new HashMap<>();
+
+    private static final int MAX_CACHED_NAMES = 8192;
+
+    private static Long rootHash(final String name) {
+        if (ROOT_HASHES.size() > MAX_CACHED_NAMES) ROOT_HASHES.clear();
+        return ROOT_HASHES.computeIfAbsent(name, key -> MolangVariables.hash("variable." + key.toLowerCase(Locale.ROOT)));
+    }
+
+    private static Long memberHash(final String name) {
+        if (MEMBER_HASHES.size() > MAX_CACHED_NAMES) MEMBER_HASHES.clear();
+        return MEMBER_HASHES.computeIfAbsent(name, key -> MolangVariables.hash(key.toLowerCase(Locale.ROOT)));
+    }
 
     @Override
     public ObjectProperty getProperty(final String name) {
-        return this.properties.get(MolangVariables.hash("variable." + name.toLowerCase(Locale.ROOT)));
+        return this.properties.get(rootHash(name));
     }
 
     @Override
     public boolean set(final String name, final Value value) {
         if (this.blocked()) return false;
-        this.set(MolangVariables.hash("variable." + name.toLowerCase(Locale.ROOT)), value);
+        this.set(rootHash(name), value);
         return true;
     }
 
@@ -93,13 +109,13 @@ final class BedrockMolangVariables extends MutableObjectBinding {
 
         @Override
         public ObjectProperty getProperty(final String name) {
-            return this.properties.get(MolangVariables.hash(name.toLowerCase(Locale.ROOT)));
+            return this.properties.get(memberHash(name));
         }
 
         @Override
         public boolean set(final String name, final Value value) {
             if (this.blocked()) return false;
-            final long hash = MolangVariables.hash(name.toLowerCase(Locale.ROOT));
+            final Long hash = memberHash(name);
             if (value == null) this.properties.remove(hash);
             else this.properties.put(hash, ObjectProperty.property(copy(value), false));
             return true;
