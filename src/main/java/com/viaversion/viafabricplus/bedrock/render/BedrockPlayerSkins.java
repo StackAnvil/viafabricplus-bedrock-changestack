@@ -127,7 +127,14 @@ public final class BedrockPlayerSkins {
 
     /** Installs a received or locally selected skin only in the connection that supplied it. */
     public static void accept(final Connection connection, final UUID playerUuid, final SkinData skin) {
-        if (skin == null || skin.skinData() == null || !supportedImage(skin.skinData())) {
+        if (skin != null && skin.skinData() == null) {
+            // Native draws a skin without image data, such as one the level restricts, as the default skin.
+            Minecraft.getInstance().execute(() -> {
+                if (isCurrent(connection)) forget(playerUuid);
+            });
+            return;
+        }
+        if (skin == null || !supportedImage(skin.skinData())) {
             return;
         }
         Minecraft.getInstance().execute(() -> {
@@ -172,12 +179,16 @@ public final class BedrockPlayerSkins {
         }
     }
 
-    private static PlayerSkin install(final UUID playerUuid, final SkinData skin) {
+    private static void forget(final UUID playerUuid) {
         final Appearance previous = APPEARANCES.remove(playerUuid);
         if (previous != null) {
             PLAYER_BY_TEXTURE.remove(previous.bodyId);
             release(previous);
         }
+    }
+
+    private static PlayerSkin install(final UUID playerUuid, final SkinData skin) {
+        forget(playerUuid);
         final Geometry geometry = geometry(skin);
         if (skin.persona() && geometry == null) {
             // A persona can contain a separate animated face or unsupported mesh

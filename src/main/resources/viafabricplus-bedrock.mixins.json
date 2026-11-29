@@ -247,6 +247,7 @@
     "features.block.MixinSignBlockEntity",
     "features.block.MixinSignText",
     "features.inventory.MixinBedrockCommandBlockScreen",
+    "features.inventory.MixinBedrockCommandMinecartScreen",
     "features.block.MixinBedrockMovingPistonBlock",
     "features.block.MixinBedrockPistonMovingBlockEntity",
     "features.sound.MixinBedrockChannelAccess",
@@ -276,7 +277,10 @@
     "features.render.MixinNativeUiScissorRenderer",
     "features.render.MixinNativeHudOverlays",
     "features.render.MixinNativeToasts",
-    "features.render.MixinNativeUiViewport"
+    "features.render.MixinNativeUiViewport",
+    "features.render.MixinMapDecorationRenderState",
+    "features.render.MixinMapRenderer",
+    "features.block.MixinBlockColorsCauldron"
   ],
   "injectors": {
     "defaultRequire": 1

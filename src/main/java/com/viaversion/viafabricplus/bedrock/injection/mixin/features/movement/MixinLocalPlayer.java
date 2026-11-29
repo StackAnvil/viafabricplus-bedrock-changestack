@@ -31,6 +31,7 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTra
 import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
+import com.viaversion.viafabricplus.bedrock.input.BedrockRiderRotation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
@@ -170,6 +171,15 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         // Native overlap kernel 0x14901c270 schedules escape only for actor flag 109.
         // Java otherwise replaces horizontal motion whenever a corner overlaps a block.
         if (actor != null && !actor.flags().contains(ActorFlags.PUSH_TOWARDS_CLOSEST_SPACE)) ci.cancel();
+    }
+
+    @Inject(method = "rideTick", at = @At("RETURN"))
+    private void lockRotationToVehicle(final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection() || this.getVehicle() == null) return;
+        final var actor = BedrockActorState.state(this.getUUID());
+        if (actor != null && actor.flags().contains(ActorFlags.ROTATION_LOCKED_TO_VEHICLE)) {
+            BedrockRiderRotation.lockToVehicle(this, this.getVehicle());
+        }
     }
 
     @Override

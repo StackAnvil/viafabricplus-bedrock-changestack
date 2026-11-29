@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.hud.BedrockStatusLines;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
@@ -27,6 +28,7 @@ public abstract class MixinNativeHudOverlays {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void nativeRoot(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
         if (!((Hud) (Object) this).isHidden()) {
+            BedrockStatusLines.draw(graphics);
             BedrockHudOverlays.draw(Kind.ROOT, graphics, delta);
             BedrockHudOverlays.draw(Kind.CHAT, graphics, delta);
         }

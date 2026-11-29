@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockMapIcons;
+import com.viaversion.viafabricplus.bedrock.block.BedrockCauldronLiquids;
+import com.viaversion.viafabricplus.bedrock.block.CauldronLiquidPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.MapDecorationsPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 
 
@@ -69,6 +73,7 @@ import com.viaversion.viafabricplus.bedrock.protocoltranslator.impl.provider.via
 import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
 import com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyPayload;
+import com.viaversion.viafabricplus.bedrock.inventory.LastDeathLocationPayload;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
 import com.viaversion.viafabricplus.bedrock.input.ItemUseStopPayload;
@@ -248,12 +253,23 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(InputPermissionsPayload.TYPE, InputPermissionsPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(InputPermissionsPayload.TYPE,
             (payload, context) -> BedrockInputPermissions.accept(payload.permissions()));
+        PayloadTypeRegistry.clientboundPlay().register(LastDeathLocationPayload.TYPE, LastDeathLocationPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(LastDeathLocationPayload.TYPE,
+            (payload, context) -> context.player().setLastDeathLocation(payload.javaLocation()));
         PayloadTypeRegistry.clientboundPlay().register(CartographyPayload.TYPE, CartographyPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CartographyPayload.TYPE,
             (payload, context) -> BedrockCartographyContext.accept(payload.state()));
         PayloadTypeRegistry.clientboundPlay().register(HudVisibilityPayload.TYPE, HudVisibilityPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(HudVisibilityPayload.TYPE,
             (payload, context) -> BedrockHudVisibility.accept(payload.state()));
+        PayloadTypeRegistry.clientboundPlay().register(MapDecorationsPayload.TYPE, MapDecorationsPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(MapDecorationsPayload.TYPE,
+            (payload, context) -> BedrockMapIcons.accept(payload.message()));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockMapIcons::clear));
+        PayloadTypeRegistry.clientboundPlay().register(CauldronLiquidPayload.TYPE, CauldronLiquidPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(CauldronLiquidPayload.TYPE,
+            (payload, context) -> BedrockCauldronLiquids.accept(payload.message()));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockCauldronLiquids::clear));
         PayloadTypeRegistry.clientboundPlay().register(LocatorBarPayload.TYPE, LocatorBarPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(LocatorBarPayload.TYPE,
