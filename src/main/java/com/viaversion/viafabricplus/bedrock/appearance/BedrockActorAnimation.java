@@ -25,6 +25,7 @@ import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
+import org.redlance.mocha.runtime.value.Value;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
 public final class BedrockActorAnimation {
@@ -684,6 +685,9 @@ public final class BedrockActorAnimation {
         }
 
         public boolean hasCompleteQueries() { return this.molang.hasCompleteQueries(); }
+
+        /** The variables this actor's scripts hold after its latest sample, as attachables read them. */
+        public Value variables() { return this.molang.variablesSnapshot(); }
 
         /** Uses the variables left by the sampled graph, without rerunning actor scripts. */
         public Visibility visibility() {

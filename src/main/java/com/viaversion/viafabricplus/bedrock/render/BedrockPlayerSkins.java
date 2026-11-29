@@ -639,6 +639,7 @@ public final class BedrockPlayerSkins {
                 new BedrockActorAnimation.Frame(queries, variables).withParentSetup(BedrockPlayerAttachables.parentSetup(
                         entity, state, new BedrockActorAnimation.Frame(queries, variables), false, null, null)),
                 eventsEnabled, sounds::add, particles::add);
+        BedrockPlayerAttachables.ownerVariables(entity, actor.variables());
         playEffects(appearance, entity, state, pose, sounds, particles);
         return pose;
     }
@@ -757,7 +758,8 @@ public final class BedrockPlayerSkins {
             surface.model.visibility(visibility);
         }
         final List<BedrockPlayerAttachables.Surface> attachables = nativeDrawing
-                ? BedrockPlayerAttachables.firstPerson(player, state, partialTick, items.mainHandItem, items.offHandItem, frame) : List.of();
+                ? BedrockPlayerAttachables.firstPerson(player, state, partialTick, items.mainHandItem, items.offHandItem, frame,
+                        appearance.firstPersonActor.variables()) : List.of();
         return new FirstPersonFrame(appearance.bodyId, visibility, camera,
                 nativeDrawing ? draws : List.of(),
                 attachables,

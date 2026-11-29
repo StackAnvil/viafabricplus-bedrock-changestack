@@ -44,6 +44,8 @@ import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.joml.Matrix4f;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
+import org.redlance.mocha.runtime.value.Value;
 
 /** Native equipped pack models, with independent equipment lifetimes and connection-owned resources. */
 public final class BedrockPlayerAttachables {
@@ -59,6 +61,7 @@ public final class BedrockPlayerAttachables {
     private static final Map<String, BedrockAttachableBindings> BINDINGS = new HashMap<>();
     private static final Map<String, com.viaversion.viaversion.libs.gson.JsonObject> TEXTURE_MESHES = new HashMap<>();
     private static final Map<Avatar, BedrockEquipmentCache<Equipped>> FIRST_PERSON = new WeakHashMap<>();
+    private static final Map<Avatar, Value> OWNER_VARIABLES = new WeakHashMap<>();
     private static final Map<MaterialKey, RenderType> RENDER_TYPES = new LinkedHashMap<>(16, 0.75F, true) {
         @Override
         protected boolean removeEldestEntry(final Map.Entry<MaterialKey, RenderType> eldest) { return this.size() > 256; }
@@ -72,12 +75,13 @@ public final class BedrockPlayerAttachables {
     }
 
     public static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick) {
-        return extract(entity, state, partialTick, false, null, null, null);
+        return extract(entity, state, partialTick, false, null, null, null, OWNER_VARIABLES.get(entity));
     }
 
     static List<Surface> firstPerson(final Avatar entity, final AvatarRenderState state, final float partialTick,
-                                      final ItemStack main, final ItemStack off, final BedrockActorAnimation.Frame input) {
-        return extract(entity, state, partialTick, true, main, off, input);
+                                      final ItemStack main, final ItemStack off, final BedrockActorAnimation.Frame input,
+                                      final Value ownerVariables) {
+        return extract(entity, state, partialTick, true, main, off, input, ownerVariables);
     }
 
     private static ResourcePackStorage resources(final Avatar entity) {
@@ -146,7 +150,7 @@ public final class BedrockPlayerAttachables {
 
     private static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick,
                                           final boolean firstPerson, final ItemStack main, final ItemStack off,
-                                          final BedrockActorAnimation.Frame input) {
+                                          final BedrockActorAnimation.Frame input, final Value ownerVariables) {
         final ResourcePackStorage packs = resources(entity);
         if (packs == null) return List.of();
         final var glintFrame = BedrockActorGlintFrames.current();
@@ -173,7 +177,9 @@ public final class BedrockPlayerAttachables {
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
             final var appearance = BedrockShieldPatterns.get(stack);
             if (hand && requiresBannerAtlas(stack) && !appearance.patterned()) continue;
-            final Map<String, Object> context = context(firstPerson, slot);
+            final Map<String, Object> context = new HashMap<>(context(firstPerson, slot));
+            // Without a sampled holder, owner variable reads find nothing, as for an unset native variable.
+            context.put("owning_entity_variables", ownerVariables == null ? new MutableObjectBinding() : ownerVariables);
             final Map<String, Object> itemQueries = new HashMap<>(queries);
             final boolean usingBow = hand && stack.is(Items.BOW) && entity.isUsingItem()
                     && slot == (entity.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND)
@@ -382,6 +388,11 @@ public final class BedrockPlayerAttachables {
         return Set.copyOf(items);
     }
 
+    /** Records the world-perspective variables an owner's scripts hold after it samples its animation graph. */
+    static void ownerVariables(final Avatar entity, final Value variables) {
+        OWNER_VARIABLES.put(entity, variables);
+    }
+
     /** Attachable scripts read their holder through context.owning_entity, for example c.owning_entity->q.variant. */
     private static Map<String, Object> context(final boolean firstPerson, final EquipmentSlot slot) {
         return Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot), "owning_entity", 1F);
@@ -521,6 +532,7 @@ public final class BedrockPlayerAttachables {
         BINDINGS.clear();
         TEXTURE_MESHES.clear();
         FIRST_PERSON.clear();
+        OWNER_VARIABLES.clear();
         FAILED_SELECTIONS.clear();
         TEXTURES.clear();
         currentPacks = null;

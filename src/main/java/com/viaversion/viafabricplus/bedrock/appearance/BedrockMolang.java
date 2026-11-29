@@ -45,6 +45,8 @@ import java.util.function.Supplier;
 final class BedrockMolang {
     /** The context entry attachables set while an owner draws them. */
     private static final String OWNING_ENTITY = "owning_entity";
+    /** The holder's variables, which owner variable reads use in place of the attachable's own. */
+    static final String OWNING_ENTITY_VARIABLES = "owning_entity_variables";
     private final MolangInterpreter<?> engine = MolangInterpreter.standard();
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
@@ -106,6 +108,13 @@ final class BedrockMolang {
 
     /** The queries this frame read without a supplied value, sorted for diagnostics. */
     java.util.List<String> missingQueries() { return this.missingQueries.stream().sorted().toList(); }
+
+    /** A detached copy of this runtime's variables for scripts that read them as their owner's. */
+    Value variablesSnapshot() {
+        final BedrockMolangVariables snapshot = new BedrockMolangVariables();
+        snapshot.setAllFrom(this.variables);
+        return snapshot;
+    }
 
     BedrockMolang copy() {
         final BedrockMolang copy = new BedrockMolang();
@@ -174,7 +183,14 @@ final class BedrockMolang {
     }
 
     void context(final Map<String, ?> values) {
-        this.binding("context", values);
+        if (values.containsKey(OWNING_ENTITY) && !values.containsKey(OWNING_ENTITY_VARIABLES)) {
+            // Parent setup runs in the holder's own runtime, so its owner variables are this runtime's variables.
+            final Map<String, Object> owned = new HashMap<>(values);
+            owned.put(OWNING_ENTITY_VARIABLES, this.variables);
+            this.binding("context", owned);
+        } else {
+            this.binding("context", values);
+        }
         this.engine.scope().set("c", this.engine.scope().get("context"));
     }
 
@@ -308,8 +324,13 @@ final class BedrockMolang {
                             right = this.normalize(value.right(), depth + 1);
                     // Attachable frames already carry their owner's queries, so the owner's query is the frame's query.
                     // Without an owner the native arrow yields 0.
-                    if (value.op() == BinaryExpression.Op.ARROW && owningEntity(value.left()) && ownerQuery(value.right()))
-                        yield new TernaryConditionalExpression(left, right, FloatExpression.ZERO);
+                    if (value.op() == BinaryExpression.Op.ARROW && owningEntity(value.left())) {
+                        if (ownerQuery(value.right()))
+                            yield new TernaryConditionalExpression(left, right, FloatExpression.ZERO);
+                        final Expression variable = ownerVariable(right);
+                        if (variable != null)
+                            yield new TernaryConditionalExpression(left, variable, FloatExpression.ZERO);
+                    }
                     yield new BinaryExpression(value.op(), left, right);
                 }
                 case UnaryExpression value ->
@@ -347,6 +368,17 @@ final class BedrockMolang {
                     && access.property().equalsIgnoreCase(OWNING_ENTITY)
                     && access.object() instanceof IdentifierExpression object
                     && (object.name().equalsIgnoreCase("context") || object.name().equalsIgnoreCase("c"));
+        }
+
+        /** Moves a variable read such as v.name or v.group.name onto the holder's variables in the context. */
+        private static Expression ownerVariable(final Expression expression) {
+            if (!(expression instanceof AccessExpression access)) return null;
+            if (access.object() instanceof IdentifierExpression root
+                    && (root.name().equalsIgnoreCase("variable") || root.name().equalsIgnoreCase("v")))
+                return new AccessExpression(new AccessExpression(new IdentifierExpression("context"), OWNING_ENTITY_VARIABLES),
+                        access.property());
+            final Expression object = ownerVariable(access.object());
+            return object == null ? null : new AccessExpression(object, access.property());
         }
 
         private static boolean ownerQuery(final Expression expression) {

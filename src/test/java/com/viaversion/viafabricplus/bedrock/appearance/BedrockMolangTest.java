@@ -37,6 +37,25 @@ final class BedrockMolangTest {
     }
 
     @Test
+    void readsTheHoldersVariablesInsteadOfTheAttachablesOwn() throws IOException {
+        // Vanilla 1.26.60 armor reads c.owning_entity->v.use_dedicated_baby_armor and spears read nested owner state.
+        final var holder = new BedrockMolang();
+        holder.variables(Map.of("use_dedicated_baby_armor", 1F, "spear.rotation_z", 30F));
+        final var attachable = new BedrockMolang();
+        attachable.variables(Map.of("use_dedicated_baby_armor", 5F));
+        attachable.context(Map.of("owning_entity", 1F, "owning_entity_variables", holder.variablesSnapshot()));
+        assertEquals(1F, evaluate(attachable, "c.owning_entity->v.use_dedicated_baby_armor"));
+        assertEquals(30F, evaluate(attachable, "context.owning_entity->variable.spear.rotation_z"));
+        assertEquals(5F, evaluate(attachable, "v.use_dedicated_baby_armor"));
+
+        // Parent setup runs in the holder's runtime, so its own variables are the owner's.
+        holder.context(Map.of("owning_entity", 1F));
+        assertEquals(1F, evaluate(holder, "c.owning_entity->v.use_dedicated_baby_armor"));
+        holder.context(Map.of());
+        assertEquals(0F, evaluate(holder, "c.owning_entity->v.use_dedicated_baby_armor"));
+    }
+
+    @Test
     void sharesGroupedTemporaryValuesAndRestoresIsolationAfterFailure() throws Exception {
         final var environment = new BedrockMolang();
         final var assign = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a=2;return t.a;"), 0);
