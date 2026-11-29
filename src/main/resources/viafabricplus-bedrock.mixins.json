@@ -116,6 +116,8 @@
     "features.inventory.MixinBedrockCartographySlot",
     "features.misc.MixinBedrockProtocol",
     "features.misc.MixinClientSuggestionProvider",
+    "features.misc.MixinPlayerMenuItem",
+    "features.misc.MixinSocialInteractionsPlayerList",
     "features.misc.MixinBedrockMining",
     "features.misc.MixinBedrockMiningInput",
     "features.misc.MixinMinecraft",
