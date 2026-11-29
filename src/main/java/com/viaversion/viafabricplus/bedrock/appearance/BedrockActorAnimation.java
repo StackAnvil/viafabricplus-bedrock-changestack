@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -1066,12 +1067,16 @@ public final class BedrockActorAnimation {
                                 state.has("blend_via_shortest_path")
                                         && state.get("blend_via_shortest_path").getAsBoolean()));
             }
-            final String initial =
+            final String declared =
                     definition.has("initial_state")
                             ? definition.get("initial_state").getAsString()
                             : "default";
-            if (!states.containsKey(initial))
-                throw new IOException("The actor controller initial state is missing");
+            if (states.isEmpty())
+                throw new IOException("The actor controller has no states");
+            // Native falls back to state 0, the alphabetically first state name, when the initial state does not
+            // exist: Dedicated Server 1.26.66.1 logs "state absent not found - defaulting to using state 0".
+            // The Hive's Murder Mystery bux_store controller declares neither initial_state nor a default state.
+            final String initial = states.containsKey(declared) ? declared : new TreeMap<>(states).firstKey();
             final Set<String> variables = new HashSet<>();
             states.values().forEach(state -> variables.addAll(state.variables.keySet()));
             return new Controller(

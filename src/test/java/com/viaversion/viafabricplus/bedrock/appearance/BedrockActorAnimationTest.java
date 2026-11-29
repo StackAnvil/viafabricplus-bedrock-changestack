@@ -298,6 +298,30 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void aMissingInitialStateStartsInTheAlphabeticallyFirstStateLikeNative() throws IOException {
+        // Dedicated Server 1.26.66.1 starts such a controller in state 0, the alphabetically first name, rather than
+        // the first one in the file. The Hive's bux_store controller has neither initial_state nor a default state.
+        final var graph =
+                BedrockActorAnimation.read(
+                        json(
+                                """
+                                {"animations":{"root":"controller.animation.root","zeta":"animation.zeta","alpha":"animation.alpha"},"scripts":{"animate":["root"]}}
+                                """),
+                        Map.of(),
+                        json(
+                                """
+                                {"animation.zeta":{"loop":true,"bones":{"arm":{"rotation":[30,0,0]}}},
+                                 "animation.alpha":{"loop":true,"bones":{"arm":{"rotation":[10,0,0]}}}}
+                                """),
+                        json(
+                                """
+                                {"controller.animation.root":{"states":{"zeta":{"animations":["zeta"]},"alpha":{"animations":["alpha"]}}}}
+                                """),
+                        "1.10.0");
+        assertEquals(10, graph.playback().sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of())).get("arm").rotation().x());
+    }
+
+    @Test
     void scopesRemappedVariablesAcrossNestedControllersAndPreservesQuotedFloatSuffixes()
             throws IOException {
         final var graph =
