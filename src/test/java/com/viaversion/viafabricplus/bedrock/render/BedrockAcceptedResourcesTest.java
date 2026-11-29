@@ -67,7 +67,8 @@ class BedrockAcceptedResourcesTest {
         final var manager = resources(List.of(resource(PackSource.SERVER, archive((byte) 1), opens)));
         final var first = BedrockAcceptedResources.layers(manager);
         BedrockAcceptedResources.clear();
-        assertNotSame(first, BedrockAcceptedResources.layers(manager));
+        // The reload reopens the accepted pack, and the decoded archive cache shares the unchanged layers.
+        assertEquals(first, BedrockAcceptedResources.layers(manager));
         assertEquals(2, opens.get());
         final var replacement = resources(List.of(resource(PackSource.SERVER, archive((byte) 2), opens)));
         assertArrayEquals(new byte[]{2}, BedrockAcceptedResources.layers(replacement).getLast().resources().get("textures/shared.png"));

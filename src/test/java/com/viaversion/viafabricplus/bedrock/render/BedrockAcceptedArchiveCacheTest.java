@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockAcceptedArchiveCacheTest {
     @Test
-    void reloadsReuseDecodedContentWithoutSharingMutableBytesBetweenGenerations() throws Exception {
+    void reloadsShareOneDecodedArchiveInsteadOfCopyingItPerGeneration() throws Exception {
         final var decodes = new AtomicInteger();
         final var cache = new BedrockAcceptedArchiveCache(input -> {
             decodes.incrementAndGet();
@@ -28,19 +28,12 @@ class BedrockAcceptedArchiveCacheTest {
         }, 4096, 2, 4096);
         final byte[] encoded = {1, 2, 3};
         final var first = cache.decode(source(encoded));
-        first.layers().getFirst().resources().get("textures/probe.png")[0] = 99;
         final var second = cache.decode(source(encoded));
         assertEquals(1, decodes.get());
-        assertNotSame(first, second);
-        assertEquals(first.version(), second.version());
-        assertEquals("", second.layers().getFirst().selectedSubpack());
-        assertArrayEquals(encoded, second.layers().getFirst().sourceResources().get("future/probe.custom"));
-        second.layers().getFirst().sourceResources().get("future/probe.custom")[0] = 88;
-        assertArrayEquals(encoded, cache.decode(source(encoded)).layers().getFirst().sourceResources().get("future/probe.custom"));
+        assertSame(first, second);
         assertArrayEquals(encoded, second.layers().getFirst().resources().get("textures/probe.png"));
-        second.layers().getFirst().resources().get("textures/probe.png")[1] = 99;
-        assertArrayEquals(encoded, cache.decode(source(encoded)).layers().getFirst().resources().get("textures/probe.png"));
-        assertEquals(1, decodes.get());
+        assertArrayEquals(encoded, second.layers().getFirst().sourceResources().get("future/probe.custom"));
+        assertThrows(UnsupportedOperationException.class, () -> second.layers().getFirst().resources().put("textures/other.png", encoded));
         assertArrayEquals(new byte[]{4}, cache.decode(source(new byte[]{4})).layers().getFirst().resources().get("textures/probe.png"));
         assertEquals(2, decodes.get());
     }

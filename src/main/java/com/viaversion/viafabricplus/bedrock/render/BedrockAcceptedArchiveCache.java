@@ -10,13 +10,16 @@ import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Reuses decoded bytes across resource generations without retaining their managers, packs or streams. */
+/**
+ * Reuses one decoded archive across resource generations without retaining their managers, packs or streams.
+ * Layer maps are immutable and every consumer reads the byte arrays without writing to them, so generations share
+ * the same arrays. A defensive copy per generation kept the whole decoded archive in memory twice.
+ */
 final class BedrockAcceptedArchiveCache {
     private final Decoder decoder;
     private final long budget;
@@ -47,12 +50,12 @@ final class BedrockAcceptedArchiveCache {
         if (!cacheable) return loader.load();
         final Entry cached = this.entries.get(key);
         if (cached != null) {
-            return copy(cached.archive);
+            return cached.archive;
         }
         final NativeActorLibrary.Archive archive = loader.load();
         final long weight = weight(archive);
         if (weight <= this.budget) {
-            this.entries.put(key, new Entry(copy(archive), weight));
+            this.entries.put(key, new Entry(archive, weight));
             this.retained += weight;
             final var eldest = this.entries.values().iterator();
             while (this.retained > this.budget || this.entries.size() > this.maxEntries) {
@@ -61,23 +64,6 @@ final class BedrockAcceptedArchiveCache {
             }
         }
         return archive;
-    }
-
-    private static NativeActorLibrary.Archive copy(final NativeActorLibrary.Archive archive) {
-        final var layers = new ArrayList<NativeActorLibrary.Layer>(archive.layers().size());
-        final Map<byte[], byte[]> copies = new IdentityHashMap<>();
-        for (final var layer : archive.layers()) {
-            final Map<String, byte[]> files = copyFiles(layer.resources(), copies);
-            final Map<String, byte[]> source = layer.sourceResources() == layer.resources() ? files : copyFiles(layer.sourceResources(), copies);
-            layers.add(new NativeActorLibrary.Layer(layer.server(), files, source, layer.selectedSubpack()));
-        }
-        return new NativeActorLibrary.Archive(archive.version(), layers);
-    }
-
-    private static Map<String, byte[]> copyFiles(final Map<String, byte[]> files, final Map<byte[], byte[]> copies) {
-        final Map<String, byte[]> result = new LinkedHashMap<>();
-        files.forEach((path, bytes) -> result.put(path, copies.computeIfAbsent(bytes, byte[]::clone)));
-        return result;
     }
 
     private static long weight(final NativeActorLibrary.Archive archive) {
