@@ -63,7 +63,7 @@ final class BedrockGeometryQueriesTest {
     }
 
     @Test
-    void retainsAuthoredArmorOffsetsInTheOwnerModelSpace() throws Exception {
+    void measuresArmorOffsetsFromTheOwningBonePivot() throws Exception {
         final var document = com.viaversion.viaversion.libs.gson.JsonParser.parseString("""
                 {"minecraft:geometry":[{"description":{"identifier":"geometry.owner","texture_width":64,"texture_height":64},
                   "bones":[{"name":"head","pivot":[0,31,0],"rotation":[0,30,0],
@@ -77,9 +77,9 @@ final class BedrockGeometryQueriesTest {
                   "q.get_root_locator_offset('armor_offset.helmet',1)","q.get_root_locator_offset('armor_offset.helmet',2)"]}}}
                 """).getAsJsonObject());
         final var pose = animation.playback().sample(0, queries);
-        assertEquals(new BedrockBoneAnimation.Vector(2, 7, -3), pose.get("head").position());
+        assertEquals(new BedrockBoneAnimation.Vector(2, -24, -3), pose.get("head").position());
         BedrockGeometry.animatedModel(model, Map.of()).pose(pose);
-        assertEquals(7F, ((Number) offset.evaluate(List.of("armor_offset.helmet", "y"))).floatValue());
+        assertEquals(-24F, ((Number) offset.evaluate(List.of("armor_offset.helmet", "y"))).floatValue());
         assertEquals(0F, ((Number) offset.evaluate(List.of("missing", 0))).floatValue());
         assertEquals(0F, ((Number) offset.evaluate(List.of("armor_offset.helmet", 3))).floatValue());
     }

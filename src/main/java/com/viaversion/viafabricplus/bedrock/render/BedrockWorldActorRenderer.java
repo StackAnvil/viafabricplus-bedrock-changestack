@@ -49,6 +49,7 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.minecraft.world.phys.AABB;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -140,6 +141,15 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final var camera = Minecraft.getInstance().gameRenderer.mainCamera().position().subtract(entity.getPosition(partial));
         final var input = new BedrockActorFrame(age / 20F, yaw, camera.x, camera.y, camera.z).input(snapshot);
         final var queries = actorQueries(entity, snapshot, partial, yaw, input.queries());
+        // Native geometry queries read the actor's render geometry. Render controllers choose it while sampling, so use
+        // the previous selection. The first frame answers 0 instead of failing the actor on an unsupplied query.
+        final var previousDraws = actor.frame == null ? null : actor.frame.draws();
+        if (previousDraws != null && !previousDraws.isEmpty()) {
+            queries.putAll(BedrockGeometryQueries.of(previousDraws.getFirst().geometry()));
+        } else {
+            queries.put("get_default_bone_pivot", (BedrockActorAnimation.Query) arguments -> 0F);
+            queries.put("get_root_locator_offset", (BedrockActorAnimation.Query) arguments -> 0F);
+        }
         try {
             actor.playback.commands(BedrockActorState.animations(entity.getUUID()));
             actor.playback.colors(snapshot.colors());
@@ -175,27 +185,24 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                                           final float partial, final float yaw, final Map<String, Object> input) {
         final Map<String, Object> queries = new HashMap<>(input);
         queries.putAll(BedrockActorQueries.equipmentAndVehicle(entity));
-        queries.put("is_alive", true); queries.put("is_on_ground", entity.onGround()); queries.put("is_in_water", entity.isInWater());
+        queries.putAll(BedrockActorQueries.actorMotion(entity, partial));
+        queries.put("is_alive", entity.isAlive()); queries.put("is_on_ground", entity.onGround()); queries.put("is_in_water", entity.isInWater());
         queries.put("is_in_lava", entity.isInLava());
-        queries.put("vertical_speed", (float) entity.getDeltaMovement().y * 20F);
         queries.put("is_in_ui", false); queries.put("is_first_person", false);
         queries.put("frame_alpha", partial);
         // Native query.hurt_time and query.hurt_direction read the HURT and HURT_DIR actor data as floats.
         queries.put("hurt_time", actorData(snapshot, ActorDataIds.HURT));
         queries.put("hurt_direction", actorData(snapshot, ActorDataIds.HURT_DIR));
-        queries.put("property", (BedrockActorAnimation.Query) args -> {
-            if (args.size() != 1 || !snapshot.properties().containsKey(String.valueOf(args.getFirst())))
-                throw new IllegalArgumentException("Missing native entity property");
-            return snapshot.properties().get(String.valueOf(args.getFirst()));
-        });
         queries.put("position_delta", positionDeltaQuery(entity));
         if (entity instanceof LivingEntity living) {
             queries.put("target_x_rotation", Mth.rotLerp(partial, entity.xRotO, entity.getXRot()));
             queries.put("target_y_rotation", Mth.rotLerp(partial, living.yHeadRotO, living.yHeadRot) - yaw);
             queries.put("modified_distance_moved", living.walkAnimation.position(partial));
-            queries.put("modified_move_speed", living.walkAnimation.speed(partial));
+            // Target 1.26.60.5 query.modified_move_speed (0x142cb46f0) clamps the walk speed to 1 and scales babies by 1.5.
+            queries.put("modified_move_speed", Math.min(living.walkAnimation.speed(partial), 1F)
+                    * (snapshot != null && snapshot.flags().contains(ActorFlags.BABY) ? 1.5F : 1F));
             queries.put("ground_speed", BedrockActorQueries.groundSpeed(entity.getDeltaMovement()));
-            queries.put("is_sleeping", false); queries.put("is_riding", entity.isPassenger()); queries.put("is_using_item", false);
+            queries.put("is_riding", entity.isPassenger());
             queries.put("get_equipped_item_name", (BedrockActorAnimation.Query) _ -> "");
             queries.put("is_item_name_any", (BedrockActorAnimation.Query) _ -> false);
         } else if (entity instanceof EndCrystal crystal) queries.put("show_bottom", crystal.showsBottom());

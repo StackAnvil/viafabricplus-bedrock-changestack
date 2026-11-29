@@ -47,9 +47,12 @@ final class BedrockModelLocators {
         for (final var element : model.getAsJsonArray("bones")) {
             final JsonObject bone = element.getAsJsonObject();
             if (!bone.has("locators")) continue;
+            // Target 1.26.60.5 query.get_root_locator_offset (0x142cc4520) returns the locator position minus its owning
+            // bone's default pivot, the field query.get_default_bone_pivot reads.
+            final Vector3f pivot = vector(bone.get("pivot"));
             for (final var locator : bone.getAsJsonObject("locators").entrySet()) {
                 final JsonElement value = locator.getValue();
-                final Vector3f offset = vector(value.isJsonObject() ? value.getAsJsonObject().get("offset") : value);
+                final Vector3f offset = vector(value.isJsonObject() ? value.getAsJsonObject().get("offset") : value).sub(pivot);
                 if (locator.getKey().length() > 512 || offsets.size() >= 4096
                         || offsets.putIfAbsent(locator.getKey(), new BedrockBoneAnimation.Vector(offset.x, offset.y, offset.z)) != null)
                     throw new IllegalArgumentException("Invalid or ambiguous model locator");

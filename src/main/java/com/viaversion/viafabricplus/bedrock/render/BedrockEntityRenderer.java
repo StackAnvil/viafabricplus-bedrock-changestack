@@ -105,6 +105,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             return;
         }
         state.models = List.of();
+        state.partialTick = partialTicks;
         state.scale = 1F;
         state.actor = null;
         state.playback = null;
@@ -231,6 +232,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                     camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z).input(state.nativeState);
             final Map<String, Object> queries = new HashMap<>(input.queries());
             queries.putAll(BedrockActorQueries.equipmentAndVehicle(state.actor));
+            queries.putAll(BedrockActorQueries.actorMotion(state.actor, state.partialTick));
             queries.put("is_alive", state.actor.isAlive());
             queries.put("is_on_ground", state.actor.onGround());
             queries.put("is_in_water", state.actor.isInWater());
@@ -349,6 +351,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private ActorPlayback playback;
         private NativeActorMessage.Snapshot nativeState;
         private float yaw;
+        private float partialTick;
         private float scale = 1F;
         private BedrockBoneAnimation.Vector scriptScale = UNIT_SCALE;
         public Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
@@ -90,7 +91,7 @@ public record BedrockItemAnimation(
     public Map<String, Object> queries() {
         final var kinetic = this.mainHand.animation().kineticWeapon();
         final Integer swingTicks = this.mainHand.animation().swingDurationTicks();
-        return Map.of(
+        final Map<String, Object> queries = new HashMap<>(Map.of(
                 "kinetic_weapon_delay", kinetic == null ? 0 : kinetic.delay(),
                 "kinetic_weapon_damage_duration", kinetic == null ? 0 : kinetic.damageDuration(),
                 "kinetic_weapon_knockback_duration", kinetic == null ? 0 : kinetic.knockbackDuration(),
@@ -116,7 +117,13 @@ public record BedrockItemAnimation(
                                                     && number.floatValue() != 0;
                                     final Item item = this.hand(arguments, rendered);
                                     return item == null ? "" : item.name();
-                                });
+                                }));
+        // Target 1.26.60.5 query.is_item_equipped (0x142cc2820) selects a hand like item_is_charged and tests for an item.
+        queries.put("is_item_equipped", (BedrockActorAnimation.Query) arguments -> {
+            final Item item = arguments.size() > 1 ? null : this.hand(arguments, false);
+            return item != null && !item.name().isEmpty();
+        });
+        return Map.copyOf(queries);
     }
 
     public static Map<String, Object> equipmentQueries(final Map<String, Item> equipment) {

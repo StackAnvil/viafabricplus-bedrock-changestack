@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -161,11 +163,12 @@ final class BedrockActorQueriesTest {
     }
 
     @Test
-    void refreshesLivingStatusWithoutAnotherAnimationFrameOrSharedMutableQueries() throws Exception {
+    void refreshesLocalPlayerStatusWithoutAnotherAnimationFrameOrSharedMutableQueries() throws Exception {
         final var actor = mock(LivingEntity.class);
         when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
         when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(ItemStack.EMPTY);
-        final var nativeState = state(Set.of(ActorFlags.SNEAKING, ActorFlags.RIDING, ActorFlags.SWIMMING,
+        // Java predicts the local player's status, so its state replaces the snapshot flags.
+        final var nativeState = localState(Set.of(ActorFlags.SNEAKING, ActorFlags.RIDING, ActorFlags.SWIMMING,
                 ActorFlags.GLIDING, ActorFlags.SLEEPING, ActorFlags.USINGITEM));
         final Map<String, Object> stale = Map.of("is_sneaking", false, "is_riding", false, "is_swimming", false,
                 "is_gliding", false, "is_sleeping", false, "is_using_item", false, "geometry_scale", 2F);
@@ -216,6 +219,65 @@ final class BedrockActorQueriesTest {
     }
 
     @Test
+    void remoteActorsKeepTheirNativeStatusFlagsOverJavaState() {
+        final var actor = mock(LivingEntity.class);
+        when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(ItemStack.EMPTY);
+        when(actor.isSleeping()).thenReturn(false);
+        when(actor.isSwimming()).thenReturn(true);
+        final var queries = BedrockActorQueries.sample(actor, state(Set.of(ActorFlags.SLEEPING, ActorFlags.SHEARED)), Map.of());
+        assertEquals(true, queries.get("is_sleeping"));
+        assertEquals(false, queries.get("is_swimming"));
+        assertEquals(true, queries.get("is_sheared"));
+        // Target 1.26.60.5 registers these three names on one TIMER_FLAG_2 callback.
+        final var timer = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.TIMER_FLAG_2)));
+        assertEquals(true, timer.get("is_feeling_happy"));
+        assertEquals(true, timer.get("is_rising"));
+        assertEquals(true, timer.get("timer_flag_2"));
+    }
+
+    @Test
+    void answersUnknownOrNonStringPropertiesWithZeroAndPublishesTheModelScale() {
+        final var snapshot = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "test:carrier", "", 2F, Set.of(), 0, 0, null, Map.of("test:mode", 3));
+        final var queries = BedrockActorQueries.nativeState(snapshot);
+        final var property = (BedrockActorAnimation.Query) queries.get("property");
+        assertEquals(3, property.evaluate(List.of("test:mode")));
+        assertEquals(0F, property.evaluate(List.of("test:missing")));
+        assertEquals(0F, property.evaluate(List.of(5F)));
+        assertEquals(0F, property.evaluate(List.of()));
+        assertEquals(2F, queries.get("model_scale"));
+    }
+
+    @Test
+    void clampsEquineHeadYawAndReadsOtherActorsByHeadIndex() {
+        final var horse = mock(Horse.class);
+        when(horse.getDeltaMovement()).thenReturn(new Vec3(0, .5, 0));
+        horse.yHeadRotO = horse.yHeadRot = 50F;
+        horse.yBodyRotO = horse.yBodyRot = 10F;
+        final var equine = BedrockActorQueries.actorMotion(horse, 1F);
+        final var equineYaw = (BedrockActorAnimation.Query) equine.get("head_y_rotation");
+        assertEquals(30F, equineYaw.evaluate(List.of(30F)));
+        assertEquals(40F, equineYaw.evaluate(List.of(60F)));
+        assertEquals(0F, equineYaw.evaluate(List.of()));
+        assertEquals(10F, equine.get("vertical_speed"));
+
+        final var actor = mock(LivingEntity.class);
+        when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        when(actor.getYRot()).thenReturn(120F);
+        when(actor.getXRot()).thenReturn(-20F);
+        actor.yRotO = 120F;
+        actor.xRotO = -20F;
+        final var other = BedrockActorQueries.actorMotion(actor, 1F);
+        final var yaw = (BedrockActorAnimation.Query) other.get("head_y_rotation");
+        final var pitch = (BedrockActorAnimation.Query) other.get("head_x_rotation");
+        assertEquals(120F, yaw.evaluate(List.of(0F)));
+        assertEquals(0F, yaw.evaluate(List.of(1F)));
+        assertEquals(-20F, pitch.evaluate(List.of(0.9F)));
+        assertEquals(0F, pitch.evaluate(List.of()));
+    }
+
+    @Test
     void readsAngryAndPoweredFromTheirNativeStatusFlags() {
         // Galaxite blasters start reloading on is_angry and choose the team texture from is_powered.
         final var both = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.ANGRY, ActorFlags.POWERED)));
@@ -224,6 +286,11 @@ final class BedrockActorQueriesTest {
         final var neither = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.CHARGED, ActorFlags.IGNITED)));
         assertEquals(false, neither.get("is_angry"));
         assertEquals(false, neither.get("is_powered"));
+    }
+
+    private static NativeActorMessage.Snapshot localState(final Set<ActorFlags> flags) {
+        return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), true, 1,
+                "test:carrier", "", 1, flags, 0, 0, null, Map.of());
     }
 
     private static NativeActorMessage.Snapshot state(final Set<ActorFlags> flags) {

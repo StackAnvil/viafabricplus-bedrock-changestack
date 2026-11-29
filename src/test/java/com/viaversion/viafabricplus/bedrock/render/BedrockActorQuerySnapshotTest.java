@@ -6,6 +6,7 @@ import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import net.minecraft.core.Direction;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -67,6 +68,7 @@ final class BedrockActorQuerySnapshotTest {
         state.rightHandItemStack = ItemStack.EMPTY;
         state.leftHandItemStack = ItemStack.EMPTY;
         state.ageInTicks = 40;
+        state.bedOrientation = Direction.SOUTH;
         final var queries = BedrockPlayerSkins.actorQueries(avatar, state, .25F);
         when(avatar.isInWater()).thenReturn(false);
         when(avatar.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(ItemStack.EMPTY);
@@ -77,11 +79,14 @@ final class BedrockActorQuerySnapshotTest {
         assertEquals(10F, queries.get("ground_speed"));
         assertEquals(2F, queries.get("life_time"));
         assertEquals(.25F, queries.get("frame_alpha"));
+        // Target 1.26.60.5 sleep_rotation maps a south-facing bed to 90 degrees.
+        assertEquals(90F, queries.get("sleep_rotation"));
+        assertEquals(false, ((BedrockActorAnimation.Query) queries.get("is_item_equipped")).evaluate(List.of()));
         assertEquals(true, queries.get("has_head_gear"));
         assertEquals(false, ((BedrockActorAnimation.Query) queries.get("is_riding_any_entity_of_type"))
                 .evaluate(List.of("minecraft:horse")));
         final var delta = (BedrockActorAnimation.Query) queries.get("position_delta");
-        assertEquals(1.25, delta.evaluate(List.of()));
+        assertEquals(0D, delta.evaluate(List.of()));
         assertEquals(1.25, delta.evaluate(List.of(0)));
         assertEquals(.5, delta.evaluate(List.of(1)));
         assertEquals(-.25, delta.evaluate(List.of(2)));

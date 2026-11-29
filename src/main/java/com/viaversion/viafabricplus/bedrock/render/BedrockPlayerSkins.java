@@ -957,17 +957,25 @@ public final class BedrockPlayerSkins {
                                     List<BedrockPlayerAttachables.Surface> attachables, org.joml.Matrix4f root) {}
 
     /**
-     * Without a Bedrock skin geometry the owner keeps its default humanoid model, which declares no armor_offset
-     * locators. Vanilla armor attachables read those offsets through get_root_locator_offset, so the query still
-     * answers 0 instead of rejecting every armor piece on such players.
+     * Without a Bedrock appearance the owner keeps the default humanoid model. Native geometry queries then read the
+     * standard humanoid geometry, whose bones have pivots and which declares no armor_offset locators.
      */
     static Map<String, Object> geometryQueries(final AvatarRenderState state) {
         final Geometry geometry = geometry(appearance(state.skin), true);
-        return geometry == null ? DEFAULT_GEOMETRY_QUERIES : geometry.queries();
+        if (geometry != null) return geometry.queries();
+        final boolean slim = state.skin != null && state.skin.model() == PlayerModelType.SLIM;
+        final Map<String, Object> standard = slim ? standardSlimQueries : standardWideQueries;
+        if (standard != null) return standard;
+        final Geometry fallback = standardGeometry(slim);
+        final Map<String, Object> queries = fallback == null
+                ? Map.of("get_root_locator_offset", (BedrockActorAnimation.Query) arguments -> 0F) : fallback.queries();
+        if (slim) standardSlimQueries = queries;
+        else standardWideQueries = queries;
+        return queries;
     }
 
-    private static final Map<String, Object> DEFAULT_GEOMETRY_QUERIES =
-            Map.of("get_root_locator_offset", (BedrockActorAnimation.Query) arguments -> 0F);
+    private static Map<String, Object> standardWideQueries;
+    private static Map<String, Object> standardSlimQueries;
 
     public static void extractPitch(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         if (BedrockActorState.state(entity.getUUID()) == null) return;
@@ -994,6 +1002,7 @@ public final class BedrockPlayerSkins {
         final var actorState = BedrockActorState.state(actorId);
         queries.putAll(BedrockActorQueries.nativeState(actorState));
         queries.putAll(BedrockActorQueries.equipmentAndVehicle(entity));
+        queries.putAll(BedrockActorQueries.actorMotion(entity, partialTick));
         queries.put("is_emoting", BedrockActorQueries.isEmoting(actorId, actorState));
         if (BedrockGuiActorContext.current() != null) queries.put("is_in_ui", true);
         queries.put("life_time", state.ageInTicks / 20F);
@@ -1006,9 +1015,13 @@ public final class BedrockPlayerSkins {
         queries.put("is_in_water", entity.isInWater());
         queries.put("ground_speed", BedrockActorQueries.groundSpeed(entity.getDeltaMovement()));
         queries.put("is_sneaking", state.isCrouching);
-        queries.put("is_sleeping", entity.isSleeping());
         queries.put("is_riding", state.isPassenger);
-        queries.put("is_swimming", state.isVisuallySwimming);
+        // Remote players keep their native SLEEPING and SWIMMING flags from nativeState. The Java swimming pose also
+        // covers crawling. Java state stands in for the local player and for players without a native snapshot.
+        if (actorState == null || actorState.localPlayer()) {
+            queries.put("is_sleeping", entity.isSleeping());
+            queries.put("is_swimming", state.isVisuallySwimming);
+        }
         queries.put("is_gliding", state.isFallFlying);
         queries.put(
                 "is_charging",
@@ -1022,10 +1035,17 @@ public final class BedrockPlayerSkins {
         queries.put("walk_distance", entity instanceof BedrockWalkingAnimation.Provider walking
                 ? walking.bedrockWalkingAnimation().sample(partialTick) : 0F);
         queries.put("modified_distance_moved", state.walkAnimationPos);
-        queries.put("modified_move_speed", state.walkAnimationSpeed);
+        queries.put("modified_move_speed", Math.min(state.walkAnimationSpeed, 1F));
+        // Target 1.26.60.5 query.sleep_rotation (0x142cba400) maps the bed direction S, W, N, E to 90, 0, 270, 180.
         queries.put(
                 "sleep_rotation",
-                state.bedOrientation == null ? 0F : state.bedOrientation.toYRot());
+                state.bedOrientation == null ? 0F : (float) Math.floorMod(90 - (int) state.bedOrientation.toYRot(), 360));
+        // query.has_cape (0x142cb9140) is 1 for a player whose skin carries cape data.
+        queries.put("has_cape", state.skin != null && state.skin.cape() != null);
+        final Minecraft client = Minecraft.getInstance();
+        if (client != null) {
+            queries.put("distance_from_camera", (float) client.gameRenderer.mainCamera().position().distanceTo(entity.getPosition(partialTick)));
+        }
         queries.put("cape_flap_amount", Math.clamp(state.capeFlap / 32F, 0, 1));
         final boolean mainRight = entity.getMainArm() == HumanoidArm.RIGHT;
         queries.putAll(
@@ -1049,9 +1069,10 @@ public final class BedrockPlayerSkins {
                 "position_delta",
                 (BedrockActorAnimation.Query)
                         arguments ->
-                                switch (arguments.isEmpty()
-                                        ? 0
-                                        : ((Number) arguments.getFirst()).intValue()) {
+                                // Target 1.26.60.5 query.position_delta (0x142cba170) needs exactly one index.
+                                switch (arguments.size() != 1 || !(arguments.getFirst() instanceof Number index)
+                                        ? -1
+                                        : index.intValue()) {
                                     case 0 -> deltaX;
                                     case 1 -> deltaY;
                                     case 2 -> deltaZ;
