@@ -86,6 +86,8 @@ public final class BedrockActorQueries {
         queries.put("is_sleeping", flags.contains(ActorFlags.SLEEPING));
         queries.put("is_using_item", flags.contains(ActorFlags.USINGITEM));
         queries.put("is_crawling", flags.contains(ActorFlags.CRAWLING));
+        queries.put("is_angry", flags.contains(ActorFlags.ANGRY));
+        queries.put("is_powered", flags.contains(ActorFlags.POWERED));
         final Map<String, Object> properties = state == null ? Map.of() : state.properties();
         queries.put("variant", state == null ? 0 : state.variant());
         queries.put("mark_variant", state == null ? 0 : state.markVariant());

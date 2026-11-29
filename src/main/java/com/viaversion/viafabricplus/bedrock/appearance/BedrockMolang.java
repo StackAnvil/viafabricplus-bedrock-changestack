@@ -43,6 +43,8 @@ import java.util.function.Supplier;
 
 /** Actor-local variables and frame queries for parsed Molang expressions. */
 final class BedrockMolang {
+    /** The context entry attachables set while an owner draws them. */
+    private static final String OWNING_ENTITY = "owning_entity";
     private final MolangInterpreter<?> engine = MolangInterpreter.standard();
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
@@ -304,6 +306,10 @@ final class BedrockMolang {
                 case BinaryExpression value -> {
                     final Expression left = this.normalize(value.left(), depth + 1),
                             right = this.normalize(value.right(), depth + 1);
+                    // Attachable frames already carry their owner's queries, so the owner's query is the frame's query.
+                    // Without an owner the native arrow yields 0.
+                    if (value.op() == BinaryExpression.Op.ARROW && owningEntity(value.left()) && ownerQuery(value.right()))
+                        yield new TernaryConditionalExpression(left, right, FloatExpression.ZERO);
                     yield new BinaryExpression(value.op(), left, right);
                 }
                 case UnaryExpression value ->
@@ -334,6 +340,18 @@ final class BedrockMolang {
                 }
                 default -> throw new IOException("Unsupported Molang expression node");
             };
+        }
+
+        private static boolean owningEntity(final Expression expression) {
+            return expression instanceof AccessExpression access
+                    && access.property().equalsIgnoreCase(OWNING_ENTITY)
+                    && access.object() instanceof IdentifierExpression object
+                    && (object.name().equalsIgnoreCase("context") || object.name().equalsIgnoreCase("c"));
+        }
+
+        private static boolean ownerQuery(final Expression expression) {
+            final Expression target = expression instanceof CallExpression call ? call.function() : expression;
+            return target instanceof AccessExpression access && query(access);
         }
 
         private static boolean query(final AccessExpression access) {

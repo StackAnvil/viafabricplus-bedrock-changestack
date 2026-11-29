@@ -215,6 +215,17 @@ final class BedrockActorQueriesTest {
         assertEquals(0, environment.evaluate(expression, 0));
     }
 
+    @Test
+    void readsAngryAndPoweredFromTheirNativeStatusFlags() {
+        // Galaxite blasters start reloading on is_angry and choose the team texture from is_powered.
+        final var both = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.ANGRY, ActorFlags.POWERED)));
+        assertEquals(true, both.get("is_angry"));
+        assertEquals(true, both.get("is_powered"));
+        final var neither = BedrockActorQueries.nativeState(state(Set.of(ActorFlags.CHARGED, ActorFlags.IGNITED)));
+        assertEquals(false, neither.get("is_angry"));
+        assertEquals(false, neither.get("is_powered"));
+    }
+
     private static NativeActorMessage.Snapshot state(final Set<ActorFlags> flags) {
         return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "test:carrier", "", 1, flags, 0, 0, null, Map.of());

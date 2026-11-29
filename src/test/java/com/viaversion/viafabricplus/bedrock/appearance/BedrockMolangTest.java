@@ -22,6 +22,21 @@ final class BedrockMolangTest {
     }
 
     @Test
+    void readsTheOwnerQueriesOnlyWhileAnAttachableHasAnOwner() throws IOException {
+        // Galaxite blasters pick their team texture, tier and reload slot from the holder this way.
+        final var context = new BedrockMolang();
+        context.queries(Map.of("variant", 3F, "is_sneaking", 1F, "mark_variant", 20000F));
+        context.context(Map.of("owning_entity", 1F));
+        assertEquals(3F, evaluate(context, "c.owning_entity->q.variant"));
+        assertEquals(2F, evaluate(context, "context.owning_entity->query.mark_variant/10000"));
+        assertEquals(67.7F, evaluate(context, "90 - c.owning_entity->q.is_sneaking * 22.3"), 1.0E-4F);
+        assertEquals(0F, evaluate(context, "c.owning_entity->v.missing"));
+
+        context.context(Map.of());
+        assertEquals(0F, evaluate(context, "c.owning_entity->q.variant"));
+    }
+
+    @Test
     void sharesGroupedTemporaryValuesAndRestoresIsolationAfterFailure() throws Exception {
         final var environment = new BedrockMolang();
         final var assign = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a=2;return t.a;"), 0);

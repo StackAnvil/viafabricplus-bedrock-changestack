@@ -121,7 +121,7 @@ public final class BedrockPlayerAttachables {
         for (final EquipmentSlot slot : firstPerson ? HANDS : SLOTS) {
             final var stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
             if (!admits(entity, slot, stack, firstPerson, rendering)) continue;
-            final var context = Map.<String, Object>of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
+            final var context = context(firstPerson, slot);
             try {
                 final var identity = identify(stack, packs, selectors.computeIfAbsent(entity, _ -> new BedrockAttachableSelection()),
                         properties, new BedrockActorAnimation.Frame(queries, input.variables(), context));
@@ -173,7 +173,7 @@ public final class BedrockPlayerAttachables {
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
             final var appearance = BedrockShieldPatterns.get(stack);
             if (hand && requiresBannerAtlas(stack) && !appearance.patterned()) continue;
-            final Map<String, Object> context = Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot));
+            final Map<String, Object> context = context(firstPerson, slot);
             final Map<String, Object> itemQueries = new HashMap<>(queries);
             final boolean usingBow = hand && stack.is(Items.BOW) && entity.isUsingItem()
                     && slot == (entity.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND)
@@ -380,6 +380,11 @@ public final class BedrockPlayerAttachables {
             for (final String piece : List.of("helmet", "chestplate", "leggings", "boots")) items.add("minecraft:" + material + "_" + piece);
         }
         return Set.copyOf(items);
+    }
+
+    /** Attachable scripts read their holder through context.owning_entity, for example c.owning_entity->q.variant. */
+    private static Map<String, Object> context(final boolean firstPerson, final EquipmentSlot slot) {
+        return Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot), "owning_entity", 1F);
     }
 
     /** Native context.item_slot names; legs and feet have empty names. */
