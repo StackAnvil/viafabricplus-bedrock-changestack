@@ -12,6 +12,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.util.Mth;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.Donkey;
 import net.minecraft.world.entity.animal.equine.Horse;
@@ -42,7 +47,7 @@ public final class BedrockActorQueries {
         queries.put("is_alive", actor.isAlive());
         queries.put("is_on_ground", actor.onGround());
         queries.put("is_in_water", actor.isInWater());
-        queries.put("ground_speed", groundSpeed(actor.getDeltaMovement()));
+        queries.put("ground_speed", groundSpeed(positionDelta(actor)));
         queries.put("is_riding", actor.isPassenger());
         queries.putAll(equipmentAndVehicle(actor));
         // Native queries read the actor's status flags. Java state only stands in where no native snapshot exists and for
@@ -70,8 +75,17 @@ public final class BedrockActorQueries {
         queries.put("has_rider", actor.isVehicle());
         // query.time_of_day (0x142cc8b80) is fmod(time + 6000, 24000) / 24000, so midnight is 0 and noon 0.5.
         if (actor.level() != null) queries.put("time_of_day", (actor.level().getOverworldClockTime() + 6000L) % 24000L / 24000F);
-        // query.vertical_speed (0x142cb3b80) is the actor's vertical motion in blocks per second.
-        queries.put("vertical_speed", (float) actor.getDeltaMovement().y * 20F);
+        // query.yaw_speed (Actor vtable +0x80, 0x142c300c0) is the wrapped per-tick body yaw change times 20, in degrees
+        // per second. It reads the same component as the body yaw virtual (0x142c384e0).
+        queries.put("yaw_speed", actor instanceof LivingEntity living
+                ? Mth.wrapDegrees(living.yBodyRot - living.yBodyRotO) * 20F : 0F);
+        // query.swelling_dir (0x142cb9340) reads the swell component's direction, 0 without the component. Creepers
+        // mirror it in Java. The wither also swells natively but has no Java counterpart, so it stays unsupplied and
+        // the wither keeps Java rendering instead of a guessed value.
+        if (actor instanceof Creeper creeper) queries.put("swelling_dir", (float) creeper.getSwellDir());
+        else if (!(actor instanceof WitherBoss)) queries.put("swelling_dir", 0F);
+        // query.vertical_speed (0x142cb3b80) is the actor's per-tick vertical position change in blocks per second.
+        queries.put("vertical_speed", (float) positionDelta(actor).y * 20F);
         final float pitch = Mth.rotLerp(partial, actor.xRotO, actor.getXRot());
         final float yaw = Mth.rotLerp(partial, actor.yRotO, actor.getYRot());
         final boolean wither = actor instanceof WitherBoss;
@@ -105,11 +119,63 @@ public final class BedrockActorQueries {
                 || actor instanceof SkeletonHorse || actor instanceof ZombieHorse;
     }
 
+    /** Target 1.26.60.5 SharedTypes::Legacy::ArmorSlot: head, torso, legs, feet, body. */
+    private static final EquipmentSlot[] ARMOR_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+            EquipmentSlot.FEET, EquipmentSlot.BODY};
+
+    private static ItemStack armorItem(final ItemStack[] armor, final List<Object> args, final int count) {
+        if (args.size() != count || !(args.getFirst() instanceof Number slot)) return null;
+        final int index = (int) slot.floatValue();
+        return index < 0 || index >= armor.length || armor[index].isEmpty() ? null : armor[index];
+    }
+
+    /**
+     * Target 1.26.60.5 query.armor_texture_slot (Actor vtable +0x248, 0x142c33410) returns the slot item's armor texture
+     * type. Vanilla content fixes only these values: the cape hides for an elytra (5), and the horse armor array is
+     * none, leather, iron, gold, diamond. Other items answer 0 like an empty slot.
+     */
+    private static int armorTextureType(final ItemStack item) {
+        if (item.is(Items.ELYTRA)) return 5;
+        if (item.is(Items.LEATHER_HORSE_ARMOR)) return 1;
+        if (item.is(Items.IRON_HORSE_ARMOR)) return 2;
+        if (item.is(Items.GOLDEN_HORSE_ARMOR)) return 3;
+        if (item.is(Items.DIAMOND_HORSE_ARMOR)) return 4;
+        return 0;
+    }
+
+    /**
+     * Target 1.26.60.5 query.armor_color_slot (Actor vtable +0x250, 0x142c336c0) answers 1 unless the slot item is
+     * colorable, then reads its color channel. Undyed leather keeps the default leather color.
+     */
+    private static boolean dyeable(final ItemStack item) {
+        return item.has(DataComponents.DYED_COLOR) || item.is(Items.LEATHER_HELMET) || item.is(Items.LEATHER_CHESTPLATE)
+                || item.is(Items.LEATHER_LEGGINGS) || item.is(Items.LEATHER_BOOTS) || item.is(Items.LEATHER_HORSE_ARMOR)
+                || item.is(Items.WOLF_ARMOR);
+    }
+
     /** Capture equipment and native vehicle identity without retaining entities in query closures. */
     public static Map<String, Object> equipmentAndVehicle(final Entity actor) {
         final Map<String, Object> queries = new HashMap<>();
-        if (actor instanceof LivingEntity living)
+        if (actor instanceof LivingEntity living) {
             queries.put("has_head_gear", !living.getItemBySlot(EquipmentSlot.HEAD).isEmpty());
+            final ItemStack[] armor = new ItemStack[ARMOR_SLOTS.length];
+            for (int slot = 0; slot < armor.length; slot++) armor[slot] = living.getItemBySlot(ARMOR_SLOTS[slot]).copy();
+            queries.put("armor_texture_slot", (BedrockActorAnimation.Query) args -> {
+                final ItemStack item = armorItem(armor, args, 1);
+                return item == null ? 0F : (float) armorTextureType(item);
+            });
+            queries.put("armor_color_slot", (BedrockActorAnimation.Query) args -> {
+                final ItemStack item = armorItem(armor, args, 2);
+                if (item == null || !(args.get(1) instanceof Number channel) || !dyeable(item)) return 1F;
+                final int rgb = DyedItemColor.getOrDefault(item, DyedItemColor.LEATHER_COLOR);
+                return switch ((int) channel.floatValue()) {
+                    case 0 -> (rgb >> 16 & 0xFF) / 255F;
+                    case 1 -> (rgb >> 8 & 0xFF) / 255F;
+                    case 2 -> (rgb & 0xFF) / 255F;
+                    default -> 1F;
+                };
+            });
+        }
         final Entity vehicle = actor.getVehicle();
         final var state = vehicle == null ? null : BedrockActorState.state(vehicle.getUUID());
         if (vehicle == null || state != null && !state.identifier().isEmpty()) {
@@ -148,6 +214,14 @@ public final class BedrockActorQueries {
         // Local playback cancels before the server necessarily clears its metadata flag.
         return actor != null && BedrockEmotePlayback.playing(actor)
                 || state != null && !state.localPlayer() && state.flags().contains(ActorFlags.EMOTING);
+    }
+
+    /**
+     * The per-tick position change. Target 1.26.60.5 ground_speed and vertical_speed read this delta (component
+     * 0xf96968b0). Java's delta movement only follows motion packets, so it stays at zero for remote mobs that walk.
+     */
+    public static Vec3 positionDelta(final Entity actor) {
+        return new Vec3(actor.getX() - actor.xo, actor.getY() - actor.yo, actor.getZ() - actor.zo);
     }
 
     public static float groundSpeed(final Vec3 movement) {

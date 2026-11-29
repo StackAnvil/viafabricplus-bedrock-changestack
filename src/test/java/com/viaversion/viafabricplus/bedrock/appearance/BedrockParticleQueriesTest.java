@@ -38,6 +38,7 @@ final class BedrockParticleQueriesTest {
         when(actor.onGround()).thenReturn(true);
         when(actor.isInWater()).thenReturn(true);
         when(actor.getDeltaMovement()).thenReturn(new Vec3(.15, 0, 0));
+        when(actor.getX()).thenReturn(.15);
         final var first = snapshot(2, 3, 0xff204060, Map.of("growth", 4F, "enabled", true, "style", "wide"));
         final Map<String, Object> rendered = Map.of("ground_speed", 99F, "is_in_water", false,
                 "variant", 99F, "mark_variant", 99F, "geometry_scale", 2F,
@@ -65,6 +66,8 @@ final class BedrockParticleQueriesTest {
         when(actor.onGround()).thenReturn(false);
         when(actor.isInWater()).thenReturn(false);
         when(actor.getDeltaMovement()).thenReturn(new Vec3(0, -.25, 0));
+        when(actor.getX()).thenReturn(0D);
+        when(actor.getY()).thenReturn(-.25);
         final var second = snapshot(4, 5, 0xff806040, Map.of("growth", 1F));
         emitter.queryContext(attachment(BedrockActorQueries.sample(actor, second, rendered)), Vec3.ZERO);
         assertEquals(15, BedrockParticleEffectTest.sample(emitter).getFirst().width());

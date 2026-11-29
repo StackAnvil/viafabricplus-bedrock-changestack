@@ -1013,7 +1013,7 @@ public final class BedrockPlayerSkins {
         queries.put("is_on_ground", entity.onGround());
         // Cached actor scopes must retain frame values rather than their weakly keyed avatar.
         queries.put("is_in_water", entity.isInWater());
-        queries.put("ground_speed", BedrockActorQueries.groundSpeed(entity.getDeltaMovement()));
+        queries.put("ground_speed", BedrockActorQueries.groundSpeed(BedrockActorQueries.positionDelta(entity)));
         queries.put("is_sneaking", state.isCrouching);
         queries.put("is_riding", state.isPassenger);
         // Remote players keep their native SLEEPING and SWIMMING flags from nativeState. The Java swimming pose also

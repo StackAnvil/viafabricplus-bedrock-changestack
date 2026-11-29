@@ -201,7 +201,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             // Target 1.26.60.5 query.modified_move_speed (0x142cb46f0) clamps the walk speed to 1 and scales babies by 1.5.
             queries.put("modified_move_speed", Math.min(living.walkAnimation.speed(partial), 1F)
                     * (snapshot != null && snapshot.flags().contains(ActorFlags.BABY) ? 1.5F : 1F));
-            queries.put("ground_speed", BedrockActorQueries.groundSpeed(entity.getDeltaMovement()));
+            queries.put("ground_speed", BedrockActorQueries.groundSpeed(BedrockActorQueries.positionDelta(entity)));
             queries.put("is_riding", entity.isPassenger());
             queries.put("get_equipped_item_name", (BedrockActorAnimation.Query) _ -> "");
             queries.put("is_item_name_any", (BedrockActorAnimation.Query) _ -> false);

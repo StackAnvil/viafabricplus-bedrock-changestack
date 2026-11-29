@@ -53,7 +53,9 @@ final class BedrockPlayerHeadwearTest {
         final var playback = BedrockActorAnimation.read(library, BedrockClassicOptions.EMPTY).playback();
         final var actor = mock(LivingEntity.class);
         final var head = mock(ItemStack.class);
+        when(actor.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
         when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(head);
+        when(head.copy()).thenReturn(head);
         final var model = BedrockGeometry.playerModel(geometry, false);
         final var state = new State();
         final var frames = new ArrayList<List<List<Float>>>();

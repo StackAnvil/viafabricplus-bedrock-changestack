@@ -1,6 +1,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import java.lang.reflect.Modifier;
 import java.util.Collections;
@@ -76,7 +77,8 @@ final class BedrockActorQuerySnapshotTest {
         when(avatar.getX()).thenReturn(300D);
         avatar.xo = 0;
         assertEquals(true, queries.get("is_in_water"));
-        assertEquals(10F, queries.get("ground_speed"));
+        // Native ground_speed reads the per-tick position change, (1.25, .5, -.25) here.
+        assertEquals(BedrockActorQueries.groundSpeed(new Vec3(1.25, .5, -.25)), queries.get("ground_speed"));
         assertEquals(2F, queries.get("life_time"));
         assertEquals(.25F, queries.get("frame_alpha"));
         // Target 1.26.60.5 sleep_rotation maps a south-facing bed to 90 degrees.

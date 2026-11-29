@@ -76,11 +76,13 @@ final class BedrockWorldActorQueryTest {
     void capturesMotionAndFluidQueriesWithoutRetainingMutableEntityInputs() {
         final var entity = mock(Entity.class);
         when(entity.getDeltaMovement()).thenReturn(new Vec3(2, -0D, -3));
+        when(entity.getY()).thenReturn(-0D);
         when(entity.isInLava()).thenReturn(true);
         final var actor = actor(EnumSet.of(ActorFlags.SITTING, ActorFlags.HAS_DASH_COOLDOWN, ActorFlags.SADDLED));
         final var input = new BedrockActorFrame(0, 0, 0, 0, 0).input(actor);
         final var queries = BedrockWorldActorRenderer.actorQueries(entity, actor, 0, 0, input.queries());
         when(entity.getDeltaMovement()).thenReturn(new Vec3(0, 1, 0));
+        when(entity.getY()).thenReturn(1D);
         when(entity.isInLava()).thenReturn(false);
         assertEquals(0x80000000, Float.floatToRawIntBits((Float) queries.get("vertical_speed")));
         assertEquals(true, queries.get("is_in_lava"));

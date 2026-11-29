@@ -35,7 +35,8 @@ final class BedrockActorQueriesTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-        for (final var item : java.util.List.of(Items.DIAMOND_HELMET, Items.CARVED_PUMPKIN))
+        for (final var item : List.of(Items.DIAMOND_HELMET, Items.CARVED_PUMPKIN,
+                Items.LEATHER_HELMET, Items.ELYTRA, Items.DIAMOND_HORSE_ARMOR))
             if (!item.builtInRegistryHolder().areComponentsBound())
                 item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
     }
@@ -44,6 +45,7 @@ final class BedrockActorQueriesTest {
     void samplesHeadEquipmentWithoutRetainingStacksOrStaleCarrierValues() throws Exception {
         final var actor = mock(LivingEntity.class);
         when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        when(actor.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
         final var environment = new BedrockMolang();
         final var expression = BedrockMolang.Program.parse(JsonParser.parseString("\"q.has_head_gear ? 7 : 3\""), 0);
         Map<String, Object> captured = Map.of("geometry_scale", 2F);
@@ -166,7 +168,7 @@ final class BedrockActorQueriesTest {
     void refreshesLocalPlayerStatusWithoutAnotherAnimationFrameOrSharedMutableQueries() throws Exception {
         final var actor = mock(LivingEntity.class);
         when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
-        when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(ItemStack.EMPTY);
+        when(actor.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
         // Java predicts the local player's status, so its state replaces the snapshot flags.
         final var nativeState = localState(Set.of(ActorFlags.SNEAKING, ActorFlags.RIDING, ActorFlags.SWIMMING,
                 ActorFlags.GLIDING, ActorFlags.SLEEPING, ActorFlags.USINGITEM));
@@ -222,7 +224,7 @@ final class BedrockActorQueriesTest {
     void remoteActorsKeepTheirNativeStatusFlagsOverJavaState() {
         final var actor = mock(LivingEntity.class);
         when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
-        when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(ItemStack.EMPTY);
+        when(actor.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
         when(actor.isSleeping()).thenReturn(false);
         when(actor.isSwimming()).thenReturn(true);
         final var queries = BedrockActorQueries.sample(actor, state(Set.of(ActorFlags.SLEEPING, ActorFlags.SHEARED)), Map.of());
@@ -252,7 +254,7 @@ final class BedrockActorQueriesTest {
     @Test
     void clampsEquineHeadYawAndReadsOtherActorsByHeadIndex() {
         final var horse = mock(Horse.class);
-        when(horse.getDeltaMovement()).thenReturn(new Vec3(0, .5, 0));
+        when(horse.getY()).thenReturn(.5);
         horse.yHeadRotO = horse.yHeadRot = 50F;
         horse.yBodyRotO = horse.yBodyRot = 10F;
         final var equine = BedrockActorQueries.actorMotion(horse, 1F);
@@ -275,6 +277,31 @@ final class BedrockActorQueriesTest {
         assertEquals(0F, yaw.evaluate(List.of(1F)));
         assertEquals(-20F, pitch.evaluate(List.of(0.9F)));
         assertEquals(0F, pitch.evaluate(List.of()));
+    }
+
+    @Test
+    void reportsArmorTextureTypesColorsAndBodyYawSpeedBySlot() {
+        final var actor = mock(LivingEntity.class);
+        when(actor.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
+        when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(new ItemStack(Items.LEATHER_HELMET));
+        when(actor.getItemBySlot(EquipmentSlot.CHEST)).thenReturn(new ItemStack(Items.ELYTRA));
+        when(actor.getItemBySlot(EquipmentSlot.BODY)).thenReturn(new ItemStack(Items.DIAMOND_HORSE_ARMOR));
+        final var queries = BedrockActorQueries.equipmentAndVehicle(actor);
+        final var texture = (BedrockActorAnimation.Query) queries.get("armor_texture_slot");
+        final var color = (BedrockActorAnimation.Query) queries.get("armor_color_slot");
+        // The vanilla cape controller hides the cape for 5 in the torso slot, and horses index armor by slot 4.
+        assertEquals(5F, texture.evaluate(List.of(1F)));
+        assertEquals(4F, texture.evaluate(List.of(4F)));
+        assertEquals(0F, texture.evaluate(List.of(2F)));
+        assertEquals(0xA0 / 255F, (float) color.evaluate(List.of(0F, 0F)), 1.0E-6F);
+        assertEquals(1F, color.evaluate(List.of(0F, 3F)));
+        assertEquals(1F, color.evaluate(List.of(1F, 0F)));
+        assertEquals(1F, color.evaluate(List.of(0F)));
+
+        when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);
+        actor.yBodyRotO = 350F;
+        actor.yBodyRot = 5F;
+        assertEquals(300F, (float) BedrockActorQueries.actorMotion(actor, 1F).get("yaw_speed"), 1.0E-4F);
     }
 
     @Test
