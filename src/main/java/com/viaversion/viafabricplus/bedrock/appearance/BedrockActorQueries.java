@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import net.minecraft.world.entity.animal.equine.Mule;
 import net.minecraft.world.entity.animal.equine.SkeletonHorse;
 import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
@@ -213,7 +215,23 @@ public final class BedrockActorQueries {
             queries.put("is_riding_any_entity_of_type", (BedrockActorAnimation.Query) arguments ->
                     !identifier.isEmpty() && arguments.stream().anyMatch(identifier::equals));
         }
+        // Target 1.26.60.5 query.has_any_leashed_entity_of_type (0x143f6a150) needs string arguments and answers 1 when an
+        // actor leashed to this one has one of those identifiers. No argument or a non-string argument answers 0.
+        final WeakReference<Entity> holder = new WeakReference<>(actor);
+        queries.put("has_any_leashed_entity_of_type", (BedrockActorAnimation.Query) arguments ->
+                !arguments.isEmpty() && arguments.stream().allMatch(String.class::isInstance)
+                        && leashedIdentifiers(holder.get()).stream().anyMatch(arguments::contains));
         return Map.copyOf(queries);
+    }
+
+    private static List<String> leashedIdentifiers(final Entity holder) {
+        if (holder == null || holder.level() == null) return List.of();
+        return holder.level().getEntities(holder, holder.getBoundingBox().inflate(Leashable.MAXIMUM_ALLOWED_LEASHED_DIST),
+                        entity -> entity instanceof Leashable leashable && leashable.getLeashHolder() == holder).stream()
+                .map(entity -> BedrockActorState.state(entity.getUUID()))
+                .filter(state -> state != null && !state.identifier().isEmpty())
+                .map(NativeActorMessage.Snapshot::identifier)
+                .toList();
     }
 
     /** Refresh native metadata even when the actor has not produced another render frame. */

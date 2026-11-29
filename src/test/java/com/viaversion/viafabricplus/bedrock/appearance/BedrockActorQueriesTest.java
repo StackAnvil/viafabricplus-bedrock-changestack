@@ -20,6 +20,10 @@ import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import java.util.function.Predicate;
+import net.minecraft.world.entity.vehicle.boat.Boat;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -355,6 +359,34 @@ final class BedrockActorQueriesTest {
         assertEquals(-1F, BedrockActorQueries.kineticHitTicks(Integer.MIN_VALUE, 100L));
         assertEquals(0F, BedrockActorQueries.kineticHitTicks(100L, 100L));
         assertEquals(5F, BedrockActorQueries.kineticHitTicks(95L, 100L));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void matchesLeashedActorIdentifiersOnlyForStringArguments() {
+        final var ghast = mock(Entity.class);
+        final var level = mock(Level.class);
+        when(ghast.level()).thenReturn(level);
+        when(ghast.getBoundingBox()).thenReturn(new AABB(0, 0, 0, 4, 4, 4));
+        final var boat = mock(Boat.class);
+        final UUID boatId = UUID.randomUUID();
+        when(boat.getUUID()).thenReturn(boatId);
+        when(boat.getLeashHolder()).thenReturn(ghast);
+        final var loose = mock(Boat.class);
+        when(loose.getUUID()).thenReturn(UUID.randomUUID());
+        when(level.getEntities(eq(ghast), any(AABB.class), any(Predicate.class))).thenAnswer(call -> {
+            final Predicate<Entity> filter = call.getArgument(2);
+            return List.<Entity>of(boat, loose).stream().filter(filter).toList();
+        });
+        try (final var states = mockStatic(BedrockActorState.class)) {
+            states.when(() -> BedrockActorState.state(boatId)).thenReturn(new NativeActorMessage.Snapshot(boatId, UUID.randomUUID(),
+                    false, 1, "minecraft:chest_boat", "", 1F, Set.of(), 0, 0, null, Map.of()));
+            final var query = (BedrockActorAnimation.Query) BedrockActorQueries.equipmentAndVehicle(ghast).get("has_any_leashed_entity_of_type");
+            assertEquals(true, query.evaluate(List.of("minecraft:boat", "minecraft:chest_boat")));
+            assertEquals(false, query.evaluate(List.of("minecraft:horse")));
+            assertEquals(false, query.evaluate(List.of()));
+            assertEquals(false, query.evaluate(List.of("minecraft:chest_boat", 1F)));
+        }
     }
 
 }
