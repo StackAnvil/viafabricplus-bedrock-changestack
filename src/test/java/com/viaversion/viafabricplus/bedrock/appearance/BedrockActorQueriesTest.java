@@ -405,4 +405,11 @@ final class BedrockActorQueriesTest {
         assertEquals(1F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 20L));
     }
 
+    @Test
+    void raisesTheWolfTailLikeNativeForAngryTamedAndWildWolves() {
+        assertEquals(1.5393804F, BedrockActorQueries.wolfTailAngle(Set.of(ActorFlags.ANGRY, ActorFlags.TAMED), 4F, 40F));
+        assertEquals(.55F * (float) Math.PI, BedrockActorQueries.wolfTailAngle(Set.of(ActorFlags.TAMED), 40F, 40F), 1.0E-6F);
+        assertEquals((float) Math.PI / 5F, BedrockActorQueries.wolfTailAngle(Set.of(), 8F, 8F));
+    }
+
 }

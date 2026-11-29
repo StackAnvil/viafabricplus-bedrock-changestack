@@ -29,6 +29,13 @@ import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.polarbear.PolarBear;
+import net.minecraft.world.entity.animal.parrot.Parrot;
+import net.minecraft.world.entity.monster.cubemob.AbstractCubeMob;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.phys.Vec3;
@@ -59,6 +66,9 @@ public final class BedrockActorQueries {
         final long gameTime = actor.level() == null ? 0L : actor.level().getGameTime();
         queries.put("sneeze_counter", FlagCounters.SNEEZE.count(actor.getUUID(), counted.contains(ActorFlags.SNEEZING), gameTime));
         queries.put("roll_counter", FlagCounters.ROLL.count(actor.getUUID(), counted.contains(ActorFlags.ROLLING), gameTime));
+        // query.tail_angle (0x142cb9480) answers only for the wolf: 1.5393804 while ANGRY (25), the tamed health curve
+        // while TAMED (28) and pi / 5 otherwise. Java's own tail angle uses a different tamed curve.
+        queries.put("tail_angle", actor instanceof Wolf wolf ? wolfTailAngle(counted, wolf.getHealth(), wolf.getMaxHealth()) : 0F);
         queries.put("is_alive", actor.isAlive());
         queries.put("is_on_ground", actor.onGround());
         queries.put("is_in_water", actor.isInWater());
@@ -113,6 +123,33 @@ public final class BedrockActorQueries {
         // query.vertical_speed (0x142cb3b80) is the actor's per-tick vertical position change in blocks per second.
         queries.put("vertical_speed", (float) positionDelta(actor).y * 20F);
         final float pitch = Mth.rotLerp(partial, actor.xRotO, actor.getXRot());
+        // query.body_x_rotation (0x142cb4470) interpolates the actor pitch with the delta wrapped to [-180, 180).
+        queries.put("body_x_rotation", pitch);
+        // query.time_stamp (0x142cb8120) is the level tick.
+        if (actor.level() != null) queries.put("time_stamp", (float) actor.level().getGameTime());
+        // query.is_levitating (0x142cb3f90) tests mob effect 24, levitation.
+        queries.put("is_levitating", actor instanceof LivingEntity living && living.hasEffect(MobEffects.LEVITATION));
+        // query.current_squish_value (0x142cb7b80) and query.previous_squish_value (0x142cb7c10) answer the slime family's
+        // raw squish fields and 0 for other actors.
+        queries.put("current_squish_value", actor instanceof AbstractCubeMob cube ? cube.squish : 0F);
+        queries.put("previous_squish_value", actor instanceof AbstractCubeMob cube ? cube.oSquish : 0F);
+        // query.wing_flap_position (0x142cb7ca0) and query.wing_flap_speed (0x142cb7de0) read the wing flap component,
+        // 0 without one. The parrot keeps the same flap state in Java.
+        queries.put("wing_flap_position", actor instanceof Parrot parrot ? parrot.flap : 0F);
+        queries.put("wing_flap_speed", actor instanceof Parrot parrot ? parrot.flapSpeed : 0F);
+        // query.standing_scale (0x142cb4e60) squares the polar bear's interpolated stand animation divided by 6, which
+        // Java's getStandingAnimationScale returns before the square.
+        final float standing = actor instanceof PolarBear bear ? bear.getStandingAnimationScale(partial) : 0F;
+        queries.put("standing_scale", standing * standing);
+        // query.is_grazing (0x142cbf440) asks equines for their eating state and sheep for a running eat timer.
+        queries.put("is_grazing", actor instanceof AbstractHorse horse ? horse.isEating()
+                : actor instanceof Sheep sheep && sheep.eatAnimationTick > 0);
+        // The wolf queries read client fields that Java's Wolf keeps the same way: the interest angle that
+        // query.head_roll_angle (0x142cb9900) lerps and scales by 0.15 * pi, the shake timer behind
+        // query.is_shaking_wetness (0x142cb9a30) and the raw shake angle of query.shake_angle (0x142cb99b0).
+        queries.put("head_roll_angle", actor instanceof Wolf wolf ? wolf.getHeadRollAngle(partial) : 0F);
+        queries.put("is_shaking_wetness", actor instanceof Wolf wolf && wolf.isShaking);
+        queries.put("shake_angle", actor instanceof Wolf wolf ? wolf.shakeAnim : 0F);
         final float yaw = Mth.rotLerp(partial, actor.yRotO, actor.getYRot());
         final boolean wither = actor instanceof WitherBoss;
         final float[] witherPitch = wither ? ((WitherBoss) actor).getHeadXRots().clone() : new float[2];
@@ -169,6 +206,12 @@ public final class BedrockActorQueries {
             }
             return gameTime - this.starts.computeIfAbsent(actor, _ -> gameTime) + 1L;
         }
+    }
+
+    static float wolfTailAngle(final Set<ActorFlags> flags, final float health, final float maxHealth) {
+        if (flags.contains(ActorFlags.ANGRY)) return 1.5393804F;
+        if (flags.contains(ActorFlags.TAMED)) return (health / maxHealth * 0.4F + 0.15F) * (float) Math.PI;
+        return (float) Math.PI / 5F;
     }
 
     static float kineticHitTicks(final long lastHit, final long gameTime) {
@@ -286,6 +329,8 @@ public final class BedrockActorQueries {
         queries.put("is_riding", flags.contains(ActorFlags.RIDING));
         // Target 1.26.60.5 query.model_scale (0x142cbfaa0) returns the render scale, which follows the actor's SCALE data.
         queries.put("model_scale", state == null ? 1F : state.scale());
+        // query.get_name (0x142cc0410) returns the actor's name tag as a string.
+        queries.put("get_name", state == null ? "" : state.name());
         final Map<String, Object> properties = state == null ? Map.of() : state.properties();
         queries.put("variant", state == null ? 0 : state.variant());
         queries.put("mark_variant", state == null ? 0 : state.markVariant());

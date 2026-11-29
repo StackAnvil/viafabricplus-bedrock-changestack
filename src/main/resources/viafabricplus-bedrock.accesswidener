@@ -17,3 +17,6 @@ accessible class net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack
 accessible field net/minecraft/client/gui/GuiGraphicsExtractor scissorStack Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;
 accessible field net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack stack Ljava/util/Deque;
 accessible field net/minecraft/world/entity/LivingEntity lastKineticHitFeedbackTime J
+accessible field net/minecraft/world/entity/animal/wolf/Wolf isShaking Z
+accessible field net/minecraft/world/entity/animal/wolf/Wolf shakeAnim F
+accessible field net/minecraft/world/entity/animal/sheep/Sheep eatAnimationTick I
