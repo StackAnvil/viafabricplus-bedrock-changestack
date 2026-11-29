@@ -24,6 +24,14 @@ public final class BedrockScoreboardRenderer {
     private BedrockScoreboardRenderer() {
     }
 
+    /**
+     * Native 1.26.60.5 draws the vanilla sidebar body at 0.48 and a 0.6 title layer over it, from the default
+     * 0.6 HUD text background opacity. Over a uniform sky the body passes 0.52 of the background and the title
+     * row 0.21, so the title row is 1 - 0.52 * 0.4. Java's 0.3 and 0.4 left Venity's sidebar almost bare.
+     */
+    public static final float BODY_OPACITY = .48F;
+    public static final float TITLE_OPACITY = .792F;
+
     public static boolean render(final Minecraft minecraft, final GuiGraphicsExtractor graphics, final Font font,
                                  final Objective objective, final Comparator<PlayerScoreEntry> order) {
         if (!BedrockRenderingMetadata.active()) return false;
@@ -43,8 +51,8 @@ public final class BedrockScoreboardRenderer {
         if (image.background() != null) width += Math.abs(image.background().rowOffsetX());
         final Layout layout = layout(graphics.guiWidth(), graphics.guiHeight(), width, entries.size(), image);
         if (image.background() == null) {
-            graphics.fill(layout.left - 2, layout.headerTop - 1, layout.right, layout.rowTop - 1, minecraft.options.getBackgroundColor(.4F));
-            graphics.fill(layout.left - 2, layout.rowTop - 1, layout.right, layout.bottom, minecraft.options.getBackgroundColor(.3F));
+            graphics.fill(layout.left - 2, layout.headerTop - 1, layout.right, layout.rowTop - 1, minecraft.options.getBackgroundColor(TITLE_OPACITY));
+            graphics.fill(layout.left - 2, layout.rowTop - 1, layout.right, layout.bottom, minecraft.options.getBackgroundColor(BODY_OPACITY));
         } else {
             final var background = image.background();
             final int color = Math.round(background.alpha() * 255F) << 24 | 0xFFFFFF;
