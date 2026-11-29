@@ -282,6 +282,28 @@ final class BedrockServerEntityAnimationTest {
         }
     }
 
+    @Test
+    void aGeometrySelectedFromAnArrayKeepsItsBonesVisible() throws Exception {
+        // The Hive's BedWars item merchant selects "array.geometries[query.property('hive:merchant_skin')]"
+        final var content = content();
+        content.putString("entity/actor.json", """
+            {"minecraft:client_entity":{"description":{"identifier":"fixture:actor",
+              "geometry":{"default":"geometry.default","robot":"geometry.robot"},
+              "render_controllers":["controller.render.fixture"]}}}
+            """);
+        content.putString("render_controllers/actor.json", """
+            {"render_controllers":{"controller.render.fixture":{
+              "arrays":{"geometries":{"array.geometries":["Geometry.default","Geometry.robot"]}},
+              "geometry":"array.geometries[q.property('fixture:weight')]"}}}
+            """);
+        final var playback = BedrockActorAnimation.serverEntity(stack(content), "fixture:actor").playback();
+        playback.sample(0, input(0, 0));
+        assertTrue(playback.visibility().visible("body"));
+        playback.sample(1, input(1, 1));
+        // the robot skin is not the default geometry, so its controller adds no body visibility
+        assertFalse(playback.visibility().visible("body"));
+    }
+
     private static BedrockActorAnimation.Frame input(final float time, final float weight) {
         final var actor = new NativeActorMessage.Snapshot(UUID.randomUUID(),UUID.randomUUID(),false,1,"fixture:actor","",1,
                 Set.of(),0,0,null,Map.of("fixture:weight",weight));

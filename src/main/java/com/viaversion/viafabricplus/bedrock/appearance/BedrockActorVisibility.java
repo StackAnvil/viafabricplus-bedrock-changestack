@@ -71,8 +71,24 @@ final class BedrockActorVisibility {
                                 expression(new com.google.gson.JsonPrimitive(declaration.expression()))));
                     }
                 }
+                // A controller can pick its geometry from an array, as in "array.geometries[q.property('x')]".
+                final Map<String, List<BedrockMolang.Program>> geometryArrays = new java.util.LinkedHashMap<>();
+                final JsonObject arrays = definition.has("arrays") && definition.get("arrays").isJsonObject()
+                        ? definition.getAsJsonObject("arrays") : null;
+                if (arrays != null && arrays.has("geometries") && arrays.get("geometries").isJsonObject()) {
+                    for (final var array : arrays.getAsJsonObject("geometries").entrySet()) {
+                        if (!array.getValue().isJsonArray() || array.getValue().getAsJsonArray().size() > 4096)
+                            throw new IOException("Invalid actor geometry array");
+                        final List<BedrockMolang.Program> values = new ArrayList<>();
+                        for (final var value : array.getValue().getAsJsonArray()) values.add(expression(value));
+                        final String arrayName = array.getKey();
+                        geometryArrays.put(arrayName.regionMatches(true, 0, "array.", 0, 6) ? arrayName.substring(6) : arrayName,
+                                List.copyOf(values));
+                    }
+                }
                 controllers.add(new Controller(expression(condition),
-                        definition.has("geometry") ? expression(definition.get("geometry")) : null, List.copyOf(rules)));
+                        definition.has("geometry") ? expression(definition.get("geometry")) : null,
+                        Map.copyOf(geometryArrays), List.copyOf(rules)));
                 if (controllers.size() > 256) throw new IOException("Too many actor render controllers");
             }
         }
@@ -96,6 +112,12 @@ final class BedrockActorVisibility {
         final List<List<BedrockActorAnimation.PartVisibility>> selected = new ArrayList<>();
         for (final Controller controller : this.controllers) {
             if (molang.evaluate(controller.condition, 0) == 0) continue;
+            if (!controller.geometryArrays.isEmpty()) {
+                final Map<String, String[]> arrays = new java.util.HashMap<>();
+                controller.geometryArrays.forEach((name, values) -> arrays.put(name,
+                        values.stream().map(value -> molang.value(value).getAsString()).toArray(String[]::new)));
+                molang.binding("array", arrays);
+            }
             if (primary != null && controller.geometry != null
                     && !primary.equals(molang.value(controller.geometry).getAsString())) continue;
             final List<BedrockActorAnimation.PartVisibility> parts = new ArrayList<>();
@@ -106,6 +128,7 @@ final class BedrockActorVisibility {
         return new BedrockActorAnimation.Visibility(true, List.copyOf(selected));
     }
 
-    private record Controller(BedrockMolang.Program condition, BedrockMolang.Program geometry, List<Rule> rules) {}
+    private record Controller(BedrockMolang.Program condition, BedrockMolang.Program geometry,
+                              Map<String, List<BedrockMolang.Program>> geometryArrays, List<Rule> rules) {}
     private record Rule(BedrockBonePattern pattern, BedrockMolang.Program expression) {}
 }

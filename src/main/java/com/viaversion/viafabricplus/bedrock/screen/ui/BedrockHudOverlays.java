@@ -21,7 +21,8 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 /** Independent native HUD factories share layout, image and font rendering with server forms. */
 public final class BedrockHudOverlays {
     private static final Map<Kind, NativeHudOverlayState> states = new EnumMap<>(Kind.class);
-    static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState(kind == Kind.CHAT)); }
+    // Chat keeps completed notifications. An authored sidebar keeps its scene while it has no rows.
+    static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState(kind == Kind.CHAT || kind == Kind.SCOREBOARD)); }
     private static NativeUiImages images;
     private static NativeUiRenderer renderer;
     private static String reportedMissing;
@@ -83,7 +84,7 @@ public final class BedrockHudOverlays {
 
     public static boolean draw(final Kind kind, final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
         final var state = states.get(kind);
-        if (!state.active()) return false;
+        if (!state.active()) return occupies(kind, state);
         final var client = Minecraft.getInstance();
         try {
             if (renderer == null || resourceManager != client.getResourceManager()) {
@@ -120,6 +121,14 @@ public final class BedrockHudOverlays {
             ViaFabricPlusBedrock.impl().logger().warn("Could not render native HUD " + kind, invalid);
             return false;
         }
+    }
+
+    /**
+     * An authored scoreboard_sidebar replaces the host sidebar, so it keeps that slot while its factory has no rows.
+     * The Hive empties its sidebar between per-second updates and after a game; Java's title must not appear then.
+     */
+    static boolean occupies(final Kind kind, final NativeHudOverlayState state) {
+        return kind == Kind.SCOREBOARD && state.scene() != null;
     }
 
     private static void closeResources() {

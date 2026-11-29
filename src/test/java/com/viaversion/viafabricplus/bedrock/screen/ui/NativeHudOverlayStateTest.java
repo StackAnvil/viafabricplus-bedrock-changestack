@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,37 @@ final class NativeHudOverlayStateTest {
         assertFalse(state.active());
         state.clear();
         assertNull(state.scene());
+    }
+
+    @Test
+    void anEmptyAuthoredSidebarKeepsReplacingTheJavaSidebarUntilCleared() {
+        // The Hive removes and re-adds its sidebar rows every second, and empties it after a game
+        final var state = new NativeHudOverlayState(true);
+        state.accept(new NativeHudMessage(sidebar("Warmup 00:29"), true, NativeHudMessage.ANIMATION_LIFETIME));
+        assertTrue(state.active());
+        state.accept(new NativeHudMessage(sidebar(), true, NativeHudMessage.ANIMATION_LIFETIME));
+        for (int tick = 0; tick < 20; tick++) state.tick();
+        assertFalse(state.active());
+        assertTrue(BedrockHudOverlays.occupies(NativeHudPayload.Kind.SCOREBOARD, state));
+        assertFalse(BedrockHudOverlays.occupies(NativeHudPayload.Kind.TITLE, state));
+        state.accept(new NativeHudMessage(sidebar("Warmup 00:28"), true, NativeHudMessage.ANIMATION_LIFETIME));
+        assertTrue(state.active());
+        state.accept(new NativeHudMessage("", true, NativeHudMessage.ANIMATION_LIFETIME));
+        assertFalse(BedrockHudOverlays.occupies(NativeHudPayload.Kind.SCOREBOARD, state));
+    }
+
+    private static String sidebar(final String... rows) {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel","controls":[{"players":{"type":"stack_panel",
+                  "collection_name":"scoreboard_players","factory":{"name":"player_list_factory","control_name":"scoreboard.row"},
+                  "bindings":[{"binding_name":"#scoreboard_sidebar_size","binding_type":"global","binding_name_override":"#collection_length"}]}}]},
+                 "row":{"type":"label","text":"#player_name_sidebar","bindings":[{"binding_name":"#player_name_sidebar",
+                  "binding_type":"collection","binding_collection_name":"scoreboard_players"}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var scene = new ScoreboardUi("support.playhive.com/ui",
+                java.util.Arrays.stream(rows).map(row -> new ScoreboardUi.Row(row, 0)).toList()).resolve(program);
+        assertNotNull(scene);
+        return scene.toString();
     }
 
     private static String notifications(final int... ids) {
