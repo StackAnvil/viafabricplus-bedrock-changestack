@@ -394,4 +394,15 @@ final class BedrockActorQueriesTest {
         }
     }
 
+    @Test
+    void countsPandaSneezeTicksWhileTheFlagStaysSetAndResetsAfterwards() {
+        final UUID panda = UUID.randomUUID();
+        assertEquals(0F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, false, 10L));
+        assertEquals(1F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 10L));
+        assertEquals(1F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 10L), "frames within one tick keep the count");
+        assertEquals(4F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 13L));
+        assertEquals(0F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, false, 14L));
+        assertEquals(1F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 20L));
+    }
+
 }

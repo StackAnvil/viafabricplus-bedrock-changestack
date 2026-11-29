@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.util.Mth;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
@@ -51,6 +52,13 @@ public final class BedrockActorQueries {
         NativeActorFlagQueries.FLAGS.keySet().forEach(queries::remove);
         queries.putAll(nativeState(state));
         queries.put("is_emoting", isEmoting(actor.getUUID(), state));
+        // The native panda tick (0x149a88eb0) adds 1 each tick to the sneeze counter (0x28d4de72) while SNEEZING is set
+        // and to the roll counter (0x17f5049d) while ROLLING is set, and resets each to 0 otherwise.
+        // query.sneeze_counter (0x142cb4be0) and query.roll_counter (0x142cb4d20) return those counters.
+        final Set<ActorFlags> counted = state == null ? Set.of() : state.flags();
+        final long gameTime = actor.level() == null ? 0L : actor.level().getGameTime();
+        queries.put("sneeze_counter", FlagCounters.SNEEZE.count(actor.getUUID(), counted.contains(ActorFlags.SNEEZING), gameTime));
+        queries.put("roll_counter", FlagCounters.ROLL.count(actor.getUUID(), counted.contains(ActorFlags.ROLLING), gameTime));
         queries.put("is_alive", actor.isAlive());
         queries.put("is_on_ground", actor.onGround());
         queries.put("is_in_water", actor.isInWater());
@@ -89,6 +97,15 @@ public final class BedrockActorQueries {
         // query.swelling_dir (0x142cb9340) reads the swell component's direction, 0 without the component. Creepers
         // mirror it in Java. The wither's death system grows its swell without writing a direction, so it stays 0.
         queries.put("swelling_dir", actor instanceof Creeper creeper ? (float) creeper.getSwellDir() : 0F);
+        // query.unhappy_counter (0x142cb2d90) is a stub that always answers 0.
+        queries.put("unhappy_counter", 0F);
+        if (!(actor instanceof Player)) {
+            // query.cape_flap_amount answers the resting 6 / 126 for actors other than players.
+            queries.put("cape_flap_amount", 6F / 126F);
+            // query.is_jumping tests the jump component (0x8fd20e98). Only the server registers JumpControlSystem, so a
+            // client never sees it on remote actors.
+            queries.put("is_jumping", false);
+        }
         // query.ticks_since_last_kinetic_weapon_hit (0x143f6b410) answers -1 for actors other than players. For a player it
         // is the whole ticks since the latest kinetic weapon hit (0x1437d9ed0), or -1 before the first hit.
         queries.put("ticks_since_last_kinetic_weapon_hit", actor instanceof Player player && actor.level() != null
@@ -136,6 +153,22 @@ public final class BedrockActorQueries {
         if (args.size() != count || !(args.getFirst() instanceof Number slot)) return null;
         final int index = (int) slot.floatValue();
         return index < 0 || index >= armor.length || armor[index].isEmpty() ? null : armor[index];
+    }
+
+    /** Client-side tick counters that run while a native status flag stays set. */
+    enum FlagCounters {
+        SNEEZE, ROLL;
+
+        private final Map<UUID, Long> starts = new ConcurrentHashMap<>();
+
+        float count(final UUID actor, final boolean active, final long gameTime) {
+            if (actor == null) return 0F;
+            if (!active) {
+                this.starts.remove(actor);
+                return 0F;
+            }
+            return gameTime - this.starts.computeIfAbsent(actor, _ -> gameTime) + 1L;
+        }
     }
 
     static float kineticHitTicks(final long lastHit, final long gameTime) {
