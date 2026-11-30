@@ -359,6 +359,12 @@ final class BedrockActorMaterialDefinitionsTest {
         assertTrue(horse.multitexture()); assertTrue(horse.secondTexture()); assertTrue(horse.alphaTest());
         assertTrue(materials.material("multiplicative").isEmpty());
         assertTrue(materials.material("multiplicative", new BedrockActorTint(1, 1, 1, 1)).isEmpty());
+        final var fish = materials.material("multiplicative", new BedrockActorTint(1, 1, 1, 1),
+                new BedrockActorTint(1, 1, 1, 1)).orElseThrow();
+        assertTrue(fish.multiplicativeTint()); assertTrue(fish.colorMask()); assertTrue(fish.alphaTest());
+        assertFalse(fish.cull()); assertEquals(2, fish.textureCount());
+        assertTrue(BedrockActorRenderTypes.selectPipeline(fish, false, false).getShaderDefines().flags()
+                .containsAll(Set.of("COLOR_MASK", "MULTIPLICATIVE_TINT")));
     }
 
     @Test

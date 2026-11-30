@@ -21,6 +21,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockShaderEmission;
 /** A native world appearance replaces Java only when its entire sampled draw is supported. */
 public final class BedrockWorldActorAppearance {
     private final Map<String, BufferedImage> images = new java.util.HashMap<>();
+    private final Map<String, BufferedImage> tintedImages = new java.util.HashMap<>();
     private final ResourcePackStorage packs;
     private final BedrockActorAnimation graph;
     private final org.cube.converter.data.bedrock.BedrockEntityData definition;
@@ -42,10 +43,12 @@ public final class BedrockWorldActorAppearance {
                 packs.getRenderControllers().renderControllers());
 
         private BedrockActorTint tint;
+        private BedrockActorTint secondaryTint;
         private List<Draw> draws;
 
         public void colors(final net.raphimc.viabedrock.api.model.NativeActorMessage.Colors colors) {
             this.tint = BedrockActorTint.palette(colors).orElse(null);
+            this.secondaryTint = BedrockActorTint.secondary(colors).orElse(null);
         }
 
         public void commands(final net.raphimc.viabedrock.api.model.NativeAnimationControllers commands) { this.animation.commands(commands); }
@@ -94,14 +97,15 @@ public final class BedrockWorldActorAppearance {
                 final var geometry = packs.getModels().entityModels().get(surface.geometry());
                 if (geometry == null) return this.unsupported("missing geometry " + surface.geometry());
                 for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
-                    final var material = materials.material(group.getKey(), this.tint).orElse(null);
+                    final var material = materials.material(group.getKey(), this.tint, this.secondaryTint).orElse(null);
                     if (material == null) return this.unsupported("unsupported material " + group.getKey());
                     // Pack shaders replace the native compose and cannot sample the extra layers yet.
-                    if (material.multitexture() && BedrockShaderEmission.shadersActive())
+                    if ((material.multitexture() || material.multiplicativeTint()) && BedrockShaderEmission.shadersActive())
                         return this.unsupported("shader pack multitexture");
                     if (surface.textures().size() < material.textureCount())
                         return this.unsupported("material " + group.getKey() + " needs " + material.textureCount() + " textures");
                     final List<BufferedImage> textures = new ArrayList<>();
+                    final List<String> textureKeys = new ArrayList<>();
                     for (int slot = 0; slot < material.textureCount(); slot++) {
                         final String path = surface.textures().get(slot);
                         BufferedImage image = images.get(path);
@@ -110,13 +114,28 @@ public final class BedrockWorldActorAppearance {
                             if (found != null) { image = found.getImage(); images.put(path, image); break; }
                         }
                         if (image == null) return this.unsupported("missing texture " + path);
+                        String textureKey = path;
+                        if (material.multiplicativeTint() && slot == 1 && this.secondaryTint != null) {
+                            image = this.tinted(path, image, this.secondaryTint);
+                            textureKey = path + "#" + Math.round(this.secondaryTint.red() * 255F)
+                                    + "_" + Math.round(this.secondaryTint.green() * 255F)
+                                    + "_" + Math.round(this.secondaryTint.blue() * 255F);
+                        }
                         textures.add(image);
+                        textureKeys.add(textureKey);
                     }
-                    draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue(), material.colorMask() ? this.tint : null));
+                    draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue(),
+                            List.copyOf(textureKeys), material.colorMask() ? this.tint : null));
                 }
             }
             this.draws = List.copyOf(draws);
             return this.draws;
+        }
+
+        private BufferedImage tinted(final String path, final BufferedImage source, final BedrockActorTint tint) {
+            final String key = path + "#" + Math.round(tint.red() * 255F) + "_"
+                    + Math.round(tint.green() * 255F) + "_" + Math.round(tint.blue() * 255F);
+            return tintedImages.computeIfAbsent(key, _ -> tint.apply(source));
         }
     }
 
@@ -128,5 +147,6 @@ public final class BedrockWorldActorAppearance {
         }
     }
     public record Draw(BedrockPlayerControllers.Surface surface, BedrockGeometryModel geometry,
-                       List<BufferedImage> images, BedrockActorMaterialDefinitions.Material material, Set<String> bones, BedrockActorTint tint) {}
+                       List<BufferedImage> images, BedrockActorMaterialDefinitions.Material material, Set<String> bones,
+                       List<String> textureKeys, BedrockActorTint tint) {}
 }

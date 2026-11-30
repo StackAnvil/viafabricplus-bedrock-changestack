@@ -26,6 +26,8 @@ layout(location = 9) in float bedrockPlayerViewDepth;
 uniform sampler2D Sampler0;
 #ifdef PATTERN
 #include <viafabricplus-bedrock:bedrock_pattern.glsl>
+#endif
+#if defined(PATTERN) || defined(MULTIPLICATIVE_TINT)
 uniform sampler2D BedrockPatternTexture;
 #endif
 #ifdef MASKED_MULTITEXTURE
@@ -62,6 +64,11 @@ void main() {
 #endif
     color.rgb = mix(color.rgb, color.rgb * BedrockTint.rgb, color.a);
     color.a *= BedrockTint.a;
+#endif
+#ifdef MULTIPLICATIVE_TINT
+    // The pattern image carries the secondary palette tint; its alpha masks how much covers the base.
+    vec4 patternLayer = texture(BedrockPatternTexture, texCoord0);
+    color = mix(color, patternLayer, patternLayer.a);
 #endif
 #ifdef MASKED_MULTITEXTURE
     vec4 mask = texture(BedrockMaskTexture, texCoord0);

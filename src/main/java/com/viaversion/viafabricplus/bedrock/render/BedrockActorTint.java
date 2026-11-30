@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import java.nio.ByteBuffer;
+import java.awt.image.BufferedImage;
 import java.util.Optional;
 import net.minecraft.client.renderer.DynamicGpuDataStorage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -21,10 +22,35 @@ public record BedrockActorTint(float red, float green, float blue, float alpha)
     };
 
     public static Optional<BedrockActorTint> palette(final NativeActorMessage.Colors colors) {
-        if (colors == null || colors.primary() >= PALETTE.length) return Optional.empty();
-        final int rgb = PALETTE[colors.primary()];
+        return colors == null ? Optional.empty() : palette(colors.primary());
+    }
+
+    /** Native tropical fish pattern layers use the secondary palette color as their tint. */
+    public static Optional<BedrockActorTint> secondary(final NativeActorMessage.Colors colors) {
+        return colors == null ? Optional.empty() : palette(colors.secondary());
+    }
+
+    private static Optional<BedrockActorTint> palette(final int index) {
+        if (index < 0 || index >= PALETTE.length) return Optional.empty();
+        final int rgb = PALETTE[index];
         return Optional.of(new BedrockActorTint(((rgb >>> 16) & 255) / 255F,
                 ((rgb >>> 8) & 255) / 255F, (rgb & 255) / 255F, 1F));
+    }
+
+    /** Multiplies a native mask image by this color so the draw samples the authored pattern tint. */
+    public BufferedImage apply(final BufferedImage source) {
+        final BufferedImage result = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < source.getHeight(); y++) {
+            for (int x = 0; x < source.getWidth(); x++) {
+                final int argb = source.getRGB(x, y);
+                final int alpha = argb >>> 24;
+                final int red = Math.min(255, Math.round(((argb >>> 16) & 255) * this.red));
+                final int green = Math.min(255, Math.round(((argb >>> 8) & 255) * this.green));
+                final int blue = Math.min(255, Math.round((argb & 255) * this.blue));
+                result.setRGB(x, y, alpha << 24 | red << 16 | green << 8 | blue);
+            }
+        }
+        return result;
     }
 
     @Override

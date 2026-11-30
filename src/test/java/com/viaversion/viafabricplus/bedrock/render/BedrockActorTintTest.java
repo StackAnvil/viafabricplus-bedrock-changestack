@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -12,6 +13,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorTintTest {
+    @Test
+    void mapsTheSecondaryPaletteColorAndTintsPatternMasks() {
+        final var red = BedrockActorTint.secondary(new NativeActorMessage.Colors(0, 14)).orElseThrow();
+        assertEquals(new BedrockActorTint(176 / 255F, 46 / 255F, 38 / 255F, 1), red);
+        assertTrue(BedrockActorTint.secondary(new NativeActorMessage.Colors(0, 255)).isEmpty());
+        final var mask = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        mask.setRGB(0, 0, 0x80FFFFFF);
+        assertEquals(0x80B02E26, red.apply(mask).getRGB(0, 0));
+    }
+
     @Test
     void retainsNativePaletteInputsAndWritesPreparedDrawsInRgbaOrder() {
         final var red = BedrockActorTint.palette(new NativeActorMessage.Colors(14, 0)).orElseThrow();

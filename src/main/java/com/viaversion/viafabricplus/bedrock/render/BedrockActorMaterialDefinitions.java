@@ -110,14 +110,19 @@ public final class BedrockActorMaterialDefinitions {
 
     /** Ordinary actors do not supply the verified held-item glint scale and frame inputs. */
     public Optional<Material> material(final String name) {
-        return this.material(name, null);
+        return this.material(name, null, null);
     }
 
     /** Color-mask and second-texture families require a native per-draw tint instead of an assumed white value. */
     public Optional<Material> material(final String name, final BedrockActorTint tint) {
+        return this.material(name, tint, null);
+    }
+
+    /** Multiplicative tint layers need both the base and pattern palette colors. */
+    public Optional<Material> material(final String name, final BedrockActorTint tint, final BedrockActorTint secondaryTint) {
         return this.classify(name).filter(material -> !material.pattern() && !material.glint()
-                && (!material.colorMask() && !material.secondTexture() || tint != null)
-                && !material.multiplicativeTint());
+                && ((!material.colorMask() && !material.secondTexture()) || tint != null)
+                && (!material.multiplicativeTint() || tint != null && secondaryTint != null));
     }
 
     /** Held-item callers provide their extraction frame and native item UV scale. */

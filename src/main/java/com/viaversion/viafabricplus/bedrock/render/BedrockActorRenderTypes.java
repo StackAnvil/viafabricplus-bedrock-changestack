@@ -62,6 +62,14 @@ public final class BedrockActorRenderTypes {
                             true, false, false);
                     result.put(key, pipeline(key));
                 }
+        // Native MULTIPLICATIVE_TINT is alpha-tested, unculled, and never emissive, masked, or blended.
+        for (final boolean unlit : new boolean[] {false, true})
+            for (final boolean nether : unlit ? new boolean[] {false} : new boolean[] {false, true}) {
+                final var key = new PipelineKey(true, false, unlit, false, nether, false, false, true,
+                        GlintLighting.NONE, BedrockActorDepth.DEFAULT, true, false, false, false,
+                        false, false, true);
+                result.put(key, pipeline(key));
+            }
         return result;
     }
 
@@ -97,8 +105,12 @@ public final class BedrockActorRenderTypes {
             .withBindGroupLayout(BindGroupLayout.builder()
                 .withUniform("BedrockPatternInfo", UniformType.UNIFORM_BUFFER)
                 .withUniform("BedrockPatternTexture", UniformType.COMBINED_IMAGE_SAMPLER).build());
-        if (key.colorMask) builder.withShaderDefine("COLOR_MASK")
+        if (key.colorMask && !key.multiplicativeTint) builder.withShaderDefine("COLOR_MASK")
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("BedrockTintInfo", UniformType.UNIFORM_BUFFER).build());
+        if (key.multiplicativeTint) builder.withShaderDefine("COLOR_MASK").withShaderDefine("MULTIPLICATIVE_TINT")
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withUniform("BedrockTintInfo", UniformType.UNIFORM_BUFFER)
+                .withUniform("BedrockPatternTexture", UniformType.COMBINED_IMAGE_SAMPLER).build());
         if (key.masked) builder.withShaderDefine("MASKED_MULTITEXTURE")
             .withBindGroupLayout(BindGroupLayout.builder().withUniform("BedrockMaskTexture", UniformType.COMBINED_IMAGE_SAMPLER).build());
         if (key.multitexture) builder.withShaderDefine("USE_MULTITEXTURE")
@@ -316,6 +328,9 @@ public final class BedrockActorRenderTypes {
             setup.withTexture("Sampler0", textures.getFirst(), () -> clampedSampler(textures.getFirst()));
             setup.withTexture("BedrockSecondTexture", textures.get(1), () -> clampedSampler(textures.get(1)));
             setup.withTexture("BedrockThirdTexture", textures.get(2), () -> clampedSampler(textures.get(2)));
+        } else if (material.multiplicativeTint()) {
+            setup.withTexture("Sampler0", textures.getFirst(), () -> clampedSampler(textures.getFirst()));
+            setup.withTexture("BedrockPatternTexture", textures.get(1), () -> clampedSampler(textures.get(1)));
         } else setup.withTexture("Sampler0", textures.getFirst());
         return setup;
     }

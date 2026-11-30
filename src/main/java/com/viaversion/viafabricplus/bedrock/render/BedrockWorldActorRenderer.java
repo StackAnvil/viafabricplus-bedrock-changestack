@@ -356,6 +356,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     }
 
     static Map<String, Float> actorVariables(final Entity entity, final NativeActorMessage.Snapshot snapshot, final float partial) {
+        if (snapshot != null && "minecraft:tropicalfish".equals(snapshot.identifier())) {
+            // Native fish copy their variant and mark_variant into the two controller variables.
+            return Map.of("tropicalfish.base", (float) snapshot.variant(),
+                    "tropicalfish.pattern", (float) (snapshot.variant() * 6 + snapshot.markVariant()));
+        }
         if (entity instanceof Llama llama) {
             // 0 is the no-carpet entry; the controller keeps the trader decor for mark_variant 1 at 0.
             return Map.of("DecorTextureIndex",
@@ -417,7 +422,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             final var model = this.models.computeIfAbsent(new ModelKey(actor.packs, surface.geometry(), bones),
                     _ -> BedrockGeometry.entityModel(draw.geometry(), bones));
             final var uv = surface.uv();
-            final List<Identifier> bindings = surface.textures().stream().limit(draw.material().textureCount())
+            final List<Identifier> bindings = draw.textureKeys().stream().limit(draw.material().textureCount())
                     .map(path -> this.textures.get(new TextureKey(actor.packs, path))).toList();
             final var material = new MaterialKey(bindings, draw.material(),
                     surface.ignoreLighting(), surface.lightMultiplier(), new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()),
@@ -502,7 +507,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     private void texture(final ResourcePackStorage packs, final BedrockWorldActorAppearance.Draw draw) {
         for (int slot = 0; slot < draw.images().size(); slot++) {
-            final var key = new TextureKey(packs, draw.surface().textures().get(slot));
+            final var key = new TextureKey(packs, draw.textureKeys().get(slot));
             if (this.textures.containsKey(key)) continue;
             final var image = draw.images().get(slot);
             final var pixels = new NativeImage(image.getWidth(), image.getHeight(), false);
