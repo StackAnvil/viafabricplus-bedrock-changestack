@@ -5,13 +5,28 @@
  */
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import java.nio.charset.StandardCharsets;
+
 /** Native horizontal bearing and vertical camera angle, independent of GUI scale. */
 final class LocatorBarProjection {
     private LocatorBarProjection() {}
 
-    static float iconExtent(final float size) {
-        // Native 1.26.60.5 sizes the quad independently of the source texture.
-        return size * 5 + 2;
+    /** Native 1.26.60.5 sizes the quad independently of the source texture, from the group size and bar height. */
+    static float iconExtent(final float size, final float barHeight) {
+        return size * 5 + Math.max(0, barHeight - 3);
+    }
+
+    /**
+     * The locator_bar control is 100%sm of the hotbar size owner. In spectator mode hud_screen.json hides the hotbar
+     * and shows its 180-wide size_without_hotbar panel instead.
+     */
+    static float barWidth(final boolean spectator) {
+        return spectator ? 180 : 182;
+    }
+
+    /** Native skips a group whose texture path does not fit its 1024-byte path buffer. */
+    static boolean drawableTexture(final String texture) {
+        return !texture.isEmpty() && texture.getBytes(StandardCharsets.UTF_8).length < 1024;
     }
 
     static Placement project(final double dx, final double dy, final double dz,

@@ -27,6 +27,16 @@ class LocatorBarMotionTest {
     }
 
     @Test
+    void hiddenGroupsRestartAtTheirTargetWhenShownAgain() {
+        final UUID id = UUID.randomUUID();
+        final var motion = new LocatorBarMotion();
+        motion.advance(id, Vec3.ZERO, Vec3.ZERO, 0);
+        assertNull(motion.advance(id, null, Vec3.ZERO, 0.1F));
+        final Vec3 target = new Vec3(30, 10, 20);
+        assertEquals(target, motion.advance(id, target, Vec3.ZERO, 0.1F));
+    }
+
+    @Test
     void removalAndInvalidPositionsResetInterpolation() {
         final UUID id = UUID.randomUUID();
         final var motion = new LocatorBarMotion();

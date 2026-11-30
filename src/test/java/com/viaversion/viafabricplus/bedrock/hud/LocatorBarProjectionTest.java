@@ -6,14 +6,37 @@ import static org.junit.jupiter.api.Assertions.*;
 class LocatorBarProjectionTest {
     @Test
     void iconExtentPreservesNativeZeroAndReversedQuads() {
-        assertEquals(4.5F, LocatorBarProjection.iconExtent(0.5F));
-        assertEquals(7F, LocatorBarProjection.iconExtent(1));
-        assertEquals(12F, LocatorBarProjection.iconExtent(2));
-        assertEquals(17F, LocatorBarProjection.iconExtent(3));
-        assertEquals(2F, LocatorBarProjection.iconExtent(0));
-        assertEquals(1F, LocatorBarProjection.iconExtent(-0.2F));
-        assertEquals(0F, LocatorBarProjection.iconExtent(-0.4F));
-        assertEquals(-3F, LocatorBarProjection.iconExtent(-1));
+        assertEquals(4.5F, LocatorBarProjection.iconExtent(0.5F, 5));
+        assertEquals(7F, LocatorBarProjection.iconExtent(1, 5));
+        assertEquals(12F, LocatorBarProjection.iconExtent(2, 5));
+        assertEquals(17F, LocatorBarProjection.iconExtent(3, 5));
+        assertEquals(2F, LocatorBarProjection.iconExtent(0, 5));
+        assertEquals(1F, LocatorBarProjection.iconExtent(-0.2F, 5));
+        assertEquals(0F, LocatorBarProjection.iconExtent(-0.4F, 5));
+        assertEquals(-3F, LocatorBarProjection.iconExtent(-1, 5));
+    }
+
+    @Test
+    void iconExtentAddsBarHeightAboveThree() {
+        assertEquals(10F, LocatorBarProjection.iconExtent(1, 8));
+        assertEquals(5F, LocatorBarProjection.iconExtent(1, 2));
+    }
+
+    @Test
+    void spectatorBarSpreadsMarkersOverTheNarrowerPanel() {
+        final float sine = (float) Math.sin(Math.toRadians(30));
+        final float cosine = (float) Math.cos(Math.toRadians(30));
+        assertEquals(182F, LocatorBarProjection.barWidth(false));
+        assertEquals(41.5F, LocatorBarProjection.project(-sine, 0, cosine, 0, 1, 0,
+                LocatorBarProjection.barWidth(true), 5, 7, 70).offset(), 0.0001F);
+    }
+
+    @Test
+    void texturePathsMustFitTheNativePathBuffer() {
+        assertTrue(LocatorBarProjection.drawableTexture("a".repeat(1023)));
+        assertFalse(LocatorBarProjection.drawableTexture("a".repeat(1024)));
+        assertFalse(LocatorBarProjection.drawableTexture("\u00e9".repeat(512)));
+        assertFalse(LocatorBarProjection.drawableTexture(""));
     }
 
     @Test

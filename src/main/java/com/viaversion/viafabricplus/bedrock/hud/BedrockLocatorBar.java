@@ -13,6 +13,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.Connection;
 import net.minecraft.util.Util;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint;
@@ -23,7 +28,6 @@ public final class BedrockLocatorBar {
     private static final LocatorBarImages IMAGES = new LocatorBarImages();
     private static final LocatorBarMotion MOTION = new LocatorBarMotion();
     private static final LocatorBarExperience EXPERIENCE = new LocatorBarExperience();
-    private static final int WIDTH = 182;
     private static final int HEIGHT = 5;
     private static final long ANIMATION_START = Util.getNanos();
     private static long previousFrame;
@@ -58,7 +62,13 @@ public final class BedrockLocatorBar {
     }
 
     public static void background(final GuiGraphicsExtractor graphics) {
-        IMAGES.background(graphics, graphics.guiWidth() / 2F - WIDTH / 2F, graphics.guiHeight() - 30, WIDTH, HEIGHT);
+        final float width = width();
+        IMAGES.background(graphics, graphics.guiWidth() / 2F - width / 2F, graphics.guiHeight() - 30, width, HEIGHT);
+    }
+
+    private static float width() {
+        final var player = Minecraft.getInstance().player;
+        return LocatorBarProjection.barWidth(player != null && player.isSpectator());
     }
 
     public static void icons(final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
@@ -72,24 +82,26 @@ public final class BedrockLocatorBar {
         final float elapsed = previousFrame == 0 ? 0 : (now - previousFrame) / 1_000_000_000F;
         previousFrame = now;
         final float arrowOffset = (now - ANIMATION_START) / 1_000_000_000F % 0.7F > 0.45F ? 1.5F : 0.5F;
+        final float barWidth = width();
         final var icons = new ArrayList<Icon>();
         for (final var entry : snapshot.waypoints().entrySet()) {
-            final Vec3 target = position(entry.getValue(), delta);
+            // Native 0x145745690 smooths only visible groups and clears the smoothed position of hidden ones.
+            final Vec3 target = entry.getValue().visible() ? position(entry.getValue(), delta) : null;
             final Vec3 position = MOTION.advance(entry.getKey(), target, observer, elapsed);
             if (position != null) icons.add(new Icon(entry.getValue(), position, target.distanceToSqr(observer)));
         }
         icons.sort(Comparator.comparingDouble(Icon::distanceSquared).reversed());
         for (final Icon icon : icons) {
             final LocatorBarWaypoint waypoint = icon.waypoint();
-            if (!waypoint.visible() || waypoint.texture().isEmpty()
+            if (!LocatorBarProjection.drawableTexture(waypoint.texture())
                     || !Float.isFinite(waypoint.size().width()) || !Float.isFinite(waypoint.size().height())) continue;
             final Vec3 target = icon.position();
-            final float width = LocatorBarProjection.iconExtent(waypoint.size().width());
-            final float height = LocatorBarProjection.iconExtent(waypoint.size().height());
+            final float width = LocatorBarProjection.iconExtent(waypoint.size().width(), HEIGHT);
+            final float height = LocatorBarProjection.iconExtent(waypoint.size().height(), HEIGHT);
             if (!Float.isFinite(width) || !Float.isFinite(height)) continue;
             final var forward = camera.forwardVector();
             final var projection = LocatorBarProjection.project(target.x - observer.x, target.y - observer.y,
-                    target.z - observer.z, forward.x(), forward.z(), camera.xRot(), WIDTH, HEIGHT, width, camera.getFov());
+                    target.z - observer.z, forward.x(), forward.z(), camera.xRot(), barWidth, HEIGHT, width, camera.getFov());
             if (projection == null) continue;
             final float x = graphics.guiWidth() / 2F + projection.offset();
             final float y = graphics.guiHeight() - 27.5F;
@@ -113,11 +125,22 @@ public final class BedrockLocatorBar {
         if (waypoint.clientPositionAuthority() && waypoint.actorUniqueId() != null) {
             final var uuid = BedrockActorState.uuidByUniqueId(waypoint.actorUniqueId());
             final var entity = uuid == null ? null : minecraft.level.getEntity(uuid);
-            if (entity != null) return entity.getPosition(delta.getGameTimeDeltaPartialTick(!entity.isRemoved()));
+            if (entity != null) {
+                // Native 0x1425147e0 copies the actor's Bedrock position, which sits above the Java one for these types.
+                return entity.getPosition(delta.getGameTimeDeltaPartialTick(!entity.isRemoved())).add(0, bedrockOffset(entity), 0);
+            }
         }
         if (waypoint.position() == null) return null;
         final var position = waypoint.position().position();
         return new Vec3(position.x(), position.y(), position.z());
+    }
+
+    /** Matches the eye offsets ViaBedrock removes when it converts Bedrock actor positions to Java. */
+    private static double bedrockOffset(final Entity entity) {
+        if (entity instanceof Player) return 1.62001F;
+        if (entity instanceof AbstractBoat) return 0.375F;
+        if (entity instanceof FallingBlockEntity || entity instanceof PrimedTnt) return 0.49F;
+        return 0;
     }
 
     public static void clear() {
