@@ -173,6 +173,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             if (select) this.selected(entity, original, actor, packs, partial);
             else actor.selected = false;
             actor.active = true;
+            if (this.reported.add(snapshot.identifier() + "\nnative"))
+                ViaFabricPlusBedrock.impl().logger().info("Bedrock actor {} renders natively", snapshot.identifier());
             this.effects(entity, actor, entity.getPosition(partial));
             return true;
         } catch (IOException | RuntimeException unsupported) {
@@ -208,6 +210,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final Map<String, Object> queries = new HashMap<>(input);
         queries.putAll(BedrockActorQueries.equipmentAndVehicle(entity));
         queries.putAll(BedrockActorQueries.actorMotion(entity, partial));
+        queries.putAll(BedrockActorQueries.actorState(entity, snapshot));
         queries.put("is_alive", entity.isAlive()); queries.put("is_on_ground", entity.onGround()); queries.put("is_in_water", entity.isInWater());
         queries.put("is_in_lava", entity.isInLava());
         queries.put("is_in_ui", false); queries.put("is_first_person", false);
