@@ -471,8 +471,9 @@ public final class BedrockActorQueries {
         if (state != null && state.targetId() != null) queries.put("has_target", state.targetId() != 0);
         NativeActorFlagQueries.put(queries, flags);
         queries.put("is_riding", flags.contains(ActorFlags.RIDING));
-        // Target 1.26.60.5 query.model_scale (0x142cbfaa0) returns the render scale, which follows the actor's SCALE data.
-        queries.put("model_scale", state == null ? 1F : state.scale());
+        // Target 1.26.60.5 query.model_scale (0x142cbfaa0) returns the model scale in blocks per pixel, which is
+        // the actor SCALE data divided by the 16-pixel model unit. Horse scripts subtract it from 0.0625.
+        queries.put("model_scale", state == null ? 1F / 16F : state.scale() / 16F);
         // query.is_ghost (0x142cb9be0) is 1 only for the elder guardian ghost; real guardians keep their ghost field false.
         queries.put("is_ghost", state != null && "minecraft:elder_guardian_ghost".equals(state.identifier()));
         // query.get_name (0x142cc0410) returns the actor's name tag as a string.

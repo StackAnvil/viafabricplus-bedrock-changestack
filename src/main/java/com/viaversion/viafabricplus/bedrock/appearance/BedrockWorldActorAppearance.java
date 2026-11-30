@@ -16,7 +16,6 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
-import com.viaversion.viafabricplus.bedrock.render.BedrockShaderEmission;
 
 /** A native world appearance replaces Java only when its entire sampled draw is supported. */
 public final class BedrockWorldActorAppearance {
@@ -100,10 +99,10 @@ public final class BedrockWorldActorAppearance {
                     final var tint = BedrockActorTint.combine(this.tint, surface.color());
                     var material = materials.material(group.getKey(), tint, this.secondaryTint).orElse(null);
                     if (material == null) return this.unsupported("unsupported material " + group.getKey());
-                    // Pack shaders replace the native compose, so bake the extra layers into one texture instead of
-                    // keeping the actor on Java rendering.
-                    final boolean bakeLayers = (material.multitexture() || material.multiplicativeTint())
-                            && BedrockShaderEmission.shadersActive();
+                    // Compose the extra layers into one texture. The native multitexture sampler order differs
+                    // between the entity programs, and a baked image keeps the horse, llama and fish layers on
+                    // both the plain client and pack shaders.
+                    final boolean bakeLayers = material.multitexture() || material.multiplicativeTint();
                     if (surface.textures().size() < material.textureCount())
                         return this.unsupported("material " + group.getKey() + " needs " + material.textureCount() + " textures");
                     final List<BufferedImage> textures = new ArrayList<>();

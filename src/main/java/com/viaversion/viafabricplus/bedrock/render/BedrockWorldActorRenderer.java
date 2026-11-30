@@ -57,7 +57,9 @@ import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.Llama;
 import net.minecraft.world.entity.animal.feline.Cat;
+import net.minecraft.world.entity.animal.fox.Fox;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -126,21 +128,24 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (entity instanceof LivingEntity living) {
             // Retain Java equipment, sleeping, riding, and death layers until they have native counterparts.
             if (living.isPassenger()) return this.fallback(snapshot.identifier(), "riding");
-            if (living.isSleeping()) return this.fallback(snapshot.identifier(), "sleeping");
+            // Foxes curl through their native sleeping animation; other sleeping mobs keep Java's sleep layers.
+            if (living.isSleeping() && !(entity instanceof Fox)) return this.fallback(snapshot.identifier(), "sleeping");
             // Held items draw at the native arm bones and humanoid armor follows the native bones, like the player's.
             // Body equipment and other worn items keep Java rendering.
             for (final var slot : EquipmentSlot.values()) {
                 final ItemStack stack = living.getItemBySlot(slot);
                 if (stack.isEmpty() || slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) continue;
-                // The native controllers draw horse armor and llama carpets from the body slot themselves.
-                if (slot == EquipmentSlot.BODY && BedrockActorQueries.nativeBodyEquipment(entity, stack)) continue;
+                // The native controllers draw horse armor from the body slot and llama carpets from the chest slot.
+                if ((slot == EquipmentSlot.BODY || slot == EquipmentSlot.CHEST && entity instanceof Llama)
+                        && BedrockActorQueries.nativeBodyEquipment(entity, stack)) continue;
                 // Horse saddles are painted into the base texture and gated by query.is_saddled.
                 if (slot == EquipmentSlot.SADDLE && BedrockActorQueries.equine(entity)) continue;
                 if (!ARMOR_SLOTS.contains(slot) || !HumanoidArmorLayer.shouldRender(stack, slot))
                     return this.fallback(snapshot.identifier(), "wears equipment");
             }
-        } else if (!(entity instanceof EndCrystal crystal) || crystal.getBeamTarget() != null)
-            return this.fallback(snapshot.identifier(), "not a living actor");
+        } else if (entity instanceof EndCrystal crystal && crystal.getBeamTarget() != null)
+            // The Java renderer draws the beam from the crystal to its target; the native graph has no beam.
+            return this.fallback(snapshot.identifier(), "crystal beam");
         final var resources = BedrockEntityResources.get(accepted, snapshot.identifier());
         if (resources == null) return this.fallback(snapshot.identifier(), "no client entity definition");
         final var packs = resources.packs();
@@ -250,9 +255,22 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         queries.put("is_in_lava", entity.isInLava());
         queries.put("is_in_ui", false); queries.put("is_first_person", false);
         queries.put("frame_alpha", partial);
+        // query.camera_rotation(0/1) is the camera yaw/pitch used by animation.actor.billboard for sprite actors.
+        // Unit tests evaluate the query map without a game renderer, so the camera stays optional.
+        final var minecraft = Minecraft.getInstance();
+        final var renderer = minecraft == null ? null : minecraft.gameRenderer;
+        final var camera = renderer == null ? null : renderer.mainCamera();
+        queries.put("camera_rotation", (BedrockActorAnimation.Query) arguments -> {
+            if (camera == null || arguments.size() != 1 || !(arguments.getFirst() instanceof Number axis)) return 0F;
+            return switch (axis.intValue()) { case 0 -> camera.yRot(); case 1 -> camera.xRot(); default -> 0F; };
+        });
+        // query.is_attached_to_entity hides the fireworks rocket body. A free rocket is never attached.
+        queries.put("is_attached_to_entity", false);
         // Native query.hurt_time and query.hurt_direction read the HURT and HURT_DIR actor data as floats.
         queries.put("hurt_time", actorData(snapshot, ActorDataIds.HURT));
         queries.put("hurt_direction", actorData(snapshot, ActorDataIds.HURT_DIR));
+        // query.shake_time drives a stuck arrow's wobble; Java keeps the same countdown on the arrow.
+        queries.put("shake_time", entity instanceof AbstractArrow arrow ? (float) arrow.shakeTime : 0F);
         queries.put("position_delta", positionDeltaQuery(entity));
         if (entity instanceof LivingEntity living) {
             queries.putAll(BedrockPlayerSkins.equipmentQueries(living));
@@ -267,7 +285,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             queries.put("ground_speed", BedrockActorQueries.groundSpeed(BedrockActorQueries.positionDelta(entity)));
             queries.put("is_riding", entity.isPassenger());
             queries.putAll(BedrockPlayerSkins.heldItemQueries(living));
-        } else if (entity instanceof EndCrystal crystal) queries.put("show_bottom", crystal.showsBottom());
+        } else {
+            // Non-living actors read their own pitch and a zero head rotation relative to the body.
+            queries.put("target_x_rotation", Mth.rotLerp(partial, entity.xRotO, entity.getXRot()));
+            queries.put("target_y_rotation", 0F);
+            if (entity instanceof EndCrystal crystal) queries.put("show_bottom", crystal.showsBottom());
+        }
         // query.sit_amount (0x142cb4aa0) and query.lie_amount (0x142cb4b30) answer only for the panda. Their helpers
         // 0x149a89730 and 0x149a89ab0 clamp the current and previous amounts to [0, 1] and interpolate them with the
         // frame alpha.
@@ -366,9 +389,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     (float) BedrockActorQueries.equineArmorIndex(living.getItemBySlot(EquipmentSlot.BODY)));
         }
         if (entity instanceof Llama llama) {
+            // Bedrock maps llama armor to slot.armor.chest, so Java keeps the carpet in the chest slot.
+            ItemStack decor = llama.getItemBySlot(EquipmentSlot.CHEST);
+            if (decor.isEmpty()) decor = llama.getItemBySlot(EquipmentSlot.BODY);
             // 0 is the no-carpet entry; the controller keeps the trader decor for mark_variant 1 at 0.
-            return Map.of("DecorTextureIndex",
-                    (float) BedrockActorQueries.llamaDecorIndex(llama.getItemBySlot(EquipmentSlot.BODY)));
+            return Map.of("DecorTextureIndex", (float) BedrockActorQueries.llamaDecorIndex(decor));
         }
         if (entity instanceof Cat cat) {
             final var animation = ((IBedrockCatAnimation) cat).bedrock$catAnimation();

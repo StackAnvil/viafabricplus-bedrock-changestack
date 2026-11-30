@@ -260,7 +260,7 @@ final class BedrockActorQueriesTest {
         assertEquals(0F, property.evaluate(List.of("test:missing")));
         assertEquals(0F, property.evaluate(List.of(5F)));
         assertEquals(0F, property.evaluate(List.of()));
-        assertEquals(2F, queries.get("model_scale"));
+        assertEquals(2F / 16F, queries.get("model_scale"));
     }
 
     @Test
