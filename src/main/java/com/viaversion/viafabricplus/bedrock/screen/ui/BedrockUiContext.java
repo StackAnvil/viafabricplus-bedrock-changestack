@@ -45,6 +45,12 @@ public final class BedrockUiContext extends SimplePreparableReloadListener<Bedro
         return state != null && state.generation == generation ? state.program : null;
     }
 
+    /** Returns the current accepted UI program for HUD reads that do not carry a generation. */
+    public static JsonUiProgram currentProgram() {
+        final State state = STATE.get();
+        return state == null ? null : state.program;
+    }
+
     public static void clear() {
         STATE.set(null);
     }
