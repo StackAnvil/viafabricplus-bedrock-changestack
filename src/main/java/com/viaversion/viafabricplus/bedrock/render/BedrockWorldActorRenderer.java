@@ -30,6 +30,12 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.client.resources.model.EquipmentClientInfo;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
+import net.minecraft.client.renderer.entity.ArmorModelSet;
 import com.mojang.math.Axis;
 import org.joml.Matrix4f;
 import net.minecraft.world.entity.HumanoidArm;
@@ -80,7 +86,14 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private Object level;
     private final String textureRoot = "world_actors/" + UUID.randomUUID() + "/";
 
-    public BedrockWorldActorRenderer(final EntityRendererProvider.Context context) { super(context); }
+    private final ArmorModelSet<BedrockNativeArmorModel> armorModels;
+    private final EquipmentLayerRenderer equipment;
+
+    public BedrockWorldActorRenderer(final EntityRendererProvider.Context context) {
+        super(context);
+        this.armorModels = ModelLayers.PLAYER_ARMOR.map(layer -> new BedrockNativeArmorModel(context.bakeLayer(layer)));
+        this.equipment = context.getEquipmentRenderer();
+    }
     @Override public State createRenderState() { return new State(); }
 
     public void clear() {
@@ -111,10 +124,14 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             // Retain Java equipment, sleeping, riding, and death layers until they have native counterparts.
             if (living.isPassenger()) return this.fallback(snapshot.identifier(), "riding");
             if (living.isSleeping()) return this.fallback(snapshot.identifier(), "sleeping");
-            // Held items draw at the native arm bones like the player's. Armor and body equipment keep Java rendering.
-            for (final var slot : EquipmentSlot.values())
-                if (slot != EquipmentSlot.MAINHAND && slot != EquipmentSlot.OFFHAND && !living.getItemBySlot(slot).isEmpty())
+            // Held items draw at the native arm bones and humanoid armor follows the native bones, like the player's.
+            // Body equipment and other worn items keep Java rendering.
+            for (final var slot : EquipmentSlot.values()) {
+                final ItemStack stack = living.getItemBySlot(slot);
+                if (stack.isEmpty() || slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) continue;
+                if (!ARMOR_SLOTS.contains(slot) || !HumanoidArmorLayer.shouldRender(stack, slot))
                     return this.fallback(snapshot.identifier(), "wears equipment");
+            }
         } else if (!(entity instanceof EndCrystal crystal) || crystal.getBeamTarget() != null)
             return this.fallback(snapshot.identifier(), "not a living actor");
         final var resources = BedrockEntityResources.get(accepted, snapshot.identifier());
@@ -182,6 +199,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             else actor.selected = false;
             if (entity instanceof LivingEntity living && !this.armsFor(actor, living))
                 return this.fallback(snapshot.identifier(), "holds items without native arm bones");
+            if (entity instanceof LivingEntity living && !this.armorFor(actor, living))
+                return this.fallback(snapshot.identifier(), "wears armor without native humanoid bones");
             actor.active = true;
             if (this.reported.add(snapshot.identifier() + "\nnative"))
                 ViaFabricPlusBedrock.impl().logger().info("Bedrock actor {} renders natively", snapshot.identifier());
@@ -406,6 +425,45 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             }
         }
         state.held = List.copyOf(held);
+        final List<WornArmor> armor = new ArrayList<>();
+        if (entity instanceof LivingEntity living) {
+            for (final EquipmentSlot slot : ARMOR_SLOTS) {
+                final ItemStack stack = living.getItemBySlot(slot);
+                if (!stack.isEmpty()) armor.add(new WornArmor(slot, stack.copy()));
+            }
+        }
+        state.armor = List.copyOf(armor);
+        state.armorPose = armor.isEmpty() ? null : new BedrockNativeArmorModel.Pose(this.boneMatrices(actor));
+    }
+
+    private static final List<EquipmentSlot> ARMOR_SLOTS = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
+
+    /** Worn armor needs the native bones that its Java armor parts follow. */
+    private boolean armorFor(final Actor actor, final LivingEntity living) {
+        Map<String, Matrix4f> available = null;
+        for (final EquipmentSlot slot : ARMOR_SLOTS) {
+            if (living.getItemBySlot(slot).isEmpty()) continue;
+            if (available == null) available = this.boneMatrices(actor);
+            final String required = switch (slot) {
+                case HEAD -> "head";
+                case CHEST -> "body";
+                default -> "rightleg";
+            };
+            if (!available.containsKey(required)) return false;
+        }
+        return true;
+    }
+
+    /** All posed native bones of the drawn geometries in model pixels, keyed by lower-case bone name. */
+    private Map<String, Matrix4f> boneMatrices(final Actor actor) {
+        final Map<String, Matrix4f> bones = new HashMap<>();
+        for (final var draw : actor.frame.draws()) {
+            final var model = this.effectModels.computeIfAbsent(new GeometryKey(actor.packs, draw.surface().geometry()),
+                    _ -> BedrockGeometry.actorModel(draw.geometry()));
+            model.pose(actor.frame.pose());
+            model.boneMatrices().forEach((name, matrix) -> bones.putIfAbsent(name.toLowerCase(java.util.Locale.ROOT), matrix));
+        }
+        return Map.copyOf(bones);
     }
 
     /** Every held item needs its native arm bone, as Java's hand layer needs the model arm. */
@@ -461,6 +519,16 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                 nodes.order(order).submitModel(draw.model(), state, poses, draw.type(),
                         BedrockActorRenderTypes.lightCoords(state.lightCoords, draw.ignoreLighting()), state.overlay, state.outlineColor);
             }
+            for (final WornArmor worn : state.armor) {
+                final var equippable = worn.stack().get(DataComponents.EQUIPPABLE);
+                if (equippable == null || equippable.assetId().isEmpty() || state.armorPose == null) continue;
+                // Like Java's HumanoidArmorLayer, pose the shared armor model just before submitting it.
+                final BedrockNativeArmorModel model = this.armorModels.get(worn.slot());
+                model.setupAnim(state.armorPose);
+                this.equipment.renderLayers(worn.slot() == EquipmentSlot.LEGS ? EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS
+                                : EquipmentClientInfo.LayerType.HUMANOID, equippable.assetId().get(), model,
+                        state.armorPose, worn.stack(), poses, nodes, state.lightCoords, state.outlineColor);
+            }
             for (final HeldItem held : state.held) {
                 poses.pushPose();
                 // Match the player's native hand: the arm bone in blocks, then Java's hand layer rotations and offset.
@@ -484,6 +552,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private BedrockBoneAnimation.Vector scriptScale;
         private List<Draw> draws = List.of();
         private List<HeldItem> held = List.of();
+        private List<WornArmor> armor = List.of();
+        private BedrockNativeArmorModel.Pose armorPose;
         @Override public Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }
         @Override public BedrockActorAnimation.Visibility visibility() { return BedrockActorAnimation.Visibility.UNSPECIFIED; }
     }
@@ -507,5 +577,6 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private record TextureKey(ResourcePackStorage packs, String path) {}
     private record GeometryKey(ResourcePackStorage packs, String geometry) {}
     private record Draw(Model<EntityRenderState> model, RenderType type, boolean ignoreLighting) {}
+    private record WornArmor(EquipmentSlot slot, ItemStack stack) {}
     private record HeldItem(ItemStackRenderState item, Matrix4f arm, boolean left, boolean baby) {}
 }
