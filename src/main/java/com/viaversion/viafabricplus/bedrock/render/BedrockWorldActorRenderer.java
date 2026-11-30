@@ -60,6 +60,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.cubemob.SulfurCube;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -261,8 +262,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     * (snapshot != null && snapshot.flags().contains(ActorFlags.BABY) ? 1.5F : 1F));
             queries.put("ground_speed", BedrockActorQueries.groundSpeed(BedrockActorQueries.positionDelta(entity)));
             queries.put("is_riding", entity.isPassenger());
-            queries.put("get_equipped_item_name", (BedrockActorAnimation.Query) _ -> "");
-            queries.put("is_item_name_any", (BedrockActorAnimation.Query) _ -> false);
+            queries.putAll(BedrockPlayerSkins.heldItemQueries(living));
         } else if (entity instanceof EndCrystal crystal) queries.put("show_bottom", crystal.showsBottom());
         // query.sit_amount (0x142cb4aa0) and query.lie_amount (0x142cb4b30) answer only for the panda. Their helpers
         // 0x149a89730 and 0x149a89ab0 clamp the current and previous amounts to [0, 1] and interpolate them with the
@@ -276,6 +276,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         // of its death animation, so it follows the Java client death ticks.
         if (entity instanceof Creeper creeper) queries.put("swell_amount", creeper.getSwelling(partial));
         else if (entity instanceof WitherBoss wither) queries.put("swell_amount", witherSwell(wither.deathTime, partial));
+        // Native query.fuse_time is -1 until a sulfur cube is primed, then the remaining fuse ticks.
+        if (entity instanceof SulfurCube cube) queries.put("fuse_time", cube.isPrimed() ? cube.getFuse() : -1);
         // query.overlay_alpha (0x142cb7a40) reads the wither's overlay component. The same death system adds 0.005 per
         // tick, while the living wither tick (0x1438b5720) fades it by 0.0075 per tick toward 0.
         if (entity instanceof WitherBoss wither) queries.put("overlay_alpha", Math.min(1F, wither.deathTime * .005F));
@@ -412,7 +414,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     BedrockActorRenderTypes.usesNetherLighting(), draw.tint());
             final var type = this.renderTypes.computeIfAbsent(material, key -> BedrockActorRenderTypes.create(key.textures(),
                     key.material(), key.ignoreLighting(), key.multiplier(), key.uv(), key.nether(), key.tint()));
-            draws.add(new Draw(model, type, surface.ignoreLighting()));
+            draws.add(new Draw(model, type, surface.ignoreLighting(), draw.material().overlay()));
         }
         state.draws = List.copyOf(draws);
         final List<HeldItem> held = new ArrayList<>();
@@ -513,7 +515,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             for (int order = 0; order < state.draws.size(); order++) {
                 final var draw = state.draws.get(order);
                 nodes.order(order).submitModel(draw.model(), state, poses, draw.type(),
-                        BedrockActorRenderTypes.lightCoords(state.lightCoords, draw.ignoreLighting()), state.overlay, state.outlineColor);
+                        BedrockActorRenderTypes.lightCoords(state.lightCoords, draw.ignoreLighting()),
+                        draw.useOverlay() ? state.overlay : OverlayTexture.NO_OVERLAY, state.outlineColor);
             }
             for (final WornArmor worn : state.armor) {
                 final var equippable = worn.stack().get(DataComponents.EQUIPPABLE);
@@ -572,7 +575,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private record ModelKey(ResourcePackStorage packs, String geometry, Set<String> bones) {}
     private record TextureKey(ResourcePackStorage packs, String path) {}
     private record GeometryKey(ResourcePackStorage packs, String geometry) {}
-    private record Draw(Model<EntityRenderState> model, RenderType type, boolean ignoreLighting) {}
+    private record Draw(Model<EntityRenderState> model, RenderType type, boolean ignoreLighting, boolean useOverlay) {}
     private record WornArmor(EquipmentSlot slot, ItemStack stack) {}
     private record HeldItem(ItemStackRenderState item, Matrix4f arm, boolean left, boolean baby) {}
 }

@@ -1,5 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
@@ -42,6 +43,24 @@ final class BedrockShaderPipelinesTest {
                             assertTrue(actor.getColorTargetStates().getFirst().blendFunction().isEmpty());
                             assertSame(actor, BedrockActorRenderTypes.selectPipeline(material, unlit, nether));
                         }
+    }
+
+    @Test
+    void mapsPlainAlphaBlendingToTranslucentPackProgramsWithoutOpaqueAlpha() {
+        for (final boolean alphaTest : new boolean[] {false, true})
+            for (final boolean cull : new boolean[] {false, true}) {
+                final var material = new BedrockActorMaterialDefinitions.Material(alphaTest, cull, false, false,
+                        false, false, BedrockActorDepth.DEFAULT, false, true, false, false, true, true);
+                final var actor = BedrockActorRenderTypes.selectPipeline(material, false, false);
+                assertSame(cull ? RenderPipelines.ENTITY_TRANSLUCENT_CULL : RenderPipelines.ENTITY_TRANSLUCENT,
+                        BedrockShaderPipelines.equivalent(actor));
+                assertEquals(BlendFunction.TRANSLUCENT,
+                        actor.getColorTargetStates().getFirst().blendFunction().orElseThrow());
+                if (alphaTest) assertEquals(0.5F, BedrockShaderPipelines.alphaReference(actor));
+                else assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(actor)));
+                assertSame(actor, BedrockActorRenderTypes.selectPipeline(material, false, false));
+                assertEquals(material, material.withoutEmission());
+            }
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.client.renderer.RenderPipelines;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,12 +37,13 @@ final class BedrockActorMaterialDefinitionsTest {
     }
 
     @Test
-    void drawsOneOneBlendingMaterialsAdditivelyAndKeepsOtherBlendFactorsOnTheFallback() {
+    void drawsOneOneBlendingAdditivelyAndPlainSourceAlphaBlendingTranslucently() {
         // CubeCraft's lobby logo adds a reflection map through this material over its emissive cube.
         final var materials = read("""
             {"reflection:entity_emissive":{"+defines":["USE_UV_ANIM","ALPHA_TEST"],"+states":["Blending","DisableCulling"],
                "blendSrc":"One","blendDst":"One"},
-             "faded:entity":{"+states":["Blending"],"blendSrc":"SourceAlpha","blendDst":"OneMinusSrcAlpha"}}
+             "faded:entity":{"+states":["Blending"],"blendSrc":"SourceAlpha","blendDst":"OneMinusSrcAlpha"},
+             "half_faded:entity":{"+states":["Blending"],"blendSrc":"SourceAlpha","blendDst":"One"}}
             """);
         final var additive = materials.material("reflection").orElseThrow();
         assertTrue(additive.additive()); assertTrue(additive.emissive()); assertFalse(additive.cull());
@@ -50,7 +52,11 @@ final class BedrockActorMaterialDefinitionsTest {
         assertEquals(new com.mojang.renderpearl.api.pipeline.BlendFunction(
                 com.mojang.renderpearl.api.pipeline.BlendFactor.ONE, com.mojang.renderpearl.api.pipeline.BlendFactor.ONE), blend);
         assertFalse(materials.material("entity_emissive").orElseThrow().additive());
-        assertTrue(materials.material("faded").isEmpty());
+        final var faded = materials.material("faded").orElseThrow();
+        assertTrue(faded.blend()); assertFalse(faded.additive()); assertTrue(faded.overlay());
+        assertEquals(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT,
+                BedrockActorRenderTypes.selectPipeline(faded, false, false).getColorTargetStates().getFirst().blendFunction().orElseThrow());
+        assertTrue(materials.material("half_faded").isEmpty());
     }
 
     @Test
@@ -294,10 +300,45 @@ final class BedrockActorMaterialDefinitionsTest {
     }
 
     @Test
+    void admitsTheNativeAlphaBlendedActorFamiliesAndTheirDepthAndOverlayStates() {
+        final var materials = read("""
+            {"entity_static":{"vertexShader":"shaders/entity.vertex","fragmentShader":"shaders/entity.fragment"},
+             "entity:entity_static":{"+defines":["USE_OVERLAY"]},
+             "entity_nocull:entity":{"+states":["DisableCulling"]},
+             "breeze_wind:entity_static":{"+defines":["USE_UV_ANIM","ALPHA_TEST"],
+               "+states":["Blending","DisableCulling","DisableDepthWrite"]},
+             "slime_outer:entity":{"+states":["Blending"]},
+             "entity_emissive_layer_alpha_blend:entity_nocull":{"+defines":["USE_COLOR_MASK","ALPHA_TEST"],
+               "+states":["Blending"],"depthFunc":"Equal","blendSrc":"SourceAlpha","blendDst":"OneMinusSrcAlpha"},
+             "warden_layer:entity_emissive_layer_alpha_blend":{}}
+            """);
+        final var breeze = materials.material("breeze_wind").orElseThrow();
+        assertTrue(breeze.blend()); assertTrue(breeze.alphaTest());
+        assertFalse(breeze.overlay()); assertFalse(breeze.cull()); assertFalse(breeze.depth().write());
+        assertEquals(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT,
+                BedrockActorRenderTypes.selectPipeline(breeze, false, false).getColorTargetStates().getFirst().blendFunction().orElseThrow());
+        assertEquals(0.5F, BedrockShaderPipelines.alphaReference(BedrockActorRenderTypes.selectPipeline(breeze, false, false)));
+
+        final var slime = materials.material("slime_outer").orElseThrow();
+        assertTrue(slime.blend()); assertFalse(slime.alphaTest()); assertTrue(slime.cull()); assertTrue(slime.depth().write());
+        assertSame(RenderPipelines.ENTITY_TRANSLUCENT_CULL,
+                BedrockShaderPipelines.equivalent(BedrockActorRenderTypes.selectPipeline(slime, false, false)));
+        assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(BedrockActorRenderTypes.selectPipeline(slime, false, false))));
+
+        final var tint = new BedrockActorTint(.2F, .7F, .4F, .7F);
+        assertTrue(materials.material("warden_layer").isEmpty());
+        final var warden = materials.material("warden_layer", tint).orElseThrow();
+        assertTrue(warden.blend()); assertTrue(warden.colorMask()); assertTrue(warden.alphaTest()); assertFalse(warden.cull());
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.EQUAL, warden.depth().comparison());
+        assertSame(RenderPipelines.ENTITY_TRANSLUCENT,
+                BedrockShaderPipelines.equivalent(BedrockActorRenderTypes.selectPipeline(warden, false, false)));
+    }
+
+    @Test
     void unsupportedShaderAndRenderStatesRetainFallback() {
         final var materials = read("""
             {"shader:entity_alphatest":{"fragmentShader":"shaders/other.fragment"},
-             "blend:entity_alphatest":{"+states":["Blending"]},
+             "blend:entity_alphatest":{"+states":["Blending"],"blendSrc":"One","blendDst":"SourceAlpha"},
              "depth:entity_alphatest":{"depthFunc":"Unknown"},
              "uv:entity_alphatest":{"+defines":["USE_UV_ANIM"]},
              "malformed:entity_alphatest":{"defines":false}}
@@ -329,7 +370,7 @@ final class BedrockActorMaterialDefinitionsTest {
              "stationary:inherited":{"-defines":["USE_UV_ANIM"]},
              "color_mask:compatibility":{"+defines":["USE_COLOR_MASK"]},
              "unknown:compatibility":{"+defines":["FUTURE_SHADER_EFFECT"]},
-             "blend_state:compatibility":{"+states":["Blending"]}}
+             "blend_state:compatibility":{"+states":["EnableAlphaToCoverage"]}}
             """);
         assertEquals(new BedrockActorMaterialDefinitions.Material(true, true, false, true, false, false, BedrockActorDepth.DEFAULT), materials.material("compatibility").orElseThrow());
         assertEquals(new BedrockActorMaterialDefinitions.Material(true, false, true, true, false, false, BedrockActorDepth.DEFAULT), materials.material("inherited").orElseThrow());

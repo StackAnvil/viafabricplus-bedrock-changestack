@@ -47,7 +47,8 @@ public final class BedrockShaderEmission {
         final Map<RenderPipeline, RenderPipeline> result = new java.util.concurrent.ConcurrentHashMap<>();
         for (final var body : BedrockActorRenderTypes.PIPELINES) {
             final var flags = body.getShaderDefines().flags();
-            if (flags.contains("USE_EMISSIVE") || flags.contains("GUI_PORTRAIT") || flags.contains("MASKED_MULTITEXTURE")) continue;
+            if (flags.contains("USE_EMISSIVE") || flags.contains("GUI_PORTRAIT") || flags.contains("MASKED_MULTITEXTURE")
+                    || body.getColorTargetStates().getFirst().blendFunction().isPresent()) continue;
             result.put(body, createEmissionPipeline(body));
         }
         return result;

@@ -1193,8 +1193,19 @@ public final class BedrockPlayerSkins {
                 item(renderedMainHand, entity), item(renderedOffHand, entity), remainingUseTicks(entity));
     }
 
-    private static int remainingUseTicks(final Avatar entity) {
+    /**
+     * Native held-item queries read the main-hand item's use duration on every living actor, including mobs whose
+     * animations pose an item that Java does not render.
+     */
+    static Map<String, Object> heldItemQueries(final LivingEntity entity) {
+        final var main = item(entity.getMainHandItem(), entity);
+        final var off = item(entity.getOffhandItem(), entity);
+        return new BedrockItemAnimation(main, off, main, off, remainingUseTicks(entity)).queries();
+    }
+
+    private static int remainingUseTicks(final LivingEntity entity) {
         final ItemStack active = entity.getUseItem();
+        if (active == null) return 0;
         return BedrockItemAnimation.remainingTicks(item(active, entity).maxUseTicks(),
                 active.getUseDuration(entity), entity.getUseItemRemainingTicks(), entity.isUsingItem());
     }
