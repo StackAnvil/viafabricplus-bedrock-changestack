@@ -29,6 +29,7 @@ import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.monster.Guardian;
 import net.minecraft.client.Minecraft;
@@ -69,6 +70,19 @@ public final class BedrockActorQueries {
         final long gameTime = actor.level() == null ? 0L : actor.level().getGameTime();
         queries.put("sneeze_counter", FlagCounters.SNEEZE.count(actor.getUUID(), counted.contains(ActorFlags.SNEEZING), gameTime));
         queries.put("roll_counter", FlagCounters.ROLL.count(actor.getUUID(), counted.contains(ActorFlags.ROLLING), gameTime));
+        // query.heartbeat_phase (0x142cbb010) reads the heartbeat component that 0x146d27200 updates each tick: a beat
+        // starts once the level tick passes the last beat by HEARTBEAT_INTERVAL_TICKS, and the phase is the ticks since
+        // the beat over the interval, clamped to [0, 1]. A zero interval keeps the phase at 0.
+        final int interval = state == null || state.integerMetadata() == null ? 0
+                : state.integerMetadata().getOrDefault(ActorDataIds.HEARTBEAT_INTERVAL_TICKS, 0);
+        queries.put("heartbeat_phase", Heartbeats.phase(actor.getUUID(), interval, gameTime));
+        // query.time_since_last_vibration_detection (0x142cbac30) is the seconds since the vibration listener last
+        // detected something. Java's warden keeps the same moment as a 10 tick tendril countdown, which also matches the
+        // vanilla 0.5 second tendril animation, so the countdown gives the elapsed ticks until it ends.
+        if (actor instanceof Warden warden) {
+            final int tendril = Math.round(warden.getTendrilAnimation(1F) * 10F);
+            queries.put("time_since_last_vibration_detection", tendril > 0 ? (10 - tendril) * .05F : .5F);
+        }
         // query.tail_angle (0x142cb9480) answers only for the wolf: 1.5393804 while ANGRY (25), the tamed health curve
         // while TAMED (28) and pi / 5 otherwise. Java's own tail angle uses a different tamed curve.
         queries.put("tail_angle", actor instanceof Wolf wolf ? wolfTailAngle(counted, wolf.getHealth(), wolf.getMaxHealth()) : 0F);
@@ -255,6 +269,26 @@ public final class BedrockActorQueries {
 
     static float nativeHealth(final float health) {
         return health <= 0F ? 0F : (float) Math.ceil(health);
+    }
+
+    /** Native heartbeat state per actor: the level tick of the last beat. */
+    static final class Heartbeats {
+        private static final Map<UUID, Long> LAST_BEAT = new ConcurrentHashMap<>();
+
+        private Heartbeats() {}
+
+        static float phase(final UUID actor, final int interval, final long gameTime) {
+            if (actor == null || interval <= 0) {
+                if (actor != null) LAST_BEAT.remove(actor);
+                return 0F;
+            }
+            long last = LAST_BEAT.getOrDefault(actor, Long.MIN_VALUE);
+            if (last == Long.MIN_VALUE || gameTime > last + interval) {
+                last = gameTime;
+                LAST_BEAT.put(actor, last);
+            }
+            return Math.clamp((float) (gameTime - last) / interval, 0F, 1F);
+        }
     }
 
     static float wolfTailAngle(final Set<ActorFlags> flags, final float health, final float maxHealth) {

@@ -429,4 +429,14 @@ final class BedrockActorQueriesTest {
         assertEquals(100F, BedrockActorQueries.nativeHealth(100F));
     }
 
+    @Test
+    void advancesTheHeartbeatPhaseOverTheSyncedIntervalAndRestartsAfterIt() {
+        final UUID warden = UUID.randomUUID();
+        assertEquals(0F, BedrockActorQueries.Heartbeats.phase(warden, 40, 100L));
+        assertEquals(.5F, BedrockActorQueries.Heartbeats.phase(warden, 40, 120L));
+        assertEquals(1F, BedrockActorQueries.Heartbeats.phase(warden, 40, 140L));
+        assertEquals(0F, BedrockActorQueries.Heartbeats.phase(warden, 40, 141L), "a new beat starts after the interval");
+        assertEquals(0F, BedrockActorQueries.Heartbeats.phase(warden, 0, 150L));
+    }
+
 }
