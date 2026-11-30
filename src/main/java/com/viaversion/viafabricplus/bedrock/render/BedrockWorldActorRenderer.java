@@ -456,11 +456,21 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             final var material = new MaterialKey(bindings, draw.material(),
                     surface.ignoreLighting(), surface.lightMultiplier(), new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()),
                     BedrockActorRenderTypes.usesNetherLighting(), draw.tint());
-            final var type = this.renderTypes.computeIfAbsent(material, key -> key.material().multitexture()
-                    ? BedrockActorRenderTypes.createMultitexture(key.textures(), key.material(), key.ignoreLighting(),
-                            key.multiplier(), key.uv(), key.nether(), key.tint())
-                    : BedrockActorRenderTypes.create(key.textures(), key.material(), key.ignoreLighting(),
-                            key.multiplier(), key.uv(), key.nether(), key.tint()));
+            final RenderType type;
+            if (material.material().glint()) {
+                // The glint uniform changes each frame, so these draws skip the cached render type.
+                final var frame = BedrockActorGlintFrames.current() != null
+                        ? BedrockActorGlintFrames.current()
+                        : new BedrockActorGlintFrames.Frame((entity.tickCount + partial) / 20F, .5F, .5F);
+                type = BedrockActorRenderTypes.createFrameGlint(material.textures(), material.material(),
+                        material.ignoreLighting(), material.multiplier(), frame, .5F, .5F, material.nether());
+            } else {
+                type = this.renderTypes.computeIfAbsent(material, key -> key.material().multitexture()
+                        ? BedrockActorRenderTypes.createMultitexture(key.textures(), key.material(), key.ignoreLighting(),
+                                key.multiplier(), key.uv(), key.nether(), key.tint())
+                        : BedrockActorRenderTypes.create(key.textures(), key.material(), key.ignoreLighting(),
+                                key.multiplier(), key.uv(), key.nether(), key.tint()));
+            }
             draws.add(new Draw(model, type, surface.ignoreLighting(), draw.material().overlay()));
         }
         state.draws = List.copyOf(draws);

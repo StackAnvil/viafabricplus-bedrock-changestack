@@ -97,7 +97,7 @@ public final class BedrockWorldActorAppearance {
                 if (geometry == null) return this.unsupported("missing geometry " + surface.geometry());
                 for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
                     final var tint = BedrockActorTint.combine(this.tint, surface.color());
-                    var material = materials.material(group.getKey(), tint, this.secondaryTint).orElse(null);
+                    var material = materials.worldActorMaterial(group.getKey(), tint, this.secondaryTint).orElse(null);
                     if (material == null) return this.unsupported("unsupported material " + group.getKey());
                     // Compose the extra layers into one texture. The native multitexture sampler order differs
                     // between the entity programs, and a baked image keeps the horse, llama and fish layers on

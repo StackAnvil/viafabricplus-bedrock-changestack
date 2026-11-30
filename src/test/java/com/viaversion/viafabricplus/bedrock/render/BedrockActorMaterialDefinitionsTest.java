@@ -95,6 +95,7 @@ final class BedrockActorMaterialDefinitionsTest {
              "emissive:enchanted":{"+defines":["USE_EMISSIVE"]}}
             """);
         assertTrue(materials.material("enchanted").isEmpty());
+        assertTrue(materials.worldActorMaterial("enchanted", null, null).orElseThrow().glint());
         final var enchanted = materials.heldItemMaterial("enchanted").orElseThrow();
         assertTrue(enchanted.glint());
         assertTrue(enchanted.alphaTest());

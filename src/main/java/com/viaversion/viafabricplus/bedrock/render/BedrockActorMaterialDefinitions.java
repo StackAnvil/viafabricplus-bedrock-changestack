@@ -125,6 +125,13 @@ public final class BedrockActorMaterialDefinitions {
                 && (!material.multiplicativeTint() || tint != null && secondaryTint != null));
     }
 
+    /** World actor callers supply the captured glint frame for the verified glint family. */
+    public Optional<Material> worldActorMaterial(final String name, final BedrockActorTint tint, final BedrockActorTint secondaryTint) {
+        return this.classify(name).filter(material -> !material.pattern()
+                && ((!material.colorMask() && !material.secondTexture()) || tint != null)
+                && (!material.multiplicativeTint() || tint != null && secondaryTint != null));
+    }
+
     /** Held-item callers provide their extraction frame and native item UV scale. */
     public Optional<Material> heldItemMaterial(final String name) {
         return this.classify(name).filter(material -> !material.colorMask() && !material.blend()
