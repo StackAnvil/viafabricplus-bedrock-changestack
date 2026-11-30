@@ -25,9 +25,8 @@ public final class BedrockLightmapExtractor {
         final var player = minecraft.player;
         final Dimension dimension = dimension(minecraft);
         if (dimension == null) return null;
-        // The End uses a separate animated sky producer, rather than this classic daylight calculation.
-        if (dimension != Dimension.OVERWORLD && dimension != Dimension.NETHER) return null;
         final boolean nether = dimension == Dimension.NETHER;
+        final boolean end = dimension == Dimension.END;
         final var weather = (IBedrockLightmapWeather) level;
         // Native sky contribution extraction samples its dimension at partial tick 1.
         final var sky = BedrockLightmapMath.sky(nether, level.getOverworldClockTime(), level.getRainLevel(1F), weather.viaFabricPlusBedrock$thunder());
@@ -38,9 +37,12 @@ public final class BedrockLightmapExtractor {
         final MobEffectInstance conduit = player.getEffect(MobEffects.CONDUIT_POWER);
         final int duration = longestDuration(nightVision, conduit);
         final float vision = nightVision != null || conduit != null ? BedrockLightmapMath.nightVision(duration) : 0F;
+        // The End builder reads the current flash intensity without partial-tick interpolation.
+        final float endFlash = end && level.endFlashState() != null ? level.endFlashState().getIntensity(1F) : 0F;
         return new BedrockLightmapParameters(BedrockLightmapMath.levels(nether), sky.color(),
-            sky.factor(), gamma, BedrockLightmapMath.darknessPulse(level.getLevelData().getGameTime(), partialTick, darkness),
-            vision, !nether && !minecraft.options.hideLightningFlash().get() && weather.viaFabricPlusBedrock$skyFlash() > 0);
+            sky.factor(), gamma, BedrockLightmapMath.darknessPulse(level.getLevelData().getGameTime(), partialTick, darkness, end),
+            vision, !nether && !end && !minecraft.options.hideLightningFlash().get() && weather.viaFabricPlusBedrock$skyFlash() > 0,
+            end, endFlash);
     }
 
     public static @Nullable Dimension dimension(final Minecraft minecraft) {

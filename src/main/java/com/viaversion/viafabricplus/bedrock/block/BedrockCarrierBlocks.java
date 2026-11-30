@@ -66,7 +66,8 @@ public final class BedrockCarrierBlocks implements ModInitializer {
             blocks.put(identifier.toString(), BuiltInRegistries.BLOCK.getId(block));
             for (final var state : block.getStateDefinition().getPossibleStates()) {
                 states.put(new BlockState(identifier.getNamespace(), identifier.getPath(),
-                        Map.of(BedrockCarrierBlock.SLOT.getName(), state.getValue(BedrockCarrierBlock.SLOT).toString())), Block.getId(state));
+                        Map.of(BedrockCarrierBlock.SLOT.getName(), state.getValue(BedrockCarrierBlock.SLOT).toString(),
+                                BedrockCarrierBlock.WATERLOGGED.getName(), state.getValue(BedrockCarrierBlock.WATERLOGGED).toString())), Block.getId(state));
             }
         }
         BedrockProtocol.MAPPINGS.reserveJavaBlockStates(blocks, states, EMPTY_MODEL);

@@ -73,7 +73,7 @@ final class BedrockItemAnimationTest {
     @Test
     void freezesAllEquipmentSlotsAndReadsOnlyMainHandKineticData() {
         final var metadata = new ItemAnimationData(1440000, List.of("probe:one", "probe:two"), 13,
-                new ItemAnimationData.KineticWeapon(15, 300, 200, 100));
+                new ItemAnimationData.KineticWeapon(15, 300, 200, 100), false);
         final var tagged = BedrockItemAnimation.Item.fromIdentifiers("probe:spear", "paper", 72000, false, metadata);
         final var slots = new java.util.HashMap<String, BedrockItemAnimation.Item>();
         for (final String slot : List.of("slot.weapon.mainhand", "slot.weapon.offhand", "slot.armor.head",
@@ -115,7 +115,7 @@ final class BedrockItemAnimationTest {
                             field.equals("damage") ? duration : 0, field.equals("knockback") ? duration : 0,
                             field.equals("dismount") ? duration : 0);
             final var item = new BedrockItemAnimation.Item("fixture", 0, false,
-                    new ItemAnimationData(null, List.of(), null, kinetic));
+                    new ItemAnimationData(null, List.of(), null, kinetic, false));
             final var queries = new BedrockItemAnimation(item, BedrockItemAnimation.Item.EMPTY, item,
                     BedrockItemAnimation.Item.EMPTY, 0).queries();
             final String name = "kinetic_weapon_" + field + (field.equals("delay") ? "" : "_duration");
@@ -125,7 +125,7 @@ final class BedrockItemAnimationTest {
             final var row = value.getAsJsonObject();
             final var item = row.get("empty").getAsBoolean() ? BedrockItemAnimation.Item.EMPTY
                     : new BedrockItemAnimation.Item("fixture", 0, false,
-                            new ItemAnimationData(null, List.of(), row.get("ticks").getAsInt(), null));
+                            new ItemAnimationData(null, List.of(), row.get("ticks").getAsInt(), null, false));
             assertEquals(row.get("value").getAsFloat(), new BedrockItemAnimation(item,
                     BedrockItemAnimation.Item.EMPTY, item, BedrockItemAnimation.Item.EMPTY, 0).queries().get("base_swing_duration"));
         }
@@ -134,7 +134,7 @@ final class BedrockItemAnimationTest {
             final List<String> tags = new ArrayList<>();
             for (final var tag : row.getAsJsonArray("tags")) tags.add(tag.getAsString());
             final var item = new BedrockItemAnimation.Item("fixture", 0, false,
-                    new ItemAnimationData(null, tags, null, null));
+                    new ItemAnimationData(null, tags, null, null, false));
             final var queries = BedrockItemAnimation.equipmentQueries(Map.of("slot.weapon.mainhand", item));
             assertEquals(row.get("value").getAsFloat() != 0,
                     query(queries, "equipped_item_any_tag", arguments(row.getAsJsonArray("args"))));

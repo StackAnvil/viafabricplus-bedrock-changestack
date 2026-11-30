@@ -102,15 +102,18 @@ final class BedrockEquippedAttachableTest {
     void nativeArmorCheckFollowsArmorItemsWolfArmorAndHarnessTag() {
         for (final String identifier : List.of("minecraft:copper_helmet", "minecraft:netherite_boots",
                 "minecraft:turtle_helmet", "minecraft:elytra", "minecraft:wolf_armor")) {
-            assertTrue(BedrockPlayerAttachables.armor(identifier, List.of()), identifier);
+            assertTrue(BedrockPlayerAttachables.armor(identifier, List.of(), false), identifier);
         }
-        assertTrue(BedrockPlayerAttachables.armor("minecraft:black_harness", List.of("minecraft:harness")));
-        assertTrue(BedrockPlayerAttachables.armor("example:saddlebag", List.of("minecraft:harness")));
+        assertTrue(BedrockPlayerAttachables.armor("minecraft:black_harness", List.of("minecraft:harness"), false));
+        assertTrue(BedrockPlayerAttachables.armor("example:saddlebag", List.of("minecraft:harness"), false));
         for (final String identifier : List.of("minecraft:black_harness", "minecraft:iron_horse_armor",
                 "minecraft:carved_pumpkin", "minecraft:skull", "example:crown")) {
-            assertFalse(BedrockPlayerAttachables.armor(identifier, List.of()), identifier);
+            assertFalse(BedrockPlayerAttachables.armor(identifier, List.of(), false), identifier);
         }
-        assertFalse(BedrockPlayerAttachables.armor(null, List.of("minecraft:is_armor")));
+        assertFalse(BedrockPlayerAttachables.armor(null, List.of("minecraft:is_armor"), false));
+        // A custom component item worn in a native armor slot is armor, so hide_armor removes its attachable.
+        assertTrue(BedrockPlayerAttachables.armor("example:crown", List.of(), true));
+        assertFalse(admits(EquipmentSlot.HEAD, BedrockPlayerAttachables.armor("example:crown", List.of(), true), Map.of("hide_armor", true)));
     }
 
     private static boolean admits(final EquipmentSlot slot, final boolean armor, final Map<String, Boolean> rendering) {

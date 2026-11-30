@@ -40,6 +40,27 @@ final class FogStack {
      */
     static @Nullable FogSetting resolve(final FogState state, final String medium, final List<@Nullable String> biomes,
                                         final float distance) {
+        final float[] mixed = walk(state, medium, biomes, false, distance);
+        return mixed == null ? null : setting(mixed);
+    }
+
+    /**
+     * Native resolves the water transition through the same weighted walk (0x142149e30). A setting without
+     * {@code transition_fog} counts as undefined, and the remaining weight adds a zeroed transition (0x152945780,
+     * copied from the zeroed setting by 0x1421ccd30): black initial fog at distance 0 that ends after 0 seconds.
+     *
+     * @return the blended transition in blocks, which ends at once when no layer defines one
+     */
+    static FogTransition resolveTransition(final FogState state, final String medium, final List<@Nullable String> biomes,
+                                           final float distance) {
+        final float[] mixed = walk(state, medium, biomes, true, distance);
+        if (mixed == null) return FogTransition.NONE;
+        return new FogTransition(setting(mixed), mixed[5], mixed[6], mixed[7], mixed[8]);
+    }
+
+    /** Mixes color, start and end, and for transitions also min_percent, mid_seconds, mid_percent and max_seconds. */
+    private static float @Nullable [] walk(final FogState state, final String medium, final List<@Nullable String> biomes,
+                                           final boolean transitions, final float distance) {
         final List<List<FogState.@Nullable Distance>> layers = new ArrayList<>();
         for (int i = state.layers().size() - 1; i >= 0; i--) {
             layers.add(Collections.singletonList(state.layers().get(i).distances().get(medium)));
@@ -53,33 +74,47 @@ final class FogStack {
         layers.add(Collections.singletonList(state.defaults().get(medium)));
 
         float weight = 1F;
-        float red = 0, green = 0, blue = 0, start = 0, end = 0;
+        final float[] mixed = new float[9];
         for (final var layer : layers) {
             if (layer.isEmpty()) continue;
             int defined = 0;
-            float layerRed = 0, layerGreen = 0, layerBlue = 0, layerStart = 0, layerEnd = 0;
+            final float[] sum = new float[mixed.length];
             for (final FogState.Distance sample : layer) {
-                if (sample == null) continue;
+                if (sample == null || transitions && sample.transition() == null) continue;
                 defined++;
-                layerRed += (sample.color() >> 16 & 255) / 255F;
-                layerGreen += (sample.color() >> 8 & 255) / 255F;
-                layerBlue += (sample.color() & 255) / 255F;
-                layerStart += sample.start(distance);
-                layerEnd += sample.end(distance);
+                add(sum, sample, transitions, distance);
             }
             final float share = weight / layer.size();
-            red += layerRed * share;
-            green += layerGreen * share;
-            blue += layerBlue * share;
-            start += layerStart * share;
-            end += layerEnd * share;
-            if (defined == layer.size()) return new FogSetting(red, green, blue, start, end);
+            for (int i = 0; i < mixed.length; i++) {
+                mixed[i] += sum[i] * share;
+            }
+            if (defined == layer.size()) return mixed;
             weight *= 1F - (float) defined / layer.size();
         }
         // Native would resolve black fog at distance 0 here. No defined layer usually means the world's fog data has
         // not arrived, so keep Java fog instead.
         if (weight >= 1F) return null;
         // Native fills the rest with a zeroed setting: black, start and end 0 (0x152945670, set by 0x1421ccd30).
-        return new FogSetting(red, green, blue, start, end);
+        return mixed;
+    }
+
+    private static void add(final float[] sum, final FogState.Distance sample, final boolean transitions, final float distance) {
+        final FogState.Transition transition = transitions ? sample.transition() : null;
+        final FogState.Distance setting = transition == null ? sample : transition.initial();
+        sum[0] += (setting.color() >> 16 & 255) / 255F;
+        sum[1] += (setting.color() >> 8 & 255) / 255F;
+        sum[2] += (setting.color() & 255) / 255F;
+        sum[3] += setting.start(distance);
+        sum[4] += setting.end(distance);
+        if (transition != null) {
+            sum[5] += transition.minPercent();
+            sum[6] += transition.midSeconds();
+            sum[7] += transition.midPercent();
+            sum[8] += transition.maxSeconds();
+        }
+    }
+
+    private static FogSetting setting(final float[] mixed) {
+        return new FogSetting(mixed[0], mixed[1], mixed[2], mixed[3], mixed[4]);
     }
 }

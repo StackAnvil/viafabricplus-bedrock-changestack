@@ -14,6 +14,10 @@ record FogSetting(float red, float green, float blue, float start, float end) {
         return new FogSetting(red, green, blue, this.start, this.end);
     }
 
+    FogSetting scaleDistance(final float scale) {
+        return new FogSetting(this.red, this.green, this.blue, this.start * scale, this.end * scale);
+    }
+
     /** Matches the native operand order: colors use target * f + previous * (1 - f), distances previous + (target - previous) * f. */
     FogSetting toward(final FogSetting target, final float rate) {
         final float keep = 1F - rate;

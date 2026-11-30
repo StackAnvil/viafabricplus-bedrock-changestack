@@ -7,7 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render.light;
 
 import net.minecraft.util.Mth;
 
-/** Inputs to the classic Bedrock 1.26.51 light-image builder. */
+/** Inputs to the classic Bedrock 1.26.60 light-image builders. */
 public final class BedrockLightmapMath {
     private static final float[] BRIGHTNESS = {
         0F, 0.017543857917189598F, 0.03703703731298447F, 0.05882352590560913F,
@@ -69,6 +69,12 @@ public final class BedrockLightmapMath {
     }
 
     public static float darknessPulse(final long worldTick, final float partialTick, final float intensity) {
-        return Math.max((float) Math.cos((worldTick - partialTick) * 0.07853981852531433F) * 0.45F * intensity, 0F);
+        return darknessPulse(worldTick, partialTick, intensity, false);
+    }
+
+    /** The End image builder scales the same cosine pulse by 0.2 instead of 0.45. */
+    public static float darknessPulse(final long worldTick, final float partialTick, final float intensity, final boolean end) {
+        final float scale = end ? 0.2F : 0.45F;
+        return Math.max((float) Math.cos((worldTick - partialTick) * 0.07853981852531433F) * scale * intensity, 0F);
     }
 }

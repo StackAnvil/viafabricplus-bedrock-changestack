@@ -35,7 +35,8 @@ public record BedrockItemMetadata(String identifier, ItemAnimationData animation
                 new ItemAnimationData.KineticWeapon(value.getIntOr("delay", 0),
                         value.getIntOr("damage_duration", 0), value.getIntOr("knockback_duration", 0),
                         value.getIntOr("dismount_duration", 0))).orElse(null);
-        return new BedrockItemMetadata(identifier, new ItemAnimationData(useDuration, tags, swingTicks, kinetic),
+        return new BedrockItemMetadata(identifier, new ItemAnimationData(useDuration, tags, swingTicks, kinetic,
+                animation.getBooleanOr("wearable_armor", false)),
                 tag.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG).orElse(null),
                 tag.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG).orElse(false));
     }

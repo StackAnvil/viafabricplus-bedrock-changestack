@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.FogType;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import org.jetbrains.annotations.Nullable;
@@ -29,9 +30,14 @@ import org.joml.Vector3f;
 
 public final class BedrockFog {
     private static final FogSession SESSION = new FogSession();
+    private static final FogFrame STATE = new FogFrame();
     private static @Nullable ClientPacketListener owner;
-    /** Dry-air fog after the latest frame's blend, or null when that frame used Java fog. */
+    /** Native fog after the latest frame's blend, or null when that frame used Java fog. */
     private static @Nullable FogSetting frame;
+    /** The fog distance that caps the latest frame, shorter while the camera is in water. */
+    private static float frameDistance;
+    private static boolean frameAir;
+    private static long frameNanos;
 
     private BedrockFog() {
     }
@@ -44,7 +50,7 @@ public final class BedrockFog {
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             BedrockEndSkyTexture.clear();
             owner = listener;
-            frame = null;
+            clearFrame();
             final long generation = SESSION.begin();
             ClientPlayNetworking.registerReceiver(FogPayload.TYPE, (payload, context) -> {
                 if (client.getConnection() == listener) SESSION.accept(generation, payload.state());
@@ -54,7 +60,7 @@ public final class BedrockFog {
             // Disconnect can run on Netty; retire GPU resources on the client thread, for this listener only.
             if (owner == listener) {
                 owner = null;
-                frame = null;
+                clearFrame();
                 SESSION.clear();
                 BedrockEndSkyTexture.clear();
             }
@@ -62,32 +68,54 @@ public final class BedrockFog {
     }
 
     /**
-     * Advances the dry-air fog once per frame, before vision and camera modifiers, and returns its color.
+     * Advances the native fog once per frame, before vision and camera modifiers, and returns its color.
      *
      * @return the blended color, or null to keep Java's fog for this frame
      */
     public static @Nullable Vector3f frameColor(final Camera camera, final ClientLevel level, final int renderChunks) {
         final Dimension dimension = BedrockLightmapExtractor.dimension(Minecraft.getInstance());
-        FogSetting target = null;
-        if (active(dimension, camera, level)) {
-            target = FogStack.resolve(SESSION.snapshot(), "air", biomes(camera, level), fogDistance(renderChunks * 16F));
+        final FogType fluid = camera.getFluidInCamera();
+        final boolean spectator = camera.entity() instanceof Player player && player.isSpectator();
+        final String medium = owner != null && owner == Minecraft.getInstance().getConnection()
+            ? medium(dimension, fluid, spectator, level.getRainLevel(1F), level.getThunderLevel(1F)) : null;
+        final long now = System.nanoTime();
+        final float seconds = frameNanos == 0L ? 0F : (now - frameNanos) / 1.0E9F;
+        frameNanos = now;
+        final boolean water = fluid == FogType.WATER;
+        final float distance = water ? submergedDistance(fogDistance(renderChunks * 16F)) : fogDistance(renderChunks * 16F);
+        final List<@Nullable String> biomes = medium == null ? List.of() : biomes(camera, level);
+        final FogSetting target = medium == null ? null : FogStack.resolve(SESSION.snapshot(), medium, biomes, distance);
+        if (target == null) {
+            clearFrame();
+            return null;
         }
-        if (target != null) {
-            // Native blends the clock-modulated color (0x145373c82 precedes the blend at 0x145373e20).
-            final Vector3f rgb = color(new Vector3f(target.red(), target.green(), target.blue()), dimension, level.getOverworldClockTime());
-            target = target.withColor(rgb.x, rgb.y, rgb.z);
+        final long time = level.getOverworldClockTime();
+        FogTransition transition = FogTransition.NONE;
+        if (water) {
+            transition = FogStack.resolveTransition(SESSION.snapshot(), medium, biomes, distance);
+            transition = transition.withInitial(modulate(transition.initial(), dimension, time));
         }
-        frame = advance(frame, target);
-        return frame == null ? null : new Vector3f(frame.red(), frame.green(), frame.blue());
+        // Native modulates the clock color before the blend (0x145373c82 precedes the blend at 0x145373e20).
+        frame = STATE.advance(water, fluid == FogType.LAVA, fluid == FogType.POWDER_SNOW, modulate(target, dimension, time),
+            transition, seconds, (float) camera.position().y, level.getSeaLevel());
+        frameDistance = distance;
+        frameAir = medium.equals("air");
+        return new Vector3f(frame.red(), frame.green(), frame.blue());
     }
 
-    /**
-     * Native 1.26.60.5 keeps the previous frame's air fog and moves it toward each new target. The first frame and a
-     * frame after a camera medium change take the target directly (0x145373cd6..0x145373d0f).
-     */
-    static @Nullable FogSetting advance(final @Nullable FogSetting previous, final @Nullable FogSetting target) {
-        if (target == null) return null;
-        return previous == null ? target : previous.toward(target, FogSetting.AIR_RATE);
+    /** Whether the latest frame rendered native water fog instead of Java's water vision ramp. */
+    public static boolean nativeWater(final Camera camera) {
+        return frame != null && camera.getFluidInCamera() == FogType.WATER;
+    }
+
+    private static FogSetting modulate(final FogSetting setting, final @Nullable Dimension dimension, final long time) {
+        final Vector3f rgb = color(new Vector3f(setting.red(), setting.green(), setting.blue()), dimension, time);
+        return setting.withColor(rgb.x, rgb.y, rgb.z);
+    }
+
+    private static void clearFrame() {
+        frame = null;
+        STATE.reset();
     }
 
     /** The camera biome at each native sample position around the floored camera position. */
@@ -102,21 +130,28 @@ public final class BedrockFog {
         return biomes;
     }
 
-    private static boolean active(final @Nullable Dimension dimension, final Camera camera, final ClientLevel level) {
-        return owner != null && owner == Minecraft.getInstance().getConnection()
-            && supported(dimension, camera.getFluidInCamera(), level.getRainLevel(1F), level.getThunderLevel(1F));
-    }
-
     public static boolean endSky() {
         final var minecraft = Minecraft.getInstance();
-        return minecraft.level != null && BedrockLightmapExtractor.dimension(minecraft) == Dimension.END && frame != null;
+        return minecraft.level != null && BedrockLightmapExtractor.dimension(minecraft) == Dimension.END && frame != null && frameAir;
     }
 
-    static boolean supported(final @Nullable Dimension dimension, final FogType medium, final float rain, final float thunder) {
-        return dimension != null && medium == FogType.NONE && rain <= 0 && thunder <= 0;
+    /**
+     * Native selects the medium per frame (0x145383570): water, then lava and powder snow unless the camera's player
+     * is a spectator, then weather or air. Rain and thunder still keep Java's air fog here, because the native weather
+     * weight (Weather+0x4c, read at 0x145373218) has no established writer.
+     *
+     * @return the fog medium, or null to keep Java's fog
+     */
+    static @Nullable String medium(final @Nullable Dimension dimension, final FogType fluid, final boolean spectator,
+                                   final float rain, final float thunder) {
+        if (dimension == null) return null;
+        if (fluid == FogType.WATER) return "water";
+        if (fluid == FogType.LAVA && !spectator) return "lava";
+        if (fluid == FogType.POWDER_SNOW && !spectator) return "powder_snow";
+        return rain <= 0 && thunder <= 0 ? "air" : null;
     }
 
-    public static Vector3f color(final Vector3f rgb, final Dimension dimension, final long time) {
+    public static Vector3f color(final Vector3f rgb, final @Nullable Dimension dimension, final long time) {
         if (dimension == Dimension.OVERWORLD) {
             final float angle = BedrockLightmapMath.overworldAngle(time, 0F);
             final float daylight = Mth.clamp((float) Math.cos(angle * ((float) Math.PI * 2F)) * 2F + 0.5F, 0F, 1F);
@@ -127,9 +162,9 @@ public final class BedrockFog {
 
     public static void applyDistance(final FogData fog, final Camera camera, final ClientLevel level, final float renderDistance) {
         final Dimension dimension = BedrockLightmapExtractor.dimension(Minecraft.getInstance());
-        if (!active(dimension, camera, level)) return;
+        if (frame == null || dimension == null) return;
         boolean livingDragon = false;
-        if (dimension == Dimension.END) {
+        if (dimension == Dimension.END && frameAir) {
             // Native retains an admitted dragon across a distant teleport, until its actor lifetime ends.
             for (final var entity : level.entitiesForRendering()) {
                 if (entity.getType() == EntityTypes.ENDER_DRAGON && entity.isAlive()) {
@@ -138,7 +173,7 @@ public final class BedrockFog {
                 }
             }
         }
-        final Range range = range(dimension, livingDragon, frame, renderDistance);
+        final Range range = range(dimension, livingDragon, frame, frameDistance);
         if (range == null) return;
         fog.environmentalStart = range.start;
         fog.environmentalEnd = range.end;
@@ -146,10 +181,12 @@ public final class BedrockFog {
         fog.cloudEnd = Math.min(fog.cloudEnd, range.end);
     }
 
+    /**
+     * @param distance the native fog distance for this frame, from {@link #fogDistance} or {@link #submergedDistance}
+     */
     static @Nullable Range range(final @Nullable Dimension dimension, final boolean livingDragon,
-                                 final @Nullable FogSetting setting, final float renderDistance) {
+                                 final @Nullable FogSetting setting, final float distance) {
         if (dimension == null) return null;
-        final float distance = fogDistance(renderDistance);
         // The dragon replaces distances with 0..100 even without a command, before the render distance cap.
         // The ordinary color path remains intact.
         if (dimension == Dimension.END && livingDragon) return cap(0, 100, distance);
@@ -160,6 +197,16 @@ public final class BedrockFog {
     static float fogDistance(final float renderDistance) {
         final float margin = renderDistance <= 64 ? renderDistance / 16F : renderDistance <= 80 ? 8F : 16F;
         return renderDistance - margin;
+    }
+
+    /**
+     * In water, native shortens the fog distance by clamp(distance / 2, 48, 160) - 36 blocks (0x14537157a..0x14537159d,
+     * written to the fog distance at +0x40c). That distance scales render-relative settings and caps the final fog.
+     * Native skips this when a render-mode service reports true (0x1453716d8, vtable +0x228); the same check selects the
+     * alternate fog registry 0x152946200 in 0x145372970. The classic renderer modeled here takes the shorter distance.
+     */
+    static float submergedDistance(final float distance) {
+        return distance - (Mth.clamp(distance * 0.5F, 48F, 160F) - 36F);
     }
 
     /** Native final fog keeps the end within 0..distance and starts at least 4 to 96 blocks before it. */

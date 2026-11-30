@@ -5,9 +5,13 @@
  */
 package com.viaversion.viafabricplus.bedrock.block;
 
+import net.minecraft.SharedConstants;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.block.state.BlockState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -58,5 +62,18 @@ class BedrockCauldronLiquidsTest {
         assertFalse(BedrockCauldronLiquids.store(key, OptionalInt.of(0xFF385DC6)));
         assertTrue(BedrockCauldronLiquids.store(key, OptionalInt.empty()));
         assertEquals(JAVA_WATER, BedrockCauldronLiquids.tint(JAVA).getFirst().colorInWorld(null, null, BlockPos.of(key)));
+    }
+
+    @Test
+    void worldsBeforeOneTwentyMixTheOlderNativeEffectColors() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final List<MobEffectInstance> swiftness = List.of(new MobEffectInstance(MobEffects.SPEED, 3600));
+        assertEquals(0xFF33EBFF, BedrockCauldronLiquids.mix(swiftness, false));
+        assertEquals(0xFF7CAFC6, BedrockCauldronLiquids.mix(swiftness, true));
+        // Haste has one native color, and strength II counts twice.
+        final List<MobEffectInstance> mixed = List.of(new MobEffectInstance(MobEffects.HASTE, 3600),
+            new MobEffectInstance(MobEffects.STRENGTH, 3600, 1));
+        assertEquals(0xFFAA582D, BedrockCauldronLiquids.mix(mixed, true));
     }
 }

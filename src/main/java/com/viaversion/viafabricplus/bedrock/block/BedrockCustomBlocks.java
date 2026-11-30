@@ -9,7 +9,6 @@ import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -44,7 +43,7 @@ public final class BedrockCustomBlocks {
         final var holder = (CachedState) state;
         final CachedVisual cached = holder.viaFabricPlusBedrock$customVisual();
         if (cached != null && cached.snapshot() == current) return cached.visual();
-        final Visual visual = current.visuals().isEmpty() ? null : current.visuals().get(Block.getId(state));
+        final Visual visual = current.visuals().isEmpty() ? null : current.visuals().get(BedrockCarrierBlock.visualId(state));
         holder.viaFabricPlusBedrock$customVisual(new CachedVisual(current, visual));
         return visual;
     }

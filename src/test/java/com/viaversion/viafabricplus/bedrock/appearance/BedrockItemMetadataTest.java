@@ -27,7 +27,7 @@ final class BedrockItemMetadataTest {
     void sharesOneDefensiveReadAcrossRepeatedSkinAndAttachableQueries() {
         final var data = spy(CustomData.of(tag()));
         final var expected = new ItemAnimationData(72, List.of("minecraft:is_spear"), 9,
-                new ItemAnimationData.KineticWeapon(4, 11, 12, 13));
+                new ItemAnimationData.KineticWeapon(4, 11, 12, 13), true);
         final var metadata = BedrockItemMetadata.get(data);
         assertEquals("fixture:spear", metadata.identifier());
         assertEquals(expected, metadata.animation());
@@ -96,6 +96,7 @@ final class BedrockItemMetadataTest {
         kinetic.putInt("knockback_duration", 12);
         kinetic.putInt("dismount_duration", 13);
         animation.put("kinetic_weapon", kinetic);
+        animation.putBoolean("wearable_armor", true);
         tag.put(ItemDataRewriter.BEDROCK_ANIMATION_TAG, animation);
         // Native server items can carry much more data than the animation queries actually need.
         for (int index = 0; index < 256; index++) {

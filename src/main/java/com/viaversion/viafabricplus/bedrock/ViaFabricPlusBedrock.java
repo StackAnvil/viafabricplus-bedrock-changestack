@@ -116,6 +116,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockCommandBlockScreen;
 import com.viaversion.viafabricplus.bedrock.screen.CommandBlockEditPayload;
+import com.viaversion.viafabricplus.bedrock.screen.CommandMinecartEditPayload;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockNativeUiHurt;
@@ -235,6 +236,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
         BedrockItemUse.register();
         PayloadTypeRegistry.serverboundPlay().register(CommandBlockEditPayload.TYPE, CommandBlockEditPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CommandMinecartEditPayload.TYPE, CommandMinecartEditPayload.CODEC);
         BedrockCommandBlockScreen.register();
         PayloadTypeRegistry.serverboundPlay().register(PlayerPredictionPayload.TYPE, PlayerPredictionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PlayerMiningInputPayload.TYPE, PlayerMiningInputPayload.CODEC);

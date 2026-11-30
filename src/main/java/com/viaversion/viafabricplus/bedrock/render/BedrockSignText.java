@@ -8,7 +8,10 @@ package com.viaversion.viafabricplus.bedrock.render;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.client.gui.Font;
@@ -20,32 +23,40 @@ import net.minecraft.util.StringDecomposer;
 /**
  * Wraps sign text into rows like the Bedrock 1.26.60.5 client. The native layout (0x140e69dd0) breaks lines at spaces
  * and line breaks, and all lines share one budget of four rows. A word wider than the row is broken with a hyphen
- * (0x140e6b010). Java clips each line at the row width instead. Without PersistFormatting, the native client draws each
- * row without the formatting of the rows before it, including the rows of a wrapped line (0x146a94fe0).
+ * (0x140e6b010) unless the game language turns hyphens off. Java clips each line at the row width instead. Without
+ * PersistFormatting, the native client draws each row without the formatting of the rows before it, including the rows
+ * of a wrapped line (0x146a94fe0).
  */
 public final class BedrockSignText {
     public static final int STANDING_WIDTH = 89;
     public static final int HANGING_WIDTH = 60;
     static final int ROWS = 4;
+    /** Native 0x14049f470 turns hyphenation off for exactly these language codes. */
+    private static final Set<String> UNHYPHENATED_LANGUAGES = Set.of("ja_jp", "ko_kr", "zh_cn", "zh_tw");
 
     private BedrockSignText() {}
+
+    /** Whether the native client breaks long words with a hyphen in this language. */
+    public static boolean hyphenatesLanguage(final String languageCode) {
+        return !UNHYPHENATED_LANGUAGES.contains(languageCode.toLowerCase(Locale.ROOT));
+    }
 
     /**
      * Prepares the messages of one sign face for {@code SignText.getRenderMessages}, which caches the result. The
      * first message lays out the whole face. Each call then returns the next row.
      */
     public static Function<Component, FormattedCharSequence> rows(final Font font, final List<Component> messages, final int width,
-                                                                  final boolean persistFormatting) {
+                                                                  final boolean persistFormatting, final boolean hyphenate) {
         final FormattedCharSequence[][] rows = {null};
         final int[] next = {0};
         return message -> {
-            if (rows[0] == null) rows[0] = rows(messages, width, persistFormatting, glyphs -> font.width(sequence(glyphs)));
+            if (rows[0] == null) rows[0] = rows(messages, width, persistFormatting, hyphenate, glyphs -> font.width(sequence(glyphs)));
             return next[0] < rows[0].length ? rows[0][next[0]++] : FormattedCharSequence.EMPTY;
         };
     }
 
     static FormattedCharSequence[] rows(final List<Component> messages, final int width, final boolean persistFormatting,
-                                        final ToIntFunction<List<Glyph>> measure) {
+                                        final boolean hyphenate, final ToIntFunction<List<Glyph>> measure) {
         final List<List<Glyph>> lines = new ArrayList<>(messages.size());
         final List<Style> bases = new ArrayList<>(messages.size());
         for (final Component message : messages) {
@@ -61,7 +72,7 @@ public final class BedrockSignText {
         }
         final FormattedCharSequence[] result = new FormattedCharSequence[messages.size()];
         Arrays.fill(result, FormattedCharSequence.EMPTY);
-        final List<List<Glyph>> rows = layout(lines, persistFormatting ? null : bases, width, measure);
+        final List<List<Glyph>> rows = layout(lines, persistFormatting ? null : bases, width, hyphenate, measure);
         for (int i = 0; i < Math.min(result.length, rows.size()); i++) result[i] = sequence(rows.get(i));
         return result;
     }
@@ -71,29 +82,51 @@ public final class BedrockSignText {
      * continue a wrapped line start again from the base style of their line.
      */
     static List<List<Glyph>> layout(final List<List<Glyph>> lines, final List<Style> bases, final int width,
-                                    final ToIntFunction<List<Glyph>> measure) {
+                                    final boolean hyphenate, final ToIntFunction<List<Glyph>> measure) {
         final List<List<Glyph>> rows = new ArrayList<>(ROWS);
-        final int hyphenWidth = measure.applyAsInt(List.of(new Glyph('-', Style.EMPTY, false)));
+        final int hyphenWidth = hyphenate ? measure.applyAsInt(List.of(new Glyph('-', Style.EMPTY, false))) : -1;
         for (int i = 0; i < lines.size() && rows.size() < ROWS; i++) {
             final List<Glyph> line = lines.get(i);
             final int first = rows.size();
             if (line.isEmpty()) rows.add(line);
             else wrap(line, width, hyphenWidth, measure, rows);
             if (bases == null) continue;
-            for (int row = first + 1; row < rows.size(); row++) rows.set(row, restart(rows.get(row), bases.get(i)));
+            Style previous = first < rows.size() && !rows.get(first).isEmpty() ? rows.get(first).getLast().style() : bases.get(i);
+            for (int row = first + 1; row < rows.size(); row++) {
+                final List<Glyph> original = rows.get(row);
+                rows.set(row, restart(original, bases.get(i), previous));
+                if (!original.isEmpty()) previous = original.getLast().style();
+            }
         }
         return rows;
     }
 
-    /** Drops the formatting carried in from the previous row. Formatting that starts within the row still applies. */
-    private static List<Glyph> restart(final List<Glyph> row, final Style base) {
+    /**
+     * Draws a continuation row from the line's base style, as the native row text holds only its own formatting codes.
+     * Each code in the row changes only what it sets. A bold code in an earlier row does not reach a later color code.
+     * {@code previous} is the style before the row's first glyph.
+     */
+    private static List<Glyph> restart(final List<Glyph> row, final Style base, final Style previous) {
         final List<Glyph> result = new ArrayList<>(row.size());
-        boolean carried = true;
+        Style before = previous;
+        Style current = base;
         for (final Glyph glyph : row) {
-            carried &= !glyph.styleStart();
-            result.add(carried ? new Glyph(glyph.codePoint(), base, false) : glyph);
+            if (glyph.styleStart()) current = applyCode(current, before, glyph.style());
+            result.add(new Glyph(glyph.codePoint(), current, glyph.styleStart()));
+            before = glyph.style();
         }
         return result;
+    }
+
+    /** Applies the style change between two adjacent parts, which is the effect of the code that separates them. */
+    private static Style applyCode(Style current, final Style before, final Style after) {
+        if (!Objects.equals(before.getColor(), after.getColor())) current = current.withColor(after.getColor());
+        if (before.isBold() != after.isBold()) current = current.withBold(after.isBold());
+        if (before.isItalic() != after.isItalic()) current = current.withItalic(after.isItalic());
+        if (before.isUnderlined() != after.isUnderlined()) current = current.withUnderlined(after.isUnderlined());
+        if (before.isStrikethrough() != after.isStrikethrough()) current = current.withStrikethrough(after.isStrikethrough());
+        if (before.isObfuscated() != after.isObfuscated()) current = current.withObfuscated(after.isObfuscated());
+        return current;
     }
 
     private static void wrap(final List<Glyph> line, final int width, final int hyphenWidth,
@@ -132,10 +165,10 @@ public final class BedrockSignText {
         if (!current.isEmpty()) rows.add(current);
     }
 
-    /** Splits the longest fitting head from the text. A hyphen marks a break inside a word. */
+    /** Splits the longest fitting head from the text. A hyphen marks a break inside a word. A negative hyphen width turns hyphens off. */
     private static Split split(final List<Glyph> text, final int width, final int hyphenWidth, final ToIntFunction<List<Glyph>> measure) {
         final int plain = fit(text, width, 0, measure);
-        if (!hyphenates(text, plain)) return new Split(text.subList(0, plain), text.size() - plain);
+        if (hyphenWidth < 0 || !hyphenates(text, plain)) return new Split(text.subList(0, plain), text.size() - plain);
         final int hyphenated = fit(text, width, hyphenWidth, measure);
         if (!hyphenates(text, hyphenated)) return new Split(text.subList(0, plain), text.size() - plain);
         final List<Glyph> head = new ArrayList<>(text.subList(0, hyphenated));

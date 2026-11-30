@@ -8,7 +8,6 @@ package com.viaversion.viafabricplus.bedrock.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling.Definition;
@@ -22,13 +21,13 @@ public final class BedrockCustomCulling {
 
     public static boolean visible(final BlockGetter level, final BlockPos pos, final BlockState state, final List<Rule> rules) {
         final var definitions = BedrockCustomBlockResources.currentCulling();
-        final Definition own = definitions.get(Block.getId(state));
+        final Definition own = definitions.get(BedrockCarrierBlock.visualId(state));
         if (own == null) return true;
         for (Rule rule : rules) {
             final Direction direction = Direction.valueOf(rule.direction().name());
             final BlockState neighbor = level.getBlockState(pos.relative(direction));
-            final Definition other = definitions.get(Block.getId(neighbor));
-            final var physical = BedrockCustomBlockResources.current().get(Block.getId(neighbor));
+            final Definition other = definitions.get(BedrockCarrierBlock.visualId(neighbor));
+            final var physical = BedrockCustomBlockResources.current().get(BedrockCarrierBlock.visualId(neighbor));
             final boolean opaque = physical != null ? physical.occluding() : neighbor.isSolidRender();
             if (hidden(own, other, opaque, rule)) return false;
         }

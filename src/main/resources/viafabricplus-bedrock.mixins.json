@@ -73,6 +73,7 @@
     "features.block.MixinBambooStalkBlock",
     "features.block.MixinBedBlock",
     "features.item.MixinConsumable",
+    "features.item.MixinCompassAngleState",
     "features.block.MixinBlockBehaviour_Properties",
     "features.block.MixinBlockColors",
     "features.block.MixinCactusBlock",

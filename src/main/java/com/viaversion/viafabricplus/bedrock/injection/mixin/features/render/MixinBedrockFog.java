@@ -7,14 +7,16 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
-import net.minecraft.client.renderer.fog.environment.AtmosphericFogEnvironment;
 import net.minecraft.client.renderer.fog.environment.FogEnvironment;
+import net.minecraft.client.renderer.fog.environment.MobEffectFogEnvironment;
 import org.joml.Vector3fc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -35,7 +37,13 @@ public abstract class MixinBedrockFog {
                                  final ClientLevel level, final float distance, final DeltaTracker delta,
                                  final Operation<Void> original) {
         original.call(environment, fog, camera, level, distance, delta);
-        // Fluid and status-effect environments retain their own distance rules.
-        if (environment instanceof AtmosphericFogEnvironment) BedrockFog.applyDistance(fog, camera, level, distance);
+        // Blindness and darkness keep their own distance rules.
+        if (!(environment instanceof MobEffectFogEnvironment)) BedrockFog.applyDistance(fog, camera, level, distance);
+    }
+
+    @WrapOperation(method = "computeFogColor", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getWaterVision()F"))
+    private float nativeWaterVision(final LocalPlayer player, final Operation<Float> original, @Local(argsOnly = true) final Camera camera) {
+        // Native water fog has its own transition and depth rules and no Java water-vision brightening.
+        return BedrockFog.nativeWater(camera) ? 0F : original.call(player);
     }
 }

@@ -74,4 +74,11 @@ class BedrockLightmapMathTest {
         assertEquals(0F, BedrockLightmapMath.darknessPulse(40L, 0F, 1F));
         assertEquals(0F, BedrockLightmapMath.darknessPulse(0L, 0F, 0F));
     }
+
+    @Test
+    void endDarknessPulseUsesTheSmallerNativeEndScale() {
+        assertEquals(0.2F, BedrockLightmapMath.darknessPulse(0L, 0F, 1F, true));
+        assertEquals(0.45F, BedrockLightmapMath.darknessPulse(0L, 0F, 1F, false));
+        assertEquals(0F, BedrockLightmapMath.darknessPulse(40L, 0F, 1F, true));
+    }
 }

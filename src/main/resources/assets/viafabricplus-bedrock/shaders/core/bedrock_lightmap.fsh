@@ -5,7 +5,7 @@ layout(std140) uniform BedrockLightmapInfo {
     vec4 SkyColor;
     vec4 LightLevels[4];
     vec4 Factors; // sky factor, gamma factor, darkness pulse, night vision
-    vec4 State; // lightning flash, padding
+    vec4 State; // lightning flash, End builder, End flash intensity, padding
 } lightmapInfo;
 
 layout(location = 0) in vec2 texCoord;
@@ -23,15 +23,22 @@ void main() {
         ((block * 0.6 + 0.4) * 0.6 + 0.4) * block,
         (block * block * 0.6 + 0.4) * block);
     float sky = brightness(skyLevel);
-    float skyFactor = lightmapInfo.Factors.x;
-    vec3 skyColor = vec3(sky);
-    if (lightmapInfo.State.x == 0.0) {
-        float tint = lightmapInfo.SkyColor.a * 0.3;
-        skyColor = lightmapInfo.SkyColor.rgb * sky * tint
-            + vec3((1.0 - tint) * (skyFactor * 0.95 + 0.05) * sky);
+    vec3 color;
+    if (lightmapInfo.State.y != 0.0) {
+        // The End adds flash-scaled sky light in a fixed purple tint, then lifts the sum.
+        vec3 endSky = vec3(0.8941176533699036, 0.364705890417099, 1.0) * sky * lightmapInfo.State.z;
+        color = (blockColor + endSky) * 0.75 + vec3(0.22, 0.28, 0.25);
+    } else {
+        float skyFactor = lightmapInfo.Factors.x;
+        vec3 skyColor = vec3(sky);
+        if (lightmapInfo.State.x == 0.0) {
+            float tint = lightmapInfo.SkyColor.a * 0.3;
+            skyColor = lightmapInfo.SkyColor.rgb * sky * tint
+                + vec3((1.0 - tint) * (skyFactor * 0.95 + 0.05) * sky);
+        }
+        skyColor.rg *= skyFactor * 0.65 + 0.35;
+        color = (blockColor + skyColor) * 0.96 + vec3(0.03);
     }
-    skyColor.rg *= skyFactor * 0.65 + 0.35;
-    vec3 color = (blockColor + skyColor) * 0.96 + vec3(0.03);
     float vision = lightmapInfo.Factors.w;
     if (vision > 0.0) {
         float maximum = max(max(color.r, color.g), color.b);

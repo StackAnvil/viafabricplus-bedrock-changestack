@@ -13,6 +13,7 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockSignText;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockSignText;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
@@ -45,7 +46,8 @@ public abstract class MixinAbstractSignRenderer {
         if (!BedrockInputPermissions.isBedrockConnection()) return original.call(text, filtered, prepare);
         final int width = state instanceof HangingSignRenderState ? BedrockSignText.HANGING_WIDTH : BedrockSignText.STANDING_WIDTH;
         final boolean persistFormatting = ((IBedrockSignText) text).viaFabricPlusBedrock$persistFormatting();
-        return original.call(text, filtered, BedrockSignText.rows(this.font, text.getMessages(filtered), width, persistFormatting));
+        final boolean hyphenate = BedrockSignText.hyphenatesLanguage(Minecraft.getInstance().options.languageCode);
+        return original.call(text, filtered, BedrockSignText.rows(this.font, text.getMessages(filtered), width, persistFormatting, hyphenate));
     }
 
     @WrapOperation(method = "submitSignText", at = @At(value = "INVOKE", target =

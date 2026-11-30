@@ -360,7 +360,7 @@ public final class BedrockPlayerAttachables {
                                   final Map<String, Boolean> rendering) {
         final var item = BedrockItemMetadata.get(stack == null ? null : stack.get(DataComponents.CUSTOM_DATA));
         final List<String> tags = item.animation().tags();
-        return admits(slot, armor(item.identifier(), tags), tags.contains(TRANSPARENT_TAG), firstPerson, entity.isSpectator(), rendering);
+        return admits(slot, armor(item.identifier(), tags, item.animation().wearableArmor()), tags.contains(TRANSPARENT_TAG), firstPerson, entity.isSpectator(), rendering);
     }
 
     /**
@@ -379,11 +379,11 @@ public final class BedrockPlayerAttachables {
 
     /**
      * The native armor check accepts ArmorItem, wolf armor by name and items tagged minecraft:harness. A component
-     * item also counts when its minecraft:wearable slot is an armor slot, which the Java item data does not retain.
+     * item also counts when its minecraft:wearable slot is an armor slot, which ViaBedrock marks in the item data.
      */
-    static boolean armor(final String identifier, final List<String> tags) {
+    static boolean armor(final String identifier, final List<String> tags, final boolean wearableArmor) {
         return identifier != null && (ARMOR_ITEMS.contains(identifier) || identifier.equals("minecraft:wolf_armor"))
-                || tags.contains("minecraft:harness");
+                || tags.contains("minecraft:harness") || wearableArmor;
     }
 
     /** Every vanilla item constructed as a native ArmorItem. */

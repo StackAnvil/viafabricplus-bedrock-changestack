@@ -13,6 +13,8 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.ARGB;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -31,6 +33,24 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BedrockCauldronLiquids {
     // Section builds read the colors off the render thread.
     private static final Map<Long, Integer> COLORS = new ConcurrentHashMap<>();
+    /**
+     * Effect colors that native MobEffect setup (0x1435541b0) selects for a base game version below 1.20.0. Every
+     * other effect keeps one color, which matches Java.
+     */
+    private static final Map<String, Integer> LEGACY_EFFECT_COLORS = Map.ofEntries(
+        Map.entry("minecraft:speed", 0x7CAFC6),
+        Map.entry("minecraft:slowness", 0x5A6C81),
+        Map.entry("minecraft:strength", 0x932423),
+        Map.entry("minecraft:instant_damage", 0x430A09),
+        Map.entry("minecraft:jump_boost", 0x22FF4C),
+        Map.entry("minecraft:resistance", 0x99453A),
+        Map.entry("minecraft:fire_resistance", 0xE49A3A),
+        Map.entry("minecraft:water_breathing", 0x2E5299),
+        Map.entry("minecraft:invisibility", 0x7F8392),
+        Map.entry("minecraft:night_vision", 0x1F1FA1),
+        Map.entry("minecraft:poison", 0x4E9331),
+        Map.entry("minecraft:wither", 0x352A27),
+        Map.entry("minecraft:slow_falling", 0xFFEFD1));
     private static volatile Wrapped wrapped;
 
     private BedrockCauldronLiquids() {}
@@ -55,18 +75,39 @@ public final class BedrockCauldronLiquids {
         return switch (message.kind()) {
             case WATER -> OptionalInt.empty();
             case DYE -> OptionalInt.of(message.argb());
-            case POTION -> potionColor(message.potion());
+            case POTION -> potionColor(message.potion(), message.legacyEffectColors());
         };
     }
 
     /** Bedrock mixes visible effect colors by amplifier + 1, the same rule as Java potion contents. */
-    private static OptionalInt potionColor(final String potion) {
+    private static OptionalInt potionColor(final String potion, final boolean legacyEffectColors) {
         final var level = Minecraft.getInstance().level;
         final Identifier id = Identifier.tryParse(potion);
         if (level == null || id == null) return OptionalInt.empty();
         return level.registryAccess().lookupOrThrow(Registries.POTION).get(ResourceKey.create(Registries.POTION, id))
-            .map(holder -> OptionalInt.of(new PotionContents(holder).getColor()))
+            .map(holder -> OptionalInt.of(mix(new PotionContents(holder).getAllEffects(), legacyEffectColors)))
             .orElse(OptionalInt.empty());
+    }
+
+    /** Java's PotionContents mix with the effect colors that the world's base game version selects. */
+    static int mix(final Iterable<MobEffectInstance> effects, final boolean legacyEffectColors) {
+        if (!legacyEffectColors) return PotionContents.getColorOptional(effects).orElse(PotionContents.BASE_POTION_COLOR);
+        int red = 0;
+        int green = 0;
+        int blue = 0;
+        int total = 0;
+        for (final MobEffectInstance effect : effects) {
+            if (!effect.isVisible()) continue;
+            final int color = effect.getEffect().unwrapKey()
+                .map(key -> LEGACY_EFFECT_COLORS.get(key.identifier().toString()))
+                .orElse(effect.getEffect().value().getColor());
+            final int weight = effect.getAmplifier() + 1;
+            red += weight * ARGB.red(color);
+            green += weight * ARGB.green(color);
+            blue += weight * ARGB.blue(color);
+            total += weight;
+        }
+        return total == 0 ? PotionContents.BASE_POTION_COLOR : ARGB.color(red / total, green / total, blue / total);
     }
 
     /**

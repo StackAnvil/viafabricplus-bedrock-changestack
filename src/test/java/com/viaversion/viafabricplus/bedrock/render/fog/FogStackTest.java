@@ -46,6 +46,32 @@ class FogStackTest {
     }
 
     @Test
+    void waterTransitionsWeighSamplesWithoutPassingSettingsThatLackOne() {
+        // Vanilla cold ocean water fog, with its transition_fog.
+        final var ocean = new FogState.Distance(0, 60, 0x14559B, false, new FogState.Transition(
+            new FogState.Distance(0, 0.01F, 0x14559B, false), 0.25F, 5, 0.6F, 30));
+        final var plain = new FogState.Distance(0, 60, 0x44AFF5, false);
+        final var state = new FogState(List.of(new FogState.Layer("test:no_transition", Map.of("water", plain))),
+            Map.of("minecraft:cold_ocean", new FogState.Layer("test:ocean", Map.of("water", ocean))), Map.of("water", plain));
+        final List<String> samples = new ArrayList<>();
+        for (int i = 0; i < FogStack.BIOME_SAMPLES.length; i++) {
+            samples.add(i % 3 == 0 ? "minecraft:cold_ocean" : "minecraft:plains");
+        }
+        // The command defines water fog but no transition, so a third of the transition weight reaches the ocean
+        // samples and the rest takes the zeroed default.
+        final var transition = FogStack.resolveTransition(state, "water", samples, 176);
+        assertEquals(10F, transition.maxSeconds(), 0.0001F);
+        assertEquals(5F / 3F, transition.midSeconds(), 0.0001F);
+        assertEquals(0.2F, transition.midPercent(), 0.0001F);
+        assertEquals(0.25F / 3F, transition.minPercent(), 0.0001F);
+        assertEquals(0.01F / 3F, transition.initial().end(), 0.000001F);
+        assertEquals(0x9B / 255F / 3F, transition.initial().blue(), 0.000001F);
+        // The command still takes all distance weight.
+        assertEquals(new FogSetting(0x44 / 255F, 0xAF / 255F, 0xF5 / 255F, 0, 60), FogStack.resolve(state, "water", samples, 176));
+        assertSame(FogTransition.NONE, FogStack.resolveTransition(state, "lava", samples, 176));
+    }
+
+    @Test
     void topmostCommandDefiningTheMediumReplacesBiomesAndDefaults() {
         final var blue = new FogState.Distance(8, 16, 0x0000FF, false);
         final var state = new FogState(List.of(
