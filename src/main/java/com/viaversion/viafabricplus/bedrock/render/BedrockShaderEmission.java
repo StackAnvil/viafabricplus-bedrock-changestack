@@ -157,6 +157,11 @@ public final class BedrockShaderEmission {
         FAILED.clear();
     }
 
+    /** Whether a shader pack replaces the native actor shader, so layered material inputs are unavailable. */
+    public static boolean shadersActive() {
+        return SHADERS.getAsBoolean();
+    }
+
     private static BooleanSupplier shaderState() {
         if (!FabricLoader.getInstance().isModLoaded("iris")) return () -> false;
         try {

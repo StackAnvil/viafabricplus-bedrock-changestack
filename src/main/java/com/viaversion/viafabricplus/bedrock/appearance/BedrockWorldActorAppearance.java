@@ -16,6 +16,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderEmission;
 
 /** A native world appearance replaces Java only when its entire sampled draw is supported. */
 public final class BedrockWorldActorAppearance {
@@ -95,6 +96,9 @@ public final class BedrockWorldActorAppearance {
                 for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
                     final var material = materials.material(group.getKey(), this.tint).orElse(null);
                     if (material == null) return this.unsupported("unsupported material " + group.getKey());
+                    // Pack shaders replace the native compose and cannot sample the extra layers yet.
+                    if (material.multitexture() && BedrockShaderEmission.shadersActive())
+                        return this.unsupported("shader pack multitexture");
                     if (surface.textures().size() < material.textureCount())
                         return this.unsupported("material " + group.getKey() + " needs " + material.textureCount() + " textures");
                     final List<BufferedImage> textures = new ArrayList<>();
