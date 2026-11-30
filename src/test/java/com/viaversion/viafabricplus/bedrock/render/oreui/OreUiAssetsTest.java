@@ -47,6 +47,17 @@ class OreUiAssetsTest {
         assertThrows(IOException.class, () -> assets.image("hbui/fonts/minimal.ttf"));
         assertThrows(UnsupportedOperationException.class, () -> assets.images().clear());
     }
+    @Test void resolvesTextsInTheMatchingLanguageAndFallsBackToAmericanEnglish() throws Exception {
+        final var files = files();
+        files.put("texts/en_US.lang", "hbui.gameplay.DeathScreen.youDied=You Died!\r\nhbui.gameplay.DeathScreen.respawn=Respawn\t#comment\r\n"
+                .getBytes(StandardCharsets.UTF_8));
+        files.put("texts/de_DE.lang", "hbui.gameplay.DeathScreen.youDied=Gestorben!\n".getBytes(StandardCharsets.UTF_8));
+        final var assets = read(files);
+        assertEquals("Gestorben!", assets.text("de_de", "hbui.gameplay.DeathScreen.youDied"));
+        assertEquals("Respawn", assets.text("de_de", "hbui.gameplay.DeathScreen.respawn"));
+        assertEquals("You Died!", assets.text("xx_xx", "hbui.gameplay.DeathScreen.youDied"));
+        assertEquals("missing.key", assets.text("en_us", "missing.key"));
+    }
     @Test void refusesUnregisteredMissingAndMalformedImagesDespiteAValidOuterChecksum() throws Exception {
         final var files = files(); final byte[] image = files.remove(IMAGE);
         assertThrows(IOException.class, () -> read(files));

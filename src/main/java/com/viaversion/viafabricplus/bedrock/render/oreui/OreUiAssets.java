@@ -14,12 +14,15 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipInputStream;
 
 /** The versioned OreUI stylesheet and font faces remain separate from classic JSON UI assets. */
@@ -32,6 +35,7 @@ public final class OreUiAssets {
     private final String stylesheet;
     private final List<String> images;
     private final List<String> themes;
+    private final Map<String, Map<String, String>> texts = new ConcurrentHashMap<>();
 
     private OreUiAssets(final Map<String, byte[]> files, final List<Face> faces, final String stylesheet, final List<String> images,
                         final List<String> themes) {
@@ -165,6 +169,36 @@ public final class OreUiAssets {
     public List<String> themes() {
         return this.themes.stream().map(path -> new String(this.files.get(path), StandardCharsets.UTF_8)).toList();
     }
+    /**
+     * The OreUI string for a key in the bundled language that matches a Java language code such as {@code de_de}.
+     * Missing languages and keys use {@code en_US}; a key missing there too is returned as-is.
+     */
+    public String text(final String language, final String key) {
+        for (final String candidate : new String[] {language, "en_US"}) {
+            final String value = this.texts(candidate).get(key);
+            if (value != null) return value;
+        }
+        return key;
+    }
+
+    private Map<String, String> texts(final String language) {
+        return this.texts.computeIfAbsent(language.toLowerCase(Locale.ROOT), lower -> {
+            final Map<String, String> values = new HashMap<>();
+            for (final var file : this.files.entrySet()) {
+                if (!file.getKey().startsWith("texts/") || !file.getKey().substring(6).toLowerCase(Locale.ROOT).equals(lower + ".lang"))
+                    continue;
+                for (final String line : new String(file.getValue(), StandardCharsets.UTF_8).split("\r?\n")) {
+                    final int equals = line.indexOf('=');
+                    if (line.startsWith("#") || equals <= 0) continue;
+                    // A tab starts a trailing comment in Bedrock language files.
+                    final int comment = line.indexOf('\t', equals);
+                    values.putIfAbsent(line.substring(0, equals).trim(), line.substring(equals + 1, comment < 0 ? line.length() : comment));
+                }
+            }
+            return Map.copyOf(values);
+        });
+    }
+
     byte[] font(final Face face) throws IOException {
         if (!this.faces.contains(face)) throw new IOException("OreUI face does not belong to this bundle");
         return required(this.files, face.file);

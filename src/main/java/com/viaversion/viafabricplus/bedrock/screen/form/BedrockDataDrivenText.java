@@ -26,23 +26,31 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * as Java's default font, so body text draws with the Java font at one GUI pixel per font pixel. Headers (Minecraft Ten
  * v2) and control text (Minecraft Seven v2) are vector faces; they draw from the OreUI bundle through the OreUI glyph
  * pipeline at physical resolution. Without the shaping library they fall back to the Java font, scaled to their size.
+ * Other OreUI routes reuse this renderer for their typography types.
  */
-final class BedrockDataDrivenText implements AutoCloseable {
-    /** CSS face, font size and line height in GUI pixels (rem × 5). */
-    enum Face {
-        HEADER("Minecraft Ten v2", 12F, 12F),
-        BODY(null, 9F, 9F),
-        LABEL("Minecraft Seven v2", 8F, 10F),
-        DESCRIPTION("Minecraft Seven v2", 7F, 10F),
-        INPUT("Minecraft Seven v2", 8F, 14F);
+public final class BedrockDataDrivenText implements AutoCloseable {
+    /** CSS face, font size, line height and letter spacing in GUI pixels (rem × 5). */
+    public enum Face {
+        HEADER("Minecraft Ten v2", 12F, 12F, 0F),
+        BODY(null, 9F, 9F, 0F),
+        LABEL("Minecraft Seven v2", 8F, 10F, 0F),
+        DESCRIPTION("Minecraft Seven v2", 7F, 10F, 0F),
+        INPUT("Minecraft Seven v2", 8F, 14F, 0F),
+        /** Typography {@code header3}: 3.2rem on a 4rem line with 0.04rem letter spacing. */
+        TYPOGRAPHY_HEADER3("Minecraft Ten v2", 16F, 20F, .2F),
+        /** Typography {@code body}, also used by {@code secondaryButton}: 1.6rem on a 2rem line. */
+        TYPOGRAPHY_BODY("Minecraft Seven v2", 8F, 10F, .2F),
+        /** Typography {@code primaryButton}: 2rem on a 2.4rem line. */
+        TYPOGRAPHY_PRIMARY_BUTTON("Minecraft Ten v2", 10F, 12F, .2F);
 
         final String family;
-        final float size, lineHeight;
+        public final float size, lineHeight, letterSpacing;
 
-        Face(final String family, final float size, final float lineHeight) {
+        Face(final String family, final float size, final float lineHeight, final float letterSpacing) {
             this.family = family;
             this.size = size;
             this.lineHeight = lineHeight;
+            this.letterSpacing = letterSpacing;
         }
     }
 
@@ -66,7 +74,7 @@ final class BedrockDataDrivenText implements AutoCloseable {
     private OreUiGlyphs glyphs;
     private boolean unavailable;
 
-    BedrockDataDrivenText(final Font font) { this.font = font; }
+    public BedrockDataDrivenText(final Font font) { this.font = font; }
 
     /**
      * Applies the HBUI {@code §} palette used by OreUI text (qI): colors per code, {@code §l} and {@code §o} removed,
@@ -109,7 +117,12 @@ final class BedrockDataDrivenText implements AutoCloseable {
 
     private record Key(Face face, String text, float scale) {}
 
-    float width(final Face face, final String text) {
+    /** Letter-spaced text is measured and drawn one character at a time. */
+    private static boolean spaced(final Face face, final String text) {
+        return face.letterSpacing != 0 && text.codePointCount(0, text.length()) > 1;
+    }
+
+    public float width(final Face face, final String text) {
         if (text.isEmpty()) return 0;
         final Key key = new Key(face, text, guiScale());
         final Float cached = this.widths.get(key);
@@ -121,6 +134,15 @@ final class BedrockDataDrivenText implements AutoCloseable {
     }
 
     private float measure(final Face face, final String text) {
+        if (spaced(face, text)) {
+            // Letter spacing follows every character but the last, as in OreUI line construction.
+            float width = 0;
+            int characters = 0;
+            for (int index = 0; index < text.length(); index = text.offsetByCodePoints(index, 1), characters++) {
+                width += this.width(face, text.substring(index, text.offsetByCodePoints(index, 1)));
+            }
+            return width + face.letterSpacing * (characters - 1);
+        }
         if (face.family != null) {
             final var prepared = this.prepare(face, text);
             if (prepared != null) {
@@ -176,7 +198,7 @@ final class BedrockDataDrivenText implements AutoCloseable {
     }
 
     /** Single-line text cut with an ellipsis, as {@code text-overflow: ellipsis}. */
-    String ellipsize(final Face face, final String text, final float width) {
+    public String ellipsize(final Face face, final String text, final float width) {
         if (this.width(face, text) <= width) return text;
         for (int end = text.length() - 1; end > 0; end--) {
             final String candidate = text.substring(0, end) + "…";
@@ -197,19 +219,28 @@ final class BedrockDataDrivenText implements AutoCloseable {
             while (end < text.length() && line.colors()[end] == runColor) end++;
             final String run = text.substring(index, end);
             this.drawRun(graphics, face, run, pen, top, runColor == 0 ? color : runColor | color & 0xFF000000, shadow);
-            pen += this.width(face, run);
+            pen += this.width(face, run) + (end < text.length() ? face.letterSpacing : 0);
             index = end;
         }
     }
 
-    void draw(final GuiGraphicsExtractor graphics, final Face face, final String text, final float x, final float top,
-              final int color, final int shadow) {
+    public void draw(final GuiGraphicsExtractor graphics, final Face face, final String text, final float x, final float top,
+                     final int color, final int shadow) {
         this.drawRun(graphics, face, text, x, top, color, shadow);
     }
 
     private void drawRun(final GuiGraphicsExtractor graphics, final Face face, final String text, final float x, final float top,
                          final int color, final int shadow) {
         if (text.isEmpty()) return;
+        if (spaced(face, text)) {
+            float pen = x;
+            for (int index = 0; index < text.length(); index = text.offsetByCodePoints(index, 1)) {
+                final String character = text.substring(index, text.offsetByCodePoints(index, 1));
+                this.drawRun(graphics, face, character, pen, top, color, shadow);
+                pen += this.width(face, character) + face.letterSpacing;
+            }
+            return;
+        }
         if (face.family != null) {
             final var prepared = this.prepare(face, text);
             if (prepared != null) {

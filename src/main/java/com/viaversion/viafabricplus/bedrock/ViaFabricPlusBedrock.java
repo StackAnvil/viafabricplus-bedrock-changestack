@@ -119,6 +119,8 @@ import org.apache.logging.log4j.Logger;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockCommandBlockScreen;
 import com.viaversion.viafabricplus.bedrock.screen.CommandBlockEditPayload;
 import com.viaversion.viafabricplus.bedrock.screen.CommandMinecartEditPayload;
+import com.viaversion.viafabricplus.bedrock.screen.death.BedrockNativeDeathText;
+import com.viaversion.viafabricplus.bedrock.screen.death.NativeDeathTextPayload;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockNativeUiHurt;
@@ -204,6 +206,12 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeActorMetadataPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
+        // Registering the receiver announces the channel, so ViaBedrock sends the reason's native source.
+        PayloadTypeRegistry.clientboundPlay().register(NativeDeathTextPayload.TYPE, NativeDeathTextPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeDeathTextPayload.TYPE,
+                (payload, context) -> BedrockNativeDeathText.accept(listener.getConnection(), payload.text())));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockNativeDeathText.clear());
         PayloadTypeRegistry.clientboundPlay().register(NativeActorColorPayload.TYPE, NativeActorColorPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeActorColorPayload.TYPE,

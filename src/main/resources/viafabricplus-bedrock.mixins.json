@@ -184,6 +184,7 @@
     "features.screen.DeathScreenAccess",
     "features.screen.MixinBedrockDeathScreenUpdates",
     "features.screen.MixinBedrockRespawnScreen",
+    "features.screen.MixinBedrockNativeDeathScreen",
     "features.screen.MixinBedrockAutomaticRespawn",
     "features.screen.MixinBedrockDeathScreenForms",
     "features.render.MixinBedrockCameraShake",
