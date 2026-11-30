@@ -24,6 +24,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.Donkey;
 import net.minecraft.world.entity.animal.nautilus.AbstractNautilus;
 import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.animal.equine.Llama;
 import net.minecraft.world.entity.animal.equine.Mule;
 import net.minecraft.world.entity.animal.equine.SkeletonHorse;
 import net.minecraft.world.entity.animal.equine.ZombieHorse;
@@ -202,9 +203,28 @@ public final class BedrockActorQueries {
     }
 
     /** Target 1.26.60.5 ActorType.EquineAnimal (0x205300) covers horses, donkeys and mules, not llamas or camels. */
-    private static boolean equine(final Entity actor) {
+    public static boolean equine(final Entity actor) {
         return actor instanceof Horse || actor instanceof Donkey || actor instanceof Mule
                 || actor instanceof SkeletonHorse || actor instanceof ZombieHorse;
+    }
+
+    /** Bedrock horse armor index: none, leather, iron, gold, diamond, copper, netherite; -1 for anything else. */
+    public static int equineArmorIndex(final ItemStack body) {
+        if (body == null || body.isEmpty()) return 0;
+        if (body.is(Items.LEATHER_HORSE_ARMOR)) return 1;
+        if (body.is(Items.IRON_HORSE_ARMOR)) return 2;
+        if (body.is(Items.GOLDEN_HORSE_ARMOR)) return 3;
+        if (body.is(Items.DIAMOND_HORSE_ARMOR)) return 4;
+        if (body.is(Items.COPPER_HORSE_ARMOR)) return 5;
+        if (body.is(Items.NETHERITE_HORSE_ARMOR)) return 6;
+        return -1;
+    }
+
+    /** Whether the native controller draws this body item itself instead of through a Java equipment layer. */
+    public static boolean nativeBodyEquipment(final Entity actor, final ItemStack body) {
+        if (body == null || body.isEmpty()) return false;
+        if (equine(actor)) return equineArmorIndex(body) >= 1;
+        return actor instanceof Llama && llamaDecorIndex(body) > 0;
     }
 
     /** Target 1.26.60.5 SharedTypes::Legacy::ArmorSlot: head, torso, legs, feet, body. */
@@ -306,8 +326,7 @@ public final class BedrockActorQueries {
      */
     private static int armorTextureType(final ArmorOwner owner, final ItemStack item) {
         return switch (owner) {
-            case EQUINE -> item == null ? 0 : item.is(Items.LEATHER_HORSE_ARMOR) ? 1 : item.is(Items.IRON_HORSE_ARMOR) ? 2
-                    : item.is(Items.GOLDEN_HORSE_ARMOR) ? 3 : item.is(Items.DIAMOND_HORSE_ARMOR) ? 4 : 0;
+            case EQUINE -> equineArmorIndex(item);
             case NAUTILUS -> 0;
             case OTHER -> {
                 if (item == null) yield -1;
@@ -360,7 +379,10 @@ public final class BedrockActorQueries {
             for (int slot = 0; slot < armor.length; slot++) armor[slot] = living.getItemBySlot(ARMOR_SLOTS[slot]).copy();
             final ArmorOwner owner = equine(actor) ? ArmorOwner.EQUINE
                     : actor instanceof AbstractNautilus ? ArmorOwner.NAUTILUS : ArmorOwner.OTHER;
+            // Capture the body item, not the actor, so the query map does not retain the weak entity key.
+            final ItemStack body = owner == ArmorOwner.EQUINE ? living.getItemBySlot(EquipmentSlot.BODY).copy() : null;
             queries.put("armor_texture_slot", (BedrockActorAnimation.Query) args -> {
+                if (owner == ArmorOwner.EQUINE) return (float) equineArmorIndex(body);
                 if (args.size() != 1) return 0F;
                 return (float) armorTextureType(owner, armorItem(armor, args, 1));
             });

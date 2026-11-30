@@ -42,7 +42,9 @@ final class BedrockActorQueriesTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         for (final var item : List.of(Items.DIAMOND_HELMET, Items.CARVED_PUMPKIN,
-                Items.LEATHER_HELMET, Items.ELYTRA, Items.DIAMOND_HORSE_ARMOR, Items.IRON_HORSE_ARMOR))
+                Items.LEATHER_HELMET, Items.ELYTRA, Items.DIAMOND_HORSE_ARMOR, Items.IRON_HORSE_ARMOR,
+                Items.LEATHER_HORSE_ARMOR, Items.GOLDEN_HORSE_ARMOR, Items.COPPER_HORSE_ARMOR,
+                Items.NETHERITE_HORSE_ARMOR, Items.SADDLE))
             if (!item.builtInRegistryHolder().areComponentsBound())
                 item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
     }
@@ -309,9 +311,9 @@ final class BedrockActorQueriesTest {
         when(horse.getItemBySlot(any(EquipmentSlot.class))).thenReturn(ItemStack.EMPTY);
         when(horse.getItemBySlot(EquipmentSlot.BODY)).thenReturn(new ItemStack(Items.DIAMOND_HORSE_ARMOR));
         final var horseTexture = (BedrockActorAnimation.Query) BedrockActorQueries.equipmentAndVehicle(horse).get("armor_texture_slot");
-        // The vanilla horse armor array is none, leather, iron, gold, diamond.
+        // The horse reads its body armor and ignores the query argument: none, leather, iron, gold, diamond.
         assertEquals(4F, horseTexture.evaluate(List.of(4F)));
-        assertEquals(0F, horseTexture.evaluate(List.of(1F)));
+        assertEquals(4F, horseTexture.evaluate(List.of(1F)));
         assertEquals(0xA0 / 255F, (float) color.evaluate(List.of(0F, 0F)), 1.0E-6F);
         assertEquals(1F, color.evaluate(List.of(0F, 3F)));
         assertEquals(1F, color.evaluate(List.of(1F, 0F)));
@@ -321,6 +323,18 @@ final class BedrockActorQueriesTest {
         actor.yBodyRotO = 350F;
         actor.yBodyRot = 5F;
         assertEquals(300F, (float) BedrockActorQueries.actorMotion(actor, 1F).get("yaw_speed"), 1.0E-4F);
+    }
+
+    @Test
+    void mapsEveryHorseArmorToItsBedrockArrayIndex() {
+        assertEquals(0, BedrockActorQueries.equineArmorIndex(ItemStack.EMPTY));
+        assertEquals(1, BedrockActorQueries.equineArmorIndex(new ItemStack(Items.LEATHER_HORSE_ARMOR)));
+        assertEquals(2, BedrockActorQueries.equineArmorIndex(new ItemStack(Items.IRON_HORSE_ARMOR)));
+        assertEquals(3, BedrockActorQueries.equineArmorIndex(new ItemStack(Items.GOLDEN_HORSE_ARMOR)));
+        assertEquals(4, BedrockActorQueries.equineArmorIndex(new ItemStack(Items.DIAMOND_HORSE_ARMOR)));
+        assertEquals(5, BedrockActorQueries.equineArmorIndex(new ItemStack(Items.COPPER_HORSE_ARMOR)));
+        assertEquals(6, BedrockActorQueries.equineArmorIndex(new ItemStack(Items.NETHERITE_HORSE_ARMOR)));
+        assertEquals(-1, BedrockActorQueries.equineArmorIndex(new ItemStack(Items.SADDLE)));
     }
 
     @Test

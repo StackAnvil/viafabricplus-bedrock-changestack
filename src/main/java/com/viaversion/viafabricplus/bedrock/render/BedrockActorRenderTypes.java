@@ -117,6 +117,8 @@ public final class BedrockActorRenderTypes {
             .withBindGroupLayout(BindGroupLayout.builder()
                 .withUniform("BedrockSecondTexture", UniformType.COMBINED_IMAGE_SAMPLER)
                 .withUniform("BedrockThirdTexture", UniformType.COMBINED_IMAGE_SAMPLER).build());
+        if (key.secondTexture) builder.withShaderDefine("COLOR_SECOND_TEXTURE")
+            .withBindGroupLayout(BindGroupLayout.builder().withUniform("BedrockTintInfo", UniformType.UNIFORM_BUFFER).build());
         if (key.glint != GlintLighting.NONE) builder.withShaderDefine("GLINT")
             .withBindGroupLayout(BindGroupLayout.builder()
                 .withUniform("BedrockGlintInfo", UniformType.UNIFORM_BUFFER)
@@ -228,7 +230,7 @@ public final class BedrockActorRenderTypes {
         ((IBedrockActorRenderType) type).bedrock$uvTransform(uv);
         ((IBedrockActorRenderType) type).bedrock$glint(glint);
         ((IBedrockActorRenderType) type).bedrock$pattern(pattern);
-        ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() ? tint : null);
+        ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() || material.secondTexture() ? tint : null);
         // An additive draw adds its own radiance, so it has no separate emission pass.
         if (material.emissive() && !material.additive()) BedrockShaderEmission.register(type, textures.getFirst(), material, ignoreLighting, multiplier, uv, netherLighting, playerFade);
         final var bindings = List.copyOf(textures);
@@ -269,7 +271,7 @@ public final class BedrockActorRenderTypes {
         final var type = RenderType.create("bedrock_gui_actor", setup.useLightmap().useOverlay().createRenderSetup());
         ((IBedrockActorRenderType) type).bedrock$glint(glint);
         ((IBedrockActorRenderType) type).bedrock$pattern(pattern);
-        ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() ? tint : null);
+        ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() || material.secondTexture() ? tint : null);
         ((IBedrockActorRenderType) type).bedrock$lightColorMultiplier(multiplier);
         ((IBedrockActorRenderType) type).bedrock$uvTransform(uv);
         return type;

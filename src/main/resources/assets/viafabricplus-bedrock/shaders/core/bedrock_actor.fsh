@@ -13,7 +13,7 @@ layout(location = 8) in vec3 glintTileLight;
 #endif
 #endif
 
-#ifdef COLOR_MASK
+#if defined(COLOR_MASK) || defined(COLOR_SECOND_TEXTURE)
 layout(std140) uniform BedrockTintInfo {
     vec4 BedrockTint;
 };
@@ -79,6 +79,10 @@ void main() {
     // Native multitexture layers share one UV set: markings overlay the base, then the armor/decor layer.
     vec4 secondLayer = texture(BedrockSecondTexture, texCoord0);
     vec4 thirdLayer = texture(BedrockThirdTexture, texCoord0);
+#ifdef COLOR_SECOND_TEXTURE
+    // Horse armor is a grayscale layer colored by the controller's armor color.
+    thirdLayer.rgb = mix(thirdLayer.rgb, thirdLayer.rgb * BedrockTint.rgb, thirdLayer.a);
+#endif
     color = mix(color, secondLayer, secondLayer.a);
     color = mix(color, thirdLayer, thirdLayer.a);
 #endif

@@ -353,10 +353,12 @@ final class BedrockActorMaterialDefinitionsTest {
         assertTrue(BedrockActorRenderTypes.selectPipeline(llama, false, false)
                 .getShaderDefines().flags().contains("USE_MULTITEXTURE"));
         assertTrue(materials.material("bad_blend").isEmpty());
-        // Horse armor carries the third-layer color, so it stays on Java until the controller color reaches the draw.
+        // Horse armor carries the third-layer color, so it needs a controller tint.
         assertTrue(materials.material("horse").isEmpty());
         final var horse = materials.material("horse", new BedrockActorTint(1, 1, 1, 1)).orElseThrow();
         assertTrue(horse.multitexture()); assertTrue(horse.secondTexture()); assertTrue(horse.alphaTest());
+        assertTrue(BedrockActorRenderTypes.selectPipeline(horse, false, false).getShaderDefines().flags()
+                .containsAll(Set.of("USE_MULTITEXTURE", "COLOR_SECOND_TEXTURE")));
         assertTrue(materials.material("multiplicative").isEmpty());
         assertTrue(materials.material("multiplicative", new BedrockActorTint(1, 1, 1, 1)).isEmpty());
         final var fish = materials.material("multiplicative", new BedrockActorTint(1, 1, 1, 1),

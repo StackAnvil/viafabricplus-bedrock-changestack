@@ -132,9 +132,10 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             for (final var slot : EquipmentSlot.values()) {
                 final ItemStack stack = living.getItemBySlot(slot);
                 if (stack.isEmpty() || slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) continue;
-                // The llama controller draws its carpet from the body slot through DecorTextureIndex.
-                if (slot == EquipmentSlot.BODY && entity instanceof Llama
-                        && BedrockActorQueries.llamaDecorIndex(stack) > 0) continue;
+                // The native controllers draw horse armor and llama carpets from the body slot themselves.
+                if (slot == EquipmentSlot.BODY && BedrockActorQueries.nativeBodyEquipment(entity, stack)) continue;
+                // Horse saddles are painted into the base texture and gated by query.is_saddled.
+                if (slot == EquipmentSlot.SADDLE && BedrockActorQueries.equine(entity)) continue;
                 if (!ARMOR_SLOTS.contains(slot) || !HumanoidArmorLayer.shouldRender(stack, slot))
                     return this.fallback(snapshot.identifier(), "wears equipment");
             }
@@ -360,6 +361,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             // Native fish copy their variant and mark_variant into the two controller variables.
             return Map.of("tropicalfish.base", (float) snapshot.variant(),
                     "tropicalfish.pattern", (float) (snapshot.variant() * 6 + snapshot.markVariant()));
+        }
+        if (BedrockActorQueries.equine(entity) && entity instanceof LivingEntity living) {
+            // Native controllers read the horse armor index from this variable, not from an armor query argument.
+            return Map.of("armor_texture_slot",
+                    (float) BedrockActorQueries.equineArmorIndex(living.getItemBySlot(EquipmentSlot.BODY)));
         }
         if (entity instanceof Llama llama) {
             // 0 is the no-carpet entry; the controller keeps the trader decor for mark_variant 1 at 0.

@@ -20,6 +20,10 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Shulker;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -70,6 +74,16 @@ final class BedrockWorldActorQueryTest {
             actors.when(() -> BedrockActorState.bounds(state.uuid())).thenReturn(null);
             assertThrows(IllegalArgumentException.class, () -> BedrockWorldActorRenderer.actorVariables(cat, state, .5F));
         }
+    }
+
+    @Test
+    void mapsEquineBodyArmorToTheNativeArmorTextureSlot() {
+        final var horse = mock(Horse.class);
+        final var body = mock(ItemStack.class);
+        when(horse.getItemBySlot(EquipmentSlot.BODY)).thenReturn(body);
+        when(body.isEmpty()).thenReturn(false);
+        when(body.is(Items.COPPER_HORSE_ARMOR)).thenReturn(true);
+        assertEquals(Map.of("armor_texture_slot", 5F), BedrockWorldActorRenderer.actorVariables(horse, null, 0));
     }
 
     @Test
