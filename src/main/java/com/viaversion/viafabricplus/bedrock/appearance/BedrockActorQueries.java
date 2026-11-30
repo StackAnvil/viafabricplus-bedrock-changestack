@@ -136,6 +136,18 @@ public final class BedrockActorQueries {
         // that block as the carried block state.
         queries.put("is_carrying_block", actor instanceof Enderman enderman && enderman.getCarriedBlock() != null
                 && !enderman.getCarriedBlock().isAir());
+        if (actor instanceof LivingEntity living) {
+            // query.health (0x142cc0250) rounds the health attribute up to a whole number (0x142977d40) and answers 0 at
+            // or below zero; the iron golem's crack textures read it.
+            queries.put("health", nativeHealth(living.getHealth()));
+            // query.equipment_count (0x142cba860, helper 0x140ba0bc0) counts the non-empty hand, armor and body slots.
+            int equipped = 0;
+            for (final EquipmentSlot slot : EQUIPMENT_COUNT_SLOTS) {
+                final ItemStack item = living.getItemBySlot(slot);
+                if (item != null && !item.isEmpty()) equipped++;
+            }
+            queries.put("equipment_count", (float) equipped);
+        }
         // query.body_x_rotation (0x142cb4470) interpolates the actor pitch with the delta wrapped to [-180, 180).
         queries.put("body_x_rotation", pitch);
         // query.time_stamp (0x142cb8120) is the level tick.
@@ -236,6 +248,13 @@ public final class BedrockActorQueries {
         final Vec3 side = new Vec3(eye.x - lookAt.x, 0D, eye.z - lookAt.z).normalize().yRot((float) Math.PI / 2F);
         final double turn = horizontal.dot(side);
         return new float[]{Mth.sqrt((float) Math.abs(turn)) * 2F * (float) Math.signum(turn), lookAt.y - eye.y > 0D ? 0F : 1F};
+    }
+
+    private static final EquipmentSlot[] EQUIPMENT_COUNT_SLOTS = {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.BODY};
+
+    static float nativeHealth(final float health) {
+        return health <= 0F ? 0F : (float) Math.ceil(health);
     }
 
     static float wolfTailAngle(final Set<ActorFlags> flags, final float health, final float maxHealth) {

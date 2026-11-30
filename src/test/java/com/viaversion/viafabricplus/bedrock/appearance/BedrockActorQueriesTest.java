@@ -422,4 +422,11 @@ final class BedrockActorQueriesTest {
         assertEquals(1F, side[1]);
     }
 
+    @Test
+    void roundsNativeHealthUpToWholePoints() {
+        assertEquals(0F, BedrockActorQueries.nativeHealth(-1F));
+        assertEquals(1F, BedrockActorQueries.nativeHealth(.2F));
+        assertEquals(100F, BedrockActorQueries.nativeHealth(100F));
+    }
+
 }
