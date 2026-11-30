@@ -126,7 +126,6 @@ public final class BedrockWorldActorAppearance {
                         textures.add(image);
                         textureKeys.add(textureKey);
                     }
-                    final boolean drawTint = material.colorMask() || material.secondTexture();
                     if (bakeLayers) {
                         final BufferedImage baked = composeLayers(textures);
                         if (baked == null) return this.unsupported("shader pack layer size mismatch");
@@ -140,6 +139,8 @@ public final class BedrockWorldActorAppearance {
                                 material.depth(), material.colorMask(), material.alphaWrite(), material.pattern(),
                                 material.additive(), material.blend(), material.overlay(), false, false, false);
                     }
+                    // A baked horse drops the second texture, so it no longer declares a tint buffer.
+                    final boolean drawTint = material.colorMask() || material.secondTexture();
                     draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue(),
                             List.copyOf(textureKeys), drawTint ? tint : null));
                 }
@@ -165,9 +166,12 @@ public final class BedrockWorldActorAppearance {
         final BufferedImage base = textures.getFirst();
         final int width = base.getWidth();
         final int height = base.getHeight();
+        final List<BufferedImage> layers = new ArrayList<>();
         for (int i = 1; i < textures.size(); i++) {
             final BufferedImage layer = textures.get(i);
-            if (layer.getWidth() != width || layer.getHeight() != height) return null;
+            // Placeholder layers such as decor_none are fully transparent at a smaller size.
+            if ((layer.getWidth() != width || layer.getHeight() != height) && transparent(layer)) continue;
+            layers.add(layer);
         }
         final BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
@@ -176,8 +180,8 @@ public final class BedrockWorldActorAppearance {
             float green = ((argb >>> 8) & 0xFF) / 255F;
             float blue = (argb & 0xFF) / 255F;
             float alpha = ((argb >>> 24) & 0xFF) / 255F;
-            for (int i = 1; i < textures.size(); i++) {
-                final int layerArgb = textures.get(i).getRGB(x, y);
+            for (final BufferedImage layer : layers) {
+                final int layerArgb = layer.getRGB(x * layer.getWidth() / width, y * layer.getHeight() / height);
                 final float layerRed = ((layerArgb >>> 16) & 0xFF) / 255F;
                 final float layerGreen = ((layerArgb >>> 8) & 0xFF) / 255F;
                 final float layerBlue = (layerArgb & 0xFF) / 255F;
@@ -190,6 +194,12 @@ public final class BedrockWorldActorAppearance {
             result.setRGB(x, y, (channel(alpha) << 24) | (channel(red) << 16) | (channel(green) << 8) | channel(blue));
         }
         return result;
+    }
+
+    private static boolean transparent(final BufferedImage image) {
+        for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++)
+            if ((image.getRGB(x, y) >>> 24) != 0) return false;
+        return true;
     }
 
     private static int channel(final float value) {

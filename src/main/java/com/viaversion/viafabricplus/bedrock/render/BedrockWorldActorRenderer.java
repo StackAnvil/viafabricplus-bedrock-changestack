@@ -435,7 +435,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     BedrockActorRenderTypes.usesNetherLighting(), draw.tint());
             final var type = this.renderTypes.computeIfAbsent(material, key -> key.material().multitexture()
                     ? BedrockActorRenderTypes.createMultitexture(key.textures(), key.material(), key.ignoreLighting(),
-                            key.multiplier(), key.uv(), key.nether())
+                            key.multiplier(), key.uv(), key.nether(), key.tint())
                     : BedrockActorRenderTypes.create(key.textures(), key.material(), key.ignoreLighting(),
                             key.multiplier(), key.uv(), key.nether(), key.tint()));
             draws.add(new Draw(model, type, surface.ignoreLighting(), draw.material().overlay()));

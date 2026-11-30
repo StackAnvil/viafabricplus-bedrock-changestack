@@ -402,8 +402,12 @@ final class BedrockWorldActorAppearanceTest {
         assertEquals(0.25F, ((argb >>> 8) & 0xFF) / 255F, 0.01F);
         assertEquals(0.50F, (argb & 0xFF) / 255F, 0.01F);
         assertEquals(0.625F, ((argb >>> 24) & 0xFF) / 255F, 0.01F);
-        assertNull(BedrockWorldActorAppearance.composeLayers(List.of(base,
-                new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB))));
+        assertEquals(0xFFFF0000, BedrockWorldActorAppearance.composeLayers(List.of(base,
+                new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB))).getRGB(0, 0));
+        final var opaque = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
+        opaque.setRGB(0, 0, 0x800000FF);
+        opaque.setRGB(1, 0, 0x800000FF);
+        assertNotNull(BedrockWorldActorAppearance.composeLayers(List.of(base, opaque)));
     }
 
     private static BufferedImage solid(final int argb) {

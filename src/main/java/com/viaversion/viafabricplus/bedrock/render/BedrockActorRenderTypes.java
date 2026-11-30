@@ -198,10 +198,11 @@ public final class BedrockActorRenderTypes {
     /** Native USE_MULTITEXTURE binds three ordered pack samplers to one UV set. */
     public static RenderType createMultitexture(final List<Identifier> textures,
             final BedrockActorMaterialDefinitions.Material material, final boolean ignoreLighting,
-            final float multiplier, final BedrockActorUvTransform uv, final boolean netherLighting) {
+            final float multiplier, final BedrockActorUvTransform uv, final boolean netherLighting,
+            final BedrockActorTint tint) {
         if (textures.size() < 3) throw new IllegalArgumentException("Missing native multitexture sampler binding");
         return create(textures, material, ignoreLighting, multiplier, uv, netherLighting, null,
-                GlintLighting.NONE, null, false, null);
+                GlintLighting.NONE, material.secondTexture() ? tint : null, false, null);
     }
 
     private static RenderType create(final List<Identifier> textures, final BedrockActorMaterialDefinitions.Material material,

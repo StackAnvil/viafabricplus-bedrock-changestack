@@ -220,7 +220,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private RenderType renderType(final MaterialKey key) {
         return this.renderTypes.computeIfAbsent(key, _ -> key.material().multitexture()
             ? BedrockActorRenderTypes.createMultitexture(key.textures(), key.material(), key.ignoreLighting(),
-                    key.multiplier(), key.uv(), key.netherLighting())
+                    key.multiplier(), key.uv(), key.netherLighting(), null)
             : BedrockActorRenderTypes.create(key.textures(), key.material(), key.ignoreLighting(),
                     key.multiplier(), key.uv(), key.netherLighting()));
     }

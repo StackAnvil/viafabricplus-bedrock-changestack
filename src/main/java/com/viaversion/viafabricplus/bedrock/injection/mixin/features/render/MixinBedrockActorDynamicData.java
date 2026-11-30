@@ -42,8 +42,9 @@ public abstract class MixinBedrockActorDynamicData implements IBedrockActorDynam
     @Override
     public GpuBufferSlice bedrock$writeTint(final BedrockActorTint tint) {
         if (this.bedrock$tint == null) {
+            // A full actor sweep can tint dozens of draws in one frame; resizing invalidates prepared slices.
             this.bedrock$tint = new DynamicGpuDataStorageMapped<>("Bedrock actor tint", BedrockActorTint.UNIFORM_SIZE,
-                    GpuBuffer.USAGE_UNIFORM, 2);
+                    GpuBuffer.USAGE_UNIFORM, 64);
         }
         return this.bedrock$tint.writeData(tint);
     }
