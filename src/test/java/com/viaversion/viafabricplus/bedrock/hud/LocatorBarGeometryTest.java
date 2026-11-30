@@ -29,14 +29,40 @@ final class LocatorBarGeometryTest {
                 "anchor_from":"top_left","anchor_to":"top_left","offset":[10,3],"alpha":0.35,
                 "bindings":[{"binding_name":"#is_spectator_mode","binding_name_override":"#visible"}]}}]}}
                 """);
+        pack.putString("textures/ui/locator_bg.json", "{\"nineslice_size\":[3,2,4,1],\"base_size\":[160,12]}");
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), ignored -> true, key -> key);
         final var geometry = new LocatorBarGeometry();
         final var visible = geometry.geometry(program, true, 320, 180);
         assertEquals(new NativeUiLayout.Rect(70, 141, 150, 6), visible.bounds());
         assertEquals(0.35F, visible.alpha(), 0.0001F);
+        assertEquals(new LocatorBarGeometry.Borders(3, 2, 4, 1, 160, 12), visible.borders());
         assertEquals(0, geometry.geometry(program, false, 320, 180).bounds().width());
         final var fallback = geometry.geometry(null, false, 320, 180);
         assertEquals(new NativeUiLayout.Rect(69, 150, 182, 5), fallback.bounds());
         assertEquals(1F, fallback.alpha(), 0F);
+        assertEquals(new LocatorBarGeometry.Borders(5, 1, 5, 1, 0, 0), fallback.borders());
+    }
+
+    @Test
+    void metadataNumberAndInvalidSlicesKeepNativeBorders() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"00000000-0000-0000-0000-000000000002",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("textures/ui/locator_bg.json", "{\"nineslice_size\":4}");
+        final var uniform = new JsonUiProgram(List.of(new ResourcePack(pack)), ignored -> true, key -> key);
+        assertEquals(new LocatorBarGeometry.Borders(4, 4, 4, 4, 0, 0), LocatorBarGeometry.borders(uniform));
+        pack.putString("textures/ui/locator_bg.json", "{\"nineslice_size\":[1,2,3]}");
+        final var invalid = new JsonUiProgram(List.of(new ResourcePack(pack)), ignored -> true, key -> key);
+        assertEquals(new LocatorBarGeometry.Borders(5, 1, 5, 1, 0, 0), LocatorBarGeometry.borders(invalid));
+        final var absent = new InMemoryContent();
+        absent.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"00000000-0000-0000-0000-000000000003",
+                "version":[1,0,0]}}
+                """);
+        // The bundled native metadata keeps the 12x5 locator background and its [5, 1, 5, 1] borders.
+        assertEquals(new LocatorBarGeometry.Borders(5, 1, 5, 1, 12, 5),
+                LocatorBarGeometry.borders(new JsonUiProgram(List.of(new ResourcePack(absent)), ignored -> true, key -> key)));
     }
 }

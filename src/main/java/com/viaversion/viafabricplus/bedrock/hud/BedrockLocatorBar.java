@@ -67,7 +67,8 @@ public final class BedrockLocatorBar {
         final var geometry = geometry(graphics);
         final var bounds = geometry.bounds();
         if (bounds.width() > 0 && bounds.height() > 0 && geometry.alpha() > 0) {
-            IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(), geometry.alpha());
+            IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(), geometry.alpha(),
+                    geometry.borders());
         }
     }
 

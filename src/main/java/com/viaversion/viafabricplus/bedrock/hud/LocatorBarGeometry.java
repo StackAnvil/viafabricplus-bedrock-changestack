@@ -8,8 +8,11 @@ package com.viaversion.viafabricplus.bedrock.hud;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudFactoryUi;
@@ -37,7 +40,8 @@ final class LocatorBarGeometry {
     private static Geometry resolve(final Inputs inputs) {
         final float width = LocatorBarProjection.barWidth(inputs.spectator());
         final var fallback = new NativeUiLayout.Rect((inputs.width() - width) / 2, inputs.height() - 30, width, 5);
-        if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return new Geometry(fallback, 1F);
+        final Borders borders = borders(inputs.program());
+        if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return new Geometry(fallback, 1F, borders);
         final var bindings = new HudFactoryUi("", "", Map.of(
                 "$desktop_screen", new JsonPrimitive(true),
                 "$pocket_screen", new JsonPrimitive(false),
@@ -48,7 +52,7 @@ final class LocatorBarGeometry {
         try {
             final var resolution = inputs.program().resolve("hud.exp_progress_bar_and_hotbar", bindings);
             final var root = resolution.root();
-            if (root == null || !resolution.missingTemplates().isEmpty()) return new Geometry(fallback, 1F);
+            if (root == null || !resolution.missingTemplates().isEmpty()) return new Geometry(fallback, 1F, borders);
             pinHotbar(root);
             final var document = new JsonObject();
             document.addProperty("format", 1);
@@ -61,10 +65,65 @@ final class LocatorBarGeometry {
             final var rect = locator.bounds();
             final float alpha = Math.clamp(locator.node().number("alpha", 1F), 0F, 1F);
             // Align the authored subtree with the existing Java HUD origin.
-            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha);
+            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha, borders);
         } catch (final RuntimeException unsupported) {
-            return new Geometry(fallback, 1F);
+            return new Geometry(fallback, 1F, borders);
         }
+    }
+
+    /**
+     * Reads the native locator texture metadata. The native image loader (0x1400ed150-0x1400ee041) applies
+     * {@code nineslice_size} and {@code base_size} from {@code textures/ui/locator_bg.json}; without them the pinned
+     * 1.26.60.5 background keeps its [5, 1, 5, 1] borders.
+     */
+    static Borders borders(final JsonUiProgram program) {
+        if (program == null) return Borders.DEFAULT;
+        final byte[] metadata = program.textures().get(LocatorBarImages.BACKGROUND + ".json");
+        if (metadata == null) return Borders.DEFAULT;
+        try {
+            final JsonObject root = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
+            final float[] sides = sides(root.get(root.has("nineslice_size") ? "nineslice_size" : "nine_slice"));
+            if (sides == null) return Borders.DEFAULT;
+            final float[] base = size(root.get("base_size"));
+            return new Borders(sides[0], sides[1], sides[2], sides[3],
+                    base == null ? 0 : base[0], base == null ? 0 : base[1]);
+        } catch (final RuntimeException invalid) {
+            return Borders.DEFAULT;
+        }
+    }
+
+    private static float[] sides(final JsonElement element) {
+        if (element == null || element.isJsonNull()) return null;
+        final float[] sides = new float[4];
+        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
+            final float side = element.getAsFloat();
+            java.util.Arrays.fill(sides, side);
+        } else if (element.isJsonArray() && element.getAsJsonArray().size() == 4) {
+            for (int index = 0; index < 4; index++) sides[index] = element.getAsJsonArray().get(index).getAsFloat();
+        } else {
+            return null;
+        }
+        for (final float side : sides) {
+            if (!Float.isFinite(side) || side < 0 || side > 16384) return null;
+        }
+        return sides;
+    }
+
+    private static float[] size(final JsonElement element) {
+        if (element == null || element.isJsonNull()) return null;
+        final float[] size = new float[2];
+        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
+            final float value = element.getAsFloat();
+            java.util.Arrays.fill(size, value);
+        } else if (element.isJsonArray() && element.getAsJsonArray().size() == 2) {
+            for (int index = 0; index < 2; index++) size[index] = element.getAsJsonArray().get(index).getAsFloat();
+        } else {
+            return null;
+        }
+        for (final float value : size) {
+            if (!Float.isFinite(value) || value <= 0 || value > 16384) return null;
+        }
+        return size;
     }
 
     private static void pinHotbar(final JsonObject node) {
@@ -93,8 +152,12 @@ final class LocatorBarGeometry {
         return values;
     }
 
-    record Geometry(NativeUiLayout.Rect bounds, float alpha) {
-        private static final Geometry HIDDEN = new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F);
+    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders) {
+        private static final Geometry HIDDEN = new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, Borders.DEFAULT);
+    }
+
+    record Borders(float left, float top, float right, float bottom, float baseWidth, float baseHeight) {
+        private static final Borders DEFAULT = new Borders(5, 1, 5, 1, 0, 0);
     }
 
     private record Inputs(JsonUiProgram program, boolean spectator, int width, int height) {}

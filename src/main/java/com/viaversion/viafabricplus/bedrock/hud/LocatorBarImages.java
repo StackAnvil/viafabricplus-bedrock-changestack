@@ -109,16 +109,27 @@ final class LocatorBarImages {
         return true;
     }
 
-    void background(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float height, final float alpha) {
+    void background(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float height,
+                    final float alpha, final LocatorBarGeometry.Borders borders) {
         final var image = this.image(BACKGROUND);
         if (image == null) return;
-        // The pinned native locator background uses [5, 1, 5, 1] nine-slice borders.
-        final float borderX = Math.min(5, Math.min(width / 2, image.width() / 2F));
-        final float borderY = Math.min(1, Math.min(height / 2, image.height() / 2F));
-        final float[] targetX = {x, x + borderX, x + width - borderX, x + width};
-        final float[] targetY = {y, y + borderY, y + height - borderY, y + height};
-        final float[] sourceX = {0, borderX, image.width() - borderX, image.width()};
-        final float[] sourceY = {0, borderY, image.height() - borderY, image.height()};
+        // Native applies the texture's nineslice_size and base_size; the pinned default is [5, 1, 5, 1].
+        final float sourceWidth = image.width();
+        final float sourceHeight = image.height();
+        final float baseWidth = borders.baseWidth() > 0 ? borders.baseWidth() : sourceWidth;
+        final float baseHeight = borders.baseHeight() > 0 ? borders.baseHeight() : sourceHeight;
+        final float borderLeft = Math.min(borders.left(), width / 2);
+        final float borderRight = Math.min(borders.right(), width / 2);
+        final float borderTop = Math.min(borders.top(), height / 2);
+        final float borderBottom = Math.min(borders.bottom(), height / 2);
+        final float sourceLeft = Math.min(borderLeft * sourceWidth / baseWidth, sourceWidth / 2);
+        final float sourceRight = Math.min(borderRight * sourceWidth / baseWidth, sourceWidth / 2);
+        final float sourceTop = Math.min(borderTop * sourceHeight / baseHeight, sourceHeight / 2);
+        final float sourceBottom = Math.min(borderBottom * sourceHeight / baseHeight, sourceHeight / 2);
+        final float[] targetX = {x, x + borderLeft, x + width - borderRight, x + width};
+        final float[] targetY = {y, y + borderTop, y + height - borderBottom, y + height};
+        final float[] sourceX = {0, sourceLeft, sourceWidth - sourceRight, sourceWidth};
+        final float[] sourceY = {0, sourceTop, sourceHeight - sourceBottom, sourceHeight};
         for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) {
             image.region(graphics, targetX[column], targetY[row], targetX[column + 1] - targetX[column],
                     targetY[row + 1] - targetY[row], sourceX[column], sourceY[row],
