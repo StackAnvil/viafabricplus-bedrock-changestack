@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.common.base.Ascii;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -18,6 +19,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -25,6 +27,7 @@ import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
+import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.Value;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
@@ -191,6 +194,7 @@ public final class BedrockActorAnimation {
     private final List<Reference> roots;
     private final BedrockActorVisibility visibility;
     private final BedrockActorScale scale;
+    private final Map<String, MutableObjectBinding> boneBounds;
 
     private BedrockActorAnimation(
             final JsonObject entity, final Map<String, String> overrides,
@@ -198,6 +202,7 @@ public final class BedrockActorAnimation {
             final Map<String, ControllerResource> controllerDefinitions,
             final BedrockResourceLibrary resources) throws IOException {
         this.resources = resources;
+        this.boneBounds = boneBounds(entity, resources);
         this.animationDefinitions = Map.copyOf(animationDefinitions);
         this.controllerDefinitions = Map.copyOf(controllerDefinitions);
         final Map<String, JsonObject> renderControllers = new LinkedHashMap<>();
@@ -257,6 +262,30 @@ public final class BedrockActorAnimation {
         for (final Reference root : this.roots)
             this.resolve(
                     root.name, animationDefinitions, controllerDefinitions, new HashSet<>(), 0, root.direct);
+    }
+
+    /** Resolves the default geometry's rest-pose bone bounds once per appearance. */
+    private static Map<String, MutableObjectBinding> boneBounds(final JsonObject entity,
+                                                               final BedrockResourceLibrary resources) {
+        if (resources == null || !(entity.get("geometry") instanceof JsonObject geometries) || geometries.isEmpty())
+            return Map.of();
+        final JsonElement selected = geometries.has("default") ? geometries.get("default")
+                : geometries.entrySet().iterator().next().getValue();
+        if (!selected.isJsonPrimitive() || !selected.getAsJsonPrimitive().isString()) return Map.of();
+        final String name = selected.getAsString();
+        if (name.isEmpty()) return Map.of();
+        final JsonObject model;
+        try {
+            model = resources.model(name);
+        } catch (IOException invalid) {
+            return Map.of();
+        }
+        if (model == null) return Map.of();
+        if (model.get("minecraft:geometry") instanceof JsonArray geometriesArray) {
+            if (geometriesArray.isEmpty() || !geometriesArray.get(0).isJsonObject()) return Map.of();
+            return BedrockBoneBounds.read(geometriesArray.get(0).getAsJsonObject());
+        }
+        return model.get(name) instanceof JsonObject geometry ? BedrockBoneBounds.read(geometry) : Map.of();
     }
 
     static BedrockActorAnimation read(
@@ -633,6 +662,11 @@ public final class BedrockActorAnimation {
             queries.put(
                     "any_animation_finished",
                     (Query) _ -> this.queryState != null && this.queryState.anyFinished());
+            queries.put("bone_aabb", (Query) arguments -> {
+                if (arguments.size() != 1 || !(arguments.getFirst() instanceof String bone)) return 0F;
+                final var bounds = BedrockActorAnimation.this.boneBounds.get(bone.toLowerCase(Locale.ROOT));
+                return bounds == null ? 0F : bounds;
+            });
             this.molang.resetQueries(queries, 0, time, this.delta);
             this.molang.context(input.context());
             if (this.active == null) {
