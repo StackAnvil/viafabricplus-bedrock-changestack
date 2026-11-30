@@ -37,6 +37,14 @@ public record BedrockActorTint(float red, float green, float blue, float alpha)
                 ((rgb >>> 8) & 255) / 255F, (rgb & 255) / 255F, 1F));
     }
 
+    /** Combines the actor palette with a render controller's surface color; the controller owns the alpha. */
+    public static BedrockActorTint combine(final BedrockActorTint base, final BedrockActorTint surface) {
+        if (surface == null) return base;
+        if (base == null) return surface;
+        return new BedrockActorTint(base.red * surface.red, base.green * surface.green,
+                base.blue * surface.blue, surface.alpha);
+    }
+
     /** Multiplies a native mask image by this color so the draw samples the authored pattern tint. */
     public BufferedImage apply(final BufferedImage source) {
         final BufferedImage result = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);

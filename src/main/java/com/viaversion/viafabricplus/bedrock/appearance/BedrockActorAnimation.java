@@ -195,6 +195,7 @@ public final class BedrockActorAnimation {
     private final BedrockActorVisibility visibility;
     private final BedrockActorScale scale;
     private final Map<String, MutableObjectBinding> boneBounds;
+    private final Map<String, BedrockControllerColor> controllerColors;
 
     private BedrockActorAnimation(
             final JsonObject entity, final Map<String, String> overrides,
@@ -210,6 +211,11 @@ public final class BedrockActorAnimation {
             resources.definitions("render_controllers", "render_controllers")
                     .forEach((name, definition) -> renderControllers.put(name, definition.value()));
         this.visibility = BedrockActorVisibility.read(entity, renderControllers);
+        final Map<String, BedrockControllerColor> colors = new LinkedHashMap<>();
+        renderControllers.forEach((name, definition) -> {
+            if (definition.get("color") instanceof JsonObject color) colors.put(name, BedrockControllerColor.read(color));
+        });
+        this.controllerColors = Map.copyOf(colors);
         final Map<String, String> soundAliases = new LinkedHashMap<>();
         final JsonObject sounds = entity.getAsJsonObject("sound_effects");
         if (sounds != null) {
@@ -286,6 +292,11 @@ public final class BedrockActorAnimation {
             return BedrockBoneBounds.read(geometriesArray.get(0).getAsJsonObject());
         }
         return model.get(name) instanceof JsonObject geometry ? BedrockBoneBounds.read(geometry) : Map.of();
+    }
+
+    /** Per-controller tint expressions, keyed by render controller identifier. */
+    Map<String, BedrockControllerColor> controllerColors() {
+        return this.controllerColors;
     }
 
     static BedrockActorAnimation read(

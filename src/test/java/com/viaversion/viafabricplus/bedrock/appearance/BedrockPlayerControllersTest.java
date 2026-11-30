@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import java.util.List;
 import java.util.Map;
 import org.cube.converter.data.bedrock.BedrockEntityData;
@@ -107,6 +108,25 @@ class BedrockPlayerControllersTest {
         }
         assertEquals(12, definitions.lookups);
         assertEquals(0, definitions.scans);
+    }
+
+    @Test
+    void evaluatesControllerColorsAndDefaultsMissingChannelsToWhite() throws Exception {
+        final var entity = new BedrockEntityData("test:actor", new BedrockEntityData.Scripts(List.of(), List.of(),
+                new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
+                List.of(new BedrockEntityData.RenderController("test:c", "")),
+                Map.of("default", "entity_alphatest"), Map.of(),
+                Map.of("default", "textures/actor"), Map.of("default", "geometry.actor"));
+        final var controller = new BedrockRenderController("test:c",
+                List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
+                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of());
+        final var color = BedrockControllerColor.read(com.google.gson.JsonParser.parseString(
+                "{\"a\":\"0.7\",\"r\":\"this\"}").getAsJsonObject());
+        final var selection = new BedrockPlayerControllers(entity, Map.of("test:c", controller),
+                Map.of(), Map.of("test:c", color)).select(0, Map.of(), Map.of(), Map.of());
+        assertEquals(new BedrockActorTint(1, 1, 1, .7F), selection.surfaces().getFirst().color());
+        assertNull(new BedrockPlayerControllers(entity, Map.of("test:c", controller))
+                .select(0, Map.of(), Map.of(), Map.of()).surfaces().getFirst().color());
     }
 
     private static final class CountingControllers extends java.util.HashMap<String, BedrockRenderController> {

@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonPrimitive;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,6 +22,7 @@ public final class BedrockPlayerControllers {
     private final BedrockEntityData entity;
     private final Map<String, BedrockRenderController> controllers;
     private final Map<String, UvAnimation> uvAnimations;
+    private final Map<String, BedrockControllerColor> colors;
     private final Map<String, BedrockBonePattern> visibilityPatterns;
     private final BedrockMolang molang = new BedrockMolang();
     private final Map<String, BedrockMolang.Program> programs = new HashMap<>();
@@ -36,6 +38,13 @@ public final class BedrockPlayerControllers {
     public BedrockPlayerControllers(
             final BedrockEntityData entity, final Map<String, BedrockRenderController> controllers,
             final Map<String, UvAnimation> uvAnimations) {
+        this(entity, controllers, uvAnimations, Map.of());
+    }
+
+    public BedrockPlayerControllers(
+            final BedrockEntityData entity, final Map<String, BedrockRenderController> controllers,
+            final Map<String, UvAnimation> uvAnimations, final Map<String, BedrockControllerColor> colors) {
+        this.colors = Map.copyOf(colors);
         this.entity = entity;
         // Equipment changes create a new variable scope, not a new copy of every server controller.
         final Map<String, BedrockRenderController> selected = new HashMap<>();
@@ -153,10 +162,19 @@ public final class BedrockPlayerControllers {
                 if (!includeBody) continue;
             }
             if (!geometry.isBlank() && !texture.isBlank()) {
-                surfaces.add(new Surface(reference.identifier(), geometry, textures, materials, uv, List.copyOf(visibility), controller.ignoreLighting(), lightMultiplier));
+                final BedrockControllerColor color = this.colors.get(reference.identifier());
+                surfaces.add(new Surface(reference.identifier(), geometry, textures, materials, uv, List.copyOf(visibility),
+                        controller.ignoreLighting(), lightMultiplier, color == null ? null : new BedrockActorTint(
+                        component(molang, color.red()), component(molang, color.green()),
+                        component(molang, color.blue()), component(molang, color.alpha()))));
             }
         }
         return new Selection(body, List.copyOf(surfaces));
+    }
+
+    private float component(final BedrockMolang molang, final String expression) throws IOException {
+        final float value = (float) this.value(molang, expression).getAsNumber();
+        return Float.isFinite(value) ? Math.clamp(value, 0F, 1F) : 1F;
     }
 
     private void run(final List<String> expressions) throws IOException {
@@ -240,7 +258,8 @@ public final class BedrockPlayerControllers {
         public static final Uv IDENTITY = new Uv(0, 0, 1, 1);
     }
     public record Surface(String controller, String geometry, List<String> textures, Map<String, String> materials, Uv uv,
-                          List<Visibility> visibility, boolean ignoreLighting, float lightMultiplier) {
+                          List<Visibility> visibility, boolean ignoreLighting, float lightMultiplier,
+                          BedrockActorTint color) {
         public Surface {
             textures = List.copyOf(textures);
             materials = Collections.unmodifiableMap(new LinkedHashMap<>(materials));

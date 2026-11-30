@@ -40,7 +40,7 @@ public final class BedrockWorldActorAppearance {
     public final class Playback {
         private final BedrockActorAnimation.Playback animation = graph.playback();
         private final BedrockPlayerControllers controllers = new BedrockPlayerControllers(definition,
-                packs.getRenderControllers().renderControllers());
+                packs.getRenderControllers().renderControllers(), Map.of(), graph.controllerColors());
 
         private BedrockActorTint tint;
         private BedrockActorTint secondaryTint;
@@ -97,7 +97,8 @@ public final class BedrockWorldActorAppearance {
                 final var geometry = packs.getModels().entityModels().get(surface.geometry());
                 if (geometry == null) return this.unsupported("missing geometry " + surface.geometry());
                 for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
-                    final var material = materials.material(group.getKey(), this.tint, this.secondaryTint).orElse(null);
+                    final var tint = BedrockActorTint.combine(this.tint, surface.color());
+                    final var material = materials.material(group.getKey(), tint, this.secondaryTint).orElse(null);
                     if (material == null) return this.unsupported("unsupported material " + group.getKey());
                     // Pack shaders replace the native compose and cannot sample the extra layers yet.
                     if ((material.multitexture() || material.multiplicativeTint()) && BedrockShaderEmission.shadersActive())
@@ -125,7 +126,7 @@ public final class BedrockWorldActorAppearance {
                         textureKeys.add(textureKey);
                     }
                     draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue(),
-                            List.copyOf(textureKeys), material.colorMask() ? this.tint : null));
+                            List.copyOf(textureKeys), material.colorMask() || material.secondTexture() ? tint : null));
                 }
             }
             this.draws = List.copyOf(draws);

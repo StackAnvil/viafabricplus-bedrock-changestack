@@ -14,6 +14,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorTintTest {
     @Test
+    void combinesTheActorPaletteWithARenderControllerSurfaceColor() {
+        final var surface = new BedrockActorTint(.5F, 1, .5F, .7F);
+        assertEquals(new BedrockActorTint(.5F, 1, .25F, .7F),
+                BedrockActorTint.combine(new BedrockActorTint(1, 1, .5F, 1), surface));
+        assertSame(surface, BedrockActorTint.combine(null, surface));
+        assertSame(surface, BedrockActorTint.combine(surface, null));
+        assertNull(BedrockActorTint.combine(null, null));
+    }
+
+    @Test
     void mapsTheSecondaryPaletteColorAndTintsPatternMasks() {
         final var red = BedrockActorTint.secondary(new NativeActorMessage.Colors(0, 14)).orElseThrow();
         assertEquals(new BedrockActorTint(176 / 255F, 46 / 255F, 38 / 255F, 1), red);
