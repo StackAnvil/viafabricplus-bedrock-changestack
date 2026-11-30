@@ -24,6 +24,14 @@ final class LocatorBarProjection {
         return spectator ? 180 : 182;
     }
 
+    /** Multiplies the ARGB alpha channel by the authored control alpha. */
+    static int alpha(final int argb, final float alpha) {
+        if (!Float.isFinite(alpha)) return argb;
+        final int source = (argb >>> 24) & 0xFF;
+        final int result = Math.round(source * Math.clamp(alpha, 0F, 1F));
+        return (argb & 0x00FFFFFF) | (Math.min(255, Math.max(0, result)) << 24);
+    }
+
     /** Native skips a group whose texture path does not fit its 1024-byte path buffer. */
     static boolean drawableTexture(final String texture) {
         return !texture.isEmpty() && texture.getBytes(StandardCharsets.UTF_8).length < 1024;

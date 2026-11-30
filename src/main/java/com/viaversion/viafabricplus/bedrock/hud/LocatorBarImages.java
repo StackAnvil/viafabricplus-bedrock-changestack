@@ -109,7 +109,7 @@ final class LocatorBarImages {
         return true;
     }
 
-    void background(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float height) {
+    void background(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float height, final float alpha) {
         final var image = this.image(BACKGROUND);
         if (image == null) return;
         // The pinned native locator background uses [5, 1, 5, 1] nine-slice borders.
@@ -122,7 +122,8 @@ final class LocatorBarImages {
         for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) {
             image.region(graphics, targetX[column], targetY[row], targetX[column + 1] - targetX[column],
                     targetY[row + 1] - targetY[row], sourceX[column], sourceY[row],
-                    sourceX[column + 1] - sourceX[column], sourceY[row + 1] - sourceY[row], -1);
+                    sourceX[column + 1] - sourceX[column], sourceY[row + 1] - sourceY[row],
+                    LocatorBarProjection.alpha(-1, alpha));
         }
     }
 

@@ -18,27 +18,26 @@ import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 final class LocatorBarGeometry {
     private static final Set<String> RENDERERS = Set.of(
             "locator_bar", "horse_jump_renderer", "dash_renderer", "hotbar_slots_renderer");
-    private static final NativeUiLayout.Rect HIDDEN = new NativeUiLayout.Rect(0, 0, 0, 0);
     private Inputs previous;
-    private NativeUiLayout.Rect bounds;
+    private Geometry geometry;
 
-    NativeUiLayout.Rect bounds(final JsonUiProgram program, final boolean spectator, final int width, final int height) {
+    Geometry geometry(final JsonUiProgram program, final boolean spectator, final int width, final int height) {
         final var inputs = new Inputs(program, spectator, width, height);
         if (!inputs.equals(this.previous)) {
-            this.bounds = resolve(inputs);
+            this.geometry = resolve(inputs);
             this.previous = inputs;
         }
-        return this.bounds;
+        return this.geometry;
     }
 
     void clear() {
         this.previous = null;
     }
 
-    private static NativeUiLayout.Rect resolve(final Inputs inputs) {
+    private static Geometry resolve(final Inputs inputs) {
         final float width = LocatorBarProjection.barWidth(inputs.spectator());
         final var fallback = new NativeUiLayout.Rect((inputs.width() - width) / 2, inputs.height() - 30, width, 5);
-        if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return fallback;
+        if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return new Geometry(fallback, 1F);
         final var bindings = new HudFactoryUi("", "", Map.of(
                 "$desktop_screen", new JsonPrimitive(true),
                 "$pocket_screen", new JsonPrimitive(false),
@@ -49,7 +48,7 @@ final class LocatorBarGeometry {
         try {
             final var resolution = inputs.program().resolve("hud.exp_progress_bar_and_hotbar", bindings);
             final var root = resolution.root();
-            if (root == null || !resolution.missingTemplates().isEmpty()) return fallback;
+            if (root == null || !resolution.missingTemplates().isEmpty()) return new Geometry(fallback, 1F);
             pinHotbar(root);
             final var document = new JsonObject();
             document.addProperty("format", 1);
@@ -58,12 +57,13 @@ final class LocatorBarGeometry {
             final var box = new NativeUiLayout(node -> new NativeUiLayout.Size(0, 0))
                     .layout(scene.root(), inputs.width(), inputs.height(), Map.of());
             final var locator = locator(box);
-            if (locator == null) return HIDDEN;
+            if (locator == null) return Geometry.HIDDEN;
             final var rect = locator.bounds();
+            final float alpha = Math.clamp(locator.node().number("alpha", 1F), 0F, 1F);
             // Align the authored subtree with the existing Java HUD origin.
-            return new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height());
+            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha);
         } catch (final RuntimeException unsupported) {
-            return fallback;
+            return new Geometry(fallback, 1F);
         }
     }
 
@@ -91,6 +91,10 @@ final class LocatorBarGeometry {
         values.add(first);
         values.add(second);
         return values;
+    }
+
+    record Geometry(NativeUiLayout.Rect bounds, float alpha) {
+        private static final Geometry HIDDEN = new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F);
     }
 
     private record Inputs(JsonUiProgram program, boolean spectator, int width, int height) {}

@@ -64,15 +64,16 @@ public final class BedrockLocatorBar {
     }
 
     public static void background(final GuiGraphicsExtractor graphics) {
-        final var bounds = bounds(graphics);
-        if (bounds.width() > 0 && bounds.height() > 0) {
-            IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height());
+        final var geometry = geometry(graphics);
+        final var bounds = geometry.bounds();
+        if (bounds.width() > 0 && bounds.height() > 0 && geometry.alpha() > 0) {
+            IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(), geometry.alpha());
         }
     }
 
-    private static NativeUiLayout.Rect bounds(final GuiGraphicsExtractor graphics) {
+    private static LocatorBarGeometry.Geometry geometry(final GuiGraphicsExtractor graphics) {
         final var player = Minecraft.getInstance().player;
-        return GEOMETRY.bounds(BedrockUiContext.currentProgram(), player != null && player.isSpectator(),
+        return GEOMETRY.geometry(BedrockUiContext.currentProgram(), player != null && player.isSpectator(),
                 graphics.guiWidth(), graphics.guiHeight());
     }
 
@@ -88,9 +89,11 @@ public final class BedrockLocatorBar {
         final float elapsed = previousFrame == 0 ? 0 : (now - previousFrame) / 1_000_000_000F;
         previousFrame = now;
         final float arrowOffset = (now - ANIMATION_START) / 1_000_000_000F % 0.7F > 0.45F ? 1.5F : 0.5F;
-        final var bounds = bounds(graphics);
+        final var geometry = geometry(graphics);
+        final var bounds = geometry.bounds();
+        final float alpha = geometry.alpha();
         final float barHeight = bounds.height();
-        if (bounds.width() <= 0 || barHeight <= 0) return;
+        if (bounds.width() <= 0 || barHeight <= 0 || alpha <= 0) return;
         final var icons = new ArrayList<Icon>();
         for (final var entry : snapshot.waypoints().entrySet()) {
             // Native 0x145745690 smooths only visible groups and clears the smoothed position of hidden ones.
@@ -115,14 +118,16 @@ public final class BedrockLocatorBar {
             final float y = bounds.y() + barHeight / 2F;
             final var image = IMAGES.image(waypoint.texture());
             if (image == null) continue;
-            image.draw(graphics, x - width / 2, y - height / 2, width, height, waypoint.color());
+            image.draw(graphics, x - width / 2, y - height / 2, width, height,
+                    LocatorBarProjection.alpha(waypoint.color(), alpha));
             if (projection.arrow() != 0) {
                 final var arrow = IMAGES.image(projection.arrow() > 0
                         ? LocatorBarImages.ARROW_UP : LocatorBarImages.ARROW_DOWN);
                 if (arrow != null) {
                     final float top = y + (projection.arrow() > 0 ? -barHeight - arrowOffset : barHeight + arrowOffset)
                             - (barHeight - 1) / 2F;
-                    arrow.draw(graphics, x - (barHeight + 2) / 2F, top, barHeight + 2, barHeight - 1, -1);
+                    arrow.draw(graphics, x - (barHeight + 2) / 2F, top, barHeight + 2, barHeight - 1,
+                            LocatorBarProjection.alpha(-1, alpha));
                 }
             }
         }

@@ -89,4 +89,11 @@ class LocatorBarProjectionTest {
         assertNotNull(LocatorBarProjection.project(-34.641016F, 0, 20F, 0, 1, 0, 182, 5, 7, 70));
     }
 
+    @Test
+    void controlAlphaMultipliesTheMarkerColor() {
+        assertEquals(-1, LocatorBarProjection.alpha(-1, 1F));
+        assertEquals(0x8000FF00, LocatorBarProjection.alpha(0xFF00FF00, 0.5F));
+        assertEquals(0x0000FF00, LocatorBarProjection.alpha(0xFF00FF00, 0F));
+    }
+
 }
