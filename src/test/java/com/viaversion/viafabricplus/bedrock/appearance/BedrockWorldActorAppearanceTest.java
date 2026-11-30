@@ -390,4 +390,26 @@ final class BedrockWorldActorAppearanceTest {
         }
     }
 
+    @Test
+    void shaderPackLayerBakeMixesEachLayerByItsAlpha() {
+        final var base = solid(0xFFFF0000);
+        final var second = solid(0x8000FF00);
+        final var third = solid(0x800000FF);
+        final var baked = BedrockWorldActorAppearance.composeLayers(List.of(base, second, third));
+        assertNotNull(baked);
+        final int argb = baked.getRGB(0, 0);
+        assertEquals(0.25F, ((argb >>> 16) & 0xFF) / 255F, 0.01F);
+        assertEquals(0.25F, ((argb >>> 8) & 0xFF) / 255F, 0.01F);
+        assertEquals(0.50F, (argb & 0xFF) / 255F, 0.01F);
+        assertEquals(0.625F, ((argb >>> 24) & 0xFF) / 255F, 0.01F);
+        assertNull(BedrockWorldActorAppearance.composeLayers(List.of(base,
+                new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB))));
+    }
+
+    private static BufferedImage solid(final int argb) {
+        final var image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, argb);
+        return image;
+    }
+
 }

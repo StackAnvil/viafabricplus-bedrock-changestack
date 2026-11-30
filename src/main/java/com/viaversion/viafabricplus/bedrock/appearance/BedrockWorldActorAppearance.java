@@ -98,11 +98,12 @@ public final class BedrockWorldActorAppearance {
                 if (geometry == null) return this.unsupported("missing geometry " + surface.geometry());
                 for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
                     final var tint = BedrockActorTint.combine(this.tint, surface.color());
-                    final var material = materials.material(group.getKey(), tint, this.secondaryTint).orElse(null);
+                    var material = materials.material(group.getKey(), tint, this.secondaryTint).orElse(null);
                     if (material == null) return this.unsupported("unsupported material " + group.getKey());
-                    // Pack shaders replace the native compose and cannot sample the extra layers yet.
-                    if ((material.multitexture() || material.multiplicativeTint()) && BedrockShaderEmission.shadersActive())
-                        return this.unsupported("shader pack multitexture");
+                    // Pack shaders replace the native compose, so bake the extra layers into one texture instead of
+                    // keeping the actor on Java rendering.
+                    final boolean bakeLayers = (material.multitexture() || material.multiplicativeTint())
+                            && BedrockShaderEmission.shadersActive();
                     if (surface.textures().size() < material.textureCount())
                         return this.unsupported("material " + group.getKey() + " needs " + material.textureCount() + " textures");
                     final List<BufferedImage> textures = new ArrayList<>();
@@ -125,8 +126,22 @@ public final class BedrockWorldActorAppearance {
                         textures.add(image);
                         textureKeys.add(textureKey);
                     }
+                    final boolean drawTint = material.colorMask() || material.secondTexture();
+                    if (bakeLayers) {
+                        final BufferedImage baked = composeLayers(textures);
+                        if (baked == null) return this.unsupported("shader pack layer size mismatch");
+                        final String bakedKey = "baked:" + String.join("|", textureKeys);
+                        textures.clear();
+                        textures.add(baked);
+                        textureKeys.clear();
+                        textureKeys.add(bakedKey);
+                        material = new BedrockActorMaterialDefinitions.Material(material.alphaTest(), material.cull(),
+                                material.emissive(), material.uvAnimation(), material.masked(), material.glint(),
+                                material.depth(), material.colorMask(), material.alphaWrite(), material.pattern(),
+                                material.additive(), material.blend(), material.overlay(), false, false, false);
+                    }
                     draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue(),
-                            List.copyOf(textureKeys), material.colorMask() || material.secondTexture() ? tint : null));
+                            List.copyOf(textureKeys), drawTint ? tint : null));
                 }
             }
             this.draws = List.copyOf(draws);
@@ -138,6 +153,47 @@ public final class BedrockWorldActorAppearance {
                     + Math.round(tint.green() * 255F) + "_" + Math.round(tint.blue() * 255F);
             return tintedImages.computeIfAbsent(key, _ -> tint.apply(source));
         }
+    }
+
+    /**
+     * Bakes the native multitexture compose into one image for shader packs, which replace the native fragment
+     * shader. The native shader mixes each layer over the current color by the layer's alpha, so the same order
+     * applies here. Returns null when the layers do not share the base dimensions.
+     */
+    static BufferedImage composeLayers(final List<BufferedImage> textures) {
+        if (textures.isEmpty()) return null;
+        final BufferedImage base = textures.getFirst();
+        final int width = base.getWidth();
+        final int height = base.getHeight();
+        for (int i = 1; i < textures.size(); i++) {
+            final BufferedImage layer = textures.get(i);
+            if (layer.getWidth() != width || layer.getHeight() != height) return null;
+        }
+        final BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+            final int argb = base.getRGB(x, y);
+            float red = ((argb >>> 16) & 0xFF) / 255F;
+            float green = ((argb >>> 8) & 0xFF) / 255F;
+            float blue = (argb & 0xFF) / 255F;
+            float alpha = ((argb >>> 24) & 0xFF) / 255F;
+            for (int i = 1; i < textures.size(); i++) {
+                final int layerArgb = textures.get(i).getRGB(x, y);
+                final float layerRed = ((layerArgb >>> 16) & 0xFF) / 255F;
+                final float layerGreen = ((layerArgb >>> 8) & 0xFF) / 255F;
+                final float layerBlue = (layerArgb & 0xFF) / 255F;
+                final float layerAlpha = ((layerArgb >>> 24) & 0xFF) / 255F;
+                red += (layerRed - red) * layerAlpha;
+                green += (layerGreen - green) * layerAlpha;
+                blue += (layerBlue - blue) * layerAlpha;
+                alpha += (layerAlpha - alpha) * layerAlpha;
+            }
+            result.setRGB(x, y, (channel(alpha) << 24) | (channel(red) << 16) | (channel(green) << 8) | channel(blue));
+        }
+        return result;
+    }
+
+    private static int channel(final float value) {
+        return Math.max(0, Math.min(255, Math.round(value * 255F)));
     }
 
     public record Frame(Map<String, BedrockBoneAnimation.Transform> pose, BedrockBoneAnimation.Vector scale,
