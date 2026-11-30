@@ -108,7 +108,36 @@ public final class BedrockFog {
             transition, seconds, (float) camera.position().y, level.getSeaLevel());
         frameDistance = distance;
         frameAir = medium.equals("air");
-        return new Vector3f(frame.red(), frame.green(), frame.blue());
+        final var color = new Vector3f(frame.red(), frame.green(), frame.blue());
+        if (dimension == Dimension.OVERWORLD && fluid == FogType.NONE) {
+            final var forward = camera.forwardVector();
+            applySunrise(color, BedrockLightmapMath.overworldAngle(time, 0F), forward.x(), forward.y(), weatherWeight);
+        }
+        return color;
+    }
+
+    /** Applies the classic dry-air tint after the fog blend, using the computed direction weight in 0x145372970. */
+    static void applySunrise(final Vector3f color, final float angle, final float lookX, final float lookY,
+                             final float weather) {
+        final float radians = angle * ((float) Math.PI * 2F);
+        final float cosine = (float) Math.cos(radians);
+        if (cosine < -0.1F) return;
+        final float horizon = 1F + Math.min(cosine, 0F) / 0.1F;
+        final float facing = lookY * cosine - lookX * (float) Math.sin(radians);
+        final float direction = (facing + 1F) * 0.5F * horizon;
+        final float clear = 1F - weather;
+        final var sunrise = BedrockLightmapMath.sunrise(angle);
+        final float tint = cutoff(direction, 0.35F) * clear * sunrise.alpha();
+        final float shade = cutoff(direction, 0.9F) * clear * 0.2F;
+        color.set(
+                Mth.clamp(Mth.lerp(tint, color.x, sunrise.red()) - shade, 0F, 1F),
+                Mth.clamp(Mth.lerp(tint, color.y, sunrise.green()) - shade, 0F, 1F),
+                Mth.clamp(Mth.lerp(tint, color.z, sunrise.blue()) - shade, 0F, 1F)
+        );
+    }
+
+    private static float cutoff(final float direction, final float threshold) {
+        return (Mth.clamp(direction, threshold, 1F) - threshold) / (1F - threshold);
     }
 
     /** Whether the latest frame rendered native water fog instead of Java's water vision ramp. */

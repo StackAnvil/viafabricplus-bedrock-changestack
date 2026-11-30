@@ -36,6 +36,34 @@ class BedrockFogTest {
     }
 
     @Test
+    void sunsetFogWarmsWhenLookingTowardTheSunAndFadesInRain() {
+        final var base = new Vector3f(0.2F, 0.4F, 0.6F);
+        final var west = new Vector3f(base);
+        BedrockFog.applySunrise(west, 0.25F, -1F, 0F, 0F);
+        assertEquals(0.65F, west.x(), 1.0E-5F);
+        assertEquals(0.175F, west.y(), 1.0E-5F);
+        assertEquals(0F, west.z(), 1.0E-5F);
+
+        final var east = new Vector3f(base);
+        BedrockFog.applySunrise(east, 0.25F, 1F, 0F, 0F);
+        assertEquals(base, east);
+
+        final var rainyWest = new Vector3f(base);
+        BedrockFog.applySunrise(rainyWest, 0.25F, -1F, 0F, 0.5F);
+        assertEquals(0.425F, rainyWest.x(), 1.0E-5F);
+        assertEquals(0.2875F, rainyWest.y(), 1.0E-5F);
+        assertEquals(0.3F, rainyWest.z(), 1.0E-5F);
+    }
+
+    @Test
+    void nightFogKeepsItsBaseColorInEveryDirection() {
+        final var base = new Vector3f(0.2F, 0.4F, 0.6F);
+        final var towardSun = new Vector3f(base);
+        BedrockFog.applySunrise(towardSun, 0.5F, 0F, -1F, 0F);
+        assertEquals(base, towardSun);
+    }
+
+    @Test
     void cameraMediumFollowsNativeFluidOrderAndSelectsWeather() {
         for (final Dimension dimension : Dimension.values()) {
             assertEquals("air", BedrockFog.medium(dimension, FogType.NONE, false, 0, 0));
