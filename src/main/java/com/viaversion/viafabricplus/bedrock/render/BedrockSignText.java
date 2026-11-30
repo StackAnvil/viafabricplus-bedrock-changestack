@@ -36,6 +36,18 @@ public final class BedrockSignText {
 
     private BedrockSignText() {}
 
+    /**
+     * Moves a packed light coordinate onto the boundary between its level and the level below. Native draw
+     * 0x146a7f670 reads the packed light at 0x146a809c0, and the light sample at 0x146bf7610 blends the two
+     * neighbouring texels instead of reading the centre of level L. Java's lightmap reads the centre, so shifting by
+     * half a texel gives it the same L-1/L blend.
+     */
+    public static int lightBetweenNeighbouringLevels(final int light) {
+        final int block = ((light & 0xFFFF) - 8) & 0xFFFF;
+        final int sky = (((light >>> 16) - 8) & 0xFFFF) << 16;
+        return block | sky;
+    }
+
     /** Whether the native client breaks long words with a hyphen in this language. */
     public static boolean hyphenatesLanguage(final String languageCode) {
         return !UNHYPHENATED_LANGUAGES.contains(languageCode.toLowerCase(Locale.ROOT));

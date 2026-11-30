@@ -58,7 +58,11 @@ public abstract class MixinAbstractSignRenderer {
                                             final int light, final int color, final int background, final int outline,
                                             final Operation<Void> original, @Local(argsOnly = true) final SignText text) {
         // ViaBedrock sends these faces without has_glowing_text, so Java already omits the outline.
-        final boolean fullBright = BedrockInputPermissions.isBedrockConnection() && ((IBedrockSignText) text).viaFabricPlusBedrock$fullBright();
-        original.call(collector, poseStack, x, y, line, shadow, mode, fullBright ? LightCoordsUtil.FULL_BRIGHT : light, color, background, outline);
+        final boolean bedrock = BedrockInputPermissions.isBedrockConnection();
+        final boolean fullBright = bedrock
+                && (((IBedrockSignText) text).viaFabricPlusBedrock$fullBright() || text.hasGlowingText());
+        final int sampledLight = fullBright ? LightCoordsUtil.FULL_BRIGHT
+                : bedrock ? BedrockSignText.lightBetweenNeighbouringLevels(light) : light;
+        original.call(collector, poseStack, x, y, line, shadow, mode, sampledLight, color, background, outline);
     }
 }

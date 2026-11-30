@@ -104,6 +104,22 @@ final class BedrockSignTextTest {
         assertEquals(List.of("aaaa-", "aaaa-", "aaaa-", "aaaa-"), rows(30, "a".repeat(30), "hidden"));
     }
 
+    @Test
+    void unlitLightSamplesBetweenItsOwnLevelAndTheLevelBelow() {
+        for (int level = 0; level < 16; level++) {
+            final int light = level << 4 | level << 20;
+            final int shifted = BedrockSignText.lightBetweenNeighbouringLevels(light);
+            final int block = (short) (shifted & 0xFFFF);
+            final int sky = (short) (shifted >>> 16);
+            final int expected = level == 0 ? -8 : level * 16 - 8;
+            assertEquals(expected, block);
+            assertEquals(expected, sky);
+            // Java's lightmap adds half a texel, so the shifted coordinate lands on the texel boundary.
+            assertEquals(level, Math.round((block / 256F + 0.5F / 16F) * 16F));
+            assertEquals(level, Math.round((sky / 256F + 0.5F / 16F) * 16F));
+        }
+    }
+
     private static List<String> rows(final int width, final String... lines) {
         final List<Component> messages = new ArrayList<>();
         for (final String line : lines) messages.add(Component.literal(line));
