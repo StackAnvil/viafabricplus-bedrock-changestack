@@ -168,6 +168,61 @@ class NativePlayerScreenTest {
     }
 
     @Test
+    void installationReusesThePreparedSceneUntilItsSizeOrSlotsChange() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var clock = new AtomicLong();
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var network = mockStatic(BedrockNativePlayerInventory.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 4, 2, false, "", "All", "Crafting",
+                    List.of(0, 0, 0, 0), List.of(), "", -1);
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(), 0, 1, 8, 1,
+                    GsonUtil.getGson().toJson(state), Map.of());
+            final var presentation = spy(new NativePlayerPresentation(source, Map.of(), Map.of(), clock::get));
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock::get, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            final LongSupplier resolutions = () -> mockingDetails(presentation).getInvocations().stream()
+                    .filter(invocation -> invocation.getMethod().getName().equals("resolve")).count();
+            try {
+                screen.prepare(font, 640, 360);
+                final long prepared = resolutions.getAsLong();
+                assertTrue(prepared > 0);
+                screen.init();
+                assertEquals(prepared, resolutions.getAsLong(), "Installing a prepared scene must not resolve it again");
+
+                screen.prepare(font, 640, 360);
+                final long beforeSlotChange = resolutions.getAsLong();
+                menu.getSlot(36).set(new ItemStack(Items.IRON_INGOT, 2));
+                screen.init();
+                assertTrue(resolutions.getAsLong() > beforeSlotChange, "A slot change after preparation needs a fresh scene");
+
+                screen.prepare(font, 640, 360);
+                final long beforeResize = resolutions.getAsLong();
+                screen.width = 480;
+                screen.height = 270;
+                screen.init();
+                assertTrue(resolutions.getAsLong() > beforeResize, "Another viewport needs a fresh layout");
+                network.verifyNoInteractions();
+            } finally { screen.discard(); }
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void countControlsReadGhostsBeforeTheItemDrawWhileRealItemsAndDraggingKeepPrecedence() throws Exception {
         final var game = mock(Minecraft.class);

@@ -118,6 +118,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private int activationTicks;
     private final NativeUiImages images = new NativeUiImages();
     private NativeUiRenderer renderer;
+    private Prepared prepared;
     private NativeUiScene.Node scene;
     private NativeUiAnimationLifecycle lifecycle;
     private long animationStarted;
@@ -281,11 +282,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     void prepare(final Font font, final int width, final int height) {
+        this.prepared = null;
         this.width = width;
         this.height = height;
         if (this.renderer != null) this.renderer.close();
         this.renderer = new NativeUiRenderer(font, this.images);
         this.refresh();
+        this.prepared = new Prepared(font, width, height);
     }
 
     @Override
@@ -293,6 +296,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         super.init();
         this.leftPos = 0;
         this.topPos = 0;
+        final Prepared prepared = this.prepared;
+        this.prepared = null;
+        // Installation directly follows a validating prepare() at the native viewport. A full scene refresh costs tens
+        // of milliseconds, so the first init reuses that scene unless its size or inputs changed in between.
+        if (prepared != null && prepared.font() == this.font && prepared.width() == this.width && prepared.height() == this.height
+                && !this.stale()) return;
         if (this.renderer != null) this.renderer.close();
         this.renderer = new NativeUiRenderer(this.font, this.images);
         this.refresh();
@@ -949,13 +958,16 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.fallback(new IllegalStateException("Native cooking preferences are unavailable"));
             return;
         }
+        if (this.stale()) this.refreshSafely();
+    }
+
+    /** Whether the last refreshed scene no longer reflects the presentation, slots, cursor, or image state. */
+    private boolean stale() {
         boolean changed = this.presentation.revision() != this.previousPresentationRevision || this.previous.size() != this.sceneSlots.size()
             || !ItemStack.matches(this.previousCarried, this.menu.getCarried());
         for (int i = 0; !changed && i < this.previous.size(); i++)
             changed = !ItemStack.matches(this.previous.get(i), this.sceneSlots.get(i).getItem());
-        if (changed || !Objects.equals(this.showTags, this.showTags()) || this.images.revision() != this.imageRevision) {
-            this.refreshSafely();
-        }
+        return changed || !Objects.equals(this.showTags, this.showTags()) || this.images.revision() != this.imageRevision;
     }
 
     private void refreshSafely() {
@@ -1295,6 +1307,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private record Preview(ItemStack stack, String count) {}
+    private record Prepared(Font font, int width, int height) {}
     private record SelectedPreview(int slot, ItemStack stack, Boolean showTags, ContainerUi.SelectedItem bindings) {}
 
     @Override
