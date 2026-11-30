@@ -29,6 +29,7 @@ import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.monster.Guardian;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.animal.wolf.Wolf;
@@ -131,6 +132,10 @@ public final class BedrockActorQueries {
         final float[] eye = actor instanceof Guardian guardian ? guardianEye(guardian, partial) : new float[2];
         queries.put("eye_target_x_rotation", eye[0]);
         queries.put("eye_target_y_rotation", eye[1]);
+        // query.is_carrying_block (0x142cb9210) answers only for the enderman: 1 while its held block is not air. Java keeps
+        // that block as the carried block state.
+        queries.put("is_carrying_block", actor instanceof Enderman enderman && enderman.getCarriedBlock() != null
+                && !enderman.getCarriedBlock().isAir());
         // query.body_x_rotation (0x142cb4470) interpolates the actor pitch with the delta wrapped to [-180, 180).
         queries.put("body_x_rotation", pitch);
         // query.time_stamp (0x142cb8120) is the level tick.
