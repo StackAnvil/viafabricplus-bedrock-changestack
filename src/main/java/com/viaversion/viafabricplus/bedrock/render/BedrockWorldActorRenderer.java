@@ -205,8 +205,6 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             }
             if (select) this.selected(entity, original, actor, packs, partial);
             else actor.selected = false;
-            if (entity instanceof LivingEntity living && !this.armsFor(actor, living))
-                return this.fallback(snapshot.identifier(), "holds items without native arm bones");
             if (entity instanceof LivingEntity living && !this.armorFor(actor, living))
                 return this.fallback(snapshot.identifier(), "wears armor without native humanoid bones");
             actor.active = true;
@@ -496,19 +494,13 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         return Map.copyOf(bones);
     }
 
-    /** Every held item needs its native arm bone, as Java's hand layer needs the model arm. */
-    private boolean armsFor(final Actor actor, final LivingEntity living) {
-        for (final HumanoidArm arm : HumanoidArm.values()) {
-            final ItemStack stack = arm == living.getMainArm() ? living.getMainHandItem() : living.getOffhandItem();
-            if (!stack.isEmpty() && this.armMatrix(actor, arm) == null) return false;
-        }
-        return true;
-    }
-
     /** The posed native arm bone in model pixels, or null when no drawn geometry has it. */
     private Matrix4f armMatrix(final Actor actor, final HumanoidArm arm) {
-        // Geometries name arm bones in different cases, such as rightArm and rightarm.
-        return this.boneMatrices(actor).get(arm == HumanoidArm.RIGHT ? "rightarm" : "leftarm");
+        final Map<String, Matrix4f> bones = this.boneMatrices(actor);
+        // Geometries name arm bones in different cases, such as rightArm and rightarm. Villager-like
+        // models carry one held_item anchor instead of separate arms.
+        final Matrix4f humanoid = bones.get(arm == HumanoidArm.RIGHT ? "rightarm" : "leftarm");
+        return humanoid != null ? humanoid : bones.get("held_item");
     }
 
     private void texture(final ResourcePackStorage packs, final BedrockWorldActorAppearance.Draw draw) {
