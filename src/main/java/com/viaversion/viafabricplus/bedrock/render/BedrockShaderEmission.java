@@ -48,6 +48,7 @@ public final class BedrockShaderEmission {
         for (final var body : BedrockActorRenderTypes.PIPELINES) {
             final var flags = body.getShaderDefines().flags();
             if (flags.contains("USE_EMISSIVE") || flags.contains("GUI_PORTRAIT") || flags.contains("MASKED_MULTITEXTURE")
+                    || flags.contains("USE_MULTITEXTURE") || flags.contains("MULTIPLICATIVE_TINT")
                     || body.getColorTargetStates().getFirst().blendFunction().isPresent()) continue;
             result.put(body, createEmissionPipeline(body));
         }

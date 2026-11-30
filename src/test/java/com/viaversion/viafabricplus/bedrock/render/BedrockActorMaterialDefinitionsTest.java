@@ -335,6 +335,33 @@ final class BedrockActorMaterialDefinitionsTest {
     }
 
     @Test
+    void admitsMultitextureAndSecondTextureFamiliesWithoutLooseningVerifiedCombinations() {
+        final var materials = read("""
+            {"entity_multitexture:entity":{"+defines":["USE_MULTITEXTURE"]},
+             "entity_multitexture_color_mask:entity_multitexture":{"+defines":["COLOR_SECOND_TEXTURE"]},
+             "entity_multitexture_alpha_test_color_mask:entity_multitexture_color_mask":
+               {"+defines":["ALPHA_TEST"],"+states":["DisableCulling"]},
+             "llama:entity_multitexture":{},
+             "horse:entity_multitexture_alpha_test_color_mask":{},
+             "bad_blend:entity_multitexture":{"+states":["Blending"]},
+             "multiplicative:entity":{"+defines":["ALPHA_TEST","USE_COLOR_MASK","MULTIPLICATIVE_TINT",
+               "MULTIPLICATIVE_TINT_COLOR"],"+states":["DisableCulling"]}}
+            """);
+        final var llama = materials.material("llama").orElseThrow();
+        assertTrue(llama.multitexture()); assertFalse(llama.secondTexture()); assertFalse(llama.alphaTest());
+        assertEquals(3, llama.textureCount());
+        assertTrue(BedrockActorRenderTypes.selectPipeline(llama, false, false)
+                .getShaderDefines().flags().contains("USE_MULTITEXTURE"));
+        assertTrue(materials.material("bad_blend").isEmpty());
+        // Horse armor carries the third-layer color, so it stays on Java until the controller color reaches the draw.
+        assertTrue(materials.material("horse").isEmpty());
+        final var horse = materials.material("horse", new BedrockActorTint(1, 1, 1, 1)).orElseThrow();
+        assertTrue(horse.multitexture()); assertTrue(horse.secondTexture()); assertTrue(horse.alphaTest());
+        assertTrue(materials.material("multiplicative").isEmpty());
+        assertTrue(materials.material("multiplicative", new BedrockActorTint(1, 1, 1, 1)).isEmpty());
+    }
+
+    @Test
     void unsupportedShaderAndRenderStatesRetainFallback() {
         final var materials = read("""
             {"shader:entity_alphatest":{"fragmentShader":"shaders/other.fragment"},

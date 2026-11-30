@@ -31,6 +31,10 @@ uniform sampler2D BedrockPatternTexture;
 #ifdef MASKED_MULTITEXTURE
 uniform sampler2D BedrockMaskTexture;
 #endif
+#ifdef USE_MULTITEXTURE
+uniform sampler2D BedrockSecondTexture;
+uniform sampler2D BedrockThirdTexture;
+#endif
 layout(location = 0) in float sphericalVertexDistance;
 layout(location = 1) in float cylindricalVertexDistance;
 layout(location = 2) in vec4 vertexColor;
@@ -63,6 +67,13 @@ void main() {
     vec4 mask = texture(BedrockMaskTexture, texCoord0);
     float keepBase = clamp(ceil((mask.r + mask.g + mask.b) * (1.0 - mask.a)), 0.0, 1.0);
     color = mix(mask, color, keepBase);
+#endif
+#ifdef USE_MULTITEXTURE
+    // Native multitexture layers share one UV set: markings overlay the base, then the armor/decor layer.
+    vec4 secondLayer = texture(BedrockSecondTexture, texCoord0);
+    vec4 thirdLayer = texture(BedrockThirdTexture, texCoord0);
+    color = mix(color, secondLayer, secondLayer.a);
+    color = mix(color, thirdLayer, thirdLayer.a);
 #endif
 #ifdef USE_EMISSIVE
     // Native AlphaTestEmissive uses inverse alpha as the emissive mask and

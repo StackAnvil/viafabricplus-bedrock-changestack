@@ -18,6 +18,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import java.util.function.Predicate;
@@ -40,7 +42,7 @@ final class BedrockActorQueriesTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         for (final var item : List.of(Items.DIAMOND_HELMET, Items.CARVED_PUMPKIN,
-                Items.LEATHER_HELMET, Items.ELYTRA, Items.DIAMOND_HORSE_ARMOR))
+                Items.LEATHER_HELMET, Items.ELYTRA, Items.DIAMOND_HORSE_ARMOR, Items.IRON_HORSE_ARMOR))
             if (!item.builtInRegistryHolder().areComponentsBound())
                 item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
     }
@@ -319,6 +321,22 @@ final class BedrockActorQueriesTest {
         actor.yBodyRotO = 350F;
         actor.yBodyRot = 5F;
         assertEquals(300F, (float) BedrockActorQueries.actorMotion(actor, 1F).get("yaw_speed"), 1.0E-4F);
+    }
+
+    @Test
+    void mapsLlamaCarpetsToBedrockDecorIndexes() {
+        assertEquals(0, BedrockActorQueries.llamaDecorIndex(ItemStack.EMPTY));
+        assertEquals(1, BedrockActorQueries.llamaDecorIndex(carpet(DyeColor.WHITE)));
+        assertEquals(9, BedrockActorQueries.llamaDecorIndex(carpet(DyeColor.LIGHT_GRAY)));
+        assertEquals(16, BedrockActorQueries.llamaDecorIndex(carpet(DyeColor.BLACK)));
+        assertEquals(-1, BedrockActorQueries.llamaDecorIndex(new ItemStack(Items.IRON_HORSE_ARMOR)));
+    }
+
+    private static ItemStack carpet(final DyeColor color) {
+        final Item item = Items.CARPET.pick(color);
+        if (!item.builtInRegistryHolder().areComponentsBound())
+            item.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        return new ItemStack(item);
     }
 
     @Test

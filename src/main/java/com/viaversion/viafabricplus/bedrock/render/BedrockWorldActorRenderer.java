@@ -55,6 +55,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.equine.Llama;
 import net.minecraft.world.entity.animal.feline.Cat;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -131,6 +132,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             for (final var slot : EquipmentSlot.values()) {
                 final ItemStack stack = living.getItemBySlot(slot);
                 if (stack.isEmpty() || slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) continue;
+                // The llama controller draws its carpet from the body slot through DecorTextureIndex.
+                if (slot == EquipmentSlot.BODY && entity instanceof Llama
+                        && BedrockActorQueries.llamaDecorIndex(stack) > 0) continue;
                 if (!ARMOR_SLOTS.contains(slot) || !HumanoidArmorLayer.shouldRender(stack, slot))
                     return this.fallback(snapshot.identifier(), "wears equipment");
             }
@@ -352,6 +356,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     }
 
     static Map<String, Float> actorVariables(final Entity entity, final NativeActorMessage.Snapshot snapshot, final float partial) {
+        if (entity instanceof Llama llama) {
+            // 0 is the no-carpet entry; the controller keeps the trader decor for mark_variant 1 at 0.
+            return Map.of("DecorTextureIndex",
+                    (float) BedrockActorQueries.llamaDecorIndex(llama.getItemBySlot(EquipmentSlot.BODY)));
+        }
         if (entity instanceof Cat cat) {
             final var animation = ((IBedrockCatAnimation) cat).bedrock$catAnimation();
             if (snapshot == null) return animation.variables(null, partial, false);
@@ -413,8 +422,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             final var material = new MaterialKey(bindings, draw.material(),
                     surface.ignoreLighting(), surface.lightMultiplier(), new BedrockActorUvTransform(uv.offsetX(), uv.offsetY(), uv.scaleX(), uv.scaleY()),
                     BedrockActorRenderTypes.usesNetherLighting(), draw.tint());
-            final var type = this.renderTypes.computeIfAbsent(material, key -> BedrockActorRenderTypes.create(key.textures(),
-                    key.material(), key.ignoreLighting(), key.multiplier(), key.uv(), key.nether(), key.tint()));
+            final var type = this.renderTypes.computeIfAbsent(material, key -> key.material().multitexture()
+                    ? BedrockActorRenderTypes.createMultitexture(key.textures(), key.material(), key.ignoreLighting(),
+                            key.multiplier(), key.uv(), key.nether())
+                    : BedrockActorRenderTypes.create(key.textures(), key.material(), key.ignoreLighting(),
+                            key.multiplier(), key.uv(), key.nether(), key.tint()));
             draws.add(new Draw(model, type, surface.ignoreLighting(), draw.material().overlay()));
         }
         state.draws = List.copyOf(draws);

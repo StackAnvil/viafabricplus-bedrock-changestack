@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.util.Mth;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.entity.monster.Creeper;
@@ -287,6 +288,14 @@ public final class BedrockActorQueries {
     }
 
     private enum ArmorOwner { EQUINE, NAUTILUS, OTHER }
+
+    /** Bedrock llama decor index: 0 for none, 1-16 in DyeColor order, -1 for a non-carpet body item. */
+    public static int llamaDecorIndex(final ItemStack body) {
+        if (body == null || body.isEmpty()) return 0;
+        for (final DyeColor color : DyeColor.values())
+            if (body.is(Items.CARPET.pick(color))) return color.getId() + 1;
+        return -1;
+    }
 
     /**
      * Target 1.26.60.5 query.armor_texture_slot (Actor vtable +0x248, 0x142c33410). EquineAnimal (0x205300) actors read
