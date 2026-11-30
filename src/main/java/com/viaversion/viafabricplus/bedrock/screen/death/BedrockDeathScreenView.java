@@ -18,6 +18,7 @@ import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenMotion.Stage;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Face;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +45,9 @@ import org.joml.Matrix3x2fc;
  * height split 3:5:2 above, between and below them. The message is a {@code header3} title over the reason in
  * {@code body} type. The actions are a hero button, a 0.4rem spacer, a secondary button and a 1.2rem spacer. The
  * respawn progress sits 6.4rem above the bottom edge: the 2rem animation, a 0.4rem spacer and a {@code body} line.</p>
+ *
+ * <p>The route is laid out in the desktop GuiData viewport, not Java's GUI scale: a 1280x720 window is 640x360
+ * native units at scale 2, where Java's automatic scale is 3. Pointer positions convert to the same units.</p>
  *
  * <p>The Java screen keeps its widgets, stage timer, lifetimes and actions. This view only replaces drawing and
  * pointer input, so a Java fallback remains when the OreUI bundle is unavailable.</p>
@@ -129,6 +133,11 @@ public final class BedrockDeathScreenView implements AutoCloseable {
         }
     }
 
+    /** Lays out the route in the native viewport's units. */
+    static Layout layout(final NativeUiViewport viewport, final List<BedrockDeathScreenText.Line> reason) {
+        return layout(viewport.width(), viewport.height(), reason);
+    }
+
     /** Lays out the route for a screen of {@code width} by {@code height} GUI pixels. */
     static Layout layout(final float width, final float height, final List<BedrockDeathScreenText.Line> reason) {
         final float title = Face.TYPOGRAPHY_HEADER3.lineHeight;
@@ -150,20 +159,34 @@ public final class BedrockDeathScreenView implements AutoCloseable {
         this.updateStage(now);
         final float opacity = this.motion.wrapperOpacity(now);
         if (opacity <= 0) return;
+        final NativeUiViewport viewport = NativeUiViewport.current();
+        final var pose = new Matrix3x2f(graphics.pose()).scale(viewport.renderScale());
         ((GuiGraphicsExtractorAccess) (Object) graphics).bedrockGuiState().addGuiElement(new Gradient(
-            new Matrix3x2f(graphics.pose()), this.screen.width, this.screen.height, this.motion.backgroundScale(now), opacity));
+            pose, viewport.width(), viewport.height(), this.motion.backgroundScale(now), opacity));
     }
 
-    public void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+    public void draw(final GuiGraphicsExtractor graphics, final int javaMouseX, final int javaMouseY) {
+        final NativeUiViewport viewport = NativeUiViewport.current();
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(viewport.renderScale());
+        try {
+            this.draw(graphics, viewport, viewport.pointerX(javaMouseX), viewport.pointerY(javaMouseY));
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    private void draw(final GuiGraphicsExtractor graphics, final NativeUiViewport viewport, final double mouseX,
+                      final double mouseY) {
         final long now = Util.getMillis();
         this.updateStage(now);
         final var access = (DeathScreenAccess) this.screen;
         final boolean hardcore = access.bedrockDeathHardcore();
         final float wrapper = this.motion.wrapperOpacity(now);
-        final float width = this.screen.width, height = this.screen.height;
+        final float width = viewport.width();
         final var reason = BedrockDeathScreenText.lines(BedrockDeathScreenText.spans(this.reasonSource()), MAIN_WIDTH,
             span -> this.text.width(Face.TYPOGRAPHY_BODY, span.text()));
-        final Layout layout = layout(width, height, reason);
+        final Layout layout = layout(viewport, reason);
         this.layout = layout;
         if (wrapper <= 0) return;
 
@@ -308,8 +331,9 @@ public final class BedrockDeathScreenView implements AutoCloseable {
     /** OreUI buttons act on click: press and release over the same enabled button. */
     public boolean mouseClicked(final MouseButtonEvent event) {
         if (this.layout == null) return true;
-        final Button target = this.layout.inPrimary(event.x(), event.y()) ? this.primary()
-            : this.layout.inSecondary(event.x(), event.y()) ? this.secondary() : null;
+        final NativeUiViewport viewport = NativeUiViewport.current();
+        final double x = viewport.pointerX(event.x()), y = viewport.pointerY(event.y());
+        final Button target = this.layout.inPrimary(x, y) ? this.primary() : this.layout.inSecondary(x, y) ? this.secondary() : null;
         this.pressed = target != null && target.active ? target : null;
         return true;
     }
@@ -318,8 +342,9 @@ public final class BedrockDeathScreenView implements AutoCloseable {
         final Button target = this.pressed;
         this.pressed = null;
         if (target == null || this.layout == null || !target.active) return true;
-        final boolean over = target == this.primary() ? this.layout.inPrimary(event.x(), event.y())
-            : this.layout.inSecondary(event.x(), event.y());
+        final NativeUiViewport viewport = NativeUiViewport.current();
+        final double x = viewport.pointerX(event.x()), y = viewport.pointerY(event.y());
+        final boolean over = target == this.primary() ? this.layout.inPrimary(x, y) : this.layout.inSecondary(x, y);
         if (over) {
             target.playDownSound(Minecraft.getInstance().getSoundManager());
             target.onPress(event);

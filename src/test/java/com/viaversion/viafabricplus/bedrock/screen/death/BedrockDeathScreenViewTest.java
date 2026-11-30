@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.death;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +29,21 @@ class BedrockDeathScreenViewTest {
         assertTrue(layout.inPrimary(214, 153.2F + 23));
         assertFalse(layout.inPrimary(214, 153.2F + 24));
         assertTrue(layout.inSecondary(133.5F, 179.2F));
+    }
+
+    @Test
+    void a720pWindowUsesTheNativeScaleTwoViewportInsteadOfJavaScaleThree() {
+        final var reason = List.of(new BedrockDeathScreenText.Line(List.of(new BedrockDeathScreenText.Span("x", 0, 0)), 5));
+        // Java picks GUI scale 3 for 1280x720; native GuiData uses scale 2, a 640x360 viewport.
+        final var viewport = NativeUiViewport.desktop(1280, 720, 0, 3);
+        final var layout = BedrockDeathScreenView.layout(viewport, reason);
+        // 274px of free height: the title starts 82.2 units down and Respawn at 249.2 units, 498.4 window pixels.
+        assertEquals(240F, layout.mainX());
+        assertEquals(82.2F, layout.titleTop(), 1e-4);
+        assertEquals(498.4F, layout.primaryTop() * viewport.scale(), 1e-3);
+        // A click at the Java-scaled center of Respawn lands inside the native button.
+        final double x = viewport.pointerX(640 / 3D), y = viewport.pointerY((249.2 + 12) * 2 / 3);
+        assertTrue(layout.inPrimary(x, y));
     }
 
     @Test
