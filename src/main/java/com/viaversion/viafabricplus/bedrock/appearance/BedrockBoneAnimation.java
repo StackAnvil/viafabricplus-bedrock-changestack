@@ -9,6 +9,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
+import org.joml.Matrix3f;
+import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -448,14 +450,37 @@ public final class BedrockBoneAnimation {
 
     private record Bone(Channel position, Channel rotation, Channel scale, boolean entityRelativeRotation) {}
 
+    /** One axis of a rotation list such as [{"y": a}, {"x": b}], applied in order. */
+    private record Step(char axis, BedrockMolang.Program angle) {}
+
     private record Components(
             BedrockMolang.Program x,
             BedrockMolang.Program y,
             BedrockMolang.Program z,
-            Vector fallback) {
+            Vector fallback,
+            List<Step> steps) {
+        private Components(final BedrockMolang.Program x, final BedrockMolang.Program y, final BedrockMolang.Program z,
+                           final Vector fallback) {
+            this(x, y, z, fallback, null);
+        }
+
         private static Components parse(final JsonElement json, final Vector fallback)
                 throws IOException {
             if (json == null) return new Components(null, null, null, fallback);
+            if (json.isJsonArray() && !json.getAsJsonArray().isEmpty() && json.getAsJsonArray().get(0).isJsonObject()) {
+                // The vanilla squid rotates its body as a list of single-axis rotations, each applied after the previous
+                // one, like Java's SquidRenderer rotations.
+                final List<Step> steps = new ArrayList<>();
+                for (final var element : json.getAsJsonArray()) {
+                    if (!element.isJsonObject() || element.getAsJsonObject().size() != 1)
+                        throw new IOException("Invalid animation rotation step");
+                    final var entry = element.getAsJsonObject().entrySet().iterator().next();
+                    final char axis = entry.getKey().length() == 1 ? entry.getKey().charAt(0) : '?';
+                    if (axis != 'x' && axis != 'y' && axis != 'z') throw new IOException("Invalid animation rotation axis");
+                    steps.add(new Step(axis, BedrockMolang.Program.parse(entry.getValue(), 0)));
+                }
+                return new Components(null, null, null, fallback, List.copyOf(steps));
+            }
             if (json.isJsonArray()) {
                 final var values = json.getAsJsonArray();
                 if (values.size() != 1 && values.size() != 3)
@@ -473,6 +498,23 @@ public final class BedrockBoneAnimation {
         }
 
         private Vector evaluate(final BedrockMolang molang, final Vector current) {
+            if (this.steps != null) {
+                final Matrix3f rotation = new Matrix3f();
+                for (final Step step : this.steps) {
+                    final float degrees = molang.evaluate(step.angle, switch (step.axis) {
+                        case 'x' -> current.x; case 'y' -> current.y; default -> current.z;
+                    });
+                    final float radians = (float) Math.toRadians(degrees);
+                    switch (step.axis) {
+                        case 'x' -> rotation.rotateX(radians);
+                        case 'y' -> rotation.rotateY(radians);
+                        default -> rotation.rotateZ(radians);
+                    }
+                }
+                // Bones apply rotations as Z, then Y, then X, so the composed rotation becomes those Euler angles.
+                final Vector3f euler = rotation.getEulerAnglesZYX(new Vector3f());
+                return new Vector((float) Math.toDegrees(euler.x), (float) Math.toDegrees(euler.y), (float) Math.toDegrees(euler.z));
+            }
             return new Vector(
                     this.x == null ? this.fallback.x : molang.evaluate(this.x, current.x),
                     this.y == null ? this.fallback.y : molang.evaluate(this.y, current.y),

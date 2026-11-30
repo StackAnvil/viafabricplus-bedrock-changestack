@@ -1,5 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import org.joml.Matrix3f;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -52,6 +53,22 @@ final class BedrockBoneAnimationTest {
                         .playback();
         // Both ends read the same fraction, so the interpolated value equals it times 10.
         assertEquals(2.5F, playback.sample(.5F, Map.of()).get("head").position().x(), 1.0E-5F);
+    }
+
+    @Test
+    void composesRotationListsInOrderLikeTheNativeSquid() throws Exception {
+        final var playback =
+                animation(
+                                """
+                                {"loop":true,"bones":{"body":{"rotation":[{"y":"180.0 - this"},{"x":30},{"y":45}]}}}
+                                """)
+                        .playback();
+        final var rotation = playback.sample(0, Map.of()).get("body").rotation();
+        final var euler = new Matrix3f().rotateZYX((float) Math.toRadians(rotation.z()),
+                (float) Math.toRadians(rotation.y()), (float) Math.toRadians(rotation.x()));
+        final var steps = new Matrix3f().rotateY((float) Math.toRadians(180)).rotateX((float) Math.toRadians(30))
+                .rotateY((float) Math.toRadians(45));
+        assertTrue(euler.equals(steps, 1.0E-5F), "the Euler angles reproduce the ordered steps");
     }
 
     @Test
