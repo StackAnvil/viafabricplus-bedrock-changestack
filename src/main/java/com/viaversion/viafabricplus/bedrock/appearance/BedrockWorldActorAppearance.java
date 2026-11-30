@@ -49,6 +49,16 @@ public final class BedrockWorldActorAppearance {
 
         public void commands(final net.raphimc.viabedrock.api.model.NativeAnimationControllers commands) { this.animation.commands(commands); }
 
+        private String unsupported;
+
+        /** Why the latest selection cannot draw natively, or null when it can. */
+        public String unsupported() { return this.unsupported; }
+
+        private List<Draw> unsupported(final String reason) {
+            this.unsupported = reason;
+            return null;
+        }
+
         /** Why the latest sample cannot draw natively: the queries it read without a value, or empty when none are missing. */
         public List<String> missingQueries() { return this.animation.missingQueries(); }
 
@@ -75,15 +85,18 @@ public final class BedrockWorldActorAppearance {
         /** Selects draws from the most recently sampled animation state, or null when a draw is unsupported. */
         public List<Draw> select() throws IOException {
             this.draws = null;
+            this.unsupported = null;
             final var selection = this.animation.renderControllers(this.controllers);
-            if (selection.surfaces().isEmpty()) return null;
+            if (selection.surfaces().isEmpty()) return this.unsupported("no render controller surface");
             final List<Draw> draws = new ArrayList<>();
             for (final var surface : selection.surfaces()) {
                 final var geometry = packs.getModels().entityModels().get(surface.geometry());
-                if (geometry == null) return null;
+                if (geometry == null) return this.unsupported("missing geometry " + surface.geometry());
                 for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
                     final var material = materials.material(group.getKey(), this.tint).orElse(null);
-                    if (material == null || surface.textures().size() < material.textureCount()) return null;
+                    if (material == null) return this.unsupported("unsupported material " + group.getKey());
+                    if (surface.textures().size() < material.textureCount())
+                        return this.unsupported("material " + group.getKey() + " needs " + material.textureCount() + " textures");
                     final List<BufferedImage> textures = new ArrayList<>();
                     for (int slot = 0; slot < material.textureCount(); slot++) {
                         final String path = surface.textures().get(slot);
@@ -92,7 +105,7 @@ public final class BedrockWorldActorAppearance {
                             final var found = pack.content().getShortnameImage(path);
                             if (found != null) { image = found.getImage(); images.put(path, image); break; }
                         }
-                        if (image == null) return null;
+                        if (image == null) return this.unsupported("missing texture " + path);
                         textures.add(image);
                     }
                     draws.add(new Draw(surface, geometry, List.copyOf(textures), material, group.getValue(), material.colorMask() ? this.tint : null));

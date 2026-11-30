@@ -65,6 +65,7 @@ import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -1078,14 +1079,7 @@ public final class BedrockPlayerSkins {
                     MobEffectUtil.hasDigSpeed(entity) ? MobEffectUtil.getDigSpeedAmplification(entity) : -1,
                     entity.hasEffect(MobEffects.MINING_FATIGUE) ? entity.getEffect(MobEffects.MINING_FATIGUE).getAmplifier() : -1) * 0.05F);
         }
-        queries.putAll(BedrockItemAnimation.equipmentQueries(Map.of(
-                "slot.weapon.mainhand", item(entity.getMainHandItem(), entity),
-                "slot.weapon.offhand", item(entity.getOffhandItem(), entity),
-                "slot.armor.head", item(entity.getItemBySlot(EquipmentSlot.HEAD), entity),
-                "slot.armor.chest", item(entity.getItemBySlot(EquipmentSlot.CHEST), entity),
-                "slot.armor.legs", item(entity.getItemBySlot(EquipmentSlot.LEGS), entity),
-                "slot.armor.feet", item(entity.getItemBySlot(EquipmentSlot.FEET), entity),
-                "slot.armor.body", item(entity.getItemBySlot(EquipmentSlot.BODY), entity))));
+        queries.putAll(equipmentQueries(entity));
         queries.put("is_using_item", entity.isUsingItem());
         final double deltaX = entity.getX() - entity.xo;
         final double deltaY = entity.getY() - entity.yo;
@@ -1173,7 +1167,19 @@ public final class BedrockPlayerSkins {
         };
     }
 
-    private static BedrockItemAnimation.Item item(final ItemStack stack, final Avatar entity) {
+    /** Native equipment queries such as equipped_item_any_tag read the same slots for players and mobs. */
+    static Map<String, Object> equipmentQueries(final LivingEntity entity) {
+        return BedrockItemAnimation.equipmentQueries(Map.of(
+                "slot.weapon.mainhand", item(entity.getMainHandItem(), entity),
+                "slot.weapon.offhand", item(entity.getOffhandItem(), entity),
+                "slot.armor.head", item(entity.getItemBySlot(EquipmentSlot.HEAD), entity),
+                "slot.armor.chest", item(entity.getItemBySlot(EquipmentSlot.CHEST), entity),
+                "slot.armor.legs", item(entity.getItemBySlot(EquipmentSlot.LEGS), entity),
+                "slot.armor.feet", item(entity.getItemBySlot(EquipmentSlot.FEET), entity),
+                "slot.armor.body", item(entity.getItemBySlot(EquipmentSlot.BODY), entity)));
+    }
+
+    private static BedrockItemAnimation.Item item(final ItemStack stack, final LivingEntity entity) {
         if (stack == null || stack.isEmpty()) return BedrockItemAnimation.Item.EMPTY;
         final var metadata = BedrockItemMetadata.get(stack.get(DataComponents.CUSTOM_DATA));
         return BedrockItemAnimation.Item.fromIdentifiers(

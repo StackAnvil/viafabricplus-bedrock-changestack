@@ -193,7 +193,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             if (actor.frame == null) {
                 actor.failed = true;
                 final var missing = actor.playback.missingQueries();
-                return this.fallback(snapshot.identifier(), missing.isEmpty() ? "unsupported draw" : "missing queries " + missing);
+                return this.fallback(snapshot.identifier(), !missing.isEmpty() ? "missing queries " + missing
+                        : actor.playback.unsupported() != null ? actor.playback.unsupported() : "unsupported draw");
             }
             if (select) this.selected(entity, original, actor, packs, partial);
             else actor.selected = false;
@@ -249,6 +250,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         queries.put("hurt_direction", actorData(snapshot, ActorDataIds.HURT_DIR));
         queries.put("position_delta", positionDeltaQuery(entity));
         if (entity instanceof LivingEntity living) {
+            queries.putAll(BedrockPlayerSkins.equipmentQueries(living));
+            // query.swim_amount is the interpolated swim pose (0x140bb1500), which Java keeps as getSwimAmount.
+            queries.put("swim_amount", living.getSwimAmount(partial));
             queries.put("target_x_rotation", Mth.rotLerp(partial, entity.xRotO, entity.getXRot()));
             queries.put("target_y_rotation", Mth.rotLerp(partial, living.yHeadRotO, living.yHeadRot) - yaw);
             queries.put("modified_distance_moved", living.walkAnimation.position(partial));
@@ -477,16 +481,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     /** The posed native arm bone in model pixels, or null when no drawn geometry has it. */
     private Matrix4f armMatrix(final Actor actor, final HumanoidArm arm) {
-        final String bone = arm == HumanoidArm.RIGHT ? "rightarm" : "leftarm";
-        for (final var draw : actor.frame.draws()) {
-            if (draw.bones().stream().noneMatch(name -> name.equalsIgnoreCase(bone))) continue;
-            final var model = this.effectModels.computeIfAbsent(new GeometryKey(actor.packs, draw.surface().geometry()),
-                    _ -> BedrockGeometry.actorModel(draw.geometry()));
-            model.pose(actor.frame.pose());
-            final Matrix4f matrix = model.boneMatrix(bone);
-            if (matrix != null) return matrix;
-        }
-        return null;
+        // Geometries name arm bones in different cases, such as rightArm and rightarm.
+        return this.boneMatrices(actor).get(arm == HumanoidArm.RIGHT ? "rightarm" : "leftarm");
     }
 
     private void texture(final ResourcePackStorage packs, final BedrockWorldActorAppearance.Draw draw) {

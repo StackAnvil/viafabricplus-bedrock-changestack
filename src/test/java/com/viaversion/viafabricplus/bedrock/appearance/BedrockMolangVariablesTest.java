@@ -59,6 +59,18 @@ final class BedrockMolangVariablesTest {
         assertEquals(4, evaluate(environment, "v.scale"));
     }
     @Test
+    void readsUnsetVariablesAndMemberPathsAsZeroWithoutBreakingArrayIndexes() throws IOException {
+        final var environment = new BedrockMolang();
+        environment.binding("array", Map.of("skins", new String[]{"textures/first", "textures/second"}));
+        assertEquals(0F, evaluate(environment, "variable.TropicalFish.Base"));
+        assertEquals(1F, evaluate(environment, "!variable.TropicalFish.Base"));
+        // Vanilla tropicalfish and ghast controllers index arrays with a path that only exists on some variants.
+        final var first = environment.value(BedrockMolang.Program.parse(
+                new JsonPrimitive("Array.skins[variable.TropicalFish.Base]"), 0));
+        assertEquals("textures/first", first.getAsString());
+    }
+
+    @Test
     void bindsDottedActorInputsAsMutableStructMembers() throws IOException {
         final var environment = new BedrockMolang();
         environment.variables(Map.of("shulker.peekamount", .75F, "shulker.facingdirection", 4F));

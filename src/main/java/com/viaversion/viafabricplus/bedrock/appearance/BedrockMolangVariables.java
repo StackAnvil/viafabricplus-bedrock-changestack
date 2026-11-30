@@ -20,6 +20,13 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Native hashed variables copy struct values and retain case-sensitive members. */
 // Mocha assignments dispatch only to MutableObjectBinding, including nested member writes.
 final class BedrockMolangVariables extends MutableObjectBinding {
+    /**
+     * Native Molang reads a variable or member that was never assigned as zero. It must also stay traversable,
+     * because vanilla controllers index arrays with a variable path that only exists on some variants, such as
+     * {@code Array.models[variable.TropicalFish.Base]} and {@code Array.skins[variable.ischarging]}.
+     */
+    private static final Value UNSET = new Unset();
+    private static final ObjectProperty UNSET_PROPERTY = ObjectProperty.property(UNSET, false);
     // Expressions use a fixed set of names, and every variable read otherwise built and hashed a new string.
     private static final Map<String, Long> ROOT_HASHES = new ConcurrentHashMap<>();
     private static final Map<String, Long> MEMBER_HASHES = new ConcurrentHashMap<>();
@@ -39,7 +46,7 @@ final class BedrockMolangVariables extends MutableObjectBinding {
 
     @Override
     public ObjectProperty getProperty(final String name) {
-        return this.properties.get(rootHash(name));
+        return this.properties.getOrDefault(rootHash(name), UNSET_PROPERTY);
     }
 
     @Override
@@ -104,12 +111,30 @@ final class BedrockMolangVariables extends MutableObjectBinding {
         return value;
     }
 
+    /** A number that is also an empty struct, which native Molang uses for a variable it never assigned. */
+    private static final class Unset implements ObjectValue {
+        @Override
+        public ObjectProperty getProperty(final String name) {
+            return UNSET_PROPERTY;
+        }
+
+        @Override
+        public Map<String, ObjectProperty> entries() {
+            return Map.of();
+        }
+
+        @Override
+        public String getAsString() {
+            return "0.0";
+        }
+    }
+
     private static final class Members extends MutableObjectBinding {
         private final Map<Long, ObjectProperty> properties = new HashMap<>();
 
         @Override
         public ObjectProperty getProperty(final String name) {
-            return this.properties.get(memberHash(name));
+            return this.properties.getOrDefault(memberHash(name), UNSET_PROPERTY);
         }
 
         @Override
