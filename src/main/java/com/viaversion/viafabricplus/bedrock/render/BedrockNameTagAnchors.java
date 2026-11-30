@@ -15,7 +15,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 /** Publishes native name geometry without reading mutable network state while drawing. */
 public final class BedrockNameTagAnchors implements StorableObject {
@@ -29,7 +32,12 @@ public final class BedrockNameTagAnchors implements StorableObject {
             store = new BedrockNameTagAnchors();
             connection.put(store);
         }
-        store.actors.put(actor.javaId(), new Snapshot(actor.javaUuid(), actor.boundingBoxDimensions().height()));
+        final EntityData distance = actor.entityData().get(ActorDataIds.NAMEPLATE_RENDER_DISTANCE_MAX);
+        final EntityData alwaysShow = actor.entityData().get(ActorDataIds.NAMETAG_ALWAYS_SHOW);
+        store.actors.put(actor.javaId(), new Snapshot(actor.javaUuid(), actor.boundingBoxDimensions().height(),
+                distance != null && distance.value() instanceof Float value ? Optional.of(value) : Optional.empty(),
+                alwaysShow != null && alwaysShow.value() instanceof Number value && value.intValue() == 0,
+                actor.entityFlags().contains(ActorFlags.NAMEPLATE_DEPTH_TESTED)));
     }
 
     public static void remove(final UserConnection connection, final Entity actor) {
@@ -71,7 +79,22 @@ public final class BedrockNameTagAnchors implements StorableObject {
         return depthTested ? worldLight : LightCoordsUtil.FULL_BRIGHT;
     }
 
-    public record Snapshot(UUID uuid, Optional<Float> height) {
+    /**
+     * Applies the native name-tag rules that Java metadata cannot carry. In 1.26.60.5 the name-tag producer
+     * (0x145397810) shows a remote actor's tag when its NameableComponent always-show byte is set or the local
+     * player looks at it (0x143d28730). The description builder (0x1459500e0) then drops a tag farther from the
+     * camera than actor data 140, and draws sneaking actors (flag 1) and actors with flag 129 depth tested only.
+     * Java already hides a named mob unless it is looked at or its name is always visible, so only players need
+     * the looked-at rule here. It applies when the server sends data 81 as zero, and the distance rule when it
+     * sends data 140: the client-side defaults of both are not established. Java's 64 block limit applies first.
+     */
+    public static boolean hidesName(final Snapshot snapshot, final boolean player, final boolean lookedAt, final double distanceSq) {
+        final boolean far = snapshot.renderDistance().map(limit -> distanceSq > (double) limit * limit).orElse(false);
+        return far || player && snapshot.hiddenUnlessLookedAt() && !lookedAt;
+    }
+
+    public record Snapshot(UUID uuid, Optional<Float> height, Optional<Float> renderDistance, boolean hiddenUnlessLookedAt,
+                           boolean depthTested) {
         public Vec3 attachment(final Vec3 fallback) {
             // Java adds .5 blocks when drawing; native anchors .7 blocks above the collision box.
             if (this.height.isPresent()) return new Vec3(0, this.height.get() + 0.2, 0);

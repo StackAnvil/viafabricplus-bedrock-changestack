@@ -12,6 +12,7 @@ import net.raphimc.viabedrock.api.model.NativeHudMessage;
 /** One factory instance and its clock; scene replacement does not revive an expired title. */
 final class NativeHudOverlayState {
     private final boolean retainExpired;
+    private final Set<String> renderers;
     private NativeUiScene scene;
     private NativeUiAnimations animations;
     private NativeUiAnimationLifecycle lifecycle;
@@ -24,12 +25,17 @@ final class NativeHudOverlayState {
 
     NativeHudOverlayState() { this(false); }
 
-    NativeHudOverlayState(final boolean retainExpired) { this.retainExpired = retainExpired; }
+    NativeHudOverlayState(final boolean retainExpired) { this(retainExpired, Set.of()); }
+
+    NativeHudOverlayState(final boolean retainExpired, final Set<String> renderers) {
+        this.retainExpired = retainExpired;
+        this.renderers = renderers;
+    }
 
     boolean accept(final NativeHudMessage message) {
         if (message.scene().isEmpty()) { clear(); return true; }
         if (!message.restart() && !active() && !this.retainExpired) return false;
-        final var next = NativeUiScene.parse(message.scene(), Set.of());
+        final var next = NativeUiScene.parse(message.scene(), this.renderers);
         if (message.restart() || this.lifecycle == null) {
             this.elapsed = 0;
             this.lifecycle = new NativeUiAnimationLifecycle(next.root());

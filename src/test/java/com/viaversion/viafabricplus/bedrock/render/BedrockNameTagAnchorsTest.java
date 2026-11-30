@@ -17,6 +17,7 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
@@ -94,6 +95,32 @@ final class BedrockNameTagAnchorsTest {
         BedrockRenderingMetadata.clear();
         assertFalse(BedrockNameTagAnchors.enabled(false));
         assertTrue(BedrockNameTagAnchors.enabled(true));
+    }
+
+    @Test
+    void nameTagsFollowTheNameplateRenderDistanceAndAlwaysShowMetadata() {
+        final Fixture fixture = new Fixture();
+        BedrockNameTagAnchors.update(fixture.user, fixture.actor);
+        assertFalse(BedrockNameTagAnchors.hidesName(fixture.snapshot(), true, false, 60 * 60),
+                "without data 140 or 81 Java keeps its own rules");
+
+        fixture.actor.entityData().put(ActorDataIds.NAMEPLATE_RENDER_DISTANCE_MAX,
+                new EntityData(140, EntityDataTypesBedrock.FLOAT, 8F));
+        fixture.actor.entityData().put(ActorDataIds.NAMETAG_ALWAYS_SHOW,
+                new EntityData(81, EntityDataTypesBedrock.BYTE, (byte) 0));
+        BedrockNameTagAnchors.update(fixture.user, fixture.actor);
+        final var snapshot = fixture.snapshot();
+        assertFalse(BedrockNameTagAnchors.hidesName(snapshot, false, false, 8 * 8));
+        assertTrue(BedrockNameTagAnchors.hidesName(snapshot, false, true, 8 * 8 + 0.01));
+        assertTrue(BedrockNameTagAnchors.hidesName(snapshot, true, false, 4), "a player must be looked at");
+        assertFalse(BedrockNameTagAnchors.hidesName(snapshot, true, true, 4));
+        assertFalse(BedrockNameTagAnchors.hidesName(snapshot, false, false, 4), "Java applies the rule to named mobs itself");
+
+        // Flags 128 and up arrive in data 139.
+        fixture.actor.entityData().put(ActorDataIds.RESERVED_139,
+                new EntityData(139, EntityDataTypesBedrock.LONG, 1L << (ActorFlags.NAMEPLATE_DEPTH_TESTED.getValue() - 128)));
+        BedrockNameTagAnchors.update(fixture.user, fixture.actor);
+        assertTrue(fixture.snapshot().depthTested());
     }
 
     private static final class Fixture {

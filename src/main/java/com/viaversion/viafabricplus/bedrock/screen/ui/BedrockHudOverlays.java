@@ -8,21 +8,28 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.util.Map;
 import java.util.EnumMap;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 
 /** Independent native HUD factories share layout, image and font rendering with server forms. */
 public final class BedrockHudOverlays {
+    private static final String ITEM_RENDERER = "inventory_item_renderer";
     private static final Map<Kind, NativeHudOverlayState> states = new EnumMap<>(Kind.class);
     // Chat keeps completed notifications. An authored sidebar keeps its scene while it has no rows.
-    static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState(kind == Kind.CHAT || kind == Kind.SCOREBOARD)); }
+    // A recipe toast draws its result item, which core names by its Java item id.
+    static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState(kind == Kind.CHAT || kind == Kind.SCOREBOARD,
+            kind == Kind.TOAST ? Set.of(ITEM_RENDERER) : Set.of())); }
     private static NativeUiImages images;
     private static NativeUiRenderer renderer;
     private static String reportedMissing;
@@ -105,7 +112,10 @@ public final class BedrockHudOverlays {
                     if (draw.alpha() <= 0 || draw.box().visibleBounds().width() <= 0 || draw.box().visibleBounds().height() <= 0) continue;
                     final var clip = draw.box().clip();
                     NativeUiScissor.enable(graphics, clip);
-                    try { renderer.draw(graphics, draw, state.animations()); }
+                    try {
+                        if (draw.box().node().string("renderer", "").equals(ITEM_RENDERER)) item(graphics, draw.box());
+                        else renderer.draw(graphics, draw, state.animations());
+                    }
                     finally { graphics.disableScissor(); }
                 }
             } finally { graphics.pose().popMatrix(); }
@@ -121,6 +131,18 @@ public final class BedrockHudOverlays {
             ViaFabricPlusBedrock.impl().logger().warn("Could not render native HUD " + kind, invalid);
             return false;
         }
+    }
+
+    private static void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box) {
+        final var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(box.node().string("item", "")))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown toast item"));
+        final var bounds = box.bounds();
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(bounds.x(), bounds.y());
+            graphics.pose().scale(bounds.width() / 16, bounds.height() / 16);
+            graphics.item(new ItemStack(item), 0, 0);
+        } finally { graphics.pose().popMatrix(); }
     }
 
     /**

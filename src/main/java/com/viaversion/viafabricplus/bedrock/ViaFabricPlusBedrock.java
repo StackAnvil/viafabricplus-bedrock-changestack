@@ -25,6 +25,8 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockMapIcons;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCauldronLiquids;
 import com.viaversion.viafabricplus.bedrock.block.CauldronLiquidPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.MapDecorationsPayload;
+import com.viaversion.viafabricplus.bedrock.render.shapes.BedrockPrimitiveShapes;
+import com.viaversion.viafabricplus.bedrock.render.shapes.PrimitiveShapesPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 
 
@@ -121,6 +123,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockNativeUiHurt;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockNativeForms;
+import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenScreens;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockServerSettings;
 import com.viaversion.viafabricplus.bedrock.screen.npc.BedrockNativeNpcs;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainers;
@@ -148,6 +151,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback.register();
         BedrockNativeForms.register();
         BedrockServerSettings.register();
+        BedrockDataDrivenScreens.register();
         BedrockHudOverlays.register();
         BedrockUiContext.register();
         BedrockNativeUiHurt.register();
@@ -268,6 +272,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayNetworking.registerGlobalReceiver(MapDecorationsPayload.TYPE,
             (payload, context) -> BedrockMapIcons.accept(payload.message()));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockMapIcons::clear));
+        PayloadTypeRegistry.clientboundPlay().register(PrimitiveShapesPayload.TYPE, PrimitiveShapesPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(PrimitiveShapesPayload.TYPE,
+            (payload, context) -> BedrockPrimitiveShapes.accept(payload.message()));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockPrimitiveShapes::clear));
         PayloadTypeRegistry.clientboundPlay().register(CauldronLiquidPayload.TYPE, CauldronLiquidPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CauldronLiquidPayload.TYPE,
             (payload, context) -> BedrockCauldronLiquids.accept(payload.message()));

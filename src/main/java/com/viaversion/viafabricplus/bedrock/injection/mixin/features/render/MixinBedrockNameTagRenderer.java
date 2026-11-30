@@ -10,6 +10,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNameTagAnchors;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -18,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +37,13 @@ public abstract class MixinBedrockNameTagRenderer {
         if (!BedrockNameTagAnchors.styled(directBedrock)) return;
         if (directBedrock) {
             final var snapshot = BedrockNameTagAnchors.get(ViaFabricPlus.api().userConnection(), entity.getId(), entity.getUUID());
-            if (snapshot != null) state.nameTagAttachment = snapshot.attachment(state.nameTagAttachment);
+            if (snapshot != null) {
+                state.nameTagAttachment = snapshot.attachment(state.nameTagAttachment);
+                if (state.nameTag != null && BedrockNameTagAnchors.hidesName(snapshot, entity instanceof Player,
+                        Minecraft.getInstance().crosshairPickEntity == entity, state.distanceToCameraSq)) state.nameTag = null;
+                // Java draws a discrete name depth tested only, like the native sneaking and flag 129 tags.
+                if (snapshot.depthTested()) state.isDiscrete = true;
+            }
         } else {
             state.nameTagAttachment = BedrockNameTagAnchors.proxyAttachment(true, entity instanceof Interaction,
                     entity instanceof ArmorStand armorStand && armorStand.isMarker(),

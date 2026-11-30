@@ -31,9 +31,12 @@ public final class OreUiAssets {
     private final List<Face> faces;
     private final String stylesheet;
     private final List<String> images;
+    private final List<String> themes;
 
-    private OreUiAssets(final Map<String, byte[]> files, final List<Face> faces, final String stylesheet, final List<String> images) {
+    private OreUiAssets(final Map<String, byte[]> files, final List<Face> faces, final String stylesheet, final List<String> images,
+                        final List<String> themes) {
         this.files = Map.copyOf(files); this.faces = List.copyOf(faces); this.stylesheet = stylesheet; this.images = List.copyOf(images);
+        this.themes = List.copyOf(themes);
     }
 
     public static synchronized OreUiAssets bundled() throws IOException {
@@ -59,7 +62,7 @@ public final class OreUiAssets {
                 for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                     final String name = entry.getName();
                     if (entry.isDirectory() || files.size() >= 256 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0
-                            || name.contains("..") || !name.matches("(?:oreui\\.json|NOTICE\\.txt|hbui/gameplay-[0-9a-f]+\\.css|hbui/fonts/[^/]+\\.(?:otf|ttf)|hbui/assets/animation-[0-9a-f]+\\.gif|texts/[a-z]{2}_[A-Z]{2}\\.lang)"))
+                            || name.contains("..") || !name.matches("(?:oreui\\.json|NOTICE\\.txt|hbui/gameplay-[0-9a-f]+\\.css|hbui/(?:menus|gameplay)-theme-[0-9a-f]+\\.css|hbui/fonts/[^/]+\\.(?:otf|ttf)|hbui/assets/animation-[0-9a-f]+\\.gif|hbui/assets/[A-Za-z0-9_.@-]+-[0-9a-f]+\\.png|texts/[a-z]{2}_[A-Z]{2}\\.lang)"))
                         throw new IOException("Invalid OreUI bundle path");
                     final byte[] bytes = zip.readNBytes(16 * 1024 * 1024 + 1);
                     total += bytes.length;
@@ -89,19 +92,42 @@ public final class OreUiAssets {
             final List<String> images = new ArrayList<>();
             if (descriptor.has("images")) for (final var image : descriptor.getAsJsonArray("images")) {
                 final String path = image.getAsString();
-                if (!path.matches("hbui/assets/animation-[0-9a-f]+\\.gif") || images.contains(path))
+                if (!path.matches("hbui/assets/(?:animation-[0-9a-f]+\\.gif|[A-Za-z0-9_.@-]+-[0-9a-f]+\\.png)") || images.contains(path))
                     throw new IOException("Invalid OreUI image registration");
                 final byte[] bytes = required(files, path);
-                if (bytes.length < 13 || !(new String(bytes, 0, 6, StandardCharsets.US_ASCII).equals("GIF89a")
-                        || new String(bytes, 0, 6, StandardCharsets.US_ASCII).equals("GIF87a")))
-                    throw new IOException("Invalid OreUI GIF image");
-                final int width = (bytes[6] & 255) | (bytes[7] & 255) << 8, height = (bytes[8] & 255) | (bytes[9] & 255) << 8;
+                final int width, height;
+                if (path.endsWith(".png")) {
+                    // Theme images are PNG; the IHDR chunk follows the signature.
+                    if (bytes.length < 24 || (bytes[0] & 255) != 0x89 || !new String(bytes, 1, 3, StandardCharsets.US_ASCII).equals("PNG")
+                            || !new String(bytes, 12, 4, StandardCharsets.US_ASCII).equals("IHDR"))
+                        throw new IOException("Invalid OreUI PNG image");
+                    width = (bytes[16] & 255) << 24 | (bytes[17] & 255) << 16 | (bytes[18] & 255) << 8 | bytes[19] & 255;
+                    height = (bytes[20] & 255) << 24 | (bytes[21] & 255) << 16 | (bytes[22] & 255) << 8 | bytes[23] & 255;
+                } else {
+                    if (bytes.length < 13 || !(new String(bytes, 0, 6, StandardCharsets.US_ASCII).equals("GIF89a")
+                            || new String(bytes, 0, 6, StandardCharsets.US_ASCII).equals("GIF87a")))
+                        throw new IOException("Invalid OreUI GIF image");
+                    width = (bytes[6] & 255) | (bytes[7] & 255) << 8;
+                    height = (bytes[8] & 255) | (bytes[9] & 255) << 8;
+                }
                 if (width == 0 || height == 0 || width > 2048 || height > 2048) throw new IOException("Invalid OreUI image dimensions");
                 images.add(path);
             }
             if (!images.equals(files.keySet().stream().filter(path -> path.startsWith("hbui/assets/")).sorted().toList()))
                 throw new IOException("OreUI images do not match the descriptor");
-            return new OreUiAssets(files, faces, stylesheet, images);
+            // Theme stylesheets in page load order: menus, then gameplay.
+            final List<String> themes = new ArrayList<>();
+            if (descriptor.has("themes")) for (final var theme : descriptor.getAsJsonArray("themes")) {
+                final String path = theme.getAsString();
+                if (!path.matches("hbui/(?:menus|gameplay)-theme-[0-9a-f]+\\.css") || themes.contains(path))
+                    throw new IOException("Invalid OreUI theme registration");
+                required(files, path);
+                themes.add(path);
+            }
+            if (!themes.equals(files.keySet().stream().filter(path -> path.matches("hbui/(?:menus|gameplay)-theme-.*")).sorted()
+                    .sorted((a, b) -> Boolean.compare(a.contains("/gameplay-theme"), b.contains("/gameplay-theme"))).toList()))
+                throw new IOException("OreUI themes do not match the descriptor");
+            return new OreUiAssets(files, faces, stylesheet, images, themes);
         } catch (final RuntimeException failure) { throw new IOException("Invalid OreUI bundle", failure); }
     }
 
@@ -135,6 +161,10 @@ public final class OreUiAssets {
         return required(this.files, name).clone();
     }
     public String stylesheet() { return new String(this.files.get(this.stylesheet), StandardCharsets.UTF_8); }
+    /** The theme stylesheets in page load order. */
+    public List<String> themes() {
+        return this.themes.stream().map(path -> new String(this.files.get(path), StandardCharsets.UTF_8)).toList();
+    }
     byte[] font(final Face face) throws IOException {
         if (!this.faces.contains(face)) throw new IOException("OreUI face does not belong to this bundle");
         return required(this.files, face.file);

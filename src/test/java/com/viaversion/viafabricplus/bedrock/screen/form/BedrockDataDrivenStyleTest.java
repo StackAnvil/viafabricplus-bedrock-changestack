@@ -1,0 +1,48 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.form;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BedrockDataDrivenStyleTest {
+    @Test
+    void sliderTextUsesToFixedOrJavaScriptNumberFormatting() {
+        assertEquals("5", BedrockDataDrivenStyle.sliderText(5, -1));
+        assertEquals("0.30000000000000004", BedrockDataDrivenStyle.sliderText(.1 + .2, -1));
+        assertEquals("1e-7", BedrockDataDrivenStyle.sliderText(1e-7, -1));
+        assertEquals("2.50", BedrockDataDrivenStyle.sliderText(2.5, 2));
+        // toFixed rounds the exact binary value: 1.005 is stored below 1.005.
+        assertEquals("1.00", BedrockDataDrivenStyle.sliderText(1.005, 2));
+        assertEquals("-3", BedrockDataDrivenStyle.sliderText(-2.5, 0));
+    }
+
+    @Test
+    void sliderStopsStartAtTheMinimumAndDefaultAZeroStepToOne() {
+        assertEquals(5, BedrockDataDrivenStyle.stops(0, 10, 2.5));
+        assertEquals(11, BedrockDataDrivenStyle.stops(0, 10, 0));
+        assertEquals(3, BedrockDataDrivenStyle.nearestStop(7.4, 0, 2.5, 5));
+    }
+
+    @Test
+    void imagesFollowTheOreUiPackRule() {
+        assertTrue(BedrockDataDrivenStyle.packImage("textures/ui/icon", "pack"));
+        assertFalse(BedrockDataDrivenStyle.packImage("https://example.com/a.png", "pack"));
+        assertFalse(BedrockDataDrivenStyle.packImage("textures/ui/icon", "0575c61f-a5da-4b7f-9961-ffda2908861e"));
+    }
+
+    @Test
+    void theSwitchThumbStepsThroughItsKeyframesThenRests() {
+        assertArrayEquals(new float[] {13, 16}, BedrockDataDrivenScreen.switchFrame(true, 0, 1000));
+        assertArrayEquals(new float[] {-1, 16}, BedrockDataDrivenScreen.switchFrame(false, 0, 1000));
+        assertArrayEquals(new float[] {3, 20}, BedrockDataDrivenScreen.switchFrame(true, 1000, 1070));
+        assertArrayEquals(new float[] {13, 16}, BedrockDataDrivenScreen.switchFrame(true, 1000, 1300));
+    }
+}

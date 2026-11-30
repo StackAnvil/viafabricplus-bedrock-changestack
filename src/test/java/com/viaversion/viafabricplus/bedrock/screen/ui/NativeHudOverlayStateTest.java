@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import java.util.UUID;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
@@ -54,6 +55,17 @@ final class NativeHudOverlayStateTest {
         assertTrue(state.active());
         state.accept(new NativeHudMessage("", true, NativeHudMessage.ANIMATION_LIFETIME));
         assertFalse(BedrockHudOverlays.occupies(NativeHudPayload.Kind.SCOREBOARD, state));
+    }
+
+    @Test
+    void onlyTheToastOverlayDrawsTheRecipeResultIcon() {
+        final String scene = "{\"format\":1,\"root\":{\"type\":\"panel\",\"children\":[{\"type\":\"custom\","
+                + "\"renderer\":\"inventory_item_renderer\",\"item\":\"minecraft:stick\"}]}}";
+        final var toast = new NativeHudOverlayState(false, Set.of("inventory_item_renderer"));
+        assertTrue(toast.accept(new NativeHudMessage(scene, true, 20)));
+        assertEquals("minecraft:stick", toast.scene().root().children().get(0).string("item", ""));
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeHudOverlayState().accept(new NativeHudMessage(scene, true, 20)));
     }
 
     private static String sidebar(final String... rows) {

@@ -177,6 +177,8 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     private void lockRotationToVehicle(final CallbackInfo ci) {
         if (!BedrockInputPermissions.isBedrockConnection() || this.getVehicle() == null) return;
         final var actor = BedrockActorState.state(this.getUUID());
+        BedrockRiderRotation.applySeatLock(this, this.getVehicle(), actor == null ? null : BedrockRiderRotation.seatLock(actor.numericMetadata()), true);
+        // MobPassengerRotationSystem runs in the tick after the seat lock, so flag 126 wins.
         if (actor != null && actor.flags().contains(ActorFlags.ROTATION_LOCKED_TO_VEHICLE)) {
             BedrockRiderRotation.lockToVehicle(this, this.getVehicle());
         }
