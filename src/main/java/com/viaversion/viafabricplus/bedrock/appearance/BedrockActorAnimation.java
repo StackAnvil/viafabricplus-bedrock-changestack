@@ -686,6 +686,9 @@ public final class BedrockActorAnimation {
 
         public boolean hasCompleteQueries() { return this.molang.hasCompleteQueries(); }
 
+        /** The queries the latest sample read without a supplied value, sorted for diagnostics. */
+        public List<String> missingQueries() { return this.molang.missingQueries(); }
+
         /** The variables this actor's scripts hold after its latest sample, as attachables read them. */
         public Value variables() { return this.molang.variablesSnapshot(); }
 

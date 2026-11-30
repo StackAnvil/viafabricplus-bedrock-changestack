@@ -49,6 +49,9 @@ public final class BedrockWorldActorAppearance {
 
         public void commands(final net.raphimc.viabedrock.api.model.NativeAnimationControllers commands) { this.animation.commands(commands); }
 
+        /** Why the latest sample cannot draw natively: the queries it read without a value, or empty when none are missing. */
+        public List<String> missingQueries() { return this.animation.missingQueries(); }
+
         public Frame sample(final float seconds, final BedrockActorAnimation.Frame input, final boolean emit) throws IOException {
             return this.sample(seconds, input, emit, true);
         }

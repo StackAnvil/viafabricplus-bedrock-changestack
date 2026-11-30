@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -60,6 +61,7 @@ import net.raphimc.viabedrock.api.model.NativeActorMessage;
 /** Keeps Java gameplay entities while using supported native definitions for their appearance. */
 public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, BedrockWorldActorRenderer.State> {
     private final Map<Entity, Actor> actors = new WeakHashMap<>();
+    private final Set<String> reported = new HashSet<>();
     private final Map<ResourcePackStorage, Optional<BedrockWorldActorAppearance>> appearances = new HashMap<>();
     private final Map<ModelKey, Model<EntityRenderState>> models = new HashMap<>();
     private final Map<TextureKey, Identifier> textures = new HashMap<>();
@@ -78,6 +80,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     public void clear() {
         this.textures.values().forEach(Minecraft.getInstance().getTextureManager()::release);
         this.textures.clear(); this.models.clear(); this.renderTypes.clear(); this.actors.clear(); this.appearances.clear();
+        this.reported.clear();
         this.locators.clear(); this.effectModels.clear();
         this.accepted = null; this.level = null;
     }
@@ -100,17 +103,20 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                 || entity instanceof Avatar) return false;
         if (entity instanceof LivingEntity living) {
             // Retain Java equipment, sleeping, riding, and death layers until they have native counterparts.
-            if (living.isPassenger() || living.isSleeping()) return false;
-            for (final var slot : EquipmentSlot.values()) if (!living.getItemBySlot(slot).isEmpty()) return false;
-        } else if (!(entity instanceof EndCrystal crystal) || crystal.getBeamTarget() != null) return false;
+            if (living.isPassenger()) return this.fallback(snapshot.identifier(), "riding");
+            if (living.isSleeping()) return this.fallback(snapshot.identifier(), "sleeping");
+            for (final var slot : EquipmentSlot.values())
+                if (!living.getItemBySlot(slot).isEmpty()) return this.fallback(snapshot.identifier(), "holds equipment");
+        } else if (!(entity instanceof EndCrystal crystal) || crystal.getBeamTarget() != null)
+            return this.fallback(snapshot.identifier(), "not a living actor");
         final var resources = BedrockEntityResources.get(accepted, snapshot.identifier());
-        if (resources == null) return false;
+        if (resources == null) return this.fallback(snapshot.identifier(), "no client entity definition");
         final var packs = resources.packs();
         final var appearance = this.appearances.computeIfAbsent(packs, _ -> {
             try { return Optional.of(new BedrockWorldActorAppearance(resources, snapshot.identifier())); }
             catch (IOException | RuntimeException unsupported) { return Optional.empty(); }
         }).orElse(null);
-        if (appearance == null) return false;
+        if (appearance == null) return this.fallback(snapshot.identifier(), "unsupported appearance");
         var actor = this.actors.get(entity);
         if (actor == null || actor.packs != packs || !actor.lifetime.equals(snapshot.lifetime())) {
             actor = new Actor(packs, snapshot.lifetime(), appearance.playback());
@@ -159,15 +165,30 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     !Minecraft.getInstance().isPaused(), select);
             actor.yaw = yaw; actor.scale = snapshot.scale();
             actor.queries = Map.copyOf(queries);
-            if (actor.frame == null) { actor.failed = true; return false; }
+            if (actor.frame == null) {
+                actor.failed = true;
+                final var missing = actor.playback.missingQueries();
+                return this.fallback(snapshot.identifier(), missing.isEmpty() ? "unsupported draw" : "missing queries " + missing);
+            }
             if (select) this.selected(entity, original, actor, packs, partial);
             else actor.selected = false;
             actor.active = true;
             this.effects(entity, actor, entity.getPosition(partial));
             return true;
         } catch (IOException | RuntimeException unsupported) {
-            actor.failed = true; actor.frame = null; return false;
+            actor.failed = true; actor.frame = null;
+            return this.fallback(snapshot.identifier(), "evaluation failed: " + unsupported.getMessage());
         }
+    }
+
+    /**
+     * Reports once per actor type and reason why an actor keeps Java rendering. The entity probe reads these lines to
+     * check native rendering across every entity type.
+     */
+    private boolean fallback(final String identifier, final String reason) {
+        if (this.reported.add(identifier + "\n" + reason))
+            ViaFabricPlusBedrock.impl().logger().info("Bedrock actor {} uses Java rendering: {}", identifier, reason);
+        return false;
     }
 
     private boolean visible(final Entity entity, final Culling culling) {
