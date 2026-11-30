@@ -37,6 +37,8 @@ public final class BedrockFog {
     /** The fog distance that caps the latest frame, shorter while the camera is in water. */
     private static float frameDistance;
     private static boolean frameAir;
+    /** Native Weather+0x4c, advanced once per frame by 0x145ad0a70. */
+    private static float weatherWeight;
     private static long frameNanos;
 
     private BedrockFog() {
@@ -83,8 +85,14 @@ public final class BedrockFog {
         frameNanos = now;
         final boolean water = fluid == FogType.WATER;
         final float distance = water ? submergedDistance(fogDistance(renderChunks * 16F)) : fogDistance(renderChunks * 16F);
-        final List<@Nullable String> biomes = medium == null ? List.of() : biomes(camera, level);
-        final FogSetting target = medium == null ? null : FogStack.resolve(SESSION.snapshot(), medium, biomes, distance);
+        final BiomeSamples samples = medium == null ? BiomeSamples.EMPTY : biomes(camera, level);
+        if (medium != null) {
+            weatherWeight = weatherWeight(weatherWeight, level.getRainLevel(0F), samples.wet());
+        }
+        final List<@Nullable String> biomeKeys = samples.keys();
+        final FogSetting target = medium == null ? null : medium.equals("weather")
+            ? weatherTarget(biomeKeys, distance)
+            : FogStack.resolve(SESSION.snapshot(), medium, biomeKeys, distance);
         if (target == null) {
             clearFrame();
             return null;
@@ -92,7 +100,7 @@ public final class BedrockFog {
         final long time = level.getOverworldClockTime();
         FogTransition transition = FogTransition.NONE;
         if (water) {
-            transition = FogStack.resolveTransition(SESSION.snapshot(), medium, biomes, distance);
+            transition = FogStack.resolveTransition(SESSION.snapshot(), medium, biomeKeys, distance);
             transition = transition.withInitial(modulate(transition.initial(), dimension, time));
         }
         // Native modulates the clock color before the blend (0x145373c82 precedes the blend at 0x145373e20).
@@ -115,19 +123,53 @@ public final class BedrockFog {
 
     private static void clearFrame() {
         frame = null;
+        weatherWeight = 0F;
         STATE.reset();
     }
 
+    /**
+     * Blends the native air and weather media. Writer 0x145ad0a70 advances Weather+0x4c once per frame by
+     * {@code w = 0.99 w + 0.01 clamp(0.1 * rain * wetSamples, 0, 1)}; the reader at 0x145373218 blends medium 0 and
+     * medium 1 with it.
+     */
+    static float weatherWeight(final float previous, final float rain, final int wetSamples) {
+        final float target = Mth.clamp(0.1F * rain * wetSamples, 0F, 1F);
+        return 0.99F * previous + 0.01F * target;
+    }
+
+    static FogSetting weatherBlend(final FogSetting air, final FogSetting weather, final float weight) {
+        final float keep = 1F - weight;
+        return new FogSetting(air.red() * keep + weather.red() * weight, air.green() * keep + weather.green() * weight,
+            air.blue() * keep + weather.blue() * weight, air.start() * keep + weather.start() * weight,
+            air.end() * keep + weather.end() * weight);
+    }
+
+    private static @Nullable FogSetting weatherTarget(final List<@Nullable String> biomes, final float distance) {
+        final FogSetting air = FogStack.resolve(SESSION.snapshot(), "air", biomes, distance);
+        if (air == null) return null;
+        final FogSetting weather = FogStack.resolve(SESSION.snapshot(), "weather", biomes, distance);
+        // A world that omits the weather medium keeps the native air setting rather than dropping to Java fog.
+        return weather == null ? air : weatherBlend(air, weather, weatherWeight);
+    }
+
     /** The camera biome at each native sample position around the floored camera position. */
-    private static List<@Nullable String> biomes(final Camera camera, final ClientLevel level) {
+    private static BiomeSamples biomes(final Camera camera, final ClientLevel level) {
         final BlockPos origin = camera.blockPosition();
         final var position = new BlockPos.MutableBlockPos();
         final List<@Nullable String> biomes = new ArrayList<>(FogStack.BIOME_SAMPLES.length);
+        int wet = 0;
         for (final int[] offset : FogStack.BIOME_SAMPLES) {
             position.setWithOffset(origin, offset[0], offset[1], offset[2]);
-            biomes.add(level.getBiome(position).unwrapKey().map(key -> key.identifier().toString()).orElse(null));
+            final var biome = level.getBiome(position);
+            biomes.add(biome.unwrapKey().map(key -> key.identifier().toString()).orElse(null));
+            if (biome.value().hasPrecipitation()) wet++;
         }
-        return biomes;
+        return new BiomeSamples(biomes, wet);
+    }
+
+    /** Native Weather+0x4c counts the samples whose biome sets the precipitation bit. */
+    private record BiomeSamples(List<@Nullable String> keys, int wet) {
+        private static final BiomeSamples EMPTY = new BiomeSamples(List.of(), 0);
     }
 
     public static boolean endSky() {
@@ -137,8 +179,8 @@ public final class BedrockFog {
 
     /**
      * Native selects the medium per frame (0x145383570): water, then lava and powder snow unless the camera's player
-     * is a spectator, then weather or air. Rain and thunder still keep Java's air fog here, because the native weather
-     * weight (Weather+0x4c, read at 0x145373218) has no established writer.
+     * is a spectator, then weather or air. Writer 0x145ad0a70 advances the weather weight (Weather+0x4c), which the
+     * fog reader at 0x145373218 blends between air and weather.
      *
      * @return the fog medium, or null to keep Java's fog
      */
@@ -148,7 +190,7 @@ public final class BedrockFog {
         if (fluid == FogType.WATER) return "water";
         if (fluid == FogType.LAVA && !spectator) return "lava";
         if (fluid == FogType.POWDER_SNOW && !spectator) return "powder_snow";
-        return rain <= 0 && thunder <= 0 ? "air" : null;
+        return rain > 0 ? "weather" : "air";
     }
 
     public static Vector3f color(final Vector3f rgb, final @Nullable Dimension dimension, final long time) {

@@ -36,11 +36,12 @@ class BedrockFogTest {
     }
 
     @Test
-    void cameraMediumFollowsNativeFluidOrderAndKeepsJavaWeatherFog() {
+    void cameraMediumFollowsNativeFluidOrderAndSelectsWeather() {
         for (final Dimension dimension : Dimension.values()) {
             assertEquals("air", BedrockFog.medium(dimension, FogType.NONE, false, 0, 0));
-            assertNull(BedrockFog.medium(dimension, FogType.NONE, false, 0.5F, 0));
-            assertNull(BedrockFog.medium(dimension, FogType.NONE, false, 0, 0.5F));
+            assertEquals("weather", BedrockFog.medium(dimension, FogType.NONE, false, 0.5F, 0));
+            // The native weight uses rain only, so thunder alone leaves the air medium in place.
+            assertEquals("air", BedrockFog.medium(dimension, FogType.NONE, false, 0, 0.5F));
             assertEquals("water", BedrockFog.medium(dimension, FogType.WATER, true, 1, 1));
             assertEquals("lava", BedrockFog.medium(dimension, FogType.LAVA, false, 1, 1));
             assertEquals("powder_snow", BedrockFog.medium(dimension, FogType.POWDER_SNOW, false, 1, 1));
@@ -49,6 +50,31 @@ class BedrockFogTest {
             assertEquals("air", BedrockFog.medium(dimension, FogType.POWDER_SNOW, true, 0, 0));
         }
         assertNull(BedrockFog.medium(null, FogType.WATER, false, 0, 0));
+    }
+
+    @Test
+    void nativeWeatherWeightSmoothsRainAcrossWetBiomeSamples() {
+        // Writer 0x145ad0a70: w' = 0.99 w + 0.01 clamp(0.1 * rain * wetSamples, 0, 1).
+        assertEquals(0F, BedrockFog.weatherWeight(0F, 0F, 27));
+        assertEquals(0F, BedrockFog.weatherWeight(0F, 1F, 0));
+        assertEquals(0.005F, BedrockFog.weatherWeight(0F, 1F, 5), 1.0E-7F);
+        assertEquals(0.01F, BedrockFog.weatherWeight(0F, 1F, 27), 1.0E-7F);
+        assertEquals(0.01F, BedrockFog.weatherWeight(0F, 2F, 27), 1.0E-7F);
+        assertEquals(0.495F, BedrockFog.weatherWeight(0.5F, 0F, 27), 1.0E-6F);
+    }
+
+    @Test
+    void weatherFogBlendsTheNativeAirAndWeatherSettings() {
+        final var air = new FogSetting(0.1F, 0.2F, 0.3F, 10F, 100F);
+        final var weather = new FogSetting(0.5F, 0.6F, 0.7F, 20F, 80F);
+        assertEquals(air, BedrockFog.weatherBlend(air, weather, 0F));
+        assertEquals(weather, BedrockFog.weatherBlend(air, weather, 1F));
+        final var half = BedrockFog.weatherBlend(air, weather, 0.5F);
+        assertEquals(0.3F, half.red(), 1.0E-6F);
+        assertEquals(0.4F, half.green(), 1.0E-6F);
+        assertEquals(0.5F, half.blue(), 1.0E-6F);
+        assertEquals(15F, half.start(), 1.0E-6F);
+        assertEquals(90F, half.end(), 1.0E-6F);
     }
 
     @Test
