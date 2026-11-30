@@ -162,6 +162,13 @@ public final class BedrockActorQueries {
             }
             queries.put("equipment_count", (float) equipped);
         }
+        // query.surface_particle_texture_coordinate, query.surface_particle_texture_size (0x142cbb5d0) and
+        // query.surface_particle_color (0x142cbb2d0) sample the terrain atlas under the actor for particles that use
+        // atlas.terrain. Those particles have no atlas file to load here and never render, so the queries answer
+        // native-shaped empty values and only keep the breeze and warden on native rendering.
+        queries.put("surface_particle_texture_coordinate", BedrockMolangUv.ZERO);
+        queries.put("surface_particle_texture_size", BedrockMolangUv.ZERO);
+        queries.put("surface_particle_color", BedrockMolangColor.ZERO);
         // query.body_x_rotation (0x142cb4470) interpolates the actor pitch with the delta wrapped to [-180, 180).
         queries.put("body_x_rotation", pitch);
         // query.time_stamp (0x142cb8120) is the level tick.

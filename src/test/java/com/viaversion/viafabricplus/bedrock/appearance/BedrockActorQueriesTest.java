@@ -439,4 +439,14 @@ final class BedrockActorQueriesTest {
         assertEquals(0F, BedrockActorQueries.Heartbeats.phase(warden, 0, 150L));
     }
 
+    @Test
+    void exposesSurfaceParticleTextureMembersToPackExpressions() throws Exception {
+        final var environment = new BedrockMolang();
+        environment.resetQueries(Map.of("surface_particle_texture_size", new BedrockMolangUv(2F, 3F)));
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
+                "\"v.size = q.surface_particle_texture_size; return v.size.u * 10 + v.size.v;\""), 0);
+        assertEquals(23F, environment.evaluate(expression, 0));
+        assertTrue(environment.hasCompleteQueries());
+    }
+
 }
