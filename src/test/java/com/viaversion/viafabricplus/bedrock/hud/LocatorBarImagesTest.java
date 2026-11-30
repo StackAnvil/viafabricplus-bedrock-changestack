@@ -34,6 +34,17 @@ class LocatorBarImagesTest {
     }
 
     @Test
+    void missingDefaultDotKeepsMarkersHiddenEvenWithBothArrows() {
+        final var images = spy(new LocatorBarImages());
+        final var loaded = new LocatorBarImages.Image(Identifier.parse("test:locator"), 1, 1, new Object());
+        doReturn(loaded).when(images).image(any());
+        assertTrue(images.hasMarkerTextures());
+
+        doReturn(null).when(images).image("textures/ui/locator_bar_dot_3");
+        assertFalse(images.hasMarkerTextures());
+    }
+
+    @Test
     void unresolvedWaypointTextureNamesDoNotGrowTheFailureCacheWithoutBound() throws Exception {
         final var game = mock(Minecraft.class);
         final var resources = mock(ResourceManager.class);

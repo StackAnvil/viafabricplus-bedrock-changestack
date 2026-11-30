@@ -76,7 +76,8 @@ public final class BedrockLocatorBar {
         final var minecraft = Minecraft.getInstance();
         if (snapshot == null || minecraft.level == null || minecraft.player == null) return;
         final var camera = minecraft.gameRenderer.mainCamera();
-        if (!camera.isInitialized()) return;
+        // Native 1.26.60.5 checks all six default marker images before it draws any groups.
+        if (!camera.isInitialized() || !IMAGES.hasMarkerTextures()) return;
         final Vec3 observer = minecraft.player.getEyePosition(delta.getGameTimeDeltaPartialTick(!minecraft.player.isRemoved()));
         final long now = Util.getNanos();
         final float elapsed = previousFrame == 0 ? 0 : (now - previousFrame) / 1_000_000_000F;
@@ -110,7 +111,7 @@ public final class BedrockLocatorBar {
             image.draw(graphics, x - width / 2, y - height / 2, width, height, waypoint.color());
             if (projection.arrow() != 0) {
                 final var arrow = IMAGES.image(projection.arrow() > 0
-                        ? "textures/ui/locator_arrow_up" : "textures/ui/locator_arrow_down");
+                        ? LocatorBarImages.ARROW_UP : LocatorBarImages.ARROW_DOWN);
                 if (arrow != null) {
                     final float top = y + (projection.arrow() > 0 ? -HEIGHT - arrowOffset : HEIGHT + arrowOffset)
                             - (HEIGHT - 1) / 2F;

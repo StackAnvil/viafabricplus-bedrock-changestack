@@ -27,6 +27,11 @@ import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureSources;
  */
 final class LocatorBarImages {
     static final String BACKGROUND = "textures/ui/locator_bg";
+    static final String ARROW_UP = "textures/ui/locator_arrow_up";
+    static final String ARROW_DOWN = "textures/ui/locator_arrow_down";
+    private static final List<String> MARKER_TEXTURES = List.of(
+            "textures/ui/locator_bar_dot_0", "textures/ui/locator_bar_dot_1",
+            "textures/ui/locator_bar_dot_2", "textures/ui/locator_bar_dot_3", ARROW_UP, ARROW_DOWN);
     private static final Object BUILTIN = new Object();
     private final Map<Identifier, Image> images = new LinkedHashMap<>(16, 0.75F, true);
     // Server waypoints name their textures, so a stream of distinct names that never resolve must not grow this.
@@ -95,6 +100,13 @@ final class LocatorBarImages {
     /** Returns whether the background resolves; without it the Java locator bar stays in place. */
     boolean hasBackground() {
         return this.image(BACKGROUND) != null;
+    }
+
+    boolean hasMarkerTextures() {
+        for (final String texture : MARKER_TEXTURES) {
+            if (this.image(texture) == null) return false;
+        }
+        return true;
     }
 
     void background(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float height) {
