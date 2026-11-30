@@ -30,6 +30,12 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import com.mojang.math.Axis;
+import org.joml.Matrix4f;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -105,8 +111,10 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             // Retain Java equipment, sleeping, riding, and death layers until they have native counterparts.
             if (living.isPassenger()) return this.fallback(snapshot.identifier(), "riding");
             if (living.isSleeping()) return this.fallback(snapshot.identifier(), "sleeping");
+            // Held items draw at the native arm bones like the player's. Armor and body equipment keep Java rendering.
             for (final var slot : EquipmentSlot.values())
-                if (!living.getItemBySlot(slot).isEmpty()) return this.fallback(snapshot.identifier(), "holds equipment");
+                if (slot != EquipmentSlot.MAINHAND && slot != EquipmentSlot.OFFHAND && !living.getItemBySlot(slot).isEmpty())
+                    return this.fallback(snapshot.identifier(), "wears equipment");
         } else if (!(entity instanceof EndCrystal crystal) || crystal.getBeamTarget() != null)
             return this.fallback(snapshot.identifier(), "not a living actor");
         final var resources = BedrockEntityResources.get(accepted, snapshot.identifier());
@@ -172,6 +180,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             }
             if (select) this.selected(entity, original, actor, packs, partial);
             else actor.selected = false;
+            if (entity instanceof LivingEntity living && !this.armsFor(actor, living))
+                return this.fallback(snapshot.identifier(), "holds items without native arm bones");
             actor.active = true;
             if (this.reported.add(snapshot.identifier() + "\nnative"))
                 ViaFabricPlusBedrock.impl().logger().info("Bedrock actor {} renders natively", snapshot.identifier());
@@ -382,6 +392,43 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             draws.add(new Draw(model, type, surface.ignoreLighting()));
         }
         state.draws = List.copyOf(draws);
+        final List<HeldItem> held = new ArrayList<>();
+        if (entity instanceof LivingEntity living) {
+            for (final HumanoidArm arm : HumanoidArm.values()) {
+                final ItemStack stack = arm == living.getMainArm() ? living.getMainHandItem() : living.getOffhandItem();
+                if (stack.isEmpty()) continue;
+                final Matrix4f matrix = this.armMatrix(actor, arm);
+                if (matrix == null) continue;
+                final var item = new ItemStackRenderState();
+                Minecraft.getInstance().getItemModelResolver().updateForLiving(item, stack,
+                        arm == HumanoidArm.LEFT ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, living);
+                held.add(new HeldItem(item, matrix, arm == HumanoidArm.LEFT, living.isBaby()));
+            }
+        }
+        state.held = List.copyOf(held);
+    }
+
+    /** Every held item needs its native arm bone, as Java's hand layer needs the model arm. */
+    private boolean armsFor(final Actor actor, final LivingEntity living) {
+        for (final HumanoidArm arm : HumanoidArm.values()) {
+            final ItemStack stack = arm == living.getMainArm() ? living.getMainHandItem() : living.getOffhandItem();
+            if (!stack.isEmpty() && this.armMatrix(actor, arm) == null) return false;
+        }
+        return true;
+    }
+
+    /** The posed native arm bone in model pixels, or null when no drawn geometry has it. */
+    private Matrix4f armMatrix(final Actor actor, final HumanoidArm arm) {
+        final String bone = arm == HumanoidArm.RIGHT ? "rightarm" : "leftarm";
+        for (final var draw : actor.frame.draws()) {
+            if (draw.bones().stream().noneMatch(name -> name.equalsIgnoreCase(bone))) continue;
+            final var model = this.effectModels.computeIfAbsent(new GeometryKey(actor.packs, draw.surface().geometry()),
+                    _ -> BedrockGeometry.actorModel(draw.geometry()));
+            model.pose(actor.frame.pose());
+            final Matrix4f matrix = model.boneMatrix(bone);
+            if (matrix != null) return matrix;
+        }
+        return null;
     }
 
     private void texture(final ResourcePackStorage packs, final BedrockWorldActorAppearance.Draw draw) {
@@ -414,6 +461,18 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                 nodes.order(order).submitModel(draw.model(), state, poses, draw.type(),
                         BedrockActorRenderTypes.lightCoords(state.lightCoords, draw.ignoreLighting()), state.overlay, state.outlineColor);
             }
+            for (final HeldItem held : state.held) {
+                poses.pushPose();
+                // Match the player's native hand: the arm bone in blocks, then Java's hand layer rotations and offset.
+                final Matrix4f arm = new Matrix4f(held.arm());
+                arm.m30(arm.m30() / 16F).m31(arm.m31() / 16F).m32(arm.m32() / 16F);
+                poses.mulPose(arm);
+                poses.rotateDegrees(Axis.XP, -90F);
+                poses.rotateDegrees(Axis.YP, 180F);
+                poses.translate((held.left() ? -1F : 1F) / 16F, (held.baby() ? 1F : 2F) / 16F, (held.baby() ? -4.5F : -10F) / 16F);
+                held.item().submit(poses, nodes, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+                poses.popPose();
+            }
         } finally { poses.popPose(); }
         super.submit(state, poses, nodes, camera);
     }
@@ -424,6 +483,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private int overlay;
         private BedrockBoneAnimation.Vector scriptScale;
         private List<Draw> draws = List.of();
+        private List<HeldItem> held = List.of();
         @Override public Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }
         @Override public BedrockActorAnimation.Visibility visibility() { return BedrockActorAnimation.Visibility.UNSPECIFIED; }
     }
@@ -447,4 +507,5 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private record TextureKey(ResourcePackStorage packs, String path) {}
     private record GeometryKey(ResourcePackStorage packs, String geometry) {}
     private record Draw(Model<EntityRenderState> model, RenderType type, boolean ignoreLighting) {}
+    private record HeldItem(ItemStackRenderState item, Matrix4f arm, boolean left, boolean baby) {}
 }
