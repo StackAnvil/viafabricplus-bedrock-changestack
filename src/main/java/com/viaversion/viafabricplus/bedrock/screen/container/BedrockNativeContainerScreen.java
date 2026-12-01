@@ -54,7 +54,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CrafterMenu;
+import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.object.banner.BannerFlagModel;
+import net.minecraft.core.Holder;
+import net.minecraft.world.item.BannerItem;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.entity.BannerPattern;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.network.HashedStack;
@@ -85,7 +93,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     "progress_bar_renderer",
                     "flying_item_renderer",
                     "live_horse_renderer", "live_player_renderer", "bundle_tooltip_renderer",
-                    NativeEquipmentPreview.RENDERER, NativeUiRenderer.GRADIENT_RENDERER);
+                    NativeEquipmentPreview.RENDERER, NativeUiRenderer.GRADIENT_RENDERER, "banner_pattern_renderer");
     private static final Map<String, SlotInput> PLAYER_SLOT_INPUTS = Map.of(
             "button.container_take_all_place_all", new SlotInput(ContainerInput.PICKUP, 0),
             "button.container_take_half_place_one", new SlotInput(ContainerInput.PICKUP, 1),
@@ -183,9 +191,52 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private static final String STONE_SELECT = "button.stone_select";
+    private static final String PATTERN_SELECT = "button.pattern_select";
+    private static final String BANNER_PATTERN_RENDERER = "banner_pattern_renderer";
 
     private boolean stonecutter() {
         return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.STONECUTTER;
+    }
+
+    private boolean loom() {
+        return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.LOOM;
+    }
+
+    /** The patterns Java's loom menu offers for its inputs, in its order. */
+    private List<Holder<BannerPattern>> loomOptions = List.of();
+    private BannerFlagModel bannerFlag;
+
+    private void selectPattern(final int index) {
+        if (!(this.menu instanceof LoomMenu loom) || index < 0 || index >= loom.getSelectablePatterns().size()) return;
+        if (loom.clickMenuButton(this.minecraft.player, index))
+            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, index);
+        this.refreshSafely();
+    }
+
+    /**
+     * Draws a banner_pattern_renderer. A pattern cell shows its pattern in white over a gray base, as native binds
+     * ("0_{pattern}_" with colors "8_15_") and Java's loom draws it. The result renderer shows the result banner.
+     */
+    private void bannerPattern(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box) {
+        if (this.bannerFlag == null)
+            this.bannerFlag = new BannerFlagModel(this.minecraft.getEntityModels().bakeLayer(ModelLayers.STANDING_BANNER_FLAG));
+        final DyeColor base;
+        final BannerPatternLayers layers;
+        if (box.node().properties().has("option_slot")) {
+            final int index = box.node().properties().get("option_slot").getAsInt();
+            if (index < 0 || index >= this.loomOptions.size()) return;
+            base = DyeColor.GRAY;
+            layers = new BannerPatternLayers.Builder().add(this.loomOptions.get(index), DyeColor.WHITE).build();
+        } else {
+            if (!(this.menu instanceof LoomMenu loom)) return;
+            final ItemStack result = loom.getResultSlot().getItem();
+            if (!(result.getItem() instanceof BannerItem banner)) return;
+            base = banner.getColor();
+            layers = result.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
+        }
+        final var bounds = box.bounds();
+        graphics.bannerPattern(this.bannerFlag, base, layers, Math.round(bounds.x()), Math.round(bounds.y()),
+                Math.round(bounds.x() + bounds.width()), Math.round(bounds.y() + bounds.height()));
     }
 
     /** The recipe options Java's stonecutter menu lists for its input, in the server's order. */
@@ -463,6 +514,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 slots.add(new ContainerUi.Slot(slots.size(), NativeInventoryItemPresentation.values(option, false, this.showTags)));
             ((NativeContainerPresentation) this.presentation).data(List.of(
                     stonecutter.getSelectedRecipeIndex() < this.stoneOptions.size() ? stonecutter.getSelectedRecipeIndex() : -1, this.stoneOptions.size()));
+        }
+        if (this.loom() && this.menu instanceof LoomMenu loom) {
+            // Patterns follow the Java slots as display-only entries of the native "patterns" collection.
+            this.loomOptions = List.copyOf(loom.getSelectablePatterns());
+            for (int index = 0; index < this.loomOptions.size(); index++) slots.add(new ContainerUi.Slot(slots.size(), Map.of()));
+            final int selected = loom.getSelectedBannerPatternIndex();
+            ((NativeContainerPresentation) this.presentation).data(List.of(
+                    selected >= 0 && selected < this.loomOptions.size() ? selected : -1, this.loomOptions.size()));
         }
         // Every window pass lays out the same instant. Entrance animations move cells in and out of view over
         // time, so later frames update the windows instead of chasing the clock within one refresh.
@@ -903,7 +962,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.geometry = new NativeContainerGeometry(this.draws, this.sceneSlots.size(), this.recipeActions,
                 this.presentation instanceof NativeCookingPresentation && !this.helping(), this.presentation instanceof NativePlayerPresentation || this.helping(),
                 this.help() != null, this.crafter() ? Set.copyOf(CRAFTER_SLOT_BUTTONS)
-                        : this.stonecutter() ? Set.of(STONE_SELECT, "button.container_slot_hovered") : Set.of());
+                        : this.stonecutter() ? Set.of(STONE_SELECT, "button.container_slot_hovered")
+                        : this.loom() ? Set.of(PATTERN_SELECT, "button.container_slot_hovered") : Set.of());
         this.requireCoverage();
     }
 
@@ -1148,6 +1208,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     else if (box.node().type().equals("custom")
                             && (custom.equals("live_horse_renderer") || custom.equals("live_player_renderer")))
                         this.renderer.portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
+                    else if (box.node().type().equals("custom") && custom.equals(BANNER_PATTERN_RENDERER))
+                        this.bannerPattern(graphics, box);
                     else if (box.node().type().equals("custom") && custom.equals(NativeEquipmentPreview.RENDERER)
                             && this.menu.slots.size() > 3)
                         this.equipmentPreview.draw(graphics, box, this.menu.getSlot(3).getItem());
@@ -1282,7 +1344,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final var node = draw.box().node();
             if (node.properties().has("option_slot") && draw.alpha() > 0 && draw.box().visibleBounds().contains(mouseX, mouseY)) {
                 final int index = node.properties().get("option_slot").getAsInt();
-                return index >= 0 && index < this.stoneOptions.size() ? this.stoneOptions.get(index) : null;
+                return this.stonecutter() && index >= 0 && index < this.stoneOptions.size() ? this.stoneOptions.get(index) : null;
             }
         }
         return null;
@@ -1536,6 +1598,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final String command = this.geometry.command(event.x(), event.y(), input);
         if (STONE_SELECT.equals(command) && this.stonecutter()) {
             this.selectStone(this.geometry.commandIndex(event.x(), event.y(), input));
+            this.nativeButtons.add(event.button());
+            return true;
+        }
+        if (PATTERN_SELECT.equals(command) && this.loom()) {
+            this.selectPattern(this.geometry.commandIndex(event.x(), event.y(), input));
             this.nativeButtons.add(event.button());
             return true;
         }
