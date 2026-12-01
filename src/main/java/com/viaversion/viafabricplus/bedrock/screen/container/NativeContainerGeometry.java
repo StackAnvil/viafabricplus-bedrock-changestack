@@ -98,7 +98,7 @@ final class NativeContainerGeometry {
             // Pointer regions below still require visible, non-empty geometry.
             if (mappedSlot) this.registered.add(slot);
             if (draw.enabled() && draw.alpha() > 0 && box.visibleBounds().width() > 0 && box.visibleBounds().height() > 0) {
-                regions.add(new ControlRegion(slot, closeInputs(node), help, commandInputs, clearInputs, recipe, preference, box.bounds(), box.clip(), box.layer()));
+                regions.add(new ControlRegion(slot, closeInputs(node), help, commandInputs, commandIndex(node), clearInputs, recipe, preference, box.bounds(), box.clip(), box.layer()));
             }
         }
         // Later draws cover earlier controls when their authored layers are equal.
@@ -195,6 +195,16 @@ final class NativeContainerGeometry {
     String command(final double x, final double y, final String input) {
         for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs.get(input);
         return null;
+    }
+
+    /** The collection cell a command button belongs to, such as a stonecutter recipe option, or -1. */
+    int commandIndex(final double x, final double y, final String input) {
+        for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs.containsKey(input) ? region.commandIndex : -1;
+        return -1;
+    }
+
+    private static int commandIndex(final NativeUiScene.Node node) {
+        return node.properties().has("collection_index") ? node.properties().get("collection_index").getAsBigDecimal().intValueExact() : -1;
     }
 
     private static Set<String> helpInputs(final NativeUiScene.Node node) {
@@ -365,7 +375,7 @@ final class NativeContainerGeometry {
         }
     }
 
-    private record ControlRegion(int slot, Set<String> closeInputs, Set<String> helpInputs, Map<String, String> commandInputs, Set<String> searchClearInputs, RecipeControl recipe, NativeCookingPreferenceControl preference,
+    private record ControlRegion(int slot, Set<String> closeInputs, Set<String> helpInputs, Map<String, String> commandInputs, int commandIndex, Set<String> searchClearInputs, RecipeControl recipe, NativeCookingPreferenceControl preference,
                                  NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float layer) {
         boolean contains(final double x, final double y) { return this.bounds.intersect(this.clip).contains(x, y); }
     }

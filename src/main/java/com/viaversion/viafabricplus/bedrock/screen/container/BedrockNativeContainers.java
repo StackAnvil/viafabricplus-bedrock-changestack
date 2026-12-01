@@ -27,6 +27,7 @@ import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
@@ -299,6 +300,7 @@ public final class BedrockNativeContainers {
             case CARTOGRAPHY -> menu instanceof CartographyTableMenu;
             case SMITHING_TABLE -> menu instanceof SmithingMenu;
             case CRAFTER -> menu instanceof CrafterMenu;
+            case STONECUTTER -> menu instanceof StonecutterMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
             case LOGICAL_CHEST -> false;
         };

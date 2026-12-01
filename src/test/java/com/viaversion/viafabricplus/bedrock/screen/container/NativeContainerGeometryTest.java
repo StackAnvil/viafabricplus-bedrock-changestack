@@ -53,6 +53,28 @@ final class NativeContainerGeometryTest {
     }
 
     @Test
+    void indexedCommandButtonsReportTheirCollectionCell() {
+        final List<NativeUiPresentation.Draw> draws = new java.util.ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            final var properties = JsonParser.parseString("""
+                    {"collection":"stones","collection_index":%d,"button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.stone_select","mapping_type":"pressed"},
+                    {"to_button_id":"button.container_slot_hovered","mapping_type":"pressed"}]}
+                    """.formatted(index)).getAsJsonObject();
+            final var node = new NativeUiScene.Node("item_button_ref", "button", properties, List.of(), Integer.MIN_VALUE);
+            final var bounds = new NativeUiLayout.Rect(index * 18, 0, 18, 18);
+            draws.add(new NativeUiPresentation.Draw(new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(18, 18), bounds, 1, List.of()), 1, 1, true));
+        }
+        final var geometry = new NativeContainerGeometry(draws, 0, Map.of(), false, false, false,
+                Set.of("button.stone_select", "button.container_slot_hovered"));
+        assertEquals("button.stone_select", geometry.command(20, 1, "button.menu_select"));
+        assertEquals(1, geometry.commandIndex(20, 1, "button.menu_select"));
+        assertEquals(0, geometry.commandIndex(1, 1, "button.menu_select"));
+        assertEquals(-1, geometry.commandIndex(1, 1, "button.menu_secondary_select"));
+        assertEquals(-1, geometry.commandIndex(50, 1, "button.menu_select"));
+    }
+
+    @Test
     void retainedHitRegionsFollowVisibilityEnablementAndLayoutChanges() {
         final var slot = draw(0, true, 1, 0, 0, 18, new NativeUiLayout.Rect(0, 0, 100, 100), 1);
         var geometry = new NativeContainerGeometry(List.of(slot), 1);

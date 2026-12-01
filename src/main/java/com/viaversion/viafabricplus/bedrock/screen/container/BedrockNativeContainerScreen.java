@@ -54,6 +54,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CrafterMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
@@ -177,6 +179,30 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (!(this.menu instanceof CrafterMenu crafter) || slot < 0 || slot >= 9) return;
         crafter.setSlotState(slot, enabled);
         this.handleSlotStateChanged(slot, this.menu.containerId, enabled);
+        this.refreshSafely();
+    }
+
+    private static final String STONE_SELECT = "button.stone_select";
+
+    private boolean stonecutter() {
+        return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.STONECUTTER;
+    }
+
+    /** The recipe options Java's stonecutter menu lists for its input, in the server's order. */
+    private List<ItemStack> stoneOptions = List.of();
+
+    private List<ItemStack> stoneOptions(final StonecutterMenu stonecutter) {
+        final var context = SlotDisplayContext.fromLevel(this.minecraft.level);
+        final List<ItemStack> options = new ArrayList<>();
+        for (final var entry : stonecutter.getVisibleRecipes().entries())
+            options.add(entry.recipe().optionDisplay().resolveForFirstStack(context));
+        return List.copyOf(options);
+    }
+
+    private void selectStone(final int index) {
+        if (!(this.menu instanceof StonecutterMenu stonecutter) || index < 0 || index >= stonecutter.getNumberOfVisibleRecipes()) return;
+        if (stonecutter.clickMenuButton(this.minecraft.player, index))
+            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, index);
         this.refreshSafely();
     }
 
@@ -430,6 +456,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (int index = 0; index < this.sceneSlots.size(); index++) slots.add(new ContainerUi.Slot(index,
                 NativeInventoryItemPresentation.values(this.cookingHold.preview(index, this.sceneSlots.get(index).getItem()), false, this.showTags)));
+        if (this.stonecutter() && this.menu instanceof StonecutterMenu stonecutter) {
+            // The recipe options follow the Java slots as display-only entries of the native "stones" collection.
+            this.stoneOptions = this.stoneOptions(stonecutter);
+            for (final var option : this.stoneOptions)
+                slots.add(new ContainerUi.Slot(slots.size(), NativeInventoryItemPresentation.values(option, false, this.showTags)));
+            ((NativeContainerPresentation) this.presentation).data(List.of(
+                    stonecutter.getSelectedRecipeIndex() < this.stoneOptions.size() ? stonecutter.getSelectedRecipeIndex() : -1, this.stoneOptions.size()));
+        }
         // Every window pass lays out the same instant. Entrance animations move cells in and out of view over
         // time, so later frames update the windows instead of chasing the clock within one refresh.
         final long instant = this.clock.getAsLong();
@@ -868,7 +902,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.geometry != null && this.geometry.reusableFor(this.draws)) return;
         this.geometry = new NativeContainerGeometry(this.draws, this.sceneSlots.size(), this.recipeActions,
                 this.presentation instanceof NativeCookingPresentation && !this.helping(), this.presentation instanceof NativePlayerPresentation || this.helping(),
-                this.help() != null, this.crafter() ? Set.copyOf(CRAFTER_SLOT_BUTTONS) : Set.of());
+                this.help() != null, this.crafter() ? Set.copyOf(CRAFTER_SLOT_BUTTONS)
+                        : this.stonecutter() ? Set.of(STONE_SELECT, "button.container_slot_hovered") : Set.of());
         this.requireCoverage();
     }
 
@@ -1138,6 +1173,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             } finally { graphics.pose().popMatrix(); }
             return;
         }
+        if (box.node().properties().has("option_slot")) {
+            final var stack = this.stoneOptions.get(box.node().properties().get("option_slot").getAsInt());
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(box.bounds().x(), box.bounds().y());
+                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
+                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
+                        () -> graphics.item(stack, 0, 0));
+            } finally { graphics.pose().popMatrix(); }
+            return;
+        }
         if (box.node().properties().has("bundle_slot")) {
             final var stack = this.bundleItem(box.node());
             graphics.pose().pushMatrix();
@@ -1221,10 +1267,25 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         // unless the hovered slot owns a renderer that its own bindings hide. CubeCraft's profile cards show their
         // label only for padded names, so native draws no tooltip over a plain card.
         final var authored = this.current() && !this.closing() ? NativeUiPresentation.hoverText(this.draws) : null;
+        final ItemStack option = authored == null && this.current() && !this.closing() ? this.hoveredStoneOption(mouseX, mouseY) : null;
         if (authored != null)
             graphics.setTooltipForNextFrame(this.font, NativeUiText.hoverTextLines(this.font, authored, this.width), mouseX, mouseY);
+        else if (option != null && !option.isEmpty())
+            graphics.setTooltipForNextFrame(this.font, option, mouseX, mouseY);
         else if (this.hoveredSlot == null || !ownsHoverText(this.scene, this.sceneIndex(this.hoveredSlot)))
             super.extractTooltip(graphics, mouseX, mouseY);
+    }
+
+    /** The stonecutter recipe option under the pointer; like a slot, it falls back to the Java item tooltip. */
+    private ItemStack hoveredStoneOption(final int mouseX, final int mouseY) {
+        for (final var draw : this.draws.reversed()) {
+            final var node = draw.box().node();
+            if (node.properties().has("option_slot") && draw.alpha() > 0 && draw.box().visibleBounds().contains(mouseX, mouseY)) {
+                final int index = node.properties().get("option_slot").getAsInt();
+                return index >= 0 && index < this.stoneOptions.size() ? this.stoneOptions.get(index) : null;
+            }
+        }
+        return null;
     }
 
     private static boolean ownsHoverText(final NativeUiScene.Node node, final int slot) {
@@ -1473,6 +1534,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             return true;
         }
         final String command = this.geometry.command(event.x(), event.y(), input);
+        if (STONE_SELECT.equals(command) && this.stonecutter()) {
+            this.selectStone(this.geometry.commandIndex(event.x(), event.y(), input));
+            this.nativeButtons.add(event.button());
+            return true;
+        }
         if (command != null && this.crafter()) {
             // A disabled crafter slot shows a button over the slot; pressing it enables the slot again.
             this.crafterSlotState(CRAFTER_SLOT_BUTTONS.indexOf(command), true);
