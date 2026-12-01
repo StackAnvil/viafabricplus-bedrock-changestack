@@ -32,6 +32,8 @@ public final class BedrockCameraPosition {
     private static final CameraTrackingRuntime TRACKING = new CameraTrackingRuntime();
     private static final CameraPoseTimeline TIMELINE = new CameraPoseTimeline();
     private static final BedrockDeathCamera DEATH = new BedrockDeathCamera();
+    // perspective() runs every frame, and values() copies the array on every call.
+    private static final Mode[] MODES = Mode.values();
     private static LocalPlayer deathSubject;
     private static final Deque<CameraPositionState> PENDING = new ArrayDeque<>();
     private static CameraPositionState state = CameraPositionState.EMPTY;
@@ -129,7 +131,7 @@ public final class BedrockCameraPosition {
             // Detached targets have their own poses. Normal alignment supplies the local blend input.
             mode = requested.mode() == Mode.FREE || requested.mode() == Mode.BOOM ? Mode.LOCAL : requested.mode();
         } else {
-            mode = state.mode() == Mode.LOCAL || rendered == null ? Mode.LOCAL : Mode.values()[rendered.renderingMode()];
+            mode = state.mode() == Mode.LOCAL || rendered == null ? Mode.LOCAL : MODES[rendered.renderingMode()];
         }
         return switch (mode) {
             case LOCAL -> local;

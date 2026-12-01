@@ -82,6 +82,9 @@ import net.raphimc.viabedrock.api.model.NativeActorMessage;
 
 /** Keeps Java gameplay entities while using supported native definitions for their appearance. */
 public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, BedrockWorldActorRenderer.State> {
+    // Each native actor walks these every frame, and values() copies the array on every call.
+    private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();
+    private static final HumanoidArm[] ARMS = HumanoidArm.values();
     private final Map<Entity, Actor> actors = new WeakHashMap<>();
     private final Set<String> reported = new HashSet<>();
     private final Map<ResourcePackStorage, Optional<BedrockWorldActorAppearance>> appearances = new HashMap<>();
@@ -137,7 +140,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             // already sits in the seat or lies at the bed position.
             // Held items draw at the native arm bones and humanoid armor follows the native bones, like the player's.
             // Body equipment and other worn items keep Java rendering.
-            for (final var slot : EquipmentSlot.values()) {
+            for (final var slot : EQUIPMENT_SLOTS) {
                 final ItemStack stack = living.getItemBySlot(slot);
                 if (stack.isEmpty() || slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) continue;
                 // The native controllers draw horse armor from the body slot and llama carpets from the chest slot.
@@ -509,7 +512,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         state.draws = List.copyOf(draws);
         final List<HeldItem> held = new ArrayList<>();
         if (entity instanceof LivingEntity living) {
-            for (final HumanoidArm arm : HumanoidArm.values()) {
+            for (final HumanoidArm arm : ARMS) {
                 final ItemStack stack = arm == living.getMainArm() ? living.getMainHandItem() : living.getOffhandItem();
                 if (stack.isEmpty()) continue;
                 final Matrix4f matrix = this.armMatrix(actor, arm);

@@ -309,10 +309,13 @@ public final class BedrockActorQueries {
 
     private enum ArmorOwner { EQUINE, NAUTILUS, OTHER }
 
+    // Llama queries run for each llama every frame, and values() copies the array on every call.
+    private static final DyeColor[] DYE_COLORS = DyeColor.values();
+
     /** Bedrock llama decor index: 0 for none, 1-16 in DyeColor order, -1 for a non-carpet body item. */
     public static int llamaDecorIndex(final ItemStack body) {
         if (body == null || body.isEmpty()) return 0;
-        for (final DyeColor color : DyeColor.values())
+        for (final DyeColor color : DYE_COLORS)
             if (body.is(Items.CARPET.pick(color))) return color.getId() + 1;
         return -1;
     }
