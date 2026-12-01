@@ -43,6 +43,10 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.client.renderer.block.MovingBlockRenderState;
+import net.minecraft.client.renderer.entity.state.FallingBlockRenderState;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
@@ -86,6 +90,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();
     private static final HumanoidArm[] ARMS = HumanoidArm.values();
     private final Map<Entity, Actor> actors = new WeakHashMap<>();
+    /** Item entities and falling blocks drawn by the native paths, with their Java renderer for its block state. */
+    private final Map<Entity, EntityRenderer<Entity, ?>> nativeItems = new WeakHashMap<>();
     private final Set<String> reported = new HashSet<>();
     private final Map<ResourcePackStorage, Optional<BedrockWorldActorAppearance>> appearances = new HashMap<>();
     private final Map<ModelKey, Model<EntityRenderState>> models = new HashMap<>();
@@ -111,7 +117,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     public void clear() {
         this.textures.values().forEach(Minecraft.getInstance().getTextureManager()::release);
-        this.textures.clear(); this.models.clear(); this.renderTypes.clear(); this.actors.clear(); this.appearances.clear();
+        this.textures.clear(); this.models.clear(); this.renderTypes.clear(); this.actors.clear(); this.appearances.clear(); this.nativeItems.clear();
         this.reported.clear();
         this.locators.clear(); this.effectModels.clear();
         this.accepted = null; this.level = null;
@@ -130,6 +136,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         // An early fallback must also invalidate attachments that retained the previous frame.
         final var previous = this.actors.get(entity);
         if (previous != null) previous.active = false;
+        this.nativeItems.remove(entity);
         final var snapshot = BedrockActorState.state(entity.getUUID());
         if (accepted == null || snapshot == null || !entity.isAlive() || entity.isInvisible()
                 || entity instanceof Avatar) return false;
@@ -154,6 +161,14 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         } else if (entity instanceof EndCrystal crystal && crystal.getBeamTarget() != null)
             // The Java renderer draws the beam from the crystal to its target; the native graph has no beam.
             return this.fallback(snapshot.identifier(), "crystal beam");
+        if (entity instanceof ItemEntity && "minecraft:item".equals(snapshot.identifier())
+                || entity instanceof FallingBlockEntity && "minecraft:falling_block".equals(snapshot.identifier())) {
+            // Item entities and falling blocks have no client entity definition; native renderers draw them in code.
+            this.nativeItems.put(entity, original);
+            if (this.reported.add(snapshot.identifier() + "\nnative"))
+                ViaFabricPlusBedrock.impl().logger().info("Bedrock actor {} renders natively", snapshot.identifier());
+            return true;
+        }
         final var resources = BedrockEntityResources.get(accepted, snapshot.identifier());
         if (resources == null) {
             // Native Bedrock resolves actor resources while joining and never draws a substitute model. Keep the
@@ -471,6 +486,17 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     @Override
     public void extractRenderState(final Entity entity, final State state, final float partial) {
         super.extractRenderState(entity, state, partial);
+        state.item = null;
+        state.movingBlock = null;
+        final var original = this.nativeItems.get(entity);
+        if (original != null) {
+            // The native shadows of these renderers are untraced, so they keep the Java renderer's shadow radius.
+            final var javaState = original.createRenderState(entity, partial);
+            state.nativeShadowRadius = javaState.shadowRadius;
+            if (entity instanceof ItemEntity item) this.extractItem(item, state, partial);
+            else if (javaState instanceof FallingBlockRenderState falling) state.movingBlock = falling.movingBlockRenderState;
+            return;
+        }
         final var actor = this.actors.get(entity);
         // A pending definition draws nothing; the state keeps its empty draw lists.
         if (actor == null || actor.frame == null) return;
@@ -591,6 +617,60 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     }
 
     @Override protected float getShadowRadius(final State state) { return state.nativeShadowRadius; }
+
+    /** The renderer-wide copy offsets, which the native item renderer fills once with uniform values in [-1, 1). */
+    private static final float[] ITEM_COPY_OFFSETS = new float[16];
+    static {
+        final var random = new java.util.Random(0x5eed);
+        for (int index = 0; index < ITEM_COPY_OFFSETS.length; index++) ITEM_COPY_OFFSETS[index] = random.nextFloat() * 2F - 1F;
+    }
+
+    /**
+     * The native item renderer (REA: 0x146e70cd0, copies 0x146e708c0, offsets filled in its constructor 0x146e6f0c0).
+     * It bobs by 0.1 * sin(2 * 0.05 * (age + partial) + bob offset) + 0.1, lifted by 0.2 for items that are not hand
+     * equipped, and spins around Y by max(0.05 * (age + partial) - 0.025, 0) radians. Flat items scale by 0.3 and
+     * block items by 0.25. A stack draws one copy below 2 items, two below 6, three below 21 and otherwise four, each
+     * later copy offset by three of the renderer's offsets times 0.2 / scale.
+     */
+    private void extractItem(final ItemEntity item, final State state, final float partial) {
+        final ItemStack stack = item.getItem();
+        if (stack.isEmpty()) return;
+        final var render = new ItemStackRenderState();
+        Minecraft.getInstance().getItemModelResolver().updateForTopItem(render, stack, ItemDisplayContext.NONE, item.level(), item, item.getId());
+        if (render.isEmpty()) return;
+        state.item = render;
+        final float time = (item.getAge() + partial) * .05F;
+        final float lift = handEquipped(stack) ? 0F : .2F;
+        state.itemBob = lift + Mth.sin(time * 2F + item.bobOffs) * .1F + .1F;
+        state.itemSpin = Math.max(time - .025F, 0F);
+        state.itemScale = render.usesBlockLight() ? .25F : .3F;
+        final int count = stack.getCount();
+        state.itemCopies = count < 2 ? 1 : count < 6 ? 2 : count < 21 ? 3 : 4;
+    }
+
+    /** Bedrock marks tools and weapons hand equipped; Java gives those items a tool or weapon component. */
+    private static boolean handEquipped(final ItemStack stack) {
+        return stack.has(DataComponents.TOOL) || stack.has(DataComponents.WEAPON);
+    }
+
+    private static void submitItem(final State state, final PoseStack poses, final SubmitNodeCollector nodes) {
+        poses.pushPose();
+        try {
+            poses.translate(0F, state.itemBob, 0F);
+            poses.rotate(Axis.YP, state.itemSpin);
+            poses.scale(state.itemScale, state.itemScale, state.itemScale);
+            final float spread = .2F / state.itemScale;
+            for (int copy = 0; copy < state.itemCopies; copy++) {
+                poses.pushPose();
+                if (copy > 0) {
+                    final int at = (copy - 1) * 3;
+                    poses.translate(ITEM_COPY_OFFSETS[at] * spread, ITEM_COPY_OFFSETS[at + 1] * spread, ITEM_COPY_OFFSETS[at + 2] * spread);
+                }
+                state.item.submit(poses, nodes, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+                poses.popPose();
+            }
+        } finally { poses.popPose(); }
+    }
 
     /**
      * The root transform inputs and paddle pose of a hardcoded renderer. The boat setup (REA: 0x145971620) rocks the
@@ -738,6 +818,20 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     @Override
     public void submit(final State state, final PoseStack poses, final SubmitNodeCollector nodes, final CameraRenderState camera) {
+        if (state.item != null || state.movingBlock != null) {
+            if (state.item != null) submitItem(state, poses, nodes);
+            else {
+                // The native falling block renderer (REA: 0x145987bb0) tessellates the block like terrain at the
+                // interpolated actor position, centered horizontally on it. StackAnvil draws terrain blocks with their
+                // Java block models, so the falling block uses the same block model and level lighting.
+                poses.pushPose();
+                poses.translate(-.5F, 0F, -.5F);
+                nodes.submitMovingBlock(poses, state.movingBlock, state.outlineColor);
+                poses.popPose();
+            }
+            super.submit(state, poses, nodes, camera);
+            return;
+        }
         if (state.scriptScale == null) {
             super.submit(state, poses, nodes, camera);
             return;
@@ -800,6 +894,10 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private float yaw, scale, nativeShadowRadius, pitch, hurtAngle, bubbleAngle;
         private BedrockHardcodedActor hardcoded;
         private Rope rope;
+        private ItemStackRenderState item;
+        private MovingBlockRenderState movingBlock;
+        private float itemBob, itemSpin, itemScale;
+        private int itemCopies;
         private int overlay;
         private BedrockBoneAnimation.Vector scriptScale;
         private List<Draw> draws = List.of();
