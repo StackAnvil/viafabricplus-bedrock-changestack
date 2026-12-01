@@ -30,6 +30,7 @@ import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelPreset;
 import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeCookingControlStyle;
+import com.viaversion.viafabricplus.bedrock.settings.base.ResourcePackDownloads;
 
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
@@ -67,6 +68,7 @@ public final class BedrockSettings {
     private final EnumSetting<CaptionDuration> captionDuration;
     private final EnumSetting<CaptionPosition> captionPosition;
     private final List<FeelPreset.Choice> feelChoices;
+    private final EnumSetting<ResourcePackDownloads> resourcePackDownloads;
 
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
@@ -77,6 +79,7 @@ public final class BedrockSettings {
         group.register("feel_preset", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.feel_preset"),
             this::feelPresetName, this::applyNextFeelPreset));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
+        this.resourcePackDownloads = group.registerEnum("resource_pack_downloads", ResourcePackDownloads.ASK);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
         this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
@@ -135,6 +138,8 @@ public final class BedrockSettings {
     public BooleanSetting allowCameraShake() { return this.allowCameraShake; }
 
     public BooleanSetting nativeMouseSensitivity() { return this.nativeMouseSensitivity; }
+
+    public EnumSetting<ResourcePackDownloads> resourcePackDownloads() { return this.resourcePackDownloads; }
 
     public EnumSetting<NativeUiScale> nativeUiScale() { return this.nativeUiScale; }
 

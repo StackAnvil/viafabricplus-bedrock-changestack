@@ -115,7 +115,9 @@ import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
+import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
+import com.viaversion.viafabricplus.bedrock.resourcepack.ViaFabricPlusResourcePackDownloadProvider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockCommandBlockScreen;
@@ -347,6 +349,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         builtinResources.prepare();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> builtinResources.close());
         Via.getManager().getProviders().use(EmoteProvider.class, new ViaFabricPlusEmoteProvider());
+        Via.getManager().getProviders().use(ResourcePackDownloadProvider.class, new ViaFabricPlusResourcePackDownloadProvider());
     }
 
     public static ViaFabricPlusBedrock impl() {

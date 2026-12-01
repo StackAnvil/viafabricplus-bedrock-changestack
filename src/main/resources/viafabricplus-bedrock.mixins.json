@@ -10,6 +10,7 @@
     "features.misc.MixinPauseScreenDressingRoom",
     "features.render.MixinDownloadedPackSourceDownloader",
     "features.render.MixinDownloadedPackSourceProgress",
+    "features.render.MixinClientCommonPacketListenerImplPackPrompt",
     "features.chat.MixinInsecureChatToast",
     "features.screen.GuiGraphicsExtractorAccess",
     "compat.moreculling.MixinMoreCullingOcclusion",
