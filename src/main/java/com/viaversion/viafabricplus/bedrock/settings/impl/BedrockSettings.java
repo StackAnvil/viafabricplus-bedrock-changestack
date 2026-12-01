@@ -27,6 +27,7 @@ import com.viaversion.viafabricplus.bedrock.settings.base.ResourceReloadingBoole
 
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionDuration;
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelPreset;
 import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeCookingControlStyle;
 
@@ -39,6 +40,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.settings.base.ActionSetting;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockDressingRoomScreen;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import java.util.List;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -63,6 +65,7 @@ public final class BedrockSettings {
     private final BooleanSetting hideAmbientCaptions;
     private final EnumSetting<CaptionDuration> captionDuration;
     private final EnumSetting<CaptionPosition> captionPosition;
+    private final List<FeelPreset.Choice> feelChoices;
 
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
@@ -70,6 +73,8 @@ public final class BedrockSettings {
         group.register("dressing_room", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.dressing_room"),
             () -> Component.translatable("bedrock_settings.viafabricplus.dressing_room.open"),
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
+        group.register("feel_preset", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.feel_preset"),
+            this::feelPresetName, this::applyNextFeelPreset));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
         this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
@@ -88,6 +93,23 @@ public final class BedrockSettings {
         this.hideAmbientCaptions = group.registerBoolean("hide_ambient_captions", false);
         this.captionDuration = group.registerEnum("caption_duration", CaptionDuration.ONE_AND_A_HALF_SECONDS);
         this.captionPosition = group.registerEnum("caption_position", CaptionPosition.TOP_RIGHT);
+        // Only presentation choices with a Java Edition counterpart belong here. Sizing, input,
+        // particle and caption preferences stay independent of the presets.
+        this.feelChoices = List.of(
+            new FeelPreset.Choice(this.nativeInventoryScreens, true),
+            new FeelPreset.Choice(this.bedrockFonts, true),
+            new FeelPreset.Choice(this.nativeNameTags, true),
+            new FeelPreset.Choice(this.nativeSidebar, true),
+            new FeelPreset.Choice(this.allowCameraShake, true),
+            new FeelPreset.Choice(this.alwaysUseJavaHand, false));
+    }
+
+    private Component feelPresetName() {
+        return FeelPreset.component(FeelPreset.current(this.feelChoices));
+    }
+
+    private void applyNextFeelPreset() {
+        FeelPreset.applyNext(this.feelChoices);
     }
 
     private static Component accountName() {
