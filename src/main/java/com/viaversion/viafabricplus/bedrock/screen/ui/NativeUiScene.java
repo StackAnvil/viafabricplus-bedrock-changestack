@@ -82,6 +82,18 @@ public record NativeUiScene(Node root) {
         // Native component readers accept JsonCpp signed/unsigned integers, but not real values.
         final String encoded = primitive.getAsString();
         if (encoded.indexOf('.') >= 0 || encoded.indexOf('e') >= 0 || encoded.indexOf('E') >= 0) return fallback;
+        // Up to 18 digits always fit the signed 64-bit range, so only the zero test remains. Longer or unusual text
+        // takes the exact BigInteger path.
+        final int start = !encoded.isEmpty() && (encoded.charAt(0) == '-' || encoded.charAt(0) == '+') ? 1 : 0;
+        if (encoded.length() > start && encoded.length() - start <= 18) {
+            boolean nonzero = false, digits = true;
+            for (int index = start; index < encoded.length() && digits; index++) {
+                final char character = encoded.charAt(index);
+                digits = character >= '0' && character <= '9';
+                nonzero |= character != '0';
+            }
+            if (digits) return nonzero;
+        }
         try {
             final BigInteger integer = new BigInteger(encoded);
             if (integer.bitLength() > (integer.signum() < 0 ? 63 : 64)) return fallback;

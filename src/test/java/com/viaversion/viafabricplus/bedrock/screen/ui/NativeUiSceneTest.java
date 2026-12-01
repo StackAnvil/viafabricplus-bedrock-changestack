@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class NativeUiSceneTest {
     @Test
     void preservesNativeIntegerTypesAndPropertyDefaults() {
-        for (final String encoded : List.of("true", "-1", "1", "9223372036854775807", "9223372036854775808", "18446744073709551615")) {
+        for (final String encoded : List.of("true", "-1", "1", "100000000000000000", "-100000000000000000", "9223372036854775807", "9223372036854775808", "18446744073709551615")) {
             assertTrue(node(encoded).flag("enabled", false));
         }
         for (final String encoded : List.of("false", "0", "-0")) {

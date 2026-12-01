@@ -9,18 +9,35 @@ import com.google.gson.JsonElement;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /** Authored dimension coefficients, resolved against the current layout after animation sampling. */
 record NativeUiDimension(List<Term> terms) {
     private static final Pattern EXPRESSION = Pattern.compile("([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(%sm|%cm|%c|%x|%y|%|px)?");
 
+    private static final int MAX_PARSED = 4096;
+    private static final Map<String, NativeUiDimension> PARSED = new ConcurrentHashMap<>();
+
     NativeUiDimension { terms = List.copyOf(terms); }
 
     static NativeUiDimension parse(final JsonElement value) {
         if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Unsupported native UI dimension");
         if (value.getAsJsonPrimitive().isNumber()) return new NativeUiDimension(List.of(new Term(Unit.PIXELS, finite(value.getAsFloat()))));
-        final String expression = value.getAsString().replace(" ", "");
+        // Layout reads the same authored strings on every pass. A parsed dimension is immutable, so it is shared;
+        // invalid expressions are not cached and fail again on each read.
+        final String text = value.getAsString();
+        final NativeUiDimension cached = PARSED.get(text);
+        if (cached != null) return cached;
+        final NativeUiDimension parsed = parse(text);
+        if (PARSED.size() >= MAX_PARSED) PARSED.clear();
+        PARSED.put(text, parsed);
+        return parsed;
+    }
+
+    private static NativeUiDimension parse(final String text) {
+        final String expression = text.replace(" ", "");
         if (expression.equals("default")) return new NativeUiDimension(List.of(new Term(Unit.DEFAULT, 1)));
         if (expression.equals("fill")) return new NativeUiDimension(List.of(new Term(Unit.FILL, 1)));
         final var matcher = EXPRESSION.matcher(expression);
