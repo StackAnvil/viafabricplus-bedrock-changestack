@@ -107,6 +107,22 @@ final class NativeContainerDrawsTest {
         assertSame(scene.children().getFirst(), draws.update(root, 50, 50, lifecycle.animations(), input, 0).getLast().box().node());
     }
 
+    @Test
+    void unchangedInputsReuseTheComputedDrawListWithoutRetraversal() {
+        final var scene = NativeUiScene.parse("""
+                {"format":1,"root":{"name":"host","type":"panel","size":[100,100],
+                  "children":[{"name":"icon","type":"image","size":[20,20]}]}}
+                """, Set.of()).root();
+        final var root = layout(scene);
+        final var lifecycle = new NativeUiAnimationLifecycle(scene);
+        final var input = new NativeContainerInput(_ -> { });
+        input.prepare(scene);
+        final var draws = new NativeContainerDraws();
+        final var first = draws.update(root, 10, 10, lifecycle.animations(), input, 0);
+        final var second = draws.update(root, 10, 10, lifecycle.animations(), input, 0);
+        assertSame(first, second);
+    }
+
     private static NativeUiLayout.Box layout(final NativeUiScene.Node scene) {
         return new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene, 100, 100, Map.of());
     }

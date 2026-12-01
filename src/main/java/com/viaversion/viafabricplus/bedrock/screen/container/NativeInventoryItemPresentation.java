@@ -148,6 +148,7 @@ final class NativeInventoryItemPresentation {
         }
         if (!(custom.get(ItemDataRewriter.BEDROCK_STACK_TAG) instanceof CompoundTag retained))
             return null;
+        if (!hasCustomHoverText(retained)) return null;
         if (retained.sizeInBytes() > 1 << 20) return null;
         try {
             final var bytes = new BoundedBytes();
@@ -163,6 +164,20 @@ final class NativeInventoryItemPresentation {
         } catch (final IOException | IllegalArgumentException invalid) {
             return null;
         }
+    }
+
+    private static boolean hasCustomHoverText(final CompoundTag retained) {
+        if (!(retained.get("user_data") instanceof CompoundTag userData)) return false;
+        if (!(userData.get("display") instanceof CompoundTag display)
+                || !display.contains("Name")
+                || display.contains("FilteredName")) return false;
+        for (final String key : userData.keySet()) {
+            if (!key.equals("display") && !key.equals("minecraft:item_lock")) return false;
+        }
+        for (final String key : display.keySet()) {
+            if (!key.equals("Name") && !key.equals("Lore")) return false;
+        }
+        return true;
     }
 
     private static final class BoundedBytes extends ByteArrayOutputStream {

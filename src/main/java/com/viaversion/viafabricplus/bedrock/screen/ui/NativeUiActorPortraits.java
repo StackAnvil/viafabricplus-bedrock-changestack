@@ -106,6 +106,25 @@ public final class NativeUiActorPortraits {
                 Math.round(visible.y() + visible.height()) - top);
     }
 
+    /** Bounds the intermediate player texture around the portrait while keeping overflow inside the clip. */
+    public static NativeUiLayout.Rect playerViewport(final NativeUiLayout.Rect control, final NativeUiLayout.Rect clip,
+                                                     final int width, final int height, final float entityScale,
+                                                     final boolean gliding, final boolean swimming, final boolean crawling) {
+        if (control.width() <= 0 || control.height() <= 0) return new NativeUiLayout.Rect(0, 0, 0, 0);
+        final float baseScale = Math.min(control.width(), control.height()) * (gliding ? .6F : 1F);
+        final float yOffset = gliding ? 15F : (swimming || crawling ? -20F : 0F);
+        final float effectiveScale = Float.isFinite(entityScale) && entityScale > 1F ? entityScale : 1F;
+        final float marginX = baseScale * 2.25F * effectiveScale;
+        final float marginY = baseScale * 2.5F * effectiveScale;
+        final float centerX = control.x() + control.width() * .5F;
+        final float centerY = control.y() + control.height() * .5F + yOffset;
+        final float minX = Math.min(control.x(), centerX - marginX);
+        final float minY = Math.min(control.y(), centerY - marginY);
+        final float maxX = Math.max(control.x() + control.width(), centerX + marginX);
+        final float maxY = Math.max(control.y() + control.height(), centerY + marginY);
+        return viewport(clip.intersect(new NativeUiLayout.Rect(minX, minY, maxX - minX, maxY - minY)), width, height);
+    }
+
     /** Keeps the native control center when Java's intermediate texture uses a larger viewport. */
     public static Vector3f viewportTranslation(final NativeUiLayout.Rect control, final NativeUiLayout.Rect viewport,
                                                final Quaternionfc rotation, final float playerScale) {
@@ -183,16 +202,21 @@ public final class NativeUiActorPortraits {
                         final NativeActorMessage.Snapshot snapshot,
                         final BedrockGuiActorContext context, final float mouseX, final float mouseY, final float partialTick) {
         if (box.bounds().width() <= 0 || box.bounds().height() <= 0) return;
-        final var viewport = viewport(box.clip(), graphics.guiWidth(), graphics.guiHeight());
-        if (viewport.width() <= 0 || viewport.height() <= 0) return;
         final var flags = snapshot.flags();
+        final boolean gliding = flags.contains(ActorFlags.GLIDING);
+        final boolean swimming = flags.contains(ActorFlags.SWIMMING);
+        final boolean crawling = flags.contains(ActorFlags.CRAWLING);
+        final float entityScale = Math.max(snapshot.scale(), player.getScale());
+        final var viewport = playerViewport(box.bounds(), box.clip(), graphics.guiWidth(), graphics.guiHeight(),
+                entityScale, gliding, swimming, crawling);
+        if (viewport.width() <= 0 || viewport.height() <= 0) return;
         final var camera = NativeUiPlayerCamera.resolve(box.bounds(), viewport, box.layer(), box.node().properties(),
                 new NativeUiPlayerCamera.Cursor(mouseX, mouseY),
                 new NativeUiPlayerCamera.Rotation(player.getXRot(), player.getYRot(), player.yBodyRot, player.yBodyRotO,
                         player.yHeadRot, player.yHeadRotO),
-                flags.contains(ActorFlags.GLIDING),
-                flags.contains(ActorFlags.SWIMMING),
-                flags.contains(ActorFlags.CRAWLING));
+                gliding,
+                swimming,
+                crawling);
         context.pose(camera.pitch(), camera.yaw(), camera.bodyYaw(), camera.headYaw(), camera.modelTransform());
         final var renderState = context.scoped(() -> Minecraft.getInstance().getEntityRenderDispatcher().extractEntity(player, partialTick));
         context.requireSupportedEffects();

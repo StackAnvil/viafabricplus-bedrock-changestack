@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -49,6 +50,8 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private int selectedIndex = -1;
     private final NativeInventoryHelp help = new NativeInventoryHelp(topic -> this.program.help(this.helpCreative, topic));
     private boolean helpCreative;
+    private List<PlayerInventoryUi.Cell> resolvedCells;
+    private Boolean resolvedShowTags;
 
     NativePlayerPresentation(final NativePlayerInventoryMessage message, final Map<Integer, ItemStack> previews,
                              final Map<Integer, ItemStack> craftingPreview, final LongSupplier clock) {
@@ -59,7 +62,9 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private void replace(final NativePlayerInventoryMessage message, final PlayerInventoryUi.State state,
                          final Map<Integer, ItemStack> previews,
                          final Map<Integer, ItemStack> craftingPreview) {
-        if (!previews.keySet().equals(message.items().keySet()) || previews.values().stream().anyMatch(ItemStack::isEmpty))
+        if (previews.size() != state.cells().size()
+                || !state.cells().stream().allMatch(cell -> previews.containsKey(cell.id()))
+                || previews.values().stream().anyMatch(ItemStack::isEmpty))
             throw new IllegalArgumentException("Player previews differ from the retained collection");
         final Map<Integer, ItemStack> owned = new HashMap<>();
         previews.forEach((id, item) -> owned.put(id, item.copy()));
@@ -83,7 +88,11 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         this.state = state;
         this.previews = Map.copyOf(owned);
         this.craftingPreview = Map.copyOf(ghosts);
-        if (!unchanged) this.revision++;
+        if (!unchanged) {
+            this.revision++;
+            this.resolvedCells = null;
+            this.resolvedShowTags = null;
+        }
     }
 
     private static boolean sameStacks(final Map<Integer, ItemStack> first, final Map<Integer, ItemStack> second) {
@@ -224,12 +233,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         if (menuId != this.message.menuId() || this.retired) throw new IllegalArgumentException("Retired player menu");
         if (this.helping()) return new Frame(this.help.resolve(), 46, Map.of(), Map.of());
         final var source = this.state;
-        final var cells = source.cells().stream().map(cell -> {
-            final Map<String, JsonElement> values = new HashMap<>(NativeInventoryItemPresentation.values(this.previews.get(cell.id()), false, showTags));
-            values.putAll(cell.presentation());
-            return new PlayerInventoryUi.Cell(cell.id(), cell.sourceId(), cell.groupIndex(), cell.modifier(), cell.availability(),
-                    cell.quantity(), cell.disabled(), cell.needsTable(), cell.groupName(), values);
-        }).toList();
+        final var cells = this.resolvedCells(showTags);
         final var state = new PlayerInventoryUi.State(source.workbench(), source.creative(), source.inventoryLayout(), source.craftingLayout(), source.leftTab(), source.rightTab(),
                 source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, this.selectedCollection, this.selectedIndex);
         final Map<Integer, ItemStack> ghosts = new HashMap<>();
@@ -247,6 +251,22 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         final Map<Integer, ItemStack> visible = new HashMap<>();
         this.scope(scene.getAsJsonObject("root"), actions, visible);
         return new Frame(scene, 46, visible, actions, ghosts);
+    }
+
+    private List<PlayerInventoryUi.Cell> resolvedCells(final Boolean showTags) {
+        if (this.resolvedCells != null && Objects.equals(this.resolvedShowTags, showTags)) {
+            return this.resolvedCells;
+        }
+        final var cells = this.state.cells().stream().map(cell -> {
+            final Map<String, JsonElement> values = new HashMap<>(
+                    NativeInventoryItemPresentation.values(this.previews.get(cell.id()), false, showTags));
+            values.putAll(cell.presentation());
+            return new PlayerInventoryUi.Cell(cell.id(), cell.sourceId(), cell.groupIndex(), cell.modifier(), cell.availability(),
+                    cell.quantity(), cell.disabled(), cell.needsTable(), cell.groupName(), values);
+        }).toList();
+        this.resolvedCells = cells;
+        this.resolvedShowTags = showTags;
+        return cells;
     }
 
     private void scope(final JsonObject node, final Map<Integer, Set<String>> actions, final Map<Integer, ItemStack> visible) {

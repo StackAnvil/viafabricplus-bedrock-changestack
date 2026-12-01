@@ -116,7 +116,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private boolean activated;
     private boolean activationPending;
     private int activationTicks;
-    private final NativeUiImages images = new NativeUiImages();
+    private final NativeUiImages images = NativeUiImages.withSharedPackCache();
     private NativeUiRenderer renderer;
     private Prepared prepared;
     private NativeUiScene.Node scene;
@@ -620,8 +620,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final var animations = this.lifecycle.animations();
         this.layoutPointerX = this.pointerX;
         this.layoutPointerY = this.pointerY;
-        final var focused = this.nativeInput.focusedForDrawing();
-        this.draws = NativeUiPresentation.draws(this.root, box -> focused != null ? box.node() == focused : box.visibleBounds().contains(pointerX, pointerY), node -> animations.opacityAt(node, now), this.nativeInput::hasButtonState);
+        this.draws = this.presentationDraws.update(this.root, pointerX, pointerY, animations, this.nativeInput, now);
         if (this.authoredController()) this.nativeInput.layout(this.root, this.draws, this.width, this.height);
         this.updateGeometry();
         this.reconcileSearch();

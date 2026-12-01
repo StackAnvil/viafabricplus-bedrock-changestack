@@ -224,6 +224,48 @@ final class NativeUiImagesTest {
         }
     }
 
+    @Test
+    void sharedPackCacheReusesMetadataAcrossScreenOpensUntilReloadOrSourceChange() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var resources = mock(ResourceManager.class);
+        final var resource = mock(Resource.class);
+        final var originalSource = mock(PackResources.class);
+        when(game.getResourceManager()).thenReturn(resources);
+        when(resources.getResource(any())).thenReturn(Optional.of(resource));
+        when(resource.source()).thenReturn(originalSource);
+        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(PNG_SIGNATURE));
+        final var pixels = mock(NativeImage.class);
+        when(pixels.getWidth()).thenReturn(24);
+        when(pixels.getHeight()).thenReturn(24);
+        NativeUiImages.clearPackCache();
+        try (final var singleton = mockStatic(Minecraft.class);
+             final var decoder = mockStatic(NativeImage.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
+            final NativeUiImages.Image first;
+            try (final var screenA = NativeUiImages.withSharedPackCache()) {
+                first = screenA.image(texture(0));
+            }
+            try (final var screenB = NativeUiImages.withSharedPackCache()) {
+                assertSame(first, screenB.image(texture(0)));
+                verify(resource, times(1)).open();
+
+                NativeUiImages.clearPackCache();
+                final var afterReload = screenB.image(texture(0));
+                assertNotSame(first, afterReload);
+                verify(resource, times(2)).open();
+
+                final var newSource = mock(PackResources.class);
+                when(resource.source()).thenReturn(newSource);
+                final var afterPackChange = screenB.image(texture(0));
+                assertSame(newSource, afterPackChange.source());
+                verify(resource, times(3)).open();
+            }
+        } finally {
+            NativeUiImages.clearPackCache();
+        }
+    }
+
     private static String texture(final int index) {
         return "viabedrock:textures/server_ui/icon_" + index + ".png";
     }

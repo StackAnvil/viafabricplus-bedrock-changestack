@@ -17,5 +17,6 @@ public final class NativeHudResources extends SimplePreparableReloadListener<Boo
     @Override
     protected void apply(final Boolean prepared, final ResourceManager resources, final ProfilerFiller profiler) {
         BedrockHudOverlays.resourcesReloaded();
+        NativeUiImages.clearPackCache();
     }
 }

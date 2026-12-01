@@ -29,8 +29,13 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.raphimc.viabedrock.api.model.NativeItemStackData;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
@@ -307,6 +312,34 @@ class NativePlayerPresentationTest {
         final var pending = new NativePlayerPresentation(message(false, 2, 0, 1, "", false), Map.of(), Map.of(), clock::get);
         assertFalse(pending.bundle("inventory_items", 4, NativeBundleAction.Kind.PRIMARY, 0, bundles::add));
         assertEquals(2, bundles.size());
+    }
+
+    @Test
+    void cachedCellPresentationsInvalidateWhenShowTagsOrSnapshotPreviewsChange() {
+        final var source = message(false, 1, 8, 1, "", true);
+        final var stack = new ItemStack(Items.IRON_INGOT, 2);
+        final var custom = new CompoundTag();
+        final var snapshot = new CompoundTag();
+        snapshot.putInt("version", NativeItemStackData.VERSION);
+        final var userData = new CompoundTag();
+        userData.putByte("minecraft:item_lock", (byte) 1);
+        snapshot.put("user_data", userData);
+        custom.put(ItemDataRewriter.BEDROCK_STACK_TAG, snapshot);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
+        final var presentation = new NativePlayerPresentation(source, Map.of(0, stack), Map.of(), () -> 0);
+
+        final var first = presentation.resolve(0, "", slots(), Map.of(), false);
+        final var second = presentation.resolve(0, "", slots(), Map.of(), false);
+        assertEquals(first.scene(), second.scene());
+
+        final var toggledTags = presentation.resolve(0, "", slots(), Map.of(), true);
+        assertNotEquals(first.scene(), toggledTags.scene());
+
+        final var unlocked = new ItemStack(Items.IRON_INGOT, 2);
+        assertTrue(presentation.update(message(false, 1, 8, 2, "", true), Map.of(0, unlocked), Map.of()));
+        final var refreshed = presentation.resolve(0, "", slots(), Map.of(), true);
+        assertEquals(first.scene(), refreshed.scene());
+        assertNotEquals(toggledTags.scene(), refreshed.scene());
     }
 
     private static NativePlayerInventoryMessage message(final boolean table, final long opening, final long generation,
