@@ -101,7 +101,7 @@ final class BedrockFormController implements NativeUiController {
                 BedrockNativeForms.respond(this.owner, this.formId, this.text.response());
                 return Activation.CLOSE;
             }
-            if (node.properties().has("input")) return Activation.STAY;
+            if (node.has("input")) return Activation.STAY;
             this.respond(node.action());
             return Activation.CLOSE;
         }
@@ -118,7 +118,7 @@ final class BedrockFormController implements NativeUiController {
             BedrockNativeForms.respond(this.owner, this.formId, response);
             return Activation.CLOSE;
         }
-        if (!node.properties().has("input")) return Activation.STAY;
+        if (!node.has("input")) return Activation.STAY;
         final var input = node.properties().getAsJsonObject("input");
         final int index = input.get("index").getAsBigDecimal().intValueExact();
         if (command.equals("expand")) this.custom.expand(index);

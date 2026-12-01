@@ -34,7 +34,7 @@ final class NativeContainerScroll {
 
     private void index(final NativeUiScene.Node node, final String parent, final Map<NativeUiScene.Node, Float> result) {
         final String path = parent + "/" + node.name()
-            + (node.properties().has("inventory_slot") ? "#" + node.properties().get("inventory_slot").getAsInt() : "");
+            + (node.has("inventory_slot") ? "#" + node.get("inventory_slot").getAsInt() : "");
         if (node.scroll()) {
             this.paths.put(node, path);
             result.put(node, this.positions.getOrDefault(path, 0F));

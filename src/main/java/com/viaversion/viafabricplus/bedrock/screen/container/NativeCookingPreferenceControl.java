@@ -15,10 +15,10 @@ import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 record NativeCookingPreferenceControl(Kind kind, int index) {
     static NativeCookingPreferenceControl parse(final NativeUiScene.Node node) {
         if (!node.type().equals("toggle")) return null;
-        final var state = node.properties().get("toggle_state");
+        final var state = node.get("toggle_state");
         if (state == null || !state.isJsonPrimitive() || !state.getAsJsonPrimitive().isBoolean()
-                || node.properties().has("inventory_slot") || node.properties().has("inventory_actions")
-                || node.properties().has("recipe_actions") || node.properties().has("inventory_command"))
+                || node.has("inventory_slot") || node.has("inventory_actions")
+                || node.has("recipe_actions") || node.has("inventory_command"))
             throw new IllegalArgumentException("Unbound native cooking preference");
         final Kind kind = switch (node.string("toggle_name", "")) {
             case "navigation_tab" -> Kind.TAB;

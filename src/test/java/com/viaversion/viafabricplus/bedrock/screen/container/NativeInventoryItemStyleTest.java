@@ -52,9 +52,9 @@ class NativeInventoryItemStyleTest {
                 0, 0, 16, 16, 0, 1, 0, 1, 0xFFFFFFFF, null, null);
         assertEquals(0xFF3F3F3F, NativeInventoryItemStyle.apply(source, style).color());
         assertEquals(0x80202020, NativeInventoryItemStyle.apply(source, NativeInventoryItemStyle.from(node, .5F)).color());
-        properties.addProperty("filtered_light_multiplier", .5F);
+        node.properties().addProperty("filtered_light_multiplier", .5F);
         assertEquals(0xFF7F7F7F, NativeInventoryItemStyle.apply(source, NativeInventoryItemStyle.from(node, 1)).color());
-        properties.addProperty("disabled_filter_visible", false);
+        node.properties().addProperty("disabled_filter_visible", false);
         assertSame(source, NativeInventoryItemStyle.apply(source, NativeInventoryItemStyle.from(node, 1)));
     }
 

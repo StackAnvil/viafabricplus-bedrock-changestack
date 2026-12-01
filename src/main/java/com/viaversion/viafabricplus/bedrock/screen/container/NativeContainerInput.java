@@ -61,6 +61,11 @@ final class NativeContainerInput {
     }
 
     /** The installed native View retires its mappings before the first controller input. */
+    private NativeUiScene.Node preparedRoot;
+    private Map<Entry, Long> buttonRevisions = Map.of();
+    private long visualToggleRevision = -1;
+    private Map<List<Identity>, Entry> visualEntries;
+
     void initialize() {
         if (this.initialized) return;
         for (final var entry : this.entries.values()) entry.input.invalidateMappings();
@@ -68,6 +73,13 @@ final class NativeContainerInput {
     }
 
     void prepare(final NativeUiScene.Node root) {
+        if (root == this.preparedRoot) {
+            // The same scene keeps its components; only visibility and enablement can have changed.
+            this.geometryRoot = null;
+            this.updateComponents(root, true, true);
+            return;
+        }
+        this.preparedRoot = root;
         final Map<List<Identity>, Entry> current = new LinkedHashMap<>();
         final Map<NativeUiScene.Node, Entry> indexed = new IdentityHashMap<>();
         final Map<NativeUiScene.Node, NativeUiScene.Node> replacements = new IdentityHashMap<>();
@@ -115,7 +127,7 @@ final class NativeContainerInput {
         final var previousNode = this.nodes.get(key);
         if (previousNode != null) replacements.put(previousNode, node);
         final boolean enabled = inheritedEnabled && node.flag("enabled", true);
-        if (node.type().equals("button") || node.type().equals("toggle") || node.properties().has("button_mappings")) {
+        if (node.type().equals("button") || node.type().equals("toggle") || node.has("button_mappings")) {
             final var input = NativeUiInput.parse(node.properties());
             final var toggle = node.type().equals("toggle") ? NativeUiToggle.parse(node.properties()) : null;
             final var button = node.type().equals("button") ? NativeUiButton.parse(node.properties()) : null;
@@ -128,12 +140,12 @@ final class NativeContainerInput {
                 entry.node = node;
             } else entry = new Entry(key, node, input, toggle, button, enabled, this::visible);
             if (toggle != null && (previousNode != node || previous != entry)) {
-                final var value = node.properties().get("toggle_state");
+                final var value = node.get("toggle_state");
                 final Boolean binding = value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() ? value.getAsBoolean() : null;
                 if (binding != null && !binding.equals(entry.binding)) entry.toggle.bindChecked(binding);
                 entry.binding = binding;
             }
-            if (toggle != null) node.properties().addProperty("toggle_state", entry.toggle.checked());
+            if (toggle != null) node.set("toggle_state", entry.toggle.checked());
             current.put(key, entry);
             indexed.put(node, entry);
         }
@@ -174,7 +186,7 @@ final class NativeContainerInput {
     }
 
     private void visible(final NativeUiScene.Node node, final boolean visible) {
-        node.properties().addProperty("visible", visible);
+        node.set("visible", visible);
         final var entry = this.indexed.get(node);
         if (entry != null) this.visibility(entry);
     }
@@ -222,20 +234,42 @@ final class NativeContainerInput {
         return revision;
     }
 
+    /**
+     * Button nodes whose shown state control changed since the previous call, or {@code null} when another visual
+     * change, such as a toggle or a new component, needs a full layout.
+     */
+    List<NativeUiScene.Node> takeVisualChanges() {
+        boolean known = this.visualToggleRevision == this.toggleRevision && this.visualEntries == this.entries;
+        final List<NativeUiScene.Node> changed = new ArrayList<>();
+        final Map<Entry, Long> revisions = new IdentityHashMap<>();
+        for (final var entry : this.entries.values()) {
+            if (entry.button == null) continue;
+            final long revision = entry.button.revision();
+            revisions.put(entry, revision);
+            final Long previous = this.buttonRevisions.get(entry);
+            if (previous == null) known = false;
+            else if (previous != revision) changed.add(entry.node);
+        }
+        this.buttonRevisions = revisions;
+        this.visualToggleRevision = this.toggleRevision;
+        this.visualEntries = this.entries;
+        return known ? changed : null;
+    }
+
     /** Restore model-bound toggles after the controller declines their queued changes. */
     void restoreToggleBindings() {
         for (final var entry : this.entries.values()) {
             if (entry.toggle == null || entry.binding == null || entry.toggle.checked() == entry.binding) continue;
             entry.toggle.bindChecked(entry.binding);
-            entry.node.properties().addProperty("toggle_state", entry.binding);
+            entry.node.set("toggle_state", entry.binding);
             this.toggleRevision++;
         }
     }
 
     private static Identity identity(final NativeUiScene.Node node, final int occurrence) {
-        return new Identity(node.name(), node.type(), String.valueOf(node.properties().get("inventory_slot")),
-            String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")),
-            String.valueOf(node.properties().get("factory_instance_id")), occurrence);
+        return new Identity(node.name(), node.type(), String.valueOf(node.get("inventory_slot")),
+            String.valueOf(node.get("collection")), String.valueOf(node.get("collection_index")),
+            String.valueOf(node.get("factory_instance_id")), occurrence);
     }
 
     private static NativeUiInput.Bounds bounds(final NativeUiLayout.Rect rect) {
@@ -347,7 +381,7 @@ final class NativeContainerInput {
         for (final var sibling : this.entries.values()) {
             if (sibling.toggle == null) continue;
             sibling.toggle.sibling(change);
-            sibling.node.properties().addProperty("toggle_state", sibling.toggle.checked());
+            sibling.node.set("toggle_state", sibling.toggle.checked());
         }
         events.add(new Event(entry.node, null, change));
     }
@@ -478,7 +512,7 @@ final class NativeContainerInput {
             if (checked) target = entry;
             else if (entry.toggle.checked()) previous = entry;
             entry.toggle.bindChecked(checked);
-            entry.node.properties().addProperty("toggle_state", checked);
+            entry.node.set("toggle_state", checked);
         }
         if (target == null) return List.of();
         final List<Event> events = new ArrayList<>();
@@ -559,7 +593,7 @@ final class NativeContainerInput {
         }
 
         private JsonElement property(final String name) {
-            final var bag = this.node.properties().get("property_bag");
+            final var bag = this.node.get("property_bag");
             return bag != null && bag.isJsonObject() ? bag.getAsJsonObject().get(name) : null;
         }
     }

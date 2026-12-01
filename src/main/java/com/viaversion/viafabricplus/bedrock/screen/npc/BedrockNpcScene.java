@@ -29,11 +29,11 @@ record BedrockNpcScene(String identifier, String title, NativeUiScene.Node root,
     }
 
     private static void validate(final NativeUiScene.Node node) {
-        if (node.properties().has("action") && (node.action() < -1 || node.action() >= 256))
+        if (node.has("action") && (node.action() < -1 || node.action() >= 256))
             throw new IllegalArgumentException("Invalid native NPC response index");
-        if (node.properties().has("url")) {
+        if (node.has("url")) {
             link(node);
-            if (node.properties().has("action")) throw new IllegalArgumentException("NPC URL also has a command response");
+            if (node.has("action")) throw new IllegalArgumentException("NPC URL also has a command response");
         }
         for (final var child : node.children()) validate(child);
     }

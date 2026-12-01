@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.common.base.Ascii;
+import com.google.common.collect.MapMaker;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -175,9 +176,9 @@ public final class BedrockActorAnimation {
             this(queries, variables, Map.of());
         }
         public Frame {
-            queries = Map.copyOf(queries);
+            queries = BedrockQueryLayer.frozen(queries) ? queries : Map.copyOf(queries);
             variables = Map.copyOf(variables);
-            context = Map.copyOf(context);
+            context = BedrockQueryLayer.frozen(context) ? context : Map.copyOf(context);
             parentSetup = List.copyOf(parentSetup);
         }
     }
@@ -361,8 +362,8 @@ public final class BedrockActorAnimation {
             if (!this.controllers.containsKey(name)) {
                 final ControllerResource resource = controllers.get(name);
                 if (resource != null) {
-                    final Controller controller =
-                            Controller.read(resource.definition, resource.deferredEntry);
+                    final Controller controller = parsed(resource.deferredEntry ? DEFERRED_CONTROLLERS : CONTROLLERS,
+                            resource.definition, definition -> Controller.read(definition, resource.deferredEntry));
                     for (final State state : controller.states.values())
                         for (final Reference reference : state.animations)
                             this.resolve(reference.name, animations, controllers, chain, depth + 1, reference.direct);
@@ -372,7 +373,7 @@ public final class BedrockActorAnimation {
         } else if (!this.animations.containsKey(name)) {
             final JsonObject definition = animations.get(name);
             if (definition != null)
-                this.animations.put(name, BedrockBoneAnimation.parse(definition));
+                this.animations.put(name, parsed(ANIMATIONS, definition, BedrockBoneAnimation::parse));
         }
         chain.remove(name);
     }
@@ -498,6 +499,16 @@ public final class BedrockActorAnimation {
         private int allocated;
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
         private boolean eventsEnabled;
+        /** Queries that read this playback's current state, created once instead of once per frame. */
+        private final Map<String, Object> playbackQueries = Map.of(
+                "state_time", (Query) _ -> this.queryState == null ? 0F : this.queryState.time,
+                "all_animations_finished", (Query) _ -> this.queryState != null && this.queryState.allFinished(),
+                "any_animation_finished", (Query) _ -> this.queryState != null && this.queryState.anyFinished(),
+                "bone_aabb", (Query) arguments -> {
+                    if (arguments.size() != 1 || !(arguments.getFirst() instanceof String bone)) return 0F;
+                    final var bounds = BedrockActorAnimation.this.boneBounds.get(bone.toLowerCase(Locale.ROOT));
+                    return bounds == null ? 0F : bounds;
+                });
         private Consumer<SoundCue> soundOutput;
         private Consumer<ParticleCue> particleOutput;
         private final Map<String, BedrockMolang.Program> expressions = new LinkedHashMap<>(16, 0.75F, true) {
@@ -664,20 +675,7 @@ public final class BedrockActorAnimation {
             this.delta = this.active == null ? 0 : Math.max(0, time - this.previousTime);
             this.previousTime = time;
             this.queryState = null;
-            final Map<String, Object> queries = new HashMap<>(input.queries);
-            queries.put(
-                    "state_time", (Query) _ -> this.queryState == null ? 0F : this.queryState.time);
-            queries.put(
-                    "all_animations_finished",
-                    (Query) _ -> this.queryState != null && this.queryState.allFinished());
-            queries.put(
-                    "any_animation_finished",
-                    (Query) _ -> this.queryState != null && this.queryState.anyFinished());
-            queries.put("bone_aabb", (Query) arguments -> {
-                if (arguments.size() != 1 || !(arguments.getFirst() instanceof String bone)) return 0F;
-                final var bounds = BedrockActorAnimation.this.boneBounds.get(bone.toLowerCase(Locale.ROOT));
-                return bounds == null ? 0F : bounds;
-            });
+            final Map<String, Object> queries = BedrockQueryLayer.of(input.queries, this.playbackQueries);
             this.molang.resetQueries(queries, 0, time, this.delta);
             this.molang.context(input.context());
             if (this.active == null) {
@@ -1053,6 +1051,27 @@ public final class BedrockActorAnimation {
             List.of(), List.of(), Map.of(), List.of(), false);
 
     private record ControllerResource(JsonObject definition, boolean deferredEntry) {}
+
+    /*
+     * Parsed animations and controllers are immutable, so every actor that resolves the same pack definition shares
+     * one parse. Each player appearance used to parse the full player graph again, which kept millions of Molang
+     * programs alive in a busy lobby. Keys are weak and compared by identity, so a replaced pack releases its parses.
+     */
+    private static final Map<JsonObject, BedrockBoneAnimation> ANIMATIONS = new MapMaker().weakKeys().makeMap();
+    private static final Map<JsonObject, Controller> CONTROLLERS = new MapMaker().weakKeys().makeMap();
+    private static final Map<JsonObject, Controller> DEFERRED_CONTROLLERS = new MapMaker().weakKeys().makeMap();
+
+    private interface Parser<T> {
+        T parse(JsonObject definition) throws IOException;
+    }
+
+    private static <T> T parsed(final Map<JsonObject, T> cache, final JsonObject definition, final Parser<T> parser) throws IOException {
+        final T cached = cache.get(definition);
+        if (cached != null) return cached;
+        final T parsed = parser.parse(definition);
+        cache.put(definition, parsed);
+        return parsed;
+    }
 
     private record Controller(
             String initial,

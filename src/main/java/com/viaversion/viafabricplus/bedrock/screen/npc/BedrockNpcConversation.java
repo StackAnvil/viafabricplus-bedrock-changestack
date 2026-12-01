@@ -30,11 +30,11 @@ final class BedrockNpcConversation {
 
     boolean activate(final NativeUiScene.Node node, final IntConsumer response, final Consumer<URI> openLink) {
         if (this.retired || !this.controls.contains(node)) return false;
-        if (node.properties().has("url")) {
+        if (node.has("url")) {
             openLink.accept(BedrockNpcScene.link(node));
             return false;
         }
-        if (!node.properties().has("action")) return false;
+        if (!node.has("action")) return false;
         this.retired = true;
         response.accept(node.action());
         return true;

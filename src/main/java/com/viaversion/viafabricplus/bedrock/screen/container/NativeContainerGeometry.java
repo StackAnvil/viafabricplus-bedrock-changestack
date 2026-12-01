@@ -80,7 +80,7 @@ final class NativeContainerGeometry {
             final var preference = cooking ? NativeCookingPreferenceControl.parse(node) : null;
             final boolean navigation = cooking && NativeCookingNavigation.mapped(node);
             if (draw.enabled()) validateActions(node, recipe, cooking, reinjected, player, this.searchClear.contains(node), helpButton, commands);
-            final boolean mappedSlot = node.properties().has("inventory_actions") && node.properties().has("inventory_slot");
+            final boolean mappedSlot = node.has("inventory_actions") && node.has("inventory_slot");
             final Set<String> help = player || cooking || helpButton ? helpInputs(node) : Set.of();
             final Map<String, String> commandInputs = commandInputs(node, commands);
             final boolean command = !help.isEmpty() || !commandInputs.isEmpty()
@@ -91,7 +91,7 @@ final class NativeContainerGeometry {
             this.navigation |= navigation;
             final Set<String> clearInputs = this.searchClear.contains(node) ? searchClearInputs(node) : Set.of();
             if (!mappedSlot && !command && recipe == null && preference == null && !navigation && clearInputs.isEmpty()) continue;
-            final int slot = mappedSlot ? node.properties().get("inventory_slot").getAsInt() : -1;
+            final int slot = mappedSlot ? node.get("inventory_slot").getAsInt() : -1;
             if (mappedSlot && (slot < 0 || slot >= slotCount))
                 throw new IllegalArgumentException("Invalid native inventory slot");
             // A mapped control remains registered while its entrance animation has zero extent.
@@ -125,7 +125,7 @@ final class NativeContainerGeometry {
         if (input.mappings().isEmpty() || input.options().wildcard()) return false;
         if (node.string("text_box_name", "").equals("item_name"))
             return input.mappings().stream().allMatch(mapping -> mapping.target() == NativeUiInput.symbol("button.search_bar_selected"));
-        final var bag = node.properties().get("property_bag");
+        final var bag = node.get("property_bag");
         if (!node.string("text_box_name", "").equals("#text_box_name") || bag == null || !bag.isJsonObject()
                 || !bag.getAsJsonObject().has("#property_field")
                 || !bag.getAsJsonObject().get("#property_field").equals(new JsonPrimitive("#item_name"))) return false;
@@ -164,7 +164,7 @@ final class NativeContainerGeometry {
     }
 
     private static Set<String> closeInputs(final NativeUiScene.Node node) {
-        if (!(node.string("inventory_command", "").equals("close") || node.flag("help_close", false)) || !node.properties().has("button_mappings")) return Set.of();
+        if (!(node.string("inventory_command", "").equals("close") || node.flag("help_close", false)) || !node.has("button_mappings")) return Set.of();
         final Set<String> inputs = new HashSet<>();
         for (final var element : node.properties().getAsJsonArray("button_mappings")) {
             final var mapping = element.getAsJsonObject();
@@ -178,7 +178,7 @@ final class NativeContainerGeometry {
     }
 
     private static Map<String, String> commandInputs(final NativeUiScene.Node node, final Set<String> commands) {
-        if (commands.isEmpty() || !node.type().equals("button") || !node.properties().has("button_mappings")) return Map.of();
+        if (commands.isEmpty() || !node.type().equals("button") || !node.has("button_mappings")) return Map.of();
         final Map<String, String> inputs = new HashMap<>();
         for (final var value : node.properties().getAsJsonArray("button_mappings")) {
             final var mapping = value.getAsJsonObject();
@@ -204,11 +204,11 @@ final class NativeContainerGeometry {
     }
 
     private static int commandIndex(final NativeUiScene.Node node) {
-        return node.properties().has("collection_index") ? node.properties().get("collection_index").getAsBigDecimal().intValueExact() : -1;
+        return node.has("collection_index") ? node.get("collection_index").getAsBigDecimal().intValueExact() : -1;
     }
 
     private static Set<String> helpInputs(final NativeUiScene.Node node) {
-        if (!node.type().equals("button") || !node.properties().has("button_mappings")) return Set.of();
+        if (!node.type().equals("button") || !node.has("button_mappings")) return Set.of();
         final Set<String> inputs = new HashSet<>();
         for (final var value : node.properties().getAsJsonArray("button_mappings")) {
             final var mapping = value.getAsJsonObject();
@@ -222,11 +222,11 @@ final class NativeContainerGeometry {
     }
 
     private static RecipeControl recipe(final NativeUiScene.Node node, final boolean enabled, final Map<Integer, Set<String>> authority) {
-        if (!node.properties().has("recipe_actions")) return null;
+        if (!node.has("recipe_actions")) return null;
         if (!node.type().equals("button") || !node.string("collection", "").equals("recipe_book")
-                || !node.properties().has("recipe_id") || node.properties().has("inventory_slot") || node.properties().has("inventory_actions"))
+                || !node.has("recipe_id") || node.has("inventory_slot") || node.has("inventory_actions"))
             throw new IllegalArgumentException("Recipe input has no distinct authored cell");
-        final int id = node.properties().get("recipe_id").getAsBigDecimal().intValueExact();
+        final int id = node.get("recipe_id").getAsBigDecimal().intValueExact();
         final Map<String, NativeCookingAction.Mode> inputs = new HashMap<>();
         for (final var value : node.properties().getAsJsonArray("recipe_actions")) {
             final var mapping = value.getAsJsonObject();
@@ -263,7 +263,7 @@ final class NativeContainerGeometry {
 
     private static void validateActions(final NativeUiScene.Node node, final RecipeControl recipe, final boolean cooking, final Set<Integer> reinjected, final boolean player, final boolean searchClear, final boolean help,
                                         final Set<String> commands) {
-        if (!node.type().equals("button") || !node.properties().has("button_mappings")) return;
+        if (!node.type().equals("button") || !node.has("button_mappings")) return;
         final Set<String> supported = new HashSet<>(commands);
         if (help) supported.add("button.help");
         if (cooking && NativeCookingNavigation.mapped(node)) supported.addAll(NativeCookingNavigation.TARGETS);
@@ -272,16 +272,16 @@ final class NativeContainerGeometry {
         if (cooking) supported.addAll(NativeCookingSourceInput.CONTROL_TARGETS);
         if (searchClear) supported.add("button.text_edit_box_clear");
         if (recipe != null) recipe.inputs.values().forEach(mode -> supported.add(mode.button()));
-        if (recipe != null || (player || cooking) && node.properties().has("inventory_slot"))
+        if (recipe != null || (player || cooking) && node.has("inventory_slot"))
             supported.add("button.container_slot_hovered");
         if (recipe != null && player) supported.addAll(RECIPE_AUXILIARY_ACTIONS);
         if (recipe != null && cooking) supported.addAll(Set.of("button.drop_one", "button.drop_all"));
         if (player) supported.addAll(PLAYER_FALLBACK_ACTIONS);
         if (player || cooking) supported.addAll(NativeInventorySourceState.NAVIGATION_TARGETS);
-        if (player && node.properties().has("inventory_slot")) supported.add("button.container_auto_destroy");
+        if (player && node.has("inventory_slot")) supported.add("button.container_auto_destroy");
         if (player) supported.addAll(Set.of("button.help", "button.search_bar_clear", "button.left_panel_tab_increment", "button.left_panel_tab_decrement",
                 "button.hide_bundle_tooltip", "button.tapped_bundle_item_icon"));
-        if (node.properties().has("inventory_actions")) {
+        if (node.has("inventory_actions")) {
             for (final var action : node.properties().getAsJsonArray("inventory_actions"))
                 supported.add(action.getAsJsonObject().get("to_button_id").getAsString());
         }

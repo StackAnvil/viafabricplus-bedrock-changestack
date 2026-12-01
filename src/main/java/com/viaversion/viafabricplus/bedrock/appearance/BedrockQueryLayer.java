@@ -1,0 +1,80 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.appearance;
+
+import java.util.AbstractMap;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * An immutable query map that reads a few frame-specific values before a shared base map.
+ *
+ * <p>Each rendered actor builds many frames per draw, such as one per equipment slot. Those frames differ from the
+ * actor's queries in only a few entries, so copying the full query map for each one dominated render time. Lookups
+ * check the top layer first. Iteration, which Molang evaluation does not need, merges the layers once on demand.
+ */
+public final class BedrockQueryLayer extends AbstractMap<String, Object> {
+    private final Map<String, ?> base;
+    private final Map<String, ?> top;
+    private Map<String, Object> merged;
+
+    private BedrockQueryLayer(final Map<String, ?> base, final Map<String, ?> top) {
+        this.base = base;
+        this.top = top;
+    }
+
+    /** Returns {@code base} with {@code top} entries replacing equal keys. Neither map is retained mutably. */
+    public static Map<String, Object> of(final Map<String, ?> base, final Map<String, ?> top) {
+        final Map<String, ?> frozenBase = immutable(base);
+        if (top.isEmpty()) return frozenBase instanceof BedrockQueryLayer layer ? layer : Map.copyOf(frozenBase);
+        return new BedrockQueryLayer(frozenBase, Map.copyOf(top));
+    }
+
+    /** Whether {@code queries} can be shared without a defensive copy. */
+    static boolean frozen(final Map<String, ?> queries) {
+        return queries instanceof BedrockQueryLayer;
+    }
+
+    private static Map<String, ?> immutable(final Map<String, ?> map) {
+        return map instanceof BedrockQueryLayer ? map : Map.copyOf(map);
+    }
+
+    @Override
+    public Object get(final Object key) {
+        final Object value = this.top.get(key);
+        return value != null ? value : this.base.get(key);
+    }
+
+    @Override
+    public boolean containsKey(final Object key) {
+        return this.top.containsKey(key) || this.base.containsKey(key);
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return false;
+    }
+
+    @Override
+    public int size() {
+        return this.merged().size();
+    }
+
+    @Override
+    public Set<Entry<String, Object>> entrySet() {
+        return this.merged().entrySet();
+    }
+
+    private Map<String, Object> merged() {
+        if (this.merged == null) {
+            final Map<String, Object> merged = new HashMap<>(this.base);
+            merged.putAll(this.top);
+            this.merged = Map.copyOf(merged);
+        }
+        return this.merged;
+    }
+}

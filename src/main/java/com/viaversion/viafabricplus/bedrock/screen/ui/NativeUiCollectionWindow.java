@@ -14,17 +14,17 @@ import net.raphimc.viabedrock.api.resourcepack.ui.UiBindings;
 /** A bounded set of cell views retains the complete source's indices and scroll extent. */
 public record NativeUiCollectionWindow(String key, int size, UiBindings.Window range, float cellWidth, float cellHeight) {
     public static NativeUiCollectionWindow from(final NativeUiScene.Node node) {
-        if (!node.properties().has("collection_window_key")) return null;
+        if (!node.has("collection_window_key")) return null;
         final String key = node.string("collection_window_key", "");
-        final int size = integer(node.properties().get("collection_size"));
-        final int start = integer(node.properties().get("collection_start"));
-        final int count = integer(node.properties().get("collection_count"));
-        final int retainedStart = node.properties().has("collection_retained_start") ? integer(node.properties().get("collection_retained_start")) : 0;
-        final int retainedCount = node.properties().has("collection_retained_count") ? integer(node.properties().get("collection_retained_count")) : 0;
+        final int size = integer(node.get("collection_size"));
+        final int start = integer(node.get("collection_start"));
+        final int count = integer(node.get("collection_count"));
+        final int retainedStart = node.has("collection_retained_start") ? integer(node.get("collection_retained_start")) : 0;
+        final int retainedCount = node.has("collection_retained_count") ? integer(node.get("collection_retained_count")) : 0;
         final float width = NativeUiLayout.vector(node, "collection_cell_size", 0, 0);
         final float height = NativeUiLayout.vector(node, "collection_cell_size", 1, 0);
         if (!node.type().equals("grid") || !node.string("grid_rescaling_type", "").equals("horizontal")
-                || node.string("grid_fill_direction", "horizontal").equals("vertical") || node.properties().has("grid_dimensions")
+                || node.string("grid_fill_direction", "horizontal").equals("vertical") || node.has("grid_dimensions")
                 || key.isEmpty() || key.length() > 16384 || size < 1 || size > JsonUiProgram.MAX_NODES
                 || start < 0 || start >= size || count < 1 || count > size - start || width <= 0 || height <= 0
                 || retainedStart < 0 || retainedStart >= size || retainedCount < 0 || retainedCount > size - retainedStart)
@@ -33,7 +33,7 @@ public record NativeUiCollectionWindow(String key, int size, UiBindings.Window r
         final var indices = range.indices(size);
         if (indices.size() != node.children().size()) throw new IllegalArgumentException("Native collection window lost its cell views");
         for (int index = 0; index < node.children().size(); index++)
-            if (integer(node.children().get(index).properties().get("collection_index")) != indices.get(index))
+            if (integer(node.children().get(index).get("collection_index")) != indices.get(index))
                 throw new IllegalArgumentException("Native collection window lost its source index");
         return new NativeUiCollectionWindow(key, size, range, width, height);
     }
@@ -59,8 +59,8 @@ public record NativeUiCollectionWindow(String key, int size, UiBindings.Window r
             final int start = clip.width() <= 0 || clip.height() <= 0 ? 0 : Math.min(window.size - 1, firstRow * columns);
             final int end = clip.width() <= 0 || clip.height() <= 0 ? 1 : Math.min(window.size, endRow * columns);
             int retainedStart = 0, retainedCount = 0;
-            if (focused != null && focused.properties().has("collection_index") && contains(box.node(), focused)) {
-                final int selected = integer(focused.properties().get("collection_index"));
+            if (focused != null && focused.has("collection_index") && contains(box.node(), focused)) {
+                final int selected = integer(focused.get("collection_index"));
                 if (selected >= 0 && selected < window.size) {
                     final int focusRow = selected / columns;
                     final int first = Math.max(0, focusRow - 1) * columns;

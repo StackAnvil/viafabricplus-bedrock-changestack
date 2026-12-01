@@ -41,7 +41,7 @@ public final class NativeUiPresentation {
         final boolean visible = inheritedVisible && ownVisible && !node.flag("ignored", false);
         boolean changed = false;
         if (stateBranch && node.flag("visible", true) != visible) {
-            node.properties().addProperty("visible", visible);
+            node.set("visible", visible);
             changed = true;
         }
         final boolean enabled = inheritedEnabled && node.flag("enabled", true);
@@ -145,7 +145,7 @@ public final class NativeUiPresentation {
             select(node, excluded, isHovered ? "progress_hover_control" : "progress_control", "progress_control",
                 "progress_control", "progress_hover_control");
         }
-        if (node.type().equals("edit_box") && node.properties().has("input")) {
+        if (node.type().equals("edit_box") && node.has("input")) {
             // The Java editor draws the value and its hint in place of these authored labels.
             // Bedrock finds them by name anywhere below the edit box, often inside centering panels.
             for (final String property : List.of("text_control", "place_holder_control")) {

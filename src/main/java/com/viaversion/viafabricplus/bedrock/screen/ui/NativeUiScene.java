@@ -9,9 +9,12 @@ import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.math.BigInteger;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
@@ -69,12 +72,18 @@ public record NativeUiScene(Node root) {
     }
 
     public static String string(final JsonObject properties, final String key, final String fallback) {
-        final JsonElement value = properties.get(key);
+        return string(properties.get(key), fallback);
+    }
+
+    private static String string(final JsonElement value, final String fallback) {
         return value == null || !value.isJsonPrimitive() ? fallback : value.getAsString();
     }
 
     static boolean flag(final JsonObject properties, final String key, final boolean fallback) {
-        final JsonElement value = properties.get(key);
+        return flag(properties.get(key), fallback);
+    }
+
+    private static boolean flag(final JsonElement value, final boolean fallback) {
         if (value == null || !value.isJsonPrimitive()) return fallback;
         final var primitive = value.getAsJsonPrimitive();
         if (primitive.isBoolean()) return primitive.getAsBoolean();
@@ -103,13 +112,56 @@ public record NativeUiScene(Node root) {
         }
     }
 
-    public record Node(String name, String type, JsonObject properties, List<Node> children, int action) {
+    /**
+     * A node's properties. Layout, input and drawing read the same properties of thousands of nodes on every pass, and
+     * Gson's tree map compares strings on each read, so reads go through a hash index built on first use. Replace a
+     * property with {@link #set} so the index follows; added or removed keys also rebuild it.
+     */
+    public record Node(String name, String type, JsonObject properties, List<Node> children, int action, PropertyIndex index) {
+        public Node(final String name, final String type, final JsonObject properties, final List<Node> children, final int action) {
+            this(name, type, properties, children, action, new PropertyIndex());
+        }
+
+        public boolean has(final String key) {
+            return this.get(key) != null;
+        }
+
+        /**
+         * The mutable property object. A caller may change it, so the hash index is rebuilt on the next read. Read
+         * single properties with {@link #get}, {@link #string}, {@link #number} or {@link #flag} instead.
+         */
+        @Override
+        public JsonObject properties() {
+            this.index.invalidate();
+            return this.properties;
+        }
+
+        /** The property's value, or {@code null}. */
+        public JsonElement get(final String key) {
+            return this.index.get(this.properties, key);
+        }
+
+        public void set(final String key, final boolean value) {
+            this.set(key, new JsonPrimitive(value));
+        }
+
+        public void set(final String key, final Number value) {
+            this.set(key, new JsonPrimitive(value));
+        }
+
+        private void set(final String key, final JsonPrimitive value) {
+            // Button and visibility passes rewrite the same state on every frame.
+            if (value.equals(this.get(key))) return;
+            this.properties.add(key, value);
+            this.index.put(this.properties, key, value);
+        }
+
         public String string(final String key, final String fallback) {
-            return NativeUiScene.string(this.properties, key, fallback);
+            return NativeUiScene.string(this.get(key), fallback);
         }
 
         public float number(final String key, final float fallback) {
-            final JsonElement value = this.properties.get(key);
+            final JsonElement value = this.get(key);
             if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return fallback;
             final float result = value.getAsFloat();
             if (!Float.isFinite(result)) throw new IllegalArgumentException("Non-finite native UI property");
@@ -117,12 +169,12 @@ public record NativeUiScene(Node root) {
         }
 
         public boolean flag(final String key, final boolean fallback) {
-            return NativeUiScene.flag(this.properties, key, fallback);
+            return NativeUiScene.flag(this.get(key), fallback);
         }
 
         public boolean interactive() {
-            return this.type.equals("toggle") || this.action != Integer.MIN_VALUE || this.properties.has("input") || this.properties.has("command")
-                || this.properties.has("recipe_actions") || this.properties.has("inventory_actions") || this.properties.has("inventory_command") || this.properties.has("url");
+            return this.type.equals("toggle") || this.action != Integer.MIN_VALUE || this.has("input") || this.has("command")
+                || this.has("recipe_actions") || this.has("inventory_actions") || this.has("inventory_command") || this.has("url");
         }
 
         public boolean scroll() {
@@ -130,4 +182,43 @@ public record NativeUiScene(Node root) {
         }
     }
 
+    /** Lazily hashed view of one node's properties. It never takes part in node equality. */
+    public static final class PropertyIndex {
+        private Map<String, JsonElement> values;
+
+        JsonElement get(final JsonObject properties, final String key) {
+            Map<String, JsonElement> values = this.values;
+            if (values == null || values.size() != properties.size()) {
+                values = HashMap.newHashMap(properties.size());
+                for (final var entry : properties.entrySet()) values.put(entry.getKey(), entry.getValue());
+                this.values = values;
+            }
+            return values.get(key);
+        }
+
+        void invalidate() {
+            this.values = null;
+        }
+
+        void put(final JsonObject properties, final String key, final JsonElement value) {
+            if (this.values != null && this.values.size() + (this.values.containsKey(key) ? 0 : 1) == properties.size())
+                this.values.put(key, value);
+            else this.values = null;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof PropertyIndex;
+        }
+
+        @Override
+        public int hashCode() {
+            return 0;
+        }
+
+        @Override
+        public String toString() {
+            return "PropertyIndex";
+        }
+    }
 }

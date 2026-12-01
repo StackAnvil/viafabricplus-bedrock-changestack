@@ -125,7 +125,7 @@ public record NativeUiButton(boolean consumeEvent, List<String> controls) {
         }
 
         private static void writeVisibility(final NativeUiScene.Node node, final boolean visible) {
-            node.properties().addProperty("visible", visible);
+            node.set("visible", visible);
         }
 
         private void visible(final int index, final boolean visible, final BiConsumer<NativeUiScene.Node, Boolean> visibility) {

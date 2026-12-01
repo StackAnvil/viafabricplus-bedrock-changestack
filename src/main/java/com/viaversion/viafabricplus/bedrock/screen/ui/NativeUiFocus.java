@@ -79,7 +79,7 @@ public final class NativeUiFocus {
         final String mode = string(sourceGroup, "focus_navigation_mode_" + direction.name().toLowerCase(Locale.ROOT));
         if (mode.equals("stop")) return current;
         if (mode.equals("custom")) {
-            final var entries = sourceGroup.properties().get("focus_container_custom_" + direction.name().toLowerCase(Locale.ROOT));
+            final var entries = sourceGroup.get("focus_container_custom_" + direction.name().toLowerCase(Locale.ROOT));
             if (entries == null || !entries.isJsonArray() || entries.getAsJsonArray().asList().stream().noneMatch(JsonElement::isJsonObject)) return target;
             final Target custom = custom(targets, current, sourceGroup, direction, history);
             if (custom != null) return custom;
@@ -121,7 +121,7 @@ public final class NativeUiFocus {
     }
 
     private static int precedence(final NativeUiScene.Node node) {
-        final var value = node.properties().get("default_focus_precedence");
+        final var value = node.get("default_focus_precedence");
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return 0;
         try {
             // The native signed-int64 reader narrows to int32; unsigned-only and real values use zero.
@@ -164,7 +164,7 @@ public final class NativeUiFocus {
 
     private static Target custom(final List<Target> targets, final Target current, final NativeUiScene.Node sourceGroup,
                                  final Direction direction, final History history) {
-        final var value = sourceGroup.properties().get("focus_container_custom_" + direction.name().toLowerCase(Locale.ROOT));
+        final var value = sourceGroup.get("focus_container_custom_" + direction.name().toLowerCase(Locale.ROOT));
         if (value == null || !value.isJsonArray()) return null;
         for (final var entry : value.getAsJsonArray()) {
             if (!entry.isJsonObject()) continue;

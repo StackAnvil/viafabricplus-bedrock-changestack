@@ -8,7 +8,6 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
@@ -23,10 +22,9 @@ public final class BedrockAttachableSelection {
 
     public AttachableDefinitions.AttachableDefinition select(final AttachableDefinitions definitions, final String item,
                                                             final Map<String, Object> properties, final BedrockActorAnimation.Frame frame) throws IOException {
-        final Map<String, Object> queries = new HashMap<>(frame.queries());
-        queries.put("has_property", (BedrockActorAnimation.Query) names -> !names.isEmpty() && properties.containsKey(names.getFirst().toString()));
-        queries.put("property", (BedrockActorAnimation.Query) names -> names.isEmpty() ? 0F : properties.getOrDefault(names.getFirst().toString(), 0F));
-        this.molang.queries(queries);
+        this.molang.queries(BedrockQueryLayer.of(frame.queries(), Map.of(
+                "has_property", (BedrockActorAnimation.Query) names -> !names.isEmpty() && properties.containsKey(names.getFirst().toString()),
+                "property", (BedrockActorAnimation.Query) names -> names.isEmpty() ? 0F : properties.getOrDefault(names.getFirst().toString(), 0F))));
         this.molang.variables(frame.variables());
         this.molang.context(frame.context());
         try {

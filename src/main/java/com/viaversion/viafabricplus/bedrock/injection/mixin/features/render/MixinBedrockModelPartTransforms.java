@@ -12,9 +12,22 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockModelTransforms;
 import net.minecraft.client.model.geom.ModelPart;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(ModelPart.class)
-public abstract class MixinBedrockModelPartTransforms {
+public abstract class MixinBedrockModelPartTransforms implements BedrockModelTransforms.Bound {
+    @Unique private volatile Object stackanvil$transformBinding;
+
+    @Override
+    public Object stackanvil$transformBinding() {
+        return this.stackanvil$transformBinding;
+    }
+
+    @Override
+    public void stackanvil$transformBinding(final Object binding) {
+        this.stackanvil$transformBinding = binding;
+    }
+
     @WrapMethod(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V")
     private void nativeDrawing(final PoseStack poses, final VertexConsumer vertices, final int light,
                                final int overlay, final int color, final Operation<Void> original) {

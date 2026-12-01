@@ -118,7 +118,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         for (final var control : boxes) {
             final var box = control.box;
             if (!box.node().interactive()) continue;
-            if (this.controller.inputs() != null && box.node().type().equals("edit_box") && box.node().properties().has("input")) {
+            if (this.controller.inputs() != null && box.node().type().equals("edit_box") && box.node().has("input")) {
                 final NativeInput input = this.inputWidgets.computeIfAbsent(control.key,
                     key -> box.node().flag("enabled_newline", false) ? new MultilineInput(box) : new SingleLineInput(box));
                 input.place(box);
@@ -153,7 +153,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         // Collection templates repeat authored names. Retain each instance separately across scene refreshes.
         final String path = controlPath(box.node(), parent, occurrence);
         result.add(new ControlBox(box, path + ":" + box.node().type() + ":" + box.node().action()
-            + ":" + box.node().properties().get("input") + ":" + box.node().flag("enabled_newline", false)));
+            + ":" + box.node().get("input") + ":" + box.node().flag("enabled_newline", false)));
         final Map<String, Integer> occurrences = new HashMap<>();
         for (final var child : box.children()) {
             final int childOccurrence = occurrences.merge(child.node().name(), 1, Integer::sum) - 1;
@@ -205,7 +205,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     private boolean sliderSelected(final NativeUiScene.Node node) {
-        return this.inputDrag != null && node.properties().has("input")
+        return this.inputDrag != null && node.has("input")
             && inputIndex(node) == this.inputDrag.index;
     }
 
@@ -376,7 +376,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             for (final var draw : this.draws((int) event.x(), (int) event.y()).reversed()) {
                 final var box = draw.box();
                 if (!draw.enabled() || draw.alpha() <= 0 || !box.visibleBounds().contains(event.x(), event.y())
-                    || !box.node().properties().has("input")) continue;
+                    || !box.node().has("input")) continue;
                 final int index = inputIndex(box.node());
                 if (!this.controller.inputs().isSlider(index)) continue;
                 final var owner = sliderOwner(this.root, box.node(), null);
@@ -551,7 +551,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             this.refreshFocusedControl();
             return true;
         }
-        if (this.controller.inputs() != null && this.getFocused() instanceof Action action && action.node.properties().has("input")
+        if (this.controller.inputs() != null && this.getFocused() instanceof Action action && action.node.has("input")
             && (event.key() == InputConstants.KEY_LEFT || event.key() == InputConstants.KEY_RIGHT)) {
             this.controller.inputs().adjust(inputIndex(action.node), event.key() == InputConstants.KEY_LEFT ? -1 : 1);
             this.refreshScene();
@@ -858,7 +858,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             final var placeholder = NativeUiPresentation.editBoxControl(box, "place_holder_control");
             final var hint = NativeUiText.component(NativeUiSceneScreen.this.controller.inputs().placeholder(inputIndex(this.node))).copy();
             this.normalHint = placeholder == null ? hint : hint.withColor(NativeUiRenderer.color(placeholder.node(), 1) & 0xFFFFFF);
-            this.hoverHint = this.node.properties().has("place_holder_text_hover_color")
+            this.hoverHint = this.node.has("place_holder_text_hover_color")
                 ? hint.copy().withColor(NativeUiRenderer.color(this.node, "place_holder_text_hover_color", 1) & 0xFFFFFF)
                 : this.normalHint;
             this.setHint(this.normalHint);

@@ -18,6 +18,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.ArrayList;
@@ -66,14 +67,28 @@ public final class BedrockGeometry {
         final Map<String, ModelPart> parts = new HashMap<>();
         final ModelPart root = root(geometry, false, Map.of(), parts, null, bones::contains);
         final BedrockAnimatedModel animated = new BedrockAnimatedModel(root, parts, geometry, false);
+        // Each bone's authored cubes and mesh, collected once instead of looked up by name on every frame.
+        final Map<String, List<ModelPart>> surfaces = new HashMap<>();
+        parts.forEach((name, part) -> {
+            final List<ModelPart> owned = new ArrayList<>();
+            for (int cube = 0; part.hasChild("cube_" + cube); cube++) owned.add(part.getChild("cube_" + cube));
+            if (part.hasChild("mesh")) owned.add(part.getChild("mesh"));
+            surfaces.put(name, List.copyOf(owned));
+        });
         return new Model<>(root, RenderTypes::entityTranslucent) {
+            private BedrockActorAnimation.Visibility applied;
+
             @Override
             public void setupAnim(final EntityRenderState state) {
                 animated.pose(state instanceof BedrockAnimatedEntityState bedrockState ? bedrockState.pose() : Map.of());
-                parts.forEach((name, part) -> {
-                    final boolean visible = !(state instanceof BedrockAnimatedEntityState bedrockState) || bedrockState.visibility().visible(name);
-                    for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
-                    if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
+                final BedrockActorAnimation.Visibility visibility = state instanceof BedrockAnimatedEntityState bedrockState
+                        ? bedrockState.visibility() : BedrockActorAnimation.Visibility.UNSPECIFIED;
+                // One model serves every actor of its type, so this skips only a repeat of the last applied visibility.
+                if (visibility.equals(this.applied)) return;
+                this.applied = visibility;
+                surfaces.forEach((name, owned) -> {
+                    final boolean visible = visibility.visible(name);
+                    for (final ModelPart surface : owned) surface.visible = visible;
                 });
             }
         };

@@ -37,7 +37,7 @@ public final class NativeUiImageRegions {
         final float ratio = node.number("clip_ratio", 0);
         if (direction != 0 && ratio == 1) return List.of();
         final boolean pixelPerfect = node.flag("clip_pixelperfect", true);
-        final JsonElement slice = node.properties().get(node.properties().has("nine_slice") ? "nine_slice" : "nineslice_size");
+        final JsonElement slice = node.get(node.has("nine_slice") ? "nine_slice" : "nineslice_size");
         float width = bounds.width(), height = bounds.height();
         if (slice == null && direction == 0) {
             final List<Region> tiles = tiles(node, bounds, u, v, sourceWidth, sourceHeight);
@@ -107,7 +107,7 @@ public final class NativeUiImageRegions {
      */
     private static List<Region> tiles(final NativeUiScene.Node node, final NativeUiLayout.Rect bounds, final float u,
                                       final float v, final float sourceWidth, final float sourceHeight) {
-        final JsonElement tiled = node.properties().get("tiled");
+        final JsonElement tiled = node.get("tiled");
         if (tiled == null || !tiled.isJsonPrimitive()) return null;
         final String mode = tiled.getAsJsonPrimitive().isBoolean() ? (tiled.getAsBoolean() ? "xy" : "")
             : tiled.getAsString().toLowerCase(Locale.ROOT);

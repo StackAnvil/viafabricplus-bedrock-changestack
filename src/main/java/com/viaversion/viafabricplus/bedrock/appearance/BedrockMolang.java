@@ -14,6 +14,7 @@ import net.raphimc.viabedrock.api.util.MoLangParser;
 
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import org.redlance.mocha.runtime.MolangInterpreter;
+import org.redlance.mocha.runtime.Scope;
 import org.redlance.mocha.parser.ast.AccessExpression;
 import org.redlance.mocha.parser.ast.ArrayAccessExpression;
 import org.redlance.mocha.parser.ast.BinaryExpression;
@@ -49,7 +50,7 @@ final class BedrockMolang {
     static final String OWNING_ENTITY_VARIABLES = "owning_entity_variables";
     /** Queries that read this runtime's clocks when a frame does not supply them. */
     private static final Set<String> CLOCK_QUERIES = Set.of("anim_time", "life_time", "delta_time", "spellcolor", "key_frame_lerp_time");
-    private final MolangInterpreter<?> engine = MolangInterpreter.standard();
+    private final Scope scope = new BedrockMolangScope(MolangInterpreter.standard().scope());
     private Map<String, ?> queries = Map.of();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
@@ -60,23 +61,23 @@ final class BedrockMolang {
     // which made per-frame actor animation the client's largest allocation source.
     private final MoLangEngine.Evaluation single;
     private final Map<Map<String, ?>, MutableObjectBinding> bindings = new HashMap<>();
+    private final Map<Map<String, ?>, MutableObjectBinding> identityBindings = new java.util.IdentityHashMap<>();
     private MutableObjectBinding context;
     private Set<String> missingQueries = new java.util.HashSet<>();
 
     BedrockMolang() {
-        this.engine
-                .scope()
+        this.scope
                 .set(
                         "math",
-                        MoLangMath.extend((ObjectValue) this.engine.scope().get("math")));
+                        MoLangMath.extend((ObjectValue) this.scope.get("math")));
         // Mocha resolves a property on every read, so each query name keeps one bound function.
         final Map<String, ObjectProperty> bound = new HashMap<>();
         final ObjectValue query = name -> bound.computeIfAbsent(name, this::queryProperty);
-        this.engine.scope().set("query", query);
-        this.engine.scope().set("q", query);
-        this.engine.scope().set("variable", this.variables);
-        this.engine.scope().set("v", this.variables);
-        this.single = MoLangEngine.createReusableEvaluation(this.engine.scope());
+        this.scope.set("query", query);
+        this.scope.set("q", query);
+        this.scope.set("variable", this.variables);
+        this.scope.set("v", this.variables);
+        this.single = MoLangEngine.createReusableEvaluation(this.scope);
     }
 
     private ObjectProperty queryProperty(final String name) {
@@ -185,7 +186,7 @@ final class BedrockMolang {
     }
 
     void binding(final String name, final Map<String, ?> values) {
-        this.engine.scope().set(name, this.cachedBinding(values, values));
+        this.scope.set(name, this.cachedBinding(values, values));
     }
 
     /**
@@ -194,7 +195,10 @@ final class BedrockMolang {
      * structs, so a blocked binding behaves like a fresh one.
      */
     private MutableObjectBinding cachedBinding(final Map<String, ?> key, final Map<String, ?> values) {
-        MutableObjectBinding binding = this.bindings.get(key);
+        // Definition maps are usually the same instance on every frame; hashing their entries is the slow path.
+        MutableObjectBinding binding = this.identityBindings.get(key);
+        if (binding != null) return binding;
+        binding = this.bindings.get(key);
         if (binding == null) {
             binding = new MutableObjectBinding();
             final MutableObjectBinding target = binding;
@@ -203,6 +207,8 @@ final class BedrockMolang {
             if (this.bindings.size() >= 64) this.bindings.clear();
             this.bindings.put(new HashMap<>(key), binding);
         }
+        if (this.identityBindings.size() >= 64) this.identityBindings.clear();
+        this.identityBindings.put(key, binding);
         return binding;
     }
 
@@ -218,13 +224,13 @@ final class BedrockMolang {
         final MutableObjectBinding binding = this.cachedBinding(owned, owned);
         if (binding == this.context) return;
         this.context = binding;
-        this.engine.scope().set("context", binding);
-        this.engine.scope().set("c", binding);
+        this.scope.set("context", binding);
+        this.scope.set("c", binding);
     }
 
     <T> T evaluateGroup(final Supplier<T> expressions) {
         if (this.evaluation != null) return expressions.get();
-        this.evaluation = MoLangEngine.createEvaluation(this.engine.scope());
+        this.evaluation = MoLangEngine.createEvaluation(this.scope);
         try {
             return expressions.get();
         } finally {

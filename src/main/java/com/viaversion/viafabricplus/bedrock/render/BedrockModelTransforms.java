@@ -16,7 +16,23 @@ import org.joml.Matrix4f;
 
 /** Retains full native matrices during drawing and bounds visits, including singular parent scales. */
 public final class BedrockModelTransforms {
-    private static final Map<ModelPart, Binding> BINDINGS = Collections.synchronizedMap(new WeakHashMap<>());
+    /**
+     * Every model part render and transform in the game passes through these hooks, so a part carries its own
+     * binding instead of being looked up in a shared synchronized weak map.
+     */
+    public interface Bound {
+        Object stackanvil$transformBinding();
+
+        void stackanvil$transformBinding(Object binding);
+    }
+
+    /** Parts created without the client mixins, such as in tests. */
+    private static final Map<ModelPart, Binding> UNBOUND = Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static void bind(final ModelPart part, final Binding binding) {
+        if ((Object) part instanceof Bound bound) bound.stackanvil$transformBinding(binding);
+        else UNBOUND.put(part, binding);
+    }
     private static final ThreadLocal<Frame> FRAME = new ThreadLocal<>();
 
     private BedrockModelTransforms() {
@@ -24,12 +40,12 @@ public final class BedrockModelTransforms {
 
     static void register(final BedrockAnimatedModel model, final ModelPart root, final Collection<ModelPart> bones) {
         final var owner = new WeakReference<>(model);
-        BINDINGS.put(root, new Binding(owner, true));
-        for (final ModelPart bone : bones) BINDINGS.put(bone, new Binding(owner, false));
+        bind(root, new Binding(owner, true));
+        for (final ModelPart bone : bones) bind(bone, new Binding(owner, false));
     }
 
     public static void visit(final ModelPart part, final PoseStack poses, final Runnable original) {
-        final Binding binding = BINDINGS.get(part);
+        final Binding binding = binding(part);
         final BedrockAnimatedModel owner = binding == null ? null : binding.owner.get();
         if (owner == null || !binding.root || !owner.usesNativeMatrices()) {
             original.run();
@@ -47,7 +63,7 @@ public final class BedrockModelTransforms {
 
     public static void transform(final ModelPart part, final PoseStack poses, final Runnable original) {
         final Frame frame = FRAME.get();
-        final Binding binding = frame == null ? null : BINDINGS.get(part);
+        final Binding binding = frame == null ? null : binding(part);
         if (binding == null || binding.owner.get() != frame.owner || poses != frame.poses) {
             original.run();
             return;
@@ -62,6 +78,10 @@ public final class BedrockModelTransforms {
             pose.setIdentity();
             pose.mulPose(new Matrix4f(frame.base).mul(frame.matrices.get(part)));
         }
+    }
+
+    private static Binding binding(final ModelPart part) {
+        return (Object) part instanceof Bound bound ? (Binding) bound.stackanvil$transformBinding() : UNBOUND.get(part);
     }
 
     private record Binding(WeakReference<BedrockAnimatedModel> owner, boolean root) {

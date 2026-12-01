@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -26,9 +27,29 @@ public final class NativeUiAnimations {
     private NativeUiScene.Node indexedRoot;
     private List<Entry> managers = List.of();
     private long layoutRevision;
+    private long structureRevision;
+    private Set<NativeUiScene.Node> moved = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Set<NativeUiScene.Node> resized = Collections.newSetFromMap(new IdentityHashMap<>());
     private long opacityRevision;
 
     public long layoutRevision() { return this.layoutRevision; }
+
+    /** Counts layout changes other than offset and size samples: new roots and destroyed controls. */
+    public long structureRevision() { return this.structureRevision; }
+
+    /** Controls whose animated offset changed since the previous call. */
+    public Set<NativeUiScene.Node> takeMoved() {
+        final Set<NativeUiScene.Node> moved = this.moved;
+        this.moved = Collections.newSetFromMap(new IdentityHashMap<>());
+        return moved;
+    }
+
+    /** Controls whose animated size changed since the previous call. */
+    public Set<NativeUiScene.Node> takeResized() {
+        final Set<NativeUiScene.Node> resized = this.resized;
+        this.resized = Collections.newSetFromMap(new IdentityHashMap<>());
+        return resized;
+    }
     public long opacityRevision() { return this.opacityRevision; }
 
     void reconcile(final Map<NativeUiScene.Node, NativeUiScene.Node> replacements, final long now) {
@@ -37,7 +58,7 @@ public final class NativeUiAnimations {
             final var node = replacement.getValue();
             final Entry previous = this.entries.get(replacement.getKey());
             final Entry entry;
-            if (previous != null && java.util.Objects.equals(previous.node.properties().get("animation_program"), node.properties().get("animation_program"))) {
+            if (previous != null && java.util.Objects.equals(previous.node.get("animation_program"), node.get("animation_program"))) {
                 previous.advance(now);
                 previous.node = node;
                 previous.bindAseprite();
@@ -52,6 +73,7 @@ public final class NativeUiAnimations {
         this.indexedRoot = null;
         this.managers = List.of();
         this.layoutRevision++;
+        this.structureRevision++;
     }
 
     NativeUiDimension dimension(final NativeUiScene.Node node, final String property, final int axis) {
@@ -201,7 +223,7 @@ public final class NativeUiAnimations {
 
         void bindAseprite() {
             this.aseprite = this.node.type().equals("image") && this.definitions.stream().anyMatch(definition -> definition.aseprite)
-                ? NativeUiAseprite.Metadata.parse(this.node.properties().get("aseprite")) : null;
+                ? NativeUiAseprite.Metadata.parse(this.node.get("aseprite")) : null;
         }
 
         State initial(final Definition definition) {
@@ -304,6 +326,7 @@ public final class NativeUiAnimations {
             this.active.remove(Integer.valueOf(index));
             if (!definition.destroy.isEmpty() && NativeUiAnimations.this.destroy.test(this.node, definition.destroy)) {
                 NativeUiAnimations.this.layoutRevision++;
+                NativeUiAnimations.this.structureRevision++;
                 if (!definition.end.isEmpty()) events.add(new Completion(this.node, index, definition.end));
                 return;
             }
@@ -338,8 +361,13 @@ public final class NativeUiAnimations {
             final Vector value = reset ? definition.from : definition.from.interpolate(definition.to, definition.track.factor(elapsed));
             final Vector previous = definition.type.equals("size") ? this.size : this.offset;
             if (!value.equals(previous)) {
-                if (definition.type.equals("size")) this.size = value;
-                else this.offset = value;
+                if (definition.type.equals("size")) {
+                    this.size = value;
+                    NativeUiAnimations.this.resized.add(this.node);
+                } else {
+                    this.offset = value;
+                    NativeUiAnimations.this.moved.add(this.node);
+                }
                 NativeUiAnimations.this.layoutRevision++;
             }
         }

@@ -49,9 +49,11 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
         state.skin = BedrockPlayerSkins.skin(entity.getUUID(), state.skin);
         BedrockPlayerSkins.extractPitch(entity, state, partialTick);
         BedrockGuiActorContext.extracted(state);
+        // The pose and every attachable read the same actor queries, so extract them once per avatar frame.
+        final var queries = BedrockPlayerSkins.actorQueries(entity, state, partialTick);
         ((BedrockPlayerAnimationState) state)
-                .bedrockAnimationPose(BedrockPlayerSkins.pose(entity, state, partialTick));
+                .bedrockAnimationPose(BedrockPlayerSkins.pose(entity, state, partialTick, queries));
         ((BedrockPlayerAnimationState) state).bedrockBodyVisibility(BedrockPlayerSkins.bodyVisibility(entity.getUUID()));
-        ((BedrockPlayerAttachables.State) state).bedrockAttachables(BedrockPlayerAttachables.extract(entity, state, partialTick));
+        ((BedrockPlayerAttachables.State) state).bedrockAttachables(BedrockPlayerAttachables.extract(entity, state, partialTick, queries));
     }
 }

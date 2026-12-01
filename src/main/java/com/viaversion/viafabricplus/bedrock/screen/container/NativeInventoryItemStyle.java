@@ -22,9 +22,9 @@ public record NativeInventoryItemStyle(float opacity, float lightMultiplier) {
     }
 
     static NativeInventoryItemStyle from(final NativeUiScene.Node node, final float opacity) {
-        final var value = node.properties().get("disabled_filter_visible");
+        final var value = node.get("disabled_filter_visible");
         final boolean disabled = value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
-        final var configured = node.properties().get("filtered_light_multiplier");
+        final var configured = node.get("filtered_light_multiplier");
         JsonElement scalar = null;
         if (configured != null && configured.isJsonPrimitive()) {
             final var primitive = configured.getAsJsonPrimitive();

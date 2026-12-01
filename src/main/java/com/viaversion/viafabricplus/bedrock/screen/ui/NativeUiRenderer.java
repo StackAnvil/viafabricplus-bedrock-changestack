@@ -82,8 +82,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         try {
             graphics.pose().translate(bounds.x(), bounds.y());
             graphics.pose().scale(bounds.width(), bounds.height());
-            graphics.fillGradient(0, 0, 1, 1, NativeUiColor.parse(box.node().properties().get("color1")).argb(alpha),
-                NativeUiColor.parse(box.node().properties().get("color2")).argb(alpha));
+            graphics.fillGradient(0, 0, 1, 1, NativeUiColor.parse(box.node().get("color1")).argb(alpha),
+                NativeUiColor.parse(box.node().get("color2")).argb(alpha));
         } finally {
             graphics.pose().popMatrix();
         }
@@ -171,9 +171,9 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
 
     public Component text(final NativeUiScene.Node node) {
         return this.texts.computeIfAbsent(node, value -> {
-            final Component text = value.properties().has("text_component")
+            final Component text = value.has("text_component")
                 ? ComponentSerialization.CODEC.parse(JsonOps.INSTANCE,
-                    value.properties().get("text_component")).getOrThrow()
+                    value.get("text_component")).getOrThrow()
                 : value.flag("localize", false) ? Component.translatable(value.string("text", ""))
                     : NativeUiText.component(value.string("text", ""));
             return this.styled(value, text);
@@ -187,7 +187,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
 
     static int imageColor(final NativeUiScene.Node node, final float alpha, final NativeUiAnimations animations) {
         final NativeUiColor animated = animations.color(node);
-        return (animated == null ? NativeUiColor.parse(node.properties().get("color")) : animated).argb(alpha);
+        return (animated == null ? NativeUiColor.parse(node.get("color")) : animated).argb(alpha);
     }
 
     public static int color(final NativeUiScene.Node node, final float alpha) {
@@ -195,7 +195,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     }
 
     static int color(final NativeUiScene.Node node, final String property, final float alpha) {
-        final var value = node.properties().get(property);
+        final var value = node.get(property);
         if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
             // Labels accept the same color names as images, such as BonfireMC's "yellow" form title.
             final NativeUiColor named = NativeUiColor.parse(value);

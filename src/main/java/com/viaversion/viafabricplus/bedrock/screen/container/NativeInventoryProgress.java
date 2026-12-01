@@ -17,7 +17,7 @@ final class NativeInventoryProgress {
 
     static List<Quad> quads(final NativeUiLayout.Box box, final float alpha, final float scale) {
         final var node = box.node();
-        final JsonObject bag = node.properties().has("property_bag") ? node.properties().getAsJsonObject("property_bag") : new JsonObject();
+        final JsonObject bag = node.has("property_bag") ? node.properties().getAsJsonObject("property_bag") : new JsonObject();
         final boolean storage = flag(bag, "is_storage_bar"), durability = flag(bag, "is_durability");
         if (!node.flag(durability ? "touch_progress_bar_visible" : "progress_bar_visible", false)) return List.of();
         final float total = node.number("progress_bar_total_amount", 0), current = node.number("progress_bar_current_amount", 0);
@@ -39,7 +39,7 @@ final class NativeInventoryProgress {
         if (flag(bag, "round_value")) end = x + (float) Math.floor(width * fraction);
         if (storage) end = x + Math.min(width, (float) Math.floor((width - 1) * fraction + 1));
         final Color fill = durability ? new Color(Math.min(1, 2 - 2 * fraction), Math.min(1, 2 * fraction), 0, alpha)
-            : storage && fraction == 1 && node.properties().has("full_storage_color") ? color(node, "full_storage_color", 1, .4F, .4F, alpha)
+            : storage && fraction == 1 && node.has("full_storage_color") ? color(node, "full_storage_color", 1, .4F, .4F, alpha)
                 : color(node, "primary_color", 0, 1, 0, alpha);
         result.add(quad(left, top, end, bottom - (shadow ? 1 : 0), fill));
         return List.copyOf(result);

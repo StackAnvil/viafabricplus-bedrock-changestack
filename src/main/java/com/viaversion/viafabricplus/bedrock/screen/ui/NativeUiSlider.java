@@ -107,7 +107,7 @@ public final class NativeUiSlider {
         if (box.node().type().equals("image")
                 && (named(box, owner, "progress_control") || named(box, owner, "progress_hover_control"))) {
             // Runtime image state belongs to the same node used by animation and input caches.
-            result.node().properties().addProperty("clip_ratio", 1 - fraction);
+            result.node().set("clip_ratio", 1 - fraction);
         }
         final var updated = result;
         return withChildren(updated, updated.children().stream()

@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
 import java.util.HashMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -24,8 +25,9 @@ public record BedrockActorFrame(float seconds, float bodyYaw, double cameraOffse
             + this.cameraOffsetY * this.cameraOffsetY + this.cameraOffsetZ * this.cameraOffsetZ));
         queries.put("rotation_to_camera", (BedrockActorAnimation.Query) args ->
                 args.size() == 1 && args.getFirst() instanceof Number axis ? this.rotationToCamera(axis.intValue()) : 0F);
-        if (actor != null) queries.putAll(BedrockActorQueries.nativeState(actor));
-        return new BedrockActorAnimation.Frame(queries, Map.of());
+        if (actor == null) return new BedrockActorAnimation.Frame(queries, Map.of());
+        // Camera queries change every frame; the actor's native state only changes with a new snapshot.
+        return new BedrockActorAnimation.Frame(BedrockQueryLayer.of(BedrockActorQueries.nativeState(actor), queries), Map.of());
     }
 
     public float rotationToCamera(final int axis) {

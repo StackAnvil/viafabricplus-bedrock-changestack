@@ -169,6 +169,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeSkinPayload.TYPE,
                 (payload, context) -> BedrockPlayerSkins.accept(listener.getConnection(), payload.fragment())));
+        BedrockPlayerSkins.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeCustomEntityPayload.TYPE, NativeCustomEntityPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeCustomEntityPayload.TYPE,

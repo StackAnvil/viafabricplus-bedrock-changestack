@@ -47,6 +47,11 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     private boolean retired;
     private String selectedCollection = "";
     private int selectedIndex = -1;
+    private final Set<String> selectionIndependent = new HashSet<>();
+    private List<Object> selectionTemplate = List.of(), selectionInputs = List.of();
+    private com.viaversion.viaversion.libs.gson.JsonObject selectionScene;
+    private String selectionCollection = "";
+    private int selectionIndex = -1;
     private final NativeInventoryHelp help = new NativeInventoryHelp(topic -> this.program.help(this.helpCreative, topic));
     private boolean helpCreative;
 
@@ -139,10 +144,38 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
 
     boolean select(final String collection, final int index) {
         if (this.selectedCollection.equals(collection) && this.selectedIndex == index) return false;
+        // Hover selects a cell on every move. When neither cell's collection draws the selection, the scene stays
+        // the same, so the screen keeps it instead of resolving the whole program again.
+        final boolean drawn = !this.selectionIndependent(this.selectedCollection) || !this.selectionIndependent(collection);
         this.selectedCollection = collection;
         this.selectedIndex = index;
-        this.revision++;
+        if (drawn) this.revision++;
         return true;
+    }
+
+    private boolean selectionIndependent(final String collection) {
+        return collection.isEmpty() || this.selectionIndependent.contains(collection);
+    }
+
+    /**
+     * Learns which collections never draw the selected cell. Authored cells bind a selection variable from their
+     * template, so a collection either draws every cell's selection or none of them. A resolve that differs from the
+     * previous one only in the selection and yields the same scene shows that both selections' collections ignore it.
+     */
+    private void learnSelection(final com.viaversion.viaversion.libs.gson.JsonObject scene, final List<Object> inputs,
+                                final List<Object> template) {
+        if (!template.equals(this.selectionTemplate)) {
+            this.selectionTemplate = template;
+            this.selectionIndependent.clear();
+        } else if (inputs.equals(this.selectionInputs) && scene.equals(this.selectionScene)
+                && !(this.selectedCollection.equals(this.selectionCollection) && this.selectedIndex == this.selectionIndex)) {
+            if (!this.selectedCollection.isEmpty()) this.selectionIndependent.add(this.selectedCollection);
+            if (!this.selectionCollection.isEmpty()) this.selectionIndependent.add(this.selectionCollection);
+        }
+        this.selectionInputs = inputs;
+        this.selectionScene = scene;
+        this.selectionCollection = this.selectedCollection;
+        this.selectionIndex = this.selectedIndex;
     }
 
     boolean deselect(final String collection, final int index) {
@@ -243,6 +276,12 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             return new ContainerUi.Slot(slot.javaSlot(), values);
         }).toList();
         final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor), this.windows, tooltip);
+        this.learnSelection(scene, java.util.Arrays.asList(menuId, new PlayerInventoryUi.State(state.workbench(), state.creative(),
+                        state.inventoryLayout(), state.craftingLayout(), state.leftTab(), state.rightTab(), state.filtering(), state.query(),
+                        state.tabLabel(), state.craftingLabel(), state.categoryCounts(), state.cells(), "", -1),
+                        displayedSlots, cursor, this.windows == null ? null : Map.copyOf(this.windows), tooltip),
+                java.util.Arrays.asList(this.program, state.workbench(), state.creative(), state.inventoryLayout(), state.craftingLayout(),
+                        state.leftTab(), state.rightTab(), state.filtering()));
         final Map<Integer, Set<String>> actions = new HashMap<>();
         final Map<Integer, ItemStack> visible = new HashMap<>();
         this.scope(scene.getAsJsonObject("root"), actions, visible);

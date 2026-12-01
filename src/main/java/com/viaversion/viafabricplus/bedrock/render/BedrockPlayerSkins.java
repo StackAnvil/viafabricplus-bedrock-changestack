@@ -27,6 +27,7 @@ import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeSkinAssembler;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
@@ -43,6 +44,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -78,11 +80,11 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.HashSet;
 import java.util.UUID;
 
 /** Owns client textures and geometry for Bedrock player appearances. */
@@ -92,6 +94,9 @@ public final class BedrockPlayerSkins {
     private static final int MAX_TEXTURE_DIMENSION = 1024;
     private static final int MAX_PERSONA_MODELS = 64;
     private static final Map<UUID, Appearance> APPEARANCES = new HashMap<>();
+    private static final Set<UUID> PREVIEWS = new HashSet<>();
+    private static final int ABSENT_TICKS = 600;
+    private static int pruneTick;
     private static final Map<Identifier, UUID> PLAYER_BY_TEXTURE = new HashMap<>();
     private static final NativeSkinAssembler SKIN_ASSEMBLER = new NativeSkinAssembler();
     private static Connection skinConnection;
@@ -156,6 +161,7 @@ public final class BedrockPlayerSkins {
         final UUID id = UUID.randomUUID();
         final PlayerSkin installed = install(id, skin);
         if (installed == null) throw new IOException("The skin preview geometry is unsupported");
+        PREVIEWS.add(id);
         return new Preview(id, installed);
     }
 
@@ -172,6 +178,7 @@ public final class BedrockPlayerSkins {
 
         @Override
         public void close() {
+            PREVIEWS.remove(this.id);
             final Appearance appearance = APPEARANCES.remove(this.id);
             if (appearance != null) {
                 PLAYER_BY_TEXTURE.remove(appearance.bodyId);
@@ -398,6 +405,12 @@ public final class BedrockPlayerSkins {
         if (gui == null && appearance.serverSelection != null && appearance.selectionAge == state.ageInTicks
                 && appearance.selectionActor == actor && appearance.selectionEmoting == emoting) return appearance.serverSelection;
         try {
+            // Native evaluates render controllers in the actor scope its scripts and animations just ran in. When this
+            // frame already sampled the server player's graph, select there instead of running pre_animation again.
+            if (gui == null && !emoting && appearance.serverActor != null && appearance.sampledState == state
+                    && appearance.sampledAge == state.ageInTicks) {
+                return cacheSelection(appearance, actor, emoting, state, appearance.serverActor.renderControllers(appearance.serverControllers));
+            }
             final Map<String, Object> queries = new HashMap<>();
             queries.put("is_emoting", emoting);
             queries.put("mark_variant", actor == null ? 0 : actor.markVariant());
@@ -428,6 +441,15 @@ public final class BedrockPlayerSkins {
             appearance.controllerError = true;
             return null;
         }
+    }
+
+    private static BedrockPlayerControllers.Selection cacheSelection(final Appearance appearance, final NativeActorMessage.Snapshot actor,
+            final boolean emoting, final AvatarRenderState state, final BedrockPlayerControllers.Selection selection) {
+        appearance.serverSelection = selection;
+        appearance.selectionAge = state.ageInTicks;
+        appearance.selectionActor = actor;
+        appearance.selectionEmoting = emoting;
+        return selection;
     }
 
     public static boolean serverBodyVisible(final AvatarRenderState state) {
@@ -624,6 +646,11 @@ public final class BedrockPlayerSkins {
     /** Samples the native actor graph once for the body and all of its attached surfaces. */
     public static Map<String, BedrockBoneAnimation.Transform> pose(
             final Avatar entity, final AvatarRenderState state, final float partialTick) {
+        return pose(entity, state, partialTick, actorQueries(entity, state, partialTick));
+    }
+
+    public static Map<String, BedrockBoneAnimation.Transform> pose(final Avatar entity, final AvatarRenderState state,
+            final float partialTick, final Map<String, Object> actorQueries) {
         final Appearance appearance = APPEARANCES.get(entity.getUUID());
         final var gui = BedrockGuiActorContext.current();
         if (gui != null) return guiPose(gui, appearance, entity, state, partialTick);
@@ -631,10 +658,9 @@ public final class BedrockPlayerSkins {
         final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
         final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
         final boolean eventsEnabled = !Minecraft.getInstance().isPaused();
-        final Map<String, Object> queries = new HashMap<>(actorQueries(entity, state, partialTick));
         final Geometry geometry = geometry(appearance, true);
-        if (geometry != null) queries.putAll(geometry.queries());
-        if (appearance != null) appearance.particleQueries = Map.copyOf(queries);
+        final Map<String, Object> queries = BedrockQueryLayer.of(actorQueries, geometry == null ? Map.of() : geometry.queries());
+        if (appearance != null) appearance.particleQueries = queries;
         final var emote = BedrockEmotePlayback.sample(entity.getUUID(), entity.position(), queries, eventsEnabled, sound -> {
             if (actor != null) {
                 final var cue = actor.soundCue(sound);
@@ -657,6 +683,8 @@ public final class BedrockPlayerSkins {
                 (System.nanoTime() - appearance.started) / 1_000_000_000F,
                 frame.withParentSetup(BedrockPlayerAttachables.parentSetup(entity, state, frame, false, null, null)),
                 eventsEnabled, sounds::add, particles::add);
+        appearance.sampledState = state;
+        appearance.sampledAge = state.ageInTicks;
         BedrockPlayerAttachables.ownerVariables(entity, actor.variables());
         playEffects(appearance, entity, state, pose, sounds, particles);
         return pose;
@@ -1020,11 +1048,11 @@ public final class BedrockPlayerSkins {
         return Float.isNaN(wrapped) ? -85F : Math.clamp(wrapped, -85F, 85F);
     }
 
-    static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
+    /** The actor queries for one avatar frame. Extract them once and pass them to the pose and its attachables. */
+    public static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
         final UUID actorId = entity.getUUID();
         final var actorState = BedrockActorState.state(actorId);
-        queries.putAll(BedrockActorQueries.nativeState(actorState));
         queries.putAll(BedrockActorQueries.equipmentAndVehicle(entity));
         queries.putAll(BedrockActorQueries.actorMotion(entity, partialTick));
         queries.put("is_emoting", BedrockActorQueries.isEmoting(actorId, actorState));
@@ -1102,7 +1130,8 @@ public final class BedrockPlayerSkins {
                                     case 2 -> deltaZ;
                                     default -> 0D;
                                 });
-        return Map.copyOf(queries);
+        // Frame values replace the snapshot's native state, which is shared instead of copied for every frame.
+        return BedrockQueryLayer.of(BedrockActorQueries.nativeState(actorState), queries);
     }
 
     private static void playEffects(
@@ -1312,6 +1341,39 @@ public final class BedrockPlayerSkins {
         rendererContext = BedrockPlayerLayerModels.context(context, client.getAtlasManager(), client.getPalettedTextureManager());
         rendererEpoch++;
         BedrockPlayerAttachables.clear();
+    }
+
+    /**
+     * Releases appearances whose player left. Servers send a player's skin through the player list, and lobby NPCs
+     * stay in the level after their list entry is removed, so an appearance lives while either holds its UUID. A skin
+     * can arrive before its list entry or entity, so only an absence that lasts {@link #ABSENT_TICKS} releases it.
+     * Without this, every player who passed through a busy lobby kept its textures, models and actor graph.
+     */
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(BedrockPlayerSkins::prune);
+    }
+
+    private static void prune(final Minecraft client) {
+        if (APPEARANCES.isEmpty() || ++pruneTick % 20 != 0) return;
+        final var connection = client.getConnection();
+        final var level = client.level;
+        final var iterator = APPEARANCES.entrySet().iterator();
+        while (iterator.hasNext()) {
+            final var entry = iterator.next();
+            final UUID id = entry.getKey();
+            final Appearance appearance = entry.getValue();
+            if (PREVIEWS.contains(id) || connection != null && connection.getPlayerInfo(id) != null
+                    || level != null && level.getPlayerByUUID(id) != null) {
+                appearance.absentSince = -1;
+                continue;
+            }
+            if (appearance.absentSince < 0) appearance.absentSince = pruneTick;
+            else if (pruneTick - appearance.absentSince >= ABSENT_TICKS) {
+                iterator.remove();
+                PLAYER_BY_TEXTURE.remove(appearance.bodyId);
+                release(appearance);
+            }
+        }
     }
 
     public static void clear() {
@@ -1622,6 +1684,9 @@ public final class BedrockPlayerSkins {
     }
 
     private static final class Appearance {
+        private int absentSince = -1;
+        private AvatarRenderState sampledState;
+        private float sampledAge = Float.NaN;
         private final PlayerSkin skin;
         private final PlayerSkin headSkin;
         private final Identifier headId;

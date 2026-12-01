@@ -932,7 +932,7 @@ final class BedrockNativeContainerScreenTest {
                 new NativeUiScene.Node(
                         "flight", "custom", properties, List.of(), Integer.MIN_VALUE);
         NativeUiScene.validateVisibleControls(node, BedrockNativeContainerScreen.RENDERERS);
-        properties.addProperty("visible", true);
+        node.properties().addProperty("visible", true);
         assertThrows(IllegalArgumentException.class, () -> NativeUiScene.validateVisibleControls(node, BedrockNativeContainerScreen.RENDERERS));
     }
 

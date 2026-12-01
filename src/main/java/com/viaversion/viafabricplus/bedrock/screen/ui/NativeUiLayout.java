@@ -36,7 +36,13 @@ public final class NativeUiLayout {
     private final Map<NativeUiScene.Node, NativeUiCollectionWindow> windows = new IdentityHashMap<>();
     private Function<NativeUiScene.Node, NativeUiCursorPlacement> placements;
     private final Map<NativeUiScene.Node, CursorOffset> cursorOffsets = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, Placement> placed = new IdentityHashMap<>();
     private int work;
+    // The last solved tree before cursor placement, kept for partial updates.
+    private Box unpositioned;
+    private Rect viewport;
+    private Map<NativeUiScene.Node, Float> scroll = Map.of();
+    private Set<NativeUiScene.Node> hidden = Set.of();
 
     public NativeUiLayout(final Metrics metrics) {
         this(metrics, null);
@@ -50,7 +56,7 @@ public final class NativeUiLayout {
     private NativeUiDimension dimensionValue(final NativeUiScene.Node node, final String key, final int axis) {
         final NativeUiDimension animated = this.animations == null ? null : this.animations.dimension(node, key, axis);
         if (animated != null) return animated;
-        final JsonElement pair = node.properties().get(key);
+        final JsonElement pair = node.get(key);
         if (pair == null || !pair.isJsonArray() || pair.getAsJsonArray().size() != 2) return null;
         return NativeUiDimension.parse(pair.getAsJsonArray().get(axis));
     }
@@ -70,6 +76,7 @@ public final class NativeUiLayout {
         final List<Set<NativeUiScene.Node>> states = new ArrayList<>();
         while (true) {
             this.measured.clear();
+            this.placed.clear();
             this.visibleNodes.clear();
             this.windows.clear();
             this.cursorOffsets.clear();
@@ -80,14 +87,174 @@ public final class NativeUiLayout {
             // Keep the declared dimensions intact so resize and content refresh can restore them.
             final Set<NativeUiScene.Node> next = Collections.newSetFromMap(new IdentityHashMap<>());
             this.scrollVisibility(result, next);
-            if (sameNodes(hidden, next)) return this.cursorOffsets.isEmpty() ? result
-                : this.positionCursors(result, viewport, viewport, new IdentityHashMap<>());
+            if (sameNodes(hidden, next)) {
+                this.unpositioned = result;
+                this.viewport = viewport;
+                this.scroll = scroll;
+                this.hidden = hidden;
+                return this.cursorOffsets.isEmpty() ? result
+                    : this.positionCursors(result, viewport, viewport, new IdentityHashMap<>());
+            }
             if (states.stream().anyMatch(state -> sameNodes(state, next))) {
                 throw new IllegalArgumentException("Native UI scrollbar layout does not settle");
             }
             states.add(hidden);
             hidden = next;
         }
+    }
+
+    /**
+     * Places cursor-following controls at a new pointer position without solving the scene again. Native type-3
+     * anchors only offset their own subtrees after layout, so the rest of the solved tree stays valid.
+     */
+    public Box reposition(final NativeUiCursorPlacement pointer) {
+        if (this.unpositioned == null) throw new IllegalStateException("Native UI layout has not been solved");
+        if (this.cursorOffsets.isEmpty()) return this.unpositioned;
+        this.cursorOffsets.replaceAll((node, offset) -> new CursorOffset(pointer, offset.x, offset.y));
+        return this.positionCursors(this.unpositioned, this.viewport, this.viewport, new IdentityHashMap<>());
+    }
+
+    /**
+     * Applies changed button state visibility by placing each button's subtree again inside its solved bounds. A
+     * native Button shows one state control at a time, and a button whose size does not depend on its children keeps
+     * its bounds when the shown control changes. Returns {@code null} when a full layout is required instead.
+     */
+    public Box restate(final List<NativeUiScene.Node> buttons, final NativeUiCursorPlacement pointer) {
+        if (this.unpositioned == null) return null;
+        this.work = 0;
+        Box root = this.unpositioned;
+        for (final var button : buttons) {
+            if (!this.visibleNodes.getOrDefault(button, true)) continue;
+            if (this.childDimension(button, 0) || this.childDimension(button, 1) || this.placesCursor(button)) return null;
+            final Box box = find(root, button);
+            if (box == null || !(box.bounds.width > 0) || !(box.bounds.height > 0)) return null;
+            this.forgetMeasurements(button);
+            for (final var child : button.children()) this.visibility(child, true, this.hidden);
+            root = replace(root, button, this.resize(box, box.bounds, this.scroll));
+        }
+        this.unpositioned = root;
+        return this.reposition(pointer);
+    }
+
+    /**
+     * Applies animated offsets and sizes without solving the scene again. An offset only positions its control's
+     * subtree inside the same parent, so that subtree is translated by the change in its clamped position. A size that
+     * depends only on pixels and its parent's size is placed again inside the same parent, when no sibling or parent
+     * size depends on it. Returns {@code null} when a full layout is required.
+     */
+    public Box animate(final Set<NativeUiScene.Node> moved, final Set<NativeUiScene.Node> resized, final NativeUiCursorPlacement pointer) {
+        if (this.unpositioned == null) return null;
+        this.work = 0;
+        Box root = this.unpositioned;
+        for (final var node : resized) {
+            if (!this.visibleNodes.getOrDefault(node, true)) continue;
+            for (final var other : resized) if (other != node && find(other, node)) return null;
+            root = this.resizeAnimated(root, node);
+            if (root == null) return null;
+        }
+        for (final var node : moved) {
+            if (resized.contains(node) || !this.visibleNodes.getOrDefault(node, true)) continue;
+            if (node.scroll() || node.flag("clips_children", false)) return null;
+            for (final var other : moved) if (other != node && find(other, node)) return null;
+            // A resized ancestor already placed this control at its current offset. A resized descendant was placed
+            // inside its parent first and now moves with this control's subtree.
+            if (resized.stream().anyMatch(other -> find(other, node))) continue;
+            final Placement placement = this.placed.get(node);
+            // Stacked controls ignore offsets.
+            if (placement == null) continue;
+            final float offsetX = this.offset(node, 0, placement.parentWidth, placement.size);
+            final float offsetY = this.offset(node, 1, placement.parentHeight, placement.size);
+            final float dx = position(placement.anchorX + offsetX) - position(placement.anchorX + placement.offsetX);
+            final float dy = position(placement.anchorY + offsetY) - position(placement.anchorY + placement.offsetY);
+            this.placed.put(node, new Placement(placement.parentWidth, placement.parentHeight, placement.size,
+                placement.anchorX, placement.anchorY, offsetX, offsetY));
+            final CursorOffset cursor = this.cursorOffsets.get(node);
+            if (cursor != null) this.cursorOffsets.put(node, new CursorOffset(cursor.placement, offsetX, offsetY));
+            if (dx == 0 && dy == 0) continue;
+            final Box box = find(root, node);
+            if (box == null) return null;
+            root = replace(root, node, translated(box, dx, dy, box.clip));
+        }
+        this.unpositioned = root;
+        return this.reposition(pointer);
+    }
+
+    private Box resizeAnimated(final Box root, final NativeUiScene.Node node) {
+        final Placement placement = this.placed.get(node);
+        final Box parent = parent(root, node);
+        if (placement == null || parent == null) return null;
+        final var container = parent.node;
+        if (container.type().equals("stack_panel") || container.type().equals("grid") || container.scroll()
+                || this.childDimension(container, 0) || this.childDimension(container, 1)) return null;
+        for (final var sibling : container.children()) if (this.siblingDimension(sibling)) return null;
+        if (node.flag("inherit_max_sibling_width", false) || node.flag("inherit_max_sibling_height", false)) return null;
+        for (final String bound : List.of("min_size", "max_size"))
+            for (int axis = 0; axis < 2; axis++) if (this.dimensionValue(node, bound, axis) != null) return null;
+        final float width = this.parentSized(node, 0, placement.parentWidth);
+        final float height = this.parentSized(node, 1, placement.parentHeight);
+        if (Float.isNaN(width) || Float.isNaN(height)) return null;
+        final Box box = find(root, node);
+        if (box == null) return null;
+        final Rect parentRect = new Rect(box.bounds.x - position(placement.anchorX + placement.offsetX),
+            box.bounds.y - position(placement.anchorY + placement.offsetY), placement.parentWidth, placement.parentHeight);
+        this.forgetMeasurements(node);
+        this.cursorOffsets.keySet().removeIf(cursor -> cursor == node || find(node, cursor));
+        final Box placed = this.place(node, parentRect, new Size(width, height), parent.layer, parent.clip, this.scroll, container);
+        // A panel's content extent is its largest child, which this size can change.
+        final List<Box> children = parent.children.stream().map(child -> child.node == node ? placed : child).toList();
+        float contentWidth = 0, contentHeight = 0;
+        for (final Box child : children) {
+            contentWidth = Math.max(contentWidth, child.bounds.width);
+            contentHeight = Math.max(contentHeight, child.bounds.height);
+        }
+        return replace(root, container, new Box(container, parent.bounds, parent.clip, new Size(contentWidth, contentHeight),
+            parent.scrollViewport, parent.layer, children));
+    }
+
+    /** A size made only of pixels and parent percentages, or NaN when it depends on anything else. */
+    private float parentSized(final NativeUiScene.Node node, final int axis, final float parent) {
+        final var size = this.dimensionValue(node, "size", axis);
+        if (size == null) return UNSOLVED;
+        for (final var unit : NativeUiDimension.Unit.values())
+            if (unit != NativeUiDimension.Unit.PIXELS && unit != NativeUiDimension.Unit.PARENT && size.uses(unit)) return UNSOLVED;
+        final float value = size.resolve(parent, 0, 0, 0, 0, 0, 0);
+        return Float.isNaN(value) ? UNSOLVED : value > MAXIMUM_VALUE ? MAXIMUM_VALUE : Math.max(value, MINIMUM_VALUE);
+    }
+
+    private static Box parent(final Box box, final NativeUiScene.Node node) {
+        for (final Box child : box.children) {
+            if (child.node == node) return box;
+            final Box found = parent(child, node);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static boolean find(final NativeUiScene.Node ancestor, final NativeUiScene.Node node) {
+        for (final var child : ancestor.children()) if (child == node || find(child, node)) return true;
+        return false;
+    }
+
+    private record Placement(float parentWidth, float parentHeight, Size size, float anchorX, float anchorY, float offsetX, float offsetY) {}
+
+    private boolean placesCursor(final NativeUiScene.Node node) {
+        if (this.cursorOffsets.containsKey(node) || this.placements.apply(node) != null) return true;
+        for (final var child : node.children()) if (this.placesCursor(child)) return true;
+        return false;
+    }
+
+    private void forgetMeasurements(final NativeUiScene.Node node) {
+        this.measured.remove(node);
+        for (final var child : node.children()) this.forgetMeasurements(child);
+    }
+
+    private static Box find(final Box box, final NativeUiScene.Node node) {
+        if (box.node == node) return box;
+        for (final Box child : box.children) {
+            final Box found = find(child, node);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static boolean sameNodes(final Set<NativeUiScene.Node> first, final Set<NativeUiScene.Node> second) {
@@ -132,7 +299,7 @@ public final class NativeUiLayout {
             case "grid" -> node.string("grid_item_template", "").isEmpty();
             default -> false;
         };
-        final boolean inventoryButton = node.type().equals("button") && node.properties().has("inventory_actions");
+        final boolean inventoryButton = node.type().equals("button") && node.has("inventory_actions");
         final boolean image = node.type().equals("image");
         final boolean ratioSize = image && node.flag("default_size_scales_to_ratio", false);
         final Size intrinsic = container || inventoryButton || image && !ratioSize
@@ -393,8 +560,11 @@ public final class NativeUiLayout {
         final boolean anchored = !stacked || container.flag("use_child_anchors", false);
         final float offsetX = stacked ? 0 : offset(node, 0, parent.width, size);
         final float offsetY = stacked ? 0 : offset(node, 1, parent.height, size);
-        final float x = parent.x + position((anchored ? parent.width * from[0] - size.width * to[0] : 0) + offsetX);
-        final float y = parent.y + position((anchored ? parent.height * from[1] - size.height * to[1] : 0) + offsetY);
+        final float anchorX = anchored ? parent.width * from[0] - size.width * to[0] : 0;
+        final float anchorY = anchored ? parent.height * from[1] - size.height * to[1] : 0;
+        final float x = parent.x + position(anchorX + offsetX);
+        final float y = parent.y + position(anchorY + offsetY);
+        if (!stacked) this.placed.put(node, new Placement(parent.width, parent.height, size, anchorX, anchorY, offsetX, offsetY));
         final NativeUiCursorPlacement placement = this.placements.apply(node);
         if (placement != null) this.cursorOffsets.put(node, new CursorOffset(placement, offsetX, offsetY));
         final Rect bounds = new Rect(x, y, size.width, size.height);
@@ -588,7 +758,7 @@ public final class NativeUiLayout {
     }
 
     public static float vector(final NativeUiScene.Node node, final String key, final int axis, final float fallback) {
-        final JsonElement value = node.properties().get(key);
+        final JsonElement value = node.get(key);
         if (value == null || !value.isJsonArray() || value.getAsJsonArray().size() <= axis) return fallback;
         final float result = value.getAsJsonArray().get(axis).getAsFloat();
         if (!Float.isFinite(result) || Math.abs(result) > LIMIT) throw new IllegalArgumentException("Invalid native UI vector");
@@ -606,7 +776,7 @@ public final class NativeUiLayout {
         final var window = this.windows.get(node);
         final int count = window == null ? node.children().size() : window.size();
         if (count > 8192) throw new IllegalArgumentException("Native grid exceeds child limits");
-        final boolean explicit = node.properties().has("grid_dimensions");
+        final boolean explicit = node.has("grid_dimensions");
         final String rescaling = node.string("grid_rescaling_type", "none");
         final boolean manual = node.string("grid_item_template", "").isEmpty();
         int columns = gridCapacity(node, 0, manual);
@@ -648,7 +818,7 @@ public final class NativeUiLayout {
     }
 
     private static int gridCapacity(final NativeUiScene.Node node, final int axis, final boolean manual) {
-        final JsonElement value = node.properties().get("grid_dimensions");
+        final JsonElement value = node.get("grid_dimensions");
         if (value == null) return manual ? 0 : 1;
         if (!value.isJsonArray() || value.getAsJsonArray().size() != 2)
             throw new IllegalArgumentException("Invalid native grid capacity");
@@ -665,7 +835,7 @@ public final class NativeUiLayout {
     }
 
     private static int[] gridPosition(final NativeUiScene.Node node) {
-        final JsonElement value = node.properties().get("grid_position");
+        final JsonElement value = node.get("grid_position");
         if (value == null) return new int[]{0, 0};
         if (!value.isJsonArray() || value.getAsJsonArray().size() != 2)
             throw new IllegalArgumentException("Invalid native grid position");
@@ -687,7 +857,7 @@ public final class NativeUiLayout {
     private record Grid(int columns, int rows, boolean horizontal, boolean rescaled, boolean manual, boolean windowed) {
         int[] position(final NativeUiScene.Node node, final int index) {
             if (this.manual) return gridPosition(node);
-            final int original = this.windowed ? node.properties().get("collection_index").getAsInt() : index;
+            final int original = this.windowed ? node.get("collection_index").getAsInt() : index;
             return this.horizontal ? new int[]{original % this.columns, original / this.columns}
                 : new int[]{original / this.rows, original % this.rows};
         }

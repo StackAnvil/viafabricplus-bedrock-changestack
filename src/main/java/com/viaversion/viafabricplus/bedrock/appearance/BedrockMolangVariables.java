@@ -35,13 +35,20 @@ final class BedrockMolangVariables extends MutableObjectBinding {
     private static final int MAX_CACHED_NAMES = 8192;
 
     private static Long rootHash(final String name) {
-        if (ROOT_HASHES.size() > MAX_CACHED_NAMES) ROOT_HASHES.clear();
-        return ROOT_HASHES.computeIfAbsent(name, key -> MolangVariables.hash("variable." + key.toLowerCase(Locale.ROOT)));
+        final Long cached = ROOT_HASHES.get(name);
+        return cached != null ? cached : cache(ROOT_HASHES, name, MolangVariables.hash("variable." + name.toLowerCase(Locale.ROOT)));
     }
 
     private static Long memberHash(final String name) {
-        if (MEMBER_HASHES.size() > MAX_CACHED_NAMES) MEMBER_HASHES.clear();
-        return MEMBER_HASHES.computeIfAbsent(name, key -> MolangVariables.hash(key.toLowerCase(Locale.ROOT)));
+        final Long cached = MEMBER_HASHES.get(name);
+        return cached != null ? cached : cache(MEMBER_HASHES, name, MolangVariables.hash(name.toLowerCase(Locale.ROOT)));
+    }
+
+    // Counting a concurrent map sums its cells, so only a miss checks the bound.
+    private static Long cache(final Map<String, Long> hashes, final String name, final long hash) {
+        if (hashes.size() > MAX_CACHED_NAMES) hashes.clear();
+        hashes.put(name, hash);
+        return hash;
     }
 
     @Override

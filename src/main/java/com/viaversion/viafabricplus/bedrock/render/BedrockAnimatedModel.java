@@ -25,6 +25,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.List;
+import java.util.IdentityHashMap;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 
@@ -36,6 +38,8 @@ public final class BedrockAnimatedModel {
     private final Map<ModelPart, String> names = new HashMap<>();
     private List<ModelPart> allParts;
     private Map<ModelPart, List<ModelPart>> surfaces;
+    private com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility appliedVisibility;
+    private List<BedrockPlayerControllers.Visibility> appliedRules;
     private final Map<ModelPart, ModelPart> parents = new HashMap<>();
     private final Set<ModelPart> entityRelative = new HashSet<>();
     private final Map<ModelPart, Matrix4f> bindMatrices = new HashMap<>();
@@ -123,20 +127,15 @@ public final class BedrockAnimatedModel {
     }
 
     void visibility(final com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility) {
-        if (this.surfaces == null) {
-            final Map<ModelPart, List<ModelPart>> surfaces = new HashMap<>();
-            this.names.forEach((part, _) -> {
-                final List<ModelPart> children = new ArrayList<>();
-                for (int cube = 0; part.hasChild("cube_" + cube); cube++) children.add(part.getChild("cube_" + cube));
-                if (part.hasChild("mesh")) children.add(part.getChild("mesh"));
-                surfaces.put(part, List.copyOf(children));
-            });
-            this.surfaces = surfaces;
-        }
+        // Part visibility usually repeats from frame to frame, and matching every bone against every rule is not free.
+        if (visibility.equals(this.appliedVisibility)) return;
+        this.appliedVisibility = visibility;
+        this.appliedRules = null;
+        final Map<ModelPart, List<ModelPart>> surfaces = this.surfaces();
         this.names.forEach((part, name) -> {
             final boolean visible = visibility.visible(name, this.humanoidNames);
             // A hidden surface does not hide separately controlled child bones.
-            for (final ModelPart surface : this.surfaces.get(part)) surface.visible = visible;
+            for (final ModelPart surface : surfaces.get(part)) surface.visible = visible;
         });
     }
 
@@ -193,6 +192,24 @@ public final class BedrockAnimatedModel {
         target.rightPants.loadPose(target.rightLeg.storePose());
         target.leftPants.loadPose(target.leftLeg.storePose());
         target.jacket.loadPose(target.body.storePose());
+    }
+
+    /** Each bone's authored cubes and mesh, which visibility rules hide without hiding child bones. */
+    private Map<ModelPart, List<ModelPart>> surfaces() {
+        if (this.surfaces == null) {
+            final Map<ModelPart, List<ModelPart>> surfaces = new IdentityHashMap<>();
+            final Set<ModelPart> owners = Collections.newSetFromMap(new IdentityHashMap<>());
+            owners.addAll(this.names.keySet());
+            owners.addAll(this.parts.values());
+            for (final ModelPart part : owners) {
+                final List<ModelPart> children = new ArrayList<>();
+                for (int cube = 0; part.hasChild("cube_" + cube); cube++) children.add(part.getChild("cube_" + cube));
+                if (part.hasChild("mesh")) children.add(part.getChild("mesh"));
+                surfaces.put(part, List.copyOf(children));
+            }
+            this.surfaces = surfaces;
+        }
+        return this.surfaces;
     }
 
     /** Applies the owner's bind-to-current deformation to matching attachable bones. */
@@ -269,12 +286,16 @@ public final class BedrockAnimatedModel {
     }
 
     void visibility(final List<BedrockPlayerControllers.Visibility> rules) {
+        if (rules.equals(this.appliedRules)) return;
+        this.appliedRules = List.copyOf(rules);
+        this.appliedVisibility = null;
+        final Map<ModelPart, List<ModelPart>> surfaces = this.surfaces();
         this.parts.forEach((name, part) -> {
             boolean visible = true;
             for (final var rule : rules) if (rule.matches(this.names.get(part), this.humanoidNames)) visible = rule.visible();
             // Hide this bone's authored surfaces without implicitly hiding independently controlled descendants.
-            for (int cube = 0; part.hasChild("cube_" + cube); cube++) part.getChild("cube_" + cube).visible = visible;
-            if (part.hasChild("mesh")) part.getChild("mesh").visible = visible;
+            final List<ModelPart> owned = surfaces.get(part);
+            if (owned != null) for (final ModelPart surface : owned) surface.visible = visible;
         });
     }
 
@@ -299,8 +320,15 @@ public final class BedrockAnimatedModel {
         return this.humanoidNames ? normalize(name) : name;
     }
 
+    // Animation channels name the same bones on every frame.
+    private static final Map<String, String> NORMALIZED = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static String normalize(final String name) {
-        final String normalized = name.toLowerCase(Locale.ROOT).replace("_", "");
-        return normalized.equals("hip") ? "waist" : normalized;
+        final String cached = NORMALIZED.get(name);
+        if (cached != null) return cached;
+        final String lowered = name.toLowerCase(Locale.ROOT).replace("_", "");
+        final String normalized = lowered.equals("hip") ? "waist" : lowered;
+        if (NORMALIZED.size() < 8192) NORMALIZED.put(name, normalized);
+        return normalized;
     }
 }

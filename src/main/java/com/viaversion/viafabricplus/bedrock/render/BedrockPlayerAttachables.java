@@ -9,6 +9,7 @@ import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableSelection;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
@@ -75,7 +76,14 @@ public final class BedrockPlayerAttachables {
     }
 
     public static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick) {
-        return extract(entity, state, partialTick, false, null, null, null, OWNER_VARIABLES.get(entity));
+        return extract(entity, state, partialTick, BedrockPlayerSkins.actorQueries(entity, state, partialTick));
+    }
+
+    /** Extracts equipped attachables with the actor queries already extracted for this avatar frame. */
+    public static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick,
+                                        final Map<String, Object> actorQueries) {
+        return extract(entity, state, partialTick, false, null, null,
+                new BedrockActorAnimation.Frame(actorQueries, Map.of()), OWNER_VARIABLES.get(entity));
     }
 
     static List<Surface> firstPerson(final Avatar entity, final AvatarRenderState state, final float partialTick,
@@ -115,12 +123,11 @@ public final class BedrockPlayerAttachables {
         final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
                 : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final List<BedrockActorAnimation.ParentSetup> result = new ArrayList<>();
-        final Map<String, Object> queries = new HashMap<>(input.queries());
-        queries.putAll(BedrockAttachableBindings.queries(entity.level().getGameTime()));
-        queries.put("owner_identifier", "minecraft:player");
-        queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
-        // Every slot's frame shares these queries, so they are copied once instead of once per slot.
-        final Map<String, Object> slotQueries = Map.copyOf(queries);
+        final Map<String, Object> ownerQueries = new HashMap<>(BedrockAttachableBindings.queries(entity.level().getGameTime()));
+        ownerQueries.put("owner_identifier", "minecraft:player");
+        ownerQueries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
+        // Every slot's frame shares these queries, which layer over the owner's instead of copying them.
+        final Map<String, Object> slotQueries = BedrockQueryLayer.of(input.queries(), ownerQueries);
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
         final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
@@ -163,13 +170,14 @@ public final class BedrockPlayerAttachables {
                 : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final BedrockEquipmentCache<Equipped> equipment = equipmentCache.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
         final List<Surface> result = new ArrayList<>();
-        final Map<String, Object> queries = new HashMap<>(input == null ? BedrockPlayerSkins.actorQueries(entity, state, partialTick) : input.queries());
-        queries.putAll(BedrockPlayerSkins.geometryQueries(state));
-        queries.put("is_invisible", state.isInvisible);
-        queries.putAll(BedrockAttachableBindings.queries(entity.level().getGameTime()));
-        if (gui != null) queries.put("is_in_ui", true);
-        queries.put("owner_identifier", "minecraft:player");
-        queries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
+        final Map<String, Object> ownerQueries = new HashMap<>(BedrockPlayerSkins.geometryQueries(state));
+        ownerQueries.put("is_invisible", state.isInvisible);
+        ownerQueries.putAll(BedrockAttachableBindings.queries(entity.level().getGameTime()));
+        if (gui != null) ownerQueries.put("is_in_ui", true);
+        ownerQueries.put("owner_identifier", "minecraft:player");
+        ownerQueries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
+        final Map<String, Object> queries = BedrockQueryLayer.of(
+                input == null ? BedrockPlayerSkins.actorQueries(entity, state, partialTick) : input.queries(), ownerQueries);
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
         final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
@@ -179,15 +187,14 @@ public final class BedrockPlayerAttachables {
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
             final var appearance = BedrockShieldPatterns.get(stack);
             if (hand && requiresBannerAtlas(stack) && !appearance.patterned()) continue;
-            final Map<String, Object> context = new HashMap<>(context(firstPerson, slot));
             // Without a sampled holder, owner variable reads find nothing, as for an unset native variable.
-            context.put("owning_entity_variables", ownerVariables == null ? new MutableObjectBinding() : ownerVariables);
-            final Map<String, Object> itemQueries = new HashMap<>(queries);
+            final Map<String, Object> context = Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot),
+                    "owning_entity", 1F, "owning_entity_variables", ownerVariables == null ? new MutableObjectBinding() : ownerVariables);
             final boolean usingBow = hand && stack.is(Items.BOW) && entity.isUsingItem()
                     && slot == (entity.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND)
                     && ItemStack.isSameItemSameComponents(stack, entity.getUseItem());
-            itemQueries.put("get_animation_frame", BedrockFirstPersonItemRendering.animationFrame(
-                    stack, usingBow, usingBow ? entity.getTicksUsingItem(partialTick) : 0F));
+            final Map<String, Object> itemQueries = BedrockQueryLayer.of(queries, Map.of("get_animation_frame",
+                    BedrockFirstPersonItemRendering.animationFrame(stack, usingBow, usingBow ? entity.getTicksUsingItem(partialTick) : 0F)));
             final Map<String, Float> variables = Map.of("is_first_person", firstPerson ? 1F : 0F,
                     "is_enchanted", stack.hasFoil() ? 1F : 0F,
                     "is_patterned", appearance.patterned() ? 1F : 0F);

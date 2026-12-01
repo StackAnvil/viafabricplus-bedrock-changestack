@@ -216,11 +216,11 @@ final class NativeInventoryItemPresentation {
         ItemStack item(final int physicalSlot) { return this.items.get(physicalSlot).copy(); }
 
         ItemStack item(final NativeUiScene.Node node) {
-            final var identity = node.properties().get("bundle_identity");
-            final var reference = node.properties().get("bundle_slot");
+            final var identity = node.get("bundle_identity");
+            final var reference = node.get("bundle_slot");
             if (identity == null || !identity.isJsonPrimitive() || !identity.getAsJsonPrimitive().isNumber()
                     || reference == null || !reference.isJsonPrimitive() || !reference.getAsJsonPrimitive().isNumber()
-                    || node.properties().has("inventory_slot") || node.properties().has("recipe_id") || node.flag("inventory_cursor", false))
+                    || node.has("inventory_slot") || node.has("recipe_id") || node.flag("inventory_cursor", false))
                 throw new IllegalArgumentException("Invalid native bundle preview reference");
             final int slot;
             final int source;

@@ -1,0 +1,115 @@
+package com.viaversion.viafabricplus.bedrock.render;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import sun.misc.Unsafe;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+class BedrockPlayerSkinsPruningTest {
+    private static final UUID DEPARTED = UUID.randomUUID();
+    private static final UUID LISTED = UUID.randomUUID();
+    private static final UUID PREVIEW = UUID.randomUUID();
+
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @AfterEach
+    void forgetAppearances() throws Exception {
+        appearances().clear();
+        previews().clear();
+    }
+
+    @Test
+    void releasesADepartedPlayerOnlyAfterItsAbsenceLastsThirtySecondsAndKeepsListedPlayersAndPreviews() throws Exception {
+        final Minecraft client = mock(Minecraft.class);
+        final TextureManager textures = mock(TextureManager.class);
+        when(client.getTextureManager()).thenReturn(textures);
+        final ClientPacketListener connection = mock(ClientPacketListener.class);
+        when(connection.getPlayerInfo(LISTED)).thenReturn(mock(PlayerInfo.class));
+        when(client.getConnection()).thenReturn(connection);
+        for (final UUID id : new UUID[]{DEPARTED, LISTED, PREVIEW}) appearances().put(id, appearance());
+        previews().add(PREVIEW);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(client);
+            tick(client, 600);
+            // A skin can arrive before its list entry or entity, so a short absence keeps it.
+            assertTrue(appearances().containsKey(DEPARTED));
+            tick(client, 20);
+            assertFalse(appearances().containsKey(DEPARTED));
+            assertTrue(appearances().containsKey(LISTED));
+            assertTrue(appearances().containsKey(PREVIEW));
+        }
+    }
+
+    private static void tick(final Minecraft client, final int ticks) throws Exception {
+        final Method prune = BedrockPlayerSkins.class.getDeclaredMethod("prune", Minecraft.class);
+        prune.setAccessible(true);
+        for (int tick = 0; tick < ticks; tick++) prune.invoke(null, client);
+    }
+
+    private static Object appearance() throws Exception {
+        final Class<?> type = Class.forName(BedrockPlayerSkins.class.getName() + "$Appearance");
+        final Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        final Object appearance = ((Unsafe) unsafeField.get(null)).allocateInstance(type);
+        final Identifier texture = Identifier.fromNamespaceAndPath("test", "skin");
+        for (final String name : new String[]{"bodyId", "headId"}) set(type, appearance, name, texture);
+        set(type, appearance, "absentSince", -1);
+        // Releasing walks the appearance's texture and model collections, which the skipped constructor creates.
+        for (final Field field : type.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            if (field.get(appearance) != null) continue;
+            if (List.class.isAssignableFrom(field.getType())) field.set(appearance, new ArrayList<>());
+            else if (Map.class.isAssignableFrom(field.getType())) field.set(appearance, new HashMap<>());
+            else if (Set.class.isAssignableFrom(field.getType())) field.set(appearance, new HashSet<>());
+        }
+        return appearance;
+    }
+
+    private static void set(final Class<?> type, final Object target, final String name, final Object value) throws Exception {
+        final Field field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<UUID, Object> appearances() throws Exception {
+        final Field field = BedrockPlayerSkins.class.getDeclaredField("APPEARANCES");
+        field.setAccessible(true);
+        return (Map<UUID, Object>) field.get(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<UUID> previews() throws Exception {
+        final Field field = BedrockPlayerSkins.class.getDeclaredField("PREVIEWS");
+        field.setAccessible(true);
+        return (Set<UUID>) field.get(null);
+    }
+}

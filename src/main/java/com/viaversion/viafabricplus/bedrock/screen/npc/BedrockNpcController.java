@@ -56,8 +56,8 @@ final class BedrockNpcController implements NativeUiController, NativeUiControll
     @Override
     public void validateResponseControls(final List<NativeUiScene.Node> controls) {
         // Commands can be hidden or disabled by the authored scene. Escape still sends the exit response.
-        for (final var node : controls) if (!node.properties().has("action") && !node.properties().has("url")
-            && !(this.editor != null && (node.properties().has("command") || node.properties().has("input"))))
+        for (final var node : controls) if (!node.has("action") && !node.has("url")
+            && !(this.editor != null && (node.has("command") || node.has("input"))))
             throw new IllegalArgumentException("Unsupported native NPC interaction");
     }
 
@@ -70,9 +70,9 @@ final class BedrockNpcController implements NativeUiController, NativeUiControll
     public Activation activate(final NativeUiScene.Node node) {
         if (!this.current()) return Activation.STAY;
         if (this.editor != null) {
-            if (!this.editorControls.contains(node) || !node.properties().has("command")) return Activation.STAY;
-            this.editor.activate(node.string("command", ""), node.properties().has("selection")
-                ? node.properties().get("selection").getAsBigDecimal().intValueExact() : -1);
+            if (!this.editorControls.contains(node) || !node.has("command")) return Activation.STAY;
+            this.editor.activate(node.string("command", ""), node.has("selection")
+                ? node.get("selection").getAsBigDecimal().intValueExact() : -1);
             this.sendEditorUpdates();
             if (this.editor.closed()) { this.conversation.cancel(this::respond); return Activation.CLOSE; }
             return Activation.STAY;

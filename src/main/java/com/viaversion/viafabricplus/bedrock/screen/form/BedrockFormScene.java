@@ -29,7 +29,7 @@ public record BedrockFormScene(NativeUiScene.Node root, Fallback fallback) {
     }
 
     private static void validateActions(final NativeUiScene.Node node, final int count) {
-        if (node.properties().has("action") && (node.action() < -1 || node.action() >= count))
+        if (node.has("action") && (node.action() < -1 || node.action() >= count))
             throw new IllegalArgumentException("Invalid native form response index");
         for (final var child : node.children()) validateActions(child, count);
     }

@@ -31,7 +31,7 @@ public final class NativeUiAnimationLifecycle {
         this.animations = new NativeUiAnimations((node, name) -> {
             final var control = target(this.paths.get(node), name);
             if (control == null) return false;
-            control.properties().addProperty("ignored", true);
+            control.set("ignored", true);
             if (this.destroyed.add(control)) this.retireFactories(control);
             return true;
         }, completion -> {
@@ -58,7 +58,7 @@ public final class NativeUiAnimationLifecycle {
     }
 
     private void retireFactories(final NativeUiScene.Node node) {
-        if (node.properties().has("factory_instance_id")) this.retiredFactories.add(node);
+        if (node.has("factory_instance_id")) this.retiredFactories.add(node);
         for (final var child : node.children()) this.retireFactories(child);
     }
 
@@ -88,8 +88,8 @@ public final class NativeUiAnimationLifecycle {
             final var old = previous.get(control.getKey());
             final var node = control.getValue();
             if (old != null && this.destroyed.contains(old)
-                && Objects.equals(old.properties().get("animation_program"), node.properties().get("animation_program"))) {
-                node.properties().addProperty("ignored", true);
+                && Objects.equals(old.get("animation_program"), node.get("animation_program"))) {
+                node.set("ignored", true);
                 retainedDestroyed.add(node);
             }
             // New controls have no old identity. Each replacement still needs its own clock entry.
@@ -100,7 +100,7 @@ public final class NativeUiAnimationLifecycle {
             final Map<NativeUiScene.Node, Set<Integer>> retainedExit = new IdentityHashMap<>();
             replacements.forEach((previousNode, currentNode) -> {
                 final var pending = this.pendingExit.get(previousNode);
-                if (pending != null && Objects.equals(previousNode.properties().get("animation_program"), currentNode.properties().get("animation_program")))
+                if (pending != null && Objects.equals(previousNode.get("animation_program"), currentNode.get("animation_program")))
                     retainedExit.put(currentNode, pending);
             });
             this.pendingExit = retainedExit;
@@ -126,9 +126,9 @@ public final class NativeUiAnimationLifecycle {
     }
 
     private static Identity identity(final NativeUiScene.Node node, final int occurrence) {
-        return new Identity(node.name(), node.type(), String.valueOf(node.properties().get("inventory_slot")),
-            String.valueOf(node.properties().get("collection")), String.valueOf(node.properties().get("collection_index")),
-            String.valueOf(node.properties().get("factory_instance_id")), occurrence);
+        return new Identity(node.name(), node.type(), String.valueOf(node.get("inventory_slot")),
+            String.valueOf(node.get("collection")), String.valueOf(node.get("collection_index")),
+            String.valueOf(node.get("factory_instance_id")), occurrence);
     }
 
     private record Identity(String name, String type, String slot, String collection, String index, String factoryInstance, int occurrence) {}

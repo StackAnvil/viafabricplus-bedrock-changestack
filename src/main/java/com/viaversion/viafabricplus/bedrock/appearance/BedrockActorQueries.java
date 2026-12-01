@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.common.collect.MapMaker;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
@@ -460,7 +461,19 @@ public final class BedrockActorQueries {
     }
 
     /** Refresh native metadata even when the actor has not produced another render frame. */
+    /*
+     * Snapshots are immutable and replaced when the server updates the actor, so their queries are derived once.
+     * Every rendered actor reads them on every frame, and the flag queries alone have hundreds of entries.
+     */
+    private static final Map<NativeActorMessage.Snapshot, Map<String, Object>> NATIVE_STATES = new MapMaker().weakKeys().makeMap();
+    private static final Map<String, Object> ABSENT_STATE = nativeQueries(null);
+
     public static Map<String, Object> nativeState(final NativeActorMessage.Snapshot state) {
+        if (state == null) return ABSENT_STATE;
+        return NATIVE_STATES.computeIfAbsent(state, BedrockActorQueries::nativeQueries);
+    }
+
+    private static Map<String, Object> nativeQueries(final NativeActorMessage.Snapshot state) {
         final Map<String, Object> queries = new HashMap<>();
         queries.putAll(state == null ? Map.of() : NativeActorIntegerQueries.values(state.identifier(), state.integerMetadata()));
         final Map<ActorDataIds, Number> data = state == null || state.numericMetadata() == null ? Map.of() : state.numericMetadata();
