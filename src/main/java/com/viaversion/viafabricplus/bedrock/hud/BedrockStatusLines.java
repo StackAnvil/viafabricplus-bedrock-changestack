@@ -5,10 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenView;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -38,9 +40,7 @@ public final class BedrockStatusLines {
         final var user = connection.viaFabricPlus$getUserConnection();
         if (user == null || !user.has(GameRulesStorage.class)) return;
         final var lines = HudStatusLines.current(user, player.getX(), player.getY(), player.getZ());
-        final List<String> texts = new ArrayList<>(2);
-        lines.position().ifPresent(texts::add);
-        lines.daysPlayed().ifPresent(texts::add);
+        final List<String> texts = texts(lines.position(), lines.daysPlayed(), BedrockDeathScreenView.coversHud());
         if (texts.isEmpty()) return;
         final var font = client.font;
         final var boxes = layout(texts.stream().map(font::width).toList(), font.lineHeight);
@@ -57,6 +57,14 @@ public final class BedrockStatusLines {
         } finally {
             graphics.pose().popMatrix();
         }
+    }
+
+    /** The drawn labels in stack order. The native client hides the position line under the death route. */
+    static List<String> texts(final Optional<String> position, final Optional<String> daysPlayed, final boolean deathRoute) {
+        final List<String> texts = new ArrayList<>(2);
+        if (!deathRoute) position.ifPresent(texts::add);
+        daysPlayed.ifPresent(texts::add);
+        return texts;
     }
 
     /** Stacks one box per label from the top left, in native UI units. */

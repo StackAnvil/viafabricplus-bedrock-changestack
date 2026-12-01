@@ -11,6 +11,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.DeathScreenAccess;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.GuiGraphicsExtractorAccess;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiAnimation;
 import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiAssets;
@@ -80,6 +81,15 @@ public final class BedrockDeathScreenView implements AutoCloseable {
     }
 
     /** The native view, or null when the OreUI bundle is unavailable and Java should draw the screen. */
+    /**
+     * Whether the native death route covers the HUD, Bedrock's {@code #on_new_death_screen}. The vanilla HUD hides its
+     * chat items, subtitles and boss health grid with {@code (not #on_new_death_screen)}, and the 1.26.60.5 client also
+     * hides the position line while the route is open.
+     */
+    public static boolean coversHud() {
+        return Minecraft.getInstance().gui.screen() instanceof DeathScreen && BedrockInputPermissions.isBedrockConnection();
+    }
+
     public static BedrockDeathScreenView create(final DeathScreen screen) {
         try {
             return new BedrockDeathScreenView(screen, OreUiAssets.bundled());

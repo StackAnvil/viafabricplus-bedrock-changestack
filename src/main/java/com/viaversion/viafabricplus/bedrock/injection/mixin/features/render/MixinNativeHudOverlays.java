@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.hud.BedrockStatusLines;
+import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenView;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
@@ -30,7 +31,8 @@ public abstract class MixinNativeHudOverlays {
         if (!((Hud) (Object) this).isHidden()) {
             BedrockStatusLines.draw(graphics);
             BedrockHudOverlays.draw(Kind.ROOT, graphics, delta);
-            BedrockHudOverlays.draw(Kind.CHAT, graphics, delta);
+            // The native chat items carry (not #on_new_death_screen).
+            if (!BedrockDeathScreenView.coversHud()) BedrockHudOverlays.draw(Kind.CHAT, graphics, delta);
         }
     }
     @Inject(method = "extractTitle", at = @At("HEAD"), cancellable = true)
