@@ -140,6 +140,12 @@ final class BedrockWorldActorAppearanceTest {
         assertFalse(firstDraw(trident).material().glint());
         trident.actor(0, true);
         assertTrue(firstDraw(trident).material().glint());
+        // The returning trident's loyalty rope draws the rope texture under its glint material.
+        final var rope = trident.rope();
+        assertNotNull(rope);
+        assertEquals(List.of("textures/entity/loyalty_rope", "textures/misc/enchanted_item_glint"), rope.textureKeys());
+        assertTrue(rope.material().glint());
+        assertFalse(rope.material().cull());
     }
 
     @Test

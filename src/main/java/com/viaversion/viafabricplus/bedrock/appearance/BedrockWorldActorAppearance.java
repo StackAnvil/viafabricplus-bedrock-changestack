@@ -133,11 +133,7 @@ public final class BedrockWorldActorAppearance {
                     final List<String> textureKeys = new ArrayList<>();
                     for (int slot = 0; slot < material.textureCount(); slot++) {
                         final String path = surface.textures().get(slot);
-                        BufferedImage image = images.get(path);
-                        if (image == null) for (final var pack : packs.getPackStackTopToBottom()) {
-                            final var found = pack.content().getShortnameImage(path);
-                            if (found != null) { image = found.getImage(); images.put(path, image); break; }
-                        }
+                        BufferedImage image = image(path);
                         if (image == null) return this.unsupported("missing texture " + path);
                         String textureKey = path;
                         if (material.multiplicativeTint() && slot == 1 && this.secondaryTint != null) {
@@ -177,11 +173,40 @@ public final class BedrockWorldActorAppearance {
             return this.draws;
         }
 
+        /**
+         * The loyalty rope draw of a thrown trident, without geometry; the renderer builds the rope strip itself. Null
+         * when the actor draws no rope or its texture or material is unavailable.
+         */
+        public Draw rope() {
+            if (hardcoded == null) return null;
+            final var surface = hardcoded.ropeSurface(definition);
+            if (surface == null) return null;
+            final var material = materials.worldActorMaterial("entity_loyalty_rope", null, null).orElse(null);
+            if (material == null || surface.textures().size() < material.textureCount()) return null;
+            final List<BufferedImage> textures = new ArrayList<>();
+            for (int slot = 0; slot < material.textureCount(); slot++) {
+                final BufferedImage image = image(surface.textures().get(slot));
+                if (image == null) return null;
+                textures.add(image);
+            }
+            return new Draw(surface, null, List.copyOf(textures), material, Set.of(),
+                    surface.textures().subList(0, material.textureCount()), null);
+        }
+
         private BufferedImage tinted(final String path, final BufferedImage source, final BedrockActorTint tint) {
             final String key = path + "#" + Math.round(tint.red() * 255F) + "_"
                     + Math.round(tint.green() * 255F) + "_" + Math.round(tint.blue() * 255F);
             return tintedImages.computeIfAbsent(key, _ -> tint.apply(source));
         }
+    }
+
+    private BufferedImage image(final String path) {
+        BufferedImage image = images.get(path);
+        if (image == null) for (final var pack : packs.getPackStackTopToBottom()) {
+            final var found = pack.content().getShortnameImage(path);
+            if (found != null) { image = found.getImage(); images.put(path, image); break; }
+        }
+        return image;
     }
 
     /**

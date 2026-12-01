@@ -53,6 +53,18 @@ public enum BedrockHardcodedActor {
         };
     }
 
+    /**
+     * The loyalty rope a returning trident draws to its owner: the definition's "loyalty_rope" texture under the
+     * "entity_loyalty_rope" material, with the item glint layer. Null for other actors or a definition without it.
+     */
+    public BedrockPlayerControllers.Surface ropeSurface(final BedrockEntityData definition) {
+        if (this != THROWN_TRIDENT) return null;
+        final String texture = definition.getTextures().get("loyalty_rope");
+        if (texture == null) return null;
+        return new BedrockPlayerControllers.Surface(CONTROLLER, "", List.of(texture, ITEM_GLINT),
+                Map.of("*", "entity_loyalty_rope"), BedrockPlayerControllers.Uv.IDENTITY, List.of(), false, 1F, null);
+    }
+
     /** Textures this renderer binds besides the definition's own. */
     List<String> textures() {
         return this == THROWN_TRIDENT ? List.of(ITEM_GLINT) : List.of();

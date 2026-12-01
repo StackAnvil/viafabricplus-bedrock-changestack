@@ -64,6 +64,7 @@ import net.minecraft.world.entity.animal.equine.Llama;
 import net.minecraft.world.entity.animal.feline.Cat;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -474,6 +475,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         state.pose = actor.frame.pose(); state.yaw = actor.yaw; state.scale = actor.scale; state.scriptScale = actor.frame.scale();
         state.hardcoded = actor.playback.hardcoded();
         if (state.hardcoded != null) this.hardcodedPose(entity, actor, state, partial);
+        state.rope = state.hardcoded == BedrockHardcodedActor.THROWN_TRIDENT ? this.rope(entity, actor, partial) : null;
         state.overlay = OverlayTexture.pack(0, entity instanceof LivingEntity living && living.hurtTime > 0);
         final List<Draw> draws = new ArrayList<>();
         for (final var draw : actor.frame.draws()) {
@@ -606,12 +608,94 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             state.hurtAngle = Mth.sin(hurt) * hurt * damage / 10F * direction;
         }
         state.bubbleAngle = boat.getBubbleAngle(partial);
-        // Native paddles turn by -20 times the ROW_TIME actor data. ViaBedrock turns that data into the Java paddle
-        // flags, and Java advances the matching phase locally.
+        // Native paddles turn by -20 times the ROW_TIME actor data, interpolated between ticks (REA: 0x1438c0c90).
+        final Map<ActorDataIds, Number> data = actor.inputs == null ? null : actor.inputs.numericMetadata();
+        if (entity.tickCount != actor.rowTick) {
+            actor.rowTick = entity.tickCount;
+            actor.rowPrevious[0] = actor.rowCurrent[0];
+            actor.rowPrevious[1] = actor.rowCurrent[1];
+            actor.rowCurrent[0] = rowTime(data, ActorDataIds.ROW_TIME_LEFT);
+            actor.rowCurrent[1] = rowTime(data, ActorDataIds.ROW_TIME_RIGHT);
+        }
         final Map<String, BedrockBoneAnimation.Transform> pose = new HashMap<>(state.pose);
-        pose.put("paddle_left", paddlePose(boat.getRowingTime(0, partial), false));
-        pose.put("paddle_right", paddlePose(boat.getRowingTime(1, partial), true));
+        pose.put("paddle_left", paddlePose(20F * Mth.lerp(partial, actor.rowPrevious[0], actor.rowCurrent[0]), false));
+        pose.put("paddle_right", paddlePose(20F * Mth.lerp(partial, actor.rowPrevious[1], actor.rowCurrent[1]), true));
         state.pose = Map.copyOf(pose);
+    }
+
+    private static float rowTime(final Map<ActorDataIds, Number> data, final ActorDataIds id) {
+        final Number value = data == null ? null : data.get(id);
+        return value == null ? 0F : value.floatValue();
+    }
+
+    private static final int ROPE_SEGMENTS = 37;
+
+    /**
+     * The loyalty rope of a returning trident (REA: TridentRenderer 0x146e9d2b0). It runs from the trident to half a
+     * block below the owner's native position and grows by two segments per returning tick up to 37. Each segment
+     * sways by sin(t * 8 * PI - 0.1 * time) across the owner's yaw, with an amplitude of min(distance / 30, 0.5)
+     * that falls to zero at both ends, and samples the next of the rope texture's 7 columns.
+     */
+    private Rope rope(final Entity entity, final Actor actor, final float partial) {
+        final boolean returning = actor.inputs != null && actor.inputs.flags().contains(ActorFlags.RETURNTRIDENT);
+        if (entity.tickCount != actor.ropeTick) {
+            actor.ropeTick = entity.tickCount;
+            actor.ropeTicks = returning ? actor.ropeTicks + 1 : 0;
+        }
+        if (!returning || !(entity instanceof Projectile projectile) || !(projectile.getOwner() instanceof Entity owner)) return null;
+        final var draw = actor.playback.rope();
+        if (draw == null) return null;
+        this.texture(actor.packs, draw);
+        final List<Identifier> bindings = draw.textureKeys().stream()
+                .map(path -> this.textures.get(new TextureKey(actor.packs, path))).toList();
+        if (bindings.contains(null)) return null;
+        final var frame = BedrockActorGlintFrames.current() != null ? BedrockActorGlintFrames.current()
+                : new BedrockActorGlintFrames.Frame((entity.tickCount + partial) / 20F, .5F, .5F);
+        final RenderType type = BedrockActorRenderTypes.createFrameGlint(bindings, draw.material(), false, 1F, frame,
+                .5F, .5F, BedrockActorRenderTypes.usesNetherLighting());
+        // Native positions put a player's origin at its eyes; the rope ends half a block below that.
+        final double eyes = owner instanceof Player ? owner.getEyeHeight() : 0D;
+        final var end = owner.getPosition(partial).add(0, eyes - .5D, 0).subtract(entity.getPosition(partial));
+        final float dx = (float) end.x, dy = (float) end.y, dz = (float) end.z;
+        final float amplitude = Math.min((float) end.length() / 30F, .5F);
+        final float yaw = Mth.rotLerp(partial, owner.yRotO, owner.getYRot()) * Mth.DEG_TO_RAD;
+        final float cos = Mth.cos(yaw), sin = Mth.sin(yaw);
+        final float time = (entity.tickCount + partial) * -.1F;
+        final int count = Math.min(ROPE_SEGMENTS, actor.ropeTicks * 2);
+        final float[] points = new float[(count + 1) * 5];
+        for (int segment = 0; segment <= count; segment++) {
+            final float t = segment / (float) ROPE_SEGMENTS;
+            final float u = Math.min(1F, (segment % 7) / 7F);
+            final float side = t * 2F - 1F;
+            final float width = (1F - side * side) * amplitude;
+            final float angle = t * Mth.PI * 8F + time;
+            final float sway = Mth.sin(angle);
+            final int at = segment * 5;
+            points[at] = (cos - sin) * sway * width + dx * t;
+            points[at + 1] = dy * t + Mth.cos(angle) * .02F + width + .1F;
+            points[at + 2] = (cos + sin) * sway * width + dz * t;
+            points[at + 3] = u;
+            points[at + 4] = width * .1F;
+        }
+        return new Rope(type, points, count + 1);
+    }
+
+    private static void submitRope(final Rope rope, final PoseStack poses, final SubmitNodeCollector nodes, final int light) {
+        nodes.submitCustomGeometry(poses, rope.type(), (pose, vertices) -> {
+            final float[] p = rope.points();
+            for (int segment = 0; segment + 1 < rope.count(); segment++) {
+                final int a = segment * 5, b = a + 5;
+                // Each native strip step adds the point and the point offset by a tenth of the sway width in X and Y.
+                vertices.addVertex(pose, p[a], p[a + 1], p[a + 2]).setColor(-1).setUv(p[a + 3], 1F)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0F, 1F, 0F);
+                vertices.addVertex(pose, p[a] + p[a + 4], p[a + 1] + p[a + 4], p[a + 2]).setColor(-1).setUv(p[a + 3], 1F)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0F, 1F, 0F);
+                vertices.addVertex(pose, p[b] + p[b + 4], p[b + 1] + p[b + 4], p[b + 2]).setColor(-1).setUv(p[b + 3], 1F)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0F, 1F, 0F);
+                vertices.addVertex(pose, p[b], p[b + 1], p[b + 2]).setColor(-1).setUv(p[b + 3], 1F)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0F, 1F, 0F);
+            }
+        });
     }
 
     /** The native paddle rotation as a change from the bone's built rotation, in degrees. */
@@ -655,6 +739,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             super.submit(state, poses, nodes, camera);
             return;
         }
+        if (state.rope != null) submitRope(state.rope, poses, nodes, state.lightCoords);
         poses.pushPose();
         try {
             if (state.hardcoded != null) applyHardcodedTransform(poses, state);
@@ -711,6 +796,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
         private float yaw, scale, nativeShadowRadius, pitch, hurtAngle, bubbleAngle;
         private BedrockHardcodedActor hardcoded;
+        private Rope rope;
         private int overlay;
         private BedrockBoneAnimation.Vector scriptScale;
         private List<Draw> draws = List.of();
@@ -725,6 +811,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private final UUID lifetime;
         private final BedrockWorldActorAppearance.Playback playback;
         private float age = Float.NaN, yaw, scale, shadowRadius;
+        private final float[] rowPrevious = new float[2], rowCurrent = new float[2];
+        private int rowTick = -1, ropeTick = -1, ropeTicks;
         private boolean failed, active, selected;
         private NativeActorMessage.Snapshot inputs;
         private BedrockWorldActorAppearance.Frame frame;
@@ -741,5 +829,6 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private record GeometryKey(ResourcePackStorage packs, String geometry) {}
     private record Draw(Model<EntityRenderState> model, RenderType type, boolean ignoreLighting, boolean useOverlay) {}
     private record WornArmor(EquipmentSlot slot, ItemStack stack) {}
+    private record Rope(RenderType type, float[] points, int count) {}
     private record HeldItem(ItemStackRenderState item, Matrix4f arm, boolean left, boolean baby) {}
 }
