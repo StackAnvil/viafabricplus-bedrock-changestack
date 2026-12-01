@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +23,16 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
     private List<Integer> data;
     private long revision;
     private final Map<String, Boolean> toggles = new HashMap<>();
+    private TextField textField;
+    private String text;
+    private final NativeInventoryHelp help;
+
+    /** A screen's single name editor, such as the cartography table's map name. */
+    interface TextField {
+        String value();
+
+        void edit(String value);
+    }
 
     NativeContainerPresentation(final ContainerUi program, final ContainerUi.Kind kind, final List<Integer> data) {
         this(program, kind, kind.containerSlots(), data);
@@ -32,6 +43,7 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
         this.program = program;
         this.kind = kind;
         this.containerSlots = containerSlots;
+        this.help = kind.helpTopic() >= 0 ? new NativeInventoryHelp(program::help) : null;
         this.data(data);
     }
 
@@ -45,17 +57,39 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
         }
     }
 
-    @Override public long revision() { return this.revision; }
+    @Override public long revision() {
+        // The edit box text can change from a local edit or a server acknowledgement, so compare it on each check.
+        if (this.textField != null && !this.textField.value().equals(this.text)) {
+            this.text = this.textField.value();
+            this.revision++;
+        }
+        return this.revision + (this.help == null ? 0 : this.help.revision());
+    }
+
+    NativeInventoryHelp help() { return this.help; }
+
+    void openHelp() {
+        if (this.help != null) this.help.open(this.kind.helpTopic());
+    }
 
     @Override
     public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
                          final Map<String, JsonElement> cursor, final Boolean showTags, final BundleTooltipUi.View tooltip) {
-        final var view = new ContainerUi.MenuView(menuId, this.kind, title, slots, cursor, this.data, this.containerSlots);
+        if (this.help != null && this.help.active()) return new Frame(this.help.resolve(), this.containerSlots, Map.of(), Map.of());
+        // The authored edit box draws its own label from #text_box_item_name, the binding the screen controller supplies.
+        final Map<String, JsonElement> bindings = this.textField == null ? cursor : withText(cursor, this.textField.value());
+        final var view = new ContainerUi.MenuView(menuId, this.kind, title, slots, bindings, this.data, this.containerSlots);
         var scene = this.program.resolve(view, tooltip, this.toggles);
         if (scene != null && this.defaults(scene.getAsJsonObject("root")))
             scene = this.program.resolve(view, tooltip, this.toggles);
         if (scene == null) throw new IllegalArgumentException("Unresolved native inventory presentation");
         return new Frame(scene, this.containerSlots, Map.of(), Map.of());
+    }
+
+    private static Map<String, JsonElement> withText(final Map<String, JsonElement> cursor, final String text) {
+        final Map<String, JsonElement> bindings = new HashMap<>(cursor);
+        bindings.put("#text_box_item_name", new JsonPrimitive(text));
+        return bindings;
     }
 
     private boolean defaults(final JsonObject node) {
@@ -75,6 +109,10 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
     }
 
     boolean localControls() { return !this.toggles.isEmpty(); }
+
+    TextField textField() { return this.textField; }
+
+    void textField(final TextField field) { this.textField = field; }
 
     boolean toggles(final Map<String, Boolean> values) {
         boolean changed = false;

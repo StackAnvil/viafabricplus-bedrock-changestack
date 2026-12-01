@@ -18,6 +18,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.DispenserMenu;
@@ -291,6 +292,7 @@ public final class BedrockNativeContainers {
             case HOPPER -> menu instanceof HopperMenu;
             case BREWING_STAND -> menu instanceof BrewingStandMenu;
             case GRINDSTONE -> menu instanceof GrindstoneMenu;
+            case CARTOGRAPHY -> menu instanceof CartographyTableMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
             case LOGICAL_CHEST -> false;
         };

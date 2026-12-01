@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockCartographyScreen;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventorySourceState.Source;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
@@ -163,6 +164,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     boolean presents(final NativeInventoryPresentation candidate) { return this.presentation == candidate; }
     AbstractContainerScreen<?> original() { return this.ordinary; }
+
+    /** The hand-laid cartography screen this native screen presents, if any. */
+    public BedrockCartographyScreen cartography() {
+        return this.ordinary instanceof BedrockCartographyScreen cartography ? cartography : null;
+    }
     private List<ItemStack> previous = List.of();
     private ItemStack previousCarried = ItemStack.EMPTY;
     private boolean fallingBack;
@@ -240,6 +246,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         // Replacements share the original menu host, never a retired native renderer.
         this.ordinary = ordinary instanceof BedrockNativeContainerScreen nativeScreen
                 ? nativeScreen.original() : ordinary;
+        // The native cartography screen edits the map name through the hand-laid screen it replaces.
+        if (presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.CARTOGRAPHY
+                && this.ordinary instanceof BedrockCartographyScreen cartography)
+            container.textField(new NativeContainerPresentation.TextField() {
+                @Override public String value() { return cartography.mapName(); }
+                @Override public void edit(final String value) { cartography.editMapName(value); }
+            });
         this.owner = owner;
         this.presentation = presentation;
         this.nativeActions = nativeActions;
@@ -359,6 +372,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private NativeInventoryHelp help() {
         if (this.presentation instanceof NativePlayerPresentation player) return player.help();
         if (this.presentation instanceof NativeCookingPresentation cooking) return cooking.help();
+        if (this.presentation instanceof NativeContainerPresentation container) return container.help();
         return null;
     }
 
@@ -367,11 +381,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private void openHelp() {
         if (this.presentation instanceof NativePlayerPresentation player) player.openHelp();
         else if (this.presentation instanceof NativeCookingPresentation cooking) cooking.openHelp();
+        else if (this.presentation instanceof NativeContainerPresentation container) container.openHelp();
     }
 
     private boolean authoredController() {
         return this.presentation instanceof NativeCookingPresentation || this.presentation instanceof NativePlayerPresentation
-                || this.presentation instanceof NativeContainerPresentation container && container.localControls();
+                || this.presentation instanceof NativeContainerPresentation container && (container.localControls() || this.helping());
     }
 
     private boolean current() {
@@ -703,10 +718,16 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private String searchQuery() {
+        if (this.presentation instanceof NativeContainerPresentation container && container.textField() != null)
+            return container.textField().value();
         return this.presentation instanceof NativePlayerPresentation player ? player.query() : ((NativeCookingPresentation) this.presentation).query();
     }
 
     private boolean searchQuery(final String value) {
+        if (this.presentation instanceof NativeContainerPresentation container && container.textField() != null) {
+            container.textField().edit(value);
+            return true;
+        }
         if (this.presentation instanceof NativePlayerPresentation) {
             BedrockNativePlayerInventory.query(this.owner, this.menu, value);
             return true;
@@ -715,7 +736,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void reconcileSearch() {
-        if (!this.authoredController()) return;
+        if (!this.authoredController() && !(this.presentation instanceof NativeContainerPresentation container
+                && container.textField() != null)) return;
         this.searchBox = null;
         for (final var draw : this.draws) {
             if (!draw.box().node().type().equals("edit_box")) continue;
@@ -820,7 +842,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private void updateGeometry() {
         if (this.geometry != null && this.geometry.reusableFor(this.draws)) return;
         this.geometry = new NativeContainerGeometry(this.draws, this.sceneSlots.size(), this.recipeActions,
-                this.presentation instanceof NativeCookingPresentation && !this.helping(), this.presentation instanceof NativePlayerPresentation || this.helping());
+                this.presentation instanceof NativeCookingPresentation && !this.helping(), this.presentation instanceof NativePlayerPresentation || this.helping(),
+                this.help() != null);
         this.requireCoverage();
     }
 

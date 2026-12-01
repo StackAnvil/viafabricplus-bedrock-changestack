@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.inventory;
 
 import com.viaversion.viafabricplus.bedrock.screen.BedrockCartographyScreen;
+import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainerScreen;
 import net.minecraft.client.Minecraft;
 import net.raphimc.viabedrock.api.model.CartographyState;
 
@@ -16,9 +17,11 @@ public final class BedrockCartographyContext {
     private BedrockCartographyContext() {}
 
     public static void accept(final CartographyState state) {
-        if (Minecraft.getInstance().gui.screen() instanceof BedrockCartographyScreen screen
-            && screen.getMenu().containerId == state.windowId()) {
-            screen.accept(state);
+        final var current = Minecraft.getInstance().gui.screen();
+        final var screen = current instanceof BedrockNativeContainerScreen nativeScreen ? nativeScreen.cartography() : current;
+        if (screen instanceof BedrockCartographyScreen cartography
+            && cartography.getMenu().containerId == state.windowId()) {
+            cartography.accept(state);
         } else {
             pending = state;
         }

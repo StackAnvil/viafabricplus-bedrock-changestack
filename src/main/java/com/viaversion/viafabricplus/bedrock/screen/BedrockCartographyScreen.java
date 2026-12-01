@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCartographyImages;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyNameSynchronization;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockSlotPosition;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Button;
@@ -29,12 +30,14 @@ public final class BedrockCartographyScreen extends AbstractContainerScreen<Cart
     private CartographyState state;
     private EditBox nameField;
     private boolean applyingName;
+    private String mapName;
 
     public BedrockCartographyScreen(final CartographyTableMenu menu, final Inventory inventory, final Component title,
                                    final CartographyState state) {
         super(menu, inventory, title, 176, 220);
         this.state = state;
         this.names = new CartographyNameSynchronization(state.editAcknowledgements());
+        this.mapName = state.name();
         this.inventoryLabelY = 130;
         move(menu.getSlot(0), 8, 59);
         move(menu.getSlot(1), 8, 98);
@@ -52,7 +55,7 @@ public final class BedrockCartographyScreen extends AbstractContainerScreen<Cart
     @Override
     protected void init() {
         super.init();
-        final String previous = this.nameField == null ? this.state.name() : this.nameField.getValue();
+        final String previous = this.mapName;
         this.nameField = this.addRenderableWidget(new EditBox(this.font, this.leftPos + 9, this.topPos + 34,
             158, 14, Component.translatable("cartography.viafabricplus.map_name")));
         this.addRenderableWidget(Button.builder(Component.literal("×"), button -> this.onClose())
@@ -61,11 +64,20 @@ public final class BedrockCartographyScreen extends AbstractContainerScreen<Cart
         this.nameField.setMaxLength(30);
         this.nameField.setValue(previous);
         this.nameField.setResponder(name -> {
-            if (!this.applyingName && this.minecraft.getConnection() != null) {
-                this.names.edited();
-                this.minecraft.getConnection().send(new ServerboundRenameItemPacket(name));
-            }
+            if (!this.applyingName) this.editMapName(name);
         });
+    }
+
+    /** The map name this screen shows, also while a native screen presents it without initializing this one. */
+    public String mapName() { return this.mapName; }
+
+    public void editMapName(final String name) {
+        this.mapName = name;
+        final var connection = Minecraft.getInstance().getConnection();
+        if (connection != null) {
+            this.names.edited();
+            connection.send(new ServerboundRenameItemPacket(name));
+        }
     }
 
     @Override
@@ -76,13 +88,15 @@ public final class BedrockCartographyScreen extends AbstractContainerScreen<Cart
 
     public void accept(final CartographyState state) {
         this.state = state;
-        if (this.nameField != null && this.names.acknowledge(state.editAcknowledgements())
-            && !this.nameField.getValue().equals(state.name())) {
-            this.applyingName = true;
-            try {
-                this.nameField.setValue(state.name());
-            } finally {
-                this.applyingName = false;
+        if (this.names.acknowledge(state.editAcknowledgements()) && !this.mapName.equals(state.name())) {
+            this.mapName = state.name();
+            if (this.nameField != null) {
+                this.applyingName = true;
+                try {
+                    this.nameField.setValue(state.name());
+                } finally {
+                    this.applyingName = false;
+                }
             }
         }
     }
