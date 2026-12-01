@@ -126,8 +126,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (accepted == null || snapshot == null || !entity.isAlive() || entity.isInvisible()
                 || entity instanceof Avatar) return false;
         if (entity instanceof LivingEntity living) {
-            // Retain Java equipment, sleeping, riding, and death layers until they have native counterparts.
-            if (living.isPassenger()) return this.fallback(snapshot.identifier(), "riding");
+            // Retain Java equipment, sleeping and death layers until they have native counterparts. Riders draw
+            // natively: their graphs read query.is_riding, and the Java vehicle already places them in the seat.
             // Foxes curl through their native sleeping animation; other sleeping mobs keep Java's sleep layers.
             if (living.isSleeping() && !(entity instanceof Fox)) return this.fallback(snapshot.identifier(), "sleeping");
             // Held items draw at the native arm bones and humanoid armor follows the native bones, like the player's.
