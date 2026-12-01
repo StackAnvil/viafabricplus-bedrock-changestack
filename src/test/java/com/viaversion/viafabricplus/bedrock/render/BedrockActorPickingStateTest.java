@@ -41,6 +41,21 @@ class BedrockActorPickingStateTest {
     }
 
     @Test
+    void admitsARayThatCrossesOnlyThePaddingWithinReach() {
+        // Native 1.26.60.5: a boat at 10.7,121.375,14.7 (1.4 x 0.455, padded by 0.1) is hit from eye 10.5,122.62,10.5
+        // at 12.5 degrees of pitch, where the ray passes over the physical box and enters only the padded top.
+        final AABB padded = new AABB(9.9D, 120.9D, 13.9D, 11.5D, 121.555D, 15.5D);
+        final Vec3 start = new Vec3(10.5D, 122.62D, 10.5D);
+        final double pitch = Math.toRadians(12.5D);
+        final Vec3 end = start.add(0D, -Math.sin(pitch) * 5.7D, Math.cos(pitch) * 5.7D);
+        assertTrue(padded.clip(start, end).isPresent());
+        assertTrue(padded.deflate(.1F).clip(start, end).isEmpty());
+        assertTrue(BedrockActorPicking.withinReach(padded, .1F, start, end));
+        // The same ray with survival reach stops short of the physical box.
+        assertFalse(BedrockActorPicking.withinReach(padded, .1F, start, start.add(end.subtract(start).normalize().scale(3D))));
+    }
+
+    @Test
     void keepsNativeBlockReachIndependentOfTheHitSurface() {
         // Stone and fence share the center boundary despite different faces. The diagonal pair isolates radial reach.
         final BlockPos position = new BlockPos(-498, 65, -112);

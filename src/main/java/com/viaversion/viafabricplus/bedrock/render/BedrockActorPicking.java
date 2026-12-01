@@ -91,9 +91,13 @@ public final class BedrockActorPicking {
     }
 
     static boolean withinReach(final AABB pickedBounds, final float padding, final Vec3 start, final Vec3 end) {
-        // Padding changes the reported surface, not the physical candidate's reach.
+        // Padding changes the reported surface, not the physical candidate's reach. The ray may cross only the
+        // padding, so reach is the distance from the eye to the nearest point of the physical box.
         final AABB physical = pickedBounds.deflate(padding);
-        return physical.contains(start) || physical.clip(start, end).isPresent();
+        final double x = Math.max(Math.max(physical.minX - start.x, 0D), start.x - physical.maxX);
+        final double y = Math.max(Math.max(physical.minY - start.y, 0D), start.y - physical.maxY);
+        final double z = Math.max(Math.max(physical.minZ - start.z, 0D), start.z - physical.maxZ);
+        return x * x + y * y + z * z <= start.distanceToSqr(end);
     }
 
     public static HitResult filterBlockHit(final HitResult hit, final Vec3 eye, final double reach) {
