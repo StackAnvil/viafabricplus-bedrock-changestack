@@ -71,4 +71,12 @@ final class BedrockEmoteChannelLifecycleTest {
             }
         }
     }
+
+    @Test
+    void emptyAndInvalidWheelSlotsHaveNoEmoteWhileValidSlotsKeepTheirPackId() {
+        final UUID emote = UUID.fromString("4c8ae710-df2e-47cd-814d-cc7bf21a3d67");
+        final UUID[] ids = BedrockEmotePlayback.wheelIds(List.of("", "not-an-emote", emote + "/variant", emote.toString()));
+        assertArrayEquals(new UUID[]{null, null, emote, emote}, ids);
+        assertArrayEquals(new UUID[4], BedrockEmotePlayback.wheelIds(List.of("")), "A short wheel leaves its remaining slots empty");
+    }
 }

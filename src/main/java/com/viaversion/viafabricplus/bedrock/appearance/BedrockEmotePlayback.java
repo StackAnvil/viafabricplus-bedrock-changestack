@@ -53,6 +53,8 @@ public final class BedrockEmotePlayback {
     private static final int MUTE_EMOTE_CHAT = 2;
     private static List<String> names = List.of("", "", "", "");
     private static List<String> wheel = BedrockCharacterProfiles.defaultEmoteIds();
+    // Parsed once per wheel change. Ticks, the wheel screen and advertisements read these slots every frame or tick.
+    private static UUID[] wheelIds = wheelIds(wheel);
     private static BedrockAuthManager account;
     private static volatile UserConnection connection;
     private static Connection networkConnection;
@@ -153,6 +155,7 @@ public final class BedrockEmotePlayback {
             ASSETS.clear();
             PLAYING.clear();
             wheel = BedrockCharacterProfiles.defaultEmoteIds();
+            wheelIds = wheelIds(wheel);
             names = List.of("", "", "", "");
             REQUESTS.clear();
             ANNOUNCEMENTS.clear();
@@ -226,6 +229,7 @@ public final class BedrockEmotePlayback {
                                                         }
                                                     }
                                                     wheel = result.wheel();
+                                                    wheelIds = wheelIds(wheel);
                                                     names =
                                                             wheel.stream()
                                                                     .map(
@@ -356,12 +360,22 @@ public final class BedrockEmotePlayback {
     }
 
     private static UUID wheelId(final int slot) {
-        final String id = wheel.get(slot).split("/", 2)[0];
-        try {
-            return UUID.fromString(id);
-        } catch (IllegalArgumentException e) {
-            return null;
+        return wheelIds[slot];
+    }
+
+    /** Empty slots have no emote and stay null without a parse attempt; other invalid entries are also null. */
+    static UUID[] wheelIds(final List<String> wheel) {
+        final UUID[] ids = new UUID[4];
+        for (int slot = 0; slot < ids.length && slot < wheel.size(); slot++) {
+            final String id = wheel.get(slot).split("/", 2)[0];
+            if (id.isEmpty()) continue;
+            try {
+                ids[slot] = UUID.fromString(id);
+            } catch (IllegalArgumentException e) {
+                ids[slot] = null;
+            }
         }
+        return ids;
     }
 
     public static void play(final int slot) {
