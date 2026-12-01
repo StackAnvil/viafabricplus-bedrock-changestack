@@ -57,7 +57,6 @@ import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.Llama;
 import net.minecraft.world.entity.animal.feline.Cat;
-import net.minecraft.world.entity.animal.fox.Fox;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -126,10 +125,10 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (accepted == null || snapshot == null || !entity.isAlive() || entity.isInvisible()
                 || entity instanceof Avatar) return false;
         if (entity instanceof LivingEntity living) {
-            // Retain Java equipment, sleeping and death layers until they have native counterparts. Riders draw
-            // natively: their graphs read query.is_riding, and the Java vehicle already places them in the seat.
-            // Foxes curl through their native sleeping animation; other sleeping mobs keep Java's sleep layers.
-            if (living.isSleeping() && !(entity instanceof Fox)) return this.fallback(snapshot.identifier(), "sleeping");
+            // Retain Java equipment and death layers until they have native counterparts. Riders and sleepers draw
+            // natively: their graphs read query.is_riding and query.is_sleeping (the villager's get_in_bed, the fox's
+            // curl), an actor without a sleep animation keeps its pose like the native client, and the Java entity
+            // already sits in the seat or lies at the bed position.
             // Held items draw at the native arm bones and humanoid armor follows the native bones, like the player's.
             // Body equipment and other worn items keep Java rendering.
             for (final var slot : EquipmentSlot.values()) {

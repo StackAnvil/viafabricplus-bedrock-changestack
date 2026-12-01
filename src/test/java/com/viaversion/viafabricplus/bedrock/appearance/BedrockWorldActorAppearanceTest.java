@@ -110,6 +110,37 @@ final class BedrockWorldActorAppearanceTest {
     }
 
     @Test
+    void bundledWardenGlowLayersTakeTheirControllerAlpha() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:warden");
+        final var actor = new BedrockWorldActorAppearance(resources, "minecraft:warden").playback();
+        final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:warden", "", 1F, Set.of(), 0, 0, null, Map.of(), 1L, 0L, Map.of());
+        final Map<String, Object> queries = new HashMap<>(BedrockActorQueries.nativeState(state));
+        for (final String query : List.of("body_y_rotation", "vertical_speed", "target_x_rotation", "target_y_rotation",
+                "head_x_rotation", "head_y_rotation", "modified_distance_moved", "modified_move_speed", "ground_speed",
+                "delta_time", "hurt_time", "swim_amount")) queries.put(query, 0F);
+        queries.put("is_alive", true);
+        queries.put("is_on_ground", true);
+        for (final String query : List.of("is_in_water", "is_in_lava", "is_in_ui", "is_first_person", "is_baby")) queries.put(query, false);
+        queries.put("position_delta", (BedrockActorAnimation.Query) _ -> 0F);
+        // No recent vibration answers 0.5 seconds, which ends the 0.5 second tendril animation.
+        queries.put("time_since_last_vibration_detection", .5F);
+        queries.put("heartbeat_phase", .25F);
+        queries.put("life_time", 1F);
+        final var frame = actor.sample(1, new BedrockActorAnimation.Frame(queries, Map.of()), false);
+        assertNotNull(frame, () -> "missing " + actor.missingQueries() + ", unsupported " + actor.unsupported());
+        final Map<String, Float> alpha = new HashMap<>();
+        for (final var draw : frame.draws()) if (draw.tint() != null) alpha.put(draw.surface().controller(), draw.tint().alpha());
+        // variable.bob is life_time * 20, so the spots pulse with 0.25 * cos(51.56 degrees) and its opposite phase.
+        assertEquals(.7F, alpha.get("controller.render.warden_bioluminescent_layer"), .001F);
+        assertEquals(.25F * (float) Math.cos(Math.toRadians(20 * 2.578)), alpha.get("controller.render.warden_spots_1"), .001F);
+        assertEquals(0F, alpha.get("controller.render.warden_spots_2"), .001F);
+        assertEquals(0F, alpha.get("controller.render.warden_tendrils"), .001F);
+        assertEquals(.6F, alpha.get("controller.render.warden_heart"), .001F);
+    }
+
+    @Test
     void anActorOutsideTheViewKeepsItsLastDrawsUntilSelectedAgain() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:cat");
