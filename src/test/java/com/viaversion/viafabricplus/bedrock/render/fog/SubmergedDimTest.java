@@ -32,6 +32,14 @@ class SubmergedDimTest {
     }
 
     @Test
+    void lavaAtLightZeroHalvesTheColor() {
+        final var dim = new SubmergedDim();
+        for (int tick = 0; tick < 200; tick++) dim.tick(true, false, BedrockLightmapMath.levels(false).at(0));
+        // Inside lava the client read 0.5 and drew the lava fog (153, 26, 0) as (76, 13, 0).
+        assertEquals(0.5F, dim.factor(1F), 0.0001F);
+    }
+
+    @Test
     void theEndNeverDims() {
         final var dim = new SubmergedDim();
         for (int tick = 0; tick < 50; tick++) dim.tick(true, true, 0F);

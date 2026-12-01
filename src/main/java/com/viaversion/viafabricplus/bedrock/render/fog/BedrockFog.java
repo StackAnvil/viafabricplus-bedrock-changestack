@@ -53,9 +53,11 @@ public final class BedrockFog {
             final ClientLevel level = client.level;
             if (level != null && dimension != null && owner != null && owner == client.getConnection()) {
                 final Camera camera = client.gameRenderer.mainCamera();
-                final int light = level.getRawBrightness(camera.blockPosition(), level.getSkyDarken());
-                SUBMERGED.tick(camera.getFluidInCamera() == FogType.WATER, dimension == Dimension.END,
-                    BedrockLightmapMath.levels(dimension == Dimension.NETHER).at(light));
+                final FogType fluid = camera.getFluidInCamera();
+                // The client read light 0 inside lava, where Java reports the lava's own emission.
+                final int light = fluid == FogType.LAVA ? 0 : level.getRawBrightness(camera.blockPosition(), level.getSkyDarken());
+                SUBMERGED.tick(fluid == FogType.WATER || fluid == FogType.LAVA || fluid == FogType.POWDER_SNOW,
+                    dimension == Dimension.END, BedrockLightmapMath.levels(dimension == Dimension.NETHER).at(light));
             }
         });
         PayloadTypeRegistry.clientboundPlay().register(FogPayload.TYPE, FogPayload.CODEC);

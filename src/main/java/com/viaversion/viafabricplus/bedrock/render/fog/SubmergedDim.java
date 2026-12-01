@@ -8,10 +8,10 @@ package com.viaversion.viafabricplus.bedrock.render.fog;
 import net.minecraft.util.Mth;
 
 /**
- * Native dims the fog color by the camera brightness while the camera is in water. The tick updater 0x145366450 moves
- * the factor 10% per tick toward 0.5 + 0.5 * brightness in water and toward 1 elsewhere and in the End, keeping the
- * previous tick's value at +0x420 beside the current one at +0x41c. The fog reader multiplies the target color by it
- * (0x145373c6e..0x145373ca4) before the blend.
+ * Native dims the fog color by the camera brightness while the camera is in water, lava or powder snow (flag +0x969).
+ * The tick updater 0x145366450 moves the factor 10% per tick toward 0.5 + 0.5 * brightness in those media and toward 1
+ * elsewhere and in the End, keeping the previous tick's value at +0x420 beside the current one at +0x41c. The fog
+ * reader multiplies the target color by it (0x145373c6e..0x145373ca4) before the blend.
  */
 final class SubmergedDim {
     private float current = 1F;
@@ -23,13 +23,13 @@ final class SubmergedDim {
     }
 
     /**
-     * @param water whether the camera is in water
+     * @param medium whether the camera is in water, lava or powder snow
      * @param end whether the camera is in the End
      * @param brightness the dimension brightness ramp at the camera's light level, after sky darkening
      */
-    void tick(final boolean water, final boolean end, final float brightness) {
+    void tick(final boolean medium, final boolean end, final float brightness) {
         this.previous = this.current;
-        final float target = water && !end ? 0.5F + 0.5F * brightness : 1F;
+        final float target = medium && !end ? 0.5F + 0.5F * brightness : 1F;
         this.current += (target - this.current) * 0.1F;
     }
 
