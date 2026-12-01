@@ -1,0 +1,103 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SmithingTemplateItem;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * Draws the smithing screen's {@code equipment_preview_renderer}: a bare armor stand that wears the result. A native
+ * capture shows a static stand at the control's {@code rotation_x} and {@code rotation_y}, drawn beyond its 25 px box.
+ */
+final class NativeEquipmentPreview {
+    static final String RENDERER = "equipment_preview_renderer";
+    /** Native draws the stand about 42 units tall over its 25-unit box, so the region extends past the box. */
+    private static final float HEIGHT = 42F;
+    private static final float ARMOR_STAND_HEIGHT = 1.975F;
+    private final ArmorStandRenderState state = new ArmorStandRenderState();
+    private ItemStack shown = ItemStack.EMPTY;
+
+    NativeEquipmentPreview() {
+        this.state.entityType = EntityTypes.ARMOR_STAND;
+        this.state.showBasePlate = false;
+        this.state.showArms = true;
+    }
+
+    /** The native template type (0x14cc62be0): 1 for the netherite upgrade, 2 for an armor trim, otherwise 0. */
+    static int templateType(final ItemStack template) {
+        return templateType(template.getItem());
+    }
+
+    static int templateType(final Item template) {
+        if (template == Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) return 1;
+        return template instanceof SmithingTemplateItem ? 2 : 0;
+    }
+
+    void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final ItemStack result) {
+        if (!ItemStack.matches(result, this.shown)) this.equip(result);
+        final var node = box.node();
+        final float rotationX = node.number("rotation_x", 0F);
+        final float rotationY = node.number("rotation_y", 0F);
+        this.state.bodyRot = 180F - rotationY;
+        final var bounds = box.bounds();
+        final float centerX = bounds.x() + bounds.width() / 2F;
+        final float centerY = bounds.y() + bounds.height() / 2F;
+        final int x0 = Math.round(centerX - HEIGHT / 2F);
+        final int y0 = Math.round(centerY - HEIGHT / 2F);
+        final var angle = new Quaternionf().rotationXYZ((float) Math.toRadians(rotationX), 0F, (float) Math.PI);
+        graphics.entity(this.state, HEIGHT / ARMOR_STAND_HEIGHT, new Vector3f(0F, 1F, 0F), angle, null,
+                x0, y0, x0 + Math.round(HEIGHT), y0 + Math.round(HEIGHT));
+    }
+
+    /** Equip the result the way Java's smithing screen does, so trims, dyes and held tools render the same way. */
+    private void equip(final ItemStack result) {
+        this.shown = result.copy();
+        this.state.leftHandItemStack = ItemStack.EMPTY;
+        this.state.leftHandItemState.clear();
+        this.state.rightHandItemStack = ItemStack.EMPTY;
+        this.state.rightHandItemState.clear();
+        this.state.headEquipment = ItemStack.EMPTY;
+        this.state.headItem.clear();
+        this.state.chestEquipment = ItemStack.EMPTY;
+        this.state.legsEquipment = ItemStack.EMPTY;
+        this.state.feetEquipment = ItemStack.EMPTY;
+        if (result.isEmpty()) return;
+        final var equippable = result.get(DataComponents.EQUIPPABLE);
+        final EquipmentSlot slot = equippable == null ? EquipmentSlot.MAINHAND : equippable.slot();
+        final var minecraft = Minecraft.getInstance();
+        final var resolver = minecraft.getItemModelResolver();
+        switch (slot) {
+            case HEAD -> {
+                if (HumanoidArmorLayer.shouldRender(result, EquipmentSlot.HEAD)) this.state.headEquipment = result.copy();
+                else resolver.updateForTopItem(this.state.headItem, result, ItemDisplayContext.HEAD, minecraft.level, null, 0);
+            }
+            case CHEST -> this.state.chestEquipment = result.copy();
+            case LEGS -> this.state.legsEquipment = result.copy();
+            case FEET -> this.state.feetEquipment = result.copy();
+            case OFFHAND -> {
+                this.state.leftHandItemStack = result.copy();
+                resolver.updateForTopItem(this.state.leftHandItemState, result, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, minecraft.level, null, 0);
+            }
+            default -> {
+                this.state.rightHandItemStack = result.copy();
+                resolver.updateForTopItem(this.state.rightHandItemState, result, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, minecraft.level, null, 0);
+            }
+        }
+    }
+}

@@ -226,14 +226,14 @@ public final class NativeUiLayout {
     }
 
     private List<Size> children(final NativeUiScene.Node node, final float width, final float height) {
-        // Collection percentages use the complete grid, while default dimensions
-        // inherit a single cell. Nested controls then inherit that measured cell.
+        // Grid percentages use the complete grid, while default dimensions inherit a single cell. Nested controls
+        // then inherit that measured cell. Manual grids follow the same rule: the native smithing screen places each
+        // unsized slot panel of its [9, 1] recipe grid in its own column, while sized armor cells keep their extent.
         final float availableWidth = width;
         final float availableHeight = height;
         final List<Size> result = new ArrayList<>();
         final List<Measurement> environments = new ArrayList<>();
-        final Grid collection = node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty()
-            ? this.grid(node, width, height) : null;
+        final Grid collection = node.type().equals("grid") ? this.grid(node, width, height) : null;
         final float defaultWidth = collection == null ? width : width / collection.columns;
         final float defaultHeight = collection == null ? height : height / collection.rows;
         for (final var child : node.children()) {

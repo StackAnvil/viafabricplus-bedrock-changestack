@@ -82,7 +82,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     "progress_bar_renderer",
                     "flying_item_renderer",
                     "live_horse_renderer", "live_player_renderer", "bundle_tooltip_renderer",
-                    NativeUiRenderer.GRADIENT_RENDERER);
+                    NativeEquipmentPreview.RENDERER, NativeUiRenderer.GRADIENT_RENDERER);
     private static final Map<String, SlotInput> PLAYER_SLOT_INPUTS = Map.of(
             "button.container_take_all_place_all", new SlotInput(ContainerInput.PICKUP, 0),
             "button.container_take_half_place_one", new SlotInput(ContainerInput.PICKUP, 1),
@@ -164,6 +164,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     boolean presents(final NativeInventoryPresentation candidate) { return this.presentation == candidate; }
     AbstractContainerScreen<?> original() { return this.ordinary; }
+
+    private final NativeEquipmentPreview equipmentPreview = new NativeEquipmentPreview();
 
     /** The hand-laid cartography screen this native screen presents, if any. */
     public BedrockCartographyScreen cartography() {
@@ -402,6 +404,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.showTags = this.showTags();
         if (this.authoredController()) this.tooltipData(NativeInventorySourceState.CURSOR);
         else NativeInventoryItemPresentation.requireTooltip(this.menu.getCarried());
+        if (this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.SMITHING_TABLE)
+            container.data(List.of(NativeEquipmentPreview.templateType(this.menu.getSlot(0).getItem())));
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (int index = 0; index < this.sceneSlots.size(); index++) slots.add(new ContainerUi.Slot(index,
                 NativeInventoryItemPresentation.values(this.cookingHold.preview(index, this.sceneSlots.get(index).getItem()), false, this.showTags)));
@@ -1088,6 +1092,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     else if (box.node().type().equals("custom")
                             && (custom.equals("live_horse_renderer") || custom.equals("live_player_renderer")))
                         this.renderer.portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
+                    else if (box.node().type().equals("custom") && custom.equals(NativeEquipmentPreview.RENDERER)
+                            && this.menu.slots.size() > 3)
+                        this.equipmentPreview.draw(graphics, box, this.menu.getSlot(3).getItem());
                     else {
                         this.renderer.draw(graphics, draw, this.lifecycle.animations());
                         if (this.search != null && this.searchBox != null && box.node() == this.searchBox.node())
