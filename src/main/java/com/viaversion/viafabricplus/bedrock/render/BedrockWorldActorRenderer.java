@@ -13,6 +13,8 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockCatAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockHardcodedActor;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemTextures;
+import net.minecraft.core.registries.BuiltInRegistries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockWorldActorAppearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -90,6 +92,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private static final EquipmentSlot[] EQUIPMENT_SLOTS = EquipmentSlot.values();
     private static final HumanoidArm[] ARMS = HumanoidArm.values();
     private final Map<Entity, Actor> actors = new WeakHashMap<>();
+    private final Map<TextureKey, Model<EntityRenderState>> itemModels = new HashMap<>();
+    private final Map<ResourcePackStorage, BedrockActorMaterialDefinitions> itemMaterials = new HashMap<>();
     /** Item entities and falling blocks drawn by the native paths, with their Java renderer for its block state. */
     private final Map<Entity, EntityRenderer<Entity, ?>> nativeItems = new WeakHashMap<>();
     private final Set<String> reported = new HashSet<>();
@@ -118,6 +122,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     public void clear() {
         this.textures.values().forEach(Minecraft.getInstance().getTextureManager()::release);
         this.textures.clear(); this.models.clear(); this.renderTypes.clear(); this.actors.clear(); this.appearances.clear(); this.nativeItems.clear();
+        this.itemModels.clear(); this.itemMaterials.clear();
         this.reported.clear();
         this.locators.clear(); this.effectModels.clear();
         this.accepted = null; this.level = null;
@@ -638,6 +643,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         Minecraft.getInstance().getItemModelResolver().updateForTopItem(render, stack, ItemDisplayContext.NONE, item.level(), item, item.getId());
         if (render.isEmpty()) return;
         state.item = render;
+        state.itemMesh = render.usesBlockLight() ? null : this.itemMesh(stack, item, partial);
         final float time = (item.getAge() + partial) * .05F;
         // The native renderer skips the 0.2 lift only for items with an untraced flag (Item + 0x131 bit 0); a native
         // capture shows swords, sprites and blocks all lifted.
@@ -646,6 +652,65 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         state.itemScale = render.usesBlockLight() ? .25F : .3F;
         final int count = stack.getCount();
         state.itemCopies = count < 2 ? 1 : count < 6 ? 2 : count < 21 ? 3 : 4;
+    }
+
+    /**
+     * The native flat item mesh with its Bedrock icon, or null when no Bedrock icon exists for the item, such as a
+     * server's custom item without a vanilla icon. Block items keep the block model that StackAnvil uses for terrain.
+     */
+    private ItemMesh itemMesh(final ItemStack stack, final ItemEntity item, final float partial) {
+        final var accepted = BedrockActorResources.get();
+        if (accepted == null) return null;
+        final var icons = BedrockItemTextures.get(accepted);
+        if (icons == null) return null;
+        final var icon = icons.icon(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        if (icon == null) return null;
+        final var key = new TextureKey(icons.packs(), icon.path());
+        final var model = this.itemModels.computeIfAbsent(key, _ -> {
+            try {
+                return BedrockGeometry.entityModel(BedrockItemActorMeshes.mesh(icon), Set.of("item"));
+            } catch (RuntimeException unsupported) {
+                return null;
+            }
+        });
+        if (model == null) return null;
+        final var materials = this.itemMaterials.computeIfAbsent(icons.packs(), BedrockActorMaterialDefinitions::load);
+        final boolean foil = stack.hasFoil();
+        final var material = materials.worldActorMaterial(foil ? "entity_alphatest_glint" : "entity_alphatest", null, null).orElse(null);
+        if (material == null) return null;
+        final List<Identifier> bindings = new ArrayList<>();
+        bindings.add(this.registeredTexture(key, icon.image()));
+        if (material.textureCount() > 1) {
+            final String glint = "textures/misc/enchanted_item_glint";
+            final var glintImage = icons.image(glint);
+            if (glintImage == null) return null;
+            bindings.add(this.registeredTexture(new TextureKey(icons.packs(), glint), glintImage));
+        }
+        final RenderType type;
+        if (material.glint()) {
+            final var frame = BedrockActorGlintFrames.current() != null ? BedrockActorGlintFrames.current()
+                    : new BedrockActorGlintFrames.Frame((item.tickCount + partial) / 20F, .5F, .5F);
+            type = BedrockActorRenderTypes.createFrameGlint(bindings, material, false, 1F, frame, .5F, .5F,
+                    BedrockActorRenderTypes.usesNetherLighting());
+        } else {
+            type = this.renderTypes.computeIfAbsent(new MaterialKey(bindings, material, false, 1F, BedrockActorUvTransform.IDENTITY,
+                    BedrockActorRenderTypes.usesNetherLighting(), null), materialKey -> BedrockActorRenderTypes.create(materialKey.textures(),
+                    materialKey.material(), false, 1F, materialKey.uv(), materialKey.nether(), null));
+        }
+        return new ItemMesh(model, type);
+    }
+
+    private Identifier registeredTexture(final TextureKey key, final java.awt.image.BufferedImage image) {
+        return this.textures.computeIfAbsent(key, _ -> {
+            final var pixels = new NativeImage(image.getWidth(), image.getHeight(), false);
+            for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
+                final int argb = image.getRGB(x, y);
+                pixels.setPixelABGR(x, y, (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF));
+            }
+            final var id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", this.textureRoot + "item_" + this.textures.size());
+            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+            return id;
+        });
     }
 
     private static void submitItem(final State state, final PoseStack poses, final SubmitNodeCollector nodes) {
@@ -661,7 +726,13 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                     final int at = (copy - 1) * 3;
                     poses.translate(ITEM_COPY_OFFSETS[at] * spread, ITEM_COPY_OFFSETS[at + 1] * spread, ITEM_COPY_OFFSETS[at + 2] * spread);
                 }
-                state.item.submit(poses, nodes, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+                if (state.itemMesh != null) {
+                    // Native geometry space: the mesh is in pixels with y up, centered on its origin.
+                    poses.scale(-1F, -1F, 1F);
+                    poses.translate(0F, -1.5F, 0F);
+                    nodes.submitModel(state.itemMesh.model(), state, poses, state.itemMesh.type(), state.lightCoords,
+                            OverlayTexture.NO_OVERLAY, state.outlineColor);
+                } else state.item.submit(poses, nodes, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
                 poses.popPose();
             }
         } finally { poses.popPose(); }
@@ -890,6 +961,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private BedrockHardcodedActor hardcoded;
         private Rope rope;
         private ItemStackRenderState item;
+        private ItemMesh itemMesh;
         private MovingBlockRenderState movingBlock;
         private float itemBob, itemSpin, itemScale;
         private int itemCopies;
@@ -926,5 +998,6 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private record Draw(Model<EntityRenderState> model, RenderType type, boolean ignoreLighting, boolean useOverlay) {}
     private record WornArmor(EquipmentSlot slot, ItemStack stack) {}
     private record Rope(RenderType type, float[] points, int count) {}
+    private record ItemMesh(Model<EntityRenderState> model, RenderType type) {}
     private record HeldItem(ItemStackRenderState item, Matrix4f arm, boolean left, boolean baby) {}
 }
