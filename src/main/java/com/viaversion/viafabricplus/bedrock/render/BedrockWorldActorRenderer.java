@@ -43,6 +43,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -313,6 +314,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         // Native query.swell_amount (0x142cb4fe0) interpolates the client swell and divides by 28. Creepers swell like
         // Creeper.getSwelling. Only ClientWitherBossTickDeathSystem (0x144ae8ee0) grows a wither's swell, by 1 per tick
         // of its death animation, so it follows the Java client death ticks.
+        // The dragon's wing flap and death animation read its flap time and death ticks.
+        if (entity instanceof EnderDragon dragon) {
+            queries.put("wing_flap_position", Mth.lerp(partial, dragon.oFlapTime, dragon.flapTime));
+            queries.put("death_ticks", (float) dragon.dragonDeathTime);
+        }
         if (entity instanceof Creeper creeper) queries.put("swell_amount", creeper.getSwelling(partial));
         else if (entity instanceof WitherBoss wither) queries.put("swell_amount", witherSwell(wither.deathTime, partial));
         // Native query.fuse_time is -1 until a sulfur cube is primed, then the remaining fuse ticks.
@@ -389,6 +395,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         return null;
     }
 
+    private static final int DRAGON_HISTORY_FRAMES = 24;
+
     static Map<String, Float> actorVariables(final Entity entity, final NativeActorMessage.Snapshot snapshot, final float partial) {
         if (snapshot != null && "minecraft:tropicalfish".equals(snapshot.identifier())) {
             // Native fish copy their variant and mark_variant into the two controller variables.
@@ -422,6 +430,17 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             // The native engine copies POSE_INDEX and HURT into the variables that the vanilla pose and wiggle controllers read.
             return Map.of("armor_stand.pose_index", actorData(snapshot, ActorDataIds.POSE_INDEX),
                     "armor_stand.hurt_time", actorData(snapshot, ActorDataIds.HURT));
+        }
+        if (entity instanceof EnderDragon dragon) {
+            // The vanilla dragon scripts read the engine's flight history as historical_frame_N.rot_y and .pos_y
+            // (frames 0 to 23); Java keeps the same history for its dragon renderer.
+            final Map<String, Float> history = new HashMap<>();
+            for (int frame = 0; frame < DRAGON_HISTORY_FRAMES; frame++) {
+                final var sample = dragon.flightHistory.get(frame, partial);
+                history.put("historical_frame_" + frame + ".rot_y", sample.yRot());
+                history.put("historical_frame_" + frame + ".pos_y", (float) sample.y());
+            }
+            return Map.copyOf(history);
         }
         if (entity instanceof Shulker shulker) {
             return Map.of("shulker.peekamount", shulker.getClientPeekAmount(partial),

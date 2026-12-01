@@ -106,8 +106,8 @@ final class BedrockActorAnimationTest {
                 "v.counter=0;" + "v.counter=v.counter+1;".repeat(240),
                 "return v.counter;"));
         assertEquals(240, molang.value(script).getAsNumber());
-        assertThrows(IOException.class, () -> BedrockMolang.Program.script(List.of(" ".repeat(16385))));
-        assertThrows(IOException.class, () -> BedrockMolang.Program.script(List.of(" ".repeat(8193), " ".repeat(8193))));
+        assertThrows(IOException.class, () -> BedrockMolang.Program.script(List.of(" ".repeat(65537))));
+        assertThrows(IOException.class, () -> BedrockMolang.Program.script(List.of(" ".repeat(32769), " ".repeat(32769))));
     }
 
     @Test

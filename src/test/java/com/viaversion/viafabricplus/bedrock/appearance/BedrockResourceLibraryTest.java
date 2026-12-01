@@ -522,7 +522,7 @@ final class BedrockResourceLibraryTest {
                         .get("head")
                         .position());
         final var oversized = new JsonArray();
-        for (int line = 0; line < 5; line++) oversized.add(" ".repeat(4096));
+        for (int line = 0; line < 17; line++) oversized.add(" ".repeat(4096));
         assertThrows(IOException.class, () -> BedrockMolang.Program.script(oversized));
         final var invalid = new JsonArray();
         invalid.add(new JsonObject());

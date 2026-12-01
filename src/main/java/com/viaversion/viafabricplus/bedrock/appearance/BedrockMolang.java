@@ -261,6 +261,13 @@ final class BedrockMolang {
     }
 
     record Program(float constant, List<Expression> expressions) {
+        /**
+         * Bounds for one actor's combined script lines. The vanilla 1.26.60.5 ender dragon's pre_animation has 176
+         * lines and 23,434 characters, so the limits leave room above it while still rejecting runaway packs.
+         */
+        private static final int MAX_SCRIPT_LENGTH = 65536;
+        private static final int MAX_SCRIPT_NODES = 8192;
+
         static Program parse(final JsonElement json, final float fallback) throws IOException {
             return parse(json, fallback, 4096, 512);
         }
@@ -273,11 +280,11 @@ final class BedrockMolang {
             for (final JsonElement line : json.getAsJsonArray()) {
                 if (!line.isJsonPrimitive()
                         || !line.getAsJsonPrimitive().isString()
-                        || combined.length() + line.getAsString().length() > 16384)
+                        || combined.length() + line.getAsString().length() > MAX_SCRIPT_LENGTH)
                     throw new IOException("Invalid actor animation script");
                 combined.append(line.getAsString());
             }
-            return parse(new com.google.gson.JsonPrimitive(combined.toString()), 0, 16384, 2048);
+            return parse(new com.google.gson.JsonPrimitive(combined.toString()), 0, MAX_SCRIPT_LENGTH, MAX_SCRIPT_NODES);
         }
 
         static Program script(final List<String> lines) throws IOException {

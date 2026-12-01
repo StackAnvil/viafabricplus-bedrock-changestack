@@ -142,6 +142,26 @@ final class BedrockWorldActorAppearanceTest {
         assertTrue(firstDraw(trident).material().glint());
     }
 
+    @Test
+    void bundledEnderDragonSamplesItsLongScriptAndFlightHistory() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        // The dragon's pre_animation is 176 lines and 23,434 characters long.
+        final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:ender_dragon");
+        final var actor = new BedrockWorldActorAppearance(resources, "minecraft:ender_dragon").playback();
+        final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:ender_dragon", "", 1F, Set.of(), 0, 0, null, Map.of(), 1L, 0L, Map.of());
+        final Map<String, Object> queries = new HashMap<>(BedrockActorQueries.nativeState(state));
+        for (final String query : List.of("wing_flap_position", "death_ticks", "frame_alpha")) queries.put(query, 0F);
+        final Map<String, Float> variables = new HashMap<>();
+        for (int frame = 0; frame < 24; frame++) {
+            variables.put("historical_frame_" + frame + ".rot_y", frame * 2F);
+            variables.put("historical_frame_" + frame + ".pos_y", 64F);
+        }
+        final var frame = actor.sample(0, new BedrockActorAnimation.Frame(queries, variables), false);
+        assertNotNull(frame, () -> "missing " + actor.missingQueries() + ", unsupported " + actor.unsupported());
+        assertFalse(frame.draws().isEmpty());
+    }
+
     private static BedrockWorldActorAppearance.Draw firstDraw(final BedrockWorldActorAppearance.Playback actor) throws Exception {
         final var draws = actor.select();
         assertNotNull(draws, actor::unsupported);
