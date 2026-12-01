@@ -53,6 +53,7 @@ public final class BedrockSettings {
     private final BooleanSetting muteEmoteChat;
     private final BooleanSetting alwaysUseJavaHand;
     private final BooleanSetting allowCameraShake;
+    private final BooleanSetting nativeMouseSensitivity;
     private final EnumSetting<NativeUiScale> nativeUiScale;
     private final BooleanSetting nativeInventoryScreens;
     private final ResourceReloadingBooleanSetting bedrockFonts;
@@ -79,6 +80,7 @@ public final class BedrockSettings {
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
         this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
+        this.nativeMouseSensitivity = group.registerBoolean("native_mouse_sensitivity", true);
         this.nativeUiScale = group.registerEnum("native_ui_scale", NativeUiScale.DEFAULT);
         this.nativeInventoryScreens = group.registerBoolean("native_inventory_screens", true);
         this.bedrockFonts = new ResourceReloadingBooleanSetting("bedrock_fonts", true);
@@ -93,7 +95,7 @@ public final class BedrockSettings {
         this.hideAmbientCaptions = group.registerBoolean("hide_ambient_captions", false);
         this.captionDuration = group.registerEnum("caption_duration", CaptionDuration.ONE_AND_A_HALF_SECONDS);
         this.captionPosition = group.registerEnum("caption_position", CaptionPosition.TOP_RIGHT);
-        // Only presentation choices with a Java Edition counterpart belong here. Sizing, input,
+        // Only choices with a Java Edition counterpart belong here. Sizing, cooking control,
         // particle and caption preferences stay independent of the presets.
         this.feelChoices = List.of(
             new FeelPreset.Choice(this.nativeInventoryScreens, true),
@@ -101,6 +103,7 @@ public final class BedrockSettings {
             new FeelPreset.Choice(this.nativeNameTags, true),
             new FeelPreset.Choice(this.nativeSidebar, true),
             new FeelPreset.Choice(this.allowCameraShake, true),
+            new FeelPreset.Choice(this.nativeMouseSensitivity, true),
             new FeelPreset.Choice(this.alwaysUseJavaHand, false));
     }
 
@@ -130,6 +133,8 @@ public final class BedrockSettings {
     }
 
     public BooleanSetting allowCameraShake() { return this.allowCameraShake; }
+
+    public BooleanSetting nativeMouseSensitivity() { return this.nativeMouseSensitivity; }
 
     public EnumSetting<NativeUiScale> nativeUiScale() { return this.nativeUiScale; }
 

@@ -413,6 +413,7 @@
   "bedrock_settings.viafabricplus.native_cooking_controls.touch": "Touch",
   "bedrock_settings.viafabricplus.native_ui_scale.default": "Default (0)",
   "bedrock_settings.viafabricplus.allow_camera_shake": "Allow camera shake",
+  "bedrock_settings.viafabricplus.native_mouse_sensitivity": "Bedrock mouse sensitivity",
   "bedrock_settings.viafabricplus.particle_view_distance": "Particle render distance",
   "bedrock_settings.viafabricplus.captions": "Bedrock closed captions",
   "bedrock_settings.viafabricplus.hide_own_captions": "Hide captions for your sounds",
