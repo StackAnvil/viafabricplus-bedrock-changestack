@@ -43,7 +43,7 @@ public abstract class MixinBedrockFog {
 
     @WrapOperation(method = "computeFogColor", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getWaterVision()F"))
     private float nativeWaterVision(final LocalPlayer player, final Operation<Float> original, @Local(argsOnly = true) final Camera camera) {
-        // Native water fog has its own transition and depth rules and no Java water-vision brightening.
+        // Native water fog has its own transition, depth and camera-light brightening rules (UnderwaterLight).
         return BedrockFog.nativeWater(camera) ? 0F : original.call(player);
     }
 }

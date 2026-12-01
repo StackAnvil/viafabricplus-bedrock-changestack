@@ -31,6 +31,8 @@ import org.joml.Vector3f;
 public final class BedrockFog {
     private static final FogSession SESSION = new FogSession();
     private static final FogFrame STATE = new FogFrame();
+    private static final UnderwaterLight UNDERWATER = new UnderwaterLight();
+    private static final SubmergedDim SUBMERGED = new SubmergedDim();
     private static @Nullable ClientPacketListener owner;
     /** Native fog after the latest frame's blend, or null when that frame used Java fog. */
     private static @Nullable FogSetting frame;
@@ -46,7 +48,15 @@ public final class BedrockFog {
 
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (BedrockLightmapExtractor.dimension(client) == Dimension.END) BedrockEndSkyTexture.tick();
+            final Dimension dimension = BedrockLightmapExtractor.dimension(client);
+            if (dimension == Dimension.END) BedrockEndSkyTexture.tick();
+            final ClientLevel level = client.level;
+            if (level != null && dimension != null && owner != null && owner == client.getConnection()) {
+                final Camera camera = client.gameRenderer.mainCamera();
+                final int light = level.getRawBrightness(camera.blockPosition(), level.getSkyDarken());
+                SUBMERGED.tick(camera.getFluidInCamera() == FogType.WATER, dimension == Dimension.END,
+                    BedrockLightmapMath.levels(dimension == Dimension.NETHER).at(light));
+            }
         });
         PayloadTypeRegistry.clientboundPlay().register(FogPayload.TYPE, FogPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
@@ -103,12 +113,19 @@ public final class BedrockFog {
             transition = FogStack.resolveTransition(SESSION.snapshot(), medium, biomeKeys, distance);
             transition = transition.withInitial(modulate(transition.initial(), dimension, time));
         }
-        // Native modulates the clock color before the blend (0x145373c82 precedes the blend at 0x145373e20).
-        frame = STATE.advance(water, fluid == FogType.LAVA, fluid == FogType.POWDER_SNOW, modulate(target, dimension, time),
+        // Native multiplies the target color by the submerged dim (0x145373c82) before the blend at 0x145373e20.
+        final float dim = SUBMERGED.factor(Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
+        final FogSetting modulated = modulate(target, dimension, time);
+        frame = STATE.advance(water, fluid == FogType.LAVA, fluid == FogType.POWDER_SNOW,
+            modulated.withColor(modulated.red() * dim, modulated.green() * dim, modulated.blue() * dim),
             transition, seconds, (float) camera.position().y, level.getSeaLevel());
         frameDistance = distance;
         frameAir = medium.equals("air");
         final var color = new Vector3f(frame.red(), frame.green(), frame.blue());
+        if (water) {
+            UNDERWATER.advance(level.getRawBrightness(camera.blockPosition(), 0), level.getSkyDarken());
+            UNDERWATER.brighten(color);
+        }
         if (dimension == Dimension.OVERWORLD && fluid == FogType.NONE) {
             final var forward = camera.forwardVector();
             applySunrise(color, BedrockLightmapMath.overworldAngle(time, 0F), forward.x(), forward.y(), weatherWeight);
@@ -154,6 +171,8 @@ public final class BedrockFog {
         frame = null;
         weatherWeight = 0F;
         STATE.reset();
+        UNDERWATER.reset();
+        SUBMERGED.reset();
     }
 
     /**

@@ -1,0 +1,45 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render.fog;
+
+import net.minecraft.util.Mth;
+import org.joml.Vector3f;
+
+/**
+ * Native brightens the rendered underwater fog color toward its brightest channel by the smoothed light at the
+ * camera (0x14538ffe0, after the fog state at 0x145372970). The two smoothing steps run once per frame while the
+ * camera is in water and keep their values between dives.
+ */
+final class UnderwaterLight {
+    private float smoothed;
+    private float vision;
+
+    void reset() {
+        this.smoothed = 0F;
+        this.vision = 0F;
+    }
+
+    /**
+     * Advances one frame.
+     *
+     * @param light the camera's raw light level, 0 to 15
+     * @param skyDarken the level's sky darkening, 0 at noon and 11 at night
+     */
+    void advance(final int light, final int skyDarken) {
+        float sample = Math.max(light, 2F);
+        if (skyDarken > 1) sample *= (skyDarken + 1F) / -13F + 1F;
+        this.smoothed = sample * 0.1F + this.smoothed * 0.9F;
+        this.vision += (this.smoothed / 15F - this.vision) * 0.167446F;
+    }
+
+    /** Scales the color by {@code 1 + (1 / max(r, g, b, 1/255) - 1) * vision * 0.55}, clamped to 0..1. */
+    Vector3f brighten(final Vector3f color) {
+        final float brightest = Math.max(Math.max(Math.max(color.y, color.x), color.z), 1F / 255F);
+        final float gain = (1F / brightest - 1F) * this.vision * 0.55F + 1F;
+        return color.set(Mth.clamp(color.x * gain, 0F, 1F), Mth.clamp(color.y * gain, 0F, 1F),
+            Mth.clamp(color.z * gain, 0F, 1F));
+    }
+}
