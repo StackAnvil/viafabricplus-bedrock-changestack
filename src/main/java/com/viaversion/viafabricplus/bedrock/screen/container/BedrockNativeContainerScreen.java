@@ -55,6 +55,17 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.util.Mth;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.minecraft.world.inventory.EnchantmentMenu;
+import net.minecraft.client.gui.screens.inventory.EnchantmentNames;
+import net.minecraft.client.gui.screens.inventory.EnchantmentScreen;
+import net.minecraft.client.model.object.book.BookModel;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.object.banner.BannerFlagModel;
@@ -93,7 +104,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     "progress_bar_renderer",
                     "flying_item_renderer",
                     "live_horse_renderer", "live_player_renderer", "bundle_tooltip_renderer",
-                    NativeEquipmentPreview.RENDERER, NativeUiRenderer.GRADIENT_RENDERER, "banner_pattern_renderer");
+                    NativeEquipmentPreview.RENDERER, NativeUiRenderer.GRADIENT_RENDERER, "banner_pattern_renderer", "enchanting_book_renderer");
     private static final Map<String, SlotInput> PLAYER_SLOT_INPUTS = Map.of(
             "button.container_take_all_place_all", new SlotInput(ContainerInput.PICKUP, 0),
             "button.container_take_half_place_one", new SlotInput(ContainerInput.PICKUP, 1),
@@ -211,6 +222,79 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (loom.clickMenuButton(this.minecraft.player, index))
             this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, index);
         this.refreshSafely();
+    }
+
+    private static final String ENCHANT_SELECT = "button.menu_ok";
+    private static final Identifier ENCHANTING_BOOK = Identifier.withDefaultNamespace("textures/entity/enchantment/enchanting_table_book.png");
+    private BookModel bookModel;
+
+    private boolean enchanting() {
+        return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.ENCHANTING;
+    }
+
+    /** Java's enchanting runes, drawn in the native rune font. Native shows the server's option names instead. */
+    private List<String> enchantRunes(final EnchantmentMenu enchanting) {
+        EnchantmentNames.getInstance().initSeed(enchanting.getEnchantmentSeed());
+        final List<String> runes = new ArrayList<>();
+        for (int index = 0; index < ContainerUi.Kind.ENCHANT_OPTIONS; index++) {
+            final int cost = enchanting.costs[index];
+            runes.add(cost == 0 ? "" : EnchantmentNames.getInstance().getRandomName(this.font, 86 - this.font.width(Integer.toString(cost))).getString());
+        }
+        return runes;
+    }
+
+    private void enchant(final int index) {
+        if (!(this.menu instanceof EnchantmentMenu enchanting) || index < 0 || index >= ContainerUi.Kind.ENCHANT_OPTIONS) return;
+        if (enchanting.clickMenuButton(this.minecraft.player, index))
+            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, index);
+        this.refreshSafely();
+    }
+
+    /** The enchanting row under the pointer, from the enchant buttons' collection cells, or -1. */
+    private int hoveredEnchantRow(final int mouseX, final int mouseY) {
+        for (final var draw : this.draws.reversed()) {
+            final var node = draw.box().node();
+            if (node.type().equals("button") && node.string("collection", "").equals("#enchant_buttons") && draw.alpha() > 0
+                    && node.properties().has("collection_index") && draw.box().visibleBounds().contains(mouseX, mouseY))
+                return node.properties().get("collection_index").getAsInt();
+        }
+        return -1;
+    }
+
+    /** Java's enchanting row tooltip: the clue, then the level requirement or the lapis and level costs, as native lists them. */
+    private List<Component> enchantTooltip(final EnchantmentMenu enchanting, final int row) {
+        final int cost = enchanting.costs[row];
+        final List<Component> lines = new ArrayList<>();
+        if (cost <= 0) return lines;
+        final var registry = this.minecraft.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        final var clue = registry.get(enchanting.enchantClue[row]);
+        if (clue.isEmpty()) return lines;
+        lines.add(Component.translatable("container.enchant.clue", Enchantment.getFullname(clue.get(), enchanting.levelClue[row])).withStyle(ChatFormatting.WHITE));
+        if (this.minecraft.player.hasInfiniteMaterials()) return lines;
+        lines.add(CommonComponents.EMPTY);
+        if (this.minecraft.player.experienceLevel < cost) {
+            lines.add(Component.translatable("container.enchant.level.requirement", cost).withStyle(ChatFormatting.RED));
+            return lines;
+        }
+        final int lapis = row + 1;
+        lines.add((lapis == 1 ? Component.translatable("container.enchant.lapis.one") : Component.translatable("container.enchant.lapis.many", lapis))
+                .withStyle(enchanting.getGoldCount() >= lapis ? ChatFormatting.GRAY : ChatFormatting.RED));
+        lines.add((lapis == 1 ? Component.translatable("container.enchant.level.one") : Component.translatable("container.enchant.level.many", lapis))
+                .withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    /** Draws enchanting_book_renderer with the wrapped Java screen's book, which ticks its open and flip animation. */
+    private void enchantingBook(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box) {
+        if (!(this.ordinary instanceof EnchantmentScreen screen)) return;
+        if (this.bookModel == null)
+            this.bookModel = new BookModel(this.minecraft.getEntityModels().bakeLayer(ModelLayers.BOOK));
+        final float partial = this.minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        final float open = Mth.lerp(partial, screen.oOpen, screen.open);
+        final float flip = Mth.lerp(partial, screen.oFlip, screen.flip);
+        final var bounds = box.bounds();
+        graphics.book(this.bookModel, ENCHANTING_BOOK, 40F, open, flip, Math.round(bounds.x()), Math.round(bounds.y()),
+                Math.round(bounds.x() + bounds.width()), Math.round(bounds.y() + bounds.height()));
     }
 
     /**
@@ -514,6 +598,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 slots.add(new ContainerUi.Slot(slots.size(), NativeInventoryItemPresentation.values(option, false, this.showTags)));
             ((NativeContainerPresentation) this.presentation).data(List.of(
                     stonecutter.getSelectedRecipeIndex() < this.stoneOptions.size() ? stonecutter.getSelectedRecipeIndex() : -1, this.stoneOptions.size()));
+        }
+        if (this.enchanting() && this.menu instanceof EnchantmentMenu enchanting) {
+            // Each option row follows the Java slots as an entry that carries its rune text.
+            for (final String rune : this.enchantRunes(enchanting))
+                slots.add(new ContainerUi.Slot(slots.size(), Map.of("#runes", new JsonPrimitive(rune))));
+            ((NativeContainerPresentation) this.presentation).data(List.of(enchanting.costs[0], enchanting.costs[1], enchanting.costs[2],
+                    enchanting.getGoldCount(), this.minecraft.player.experienceLevel, this.minecraft.player.hasInfiniteMaterials() ? 1 : 0));
         }
         if (this.loom() && this.menu instanceof LoomMenu loom) {
             // Patterns follow the Java slots as display-only entries of the native "patterns" collection.
@@ -963,7 +1054,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.presentation instanceof NativeCookingPresentation && !this.helping(), this.presentation instanceof NativePlayerPresentation || this.helping(),
                 this.help() != null, this.crafter() ? Set.copyOf(CRAFTER_SLOT_BUTTONS)
                         : this.stonecutter() ? Set.of(STONE_SELECT, "button.container_slot_hovered")
-                        : this.loom() ? Set.of(PATTERN_SELECT, "button.container_slot_hovered") : Set.of());
+                        : this.loom() ? Set.of(PATTERN_SELECT, "button.container_slot_hovered")
+                        : this.enchanting() ? Set.of(ENCHANT_SELECT) : Set.of());
         this.requireCoverage();
     }
 
@@ -1071,6 +1163,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     @Override
     protected void containerTick() {
+        // The wrapped Java enchanting screen is never ticked itself; its book animation drives enchanting_book_renderer.
+        if (this.enchanting() && this.ordinary instanceof EnchantmentScreen screen) screen.tickBook();
         if (!this.current()) {
             if (this.authoredController())
                 this.fallback(new IllegalStateException("Native cooking presentation retired"));
@@ -1208,6 +1302,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     else if (box.node().type().equals("custom")
                             && (custom.equals("live_horse_renderer") || custom.equals("live_player_renderer")))
                         this.renderer.portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
+                    else if (box.node().type().equals("custom") && custom.equals("enchanting_book_renderer"))
+                        this.enchantingBook(graphics, box);
                     else if (box.node().type().equals("custom") && custom.equals(BANNER_PATTERN_RENDERER))
                         this.bannerPattern(graphics, box);
                     else if (box.node().type().equals("custom") && custom.equals(NativeEquipmentPreview.RENDERER)
@@ -1334,6 +1430,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             graphics.setTooltipForNextFrame(this.font, NativeUiText.hoverTextLines(this.font, authored, this.width), mouseX, mouseY);
         else if (option != null && !option.isEmpty())
             graphics.setTooltipForNextFrame(this.font, option, mouseX, mouseY);
+        else if (this.enchanting() && this.menu instanceof EnchantmentMenu enchanting && this.hoveredEnchantRow(mouseX, mouseY) >= 0) {
+            final var lines = this.enchantTooltip(enchanting, this.hoveredEnchantRow(mouseX, mouseY));
+            if (!lines.isEmpty()) graphics.setComponentTooltipForNextFrame(this.font, lines, mouseX, mouseY);
+        }
         else if (this.hoveredSlot == null || !ownsHoverText(this.scene, this.sceneIndex(this.hoveredSlot)))
             super.extractTooltip(graphics, mouseX, mouseY);
     }
@@ -1598,6 +1698,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final String command = this.geometry.command(event.x(), event.y(), input);
         if (STONE_SELECT.equals(command) && this.stonecutter()) {
             this.selectStone(this.geometry.commandIndex(event.x(), event.y(), input));
+            this.nativeButtons.add(event.button());
+            return true;
+        }
+        if (ENCHANT_SELECT.equals(command) && this.enchanting()) {
+            this.enchant(this.geometry.commandIndex(event.x(), event.y(), input));
             this.nativeButtons.add(event.button());
             return true;
         }

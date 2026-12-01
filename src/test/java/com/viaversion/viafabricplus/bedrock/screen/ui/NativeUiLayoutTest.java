@@ -1171,6 +1171,27 @@ final class NativeUiLayoutTest {
     }
 
     @Test
+    void unsizedManualGridFillsItsParentSoEachRowGetsACell() {
+        // The enchanting dust grid has no size; native places each dust panel beside its option row.
+        final JsonObject root = node("panel", 90, 60);
+        final JsonObject grid = node("grid", 0, 0);
+        grid.remove("size");
+        grid.add("grid_dimensions", pair(1, 3));
+        final JsonObject[] rows = new JsonObject[3];
+        for (int row = 0; row < rows.length; row++) {
+            rows[row] = node("panel", 0, 0);
+            rows[row].remove("size");
+            rows[row].add("grid_position", pair(0, row));
+        }
+        children(grid, rows);
+        children(root, grid);
+        final var gridBox = layout(scene(root), 90, 60).children().getFirst();
+        assertEquals(new NativeUiLayout.Rect(0, 0, 90, 60), gridBox.bounds());
+        for (int row = 0; row < rows.length; row++)
+            assertEquals(new NativeUiLayout.Rect(0, row * 20, 90, 20), gridBox.children().get(row).bounds());
+    }
+
+    @Test
     void manualGridDefaultsOverlapAtZeroAndRejectUnboundZeroCapacity() {
         final JsonObject root = node("grid", 300, 100);
         root.add("grid_dimensions", pair(4, 2));

@@ -26,6 +26,7 @@ import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -303,6 +304,7 @@ public final class BedrockNativeContainers {
             case CRAFTER -> menu instanceof CrafterMenu;
             case STONECUTTER -> menu instanceof StonecutterMenu;
             case LOOM -> menu instanceof LoomMenu;
+            case ENCHANTING -> menu instanceof EnchantmentMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
             case LOGICAL_CHEST -> false;
         };

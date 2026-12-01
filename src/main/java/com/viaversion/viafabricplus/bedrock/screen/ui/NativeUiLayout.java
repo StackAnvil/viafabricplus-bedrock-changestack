@@ -127,6 +127,9 @@ public final class NativeUiLayout {
         if (++this.work > 65536) throw new IllegalArgumentException("Native UI layout exceeds work limits");
         final boolean container = switch (node.type()) {
             case "screen", "panel", "input_panel", "factory", "collection_panel", "scroll_view", "scroll_track", "scrollbar_box", "button", "toggle", "edit_box" -> true;
+            // An unsized manual grid fills its parent like a panel. The enchanting table's dust grid relies on this
+            // to place one dust icon beside each of its three option rows.
+            case "grid" -> node.string("grid_item_template", "").isEmpty();
             default -> false;
         };
         final boolean inventoryButton = node.type().equals("button") && node.properties().has("inventory_actions");
