@@ -627,8 +627,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     /**
      * The native item renderer (REA: 0x146e70cd0, copies 0x146e708c0, offsets filled in its constructor 0x146e6f0c0).
-     * It bobs by 0.1 * sin(2 * 0.05 * (age + partial) + bob offset) + 0.1, lifted by 0.2 for items that are not hand
-     * equipped, and spins around Y by max(0.05 * (age + partial) - 0.025, 0) radians. Flat items scale by 0.3 and
+     * It bobs by 0.1 * sin(2 * 0.05 * (age + partial) + bob offset) + 0.1, lifted by 0.2, and spins around Y by max(0.05 * (age + partial) - 0.025, 0) radians. Flat items scale by 0.3 and
      * block items by 0.25. A stack draws one copy below 2 items, two below 6, three below 21 and otherwise four, each
      * later copy offset by three of the renderer's offsets times 0.2 / scale.
      */
@@ -640,17 +639,13 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (render.isEmpty()) return;
         state.item = render;
         final float time = (item.getAge() + partial) * .05F;
-        final float lift = handEquipped(stack) ? 0F : .2F;
-        state.itemBob = lift + Mth.sin(time * 2F + item.bobOffs) * .1F + .1F;
+        // The native renderer skips the 0.2 lift only for items with an untraced flag (Item + 0x131 bit 0); a native
+        // capture shows swords, sprites and blocks all lifted.
+        state.itemBob = .2F + Mth.sin(time * 2F + item.bobOffs) * .1F + .1F;
         state.itemSpin = Math.max(time - .025F, 0F);
         state.itemScale = render.usesBlockLight() ? .25F : .3F;
         final int count = stack.getCount();
         state.itemCopies = count < 2 ? 1 : count < 6 ? 2 : count < 21 ? 3 : 4;
-    }
-
-    /** Bedrock marks tools and weapons hand equipped; Java gives those items a tool or weapon component. */
-    private static boolean handEquipped(final ItemStack stack) {
-        return stack.has(DataComponents.TOOL) || stack.has(DataComponents.WEAPON);
     }
 
     private static void submitItem(final State state, final PoseStack poses, final SubmitNodeCollector nodes) {
