@@ -13,6 +13,7 @@ import org.redlance.mocha.runtime.value.ObjectValue;
 import org.redlance.mocha.runtime.value.Value;
 
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,6 +32,10 @@ final class BedrockMolangVariables extends MutableObjectBinding {
     private static final Map<String, Long> ROOT_HASHES = new ConcurrentHashMap<>();
     private static final Map<String, Long> MEMBER_HASHES = new ConcurrentHashMap<>();
     private final Map<Long, ObjectProperty> properties = new HashMap<>();
+    // Names come from parsed scripts, so a scope resolves each name instance's hash once. Paths split at runtime
+    // bring new instances, so the cache stays small and starts over when full.
+    private final Map<String, Long> hashes = new IdentityHashMap<>();
+    private static final int MAX_INSTANCE_NAMES = 256;
 
     private static final int MAX_CACHED_NAMES = 8192;
 
@@ -51,15 +56,25 @@ final class BedrockMolangVariables extends MutableObjectBinding {
         return hash;
     }
 
+    private Long hash(final String name) {
+        Long hash = this.hashes.get(name);
+        if (hash == null) {
+            hash = rootHash(name);
+            if (this.hashes.size() >= MAX_INSTANCE_NAMES) this.hashes.clear();
+            this.hashes.put(name, hash);
+        }
+        return hash;
+    }
+
     @Override
     public ObjectProperty getProperty(final String name) {
-        return this.properties.getOrDefault(rootHash(name), UNSET_PROPERTY);
+        return this.properties.getOrDefault(this.hash(name), UNSET_PROPERTY);
     }
 
     @Override
     public boolean set(final String name, final Value value) {
         if (this.blocked()) return false;
-        this.set(rootHash(name), value);
+        this.set(this.hash(name), value);
         return true;
     }
 

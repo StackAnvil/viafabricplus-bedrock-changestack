@@ -12,6 +12,7 @@ import java.io.IOException;
 import org.joml.Matrix3f;
 import org.joml.Vector3f;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -385,7 +386,7 @@ public final class BedrockBoneAnimation {
                                                 .blend(ONE, weight),
                                         bone.entityRelativeRotation));
                     });
-            this.pose = Map.copyOf(result);
+            this.pose = Collections.unmodifiableMap(result);
             if (eventsEnabled) {
                 if (particleOutput != null)
                     for (final BedrockAnimationParticle particle : particles)

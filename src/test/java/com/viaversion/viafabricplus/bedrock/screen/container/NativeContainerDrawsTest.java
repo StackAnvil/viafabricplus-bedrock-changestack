@@ -107,6 +107,33 @@ final class NativeContainerDrawsTest {
         assertSame(scene.children().getFirst(), draws.update(root, 50, 50, lifecycle.animations(), input, 0).getLast().box().node());
     }
 
+    @Test
+    void pointerMovementSwitchesHoverOnlyWhenItCrossesAControl() {
+        final var scene = NativeUiScene.parse("""
+                {"format":1,"root":{"name":"host","type":"panel","size":[100,100],"children":[
+                  {"name":"first","type":"toggle","toggle_state":true,"anchor_from":"top_left","anchor_to":"top_left",
+                    "size":[40,40],"checked_control":"first_default","checked_hover_control":"first_hover",
+                    "children":[{"name":"first_default","type":"image"},{"name":"first_hover","type":"image"}]},
+                  {"name":"second","type":"toggle","toggle_state":true,"anchor_from":"top_left","anchor_to":"top_left",
+                    "offset":[50,0],"size":[40,40],"checked_control":"second_default","checked_hover_control":"second_hover",
+                    "children":[{"name":"second_default","type":"image"},{"name":"second_hover","type":"image"}]}]}}
+                """, Set.of()).root();
+        final var root = layout(scene);
+        final var lifecycle = new NativeUiAnimationLifecycle(scene);
+        final var input = new NativeContainerInput(_ -> { });
+        input.prepare(scene);
+        final var draws = new NativeContainerDraws();
+        final var first = draws.update(root, 10, 10, lifecycle.animations(), input, 0);
+        assertTrue(first.stream().anyMatch(draw -> draw.box().node().name().equals("first_hover")));
+        assertSame(first, draws.update(root, 30, 30, lifecycle.animations(), input, 0));
+        final var second = draws.update(root, 60, 10, lifecycle.animations(), input, 0);
+        assertTrue(second.stream().anyMatch(draw -> draw.box().node().name().equals("first_default")));
+        assertTrue(second.stream().anyMatch(draw -> draw.box().node().name().equals("second_hover")));
+        final var outside = draws.update(root, 95, 95, lifecycle.animations(), input, 0);
+        assertTrue(outside.stream().anyMatch(draw -> draw.box().node().name().equals("second_default")));
+        assertFalse(outside.stream().anyMatch(draw -> draw.box().node().name().equals("second_hover")));
+    }
+
     private static NativeUiLayout.Box layout(final NativeUiScene.Node scene) {
         return new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene, 100, 100, Map.of());
     }

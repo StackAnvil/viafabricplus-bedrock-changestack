@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
 import org.redlance.mocha.runtime.Scope;
@@ -19,6 +20,8 @@ import org.redlance.mocha.runtime.value.Value;
  */
 final class BedrockMolangScope implements Scope {
     private final Map<String, ObjectProperty> bindings;
+    // Scripts read their bindings through the same parsed name instances, so found names skip hashing.
+    private final Map<String, ObjectProperty> byInstance = new IdentityHashMap<>();
     private boolean readOnly;
 
     BedrockMolangScope(final Scope source) {
@@ -32,16 +35,27 @@ final class BedrockMolangScope implements Scope {
 
     @Override
     public ObjectProperty getProperty(final String name) {
-        final ObjectProperty exact = this.bindings.get(name);
-        return exact != null ? exact : this.bindings.get(name.toLowerCase(Locale.ROOT));
+        ObjectProperty property = this.byInstance.get(name);
+        if (property != null) return property;
+        property = this.bindings.get(name);
+        if (property == null) property = this.bindings.get(name.toLowerCase(Locale.ROOT));
+        if (property != null) {
+            if (this.byInstance.size() >= 256) this.byInstance.clear();
+            this.byInstance.put(name, property);
+        }
+        return property;
     }
 
     @Override
     public boolean set(final String name, final Value value) {
         if (this.readOnly) return false;
         final String key = name.toLowerCase(Locale.ROOT);
+        final ObjectProperty existing = this.bindings.get(key);
+        // Frames rebind the same cached binding objects, which must not discard the resolved names.
+        if (existing != null && value != null && existing.value() == value) return true;
         if (value == null) this.bindings.remove(key);
         else this.bindings.put(key, ObjectProperty.property(value, false));
+        this.byInstance.clear();
         return true;
     }
 

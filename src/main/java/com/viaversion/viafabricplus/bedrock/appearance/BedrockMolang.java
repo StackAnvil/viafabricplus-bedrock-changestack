@@ -52,6 +52,12 @@ final class BedrockMolang {
     private static final Set<String> CLOCK_QUERIES = Set.of("anim_time", "life_time", "delta_time", "spellcolor", "key_frame_lerp_time");
     private final Scope scope = new BedrockMolangScope(MolangInterpreter.standard().scope());
     private Map<String, ?> queries = Map.of();
+    /*
+     * A frame's query map is immutable and replaced for the next frame. Scripts read the same queries many times per
+     * frame through the same parsed name instances, so each name resolves once per query map.
+     */
+    private final Map<String, Object> resolvedQueries = new java.util.IdentityHashMap<>();
+    private static final Object NO_QUERY = new Object();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
     /** Target query.key_frame_lerp_time (0x142cbfb40) reads the keyframe interpolation time the animation sets. */
@@ -94,7 +100,7 @@ final class BedrockMolang {
                 }
                 values = List.of(evaluated);
             }
-            final Object supplied = this.queries.get(name);
+            final Object supplied = this.query(name);
             if (supplied == null && !CLOCK_QUERIES.contains(name) && !NativeActorFlagQueries.clear(this.queries, name))
                 this.missingQueries.add(name);
             if (supplied instanceof BedrockActorAnimation.Query function) return Value.of(function.evaluate(values));
@@ -139,13 +145,28 @@ final class BedrockMolang {
             final float time,
             final float elapsed,
             final float delta) {
-        this.queries = queries;
+        this.useQueries(queries);
         this.time = time;
         this.elapsed = elapsed;
         this.delta = delta;
     }
 
-    void queries(final Map<String, ?> queries) { this.queries = queries; }
+    void queries(final Map<String, ?> queries) { this.useQueries(queries); }
+
+    private void useQueries(final Map<String, ?> queries) {
+        if (queries != this.queries) this.resolvedQueries.clear();
+        this.queries = queries;
+    }
+
+    private Object query(final String name) {
+        Object value = this.resolvedQueries.get(name);
+        if (value == null) {
+            value = this.queries.get(name);
+            if (this.resolvedQueries.size() < 1024) this.resolvedQueries.put(name, value == null ? NO_QUERY : value);
+            return value;
+        }
+        return value == NO_QUERY ? null : value;
+    }
 
     /** Starts an independent query context without discarding pre-effect variables. */
     void resetQueries(final Map<String, ?> queries) {
@@ -161,7 +182,7 @@ final class BedrockMolang {
     void addQueries(final Map<String, ?> queries) {
         final Map<String, Object> merged = new HashMap<>(this.queries);
         merged.putAll(queries);
-        this.queries = Map.copyOf(merged);
+        this.useQueries(Map.copyOf(merged));
     }
 
     /** Advances particle clocks while retaining the captured actor query bindings. */

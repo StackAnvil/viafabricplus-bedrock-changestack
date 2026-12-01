@@ -9,33 +9,47 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
-/** Retains painter traversal until layout, focus, component state, pointer or opacity changes. */
+/** Retains painter traversal until layout, focus, component state, hover or opacity changes. */
 final class NativeContainerDraws {
     private NativeUiLayout.Box root;
-    private double pointerX, pointerY;
     private long inputRevision, opacityRevision;
     private NativeUiScene.Node focused;
     private List<NativeUiPresentation.Draw> draws = List.of();
+    // Traversal reads the pointer only through hover tests, so equal answers for the same boxes give the same draws.
+    private final List<NativeUiLayout.Box> tested = new ArrayList<>();
+    private final BitSet hovered = new BitSet();
 
     List<NativeUiPresentation.Draw> update(final NativeUiLayout.Box root, final double pointerX,
             final double pointerY, final NativeUiAnimations animations, final NativeContainerInput input, final long now) {
         final long inputRevision = input.visualRevision();
         final var focused = input.focusedForDrawing();
-        if (this.root != root || this.pointerX != pointerX || this.pointerY != pointerY
-                || this.inputRevision != inputRevision || this.focused != focused
-                || this.opacityRevision != animations.opacityRevision()) {
-            this.draws = NativeUiPresentation.draws(root, box -> focused != null ? box.node() == focused : box.visibleBounds().contains(pointerX, pointerY),
-                    node -> animations.opacityAt(node, now), input::hasButtonState);
-            this.root = root;
-            this.pointerX = pointerX;
-            this.pointerY = pointerY;
-            this.inputRevision = inputRevision;
-            this.focused = focused;
-            // First-render tracks can start while collecting this frame.
-            this.opacityRevision = animations.opacityRevision();
-        }
+        if (this.root == root && this.inputRevision == inputRevision && this.focused == focused
+                && this.opacityRevision == animations.opacityRevision() && this.sameHover(pointerX, pointerY)) return this.draws;
+        this.tested.clear();
+        this.hovered.clear();
+        this.draws = NativeUiPresentation.draws(root, box -> {
+            final boolean result = focused != null ? box.node() == focused : box.visibleBounds().contains(pointerX, pointerY);
+            if (focused == null) {
+                if (result) this.hovered.set(this.tested.size());
+                this.tested.add(box);
+            }
+            return result;
+        }, node -> animations.opacityAt(node, now), input::hasButtonState);
+        this.root = root;
+        this.inputRevision = inputRevision;
+        this.focused = focused;
+        // First-render tracks can start while collecting this frame.
+        this.opacityRevision = animations.opacityRevision();
         return this.draws;
+    }
+
+    private boolean sameHover(final double pointerX, final double pointerY) {
+        for (int index = 0; index < this.tested.size(); index++)
+            if (this.tested.get(index).visibleBounds().contains(pointerX, pointerY) != this.hovered.get(index)) return false;
+        return true;
     }
 }
