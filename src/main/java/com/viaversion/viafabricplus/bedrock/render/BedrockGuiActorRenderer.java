@@ -69,7 +69,7 @@ public final class BedrockGuiActorRenderer extends EntityRenderer<Entity, Bedroc
         for (final var surface : frame.draws().surfaces()) {
             final var geometry = appearance.model(surface.geometry());
             for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
-                final Set<String> bones = group.getValue().stream().filter(name -> visible(surface.visibility(), name))
+                final Set<String> bones = group.getValue().stream().filter(surface::visible)
                         .collect(java.util.stream.Collectors.toUnmodifiableSet());
                 final var key = new ModelKey(surface.geometry(), bones);
                 activeModels.add(key);
@@ -90,12 +90,6 @@ public final class BedrockGuiActorRenderer extends EntityRenderer<Entity, Bedroc
         state.draws = List.copyOf(draws);
         BedrockGuiActorContext.extracted(state);
         return state;
-    }
-
-    private static boolean visible(final List<com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers.Visibility> rules, final String name) {
-        boolean visible = true;
-        for (final var rule : rules) if (rule.matches(name)) visible = rule.visible();
-        return visible;
     }
 
     private Identifier texture(final BedrockGuiActorAppearance appearance, final String path) throws IOException {

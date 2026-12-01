@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -61,6 +63,32 @@ final class BedrockActorDependenciesTest {
         final var textures = dependencies.library().entity("test:probe").getAsJsonObject("description").getAsJsonObject("textures");
         assertEquals("textures/entity/server", textures.get("default").getAsString());
         assertEquals("textures/entity/probe", textures.get("retained").getAsString());
+    }
+
+    @Test
+    void copiedBuiltinVanillaPacksDoNotSelectLegacyClientEntities() throws Exception {
+        // Over a proxy, the accepted archive carries copies of the bundled vanilla packs. A copied vanilla_trial
+        // manifest (min_engine_version 1.2.6) on top must not turn the 1.26.10 horse back into horse_v2.
+        final var builtin = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/entity/current.json", bytes(versionedEntity("1.17.10", 3)),
+                "library/vanilla/entity/legacy.json", bytes(versionedEntity("1.2.6", 2))));
+        final var trial = bytes("{\"format_version\":2,\"header\":{\"name\":\"vanilla_trial\",\"uuid\":\"" + UUID.randomUUID()
+                + "\",\"version\":[1,0,0],\"min_engine_version\":[1,2,6]}}");
+        final var copied = ResourcePackStorage.nativeActors(List.of(
+                new NativeActorLibrary.Layer(false, Map.of("manifest.json", trial))), BaseGameVersion.CURRENT);
+        assertEquals(3, scale(BedrockActorDependencies.resolve(builtin, copied).library().entity("test:versioned")));
+        final var server = ResourcePackStorage.nativeActors(List.of(
+                new NativeActorLibrary.Layer(true, Map.of("manifest.json", trial))), BaseGameVersion.CURRENT);
+        assertEquals(2, scale(BedrockActorDependencies.resolve(builtin, server).library().entity("test:versioned")));
+    }
+
+    private static String versionedEntity(final String version, final int scale) {
+        return "{\"minecraft:client_entity\":{\"description\":{\"identifier\":\"test:versioned\",\"min_engine_version\":\""
+                + version + "\",\"scripts\":{\"scale\":" + scale + "}}}}";
+    }
+
+    private static int scale(final com.google.gson.JsonObject entity) {
+        return entity.getAsJsonObject("description").getAsJsonObject("scripts").get("scale").getAsInt();
     }
 
     @Test

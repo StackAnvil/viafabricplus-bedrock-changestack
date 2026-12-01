@@ -126,9 +126,14 @@ public final class BedrockWorldActorAppearance {
                         textureKeys.add(textureKey);
                     }
                     if (bakeLayers) {
-                        final BufferedImage baked = composeLayers(textures);
+                        // COLOR_SECOND_TEXTURE tints the third layer by the controller color, such as dyed leather
+                        // horse armor; the baked image carries that tint, so it keys on it.
+                        final BedrockActorTint layerTint = material.secondTexture() ? tint : null;
+                        final BufferedImage baked = composeLayers(textures, layerTint);
                         if (baked == null) return this.unsupported("shader pack layer size mismatch");
-                        final String bakedKey = "baked:" + String.join("|", textureKeys);
+                        final String bakedKey = "baked:" + String.join("|", textureKeys) + (layerTint == null ? ""
+                                : "#" + Math.round(layerTint.red() * 255F) + "_" + Math.round(layerTint.green() * 255F)
+                                + "_" + Math.round(layerTint.blue() * 255F));
                         textures.clear();
                         textures.add(baked);
                         textureKeys.clear();
@@ -161,16 +166,26 @@ public final class BedrockWorldActorAppearance {
      * applies here. Returns null when the layers do not share the base dimensions.
      */
     static BufferedImage composeLayers(final List<BufferedImage> textures) {
+        return composeLayers(textures, null);
+    }
+
+    /**
+     * Composes the layers of a multitexture draw. With a {@code secondTextureTint}, the third texture follows the
+     * native COLOR_SECOND_TEXTURE path: where it has alpha, it replaces the color with lerp(layer, layer * tint, alpha).
+     */
+    static BufferedImage composeLayers(final List<BufferedImage> textures, final BedrockActorTint secondTextureTint) {
         if (textures.isEmpty()) return null;
         final BufferedImage base = textures.getFirst();
         final int width = base.getWidth();
         final int height = base.getHeight();
         final List<BufferedImage> layers = new ArrayList<>();
+        BufferedImage tinted = null;
         for (int i = 1; i < textures.size(); i++) {
             final BufferedImage layer = textures.get(i);
             // Placeholder layers such as decor_none are fully transparent at a smaller size.
             if ((layer.getWidth() != width || layer.getHeight() != height) && transparent(layer)) continue;
             layers.add(layer);
+            if (i == 2 && secondTextureTint != null) tinted = layer;
         }
         final BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
@@ -185,6 +200,15 @@ public final class BedrockWorldActorAppearance {
                 final float layerGreen = ((layerArgb >>> 8) & 0xFF) / 255F;
                 final float layerBlue = (layerArgb & 0xFF) / 255F;
                 final float layerAlpha = ((layerArgb >>> 24) & 0xFF) / 255F;
+                if (layer == tinted) {
+                    if (layerAlpha > 0F) {
+                        red = layerRed * (1F + (secondTextureTint.red() - 1F) * layerAlpha);
+                        green = layerGreen * (1F + (secondTextureTint.green() - 1F) * layerAlpha);
+                        blue = layerBlue * (1F + (secondTextureTint.blue() - 1F) * layerAlpha);
+                        alpha += (layerAlpha - alpha) * layerAlpha;
+                    }
+                    continue;
+                }
                 red += (layerRed - red) * layerAlpha;
                 green += (layerGreen - green) * layerAlpha;
                 blue += (layerBlue - blue) * layerAlpha;

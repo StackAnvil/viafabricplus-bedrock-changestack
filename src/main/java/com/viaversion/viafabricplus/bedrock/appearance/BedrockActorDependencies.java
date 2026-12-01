@@ -40,8 +40,11 @@ final class BedrockActorDependencies {
         // core metadata instead of selecting and parsing every licensed model a second time.
         final var selected = builtin.forVersion(accepted.getBaseGameVersion());
         final var builtinPacks = selected.resourcePacks();
+        // A proxy connection receives copies of ViaBedrock's bundled vanilla packs, so identity does not match them.
+        // Only server packs layer above the selected vanilla stack: a copied low pack such as vanilla_trial
+        // (min_engine_version 1.2.6) would otherwise become the top pack and select legacy client entities.
         final var acceptedPacks = accepted.getPackStackBottomToTop().stream()
-                .filter(pack -> !builtinPacks.contains(pack)).toList();
+                .filter(pack -> !builtinPacks.contains(pack) && accepted.isServerPack(pack)).toList();
         return merge(selected, NativeActorLibrary.resources(acceptedPacks, accepted::isServerPack));
     }
 

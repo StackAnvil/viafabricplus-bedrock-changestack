@@ -266,6 +266,16 @@ public final class BedrockPlayerControllers {
             if (textures.isEmpty()) throw new IllegalArgumentException("Empty controller texture bindings");
         }
 
+        /**
+         * Whether the last matching part_visibility rule shows this bone. Bedrock compares bone names without case:
+         * the vanilla horse controller hides "Bag*", and ViaBedrock loads its geometry bone as "bagl".
+         */
+        public boolean visible(final String bone) {
+            boolean visible = true;
+            for (final Visibility rule : this.visibility) if (rule.matches(bone, true)) visible = rule.visible();
+            return visible;
+        }
+
         public boolean nativeBody() {
             return (this.geometry.equals("geometry.humanoid.custom") || this.geometry.equals("geometry.humanoid.customSlim"))
                     && (this.textures.getFirst().equals("textures/entity/steve") || this.textures.getFirst().equals("textures/entity/alex"));

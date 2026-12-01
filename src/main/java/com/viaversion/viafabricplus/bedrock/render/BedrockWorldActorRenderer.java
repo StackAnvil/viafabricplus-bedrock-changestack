@@ -453,11 +453,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final List<Draw> draws = new ArrayList<>();
         for (final var draw : actor.frame.draws()) {
             final var surface = draw.surface();
-            final Set<String> bones = draw.bones().stream().filter(name -> {
-                boolean visible = true;
-                for (final var rule : surface.visibility()) if (rule.matches(name)) visible = rule.visible();
-                return visible;
-            }).collect(java.util.stream.Collectors.toSet());
+            final Set<String> bones = draw.bones().stream().filter(surface::visible).collect(java.util.stream.Collectors.toSet());
             final var model = this.models.computeIfAbsent(new ModelKey(actor.packs, surface.geometry(), bones),
                     _ -> BedrockGeometry.entityModel(draw.geometry(), bones));
             final var uv = surface.uv();

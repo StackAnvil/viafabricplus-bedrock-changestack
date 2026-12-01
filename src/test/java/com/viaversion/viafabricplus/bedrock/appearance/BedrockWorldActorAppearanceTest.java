@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.nio.charset.StandardCharsets;
 import java.awt.image.BufferedImage;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -79,6 +80,33 @@ final class BedrockWorldActorAppearanceTest {
             actor.colors(new NativeActorMessage.Colors(14, 0));
             assertNotNull(actor.sample(1, input, false));
         }
+    }
+
+    @Test
+    void bundledHorseHidesItsBagsAndUnsaddledTackDespiteLowerCaseBoneNames() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:horse");
+        final var actor = new BedrockWorldActorAppearance(resources, "minecraft:horse").playback();
+        final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:horse", "", 1F, Set.of(), 0, 0, null, Map.of(), 1L, 0L, Map.of());
+        final Map<String, Object> queries = new HashMap<>(BedrockActorQueries.nativeState(state));
+        for (final String query : List.of("life_time", "body_y_rotation", "vertical_speed", "target_x_rotation", "target_y_rotation",
+                "head_x_rotation", "head_y_rotation", "modified_distance_moved", "modified_move_speed", "ground_speed", "delta_time"))
+            queries.put(query, 0F);
+        queries.put("is_alive", true);
+        queries.put("is_on_ground", true);
+        for (final String query : List.of("is_in_water", "is_in_lava", "is_in_ui", "is_first_person", "is_saddled", "has_rider",
+                "is_grazing", "is_baby")) queries.put(query, false);
+        queries.put("armor_texture_slot", (BedrockActorAnimation.Query) _ -> 2F);
+        queries.put("armor_color_slot", (BedrockActorAnimation.Query) _ -> 1F);
+        queries.put("position_delta", (BedrockActorAnimation.Query) _ -> 0F);
+        final var frame = actor.sample(0, new BedrockActorAnimation.Frame(queries, Map.of()), false);
+        assertNotNull(frame, () -> "missing " + actor.missingQueries() + ", unsupported " + actor.unsupported());
+        final var draw = frame.draws().getFirst();
+        // ViaBedrock loads the geometry bones in lower case; the vanilla controller names them "Bag*" and "Saddle".
+        assertTrue(draw.bones().contains("bagl"));
+        for (final String hidden : List.of("bagl", "bagr", "saddle", "bridle", "muleearl")) assertFalse(draw.surface().visible(hidden), hidden);
+        for (final String shown : List.of("body", "head", "legfl")) assertTrue(draw.surface().visible(shown), shown);
     }
 
     @Test
@@ -408,6 +436,26 @@ final class BedrockWorldActorAppearanceTest {
         opaque.setRGB(0, 0, 0x800000FF);
         opaque.setRGB(1, 0, 0x800000FF);
         assertNotNull(BedrockWorldActorAppearance.composeLayers(List.of(base, opaque)));
+    }
+
+    @Test
+    void leatherHorseArmorBakeTintsOnlyTheThirdLayerLikeColorSecondTexture() {
+        // Undyed leather (#A06540) over a white horse: the armor pixel takes the tinted armor color, an armor-free
+        // pixel keeps the base, and a half-transparent armor pixel lerps between untinted and tinted armor.
+        final var base = new BufferedImage(3, 1, BufferedImage.TYPE_INT_ARGB);
+        final var markings = new BufferedImage(3, 1, BufferedImage.TYPE_INT_ARGB);
+        final var armor = new BufferedImage(3, 1, BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < 3; x++) base.setRGB(x, 0, 0xFFFFFFFF);
+        armor.setRGB(0, 0, 0xFFFFFFFF);
+        armor.setRGB(2, 0, 0x80FFFFFF);
+        final var leather = new BedrockActorTint(0xA0 / 255F, 0x65 / 255F, 0x40 / 255F, 1F);
+        final var baked = BedrockWorldActorAppearance.composeLayers(List.of(base, markings, armor), leather);
+        assertNotNull(baked);
+        assertEquals(0xFFA06540, baked.getRGB(0, 0));
+        assertEquals(0xFFFFFFFF, baked.getRGB(1, 0));
+        final int half = baked.getRGB(2, 0);
+        assertEquals((0xFF + 0xA0) / 2F, (half >>> 16) & 0xFF, 1.5F);
+        assertEquals((0xFF + 0x40) / 2F, half & 0xFF, 1.5F);
     }
 
     private static BufferedImage solid(final int argb) {
