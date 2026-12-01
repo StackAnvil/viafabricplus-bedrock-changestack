@@ -64,6 +64,8 @@ public final class BedrockEntityResources {
         final Set<String> textures = new HashSet<>();
         if (description.has("textures")) description.getAsJsonObject("textures").entrySet()
                 .forEach(entry -> textures.add(entry.getValue().getAsString()));
+        final var hardcoded = BedrockHardcodedActor.of(identifier);
+        if (hardcoded != null) textures.addAll(hardcoded.textures());
         final var layers = dependencies.layers();
         final List<NativeActorLibrary.Layer> selected = new ArrayList<>();
         for (final var layer : layers) {

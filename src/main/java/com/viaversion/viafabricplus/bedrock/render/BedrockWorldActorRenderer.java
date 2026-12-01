@@ -12,6 +12,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCatAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockHardcodedActor;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockWorldActorAppearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -39,6 +40,9 @@ import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
 import net.minecraft.client.renderer.entity.ArmorModelSet;
 import com.mojang.math.Axis;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -204,6 +208,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         try {
             actor.playback.commands(BedrockActorState.animations(entity.getUUID()));
             actor.playback.colors(snapshot.colors());
+            actor.playback.actor(snapshot.variant(), snapshot.flags().contains(ActorFlags.ENCHANTED));
             final boolean select = actor.frame == null || this.visible(entity, culling);
             actor.frame = actor.playback.sample(age / 20F, new BedrockActorAnimation.Frame(queries, actorVariables(entity, snapshot, partial)),
                     !Minecraft.getInstance().isPaused(), select);
@@ -448,6 +453,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (actor == null || actor.frame == null) return;
         state.nativeShadowRadius = actor.shadowRadius;
         state.pose = actor.frame.pose(); state.yaw = actor.yaw; state.scale = actor.scale; state.scriptScale = actor.frame.scale();
+        state.hardcoded = actor.playback.hardcoded();
+        if (state.hardcoded != null) this.hardcodedPose(entity, actor, state, partial);
         state.overlay = OverlayTexture.pack(0, entity instanceof LivingEntity living && living.hurtTime > 0);
         final List<Draw> draws = new ArrayList<>();
         for (final var draw : actor.frame.draws()) {
@@ -561,6 +568,68 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     @Override protected float getShadowRadius(final State state) { return state.nativeShadowRadius; }
 
+    /**
+     * The root transform inputs and paddle pose of a hardcoded renderer. The boat setup (REA: 0x145971620) rocks the
+     * hull by the HURT, HURT_DIR and STRUCTURAL_INTEGRITY actor data and the bubble column angle. The paddle animation
+     * (REA: 0x1458a8330) sets each paddle's X and Y rotations from the row time.
+     */
+    private void hardcodedPose(final Entity entity, final Actor actor, final State state, final float partial) {
+        state.pitch = Mth.lerp(partial, entity.xRotO, entity.getXRot());
+        state.hurtAngle = 0F;
+        state.bubbleAngle = 0F;
+        if (state.hardcoded == BedrockHardcodedActor.THROWN_TRIDENT || !(entity instanceof AbstractBoat boat)) return;
+        final float hurt = actorData(actor.inputs, ActorDataIds.HURT) - partial;
+        final float direction = actorData(actor.inputs, ActorDataIds.HURT_DIR);
+        if (hurt > 0F && direction != 0F) {
+            final var metadata = actor.inputs == null ? null : actor.inputs.integerMetadata();
+            final Integer integrity = metadata == null ? null : metadata.get(ActorDataIds.STRUCTURAL_INTEGRITY);
+            final float damage = Math.max(0F, (integrity == null ? 40F : 40F - integrity) - partial);
+            state.hurtAngle = Mth.sin(hurt) * hurt * damage / 10F * direction;
+        }
+        state.bubbleAngle = boat.getBubbleAngle(partial);
+        // Native paddles turn by -20 times the ROW_TIME actor data. ViaBedrock turns that data into the Java paddle
+        // flags, and Java advances the matching phase locally.
+        final Map<String, BedrockBoneAnimation.Transform> pose = new HashMap<>(state.pose);
+        pose.put("paddle_left", paddlePose(boat.getRowingTime(0, partial), false));
+        pose.put("paddle_right", paddlePose(boat.getRowingTime(1, partial), true));
+        state.pose = Map.copyOf(pose);
+    }
+
+    /** The native paddle rotation as a change from the bone's built rotation, in degrees. */
+    static BedrockBoneAnimation.Transform paddlePose(final float phase, final boolean right) {
+        final float x = clampedLerp((Mth.sin(-phase) + 1F) / 2F, (float) (-Math.PI / 3), (float) (-Math.PI / 12));
+        final float y = clampedLerp((Mth.sin(-phase + 1F) + 1F) / 2F, (float) (-Math.PI / 4), (float) (Math.PI / 4));
+        // The right paddle is built turned by PI around Y and animated to PI - y.
+        final var rotation = new BedrockBoneAnimation.Vector(x * Mth.RAD_TO_DEG, (right ? -y : y) * Mth.RAD_TO_DEG, 0F);
+        final var zero = new BedrockBoneAnimation.Vector(0F, 0F, 0F);
+        return new BedrockBoneAnimation.Transform(zero, rotation, new BedrockBoneAnimation.Vector(1F, 1F, 1F), false);
+    }
+
+    private static float clampedLerp(final float progress, final float start, final float end) {
+        return progress < 0F ? start : progress > 1F ? end : start + progress * (end - start);
+    }
+
+    /**
+     * Applies a hardcoded renderer's root transform. The trident renderer (REA: 0x146e9d2b0) turns by yaw - 90 around Y
+     * and pitch + 90 around Z and draws the parts unmirrored. The boat setup (REA: 0x145971620) turns by 180 - yaw
+     * around Y and -pitch around Z, rocks the hull around X and the bubble axis (1, 0, 1), and mirrors X and Y. Native
+     * boats stand 0.375 above the Java position, and their yaw is the Java yaw + 90 (ViaBedrock BoatEntity).
+     */
+    static void applyHardcodedTransform(final PoseStack poses, final State state) {
+        if (state.hardcoded == BedrockHardcodedActor.THROWN_TRIDENT) {
+            poses.rotateDegrees(Axis.YP, state.yaw - 90F);
+            poses.rotateDegrees(Axis.ZP, state.pitch + 90F);
+            return;
+        }
+        poses.translate(0F, .375F, 0F);
+        poses.rotateDegrees(Axis.YP, 180F - (state.yaw + 90F));
+        poses.rotateDegrees(Axis.ZP, -state.pitch);
+        if (state.hurtAngle != 0F) poses.rotateDegrees(Axis.XP, state.hurtAngle);
+        if (Math.abs(state.bubbleAngle) > Mth.EPSILON)
+            poses.rotate(new Quaternionf().rotateAxis(state.bubbleAngle * Mth.DEG_TO_RAD, new Vector3f(1F, 0F, 1F).normalize()));
+        poses.scale(-1F, -1F, 1F);
+    }
+
     @Override
     public void submit(final State state, final PoseStack poses, final SubmitNodeCollector nodes, final CameraRenderState camera) {
         if (state.scriptScale == null) {
@@ -569,8 +638,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         }
         poses.pushPose();
         try {
-            BedrockEntityRenderer.applyActorTransform(poses, state.yaw, state.scale);
-            poses.translate(0,1.5F,0); poses.scale(state.scriptScale.x(),state.scriptScale.y(),state.scriptScale.z()); poses.translate(0,-1.5F,0);
+            if (state.hardcoded != null) applyHardcodedTransform(poses, state);
+            else {
+                BedrockEntityRenderer.applyActorTransform(poses, state.yaw, state.scale);
+                poses.translate(0,1.5F,0); poses.scale(state.scriptScale.x(),state.scriptScale.y(),state.scriptScale.z()); poses.translate(0,-1.5F,0);
+            }
             // Draw render controllers in order: a later layer covers an earlier one at equal depth.
             for (int order = 0; order < state.draws.size(); order++) {
                 final var draw = state.draws.get(order);
@@ -618,7 +690,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     public static final class State extends EntityRenderState implements BedrockAnimatedEntityState {
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
-        private float yaw, scale, nativeShadowRadius;
+        private float yaw, scale, nativeShadowRadius, pitch, hurtAngle, bubbleAngle;
+        private BedrockHardcodedActor hardcoded;
         private int overlay;
         private BedrockBoneAnimation.Vector scriptScale;
         private List<Draw> draws = List.of();

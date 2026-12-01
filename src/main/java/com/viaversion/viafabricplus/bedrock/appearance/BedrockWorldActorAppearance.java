@@ -25,6 +25,7 @@ public final class BedrockWorldActorAppearance {
     private final BedrockActorAnimation graph;
     private final org.cube.converter.data.bedrock.BedrockEntityData definition;
     private final BedrockActorMaterialDefinitions materials;
+    private final BedrockHardcodedActor hardcoded;
 
     public BedrockWorldActorAppearance(final BedrockEntityResources.Definition resources, final String identifier) throws IOException {
         final var packs = resources.packs();
@@ -32,6 +33,7 @@ public final class BedrockWorldActorAppearance {
         this.definition = packs.getEntities().get(identifier).entityData();
         this.graph = resources.animation();
         this.materials = BedrockActorMaterialDefinitions.load(packs);
+        this.hardcoded = BedrockHardcodedActor.of(identifier);
     }
 
     public Playback playback() { return new Playback(); }
@@ -44,6 +46,9 @@ public final class BedrockWorldActorAppearance {
         private BedrockActorTint tint;
         private BedrockActorTint secondaryTint;
         private List<Draw> draws;
+        private int variant;
+        private boolean enchanted;
+        private BedrockHardcodedActor selectedHardcoded;
 
         public void colors(final net.raphimc.viabedrock.api.model.NativeActorMessage.Colors colors) {
             this.tint = BedrockActorTint.palette(colors).orElse(null);
@@ -51,6 +56,15 @@ public final class BedrockWorldActorAppearance {
         }
 
         public void commands(final net.raphimc.viabedrock.api.model.NativeAnimationControllers commands) { this.animation.commands(commands); }
+
+        /** The actor state that hardcoded renderers read: the variant and the enchanted flag. */
+        public void actor(final int variant, final boolean enchanted) {
+            this.variant = variant;
+            this.enchanted = enchanted;
+        }
+
+        /** The hardcoded renderer that the latest selection draws, or null when render controllers draw the actor. */
+        public BedrockHardcodedActor hardcoded() { return this.selectedHardcoded; }
 
         private String unsupported;
 
@@ -89,11 +103,21 @@ public final class BedrockWorldActorAppearance {
         public List<Draw> select() throws IOException {
             this.draws = null;
             this.unsupported = null;
+            this.selectedHardcoded = null;
             final var selection = this.animation.renderControllers(this.controllers);
-            if (selection.surfaces().isEmpty()) return this.unsupported("no render controller surface");
+            List<BedrockPlayerControllers.Surface> surfaces = selection.surfaces();
+            if (surfaces.isEmpty() && hardcoded != null) {
+                final var surface = hardcoded.surface(definition, this.variant, this.enchanted);
+                if (surface == null) return this.unsupported("hardcoded renderer without its geometry or texture");
+                surfaces = List.of(surface);
+                this.selectedHardcoded = hardcoded;
+            }
+            if (surfaces.isEmpty()) return this.unsupported("no render controller surface");
             final List<Draw> draws = new ArrayList<>();
-            for (final var surface : selection.surfaces()) {
-                final var geometry = packs.getModels().entityModels().get(surface.geometry());
+            for (final var surface : surfaces) {
+                var geometry = packs.getModels().entityModels().get(surface.geometry());
+                // Boat renderers build their models in code unless a pack defines the geometry.
+                if (geometry == null && this.selectedHardcoded != null) geometry = BedrockHardcodedActor.builtinGeometry(surface.geometry());
                 if (geometry == null) return this.unsupported("missing geometry " + surface.geometry());
                 for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
                     final var tint = BedrockActorTint.combine(this.tint, surface.color());

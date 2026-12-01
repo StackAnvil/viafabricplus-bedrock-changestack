@@ -110,6 +110,45 @@ final class BedrockWorldActorAppearanceTest {
     }
 
     @Test
+    void bundledHardcodedRenderersDrawTheirVariantTexturesAndModels() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var library = BedrockBuiltinAssets.load().library();
+        final var boat = new BedrockWorldActorAppearance(BedrockEntityResources.merge(library, List.of(), "minecraft:boat"),
+                "minecraft:boat").playback();
+        // The 1.26.50 boat definition lists only newer woods; the merged layers still supply spruce.
+        boat.actor(1, false);
+        var draw = firstDraw(boat);
+        assertEquals(List.of("textures/entity/boat/boat_spruce"), draw.surface().textures());
+        assertTrue(draw.bones().containsAll(List.of("bottom", "back", "front", "left", "right", "paddle_left", "paddle_right")));
+        assertEquals(BedrockHardcodedActor.BOAT, boat.hardcoded());
+        boat.actor(7, false);
+        draw = firstDraw(boat);
+        assertEquals(List.of("textures/entity/boat/bamboo_raft"), draw.surface().textures());
+        assertTrue(draw.bones().contains("bottom_above"));
+        assertFalse(draw.bones().contains("back"));
+
+        final var chest = new BedrockWorldActorAppearance(BedrockEntityResources.merge(library, List.of(), "minecraft:chest_boat"),
+                "minecraft:chest_boat").playback();
+        chest.actor(0, false);
+        draw = firstDraw(chest);
+        assertEquals(List.of("textures/entity/boat/chest_boat_oak"), draw.surface().textures());
+        assertTrue(draw.bones().containsAll(List.of("chest_lid", "chest_lock", "chest_bottom")));
+
+        final var trident = new BedrockWorldActorAppearance(BedrockEntityResources.merge(library, List.of(), "minecraft:thrown_trident"),
+                "minecraft:thrown_trident").playback();
+        trident.actor(0, false);
+        assertFalse(firstDraw(trident).material().glint());
+        trident.actor(0, true);
+        assertTrue(firstDraw(trident).material().glint());
+    }
+
+    private static BedrockWorldActorAppearance.Draw firstDraw(final BedrockWorldActorAppearance.Playback actor) throws Exception {
+        final var draws = actor.select();
+        assertNotNull(draws, actor::unsupported);
+        return draws.getFirst();
+    }
+
+    @Test
     void bundledWardenGlowLayersTakeTheirControllerAlpha() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:warden");
