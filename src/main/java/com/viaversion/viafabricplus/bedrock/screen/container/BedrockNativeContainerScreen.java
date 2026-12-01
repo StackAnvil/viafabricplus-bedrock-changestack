@@ -53,6 +53,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
@@ -164,6 +165,20 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     boolean presents(final NativeInventoryPresentation candidate) { return this.presentation == candidate; }
     AbstractContainerScreen<?> original() { return this.ordinary; }
+
+    private static final List<String> CRAFTER_SLOT_BUTTONS = java.util.stream.IntStream.range(0, 9)
+            .mapToObj(slot -> "disabled_button" + slot).toList();
+
+    private boolean crafter() {
+        return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.CRAFTER;
+    }
+
+    private void crafterSlotState(final int slot, final boolean enabled) {
+        if (!(this.menu instanceof CrafterMenu crafter) || slot < 0 || slot >= 9) return;
+        crafter.setSlotState(slot, enabled);
+        this.handleSlotStateChanged(slot, this.menu.containerId, enabled);
+        this.refreshSafely();
+    }
 
     private final NativeEquipmentPreview equipmentPreview = new NativeEquipmentPreview();
 
@@ -406,6 +421,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         else NativeInventoryItemPresentation.requireTooltip(this.menu.getCarried());
         if (this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.SMITHING_TABLE)
             container.data(List.of(NativeEquipmentPreview.templateType(this.menu.getSlot(0).getItem())));
+        if (this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.CRAFTER
+                && this.menu instanceof CrafterMenu crafter) {
+            int disabled = 0;
+            for (int slot = 0; slot < 9; slot++) if (crafter.isSlotDisabled(slot)) disabled |= 1 << slot;
+            container.data(List.of(disabled, crafter.isPowered() ? 1 : 0));
+        }
         final List<ContainerUi.Slot> slots = new ArrayList<>();
         for (int index = 0; index < this.sceneSlots.size(); index++) slots.add(new ContainerUi.Slot(index,
                 NativeInventoryItemPresentation.values(this.cookingHold.preview(index, this.sceneSlots.get(index).getItem()), false, this.showTags)));
@@ -847,7 +868,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.geometry != null && this.geometry.reusableFor(this.draws)) return;
         this.geometry = new NativeContainerGeometry(this.draws, this.sceneSlots.size(), this.recipeActions,
                 this.presentation instanceof NativeCookingPresentation && !this.helping(), this.presentation instanceof NativePlayerPresentation || this.helping(),
-                this.help() != null);
+                this.help() != null, this.crafter() ? Set.copyOf(CRAFTER_SLOT_BUTTONS) : Set.of());
         this.requireCoverage();
     }
 
@@ -861,7 +882,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.actionScope.subset()) {
             this.geometry.requireAuthoredCoverage(this.actionScope.slots(), this.sceneSlots.size());
             this.requireSubsetMappings();
-        } else this.geometry.requireComplete(this.sceneSlots.size());
+        } else this.geometry.requireComplete(this.sceneSlots.size() - (this.crafter() ? 1 : 0)); // The crafter result is display-only.
     }
 
     /**
@@ -1319,6 +1340,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.closing()) return;
         if (!this.current()) return;
         if (this.actionScope.subset() || this.logical != null) return;
+        // As on Java's crafter, pressing an empty enabled grid slot with nothing carried disables it.
+        if (this.crafter() && slot != null && slot.index < 9 && !slot.hasItem() && input == ContainerInput.PICKUP
+                && this.menu.getCarried().isEmpty() && this.menu instanceof CrafterMenu crafter && !crafter.isSlotDisabled(slot.index)) {
+            this.crafterSlotState(slot.index, false);
+            return;
+        }
         if (this.presentation instanceof NativePlayerPresentation && input == ContainerInput.QUICK_MOVE
                 && this.draws.stream().map(draw -> draw.box().node()).anyMatch(node -> node.properties().has("inventory_slot")
                     && node.properties().get("inventory_slot").getAsInt() == index
@@ -1442,6 +1469,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (this.help() != null && this.geometry.help(event.x(), event.y(), input)) {
             this.openHelp();
+            this.nativeButtons.add(event.button());
+            return true;
+        }
+        final String command = this.geometry.command(event.x(), event.y(), input);
+        if (command != null && this.crafter()) {
+            // A disabled crafter slot shows a button over the slot; pressing it enables the slot again.
+            this.crafterSlotState(CRAFTER_SLOT_BUTTONS.indexOf(command), true);
             this.nativeButtons.add(event.button());
             return true;
         }

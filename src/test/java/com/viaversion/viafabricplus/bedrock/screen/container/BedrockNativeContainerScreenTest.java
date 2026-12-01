@@ -396,7 +396,7 @@ final class BedrockNativeContainerScreenTest {
             // The bundled small chest has no logical grid; logical containers keep their Java chest without a pack.
             if (kind.logical()) continue;
             final int containerSlots = kind.containerSlots();
-            final var slots = java.util.stream.IntStream.range(0, containerSlots + 36)
+            final var slots = java.util.stream.IntStream.range(0, containerSlots + 36 + kind.extraSlots())
                     .mapToObj(index -> new ContainerUi.Slot(index, java.util.Map.of("#inventory_stack_count", new com.viaversion.viaversion.libs.gson.JsonPrimitive(0))))
                     .toList();
             final var resolved = ui.resolve(new ContainerUi.MenuView(7, kind, "", slots, java.util.Map.of(), kind.initialData(),

@@ -164,7 +164,9 @@ public final class NativeUiLayout {
             final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
             final float defaultWidth = ratioSize && defaultWidthAxis && !defaultHeightAxis && intrinsic.height > 0
                 ? height * intrinsic.width / intrinsic.height
-                : stack ? vertical ? environment.width : content.width : intrinsic.width;
+                : stack ? vertical ? environment.width : content.width
+                // A template grid without a size spans its columns, as it already spans its rows for height.
+                : node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty() ? content.width : intrinsic.width;
             width = dimension(node, "size", 0, environment, width, height, childDimensions.width, maximumWidth, defaultWidth);
             width = pin(environment.pinnedWidth, constrain(node, 0, width, environment, width, height, childDimensions.width, maximumWidth));
             final float intrinsicHeight = container || inventoryButton || stack || image ? intrinsic.height

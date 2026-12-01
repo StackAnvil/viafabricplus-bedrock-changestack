@@ -20,6 +20,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
@@ -284,7 +285,9 @@ public final class BedrockNativeContainers {
     }
 
     static boolean matches(final AbstractContainerMenu menu, final ContainerUi.Kind kind) {
-        if (menu == null || kind.logical() || menu.slots.size() != kind.containerSlots() + 36) return false;
+        // Java's crafter menu adds its result slot after the player inventory.
+        if (menu == null || kind.logical() || menu.slots.size() != kind.containerSlots() + 36 + (kind == ContainerUi.Kind.CRAFTER ? 1 : 0))
+            return false;
         return switch (kind) {
             case CHEST_3_ROWS, CHEST_6_ROWS, ENDER_CHEST, BARREL ->
                     menu instanceof ChestMenu chest && chest.getRowCount() * 9 == kind.containerSlots();
@@ -295,6 +298,7 @@ public final class BedrockNativeContainers {
             case GRINDSTONE -> menu instanceof GrindstoneMenu;
             case CARTOGRAPHY -> menu instanceof CartographyTableMenu;
             case SMITHING_TABLE -> menu instanceof SmithingMenu;
+            case CRAFTER -> menu instanceof CrafterMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
             case LOGICAL_CHEST -> false;
         };
