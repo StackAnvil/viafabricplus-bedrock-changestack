@@ -34,7 +34,9 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 
 
 import com.viaversion.viafabricplus.bedrock.movement.replay.ActorSpatialPayload;
+import com.viaversion.viafabricplus.bedrock.render.BedrockBossBarTints;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.render.BossBarTintPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNativeResourceTransport;
 import com.viaversion.viafabricplus.bedrock.render.NativeSkinPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntityPayload;
@@ -293,6 +295,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(LocatorBarPayload.TYPE,
                 (payload, context) -> BedrockLocatorBar.accept(listener.getConnection(), payload.snapshot())));
         BedrockFog.register();
+        PayloadTypeRegistry.clientboundPlay().register(BossBarTintPayload.TYPE, BossBarTintPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(BossBarTintPayload.TYPE,
+            (payload, context) -> BedrockBossBarTints.accept(payload.tints()));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockBossBarTints::clear));
         PayloadTypeRegistry.clientboundPlay().register(CameraFadePayload.TYPE, CameraFadePayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraFadePayload.TYPE,
             (payload, context) -> BedrockCameraFade.accept(payload.state()));

@@ -7,7 +7,10 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.render.BedrockBossBarTints;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -15,9 +18,12 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.BossEvent;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -44,6 +50,30 @@ public abstract class MixinBossHealthOverlay {
             }
         }
         original.call(overlay, graphics, x, y, event);
+    }
+
+    @Shadow @Final private static Identifier[] BAR_PROGRESS_SPRITES;
+
+    /**
+     * Bedrock draws a boss bar as an untinted gray background and the gray progress multiplied by the color's tint
+     * (color map 0x144b583f0), which are Java's white bar sprites. Keep Java's colored sprites without a native tint.
+     */
+    @WrapOperation(method = "extractBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIII)V",
+                    ordinal = 0), require = 1, allow = 1)
+    private void bedrockTintedBar(final GuiGraphicsExtractor graphics, final RenderPipeline pipeline, final Identifier sprite,
+                                  final int textureWidth, final int textureHeight, final int u, final int v, final int x,
+                                  final int y, final int width, final int height, final Operation<Void> original,
+                                  @Local(argsOnly = true) final BossEvent event,
+                                  @Local(argsOnly = true, ordinal = 0) final Identifier[] sprites) {
+        final Integer tint = BedrockInputPermissions.isBedrockConnection() ? BedrockBossBarTints.argb(event.getId()) : null;
+        if (tint == null) {
+            original.call(graphics, pipeline, sprite, textureWidth, textureHeight, u, v, x, y, width, height);
+        } else if (sprites == BAR_PROGRESS_SPRITES) {
+            graphics.blitSprite(pipeline, BedrockBossBarTints.PROGRESS, textureWidth, textureHeight, u, v, x, y, width, height, tint);
+        } else {
+            original.call(graphics, pipeline, BedrockBossBarTints.BACKGROUND, textureWidth, textureHeight, u, v, x, y, width, height);
+        }
     }
 
     @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target =
