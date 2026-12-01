@@ -17,8 +17,6 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.IntArrayTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
 import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -294,49 +292,5 @@ final class NativeInventoryItemPresentationTest {
         assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.values(stack, false, false));
         stack.remove(DataComponents.CUSTOM_DATA);
         assertThrows(IllegalArgumentException.class, () -> NativeInventoryItemPresentation.values(stack, false, false));
-    }
-
-    @Test
-    void retainedStackHoverFastPathRejectsPlainItemsWhileFormattingCustomDisplay() {
-        final var item = mock(ItemStack.class);
-        when(item.isEmpty()).thenReturn(false);
-
-        final var plain = new CompoundTag();
-        final var plainUserData = new CompoundTag();
-        plainUserData.putByte("minecraft:item_lock", (byte) 1);
-        plain.put(ItemDataRewriter.BEDROCK_STACK_TAG, stackSnapshot(plainUserData));
-        assertNull(NativeInventoryItemPresentation.hover(item, plain));
-
-        final var custom = new CompoundTag();
-        final var userData = new CompoundTag();
-        userData.putByte("minecraft:item_lock", (byte) 1);
-        final var display = new CompoundTag();
-        display.putString("Name", "Custom Blade");
-        final var lore = new ListTag();
-        lore.add(StringTag.valueOf("Line 1"));
-        display.put("Lore", lore);
-        userData.put("display", display);
-        custom.put(ItemDataRewriter.BEDROCK_STACK_TAG, stackSnapshot(userData));
-        assertEquals("§o§fCustom Blade§r\n§5§oLine 1", NativeInventoryItemPresentation.hover(item, custom));
-
-        display.putString("FilteredName", "Filtered");
-        assertNull(NativeInventoryItemPresentation.hover(item, custom));
-        display.remove("FilteredName");
-        userData.put("ench", new ListTag());
-        assertNull(NativeInventoryItemPresentation.hover(item, custom));
-    }
-
-    private static CompoundTag stackSnapshot(final CompoundTag userData) {
-        final var snapshot = new CompoundTag();
-        snapshot.putInt("version", NativeItemStackData.VERSION);
-        snapshot.putInt("item_id", 1);
-        snapshot.putShort("auxiliary_value", (short) 0);
-        snapshot.putInt("block_runtime_id", 0);
-        snapshot.putByte("has_block_state", (byte) 0);
-        snapshot.putLong("blocking_ticks", 0L);
-        snapshot.put("can_place", new ListTag());
-        snapshot.put("can_break", new ListTag());
-        snapshot.put("user_data", userData);
-        return snapshot;
     }
 }

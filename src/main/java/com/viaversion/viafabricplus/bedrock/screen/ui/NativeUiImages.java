@@ -41,43 +41,15 @@ public final class NativeUiImages implements AutoCloseable {
         new ThreadPoolExecutor.AbortPolicy());
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NEVER).build();
-    private static final LinkedHashMap<Identifier, Image> SHARED_IMAGES = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
-    private static final LinkedHashMap<Identifier, Object> SHARED_FAILED_IMAGES = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
     private static NativeUiImageCache remoteCache;
     private final Map<String, Remote> remote = new HashMap<>();
-    private final LinkedHashMap<Identifier, Image> images;
-    private final LinkedHashMap<Identifier, Object> failedImages;
-    private final boolean sharedPackCache;
+    private final LinkedHashMap<Identifier, Image> images = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
+    private final LinkedHashMap<Identifier, Object> failedImages = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
     private volatile boolean closed;
     private final AtomicLong remotePixels = new AtomicLong();
     private boolean failed;
     private String missing;
     private long revision;
-
-    public NativeUiImages() {
-        this(new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true), new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true), false);
-    }
-
-    private NativeUiImages(final LinkedHashMap<Identifier, Image> images,
-                           final LinkedHashMap<Identifier, Object> failedImages,
-                           final boolean sharedPackCache) {
-        this.images = images;
-        this.failedImages = failedImages;
-        this.sharedPackCache = sharedPackCache;
-    }
-
-    /** Returns a UI image helper reusing pack metadata across screen opens until resource reload. */
-    public static NativeUiImages withSharedPackCache() {
-        return new NativeUiImages(SHARED_IMAGES, SHARED_FAILED_IMAGES, true);
-    }
-
-    /** Clears shared pack image metadata after resource packs reload. */
-    public static void clearPackCache() {
-        synchronized (SHARED_IMAGES) {
-            SHARED_IMAGES.clear();
-            SHARED_FAILED_IMAGES.clear();
-        }
-    }
 
     private static synchronized NativeUiImageCache remoteCache() {
         if (remoteCache == null) remoteCache = new NativeUiImageCache(
@@ -157,12 +129,8 @@ public final class NativeUiImages implements AutoCloseable {
             this.remotePixels.addAndGet(-(long) entry.image.width * entry.image.height);
         }
         this.remote.clear();
-        if (!this.sharedPackCache) {
-            synchronized (this.images) {
-                this.images.clear();
-                this.failedImages.clear();
-            }
-        }
+        this.images.clear();
+        this.failedImages.clear();
     }
 
     private static final class Remote {
@@ -184,12 +152,10 @@ public final class NativeUiImages implements AutoCloseable {
             this.failed = true;
             throw new IllegalArgumentException("Missing native UI texture: " + id);
         }
-        synchronized (this.images) {
-            if (this.failedImages.get(id) == resource.source())
-                throw new IllegalArgumentException("Invalid native UI texture: " + id);
-            final Image cached = this.images.get(id);
-            if (cached != null && cached.source == resource.source()) return cached;
-        }
+        if (this.failedImages.get(id) == resource.source())
+            throw new IllegalArgumentException("Invalid native UI texture: " + id);
+        final Image cached = this.images.get(id);
+        if (cached != null && cached.source == resource.source()) return cached;
         try (final var input = resource.open()) {
             final Image image;
             final byte[] bytes = input.readNBytes(UiTextureLimits.MAX_ENCODED_BYTES + 1);
@@ -212,17 +178,13 @@ public final class NativeUiImages implements AutoCloseable {
                     image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
                 }
             }
-            synchronized (this.images) {
-                this.images.put(id, image);
-                if (this.images.size() > MAX_PACK_IMAGES) this.images.pollFirstEntry();
-                this.failedImages.remove(id);
-            }
+            this.images.put(id, image);
+            if (this.images.size() > MAX_PACK_IMAGES) this.images.pollFirstEntry();
+            this.failedImages.remove(id);
             return image;
         } catch (final IOException | RuntimeException error) {
-            synchronized (this.images) {
-                this.failedImages.put(id, resource.source());
-                if (this.failedImages.size() > MAX_PACK_IMAGES) this.failedImages.pollFirstEntry();
-            }
+            this.failedImages.put(id, resource.source());
+            if (this.failedImages.size() > MAX_PACK_IMAGES) this.failedImages.pollFirstEntry();
             this.failed = true;
             throw new IllegalArgumentException("Invalid native UI texture: " + id, error);
         }

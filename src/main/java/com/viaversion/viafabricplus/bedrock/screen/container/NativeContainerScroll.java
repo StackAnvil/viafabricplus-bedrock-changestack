@@ -19,7 +19,6 @@ final class NativeContainerScroll {
     private String dragging;
     private NativeUiScene.Node animationTarget;
     private float grab;
-    private long revision;
 
     Map<NativeUiScene.Node, Float> offsets(final NativeUiScene.Node root) {
         final String target = this.paths.get(this.animationTarget);
@@ -32,9 +31,6 @@ final class NativeContainerScroll {
     }
 
     NativeUiScene.Node animationTarget() { return this.animationTarget; }
-
-    /** Changes whenever a stored scroll position changes. */
-    long revision() { return this.revision; }
 
     private void index(final NativeUiScene.Node node, final String parent, final Map<NativeUiScene.Node, Float> result) {
         final String path = parent + "/" + node.name()
@@ -121,9 +117,7 @@ final class NativeContainerScroll {
 
     private float offset(final NativeUiLayout.Box view) { return this.positions.getOrDefault(this.paths.get(view.node()), 0F); }
     private void set(final NativeUiLayout.Box view, final float offset) {
-        final float clamped = Math.clamp(offset, 0, NativeUiScroll.maximum(view));
-        final Float previous = this.positions.put(this.paths.get(view.node()), clamped);
-        if (previous == null || previous != clamped) this.revision++;
+        this.positions.put(this.paths.get(view.node()), Math.clamp(offset, 0, NativeUiScroll.maximum(view)));
     }
 
     private NativeUiLayout.Box find(final NativeUiLayout.Box box, final String path) {

@@ -55,9 +55,6 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
-import com.mojang.blaze3d.platform.Window;
-import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
-import org.joml.Matrix3x2fStack;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
@@ -921,119 +918,6 @@ class NativePlayerScreenTest {
         final var bundle = new ItemStack(Items.BUNDLE);
         bundle.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
         return bundle;
-    }
-
-    @Test
-    void pointerMotionOverAHoveredBundleMovesOnlyItsTooltip() throws Exception {
-        extractedPlayerScreen(bundle(), (screen, graphics) -> {
-            final var target = pointer(screen, draw -> draw.box().node().properties().has("inventory_slot")
-                    && draw.box().node().properties().get("inventory_slot").getAsInt() == 9);
-            final int x = (int) target.x(), y = (int) target.y();
-            screen.mouseMoved(x, y);
-            screen.extractContents(graphics, x, y, 0);
-            final var before = (NativeUiLayout.Box) get(screen, "root");
-            final var tooltip = tooltip(before);
-            assertNotNull(tooltip, "Hovering a bundle shows its cursor-following tooltip");
-            screen.mouseMoved(x + 3, y + 2);
-            screen.extractContents(graphics, x + 3, y + 2, 0);
-            final var after = (NativeUiLayout.Box) get(screen, "root");
-            final var moved = tooltip(after);
-            assertEquals(tooltip.bounds().x() + 3, moved.bounds().x());
-            assertEquals(tooltip.bounds().y() + 2, moved.bounds().y());
-            assertEquals(withoutTooltip(before), withoutTooltip(after), "Pointer motion moves only the tooltip");
-        });
-    }
-
-    @Test
-    void aFrameThatLaysOutAgainCollectsItsDrawListOnce() throws Exception {
-        extractedPlayerScreen(new ItemStack(Items.IRON_INGOT), (screen, graphics) -> {
-            final var target = pointer(screen, draw -> draw.box().node().properties().has("inventory_slot")
-                    && draw.box().node().properties().get("inventory_slot").getAsInt() == 9);
-            final int x = (int) target.x(), y = (int) target.y();
-            final var rootBefore = get(screen, "root");
-            // Entering a slot flips its Button hover state, so the next frame lays the scene out again.
-            screen.mouseMoved(x, y);
-            try (final var presentation = mockStatic(NativeUiPresentation.class, CALLS_REAL_METHODS)) {
-                screen.extractContents(graphics, x, y, 0);
-                assertNotSame(rootBefore, get(screen, "root"), "Hovering a slot lays the scene out again");
-                presentation.verify(() -> NativeUiPresentation.draws(any(), any(), any(), any()), times(1));
-            }
-        });
-    }
-
-    private interface ExtractedScreenCheck {
-        void run(BedrockNativeContainerScreen screen, GuiGraphicsExtractor graphics) throws Exception;
-    }
-
-    /** Opens the default player inventory with textures stubbed, so tests can drive extractContents frames. */
-    private static void extractedPlayerScreen(final ItemStack slotNine, final ExtractedScreenCheck check) throws Exception {
-        final var game = mock(Minecraft.class);
-        final var player = mock(LocalPlayer.class);
-        final var inventory = new Inventory(player, new EntityEquipment());
-        final var menu = new InventoryMenu(inventory, true, player);
-        menu.getSlot(9).set(slotNine);
-        final var owner = mock(ClientPacketListener.class);
-        final var ordinary = mock(AbstractContainerScreen.class);
-        final var options = mock(Options.class);
-        final var font = mock(Font.class);
-        final var clock = new AtomicLong();
-        set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
-        when(ordinary.getMenu()).thenReturn(menu);
-        when(owner.getConnection()).thenReturn(mock(Connection.class));
-        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
-            set(Options.class, options, name, mock(KeyMapping.class));
-        set(Minecraft.class, game, "options", options);
-        set(Minecraft.class, game, "gui", mock(Gui.class));
-        final var window = mock(Window.class);
-        when(window.getGuiScale()).thenReturn(2);
-        when(game.getWindow()).thenReturn(window);
-        final var logger = mock(Logger.class);
-        final var impl = mock(ViaFabricPlusBedrock.class);
-        when(impl.logger()).thenReturn(logger);
-        doAnswer(call -> { throw new AssertionError("The native player screen fell back", call.getArgument(1)); })
-                .when(logger).warn(anyString(), any(Throwable.class));
-        final var graphics = mock(GuiGraphicsExtractor.class, withSettings().extraInterfaces(IBedrockGuiItemStyle.class));
-        when(graphics.pose()).thenReturn(new Matrix3x2fStack(16));
-        try (final var singleton = mockStatic(Minecraft.class);
-             final var platform = mockStatic(ViaFabricPlusBedrock.class);
-             final var scissors = mockStatic(NativeUiScissor.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
-            platform.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
-            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 4, 2, false, "", "All", "Crafting",
-                    List.of(0, 0, 0, 0), List.of(), "", -1);
-            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(), 0, 1, 8, 1,
-                    GsonUtil.getGson().toJson(state), Map.of());
-            final var presentation = new NativePlayerPresentation(source, Map.of(), Map.of(), clock::get);
-            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
-                    false, 1, clock::get, () -> true);
-            set(Screen.class, screen, "minecraft", game);
-            set(Screen.class, screen, "font", font);
-            try {
-                screen.prepare(font, 640, 360);
-                clock.set(1_000_000_000);
-                screen.prepare(font, 640, 360);
-                // Textures are unavailable here; layout and pointer placement still use the real renderer metrics.
-                final var renderer = spy((NativeUiRenderer) get(screen, "renderer"));
-                doNothing().when(renderer).draw(any(), any(), any());
-                set(BedrockNativeContainerScreen.class, screen, "renderer", renderer);
-                check.run(screen, graphics);
-            } finally { screen.discard(); }
-        }
-    }
-
-    private static NativeUiLayout.Box tooltip(final NativeUiLayout.Box box) {
-        if (box.node().string("renderer", "").equals("bundle_tooltip_renderer")) return box;
-        for (final var child : box.children()) {
-            final var found = tooltip(child);
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    private static NativeUiLayout.Box withoutTooltip(final NativeUiLayout.Box box) {
-        return new NativeUiLayout.Box(box.node(), box.bounds(), box.clip(), box.content(), box.scrollViewport(), box.layer(),
-                box.children().stream().filter(child -> !child.node().string("renderer", "").equals("bundle_tooltip_renderer"))
-                        .map(NativePlayerScreenTest::withoutTooltip).toList());
     }
 
     @Test

@@ -45,19 +45,14 @@ record NativeUiDimension(List<Term> terms) {
         return new NativeUiDimension(List.copyOf(terms));
     }
 
-    // Layout queries these for every control in every pass, so they avoid stream allocation.
-    boolean uses(final Unit unit) {
-        for (final var term : this.terms) if (term.unit == unit) return true;
-        return false;
-    }
+    boolean uses(final Unit unit) { return this.terms.stream().anyMatch(term -> term.unit == unit); }
 
     /** Native builds no dependency term for a zero coefficient, so a bound made only of zeros is absent. */
-    boolean hasTerms() { return this.leadingUnit() != null; }
+    boolean hasTerms() { return this.terms.stream().anyMatch(term -> term.amount != 0); }
 
     /** The unit of the first term that native keeps, or null when every coefficient is zero. */
     Unit leadingUnit() {
-        for (final var term : this.terms) if (term.amount != 0) return term.unit;
-        return null;
+        return this.terms.stream().filter(term -> term.amount != 0).map(Term::unit).findFirst().orElse(null);
     }
 
     /**

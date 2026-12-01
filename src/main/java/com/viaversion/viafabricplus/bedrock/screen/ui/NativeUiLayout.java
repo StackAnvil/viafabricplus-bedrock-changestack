@@ -29,7 +29,6 @@ public final class NativeUiLayout {
      */
     private static final float UNSOLVED = Float.NaN;
     private static final Size EMPTY = new Size(0, 0);
-    private static final List<String> SIZE_KEYS = List.of("size", "min_size", "max_size");
     private final Metrics metrics;
     private final NativeUiAnimations animations;
     private final Map<NativeUiScene.Node, Map<Measurement, Size>> measured = new IdentityHashMap<>();
@@ -37,14 +36,6 @@ public final class NativeUiLayout {
     private final Map<NativeUiScene.Node, NativeUiCollectionWindow> windows = new IdentityHashMap<>();
     private Function<NativeUiScene.Node, NativeUiCursorPlacement> placements;
     private final Map<NativeUiScene.Node, CursorOffset> cursorOffsets = new IdentityHashMap<>();
-    /**
-     * Parsed authored dimensions, keyed by the axis element of their property. A solve reads each dimension many
-     * times. Gson primitives are immutable, and replacing a property installs a new element, so a key never refers
-     * to stale text.
-     */
-    private final Map<JsonElement, NativeUiDimension> dimensions = new IdentityHashMap<>();
-    private Box unpositioned;
-    private Rect viewport;
     private int work;
 
     public NativeUiLayout(final Metrics metrics) {
@@ -61,7 +52,7 @@ public final class NativeUiLayout {
         if (animated != null) return animated;
         final JsonElement pair = node.properties().get(key);
         if (pair == null || !pair.isJsonArray() || pair.getAsJsonArray().size() != 2) return null;
-        return this.dimensions.computeIfAbsent(pair.getAsJsonArray().get(axis), NativeUiDimension::parse);
+        return NativeUiDimension.parse(pair.getAsJsonArray().get(axis));
     }
 
     public Box layout(final NativeUiScene.Node node, final int width, final int height,
@@ -74,8 +65,6 @@ public final class NativeUiLayout {
                       final Function<NativeUiScene.Node, NativeUiCursorPlacement> placements) {
         this.placements = placements;
         this.work = 0;
-        this.dimensions.clear();
-        this.unpositioned = null;
         final Rect viewport = new Rect(0, 0, width, height);
         Set<NativeUiScene.Node> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
         final List<Set<NativeUiScene.Node>> states = new ArrayList<>();
@@ -91,37 +80,14 @@ public final class NativeUiLayout {
             // Keep the declared dimensions intact so resize and content refresh can restore them.
             final Set<NativeUiScene.Node> next = Collections.newSetFromMap(new IdentityHashMap<>());
             this.scrollVisibility(result, next);
-            if (sameNodes(hidden, next)) {
-                this.unpositioned = result;
-                this.viewport = viewport;
-                return this.cursorOffsets.isEmpty() ? result
-                    : this.positionCursors(result, viewport, viewport, new IdentityHashMap<>());
-            }
+            if (sameNodes(hidden, next)) return this.cursorOffsets.isEmpty() ? result
+                : this.positionCursors(result, viewport, viewport, new IdentityHashMap<>());
             if (states.stream().anyMatch(state -> sameNodes(state, next))) {
                 throw new IllegalArgumentException("Native UI scrollbar layout does not settle");
             }
             states.add(hidden);
             hidden = next;
         }
-    }
-
-    /**
-     * Places the cursor-following controls of the last {@link #layout} again without solving sizes. Only cursor
-     * placements change between the two calls, so the result matches a new layout with the same placements. A
-     * control whose placement is now null keeps its laid-out position.
-     */
-    public Box reposition(final Function<NativeUiScene.Node, NativeUiCursorPlacement> placements) {
-        if (this.unpositioned == null) throw new IllegalStateException("Native UI layout has not completed");
-        this.placements = placements;
-        final var offsets = this.cursorOffsets.entrySet().iterator();
-        while (offsets.hasNext()) {
-            final var offset = offsets.next();
-            final NativeUiCursorPlacement placement = placements.apply(offset.getKey());
-            if (placement == null) offsets.remove();
-            else offset.setValue(new CursorOffset(placement, offset.getValue().x, offset.getValue().y));
-        }
-        return this.cursorOffsets.isEmpty() ? this.unpositioned
-            : this.positionCursors(this.unpositioned, this.viewport, this.viewport, new IdentityHashMap<>());
     }
 
     private static boolean sameNodes(final Set<NativeUiScene.Node> first, final Set<NativeUiScene.Node> second) {
@@ -189,17 +155,11 @@ public final class NativeUiLayout {
             final Size content = this.content(node, children, width, height);
             // Native %c sums child dimensions independently of their placement and stack axis.
             // Keep spatial content extents separate for default sizing and scrolling.
-            float widthSum = 0, heightSum = 0;
-            float maximumWidth = 0, maximumHeight = 0;
-            for (int i = 0; i < children.size(); i++) {
-                final Size child = children.get(i);
-                widthSum += child.width;
-                heightSum += child.height;
-                // Float.compare order: an unsolved (NaN) child size is the maximum.
-                maximumWidth = i == 0 || Float.compare(child.width, maximumWidth) > 0 ? child.width : maximumWidth;
-                maximumHeight = i == 0 || Float.compare(child.height, maximumHeight) > 0 ? child.height : maximumHeight;
-            }
-            final Size childDimensions = node.type().equals("grid") ? content : new Size(widthSum, heightSum);
+            final Size childDimensions = node.type().equals("grid") ? content : new Size(
+                children.stream().map(Size::width).reduce(0F, Float::sum),
+                children.stream().map(Size::height).reduce(0F, Float::sum));
+            final float maximumWidth = children.stream().map(Size::width).max(Float::compare).orElse(0F);
+            final float maximumHeight = children.stream().map(Size::height).max(Float::compare).orElse(0F);
             final boolean stack = node.type().equals("stack_panel");
             final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
             final float defaultWidth = ratioSize && defaultWidthAxis && !defaultHeightAxis && intrinsic.height > 0
@@ -253,7 +213,7 @@ public final class NativeUiLayout {
     }
 
     private boolean childDimension(final NativeUiScene.Node node, final int axis) {
-        for (final String key : SIZE_KEYS) {
+        for (final String key : List.of("size", "min_size", "max_size")) {
             final var value = this.dimensionValue(node, key, axis);
             if (value != null && (value.uses(NativeUiDimension.Unit.CHILDREN) || value.uses(NativeUiDimension.Unit.MAX_CHILD))) return true;
         }
@@ -373,7 +333,7 @@ public final class NativeUiLayout {
     }
 
     private boolean siblingDimension(final NativeUiScene.Node node) {
-        for (final String key : SIZE_KEYS) for (int axis = 0; axis < 2; axis++) {
+        for (final String key : List.of("size", "min_size", "max_size")) for (int axis = 0; axis < 2; axis++) {
             final var value = this.dimensionValue(node, key, axis);
             if (value != null && value.uses(NativeUiDimension.Unit.SIBLING)) return true;
         }
