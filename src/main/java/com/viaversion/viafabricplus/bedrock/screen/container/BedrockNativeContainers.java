@@ -21,6 +21,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.DispenserMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
@@ -289,6 +290,7 @@ public final class BedrockNativeContainers {
                     || menu instanceof ChestMenu chest && chest.getRowCount() == 3;
             case HOPPER -> menu instanceof HopperMenu;
             case BREWING_STAND -> menu instanceof BrewingStandMenu;
+            case GRINDSTONE -> menu instanceof GrindstoneMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
             case LOGICAL_CHEST -> false;
         };

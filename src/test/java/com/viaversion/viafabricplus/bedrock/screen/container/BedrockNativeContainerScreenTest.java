@@ -476,10 +476,12 @@ final class BedrockNativeContainerScreenTest {
         final var session = (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>) sessions.get(null);
         final var minecraft = Screen.class.getDeclaredField("minecraft");
         minecraft.setAccessible(true);
+        assertTrue(BedrockNativeContainers.matches(new net.minecraft.world.inventory.GrindstoneMenu(7, inventory), ContainerUi.Kind.GRINDSTONE));
+        assertFalse(BedrockNativeContainers.matches(new HopperMenu(7, inventory), ContainerUi.Kind.GRINDSTONE));
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             for (final var kind : ContainerUi.Kind.values()) {
-                if (kind == ContainerUi.Kind.BREWING_STAND || kind.logical()) continue;
+                if (kind.workstation() || kind.logical()) continue;
                 final AbstractContainerMenu menu = switch (kind) {
                     case HOPPER -> new HopperMenu(7, inventory);
                     case BREWING_STAND -> new net.minecraft.world.inventory.BrewingStandMenu(7, inventory);
