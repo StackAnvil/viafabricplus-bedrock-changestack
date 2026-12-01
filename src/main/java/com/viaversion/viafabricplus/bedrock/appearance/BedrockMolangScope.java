@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
+import net.raphimc.viabedrock.api.util.MoLangEngine;
 import org.redlance.mocha.runtime.Scope;
 import org.redlance.mocha.runtime.value.ObjectProperty;
 import org.redlance.mocha.runtime.value.Value;
@@ -18,11 +19,12 @@ import org.redlance.mocha.runtime.value.Value;
  * reads, and actor scripts read their bindings many times per frame. Pack scripts almost always spell names in
  * lowercase, so a lookup tries the name as written before folding it.
  */
-final class BedrockMolangScope implements Scope {
+final class BedrockMolangScope implements MoLangEngine.RevisionedScope {
     private final Map<String, ObjectProperty> bindings;
     // Scripts read their bindings through the same parsed name instances, so found names skip hashing.
     private final Map<String, ObjectProperty> byInstance = new IdentityHashMap<>();
     private boolean readOnly;
+    private long revision;
 
     BedrockMolangScope(final Scope source) {
         this(new HashMap<>());
@@ -56,7 +58,13 @@ final class BedrockMolangScope implements Scope {
         if (value == null) this.bindings.remove(key);
         else this.bindings.put(key, ObjectProperty.property(value, false));
         this.byInstance.clear();
+        this.revision++;
         return true;
+    }
+
+    @Override
+    public long revision() {
+        return this.revision;
     }
 
     @Override
