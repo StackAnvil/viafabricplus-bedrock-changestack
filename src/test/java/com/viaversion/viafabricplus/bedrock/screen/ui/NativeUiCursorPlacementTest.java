@@ -105,6 +105,35 @@ final class NativeUiCursorPlacementTest {
         assertEquals(new NativeUiLayout.Rect(10, 10, 100, 80), tooltip.clip());
     }
 
+    @Test
+    void repositioningForANewPointerMatchesAFullLayoutAtThatPointer() {
+        final JsonObject scroll = control("scroll", 200, 100);
+        scroll.addProperty("type", "scroll_view");
+        scroll.addProperty("scroll_content", "content");
+        scroll.addProperty("scroll_view_port", "viewport");
+        final JsonObject viewport = control("viewport", 100, 80);
+        viewport.add("offset", pair(10, 10));
+        final JsonObject content = control("content", 100, 200);
+        final JsonObject tooltip = control("tooltip", 40, 30);
+        tooltip.addProperty("follows_cursor", true);
+        tooltip.addProperty("clips_children", true);
+        children(tooltip, control("child", 80, 60));
+        children(content, tooltip);
+        children(viewport, content);
+        children(scroll, viewport);
+        final var scene = scene(scroll);
+        final var target = scene.children().getFirst().children().getFirst().children().getFirst();
+        final Map<NativeUiScene.Node, Float> offsets = Map.of(scene, 30F);
+        final var solver = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0));
+        final var first = solver.layout(scene, 200, 100, offsets, node -> node == target ? new NativeUiCursorPlacement(50, 50, true) : null);
+        final var moved = solver.reposition(node -> node == target ? new NativeUiCursorPlacement(130, 75.5F, true) : null);
+        assertEquals(new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene, 200, 100, offsets,
+            node -> node == target ? new NativeUiCursorPlacement(130, 75.5F, true) : null), moved);
+        assertNotEquals(first, moved);
+        assertEquals(new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene, 200, 100, offsets),
+            solver.reposition(_ -> null), "A dropped placement keeps the laid-out position");
+    }
+
     private static NativeUiScene.Node scene(final JsonObject root) {
         final JsonObject document = new JsonObject();
         document.addProperty("format", 1);

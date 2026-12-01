@@ -357,6 +357,8 @@ public final class BedrockEmotePlayback {
 
     private static UUID wheelId(final int slot) {
         final String id = wheel.get(slot).split("/", 2)[0];
+        // An unassigned slot is empty. This runs every tick, so skip the exception UUID parsing would throw.
+        if (id.isEmpty()) return null;
         try {
             return UUID.fromString(id);
         } catch (IllegalArgumentException e) {

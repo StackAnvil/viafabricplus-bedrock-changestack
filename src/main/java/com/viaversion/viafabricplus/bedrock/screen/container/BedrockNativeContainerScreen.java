@@ -126,6 +126,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private long layoutRevision;
     private long nativeInputRevision;
     private NativeUiLayout.Box root;
+    /** The solver of {@link #root} and the inputs it solved, kept to move cursor-following controls. */
+    private NativeUiLayout solver;
+    private NativeUiScene.Node solvedScene;
+    private int solvedWidth, solvedHeight;
+    private long solvedScroll;
     private NativeUiLayout.Box windowRoot;
     private NativeUiScene.Node windowFocus;
     private NativeContainerGeometry geometry;
@@ -580,17 +585,39 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.cursorPlacement = false;
         this.selectedCursorRoots.clear();
         this.selectedCursorNodes(this.scene);
-        final var cursor = new NativeUiCursorPlacement((float) this.pointerX, (float) this.pointerY, true);
-        this.root = new NativeUiLayout(this.renderer, animations).layout(this.scene, this.width, this.height, this.scroll.offsets(this.scene), node -> {
-            if (this.selectedCursorRoots.contains(node)) {
-                this.cursorPlacement = true;
-                return cursor;
-            }
-            if (!node.string("renderer", "").equals("bundle_tooltip_renderer") || node.children().stream()
-                    .noneMatch(child -> child.flag("visible", true) && !child.flag("ignored", false))) return null;
-            this.cursorPlacement = true;
-            return cursor;
-        });
+        this.solver = new NativeUiLayout(this.renderer, animations);
+        this.root = this.solver.layout(this.scene, this.width, this.height, this.scroll.offsets(this.scene), this::cursorPlacement);
+        this.solvedScene = this.scene;
+        this.solvedWidth = this.width;
+        this.solvedHeight = this.height;
+        this.solvedScroll = this.scroll.revision();
+        this.finishLayout(now, pointerX, pointerY);
+    }
+
+    /**
+     * Moves only the cursor-following controls after pointer motion. Their sizes and every other position stay
+     * those of the last solve, so a full layout runs instead when the scene, viewport, or scroll offsets changed.
+     */
+    private void repositionCursors(final long now, final double pointerX, final double pointerY) {
+        if (this.solver == null || this.solvedScene != this.scene || this.solvedWidth != this.width
+                || this.solvedHeight != this.height || this.solvedScroll != this.scroll.revision()) {
+            this.layout(now, pointerX, pointerY);
+            return;
+        }
+        this.cursorPlacement = false;
+        this.root = this.solver.reposition(this::cursorPlacement);
+        this.finishLayout(now, pointerX, pointerY);
+    }
+
+    private NativeUiCursorPlacement cursorPlacement(final NativeUiScene.Node node) {
+        if (!this.selectedCursorRoots.contains(node) && (!node.string("renderer", "").equals("bundle_tooltip_renderer")
+                || node.children().stream().noneMatch(child -> child.flag("visible", true) && !child.flag("ignored", false)))) return null;
+        this.cursorPlacement = true;
+        return new NativeUiCursorPlacement((float) this.pointerX, (float) this.pointerY, true);
+    }
+
+    private void finishLayout(final long now, final double pointerX, final double pointerY) {
+        final var animations = this.lifecycle.animations();
         this.layoutPointerX = this.pointerX;
         this.layoutPointerY = this.pointerY;
         final var focused = this.nativeInput.focusedForDrawing();
@@ -1014,9 +1041,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             }
             if (this.tooltipSources.revision() != this.tooltipRevision) this.refresh();
             if (this.lifecycle.animations().layoutRevision() != this.layoutRevision
-                    || this.nativeInput.visualRevision() != this.nativeInputRevision
-                    || this.cursorPlacement && (this.pointerX != this.layoutPointerX || this.pointerY != this.layoutPointerY)) {
+                    || this.nativeInput.visualRevision() != this.nativeInputRevision) {
                 this.layout(now, mouseX, mouseY);
+            } else if (this.cursorPlacement && (this.pointerX != this.layoutPointerX || this.pointerY != this.layoutPointerY)) {
+                this.repositionCursors(now, mouseX, mouseY);
             }
             if (!this.closing() && this.updateWindows()) this.refresh();
             final var previousDraws = this.draws;
