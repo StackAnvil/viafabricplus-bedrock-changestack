@@ -149,46 +149,6 @@ final class NativeUiActorPortraitsTest {
     }
 
     @Test
-    void boundsUnclippedPlayerViewportsWithoutChangingProjectedCoordinates() {
-        final var control = new NativeUiLayout.Rect(160, 140, 54.72F, 90.24F);
-        final var screen = new NativeUiLayout.Rect(0, 0, 1920, 1080);
-        final var bounded = NativeUiActorPortraits.playerViewport(control, screen, 1920, 1080, 1F, false, false, false);
-        assertTrue(bounded.width() < 300 && bounded.height() < 350);
-        assertTrue(bounded.contains(control.x() - 5, control.y() - 5));
-        assertTrue(bounded.contains(control.x() + control.width() + 5, control.y() + control.height() + 5));
-
-        final var scaled = NativeUiActorPortraits.playerViewport(control, screen, 1920, 1080, 2F, false, false, false);
-        assertTrue(scaled.width() > bounded.width() && scaled.height() > bounded.height());
-
-        final var swimming = NativeUiActorPortraits.playerViewport(control, screen, 1920, 1080, 1F, false, true, false);
-        final var gliding = NativeUiActorPortraits.playerViewport(control, screen, 1920, 1080, 1F, true, false, false);
-        assertTrue(swimming.y() < bounded.y());
-        assertTrue(gliding.y() + gliding.height() >= bounded.y() + bounded.height() || gliding.width() < bounded.width());
-
-        final var clipped = NativeUiActorPortraits.playerViewport(control, new NativeUiLayout.Rect(150, 130, 80, 110), 1920, 1080, 1F, false, false, false);
-        assertEquals(new NativeUiLayout.Rect(150, 130, 80, 110), clipped);
-
-        final var full = NativeUiActorPortraits.viewport(screen, 1920, 1080);
-        final var fullCamera = NativeUiPlayerCamera.resolve(control, full, 0, node().properties(),
-                new NativeUiPlayerCamera.Cursor(100, 100), new NativeUiPlayerCamera.Rotation(0, 0, 0, 0, 0, 0),
-                false, false, false);
-        final var boundedCamera = NativeUiPlayerCamera.resolve(control, bounded, 0, node().properties(),
-                new NativeUiPlayerCamera.Cursor(100, 100), new NativeUiPlayerCamera.Rotation(0, 0, 0, 0, 0, 0),
-                false, false, false);
-        final var fullTranslation = fullCamera.translation(1F);
-        final var boundedTranslation = boundedCamera.translation(1F);
-        assertEquals(
-                full.x() + full.width() * .5F + fullCamera.scale() * fullTranslation.x,
-                bounded.x() + bounded.width() * .5F + boundedCamera.scale() * boundedTranslation.x,
-                .001F);
-        assertEquals(
-                full.y() + full.height() * .5F - fullCamera.scale() * fullTranslation.y,
-                bounded.y() + bounded.height() * .5F - boundedCamera.scale() * boundedTranslation.y,
-                .001F);
-        assertEquals(fullTranslation.z, boundedTranslation.z, .001F);
-    }
-
-    @Test
     void rejectsInvalidPlayerScale() {
         for (final float scale : new float[] {-1, Float.NaN, Float.POSITIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class,

@@ -166,6 +166,10 @@ final class NativeInventoryItemPresentation {
         }
     }
 
+    /**
+     * Applies the key checks of NativeItemHoverText.custom without a definition description before the costly
+     * NBT conversion. It only rejects stacks that custom would reject, so keep the two in step.
+     */
     private static boolean hasCustomHoverText(final CompoundTag retained) {
         if (!(retained.get("user_data") instanceof CompoundTag userData)) return false;
         if (!(userData.get("display") instanceof CompoundTag display)

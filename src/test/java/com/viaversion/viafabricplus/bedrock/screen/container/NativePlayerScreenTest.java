@@ -925,11 +925,53 @@ class NativePlayerScreenTest {
 
     @Test
     void pointerMotionOverAHoveredBundleMovesOnlyItsTooltip() throws Exception {
+        extractedPlayerScreen(bundle(), (screen, graphics) -> {
+            final var target = pointer(screen, draw -> draw.box().node().properties().has("inventory_slot")
+                    && draw.box().node().properties().get("inventory_slot").getAsInt() == 9);
+            final int x = (int) target.x(), y = (int) target.y();
+            screen.mouseMoved(x, y);
+            screen.extractContents(graphics, x, y, 0);
+            final var before = (NativeUiLayout.Box) get(screen, "root");
+            final var tooltip = tooltip(before);
+            assertNotNull(tooltip, "Hovering a bundle shows its cursor-following tooltip");
+            screen.mouseMoved(x + 3, y + 2);
+            screen.extractContents(graphics, x + 3, y + 2, 0);
+            final var after = (NativeUiLayout.Box) get(screen, "root");
+            final var moved = tooltip(after);
+            assertEquals(tooltip.bounds().x() + 3, moved.bounds().x());
+            assertEquals(tooltip.bounds().y() + 2, moved.bounds().y());
+            assertEquals(withoutTooltip(before), withoutTooltip(after), "Pointer motion moves only the tooltip");
+        });
+    }
+
+    @Test
+    void aFrameThatLaysOutAgainCollectsItsDrawListOnce() throws Exception {
+        extractedPlayerScreen(new ItemStack(Items.IRON_INGOT), (screen, graphics) -> {
+            final var target = pointer(screen, draw -> draw.box().node().properties().has("inventory_slot")
+                    && draw.box().node().properties().get("inventory_slot").getAsInt() == 9);
+            final int x = (int) target.x(), y = (int) target.y();
+            final var rootBefore = get(screen, "root");
+            // Entering a slot flips its Button hover state, so the next frame lays the scene out again.
+            screen.mouseMoved(x, y);
+            try (final var presentation = mockStatic(NativeUiPresentation.class, CALLS_REAL_METHODS)) {
+                screen.extractContents(graphics, x, y, 0);
+                assertNotSame(rootBefore, get(screen, "root"), "Hovering a slot lays the scene out again");
+                presentation.verify(() -> NativeUiPresentation.draws(any(), any(), any(), any()), times(1));
+            }
+        });
+    }
+
+    private interface ExtractedScreenCheck {
+        void run(BedrockNativeContainerScreen screen, GuiGraphicsExtractor graphics) throws Exception;
+    }
+
+    /** Opens the default player inventory with textures stubbed, so tests can drive extractContents frames. */
+    private static void extractedPlayerScreen(final ItemStack slotNine, final ExtractedScreenCheck check) throws Exception {
         final var game = mock(Minecraft.class);
         final var player = mock(LocalPlayer.class);
         final var inventory = new Inventory(player, new EntityEquipment());
         final var menu = new InventoryMenu(inventory, true, player);
-        menu.getSlot(9).set(bundle());
+        menu.getSlot(9).set(slotNine);
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
@@ -948,7 +990,7 @@ class NativePlayerScreenTest {
         final var logger = mock(Logger.class);
         final var impl = mock(ViaFabricPlusBedrock.class);
         when(impl.logger()).thenReturn(logger);
-        doAnswer(call -> { throw new AssertionError("Native bundle hover fell back", call.getArgument(1)); })
+        doAnswer(call -> { throw new AssertionError("The native player screen fell back", call.getArgument(1)); })
                 .when(logger).warn(anyString(), any(Throwable.class));
         final var graphics = mock(GuiGraphicsExtractor.class, withSettings().extraInterfaces(IBedrockGuiItemStyle.class));
         when(graphics.pose()).thenReturn(new Matrix3x2fStack(16));
@@ -974,21 +1016,7 @@ class NativePlayerScreenTest {
                 final var renderer = spy((NativeUiRenderer) get(screen, "renderer"));
                 doNothing().when(renderer).draw(any(), any(), any());
                 set(BedrockNativeContainerScreen.class, screen, "renderer", renderer);
-                final var target = pointer(screen, draw -> draw.box().node().properties().has("inventory_slot")
-                        && draw.box().node().properties().get("inventory_slot").getAsInt() == 9);
-                final int x = (int) target.x(), y = (int) target.y();
-                screen.mouseMoved(x, y);
-                screen.extractContents(graphics, x, y, 0);
-                final var before = (NativeUiLayout.Box) get(screen, "root");
-                final var tooltip = tooltip(before);
-                assertNotNull(tooltip, "Hovering a bundle shows its cursor-following tooltip");
-                screen.mouseMoved(x + 3, y + 2);
-                screen.extractContents(graphics, x + 3, y + 2, 0);
-                final var after = (NativeUiLayout.Box) get(screen, "root");
-                final var moved = tooltip(after);
-                assertEquals(tooltip.bounds().x() + 3, moved.bounds().x());
-                assertEquals(tooltip.bounds().y() + 2, moved.bounds().y());
-                assertEquals(withoutTooltip(before), withoutTooltip(after), "Pointer motion moves only the tooltip");
+                check.run(screen, graphics);
             } finally { screen.discard(); }
         }
     }
