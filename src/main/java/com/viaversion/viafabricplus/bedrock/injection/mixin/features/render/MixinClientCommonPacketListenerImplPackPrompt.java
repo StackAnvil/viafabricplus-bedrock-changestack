@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.protocol.common.ClientboundResourcePackPushPacket;
@@ -27,6 +28,8 @@ public abstract class MixinClientCommonPacketListenerImplPackPrompt {
                                                                               @Local(argsOnly = true) final ClientboundResourcePackPushPacket packet) {
         final ResourcePackHttpServer server = ViaBedrock.getResourcePackServer();
         if (status == ServerData.ServerPackStatus.PROMPT && server != null && server.getServedPack(packet.url()) != null) {
+            // Java's prompt allows server packs when accepted; without that, the pushed pack never starts downloading.
+            Minecraft.getInstance().getDownloadedPackSource().allowServerPacks();
             return ServerData.ServerPackStatus.ENABLED;
         }
         return status;
