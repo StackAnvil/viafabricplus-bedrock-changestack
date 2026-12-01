@@ -55,6 +55,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
 import net.minecraft.util.Mth;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.minecraft.world.inventory.EnchantmentMenu;
@@ -222,6 +224,19 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (loom.clickMenuButton(this.minecraft.player, index))
             this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, index);
         this.refreshSafely();
+    }
+
+    /** The name in the native anvil's edit box, which starts as the input item's name. */
+    private String anvilName = "";
+    private ItemStack anvilInput = ItemStack.EMPTY;
+
+    /** Java's AnvilScreen.onNameChanged: the unchanged default name clears the rename. */
+    private void renameAnvilItem(final String value) {
+        this.anvilName = value;
+        if (!(this.menu instanceof AnvilMenu anvil)) return;
+        final ItemStack input = anvil.getSlot(0).getItem();
+        final String name = input.isEmpty() || input.has(DataComponents.CUSTOM_NAME) || !value.equals(input.getHoverName().getString()) ? value : "";
+        if (anvil.setItemName(name)) this.minecraft.player.connection.send(new ServerboundRenameItemPacket(name));
     }
 
     private static final String ENCHANT_SELECT = "button.menu_ok";
@@ -424,6 +439,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         // Replacements share the original menu host, never a retired native renderer.
         this.ordinary = ordinary instanceof BedrockNativeContainerScreen nativeScreen
                 ? nativeScreen.original() : ordinary;
+        // The native anvil edits the item name the way Java's anvil screen does.
+        if (presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.ANVIL)
+            container.textField(new NativeContainerPresentation.TextField() {
+                @Override public String value() { return BedrockNativeContainerScreen.this.anvilName; }
+                @Override public void edit(final String value) { BedrockNativeContainerScreen.this.renameAnvilItem(value); }
+            });
         // The native cartography screen edits the map name through the hand-laid screen it replaces.
         if (presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.CARTOGRAPHY
                 && this.ordinary instanceof BedrockCartographyScreen cartography)
@@ -598,6 +619,16 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 slots.add(new ContainerUi.Slot(slots.size(), NativeInventoryItemPresentation.values(option, false, this.showTags)));
             ((NativeContainerPresentation) this.presentation).data(List.of(
                     stonecutter.getSelectedRecipeIndex() < this.stoneOptions.size() ? stonecutter.getSelectedRecipeIndex() : -1, this.stoneOptions.size()));
+        }
+        if (this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.ANVIL
+                && this.menu instanceof AnvilMenu anvil) {
+            final ItemStack input = anvil.getSlot(0).getItem();
+            if (!ItemStack.matches(input, this.anvilInput)) {
+                // Like Java's anvil screen, a new input resets the edit box to the item's name.
+                this.anvilInput = input.copy();
+                this.anvilName = input.isEmpty() ? "" : input.getHoverName().getString();
+            }
+            container.data(List.of(anvil.getCost(), this.minecraft.player.experienceLevel, this.minecraft.player.hasInfiniteMaterials() ? 1 : 0));
         }
         if (this.enchanting() && this.menu instanceof EnchantmentMenu enchanting) {
             // Each option row follows the Java slots as an entry that carries its rune text.
