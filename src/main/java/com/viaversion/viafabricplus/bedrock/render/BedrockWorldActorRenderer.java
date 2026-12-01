@@ -147,7 +147,15 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             // The Java renderer draws the beam from the crystal to its target; the native graph has no beam.
             return this.fallback(snapshot.identifier(), "crystal beam");
         final var resources = BedrockEntityResources.get(accepted, snapshot.identifier());
-        if (resources == null) return this.fallback(snapshot.identifier(), "no client entity definition");
+        if (resources == null) {
+            // Native Bedrock resolves actor resources while joining and never draws a substitute model. Keep the
+            // actor hidden for the few frames its definition takes to resolve instead of flashing the Java model.
+            if (BedrockEntityResources.loading(accepted, snapshot.identifier())) {
+                this.actors.remove(entity);
+                return true;
+            }
+            return this.fallback(snapshot.identifier(), "no client entity definition");
+        }
         final var packs = resources.packs();
         final var appearance = this.appearances.computeIfAbsent(packs, _ -> {
             try { return Optional.of(new BedrockWorldActorAppearance(resources, snapshot.identifier())); }
@@ -437,6 +445,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     public void extractRenderState(final Entity entity, final State state, final float partial) {
         super.extractRenderState(entity, state, partial);
         final var actor = this.actors.get(entity);
+        // A pending definition draws nothing; the state keeps its empty draw lists.
+        if (actor == null || actor.frame == null) return;
         state.nativeShadowRadius = actor.shadowRadius;
         state.pose = actor.frame.pose(); state.yaw = actor.yaw; state.scale = actor.scale; state.scriptScale = actor.frame.scale();
         state.overlay = OverlayTexture.pack(0, entity instanceof LivingEntity living && living.hurtTime > 0);
@@ -558,6 +568,10 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     @Override
     public void submit(final State state, final PoseStack poses, final SubmitNodeCollector nodes, final CameraRenderState camera) {
+        if (state.scriptScale == null) {
+            super.submit(state, poses, nodes, camera);
+            return;
+        }
         poses.pushPose();
         try {
             BedrockEntityRenderer.applyActorTransform(poses, state.yaw, state.scale);

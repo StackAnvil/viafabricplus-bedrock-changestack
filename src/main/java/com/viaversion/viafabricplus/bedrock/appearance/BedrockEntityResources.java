@@ -44,6 +44,13 @@ public final class BedrockEntityResources {
         return result.isCompletedExceptionally() ? null : result.getNow(null);
     }
 
+    /** Whether the actor's definition for these accepted packs is still resolving. */
+    public static synchronized boolean loading(final ResourcePackStorage accepted, final String identifier) {
+        if (accepted == null || source != accepted) return false;
+        final var result = ACTORS.get(identifier);
+        return result != null && !result.isDone();
+    }
+
     static Definition merge(final BedrockResourceLibrary builtin,
                                      final List<NativeActorLibrary.Layer> accepted, final String identifier) throws IOException {
         return merge(BedrockActorDependencies.merge(builtin, accepted), identifier);

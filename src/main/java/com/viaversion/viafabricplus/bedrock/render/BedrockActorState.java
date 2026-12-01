@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.client.Minecraft;
@@ -31,7 +32,13 @@ public final class BedrockActorState {
     private BedrockActorState() {}
 
     public static void accept(final Connection connection, final NativeActorMessage message) {
-        accept(connection, localPlayer -> apply(message, localPlayer));
+        accept(connection, localPlayer -> {
+            // Start resolving the client entity definition when the server adds the actor, so a short-lived
+            // projectile does not spend its whole life hidden while its definition loads on first sight.
+            if (message instanceof NativeActorMessage.Snapshot snapshot)
+                BedrockEntityResources.get(BedrockActorResources.get(), snapshot.identifier());
+            apply(message, localPlayer);
+        });
     }
 
     public static void accept(final Connection connection, final NativeActorBoundsMessage message) {
