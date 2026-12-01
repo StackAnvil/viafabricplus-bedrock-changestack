@@ -45,6 +45,9 @@ public final class NativeUiImages implements AutoCloseable {
     private final Map<String, Remote> remote = new HashMap<>();
     private final LinkedHashMap<Identifier, Image> images = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
     private final LinkedHashMap<Identifier, Object> failedImages = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
+    // Looking up a pack resource searches every pack archive, and each frame draws the same textures again.
+    private final Map<String, Image> resolved = new HashMap<>();
+    private int resolvedReloads = -1;
     private volatile boolean closed;
     private final AtomicLong remotePixels = new AtomicLong();
     private boolean failed;
@@ -131,6 +134,7 @@ public final class NativeUiImages implements AutoCloseable {
         this.remote.clear();
         this.images.clear();
         this.failedImages.clear();
+        this.resolved.clear();
     }
 
     private static final class Remote {
@@ -143,6 +147,23 @@ public final class NativeUiImages implements AutoCloseable {
     }
 
     private Image image(final String texture, final boolean allowMissing) {
+        final int reloads = BedrockUiContext.reloads();
+        if (reloads != this.resolvedReloads) {
+            this.resolved.clear();
+            this.resolvedReloads = reloads;
+        }
+        final Image known = this.resolved.get(texture);
+        // The lookup also refreshes the image's place in the bounded cache, as a full resolution would.
+        if (known != null && this.images.get(known.id) == known) return known;
+        final Image image = this.load(texture, allowMissing);
+        if (image != null) {
+            if (this.resolved.size() >= 2 * MAX_PACK_IMAGES) this.resolved.clear();
+            this.resolved.put(texture, image);
+        }
+        return image;
+    }
+
+    private Image load(final String texture, final boolean allowMissing) {
         final Identifier id = Identifier.tryParse(texture);
         if (id == null || !id.getNamespace().equals("viabedrock") || !id.getPath().startsWith("textures/"))
             throw new IllegalArgumentException("Invalid native UI texture");

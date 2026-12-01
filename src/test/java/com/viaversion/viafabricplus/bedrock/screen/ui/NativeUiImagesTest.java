@@ -23,6 +23,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -93,6 +94,7 @@ final class NativeUiImagesTest {
 
             final var replacementSource = mock(PackResources.class);
             when(resource.source()).thenReturn(replacementSource);
+            new BedrockUiContext().apply(null, resources, mock(ProfilerFiller.class));
             final var replacement = images.image(texture(0));
             assertNotSame(first, replacement);
             assertSame(replacementSource, replacement.source());

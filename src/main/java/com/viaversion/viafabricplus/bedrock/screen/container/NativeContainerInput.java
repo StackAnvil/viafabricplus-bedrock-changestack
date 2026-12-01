@@ -206,12 +206,14 @@ final class NativeContainerInput {
         final var node = box.node();
         final var entry = this.indexed.get(node);
         if (entry != null) entry.geometry = new NativeUiInput.Geometry(bounds(box.bounds()), ancestors);
+        if (box.children().isEmpty()) return;
         final List<NativeUiInput.Ancestor> nested = new ArrayList<>();
         final var track = node.scroll() ? NativeUiScroll.descendant(box, node.string("scrollbar_track", "")) : null;
         nested.add(new NativeUiInput.Ancestor(bounds(node.scroll() ? box.scrollViewport() : box.bounds()), node.scroll() || node.flag("clips_children", false),
             node.scroll(), track == null ? null : bounds(track.bounds())));
         nested.addAll(ancestors);
-        for (final var child : box.children()) this.geometry(child, List.copyOf(nested));
+        final List<NativeUiInput.Ancestor> shared = List.copyOf(nested);
+        for (final var child : box.children()) this.geometry(child, shared);
     }
 
     boolean hasButtonState(final NativeUiScene.Node node) {

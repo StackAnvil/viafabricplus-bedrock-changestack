@@ -370,6 +370,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final Map<Integer, Preview> previews = new HashMap<>();
     private final Map<Integer, NativeInventoryFlights.Anchor> anchors = new HashMap<>();
     private NativeUiScene.Node flightOwner;
+    private NativeUiLayout.Box anchorsRoot;
     private final Set<NativeUiScene.Node> vanillaCursor = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<NativeUiScene.Node> selectedCursorRoots = Collections.newSetFromMap(new IdentityHashMap<>());
     private SelectedPreview selectedPreview;
@@ -675,7 +676,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 NativeInventoryProgress.quads(draw.box(), draw.alpha(), 1);
         }
         final var current = this.sceneSlots.stream().map(slot -> slot.getItem().copy()).toList();
-        if (!this.previous.isEmpty()) this.flights.update(this.previous, current, this.anchors, this.clock.getAsLong());
+        if (!this.previous.isEmpty()) this.flights.update(this.previous, current, this.anchors(), this.clock.getAsLong());
         this.previous = this.sceneSlots.stream().map(slot -> slot.getItem().copy()).toList();
         this.previousCarried = this.menu.getCarried().copy();
         this.previousPresentationRevision = this.presentation.revision();
@@ -898,9 +899,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.reconcileSearch();
         this.vanillaCursor.clear();
         this.cursor(this.root, false, false);
-        this.anchors.clear();
-        this.flightOwner = null;
-        this.anchors(this.root);
+        // Hover changes place the layout again on most pointer moves; anchors are only read when items move.
+        this.anchorsRoot = null;
         this.layoutRevision = animations.layoutRevision();
         this.nativeInputRevision = this.nativeInput.visualRevision();
     }
@@ -1373,7 +1373,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     else if (custom.equals("progress_bar_renderer"))
                         this.progress(graphics, box, draw.alpha());
                     else if (custom.equals("flying_item_renderer")
-                            && box.node() == this.flightOwner) this.flying(graphics, draw.alpha());
+                            && box.node() == this.flightOwner()) this.flying(graphics, draw.alpha());
                     else if (box.node().type().equals("custom")
                             && (custom.equals("live_horse_renderer") || custom.equals("live_player_renderer")))
                         this.renderer.portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
@@ -1620,6 +1620,21 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean selected = selectedParent || this.selectedCursorRoots.contains(box.node());
         if (cursor && !selected) this.vanillaCursor.add(box.node());
         for (final var child : box.children()) this.cursor(child, cursor, selected);
+    }
+
+    private Map<Integer, NativeInventoryFlights.Anchor> anchors() {
+        if (this.anchorsRoot != this.root) {
+            this.anchors.clear();
+            this.flightOwner = null;
+            if (this.root != null) this.anchors(this.root);
+            this.anchorsRoot = this.root;
+        }
+        return this.anchors;
+    }
+
+    private NativeUiScene.Node flightOwner() {
+        this.anchors();
+        return this.flightOwner;
     }
 
     private void anchors(final NativeUiLayout.Box box) {

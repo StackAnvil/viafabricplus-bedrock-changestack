@@ -30,6 +30,7 @@ public final class BedrockUiContext extends SimplePreparableReloadListener<Bedro
     private static final Logger LOGGER = LogManager.getLogger("Bedrock UI context");
     private static final AtomicReference<State> STATE = new AtomicReference<>();
     private static int generations;
+    private static volatile int reloads;
     /** The last built program, reused when a reload keeps the same accepted sources. */
     private static Prepared retained;
 
@@ -43,6 +44,11 @@ public final class BedrockUiContext extends SimplePreparableReloadListener<Bedro
     public static JsonUiProgram program(final int generation) {
         final State state = STATE.get();
         return state != null && state.generation == generation ? state.program : null;
+    }
+
+    /** Counts completed resource reloads, so screens can keep resolved pack resources until the next one. */
+    public static int reloads() {
+        return reloads;
     }
 
     /** Returns the current accepted UI program for HUD reads that do not carry a generation. */
@@ -80,6 +86,7 @@ public final class BedrockUiContext extends SimplePreparableReloadListener<Bedro
 
     @Override
     protected void apply(final Prepared prepared, final ResourceManager resources, final ProfilerFiller profiler) {
+        reloads++;
         if (prepared == null) {
             STATE.set(null);
             confirm();
