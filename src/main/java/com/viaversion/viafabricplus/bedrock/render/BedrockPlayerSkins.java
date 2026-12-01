@@ -189,6 +189,10 @@ public final class BedrockPlayerSkins {
     }
 
     private static PlayerSkin install(final UUID playerUuid, final SkinData skin) {
+        // Servers republish player-list entries, and each entry carries the full skin again. An identical skin keeps
+        // its installed textures, models and animation state instead of rebuilding them.
+        final Appearance installed = APPEARANCES.get(playerUuid);
+        if (installed != null && BedrockSkinImages.sameSkin(installed.source, skin)) return installed.skin;
         forget(playerUuid);
         final Geometry geometry = geometry(skin);
         if (skin.persona() && geometry == null) {
@@ -243,6 +247,7 @@ public final class BedrockPlayerSkins {
         animations.whenComplete((_, error) -> {
             if (error != null) LOGGER.warn("Could not load native player animations", error);
         });
+        appearance.source = skin;
         APPEARANCES.put(playerUuid, appearance);
 
         PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
@@ -1346,14 +1351,11 @@ public final class BedrockPlayerSkins {
     }
 
     private static void register(final Identifier id, final BufferedImage image) {
-        final NativeImage nativeImage = new NativeImage(image.getWidth(), image.getHeight(), false);
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                final int argb = image.getRGB(x, y);
-                final int abgr = (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
-                nativeImage.setPixelABGR(x, y, abgr);
-            }
-        }
+        final int width = image.getWidth();
+        final NativeImage nativeImage = new NativeImage(width, image.getHeight(), false);
+        // One bulk read avoids a temporary pixel array for every getRGB(x, y) call.
+        final int[] pixels = BedrockSkinImages.abgrPixels(image);
+        for (int index = 0; index < pixels.length; index++) nativeImage.setPixelABGR(index % width, index / width, pixels[index]);
         Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, nativeImage));
     }
 
@@ -1636,6 +1638,7 @@ public final class BedrockPlayerSkins {
         private final boolean slim;
         private final Identifier bodyId;
         private final Identifier capeId;
+        private SkinData source;
         private final BedrockClassicOptions options;
         private final List<AnimatedSurface> surfaces;
         private AvatarRenderer<?> renderer;

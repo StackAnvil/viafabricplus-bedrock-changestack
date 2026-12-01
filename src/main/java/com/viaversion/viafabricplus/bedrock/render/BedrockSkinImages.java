@@ -6,9 +6,12 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import java.awt.image.BufferedImage;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.RecordComponent;
 import java.util.List;
 import java.util.Map;
 import java.util.Arrays;
+import java.util.Objects;
 import org.cube.converter.model.element.Cube;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.util.element.Direction;
@@ -109,5 +112,55 @@ final class BedrockSkinImages {
         final BufferedImage square = new BufferedImage(width, width, BufferedImage.TYPE_INT_ARGB);
         square.setRGB(0, 0, width, height, source.getRGB(0, 0, width, height, null, 0, width), 0, width);
         return square;
+    }
+
+    /** Converts pixels to NativeImage ABGR order with one bulk sRGB read, the same values as per-pixel getRGB. */
+    static int[] abgrPixels(final BufferedImage image) {
+        final int width = image.getWidth();
+        final int[] pixels = image.getRGB(0, 0, width, image.getHeight(), null, 0, width);
+        for (int index = 0; index < pixels.length; index++) {
+            final int argb = pixels[index];
+            pixels[index] = (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
+        }
+        return pixels;
+    }
+
+    /**
+     * Whether two skin transports carry the same appearance. Images compare by their sRGB pixels, since every
+     * received transport decodes new image objects; every other record component compares by value.
+     */
+    static boolean sameSkin(final Object first, final Object second) {
+        if (first == second) return true;
+        if (first == null || second == null || first.getClass() != second.getClass()) return false;
+        if (first instanceof BufferedImage image) return samePixels(image, (BufferedImage) second);
+        if (first instanceof List<?> list) {
+            final List<?> other = (List<?>) second;
+            if (list.size() != other.size()) return false;
+            for (int index = 0; index < list.size(); index++) if (!sameSkin(list.get(index), other.get(index))) return false;
+            return true;
+        }
+        if (first instanceof Record) {
+            for (final RecordComponent component : first.getClass().getRecordComponents()) {
+                try {
+                    if (!sameSkin(component.getAccessor().invoke(first), component.getAccessor().invoke(second))) return false;
+                } catch (final IllegalAccessException | InvocationTargetException e) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return Objects.equals(first, second);
+    }
+
+    private static boolean samePixels(final BufferedImage first, final BufferedImage second) {
+        if (first.getWidth() != second.getWidth() || first.getHeight() != second.getHeight()) return false;
+        final int width = first.getWidth();
+        final int[] firstRow = new int[width], secondRow = new int[width];
+        for (int y = 0; y < first.getHeight(); y++) {
+            first.getRGB(0, y, width, 1, firstRow, 0, width);
+            second.getRGB(0, y, width, 1, secondRow, 0, width);
+            if (!Arrays.equals(firstRow, secondRow)) return false;
+        }
+        return true;
     }
 }

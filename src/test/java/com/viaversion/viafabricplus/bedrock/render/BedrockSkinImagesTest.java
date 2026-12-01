@@ -6,6 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import java.awt.image.BufferedImage;
+import java.util.List;
+import net.raphimc.viabedrock.protocol.model.SkinData;
 import org.cube.converter.model.element.Cube;
 import org.cube.converter.model.element.Parent;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
@@ -78,5 +80,41 @@ class BedrockSkinImagesTest {
             final BufferedImage source = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB);
             assertSame(source, BedrockSkinImages.javaHeadTexture(source));
         }
+    }
+
+    @Test
+    void bulkPixelsKeepStraightAlphaAndSwapRedAndBlueForEveryImageLayout() {
+        for (final int type : new int[]{BufferedImage.TYPE_INT_ARGB, BufferedImage.TYPE_4BYTE_ABGR}) {
+            final BufferedImage image = new BufferedImage(2, 2, type);
+            image.setRGB(0, 0, 0x80FF0000);
+            image.setRGB(1, 0, 0x0000FF00);
+            image.setRGB(0, 1, 0xFF123456);
+            image.setRGB(1, 1, 0x40000080);
+            assertArrayEquals(new int[]{0x800000FF, 0x0000FF00, 0xFF563412, 0x40800000}, BedrockSkinImages.abgrPixels(image));
+        }
+    }
+
+    @Test
+    void repeatedSkinTransportsMatchByPixelsAndEveryOtherSkinValue() {
+        final SkinData skin = skin(0xFF336699, 0x80FFFFFF, 2F, "{}");
+        assertTrue(BedrockSkinImages.sameSkin(skin, skin(0xFF336699, 0x80FFFFFF, 2F, "{}")),
+                "A republished transport decodes new images with the same pixels");
+        assertFalse(BedrockSkinImages.sameSkin(skin, skin(0xFF336699, 0x81FFFFFF, 2F, "{}")), "A cape alpha change is a new skin");
+        assertFalse(BedrockSkinImages.sameSkin(skin, skin(0xFF336698, 0x80FFFFFF, 2F, "{}")), "A body pixel change is a new skin");
+        assertFalse(BedrockSkinImages.sameSkin(skin, skin(0xFF336699, 0x80FFFFFF, 3F, "{}")), "An animation frame count change is a new skin");
+        assertFalse(BedrockSkinImages.sameSkin(skin, skin(0xFF336699, 0x80FFFFFF, 2F, "{\"format_version\":\"1.12.0\"}")),
+                "A geometry change is a new skin");
+    }
+
+    private static SkinData skin(final int body, final int cape, final float frames, final String geometry) {
+        return new SkinData("skin", "{\"geometry\":{\"default\":\"geometry.humanoid.custom\"}}", image(64, body),
+                List.of(new SkinData.AnimationData(image(32, body), 1, frames, 0)), image(16, cape), geometry, "1.21.0", "",
+                false, false, false, false, "cape", "skin-full", "wide", "#0", List.of(), List.of(), false, "", "");
+    }
+
+    private static BufferedImage image(final int size, final int argb) {
+        final BufferedImage image = new BufferedImage(size, size / 2, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < size; x++) image.setRGB(x, y, argb);
+        return image;
     }
 }
