@@ -68,13 +68,33 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
         final float friction = BedrockBoatInput.landFriction(this.stackanvil$landSlip);
         final var motion = boat.getDeltaMovement();
         boat.setDeltaMovement(motion.x * friction, motion.y, motion.z * friction);
+        this.deltaRotation *= friction;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.04F))
     private float nativeLandForwardForce(final float force) {
-        final AbstractBoat boat = (AbstractBoat) (Object) this;
-        return this.status == AbstractBoat.Status.ON_LAND && !Float.isNaN(this.stackanvil$landSlip) && BedrockBoatInput.nativeLandPhysics(boat)
-                ? BedrockBoatInput.landForwardForce(this.stackanvil$landSlip) : force;
+        return this.stackanvil$nativeLand() ? BedrockBoatInput.landForwardForce(this.stackanvil$landSlip) : force;
+    }
+
+    @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.005F, ordinal = 0))
+    private float nativeLandTurnForce(final float force) {
+        return this.stackanvil$nativeLand() ? BedrockBoatInput.landTurnForce(this.stackanvil$landSlip) : force;
+    }
+
+    @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.005F, ordinal = 1))
+    private float nativeLandReverseForce(final float force) {
+        return this.stackanvil$nativeLand() ? BedrockBoatInput.landReverseForce(this.stackanvil$landSlip) : force;
+    }
+
+    @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 1.0F))
+    private float nativeLandTurnRate(final float rate) {
+        return this.stackanvil$nativeLand() ? BedrockBoatInput.landTurnRate(this.stackanvil$landSlip) : rate;
+    }
+
+    @Unique
+    private boolean stackanvil$nativeLand() {
+        return this.status == AbstractBoat.Status.ON_LAND && !Float.isNaN(this.stackanvil$landSlip)
+                && BedrockBoatInput.nativeLandPhysics((AbstractBoat) (Object) this);
     }
 
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",

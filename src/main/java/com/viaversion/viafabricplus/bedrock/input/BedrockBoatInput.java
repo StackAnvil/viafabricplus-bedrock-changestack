@@ -19,6 +19,12 @@ public final class BedrockBoatInput {
      * ridden Bedrock boat accelerated half as fast and BDS corrected it every six ticks.
      */
     static final float NATIVE_LAND_FORCE = 0.08F;
+    /** Native reversing on land: 0.36 v + 0.00576 on stone and 0.9604 v + 0.0095 on packed ice. */
+    static final float NATIVE_LAND_REVERSE_FORCE = 0.0096F;
+    /** Native turning without forward or reverse input creeps forward by 0.04 * slip squared: 0.36 v + 0.0143 on stone, 0.9604 v + 0.0383 on packed ice. */
+    static final float NATIVE_LAND_TURN_FORCE = 0.04F;
+    /** Native yaw speed while turning on land: d' = slip * (slip * d +- 1.913) degrees per tick on stone and packed ice. */
+    static final float NATIVE_LAND_TURN_RATE = 1.913F;
 
     private BedrockBoatInput() {}
 
@@ -35,6 +41,18 @@ public final class BedrockBoatInput {
 
     public static float landForwardForce(final float slip) {
         return NATIVE_LAND_FORCE * slip;
+    }
+
+    public static float landReverseForce(final float slip) {
+        return NATIVE_LAND_REVERSE_FORCE * slip;
+    }
+
+    public static float landTurnForce(final float slip) {
+        return NATIVE_LAND_TURN_FORCE * slip * slip;
+    }
+
+    public static float landTurnRate(final float slip) {
+        return NATIVE_LAND_TURN_RATE * slip;
     }
 
     public static void beforeTick(final AbstractBoat boat) {
