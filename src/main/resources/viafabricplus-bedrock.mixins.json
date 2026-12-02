@@ -221,6 +221,7 @@
     "features.movement.MixinConsumable",
     "features.movement.MixinEntity",
     "features.movement.MixinEntityRiderTurn",
+    "features.movement.MixinAbstractHorseRider",
     "features.movement.MixinEntityPhysicsState",
     "features.movement.MixinLivingPhysicsState",
     "features.movement.MixinSwingPhysicsState",
