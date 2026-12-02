@@ -709,6 +709,7 @@ public final class BedrockPlayerSkins {
         private final List<BedrockActorAnimation.ParticleCue> particles;
         private Map<String, BedrockBoneAnimation.Transform> pose;
         private RuntimeException failure;
+        private BedrockPlayerControllers.Selection selection;
 
         PendingPose(final Map<String, BedrockBoneAnimation.Transform> pose) {
             this(null, null, null, null, 0, null, false, null, null);
@@ -737,6 +738,15 @@ public final class BedrockPlayerSkins {
                 this.pose = this.actor.sample(this.time, this.frame, this.eventsEnabled, this.sounds::add, this.particles::add);
             } catch (final RuntimeException failure) {
                 this.failure = failure;
+                return;
+            }
+            // Server render controllers select in the scope this sample just left, so they run on the same worker.
+            if (this.appearance.serverActor == this.actor && this.appearance.serverControllers != null) {
+                try {
+                    this.selection = this.actor.renderControllers(this.appearance.serverControllers);
+                } catch (final IOException | RuntimeException ignored) {
+                    // Submission selects again and reports the error once.
+                }
             }
         }
 
@@ -746,6 +756,12 @@ public final class BedrockPlayerSkins {
             if (this.actor == null) return this.pose;
             this.appearance.sampledState = this.state;
             this.appearance.sampledAge = this.state.ageInTicks;
+            if (this.selection != null && appearance(this.state.skin) == this.appearance) {
+                final UUID player = PLAYER_BY_TEXTURE.get(this.appearance.bodyId);
+                final var actorState = BedrockActorState.state(player);
+                final boolean emoting = BedrockActorQueries.isEmoting(player, actorState);
+                if (!emoting) cacheSelection(this.appearance, actorState, false, this.state, this.selection);
+            }
             BedrockPlayerAttachables.ownerVariables(this.entity, this.actor.variables());
             playEffects(this.appearance, this.entity, this.state, this.pose, this.sounds, this.particles);
             return this.pose;
