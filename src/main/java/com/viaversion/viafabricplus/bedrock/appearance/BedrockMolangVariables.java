@@ -5,14 +5,15 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.raphimc.viabedrock.api.model.MolangVariables;
+import net.raphimc.viabedrock.api.util.MoLangEngine;
 import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.ObjectProperty;
 import org.redlance.mocha.runtime.value.ObjectValue;
 import org.redlance.mocha.runtime.value.Value;
 
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Locale;
@@ -20,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Native hashed variables copy struct values and retain case-sensitive members. */
 // Mocha assignments dispatch only to MutableObjectBinding, including nested member writes.
-final class BedrockMolangVariables extends MutableObjectBinding {
+final class BedrockMolangVariables extends MutableObjectBinding implements MoLangEngine.KeyedMembers {
     /**
      * Native Molang reads a variable or member that was never assigned as zero. It must also stay traversable,
      * because vanilla controllers index arrays with a variable path that only exists on some variants, such as
@@ -31,7 +32,7 @@ final class BedrockMolangVariables extends MutableObjectBinding {
     // Expressions use a fixed set of names, and every variable read otherwise built and hashed a new string.
     private static final Map<String, Long> ROOT_HASHES = new ConcurrentHashMap<>();
     private static final Map<String, Long> MEMBER_HASHES = new ConcurrentHashMap<>();
-    private final Map<Long, ObjectProperty> properties = new HashMap<>();
+    private final Long2ObjectOpenHashMap<ObjectProperty> properties = new Long2ObjectOpenHashMap<>();
     // Names come from parsed scripts, so a scope resolves each name instance's hash once. Paths split at runtime
     // bring new instances, so the cache stays small and starts over when full.
     private final Map<String, Long> hashes = new IdentityHashMap<>();
@@ -68,13 +69,28 @@ final class BedrockMolangVariables extends MutableObjectBinding {
 
     @Override
     public ObjectProperty getProperty(final String name) {
-        return this.properties.getOrDefault(this.hash(name), UNSET_PROPERTY);
+        return this.property(this.hash(name));
     }
 
     @Override
     public boolean set(final String name, final Value value) {
+        return this.set(this.hash(name), value);
+    }
+
+    @Override
+    public long memberKey(final String name) {
+        return rootHash(name);
+    }
+
+    @Override
+    public ObjectProperty property(final long key) {
+        return this.properties.getOrDefault(key, UNSET_PROPERTY);
+    }
+
+    @Override
+    public boolean set(final long key, final Value value) {
         if (this.blocked()) return false;
-        this.set(this.hash(name), value);
+        this.put(key, value);
         return true;
     }
 
@@ -91,18 +107,18 @@ final class BedrockMolangVariables extends MutableObjectBinding {
         target.set(parts[parts.length - 1], value);
     }
 
-    private void set(final long hash, final Value value) {
+    private void put(final long hash, final Value value) {
         if (value == null) this.properties.remove(hash);
         else this.properties.put(hash, ObjectProperty.property(copy(value), false));
     }
 
     void setAllFrom(final BedrockMolangVariables source) {
-        source.properties.forEach((hash, property) -> this.set(hash, property.value()));
+        source.properties.long2ObjectEntrySet().fastForEach(entry -> this.put(entry.getLongKey(), entry.getValue().value()));
     }
 
     void apply(final MolangVariables source) {
         // Repeated valid roots replace their previous value. Unknown typed values were skipped by core.
-        for (final var entry : source.entries()) this.set(MolangVariables.hash(entry.name()), convert(entry.value()));
+        for (final var entry : source.entries()) this.put(MolangVariables.hash(entry.name()), convert(entry.value()));
     }
 
     private static Value convert(final MolangVariables.Value value) {
@@ -122,7 +138,8 @@ final class BedrockMolangVariables extends MutableObjectBinding {
     private static Value copy(final Value value) {
         if (value instanceof Members members) {
             final Members result = new Members();
-            members.properties.forEach((name, property) -> result.properties.put(name, ObjectProperty.property(copy(property.value()), false)));
+            members.properties.long2ObjectEntrySet().fastForEach(entry -> result.properties.put(entry.getLongKey(),
+                    ObjectProperty.property(copy(entry.getValue().value()), false)));
             return result;
         }
         if (value instanceof ObjectValue object && !object.entries().isEmpty()) {
@@ -151,20 +168,34 @@ final class BedrockMolangVariables extends MutableObjectBinding {
         }
     }
 
-    private static final class Members extends MutableObjectBinding {
-        private final Map<Long, ObjectProperty> properties = new HashMap<>();
+    private static final class Members extends MutableObjectBinding implements MoLangEngine.KeyedMembers {
+        private final Long2ObjectOpenHashMap<ObjectProperty> properties = new Long2ObjectOpenHashMap<>();
 
         @Override
         public ObjectProperty getProperty(final String name) {
-            return this.properties.getOrDefault(memberHash(name), UNSET_PROPERTY);
+            return this.property(memberHash(name));
         }
 
         @Override
         public boolean set(final String name, final Value value) {
+            return this.set(memberHash(name), value);
+        }
+
+        @Override
+        public long memberKey(final String name) {
+            return memberHash(name);
+        }
+
+        @Override
+        public ObjectProperty property(final long key) {
+            return this.properties.getOrDefault(key, UNSET_PROPERTY);
+        }
+
+        @Override
+        public boolean set(final long key, final Value value) {
             if (this.blocked()) return false;
-            final Long hash = memberHash(name);
-            if (value == null) this.properties.remove(hash);
-            else this.properties.put(hash, ObjectProperty.property(copy(value), false));
+            if (value == null) this.properties.remove(key);
+            else this.properties.put(key, ObjectProperty.property(copy(value), false));
             return true;
         }
     }
