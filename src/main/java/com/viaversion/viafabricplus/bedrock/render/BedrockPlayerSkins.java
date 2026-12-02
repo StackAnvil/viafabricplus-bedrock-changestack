@@ -1131,7 +1131,7 @@ public final class BedrockPlayerSkins {
                                     default -> 0D;
                                 });
         // Frame values replace the snapshot's native state, which is shared instead of copied for every frame.
-        return BedrockQueryLayer.of(BedrockActorQueries.nativeState(actorState), queries);
+        return BedrockQueryLayer.owning(BedrockActorQueries.nativeState(actorState), queries);
     }
 
     private static void playEffects(

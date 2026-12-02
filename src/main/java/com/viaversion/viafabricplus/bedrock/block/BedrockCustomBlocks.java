@@ -28,6 +28,10 @@ public final class BedrockCustomBlocks {
 
     private static volatile Snapshot snapshot = new Snapshot(null, Map.of(), Map.of(), Map.of(), false);
 
+    private static volatile Owner user = new Owner(null, null);
+
+    private record Owner(@Nullable Object connection, @Nullable UserConnection user) {}
+
     private BedrockCustomBlocks() {
     }
 
@@ -66,11 +70,17 @@ public final class BedrockCustomBlocks {
         if (Minecraft.getInstance() == null || Minecraft.getInstance().getConnection() == null) {
             return null;
         }
-        final UserConnection connection = ViaFabricPlus.api().userConnection();
+        final Object owner = Minecraft.getInstance().getConnection().getConnection();
+        // Resolving the Via connection compares protocol versions, and this runs for every block state lookup.
+        Owner known = user;
+        if (known.connection() != owner || known.user() == null) {
+            known = new Owner(owner, ViaFabricPlus.api().userConnection());
+            user = known;
+        }
+        final UserConnection connection = known.user();
         final ResourcePackStorage storage = connection != null ? connection.get(ResourcePackStorage.class) : null;
         final Map<Integer, CustomBlockVisual> direct = storage != null ? storage.getCustomBlockVisuals() : Map.of();
         final Map<Integer, CustomBlockProperties> remote = BedrockCustomBlockResources.current();
-        final Object owner = Minecraft.getInstance().getConnection().getConnection();
         Snapshot current = snapshot;
         if (current.connection() != owner || current.direct() != direct || current.remote() != remote) {
             current = createSnapshot(owner, direct, remote);

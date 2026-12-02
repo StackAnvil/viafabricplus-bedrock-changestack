@@ -90,7 +90,7 @@ public final class BedrockActorQueries {
 
     /**
      * Entity state that target 1.26.60.5 queries read from the actor itself. Values are captured now, so query closures
-     * do not retain the entity.
+     * do not retain the entity. The returned map is new, and callers merge it into their frame queries.
      */
     public static Map<String, Object> actorMotion(final Entity actor, final float partial) {
         final Map<String, Object> queries = new HashMap<>();
@@ -195,7 +195,7 @@ public final class BedrockActorQueries {
             queries.put("head_y_rotation", (BedrockActorAnimation.Query) args -> headIndex(args) == 0 ? yaw
                     : wither && (headIndex(args) == 1 || headIndex(args) == 2) ? witherYaw[headIndex(args) - 1] : 0F);
         }
-        return Map.copyOf(queries);
+        return queries;
     }
 
     /** The truncated head index of a single numeric argument, or -1 for any other argument list. */
@@ -415,7 +415,7 @@ public final class BedrockActorQueries {
         queries.put("has_any_leashed_entity_of_type", (BedrockActorAnimation.Query) arguments ->
                 !arguments.isEmpty() && arguments.stream().allMatch(String.class::isInstance)
                         && leashedIdentifiers(holder.get()).stream().anyMatch(arguments::contains));
-        return Map.copyOf(queries);
+        return queries;
     }
 
     private static List<String> leashedIdentifiers(final Entity holder) {

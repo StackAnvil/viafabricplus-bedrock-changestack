@@ -239,7 +239,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             actorQueries.put("is_alive", state.actor.isAlive());
             actorQueries.put("is_on_ground", state.actor.onGround());
             actorQueries.put("is_in_water", state.actor.isInWater());
-            final Map<String, Object> queries = BedrockQueryLayer.of(input.queries(), actorQueries);
+            final Map<String, Object> queries = BedrockQueryLayer.owning(input.queries(), actorQueries);
             final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
             final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
             final ActorPlayback actor = state.playback;

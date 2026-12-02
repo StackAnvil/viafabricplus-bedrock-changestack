@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import java.util.AbstractMap;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +33,16 @@ public final class BedrockQueryLayer extends AbstractMap<String, Object> {
         final Map<String, ?> frozenBase = immutable(base);
         if (top.isEmpty()) return frozenBase instanceof BedrockQueryLayer layer ? layer : Map.copyOf(frozenBase);
         return new BedrockQueryLayer(frozenBase, Map.copyOf(top));
+    }
+
+    /**
+     * Like {@link #of}, for a {@code top} map the caller built for this frame and does not change afterwards. It is
+     * wrapped instead of copied, since actor frames build several of these maps for every rendered actor.
+     */
+    public static Map<String, Object> owning(final Map<String, ?> base, final Map<String, ?> top) {
+        final Map<String, ?> frozenBase = immutable(base);
+        if (top.isEmpty()) return frozenBase instanceof BedrockQueryLayer layer ? layer : Map.copyOf(frozenBase);
+        return new BedrockQueryLayer(frozenBase, Collections.unmodifiableMap(top));
     }
 
     /** Whether {@code queries} can be shared without a defensive copy. */

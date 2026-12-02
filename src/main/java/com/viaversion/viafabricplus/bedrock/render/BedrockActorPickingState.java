@@ -79,7 +79,9 @@ public final class BedrockActorPickingState {
 
     public NativeActorPickingMessage.Part part(final UUID proxy, final Function<UUID, UUID> lifetimes) {
         final var owner = this.proxyOwner(proxy, lifetimes);
-        return owner == null ? null : owner.parts().stream().filter(part -> part.proxy().equals(proxy)).findFirst().orElse(null);
+        if (owner == null) return null;
+        for (final var part : owner.parts()) if (part.proxy().equals(proxy)) return part;
+        return null;
     }
 
     public boolean eligible(final UUID candidate, final Function<UUID, UUID> lifetimes, final UUID camera,
