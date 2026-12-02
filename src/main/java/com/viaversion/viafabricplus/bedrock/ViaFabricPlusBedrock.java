@@ -100,6 +100,7 @@ import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockLocatorBar;
 import com.viaversion.viafabricplus.bedrock.hud.LocatorBarPayload;
 import com.viaversion.viafabricplus.bedrock.input.RawInputPayload;
+import com.viaversion.viafabricplus.bedrock.input.BedrockActorUse;
 import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import com.viaversion.viafabricplus.bedrock.input.PlayerPredictionPayload;
 import com.viaversion.viafabricplus.bedrock.input.PlayerMiningInputPayload;
@@ -255,6 +256,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
                 (payload, context) -> BedrockServerParticles.accept(payload.message()));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
         BedrockItemUse.register();
+        BedrockActorUse.register();
         PayloadTypeRegistry.serverboundPlay().register(CommandBlockEditPayload.TYPE, CommandBlockEditPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CommandMinecartEditPayload.TYPE, CommandMinecartEditPayload.CODEC);
         BedrockCommandBlockScreen.register();

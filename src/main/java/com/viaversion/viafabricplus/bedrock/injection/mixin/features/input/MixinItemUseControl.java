@@ -9,10 +9,13 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.viaversion.viafabricplus.bedrock.input.BedrockActorUse;
 import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.client.player.LocalPlayer;
@@ -76,6 +79,15 @@ public abstract class MixinItemUseControl {
         final InteractionResult result = original.call(gameMode, player, hand);
         BedrockItemUse.airResult(hand);
         return result;
+    }
+
+    @WrapOperation(method = "startUseItem", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/EntityHitResult;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
+    private InteractionResult continueUnansweredActorUse(final MultiPlayerGameMode gameMode, final Player player, final Entity entity,
+                                                         final EntityHitResult hit, final InteractionHand hand,
+                                                         final Operation<InteractionResult> original) {
+        BedrockActorUse.reportHoveredActor((Minecraft) (Object) this);
+        return BedrockActorUse.result(entity, hand, player.getItemInHand(hand), original.call(gameMode, player, entity, hit, hand));
     }
 
     @Inject(method = "startUseItem", at = @At("RETURN"))
