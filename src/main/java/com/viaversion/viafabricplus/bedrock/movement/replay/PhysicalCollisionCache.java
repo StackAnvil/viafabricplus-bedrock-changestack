@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -44,6 +45,26 @@ public final class PhysicalCollisionCache {
             this.bounds = requested;
         }
         return this.shapes.stream().map(shape -> Shapes.create(shape.bounds)).toList();
+    }
+
+    /**
+     * The rise that carries a player standing on a happy ghast whose top moved above the player's feet. Java collides a
+     * player with a happy ghast only while the player's feet are at or above its top, so a rising ghast let a standing
+     * player fall through it. A native 1.26.60.5 player standing on a ghast that BDS raised by 0.05 block per tick rose
+     * with it by the same amount each tick. Replayed moves see the ghast at its recorded position.
+     */
+    public double platformLift(final AABB body, final double limit) {
+        double lift = 0D;
+        for (final Shape shape : this.shapes) {
+            if (shape.owner == null || !(shape.owner.actor() instanceof HappyGhast)) continue;
+            final AABB box = shape.bounds;
+            final double rise = box.maxY - body.minY;
+            if (rise > 0D && rise <= limit && box.minY < body.minY && box.minX < body.maxX && box.maxX > body.minX
+                    && box.minZ < body.maxZ && box.maxZ > body.minZ) {
+                lift = Math.max(lift, rise);
+            }
+        }
+        return lift;
     }
 
     public Snapshot snapshot() {

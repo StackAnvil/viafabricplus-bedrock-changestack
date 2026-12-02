@@ -15,6 +15,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.border.WorldBorder;
@@ -45,6 +46,23 @@ final class PhysicalCollisionCacheTest {
 
     private static List<AABB> boxes(final PhysicalCollisionCache.Snapshot snapshot) {
         return snapshot.shapes().stream().map(PhysicalCollisionCache.Shape::bounds).toList();
+    }
+
+    @Test
+    void aRisingHappyGhastCarriesThePlayerStandingOnItButNotAWallOrAPlayerBeside() {
+        // BDS raised the ghast 0.05 block in one tick under a player whose feet were on its top at y 108.
+        final var ghast = mock(HappyGhast.class);
+        final var owner = new PhysicalCollisionCache.Owner(ghast, mock(ClientLevel.class), 1, UUID.randomUUID(), UUID.randomUUID(),
+                NativeMovementSources.Interpolation.EMPTY);
+        final var risen = new PhysicalCollisionCache.Shape(new AABB(58, 104.05, 68, 62, 108.05, 72), owner);
+        final var wall = PhysicalCollisionCache.Shape.fixed(new AABB(61, 107.9, 69, 62, 108.1, 70));
+        final var cache = new PhysicalCollisionCache(Position3f.ZERO, null);
+        cache.gather(new CollisionContact.Box(50F, 100F, 60F, 70F, 115F, 80F), ignored -> List.of(risen, wall));
+        final var standing = new AABB(60.2, 108, 70.2, 60.8, 109.8, 70.8);
+        assertEquals(0.05, cache.platformLift(standing, 0.25), 1.0E-9);
+        // Beside the ghast, or inside it below the carried range, the player is not lifted.
+        assertEquals(0D, cache.platformLift(standing.move(3, 0, 0), 0.25));
+        assertEquals(0D, cache.platformLift(standing.move(0, -1, 0), 0.25));
     }
 
     @Test

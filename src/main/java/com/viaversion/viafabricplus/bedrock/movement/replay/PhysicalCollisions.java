@@ -38,6 +38,9 @@ public final class PhysicalCollisions {
     /** Native ActorMove 0x147b42620 resolves Y, then X, then Z regardless of the dominant axis. */
     private static final ImmutableList<Direction.Axis> NATIVE_AXIS_ORDER = ImmutableList.of(Direction.Axis.Y, Direction.Axis.X, Direction.Axis.Z);
 
+    /** The largest per-tick rise of a happy ghast that still carries a player standing on it. */
+    public static final double PLATFORM_LIFT = 0.25D;
+
     private PhysicalCollisions() {}
 
     public static Vec3 collide(final Entity actor, final Vec3 requested, final Function<Vec3, Vec3> original) {
@@ -56,7 +59,11 @@ public final class PhysicalCollisions {
             final List<VoxelShape> colliders = collect(actor.level());
             final boolean sneak = SNEAK_SUPPORT.get() == actor;
             SNEAK_SUPPORT.remove();
-            return original.apply(sneak ? supported(actor, effective, capped, colliders) : effective);
+            final Vec3 request = sneak ? supported(actor, effective, capped, colliders) : effective;
+            // Moving up clears Java's ground flag, so a carried player is recognized by its feet inside the ghast's top.
+            final double lift = actor instanceof LocalPlayer && request.y <= 0D
+                    ? cache.platformLift(actor.getBoundingBox(), PLATFORM_LIFT) : 0D;
+            return original.apply(lift > 0D ? new Vec3(request.x, lift, request.z) : request);
         } finally {
             if (previous == null) CURRENT.remove();
             else CURRENT.set(previous);
