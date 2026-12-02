@@ -18,6 +18,7 @@ import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 public final class BedrockInputPermissions {
     private static PlayerInputPermissions permissions = PlayerInputPermissions.NONE;
     private static boolean active;
+    private static boolean dismountSneak;
     private static final RawInputTracker RAW_INPUT = new RawInputTracker();
 
     private BedrockInputPermissions() {}
@@ -44,6 +45,7 @@ public final class BedrockInputPermissions {
     public static void clear() {
         permissions = PlayerInputPermissions.NONE;
         active = false;
+        dismountSneak = false;
         RAW_INPUT.clear();
     }
 
@@ -63,8 +65,20 @@ public final class BedrockInputPermissions {
         }
     }
 
+    /**
+     * Native 1.26.60.5 consumes the sneak press that leaves a vehicle: the player stands at the exit and does not crouch
+     * until the key is pressed again. Java would crouch while the key stays held after the server unlinks the rider.
+     */
     public static Input filter(final Input input, final boolean passenger) {
-        final int filtered = current().filterInput(sample(input).flags(), passenger);
+        int filtered = current().filterInput(sample(input).flags(), passenger);
+        if (passenger && (filtered & 32) != 0) {
+            dismountSneak = true;
+        } else if (!input.shift()) {
+            dismountSneak = false;
+        }
+        if (dismountSneak && !passenger) {
+            filtered &= ~32;
+        }
         return new Input((filtered & 1) != 0, (filtered & 2) != 0, (filtered & 4) != 0,
             (filtered & 8) != 0, (filtered & 16) != 0, (filtered & 32) != 0, (filtered & 64) != 0);
     }

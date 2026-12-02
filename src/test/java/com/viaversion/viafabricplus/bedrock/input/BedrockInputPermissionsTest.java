@@ -48,6 +48,16 @@ class BedrockInputPermissionsTest {
     }
 
     @Test
+    void theSneakPressThatLeavesAVehicleDoesNotCrouchUntilPressedAgain() {
+        final var sneak = new Input(false, false, false, false, false, true, false);
+        assertTrue(BedrockInputPermissions.filter(sneak, true).shift());
+        // Still held after the server unlinked the rider.
+        assertFalse(BedrockInputPermissions.filter(sneak, false).shift());
+        assertFalse(BedrockInputPermissions.filter(Input.EMPTY, false).shift());
+        assertTrue(BedrockInputPermissions.filter(sneak, false).shift());
+    }
+
+    @Test
     void resetRestoresHeldControlsAndDoesNotLeakIntoNextConnection() {
         final var held = new Input(true, false, true, false, true, true, false);
         BedrockInputPermissions.accept(new PlayerInputPermissions(MOVEMENT.mask() | CAMERA.mask()));
