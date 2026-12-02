@@ -3,7 +3,7 @@
  * Copyright (C) 2026 ViaVersion and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
+package com.viaversion.viafabricplus.bedrock.injection.mixin.core.performance;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -19,17 +19,17 @@ import org.spongepowered.asm.mixin.Unique;
  * comparator. The comparator only reads final fields, so a racing first call is harmless.
  */
 @Mixin(value = SpecialProtocolVersion.class, remap = false)
-public abstract class MixinSpecialProtocolVersionComparator {
+public abstract class MixinSpecialProtocolVersion {
 
     @Unique
-    private Comparator<ProtocolVersion> stackanvil$comparator;
+    private Comparator<ProtocolVersion> viaFabricPlusBedrock$comparator;
 
     @WrapMethod(method = "customComparator", require = 0)
     private Comparator<ProtocolVersion> keepComparator(final Operation<Comparator<ProtocolVersion>> original) {
-        Comparator<ProtocolVersion> comparator = this.stackanvil$comparator;
+        Comparator<ProtocolVersion> comparator = this.viaFabricPlusBedrock$comparator;
         if (comparator == null) {
             comparator = original.call();
-            this.stackanvil$comparator = comparator;
+            this.viaFabricPlusBedrock$comparator = comparator;
         }
         return comparator;
     }
