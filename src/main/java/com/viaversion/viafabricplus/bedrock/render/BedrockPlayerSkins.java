@@ -651,9 +651,21 @@ public final class BedrockPlayerSkins {
 
     public static Map<String, BedrockBoneAnimation.Transform> pose(final Avatar entity, final AvatarRenderState state,
             final float partialTick, final Map<String, Object> actorQueries) {
+        final PendingPose pending = preparePose(entity, state, partialTick, actorQueries);
+        pending.sample();
+        return pending.finish();
+    }
+
+    /**
+     * Prepares an avatar frame on the render thread. {@link PendingPose#sample} only advances this avatar's own
+     * playback, so the samples of different avatars can run concurrently; {@link PendingPose#finish} then applies
+     * effects and shared state on the render thread in extraction order.
+     */
+    public static PendingPose preparePose(final Avatar entity, final AvatarRenderState state,
+            final float partialTick, final Map<String, Object> actorQueries) {
         final Appearance appearance = APPEARANCES.get(entity.getUUID());
         final var gui = BedrockGuiActorContext.current();
-        if (gui != null) return guiPose(gui, appearance, entity, state, partialTick);
+        if (gui != null) return new PendingPose(guiPose(gui, appearance, entity, state, partialTick));
         final var actor = actor(appearance);
         final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
         final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
@@ -674,20 +686,70 @@ public final class BedrockPlayerSkins {
         });
         if (BedrockEmotePlayback.playing(entity.getUUID()) || !emote.isEmpty()) {
             playEffects(appearance, entity, state, emote, sounds, particles);
-            return emote;
+            return new PendingPose(emote);
         }
-        if (actor == null) return Map.of();
+        if (actor == null) return new PendingPose(Map.of());
         actor.commands(BedrockActorState.animations(entity.getUUID()));
         final var frame = new BedrockActorAnimation.Frame(queries, actorVariables(entity, state, false));
-        final var pose = actor.sample(
-                (System.nanoTime() - appearance.started) / 1_000_000_000F,
+        return new PendingPose(appearance, actor, entity, state, (System.nanoTime() - appearance.started) / 1_000_000_000F,
                 frame.withParentSetup(BedrockPlayerAttachables.parentSetup(entity, state, frame, false, null, null)),
-                eventsEnabled, sounds::add, particles::add);
-        appearance.sampledState = state;
-        appearance.sampledAge = state.ageInTicks;
-        BedrockPlayerAttachables.ownerVariables(entity, actor.variables());
-        playEffects(appearance, entity, state, pose, sounds, particles);
-        return pose;
+                eventsEnabled, sounds, particles);
+    }
+
+    /** One avatar frame split around its playback sample. */
+    public static final class PendingPose {
+        private final Appearance appearance;
+        private final BedrockActorAnimation.Playback actor;
+        private final Avatar entity;
+        private final AvatarRenderState state;
+        private final float time;
+        private final BedrockActorAnimation.Frame frame;
+        private final boolean eventsEnabled;
+        private final List<BedrockActorAnimation.SoundCue> sounds;
+        private final List<BedrockActorAnimation.ParticleCue> particles;
+        private Map<String, BedrockBoneAnimation.Transform> pose;
+        private RuntimeException failure;
+
+        PendingPose(final Map<String, BedrockBoneAnimation.Transform> pose) {
+            this(null, null, null, null, 0, null, false, null, null);
+            this.pose = pose;
+        }
+
+        private PendingPose(final Appearance appearance, final BedrockActorAnimation.Playback actor, final Avatar entity,
+                            final AvatarRenderState state, final float time, final BedrockActorAnimation.Frame frame,
+                            final boolean eventsEnabled, final List<BedrockActorAnimation.SoundCue> sounds,
+                            final List<BedrockActorAnimation.ParticleCue> particles) {
+            this.appearance = appearance;
+            this.actor = actor;
+            this.entity = entity;
+            this.state = state;
+            this.time = time;
+            this.frame = frame;
+            this.eventsEnabled = eventsEnabled;
+            this.sounds = sounds;
+            this.particles = particles;
+        }
+
+        /** Advances this avatar's playback. Cues are collected, not played, so this may run off the render thread. */
+        public void sample() {
+            if (this.actor == null) return;
+            try {
+                this.pose = this.actor.sample(this.time, this.frame, this.eventsEnabled, this.sounds::add, this.particles::add);
+            } catch (final RuntimeException failure) {
+                this.failure = failure;
+            }
+        }
+
+        /** Applies the sampled frame on the render thread and returns its pose. */
+        public Map<String, BedrockBoneAnimation.Transform> finish() {
+            if (this.failure != null) throw this.failure;
+            if (this.actor == null) return this.pose;
+            this.appearance.sampledState = this.state;
+            this.appearance.sampledAge = this.state.ageInTicks;
+            BedrockPlayerAttachables.ownerVariables(this.entity, this.actor.variables());
+            playEffects(this.appearance, this.entity, this.state, this.pose, this.sounds, this.particles);
+            return this.pose;
+        }
     }
 
     private static Map<String, BedrockBoneAnimation.Transform> guiPose(final BedrockGuiActorContext gui,

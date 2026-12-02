@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.render.BedrockAvatarFrames;
 import com.viaversion.viafabricplus.bedrock.render.BedrockEquippedAttachableLayer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
@@ -51,9 +52,11 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
         BedrockGuiActorContext.extracted(state);
         // The pose and every attachable read the same actor queries, so extract them once per avatar frame.
         final var queries = BedrockPlayerSkins.actorQueries(entity, state, partialTick);
-        ((BedrockPlayerAnimationState) state)
-                .bedrockAnimationPose(BedrockPlayerSkins.pose(entity, state, partialTick, queries));
-        ((BedrockPlayerAnimationState) state).bedrockBodyVisibility(BedrockPlayerSkins.bodyVisibility(entity.getUUID()));
-        ((BedrockPlayerAttachables.State) state).bedrockAttachables(BedrockPlayerAttachables.extract(entity, state, partialTick, queries));
+        // World avatars sample together after extraction; avatars outside a world pass finish here.
+        BedrockAvatarFrames.pose(entity.getUUID(), () -> BedrockPlayerSkins.preparePose(entity, state, partialTick, queries), pose -> {
+            ((BedrockPlayerAnimationState) state).bedrockAnimationPose(pose);
+            ((BedrockPlayerAnimationState) state).bedrockBodyVisibility(BedrockPlayerSkins.bodyVisibility(entity.getUUID()));
+            ((BedrockPlayerAttachables.State) state).bedrockAttachables(BedrockPlayerAttachables.extract(entity, state, partialTick, queries));
+        });
     }
 }

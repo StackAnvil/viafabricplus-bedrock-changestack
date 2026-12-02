@@ -1,0 +1,98 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render;
+
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * Samples the avatars of one world extraction pass together. Each avatar's playback, Molang runtime and variables
+ * belong to that avatar alone, so their samples run on worker threads while the render thread waits. Everything that
+ * reaches shared state, such as attachable resources, effects and textures, stays on the render thread and runs in
+ * extraction order before any extracted state is submitted.
+ */
+public final class BedrockAvatarFrames {
+    private static final int WORKERS = Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 0, 4);
+    private static final ExecutorService EXECUTOR = WORKERS == 0 ? null : Executors.newFixedThreadPool(WORKERS,
+            Thread.ofPlatform().daemon().name("Bedrock animation-", 0).factory());
+    private static final List<Job> JOBS = new ArrayList<>();
+    private static final Set<UUID> BATCHED = new HashSet<>();
+    private static boolean collecting;
+
+    private BedrockAvatarFrames() {
+    }
+
+    /** Starts collecting avatar frames for one world extraction pass. */
+    public static void begin() {
+        collecting = EXECUTOR != null;
+    }
+
+    /**
+     * Prepares the avatar's frame and runs {@code finish} with its pose. Inside a world pass the sample is deferred to
+     * {@link #end}. A second frame of the same avatar in one pass prepares and samples after the first one finishes,
+     * since both advance the same playback.
+     */
+    public static void pose(final UUID avatar, final Supplier<BedrockPlayerSkins.PendingPose> prepare,
+                            final Consumer<Map<String, BedrockBoneAnimation.Transform>> finish) {
+        if (!collecting) {
+            run(prepare, finish);
+        } else if (BATCHED.add(avatar)) {
+            JOBS.add(new Job(prepare.get(), finish, null));
+        } else {
+            JOBS.add(new Job(null, finish, () -> run(prepare, finish)));
+        }
+    }
+
+    private static void run(final Supplier<BedrockPlayerSkins.PendingPose> prepare,
+                            final Consumer<Map<String, BedrockBoneAnimation.Transform>> finish) {
+        final var pending = prepare.get();
+        pending.sample();
+        finish.accept(pending.finish());
+    }
+
+    /** Samples the collected avatars together, then finishes each one on this thread in extraction order. */
+    public static void end() {
+        collecting = false;
+        if (JOBS.isEmpty()) return;
+        final List<Job> jobs = List.copyOf(JOBS);
+        JOBS.clear();
+        BATCHED.clear();
+        final List<CompletableFuture<Void>> running = new ArrayList<>();
+        Job inline = null;
+        for (final Job job : jobs) {
+            if (job.pending == null) continue;
+            if (inline == null) inline = job;
+            else running.add(CompletableFuture.runAsync(job.pending::sample, EXECUTOR));
+        }
+        if (inline != null) inline.pending.sample();
+        for (final var future : running) future.join();
+        RuntimeException failure = null;
+        for (final Job job : jobs) {
+            try {
+                if (job.serial != null) job.serial.run();
+                else job.finish.accept(job.pending.finish());
+            } catch (final RuntimeException error) {
+                if (failure == null) failure = error;
+                else failure.addSuppressed(error);
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private record Job(BedrockPlayerSkins.PendingPose pending,
+                       Consumer<Map<String, BedrockBoneAnimation.Transform>> finish, Runnable serial) {
+    }
+}
