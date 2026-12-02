@@ -5,6 +5,11 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockRidingJump;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
@@ -45,6 +50,55 @@ public final class BedrockHorseMovement {
     public static boolean chargesFromCooldown(final Entity vehicle) {
         return vehicle instanceof AbstractHorse horse && applies(horse);
     }
+
+    public static void beforeTick(final AbstractHorse horse) {
+        prepare(horse, Minecraft.getInstance().player, BedrockInputPermissions.isBedrockConnection());
+    }
+
+    /**
+     * Native reads the rider's input before it moves the horse, so the horse answers a key on the tick that reports it.
+     * Java ticks the horse before its rider, so gather the rider's input and riding jump here, as boats do.
+     */
+    static boolean prepare(final AbstractHorse horse, final LocalPlayer player, final boolean bedrock) {
+        if (!bedrock || player == null || !player.isAlive() || !horse.isAlive() || player.level() != horse.level()
+                || player.getVehicle() != horse || player.getRootVehicle() != horse || horse.getControllingPassenger() != player
+                || !horse.isLocalInstanceAuthoritative() || !applies(horse)) return false;
+        final boolean wasJumping = player.input.keyPresses.jump();
+        if (!PhysicalReplayContext.pollBeforeVehicle(horse, player.input, player.input::tick)) return false;
+        ((IBedrockRidingJump) player).viaFabricPlusBedrock$stepRidingJumpBeforeVehicle(wasJumping);
+        return true;
+    }
+
+    /**
+     * The rider's move input for a client-predicted horse. Native moves the horse with the full input, while Java's rider
+     * scales it by 0.98 first and only in its own later tick.
+     */
+    public static float riddenInput(final AbstractHorse horse, final LocalPlayer player, final float javaValue, final boolean forward) {
+        if (!applies(horse)) return javaValue;
+        final var move = player.input.getMoveVector();
+        return forward ? move.y : move.x;
+    }
+
+    /**
+     * One tick of the riding jump charge for a held, pressed or released jump. A new press keeps counting from the
+     * cooldown, so a release during the cooldown has a negative power, which native ignores.
+     */
+    public static RidingJump stepRidingJump(final int ticks, final float scale, final boolean wasJumping, final boolean jumping) {
+        int nextTicks = ticks;
+        float nextScale = scale;
+        if (nextTicks < 0 && ++nextTicks == 0) nextScale = 0F;
+        if (wasJumping && !jumping) {
+            return new RidingJump(-10, nextScale, true, Mth.floor(nextScale * 100F));
+        }
+        if (wasJumping) {
+            nextTicks++;
+            nextScale = nextTicks < 10 ? nextTicks * 0.1F : 0.8F + 2F / (nextTicks - 9) * 0.1F;
+        }
+        return new RidingJump(nextTicks, nextScale, false, -1);
+    }
+
+    /** The riding jump charge after a tick, and the jump power when the tick released the jump. */
+    public record RidingJump(int ticks, float scale, boolean released, int power) {}
 
     private static float blockJumpFactor(final AbstractHorse horse) {
         final var level = horse.level();

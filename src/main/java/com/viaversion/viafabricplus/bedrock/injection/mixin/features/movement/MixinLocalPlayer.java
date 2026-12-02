@@ -27,6 +27,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockRidingJump;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import com.mojang.authlib.GameProfile;
@@ -84,7 +85,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LocalPlayer.class)
-public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture, IBedrockTeleportTravel, PhysicalStateAccess.Local {
+public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture, IBedrockRidingJump, IBedrockTeleportTravel, PhysicalStateAccess.Local {
 
     @WrapWithCondition(method = "onSyncedDataUpdated", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;startUsingItem(Lnet/minecraft/world/InteractionHand;)V"))
     private boolean retainNativeLocalUseStart(final LocalPlayer player, final InteractionHand hand) {
@@ -427,6 +428,55 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @WrapWithCondition(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/client/player/LocalPlayer;jumpRidingScale:F", opcode = Opcodes.PUTFIELD, ordinal = 1), require = 1, allow = 1)
     private boolean keepNativeRidingJumpScaleOnPress(final LocalPlayer player, final float scale) {
         return !BedrockHorseMovement.chargesFromCooldown(player.getVehicle());
+    }
+
+    @Shadow protected abstract void sendRidingJump();
+    @Shadow public abstract PlayerRideableJumping jumpableVehicle();
+
+    /** Whether this tick's riding jump already ran before the vehicle moved, and the jump state before that poll. */
+    @Unique private boolean viaFabricPlusBedrock$ridingJumpStepped;
+    @Unique private boolean viaFabricPlusBedrock$wasJumping;
+
+    @Override
+    public void viaFabricPlusBedrock$stepRidingJumpBeforeVehicle(final boolean wasJumping) {
+        // Native reads the rider's input before it moves the horse, so a released jump launches the horse on the same tick.
+        // This is aiStep's riding jump block with the native charge rules of a client-predicted horse.
+        this.viaFabricPlusBedrock$ridingJumpStepped = true;
+        this.viaFabricPlusBedrock$wasJumping = wasJumping;
+        final PlayerRideableJumping vehicle = this.jumpableVehicle();
+        if (vehicle == null || vehicle.getJumpCooldown() != 0) {
+            this.jumpRidingScale = 0F;
+            return;
+        }
+        final BedrockHorseMovement.RidingJump jump = BedrockHorseMovement.stepRidingJump(this.jumpRidingTicks, this.jumpRidingScale,
+                wasJumping, this.input.keyPresses.jump());
+        this.jumpRidingTicks = jump.ticks();
+        this.jumpRidingScale = jump.scale();
+        if (jump.released()) {
+            if (jump.power() >= 0) vehicle.onPlayerJump(jump.power());
+            this.sendRidingJump();
+        }
+    }
+
+    @ModifyExpressionValue(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Input;jump()Z", ordinal = 0), require = 1, allow = 1)
+    private boolean keepJumpStateFromBeforeTheVehiclePoll(final boolean jumping) {
+        return this.viaFabricPlusBedrock$ridingJumpStepped ? this.viaFabricPlusBedrock$wasJumping : jumping;
+    }
+
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;jumpableVehicle()Lnet/minecraft/world/entity/PlayerRideableJumping;", ordinal = 1), require = 1, allow = 1)
+    private PlayerRideableJumping skipRidingJumpAlreadyStepped(final LocalPlayer player, final Operation<PlayerRideableJumping> original) {
+        return this.viaFabricPlusBedrock$ridingJumpStepped ? null : original.call(player);
+    }
+
+    // Without a jumpable vehicle, aiStep's fifth jumpRidingScale write clears the charge.
+    @WrapWithCondition(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/client/player/LocalPlayer;jumpRidingScale:F", opcode = Opcodes.PUTFIELD, ordinal = 4), require = 1, allow = 1)
+    private boolean keepSteppedRidingJumpScale(final LocalPlayer player, final float scale) {
+        return !this.viaFabricPlusBedrock$ridingJumpStepped;
+    }
+
+    @Inject(method = "aiStep", at = @At("RETURN"))
+    private void finishSteppedRidingJump(final CallbackInfo ci) {
+        this.viaFabricPlusBedrock$ridingJumpStepped = false;
     }
 
     @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/PlayerRideableJumping;onPlayerJump(I)V"), require = 1, allow = 1)

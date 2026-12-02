@@ -76,6 +76,39 @@ final class BedrockHorseMovementTest {
     }
 
     @Test
+    void releasingAHeldJumpLaunchesWithTheChargedPowerOnTheReleaseTick() {
+        BedrockHorseMovement.RidingJump jump = BedrockHorseMovement.stepRidingJump(0, 0F, false, true);
+        for (int tick = 0; tick < 12; tick++) {
+            assertFalse(jump.released());
+            jump = BedrockHorseMovement.stepRidingJump(jump.ticks(), jump.scale(), true, true);
+        }
+        jump = BedrockHorseMovement.stepRidingJump(jump.ticks(), jump.scale(), true, false);
+        assertTrue(jump.released());
+        assertEquals(86, jump.power());
+        assertEquals(-10, jump.ticks());
+    }
+
+    @Test
+    void aJumpPressedDuringTheCooldownChargesFromTheCooldownAndLaunchesNothing() {
+        BedrockHorseMovement.RidingJump jump = BedrockHorseMovement.stepRidingJump(-10, 0.5F, false, true);
+        assertEquals(-9, jump.ticks());
+        jump = BedrockHorseMovement.stepRidingJump(jump.ticks(), jump.scale(), true, true);
+        jump = BedrockHorseMovement.stepRidingJump(jump.ticks(), jump.scale(), true, false);
+        assertTrue(jump.released());
+        assertTrue(jump.power() < 0);
+    }
+
+    @Test
+    void theCooldownEndsAfterTenTicksAndClearsTheCharge() {
+        BedrockHorseMovement.RidingJump jump = new BedrockHorseMovement.RidingJump(-10, 0.5F, true, 50);
+        for (int tick = 0; tick < 10; tick++) {
+            jump = BedrockHorseMovement.stepRidingJump(jump.ticks(), jump.scale(), false, false);
+        }
+        assertEquals(0, jump.ticks());
+        assertEquals(0F, jump.scale());
+    }
+
+    @Test
     void limitsNativeRiddenMovementToBedrockHorseTypes() {
         assertTrue(BedrockHorseMovement.isNativeHorse(mock(Horse.class)));
         assertTrue(BedrockHorseMovement.isNativeHorse(mock(Mule.class)));

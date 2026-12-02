@@ -5,19 +5,25 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec2;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Objects;
 import java.util.function.UnaryOperator;
@@ -38,6 +44,21 @@ public abstract class MixinHorsePhysicsState implements PhysicalStateAccess.Hors
     @Shadow private float mouthAnim;
     @Shadow private float mouthAnimO;
     @Shadow @Final private static EntityDataAccessor<Byte> DATA_ID_FLAGS;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void gatherRiderInputBeforeHorseMovement(final CallbackInfo ci) {
+        BedrockHorseMovement.beforeTick((AbstractHorse) (Object) this);
+    }
+
+    @ModifyExpressionValue(method = "getRiddenInput", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/player/Player;xxa:F"), require = 1, allow = 1)
+    private float useNativeRiddenStrafe(final float strafe, @Local(argsOnly = true) final Player player) {
+        return player instanceof LocalPlayer local ? BedrockHorseMovement.riddenInput((AbstractHorse) (Object) this, local, strafe, false) : strafe;
+    }
+
+    @ModifyExpressionValue(method = "getRiddenInput", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/player/Player;zza:F"), require = 1, allow = 1)
+    private float useNativeRiddenForward(final float forward, @Local(argsOnly = true) final Player player) {
+        return player instanceof LocalPlayer local ? BedrockHorseMovement.riddenInput((AbstractHorse) (Object) this, local, forward, true) : forward;
+    }
 
     @WrapOperation(method = "tickRidden", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/animal/equine/AbstractHorse;getRiddenRotation(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/phys/Vec2;"), require = 1, allow = 1)
     private Vec2 easeNativeRiddenYaw(final AbstractHorse horse, final LivingEntity controller, final Operation<Vec2> original) {
