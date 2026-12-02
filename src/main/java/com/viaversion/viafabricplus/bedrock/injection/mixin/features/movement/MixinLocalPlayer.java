@@ -134,6 +134,16 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         return this.viaFabricPlusBedrock$teleportTravel;
     }
 
+    /**
+     * Other entities do not push a Bedrock player. The 1.26.30 vanilla player has only {@code minecraft:pushable_by_block},
+     * and earlier layers set {@code minecraft:pushable} {@code is_pushable} to false. Native 1.26.60.5 players stayed where
+     * they left a boat touching its hull and a horse overlapping its box, and BDS held the add-on's player there too.
+     */
+    @Override
+    public boolean isPushable() {
+        return !BedrockInputPermissions.isBedrockConnection() && super.isPushable();
+    }
+
     @Unique
     private boolean viaFabricPlusBedrock$wasSwimming;
 
