@@ -30,8 +30,8 @@ final class BedrockBitmapGlyphTest {
         final var cell = new BedrockBitmapFont.Cell(16, 64, 16, 16, 256, 256, .5F, 0, 0, .01F);
         final var source = new BakedSheetGlyph(GlyphInfo.simple(4), mock(GlyphRenderTypes.class), mock(GpuTextureView.class),
                 cell.u0(), cell.u1(), cell.v0(), cell.v1(), cell.left(), cell.right(), cell.top(), cell.bottom());
-        final var bitmap = new BedrockBitmapGlyph(source, cell, false);
-        final var unicode = new BedrockBitmapGlyph(source, cell, true);
+        final var bitmap = new BedrockBitmapGlyph(source, cell, BedrockBitmapGlyph.Sampling.POINT);
+        final var unicode = new BedrockBitmapGlyph(source, cell, BedrockBitmapGlyph.Sampling.UNICODE);
         final TextRenderable.Styled glyph;
         try (final var viewport = mockStatic(NativeUiViewport.class)) {
             viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(1280, 720, 1, 1));
@@ -40,6 +40,9 @@ final class BedrockBitmapGlyphTest {
             assertFalse(BedrockBitmapPipeline.isSmoothed(bitmap.createGlyph(0, 0, -1, 0, Style.EMPTY, 0, 0).guiPipeline()));
             viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(640, 360, 2, 2));
             assertFalse(BedrockBitmapPipeline.isSmoothed(unicode.createGlyph(0, 0, -1, 0, Style.EMPTY, 0, 0).guiPipeline()));
+            // Smooth-font coverage pages keep linear sampling at every UI scale.
+            assertTrue(BedrockBitmapPipeline.isSmoothed(new BedrockBitmapGlyph(source, cell, BedrockBitmapGlyph.Sampling.COVERAGE)
+                    .createGlyph(0, 0, -1, 0, Style.EMPTY, 0, 0).guiPipeline()));
         }
         final var vertices = mock(VertexConsumer.class, RETURNS_SELF);
         final var pose = new Matrix4f().translate(20, 30, 0).scale(2);
@@ -76,7 +79,7 @@ final class BedrockBitmapGlyphTest {
         final var sheet = new BakedSheetGlyph(GlyphInfo.simple(4), mock(GlyphRenderTypes.class), mock(GpuTextureView.class),
                 cell.u0(), cell.u1(), cell.v0(), cell.v1(), cell.left(), cell.right(), cell.top(), cell.bottom());
         final var style = Style.EMPTY.withItalic(true);
-        final var glyph = new BedrockBitmapGlyph(sheet, cell, false).createGlyph(0, 0, -1, 0, style, 0, 0);
+        final var glyph = new BedrockBitmapGlyph(sheet, cell, BedrockBitmapGlyph.Sampling.POINT).createGlyph(0, 0, -1, 0, style, 0, 0);
         final var pose = new Matrix4f();
         final var client = mock(Minecraft.class);
         final var window = mock(Window.class);

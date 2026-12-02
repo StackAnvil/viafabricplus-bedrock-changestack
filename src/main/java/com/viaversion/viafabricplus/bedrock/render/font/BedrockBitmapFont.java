@@ -17,6 +17,8 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.ints.IntSets;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntBinaryOperator;
 import net.minecraft.client.Minecraft;
@@ -34,8 +36,12 @@ import net.minecraft.server.packs.resources.ResourceMetadata;
 /** Retains native bitmap metrics and sampling on a provider-owned atlas. */
 public final class BedrockBitmapFont implements GlyphProvider {
     private static final AtomicLong NEXT_TEXTURE = new AtomicLong();
+    private static final int SMOOTH_TABLE_BYTES = 4 + 256 * 4;
+    static final float SMOOTH_CELL_UNITS = 32F / 3;
+    /** Label units from the line top to a smooth cell's top; the cell then sits 0.46 units above Java's bitmap line. */
+    static final float SMOOTH_CELL_TOP = -.46F;
     private final NativeImage image;
-    private final boolean smooth;
+    private final BedrockBitmapGlyph.Sampling sampling;
     private final Identifier textureId;
     private final Int2ObjectMap<UnbakedGlyph> glyphs = new Int2ObjectOpenHashMap<>();
     private final IntSet supportedGlyphs = IntSets.unmodifiable(this.glyphs.keySet());
@@ -44,8 +50,8 @@ public final class BedrockBitmapFont implements GlyphProvider {
     private GlyphRenderTypes renderTypes;
     private boolean closed;
 
-    private BedrockBitmapFont(final NativeImage image, final boolean smooth) {
-        this.smooth = smooth;
+    private BedrockBitmapFont(final NativeImage image, final BedrockBitmapGlyph.Sampling sampling) {
+        this.sampling = sampling;
         this.image = image;
         this.textureId = Identifier.fromNamespaceAndPath("viabedrock", "font/native_bitmap/" + NEXT_TEXTURE.getAndIncrement());
     }
@@ -66,7 +72,7 @@ public final class BedrockBitmapFont implements GlyphProvider {
             final int cellWidth = image.getWidth() / grid[0].length;
             final int cellHeight = image.getHeight() / grid.length;
             if (cellWidth == 0 || cellHeight == 0) throw new IOException("Empty native Unicode atlas cells");
-            final BedrockBitmapFont font = new BedrockBitmapFont(image, true);
+            final BedrockBitmapFont font = new BedrockBitmapFont(image, BedrockBitmapGlyph.Sampling.UNICODE);
             for (int row = 0; row < grid.length; row++) {
                 if (grid[row].length != grid[0].length) throw new IOException("Unequal native Unicode atlas rows");
                 for (int column = 0; column < grid[row].length; column++) {
@@ -79,6 +85,58 @@ public final class BedrockBitmapFont implements GlyphProvider {
                     final Cell cell = new Cell(x, y, cellWidth, cellHeight, image.getWidth(), image.getHeight(),
                             (float) height / cellHeight, metrics.bearing(), 7 - ascent, .01F);
                     font.glyphs.put(codepoint, new Glyph(GlyphInfo.simple(metrics.advance()), cell, font));
+                }
+            }
+            return font;
+        } catch (final IOException | RuntimeException error) {
+            image.close();
+            throw error;
+        }
+    }
+
+    /** Coverage pages that ViaBedrock rasterized from the native OldSmoothFont MSDF atlases. */
+    public static boolean ownsSmooth(final Identifier file) {
+        return file.getNamespace().equals("viabedrock") && file.getPath().matches("server_ui/[0-9a-f]{32}/[0-9a-f]{2}\\.png");
+    }
+
+    /**
+     * Draws a smooth-font page with the native advance table that sits beside it in the same pack. Paired BDS 1.26.60.5
+     * title captures at 8 pixels per label unit fit a native cell at 32/3 units, with each glyph advancing by its table
+     * value times that size: eight H glyphs step 46.43 pixels and eight i glyphs 16.29 pixels. The cap height spans
+     * pixels 282 to 329 under the title's own line, which puts the cell top at {@link #SMOOTH_CELL_TOP}. Native samples
+     * the distance field, so the coverage page uses linear sampling.
+     */
+    public static GlyphProvider loadSmooth(final ResourceManager resources, final Identifier file, final int[][] grid)
+            throws IOException {
+        final var resource = resources.getResourceOrThrow(file.withPrefix("textures/"));
+        final var advances = resource.source().getResource(PackType.CLIENT_RESOURCES,
+                file.withPrefix("textures/").withPath(path -> path.replaceFirst("\\.png$", ".fontdata")));
+        if (advances == null) throw new IOException("Native smooth font page has no advance table");
+        final byte[] table;
+        try (var input = advances.get()) {
+            table = input.readNBytes(SMOOTH_TABLE_BYTES + 1);
+        }
+        if (table.length != SMOOTH_TABLE_BYTES) throw new IOException("Invalid native smooth advance table");
+        final NativeImage image;
+        try (var input = resource.open()) {
+            image = NativeImage.read(input);
+        }
+        try {
+            if (grid.length != 16 || image.getWidth() != image.getHeight() || image.getWidth() % 16 != 0)
+                throw new IOException("Invalid native smooth font page");
+            final int cellSize = image.getWidth() / 16;
+            final float scale = SMOOTH_CELL_UNITS / cellSize;
+            final ByteBuffer floats = ByteBuffer.wrap(table).order(ByteOrder.LITTLE_ENDIAN);
+            final BedrockBitmapFont font = new BedrockBitmapFont(image, BedrockBitmapGlyph.Sampling.COVERAGE);
+            for (int row = 0; row < 16; row++) {
+                if (grid[row].length != 16) throw new IOException("Invalid native smooth font row");
+                for (int column = 0; column < 16; column++) {
+                    final int codepoint = grid[row][column];
+                    final float advance = floats.getFloat(4 + (row * 16 + column) * 4);
+                    if (codepoint == 0 || !Float.isFinite(advance) || advance < 0 || advance > 4) continue;
+                    final Cell cell = new Cell(column * cellSize, row * cellSize, cellSize, cellSize, image.getWidth(),
+                            image.getHeight(), scale, 0, SMOOTH_CELL_TOP, .01F);
+                    font.glyphs.put(codepoint, new Glyph(GlyphInfo.simple(advance * SMOOTH_CELL_UNITS), cell, font));
                 }
             }
             return font;
@@ -118,7 +176,7 @@ public final class BedrockBitmapFont implements GlyphProvider {
             final int cellWidth = image.getWidth() / 16;
             final int cellHeight = layout.height() * (image.getWidth() / 128);
             if ((long) cellHeight * grid.length > image.getHeight()) throw new IOException("Native bitmap cells exceed their atlas");
-            final BedrockBitmapFont font = new BedrockBitmapFont(image, false);
+            final BedrockBitmapFont font = new BedrockBitmapFont(image, BedrockBitmapGlyph.Sampling.POINT);
             for (int row = 0; row < grid.length; row++) {
                 if (grid[row].length != 16) throw new IOException("Invalid native bitmap atlas row");
                 for (int column = 0; column < 16; column++) {
@@ -198,7 +256,7 @@ public final class BedrockBitmapFont implements GlyphProvider {
             this.texture = texture;
         }
         return new BedrockBitmapGlyph(new BakedSheetGlyph(info, this.renderTypes, this.texture.getTextureView(),
-                cell.u0(), cell.u1(), cell.v0(), cell.v1(), cell.left(), cell.right(), cell.top(), cell.bottom()), cell, this.smooth);
+                cell.u0(), cell.u1(), cell.v0(), cell.v1(), cell.left(), cell.right(), cell.top(), cell.bottom()), cell, this.sampling);
     }
 
     @Override

@@ -29,6 +29,8 @@ public abstract class MixinBedrockBitmapFont {
     private void retainNativeMetrics(final ResourceManager resources, final CallbackInfoReturnable<GlyphProvider> cir) throws IOException {
         if (BedrockBitmapFont.ownsUnicode(this.file)) {
             cir.setReturnValue(BedrockBitmapFont.loadUnicode(resources, this.file, this.codepointGrid, this.height, this.ascent));
+        } else if (BedrockBitmapFont.ownsSmooth(this.file)) {
+            cir.setReturnValue(BedrockBitmapFont.loadSmooth(resources, this.file, this.codepointGrid));
         }
     }
     @Inject(method = "load", at = @At("RETURN"), cancellable = true)

@@ -8,6 +8,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.function.IntBinaryOperator;
 import net.minecraft.client.Minecraft;
@@ -215,6 +217,41 @@ final class BedrockBitmapFontTest {
         assertEquals(cell.v0(), higherResolution.v0());
         assertEquals(cell.v1(), higherResolution.v1());
         assertEquals(cell.bottom(), higherResolution.bottom());
+    }
+
+    @Test
+    void drawsSmoothPagesWithTheNativeAdvanceTableFromTheSamePack() throws Exception {
+        final var file = Identifier.fromNamespaceAndPath("viabedrock", "server_ui/0123456789abcdef0123456789abcdef/00.png");
+        assertTrue(BedrockBitmapFont.ownsSmooth(file));
+        assertFalse(BedrockBitmapFont.ownsSmooth(Identifier.fromNamespaceAndPath("viabedrock", "server_ui/0123/00.png")));
+        final var table = Identifier.fromNamespaceAndPath("viabedrock", "textures/server_ui/0123456789abcdef0123456789abcdef/00.fontdata");
+        final var resources = mock(ResourceManager.class);
+        final var resource = mock(Resource.class);
+        final var pack = mock(PackResources.class);
+        final var pixels = mock(NativeImage.class);
+        // Native smooth_00.fontdata gives H 0.5440528 and i 0.18942732; 1.26.60.5 titles step H by 46.43 px at 8 px per unit.
+        final var advances = ByteBuffer.allocate(4 + 1024).order(ByteOrder.LITTLE_ENDIAN);
+        advances.putFloat(4 + 'H' * 4, .5440528F).putFloat(4 + 'i' * 4, .18942732F);
+        when(resources.getResourceOrThrow(file.withPrefix("textures/"))).thenReturn(resource);
+        when(resource.source()).thenReturn(pack);
+        when(resource.open()).thenReturn(new ByteArrayInputStream(new byte[0]));
+        when(pack.getResource(PackType.CLIENT_RESOURCES, table))
+                .thenAnswer(_ -> (IoSupplier<InputStream>) () -> new ByteArrayInputStream(advances.array()));
+        when(pixels.getWidth()).thenReturn(512);
+        when(pixels.getHeight()).thenReturn(512);
+        final int[][] grid = new int[16][16];
+        grid[4][8] = 'H';
+        grid[6][9] = 'i';
+        try (final var decoder = mockStatic(NativeImage.class)) {
+            decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
+            final var font = BedrockBitmapFont.loadSmooth(resources, file, grid);
+            assertEquals(46.43F / 8, font.getGlyph('H').info().getAdvance(), .02F);
+            assertEquals(16.29F / 8, font.getGlyph('i').info().getAdvance(), .02F);
+            assertNull(font.getGlyph('A'));
+            font.close();
+            when(pack.getResource(PackType.CLIENT_RESOURCES, table)).thenReturn(null);
+            assertThrows(IOException.class, () -> BedrockBitmapFont.loadSmooth(resources, file, grid));
+        }
     }
 
     @Test

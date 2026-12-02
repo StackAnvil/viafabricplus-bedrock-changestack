@@ -17,6 +17,9 @@ void main() {
     vec4 color = texture(Sampler0, uv);
     color = clamp((color - 0.3) * 5.000000476837158, 0.0, 1.0);
     color = color * color * (3.0 - 2.0 * color);
+#elif defined(BITMAP_COVERAGE)
+    // Smooth-font coverage pages already hold antialiased edges from the native distance field.
+    vec4 color = texture(Sampler0, uv);
 #else
     // Preserve native point addresses when float interpolation lands just below a texel boundary.
     vec2 texels = roundEven(uv * vec2(textureSize(Sampler0, 0)) * 256.0) / 256.0;

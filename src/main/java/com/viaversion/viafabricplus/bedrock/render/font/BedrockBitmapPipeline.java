@@ -11,20 +11,23 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
+import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
-/** Native point-sampled bitmap and smoothed Unicode GUI programs. */
+/** Native point-sampled bitmap, smoothed Unicode, and linearly sampled smooth-font coverage GUI programs. */
 public final class BedrockBitmapPipeline {
-    static final RenderPipeline GUI = create(false);
-    static final RenderPipeline GUI_SMOOTH = create(true);
+    static final RenderPipeline GUI = create(null);
+    static final RenderPipeline GUI_SMOOTH = create("BITMAP_SMOOTH");
+    static final RenderPipeline GUI_COVERAGE = create("BITMAP_COVERAGE");
 
     private BedrockBitmapPipeline() { }
 
-    public static boolean isSmoothed(final RenderPipeline pipeline) { return pipeline == GUI_SMOOTH; }
+    /** Both smoothed programs sample their atlas with linear filtering. */
+    public static boolean isSmoothed(final RenderPipeline pipeline) { return pipeline == GUI_SMOOTH || pipeline == GUI_COVERAGE; }
 
-    private static RenderPipeline create(final boolean smooth) {
+    private static RenderPipeline create(final String define) {
         final RenderPipeline original = RenderPipelines.GUI_TEXT;
         final var format = VertexFormat.builder(0);
         for (final var element : original.getVertexFormatBindings().getFirst().getElements()) {
@@ -39,11 +42,11 @@ public final class BedrockBitmapPipeline {
                 original.getVertexFormatBindings().toArray(VertexFormat[]::new), Optional.of(original.getPrimitiveTopology()),
                 original.pushConstantSize());
         final var builder = RenderPipeline.builder(snippet)
-                .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/bitmap_font" + (smooth ? "/smooth" : "/bitmap")))
+                .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/bitmap_font/" + (define == null ? "bitmap" : define.substring("BITMAP_".length()).toLowerCase(Locale.ROOT))))
                 .withVertexShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_bitmap_font"))
                 .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_bitmap_font"))
                 .withVertexBinding(0, format.build());
-        if (smooth) builder.withShaderDefine("BITMAP_SMOOTH");
+        if (define != null) builder.withShaderDefine(define);
         return BedrockShaderPipelines.register(builder.build(), original);
     }
 }

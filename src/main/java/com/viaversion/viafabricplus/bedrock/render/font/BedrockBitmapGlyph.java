@@ -22,12 +22,15 @@ import org.joml.Matrix4fc;
 
 /** Carries native cell geometry through GUI text and preserves Java's world-text path. */
 final class BedrockBitmapGlyph implements BakedGlyph {
+    /** Point-sampled bitmap pages, native-smoothed Unicode pages, and linearly sampled smooth-font coverage pages. */
+    enum Sampling { POINT, UNICODE, COVERAGE }
+
     private final BakedSheetGlyph glyph;
     private final Cell cell;
-    private final boolean smooth;
+    private final Sampling sampling;
 
-    BedrockBitmapGlyph(final BakedSheetGlyph glyph, final Cell cell, final boolean smooth) {
-        this.smooth = smooth;
+    BedrockBitmapGlyph(final BakedSheetGlyph glyph, final Cell cell, final Sampling sampling) {
+        this.sampling = sampling;
         this.glyph = glyph;
         this.cell = cell;
     }
@@ -41,12 +44,17 @@ final class BedrockBitmapGlyph implements BakedGlyph {
         final var source = this.glyph.createGlyph(x, y, color, shadowColor, style, boldOffset, shadowOffset);
         final var gui = style.isItalic()
                 ? this.glyph.createGlyph(x, y, color, shadowColor, style.withItalic(false), boldOffset, shadowOffset) : source;
-        return new Instance(source, gui, this.cell, style.isItalic(),
-                this.smooth && NativeUiViewport.current().scale() == 1);
+        final RenderPipeline pipeline = switch (this.sampling) {
+            case POINT -> BedrockBitmapPipeline.GUI;
+            // Native smooths Unicode pages only at UI scale 1.
+            case UNICODE -> NativeUiViewport.current().scale() == 1 ? BedrockBitmapPipeline.GUI_SMOOTH : BedrockBitmapPipeline.GUI;
+            case COVERAGE -> BedrockBitmapPipeline.GUI_COVERAGE;
+        };
+        return new Instance(source, gui, this.cell, style.isItalic(), pipeline);
     }
 
     private record Instance(TextRenderable.Styled source, TextRenderable.Styled gui, Cell cell, boolean italic,
-                            boolean smooth) implements TextRenderable.Styled {
+                            RenderPipeline pipeline) implements TextRenderable.Styled {
         @Override
         public void render(final Matrix4fc pose, final VertexConsumer vertices, final int light, final boolean inverseDepth) {
             if (inverseDepth) {
@@ -58,7 +66,7 @@ final class BedrockBitmapGlyph implements BakedGlyph {
 
         @Override public RenderType renderType(final Font.DisplayMode mode) { return this.source.renderType(mode); }
         @Override public GpuTextureView textureView() { return this.source.textureView(); }
-        @Override public RenderPipeline guiPipeline() { return this.smooth ? BedrockBitmapPipeline.GUI_SMOOTH : BedrockBitmapPipeline.GUI; }
+        @Override public RenderPipeline guiPipeline() { return this.pipeline; }
         @Override public Style style() { return this.source.style(); }
         @Override public float left() { return this.italic ? Math.min(this.source.left(), this.gui.left() - 1) : this.source.left(); }
         @Override public float top() { return this.source.top(); }
