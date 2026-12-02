@@ -8,10 +8,12 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.viaversion.viafabricplus.bedrock.input.BedrockBoatInput;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,6 +22,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -127,6 +130,13 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
     @Unique
     private boolean stackanvil$nativeLand() {
         return !Float.isNaN(this.stackanvil$landSlip) && BedrockBoatInput.nativeLandPhysics((AbstractBoat) (Object) this);
+    }
+
+    @ModifyArg(method = "getPassengerAttachmentPoint", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;rideHeight(Lnet/minecraft/world/entity/EntityDimensions;)D"))
+    private EntityDimensions keepTheJavaSeatHeight(final EntityDimensions dimensions) {
+        // The native collision box is lower; riders keep the seat that ViaBedrock's rider offsets expect.
+        return BedrockInputPermissions.isBedrockConnection() ? ((AbstractBoat) (Object) this).getType().getDimensions() : dimensions;
     }
 
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",

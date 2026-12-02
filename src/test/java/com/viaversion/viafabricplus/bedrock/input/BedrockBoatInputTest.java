@@ -13,6 +13,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.block.Blocks;
@@ -55,6 +56,16 @@ final class BedrockBoatInputTest {
         assertTurns(0.98F, new float[]{1.213F, 2.337F, 3.417F, 4.454F, 5.45F, 6.406F, 7.325F}, false);
         assertSeries(0.6F, BedrockBoatInput.landReverseForce(0.6F), new float[]{0.0074F, 0.0085F, 0.0088F, 0.0089F, 0.009F});
         assertSeries(0.98F, BedrockBoatInput.landReverseForce(0.98F), new float[]{0.0121F, 0.0211F, 0.0297F, 0.0379F, 0.0459F});
+    }
+
+    @Test
+    void aPlayerPlacedOnANativeBoatStandsOnItsBox() {
+        // BDS put the player's feet on the native top of a boat at native y 100.93, which is 0.375 above its bottom.
+        final double bottom = 100.93 - 0.375;
+        final var boat = BedrockBoatInput.nativeShape(EntityTypes.OAK_BOAT.getDimensions()).makeBoundingBox(60.5, bottom, 85.5);
+        final var player = EntityTypes.PLAYER.getDimensions().makeBoundingBox(60.5, boat.maxY, 85.5);
+        assertFalse(boat.intersects(player), "the player starts above the boat, so collision holds it up");
+        assertTrue(EntityTypes.OAK_BOAT.getDimensions().makeBoundingBox(60.5, bottom, 85.5).intersects(player), "Java's taller box let it fall in");
     }
 
     @Test

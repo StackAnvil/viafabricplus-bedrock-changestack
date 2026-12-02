@@ -43,6 +43,7 @@ public final class BedrockBoatInput {
     static final float NATIVE_AIR_SLIP = 0.9F;
     static final float NATIVE_FALL_DRAG = 0.98F;
     static final float NATIVE_WIDTH = 1.4F;
+    static final float NATIVE_HEIGHT = 0.455F;
     /**
      * The friction system's water branch slips 0.9 and keeps the paddles active. Native water paddling from rest moved
      * 0.07425, 0.13192 and 0.17863 blocks per tick and levelled off at 0.3775, which is this model with slip 0.9.
@@ -78,12 +79,13 @@ public final class BedrockBoatInput {
     }
 
     /**
-     * Native 1.26.60.5 boats and chest boats collide as 1.4 blocks wide (their {@code minecraft:collision_box}); Java's are
-     * 1.375. A boat that flew into a wall stopped 0.0125 blocks short of the native position, so the server corrected it.
-     * The Java height stays, because Java derives the rider's seat height from it.
+     * Native 1.26.60.5 boats and chest boats collide in a 1.4 by 0.455 box (their {@code minecraft:collision_box}); Java's
+     * is 1.375 by 0.5625. With Java's box, a boat that flew into a wall stopped 0.0125 blocks short of the native position.
+     * A player the server placed on a native boat's top stood inside Java's taller box and fell through it, and Java's
+     * buoyancy, which floats a boat by its box height, held the boat 0.07 block lower on water than native.
      */
     public static EntityDimensions nativeShape(final EntityDimensions dimensions) {
-        return new EntityDimensions(NATIVE_WIDTH, dimensions.height(), dimensions.eyeHeight(), dimensions.attachments(), dimensions.fixed());
+        return new EntityDimensions(NATIVE_WIDTH, NATIVE_HEIGHT, dimensions.eyeHeight(), dimensions.attachments(), dimensions.fixed());
     }
 
     public static BlockPos below(final AbstractBoat boat) {
