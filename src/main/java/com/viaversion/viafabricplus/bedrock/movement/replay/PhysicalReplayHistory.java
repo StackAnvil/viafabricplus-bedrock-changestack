@@ -133,14 +133,21 @@ public final class PhysicalReplayHistory<S> {
     }
 
     public boolean needsReplay() {
-        return this.frames.values().stream().anyMatch(frame -> frame.dirty
-                || frame.after != null && frame.commands.stream().anyMatch(command -> command.dirty && command.applicable.test(frame.before)));
+        // Runs every tick over the whole history, so it avoids building a stream for each frame.
+        for (final Frame<S> frame : this.frames.values()) if (replayable(frame)) return true;
+        return false;
+    }
+
+    private boolean replayable(final Frame<S> frame) {
+        if (frame.dirty) return true;
+        if (frame.after == null) return false;
+        for (final var command : frame.commands) if (command.dirty && command.applicable.test(frame.before)) return true;
+        return false;
     }
 
     /** Refresh each later snapshot after external writes and before that frame's authoritative commands. */
     public boolean replay() {
-        final Frame<S> first = this.frames.values().stream().filter(frame -> frame.dirty
-                || frame.after != null && frame.commands.stream().anyMatch(command -> command.dirty && command.applicable.test(frame.before))).findFirst().orElse(null);
+        final Frame<S> first = this.frames.values().stream().filter(this::replayable).findFirst().orElse(null);
         if (first == null) return false;
         // Validate the entire suffix before restoring any actor or seat pointer.
         if (this.frames.values().stream().filter(frame -> frame.id >= first.id)

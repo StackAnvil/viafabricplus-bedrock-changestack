@@ -93,7 +93,8 @@ public final class BedrockActorQueries {
      * do not retain the entity. The returned map is new, and callers merge it into their frame queries.
      */
     public static Map<String, Object> actorMotion(final Entity actor, final float partial) {
-        final Map<String, Object> queries = new HashMap<>();
+        // Sized for every motion query, so frame building does not rehash as it fills.
+        final Map<String, Object> queries = HashMap.newHashMap(48);
         // query.has_rider (0x142cb80d0) tests whether the actor carries passengers.
         queries.put("has_rider", actor.isVehicle());
         // query.time_of_day (0x142cc8b80) is fmod(time + 6000, 24000) / 24000, so midnight is 0 and noon 0.5.

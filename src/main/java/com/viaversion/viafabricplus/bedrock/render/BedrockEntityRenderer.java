@@ -291,14 +291,18 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private static Sample prepare(final State state, final CameraRenderState camera) {
         final var input = new BedrockActorFrame(state.ageInTicks / 20F, state.yaw,
                 camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z).input(state.nativeState);
-        final Map<String, Object> actorQueries = new HashMap<>(BedrockActorQueries.equipmentAndVehicle(state.actor));
+        // Both helpers return a new map, so the equipment map takes the motion queries without another copy.
+        final Map<String, Object> actorQueries = BedrockActorQueries.equipmentAndVehicle(state.actor);
         actorQueries.putAll(BedrockActorQueries.actorMotion(state.actor, state.partialTick));
         actorQueries.put("is_alive", state.actor.isAlive());
         actorQueries.put("is_on_ground", state.actor.onGround());
         actorQueries.put("is_in_water", state.actor.isInWater());
         final Map<String, Object> queries = BedrockQueryLayer.owning(input.queries(), actorQueries);
         final ActorPlayback actor = state.playback;
-        actor.models = state.models.stream().map(RenderedModel::geometry).distinct().toList();
+        if (actor.modelSource != state.models) {
+            actor.models = state.models.stream().map(RenderedModel::geometry).distinct().toList();
+            actor.modelSource = state.models;
+        }
         actor.queries = queries;
         actor.scale = state.scale;
         actor.playback.commands(BedrockActorState.animations(state.actor.getUUID()));
@@ -438,6 +442,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
         private Map<String, Object> queries = Map.of();
         private List<String> models = List.of();
+        private List<RenderedModel> modelSource;
         private float scale = 1;
         private ActorPlayback(final BedrockActorAnimation graph, final BedrockActorAnimation.Playback playback, final UUID lifetime) {
             this.graph = graph;
