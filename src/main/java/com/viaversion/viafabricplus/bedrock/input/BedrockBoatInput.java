@@ -13,7 +13,29 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 
 /** Gather the controlling passenger's input before the vehicle's movement phase. */
 public final class BedrockBoatInput {
+    /**
+     * Native 1.26.60.5 boats on land follow v' = slip * (slip * v + 0.08) while paddling forward: packed ice (slip 0.98)
+     * gave 0.9604 v + 0.0784 and stone (slip 0.6) gave 0.36 v + 0.048 per tick. Java keeps slip * v and adds 0.04, so a
+     * ridden Bedrock boat accelerated half as fast and BDS corrected it every six ticks.
+     */
+    static final float NATIVE_LAND_FORCE = 0.08F;
+
     private BedrockBoatInput() {}
+
+    /** Whether the local player steers this boat on a Bedrock connection. */
+    public static boolean nativeLandPhysics(final AbstractBoat boat) {
+        final LocalPlayer player = Minecraft.getInstance().player;
+        return BedrockInputPermissions.isBedrockConnection() && player != null && boat.getControllingPassenger() == player;
+    }
+
+    /** The extra land friction after Java's own, so that the boat keeps slip squared of its speed. */
+    public static float landFriction(final float slip) {
+        return slip;
+    }
+
+    public static float landForwardForce(final float slip) {
+        return NATIVE_LAND_FORCE * slip;
+    }
 
     public static void beforeTick(final AbstractBoat boat) {
         prepare(boat, Minecraft.getInstance().player, BedrockInputPermissions.isBedrockConnection());

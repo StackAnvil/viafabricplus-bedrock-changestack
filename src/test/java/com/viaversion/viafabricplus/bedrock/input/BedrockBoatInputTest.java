@@ -33,6 +33,21 @@ final class BedrockBoatInputTest {
     }
 
     @Test
+    void landPaddlingFollowsTheNativeSpeedSeries() {
+        // Native 1.26.60.5 boats paddling forward from rest, per-tick speeds from the client's own positions.
+        assertSpeeds(0.98F, new float[]{0.1558F, 0.2278F, 0.2969F, 0.3633F, 0.4271F, 0.4883F}); // packed ice
+        assertSpeeds(0.6F, new float[]{0.0657F, 0.0715F, 0.0736F, 0.0743F, 0.0746F, 0.0747F}); // stone
+    }
+
+    private static void assertSpeeds(final float slip, final float[] nativeSpeeds) {
+        for (int tick = 1; tick < nativeSpeeds.length; tick++) {
+            // Java's floatBoat keeps slip of the speed, the native friction keeps slip again, and controlBoat adds the force.
+            final float speed = nativeSpeeds[tick - 1] * slip * BedrockBoatInput.landFriction(slip) + BedrockBoatInput.landForwardForce(slip);
+            assertEquals(nativeSpeeds[tick], speed, 0.001F);
+        }
+    }
+
+    @Test
     void bedrockBoatsLeaveOnlyTheLocalPlayerWherePushingWouldMoveIt() {
         final var player = mock(LocalPlayer.class);
         final var other = mock(AbstractBoat.class);

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.viaversion.viafabricplus.bedrock.input.BedrockBoatInput;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
@@ -15,8 +16,11 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AbstractBoat.class)
@@ -45,6 +49,32 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
     @Inject(method = "tick", at = @At("HEAD"))
     private void gatherPassengerInputBeforeVehicleMovement(final CallbackInfo ci) {
         BedrockBoatInput.beforeTick((AbstractBoat) (Object) this);
+    }
+
+    @Unique private float stackanvil$landSlip = Float.NaN;
+
+    @ModifyExpressionValue(method = "floatBoat", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;landFriction:F", ordinal = 0))
+    private float rememberLandSlip(final float slip) {
+        this.stackanvil$landSlip = slip;
+        return slip;
+    }
+
+    @Inject(method = "floatBoat", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;setDeltaMovement(DDD)V", ordinal = 0, shift = At.Shift.AFTER))
+    private void applyNativeLandFriction(final CallbackInfo ci) {
+        final AbstractBoat boat = (AbstractBoat) (Object) this;
+        if (this.status != AbstractBoat.Status.ON_LAND || Float.isNaN(this.stackanvil$landSlip) || !BedrockBoatInput.nativeLandPhysics(boat)) return;
+        final float friction = BedrockBoatInput.landFriction(this.stackanvil$landSlip);
+        final var motion = boat.getDeltaMovement();
+        boat.setDeltaMovement(motion.x * friction, motion.y, motion.z * friction);
+    }
+
+    @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.04F))
+    private float nativeLandForwardForce(final float force) {
+        final AbstractBoat boat = (AbstractBoat) (Object) this;
+        return this.status == AbstractBoat.Status.ON_LAND && !Float.isNaN(this.stackanvil$landSlip) && BedrockBoatInput.nativeLandPhysics(boat)
+                ? BedrockBoatInput.landForwardForce(this.stackanvil$landSlip) : force;
     }
 
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
