@@ -97,6 +97,18 @@ class BedrockActorPickingStateTest {
     }
 
     @Test
+    void picksAMovingActorWhereItIsDrawnRatherThanAtItsNewestServerPosition() {
+        // A husk received at x 21.0 but still drawn at x 20.7 is picked around 20.7, as native picks what it draws.
+        final var part = new NativeActorPickingMessage.Part(UUID.randomUUID(), .8F, 2.15F, .8F);
+        final var box = BedrockActorPicking.drawnBounds(new Vec3(21D, 101D, 24.5D), new Vec3(20.7D, 101D, 24.5D),
+                new Vec3(21D, 101D, 24.5D), part);
+        assertEquals(20.3D, box.minX, 1E-6);
+        assertEquals(21.1D, box.maxX, 1E-6);
+        assertTrue(box.clip(new Vec3(20.4D, 102.6D, 20.5D), new Vec3(20.4D, 102.6D, 28D)).isPresent());
+        assertTrue(box.clip(new Vec3(21.2D, 102.6D, 20.5D), new Vec3(21.2D, 102.6D, 28D)).isEmpty());
+    }
+
+    @Test
     void keepsIndependentExactRectanglesRatherThanTheirEnvelopeOrUnion() {
         final var state = new BedrockActorPickingState();
         final UUID owner = UUID.randomUUID();

@@ -45,9 +45,25 @@ public final class BedrockActorPicking {
         });
     }
 
+    /**
+     * Proxies snap to the newest server position, but native picks the actor where it is drawn. Paired BDS 1.26.60.5
+     * runs drove a husk across a fixed ray at 0.1 block per tick and logged the server position of every hit: native
+     * hits trailed the server by 0.5 block, and unshifted proxies by 0.2 block. Shifting each part by its owner's
+     * interpolation lag (drawn position minus the last received position) closes that difference.
+     */
     public static AABB bounds(final Entity proxy) {
         final var part = STATE.part(proxy.getUUID(), BedrockActorState::lifetime);
-        return part == null ? null : bounds(proxy.getX(), proxy.getY(), proxy.getZ(), part);
+        if (part == null) return null;
+        final Entity owner = owner(proxy);
+        if (owner == null || owner == proxy) return bounds(proxy.getX(), proxy.getY(), proxy.getZ(), part);
+        final float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        return drawnBounds(proxy.position(), owner.getPosition(partialTick), owner.getPositionCodec().getBase(), part);
+    }
+
+    static AABB drawnBounds(final Vec3 proxy, final Vec3 ownerDrawn, final Vec3 ownerReceived,
+                            final NativeActorPickingMessage.Part part) {
+        final Vec3 drawn = proxy.add(ownerDrawn.subtract(ownerReceived));
+        return bounds(drawn.x, drawn.y, drawn.z, part);
     }
 
     static AABB bounds(final double x, final double y, final double z, final NativeActorPickingMessage.Part part) {
