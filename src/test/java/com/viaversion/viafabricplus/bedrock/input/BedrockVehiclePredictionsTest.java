@@ -98,8 +98,11 @@ final class BedrockVehiclePredictionsTest {
             final var callback = mock(ClientPlayNetworking.Context.class);
             when(callback.client()).thenReturn(game);
             receiver.get().receive(new VehiclePredictionContextPayload(context), callback);
+            // A grounded mount reports its vertical collision, which native sends with the rider's input.
+            mount.verticalCollision = true;
             final var frame = BedrockVehiclePredictions.capture(player, 7);
             assertNotNull(frame);
+            assertTrue(frame.verticalCollision());
             assertEquals(7, frame.frameId());
             assertEquals(context, frame.context());
             assertEquals(-.125F, frame.motion().x());

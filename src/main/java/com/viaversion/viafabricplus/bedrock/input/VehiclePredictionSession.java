@@ -70,7 +70,7 @@ final class VehiclePredictionSession {
             return null;
         }
         this.lastFrame = frame;
-        return new VehiclePrediction(frame, this.context, position, velocity);
+        return new VehiclePrediction(frame, this.context, position, velocity, mount.verticalCollision);
     }
 
     /** Whether the local player's client-predicted Bedrock vehicle is this entity. */
