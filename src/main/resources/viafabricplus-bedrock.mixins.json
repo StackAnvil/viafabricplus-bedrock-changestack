@@ -187,6 +187,7 @@
     "features.screen.MixinBedrockRespawnScreen",
     "features.screen.MixinBedrockDeathHud",
     "features.screen.MixinBedrockContainerBackdrop",
+    "features.screen.MixinBedrockAnvilResult",
     "features.screen.MixinBedrockContainerHud",
     "features.screen.MixinBedrockNativeDeathScreen",
     "features.screen.MixinBedrockAutomaticRespawn",
