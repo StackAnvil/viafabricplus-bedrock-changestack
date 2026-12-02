@@ -68,15 +68,21 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
     private void applyNativeFriction(final CallbackInfo ci) {
         final AbstractBoat boat = (AbstractBoat) (Object) this;
         final boolean land = this.status == AbstractBoat.Status.ON_LAND;
-        if (!land && this.status != AbstractBoat.Status.IN_AIR || !BedrockBoatInput.nativeLandPhysics(boat)) {
+        final boolean water = this.status == AbstractBoat.Status.IN_WATER;
+        if (!land && !water && this.status != AbstractBoat.Status.IN_AIR || !BedrockBoatInput.nativeLandPhysics(boat)) {
             this.stackanvil$landSlip = Float.NaN;
             return;
         }
-        this.stackanvil$airborne = !boat.onGround();
-        this.stackanvil$landSlip = this.stackanvil$airborne ? 1F : BedrockBoatInput.nativeSlip(boat.level().getBlockState(BedrockBoatInput.below(boat)));
+        this.stackanvil$airborne = !water && !boat.onGround();
+        if (water) {
+            this.stackanvil$landSlip = BedrockBoatInput.NATIVE_WATER_SLIP;
+        } else {
+            this.stackanvil$landSlip = this.stackanvil$airborne ? 1F : BedrockBoatInput.nativeSlip(boat.level().getBlockState(BedrockBoatInput.below(boat)));
+        }
         final float friction = BedrockBoatInput.nativeFriction(land ? this.stackanvil$javaSlip : BedrockBoatInput.JAVA_AIR_FRICTION, this.stackanvil$landSlip);
         final var motion = boat.getDeltaMovement();
-        boat.setDeltaMovement(motion.x * friction, BedrockBoatInput.nativeFall(motion.y), motion.z * friction);
+        // Java's buoyancy keeps the vertical motion on water.
+        boat.setDeltaMovement(motion.x * friction, water ? motion.y : BedrockBoatInput.nativeFall(motion.y), motion.z * friction);
         this.deltaRotation *= friction;
     }
 

@@ -43,7 +43,12 @@ public final class BedrockBoatInput {
     static final float NATIVE_AIR_SLIP = 0.9F;
     static final float NATIVE_FALL_DRAG = 0.98F;
     static final float NATIVE_WIDTH = 1.4F;
-    /** Java's own horizontal friction for a boat in the air. */
+    /**
+     * The friction system's water branch slips 0.9 and keeps the paddles active. Native water paddling from rest moved
+     * 0.07425, 0.13192 and 0.17863 blocks per tick and levelled off at 0.3775, which is this model with slip 0.9.
+     */
+    public static final float NATIVE_WATER_SLIP = 0.9F;
+    /** Java's own horizontal friction for a boat in the air, and in water. */
     public static final float JAVA_AIR_FRICTION = 0.9F;
 
     private BedrockBoatInput() {}

@@ -58,6 +58,19 @@ final class BedrockBoatInputTest {
     }
 
     @Test
+    void waterPaddlingReachesTheNativeSpeeds() {
+        // Native 1.26.60.5 per-tick distances while paddling forward on still water from rest.
+        final float slip = BedrockBoatInput.NATIVE_WATER_SLIP;
+        final float[] nativeSpeeds = {0.07425F, 0.13192F, 0.17863F, 0.21646F, 0.24711F, 0.27193F, 0.29204F, 0.30833F, 0.32152F, 0.33221F};
+        float speed = 0F;
+        for (int tick = 0; tick < nativeSpeeds.length; tick++) {
+            speed = speed * BedrockBoatInput.JAVA_AIR_FRICTION * BedrockBoatInput.nativeFriction(BedrockBoatInput.JAVA_AIR_FRICTION, slip)
+                    + BedrockBoatInput.landForwardForce(slip, tick, false);
+            assertEquals(nativeSpeeds[tick], speed, 1.0E-4F);
+        }
+    }
+
+    @Test
     void boatsLeavingAnEdgeFlyOnAtTheNativeSpeed() {
         // Native packed-ice edge: the last ground tick moved 1.47975, then every tick in the air moved 1.27037.
         float speed = 1.47975F;
