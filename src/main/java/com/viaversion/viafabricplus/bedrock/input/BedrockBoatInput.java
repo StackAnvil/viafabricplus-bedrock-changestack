@@ -25,6 +25,12 @@ public final class BedrockBoatInput {
     static final float NATIVE_LAND_TURN_FORCE = 0.04F;
     /** Native yaw speed while turning on land: d' = slip * (slip * d +- 1.913) degrees per tick on stone and packed ice. */
     static final float NATIVE_LAND_TURN_RATE = 1.913F;
+    /**
+     * Above this horizontal speed the native turn acceleration is 0.625 times as large. Packed-ice captures kept 1.876 per
+     * tick through 0.0763 block per tick and turned with 1.172 from 0.107 on, including at 1.0.
+     */
+    static final double NATIVE_FAST_TURN_SPEED = 0.1;
+    static final float NATIVE_FAST_TURN_SCALE = 0.625F;
 
     private BedrockBoatInput() {}
 
@@ -51,8 +57,8 @@ public final class BedrockBoatInput {
         return NATIVE_LAND_TURN_FORCE * slip * slip;
     }
 
-    public static float landTurnRate(final float slip) {
-        return NATIVE_LAND_TURN_RATE * slip;
+    public static float landTurnRate(final float slip, final double speed) {
+        return NATIVE_LAND_TURN_RATE * slip * (speed > NATIVE_FAST_TURN_SPEED ? NATIVE_FAST_TURN_SCALE : 1F);
     }
 
     public static void beforeTick(final AbstractBoat boat) {

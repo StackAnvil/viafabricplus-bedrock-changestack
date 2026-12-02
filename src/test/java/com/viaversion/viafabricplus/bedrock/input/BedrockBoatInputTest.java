@@ -44,8 +44,10 @@ final class BedrockBoatInputTest {
         // Native reverse speeds and yaw changes per tick while holding S or A from rest.
         assertSeries(0.6F, BedrockBoatInput.landReverseForce(0.6F), new float[]{0.0074F, 0.0085F, 0.0088F, 0.0089F, 0.009F});
         assertSeries(0.98F, BedrockBoatInput.landReverseForce(0.98F), new float[]{0.0121F, 0.0211F, 0.0297F, 0.0379F, 0.0459F});
-        assertSeries(0.6F, BedrockBoatInput.landTurnRate(0.6F), new float[]{1.188F, 1.576F, 1.716F, 1.766F, 1.784F, 1.791F});
-        assertSeries(0.98F, BedrockBoatInput.landTurnRate(0.98F), new float[]{1.94F, 3.74F, 5.467F});
+        assertSeries(0.6F, BedrockBoatInput.landTurnRate(0.6F, 0.02), new float[]{1.188F, 1.576F, 1.716F, 1.766F, 1.784F, 1.791F});
+        assertSeries(0.98F, BedrockBoatInput.landTurnRate(0.98F, 0.07), new float[]{1.94F, 3.74F, 5.467F});
+        // Turning a boat that already moves at 1.0 block per tick on packed ice.
+        assertSeries(0.98F, BedrockBoatInput.landTurnRate(0.98F, 1.0), new float[]{2.337F, 3.417F, 4.454F, 5.45F, 6.406F, 7.325F});
         assertSeries(0.6F, BedrockBoatInput.landTurnForce(0.6F), new float[]{0.0148F, 0.0197F, 0.0214F, 0.0221F, 0.0223F});
         assertSeries(0.98F, BedrockBoatInput.landTurnForce(0.98F), new float[]{0.0396F, 0.0763F, 0.1114F});
     }

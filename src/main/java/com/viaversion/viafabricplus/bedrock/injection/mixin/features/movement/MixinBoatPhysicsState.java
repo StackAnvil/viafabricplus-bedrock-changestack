@@ -88,7 +88,8 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 1.0F))
     private float nativeLandTurnRate(final float rate) {
-        return this.stackanvil$nativeLand() ? BedrockBoatInput.landTurnRate(this.stackanvil$landSlip) : rate;
+        return this.stackanvil$nativeLand()
+                ? BedrockBoatInput.landTurnRate(this.stackanvil$landSlip, ((AbstractBoat) (Object) this).getDeltaMovement().horizontalDistance()) : rate;
     }
 
     @Unique
