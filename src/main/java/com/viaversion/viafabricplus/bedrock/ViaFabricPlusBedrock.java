@@ -110,13 +110,16 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockVehiclePredictions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusBuiltinResourcePackProvider;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import com.viaversion.viaversion.api.Via;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
+import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
+import com.viaversion.viafabricplus.bedrock.input.BedrockRenderedRotation;
 import com.viaversion.viafabricplus.bedrock.resourcepack.ViaFabricPlusResourcePackDownloadProvider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -350,6 +353,8 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         builtinResources.prepare();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> builtinResources.close());
         Via.getManager().getProviders().use(EmoteProvider.class, new ViaFabricPlusEmoteProvider());
+        Via.getManager().getProviders().use(CameraRotationProvider.class, new BedrockRenderedRotation());
+        ClientTickEvents.END_CLIENT_TICK.register(BedrockRenderedRotation::tick);
         Via.getManager().getProviders().use(ResourcePackDownloadProvider.class, new ViaFabricPlusResourcePackDownloadProvider());
     }
 

@@ -296,7 +296,8 @@
     "features.render.MixinMapDecorationRenderState",
     "features.render.MixinMapRenderer",
     "features.block.MixinBlockColorsCauldron",
-    "features.input.MixinBedrockMouseSensitivity"
+    "features.input.MixinBedrockMouseSensitivity",
+    "features.input.MixinBedrockRenderedRotation"
   ],
   "injectors": {
     "defaultRequire": 1
