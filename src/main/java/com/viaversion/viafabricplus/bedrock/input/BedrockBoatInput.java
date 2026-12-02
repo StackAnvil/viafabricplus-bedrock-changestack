@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.input;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 
 /** Gather the controlling passenger's input before the vehicle's movement phase. */
@@ -16,6 +17,19 @@ public final class BedrockBoatInput {
 
     public static void beforeTick(final AbstractBoat boat) {
         prepare(boat, Minecraft.getInstance().player, BedrockInputPermissions.isBedrockConnection());
+    }
+
+    /**
+     * Java boats push every entity within 0.2 blocks of their box on each tick. A native 1.26.60.5 player who leaves a
+     * boat stands touching its hull and is not pushed, so the local player keeps its place beside a Bedrock boat. Contact
+     * pushes from the player's own collision still apply.
+     */
+    public static boolean pushes(final Entity entity) {
+        return pushes(entity, Minecraft.getInstance().player, BedrockInputPermissions.isBedrockConnection());
+    }
+
+    static boolean pushes(final Entity entity, final LocalPlayer player, final boolean bedrock) {
+        return !bedrock || player == null || entity != player;
     }
 
     static boolean prepare(final AbstractBoat boat, final LocalPlayer player, final boolean bedrock) {

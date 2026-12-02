@@ -33,6 +33,15 @@ final class BedrockBoatInputTest {
     }
 
     @Test
+    void bedrockBoatsLeaveOnlyTheLocalPlayerWherePushingWouldMoveIt() {
+        final var player = mock(LocalPlayer.class);
+        final var other = mock(AbstractBoat.class);
+        assertFalse(BedrockBoatInput.pushes(player, player, true));
+        assertTrue(BedrockBoatInput.pushes(other, player, true));
+        assertTrue(BedrockBoatInput.pushes(player, player, false));
+    }
+
+    @Test
     void boatReceivesFreshInputBeforeMovementAndReplaysItAfterLiveKeysChange() {
         final var fixture = new Fixture();
         final var step = fixture.step(() -> {

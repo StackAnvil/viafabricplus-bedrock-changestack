@@ -5,10 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.viaversion.viafabricplus.bedrock.input.BedrockBoatInput;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -43,6 +45,12 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
     @Inject(method = "tick", at = @At("HEAD"))
     private void gatherPassengerInputBeforeVehicleMovement(final CallbackInfo ci) {
         BedrockBoatInput.beforeTick((AbstractBoat) (Object) this);
+    }
+
+    @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;push(Lnet/minecraft/world/entity/Entity;)V"))
+    private boolean leaveTheLocalPlayerBesideTheHull(final AbstractBoat boat, final Entity entity) {
+        return BedrockBoatInput.pushes(entity);
     }
 
     @Override
