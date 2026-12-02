@@ -5,14 +5,18 @@
  */
 package com.viaversion.viafabricplus.bedrock.block;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import net.minecraft.client.resources.model.cuboid.CuboidRotation;
 import net.minecraft.util.GsonHelper;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomBlockModel;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** Reads explicitly annotated native vertices without changing ordinary Java model validation. */
+/** Reads explicitly annotated native vertices and element transforms without changing ordinary Java model validation. */
 public final class BedrockBlockModelBounds {
 
     private BedrockBlockModelBounds() {
@@ -34,5 +38,29 @@ public final class BedrockBlockModelBounds {
             }
         }
         return new Vector3f(values);
+    }
+
+    /**
+     * Replaces a parsed rotation with the exact linear map of a cube that a nonuniform block scale shears. Java's
+     * face baker moves every vertex through the rotation's matrix about its origin, so the sheared box bakes as native
+     * draws it; the Euler angles stay only as the plain Java approximation.
+     */
+    public static @Nullable CuboidRotation rotation(final JsonObject element, final @Nullable CuboidRotation parsed) {
+        if (parsed == null || !(GsonHelper.getAsJsonObject(element, "rotation").get(CustomBlockModel.LINEAR_TRANSFORM) instanceof JsonArray values)) {
+            return parsed;
+        }
+        if (values.size() != 9) {
+            throw new JsonParseException("Expected a 3x3 custom block element transform");
+        }
+        final float[] rows = new float[9];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = GsonHelper.convertToFloat(values.get(i), CustomBlockModel.LINEAR_TRANSFORM);
+            if (!Float.isFinite(rows[i])) {
+                throw new JsonParseException("Custom block element transform is not finite");
+            }
+        }
+        // JOML takes columns; the model stores rows.
+        final Matrix3f linear = new Matrix3f(rows[0], rows[3], rows[6], rows[1], rows[4], rows[7], rows[2], rows[5], rows[8]);
+        return new CuboidRotation(parsed.origin(), parsed.value(), false, new Matrix4f(linear));
     }
 }

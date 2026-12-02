@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.block.BedrockBlockModelBounds;
+import net.minecraft.client.resources.model.cuboid.CuboidRotation;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,5 +23,10 @@ public abstract class MixinBlockModelElementDeserializer {
         if (position != null) {
             cir.setReturnValue(position);
         }
+    }
+
+    @Inject(method = "getRotation", at = @At("RETURN"), cancellable = true)
+    private void readNativeTransform(final JsonObject element, final CallbackInfoReturnable<CuboidRotation> cir) {
+        cir.setReturnValue(BedrockBlockModelBounds.rotation(element, cir.getReturnValue()));
     }
 }
