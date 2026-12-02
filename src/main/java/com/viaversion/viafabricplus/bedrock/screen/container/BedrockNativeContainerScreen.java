@@ -70,10 +70,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.client.model.geom.ModelLayers;
-import net.minecraft.client.model.object.banner.BannerFlagModel;
 import net.minecraft.core.Holder;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.tags.BannerPatternTags;
 import net.minecraft.world.level.block.entity.BannerPattern;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
@@ -215,15 +217,24 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.LOOM;
     }
 
-    /** The patterns Java's loom menu offers for its inputs, in its order. */
+    /** The patterns of the native loom grid, in its order. */
     private List<Holder<BannerPattern>> loomOptions = List.of();
-    private BannerFlagModel bannerFlag;
+    /** The native grid's selected pattern, which outlives changes to Java's offer. */
+    private Holder<BannerPattern> loomPattern;
 
     private void selectPattern(final int index) {
-        if (!(this.menu instanceof LoomMenu loom) || index < 0 || index >= loom.getSelectablePatterns().size()) return;
-        if (loom.clickMenuButton(this.minecraft.player, index))
-            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, index);
+        if (!(this.menu instanceof LoomMenu) || index < 0 || index >= this.loomOptions.size()) return;
+        this.loomPattern = this.loomOptions.get(index);
         this.refreshSafely();
+    }
+
+    private List<Holder<BannerPattern>> patternsWithoutItem() {
+        return this.minecraft.level.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN).get(BannerPatternTags.NO_ITEM_REQUIRED)
+                .map(patterns -> patterns.stream().toList()).orElse(List.of());
+    }
+
+    private static String patternName(final Holder<BannerPattern> pattern) {
+        return pattern.unwrapKey().map(key -> key.identifier().toString()).orElse("");
     }
 
     /** The name in the native anvil's edit box, which starts as the input item's name. */
@@ -313,12 +324,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     /**
-     * Draws a banner_pattern_renderer. A pattern cell shows its pattern in white over a gray base, as native binds
-     * ("0_{pattern}_" with colors "8_15_") and Java's loom draws it. The result renderer shows the result banner.
+     * Draws a banner_pattern_renderer as the flat front of a banner, as native draws both the pattern cells and the
+     * result preview. A pattern cell shows its pattern in white over a gray base, as native binds ("0_{pattern}_" with
+     * colors "8_15_"). The result renderer shows the result banner with its layers.
      */
     private void bannerPattern(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box) {
-        if (this.bannerFlag == null)
-            this.bannerFlag = new BannerFlagModel(this.minecraft.getEntityModels().bakeLayer(ModelLayers.STANDING_BANNER_FLAG));
         final DyeColor base;
         final BannerPatternLayers layers;
         if (box.node().has("option_slot")) {
@@ -334,8 +344,22 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             layers = result.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
         }
         final var bounds = box.bounds();
-        graphics.bannerPattern(this.bannerFlag, base, layers, Math.round(bounds.x()), Math.round(bounds.y()),
+        graphics.enableScissor(Math.round(bounds.x()), Math.round(bounds.y()),
                 Math.round(bounds.x() + bounds.width()), Math.round(bounds.y() + bounds.height()));
+        graphics.pose().pushMatrix();
+        try {
+            // The banner texture is 64 by 64 texels, and its front face spans texels 1 to 21 across and 1 to 41 down.
+            graphics.pose().translate(bounds.x(), bounds.y());
+            graphics.pose().scale(bounds.width() / 20F, bounds.height() / 40F);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, graphics.getSprite(Sheets.BANNER_BASE), -1, -1, 64, 64,
+                    base.getTextureDiffuseColor());
+            for (final var layer : layers.layers())
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
+                        -1, -1, 64, 64, layer.color().getTextureDiffuseColor());
+        } finally {
+            graphics.pose().popMatrix();
+            graphics.disableScissor();
+        }
     }
 
     /** The recipe options Java's stonecutter menu lists for its input, in the server's order. */
@@ -640,11 +664,16 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (this.loom() && this.menu instanceof LoomMenu loom) {
             // Patterns follow the Java slots as display-only entries of the native "patterns" collection.
-            this.loomOptions = List.copyOf(loom.getSelectablePatterns());
+            final List<Holder<BannerPattern>> offered = loom.getSelectablePatterns();
+            this.loomOptions = NativeLoomPatterns.shown(offered, this.patternsWithoutItem(), loom.getPatternSlot().hasItem(),
+                    BedrockNativeContainerScreen::patternName);
+            this.loomPattern = NativeLoomPatterns.selected(this.loomOptions, this.loomPattern);
+            // Java clears its selection whenever its offer changes, while the native selection stays, so send it again.
+            final int button = NativeLoomPatterns.button(offered, this.loomPattern);
+            if (button >= 0 && button != loom.getSelectedBannerPatternIndex() && loom.clickMenuButton(this.minecraft.player, button))
+                this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, button);
             for (int index = 0; index < this.loomOptions.size(); index++) slots.add(new ContainerUi.Slot(slots.size(), Map.of()));
-            final int selected = loom.getSelectedBannerPatternIndex();
-            ((NativeContainerPresentation) this.presentation).data(List.of(
-                    selected >= 0 && selected < this.loomOptions.size() ? selected : -1, this.loomOptions.size()));
+            ((NativeContainerPresentation) this.presentation).data(List.of(this.loomOptions.indexOf(this.loomPattern), this.loomOptions.size()));
         }
         // Every window pass lays out the same instant. Entrance animations move cells in and out of view over
         // time, so later frames update the windows instead of chasing the clock within one refresh.
