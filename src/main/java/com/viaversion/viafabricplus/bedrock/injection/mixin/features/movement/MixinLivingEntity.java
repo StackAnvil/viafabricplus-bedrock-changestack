@@ -333,4 +333,14 @@ public abstract class MixinLivingEntity {
                 ? BedrockHorseMovement.maxUpStep(horse) : original;
     }
 
+    @ModifyExpressionValue(method = "aiStep", at = @At(value = "CONSTANT", args = "doubleValue=0.003", ordinal = 0), require = 1, allow = 1)
+    private double keepNativeRiddenHorseSpeedX(final double cutoff) {
+        return BedrockHorseMovement.horizontalSpeedCutoff((LivingEntity) (Object) this, cutoff);
+    }
+
+    @ModifyExpressionValue(method = "aiStep", at = @At(value = "CONSTANT", args = "doubleValue=0.003", ordinal = 1), require = 1, allow = 1)
+    private double keepNativeRiddenHorseSpeedZ(final double cutoff) {
+        return BedrockHorseMovement.horizontalSpeedCutoff((LivingEntity) (Object) this, cutoff);
+    }
+
 }

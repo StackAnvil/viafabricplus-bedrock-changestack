@@ -100,6 +100,14 @@ public final class BedrockHorseMovement {
     /** The riding jump charge after a tick, and the jump power when the tick released the jump. */
     public record RidingJump(int ticks, float scale, boolean released, int power) {}
 
+    /**
+     * Java zeroes each horizontal velocity axis below 0.003. A native predicted horse has no such cutoff: after the rider
+     * lets go, its speed keeps falling by the 0.546 friction until the steps drop below float precision.
+     */
+    public static double horizontalSpeedCutoff(final Entity entity, final double javaCutoff) {
+        return entity instanceof AbstractHorse horse && applies(horse) ? 0D : javaCutoff;
+    }
+
     private static float blockJumpFactor(final AbstractHorse horse) {
         final var level = horse.level();
         final float here = level.getBlockState(horse.blockPosition()).getBlock().getJumpFactor();

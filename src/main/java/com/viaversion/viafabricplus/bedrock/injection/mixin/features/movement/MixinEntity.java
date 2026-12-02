@@ -37,7 +37,9 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockVehicleAuthority;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockMovementPosition;
+import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
@@ -82,8 +84,11 @@ public abstract class MixinEntity {
     @ModifyExpressionValue(method = "move", at = @At("MIXINEXTRAS:EXPRESSION"), require = 1, allow = 1)
     private boolean finalizeNativeDisplacement(final boolean aboveCutoff, @Local(ordinal = 0) final double movementLength) {
         // Native finalizes the stored box even when collision resolves to zero displacement.
-        return aboveCutoff || (Object) this instanceof LocalPlayer player
-                && BedrockMovementPosition.applies(player) && Double.isFinite(movementLength);
+        if ((Object) this instanceof LocalPlayer player && BedrockMovementPosition.applies(player)) {
+            return aboveCutoff || Double.isFinite(movementLength);
+        }
+        // A native predicted horse keeps coasting in steps far below Java's 1.0E-7 squared cutoff.
+        return aboveCutoff || (Object) this instanceof AbstractHorse horse && BedrockHorseMovement.applies(horse) && movementLength > 0D;
     }
 
     @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", ordinal = 1), require = 1, allow = 1)
