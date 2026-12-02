@@ -19,6 +19,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
@@ -46,6 +47,16 @@ public abstract class MixinBedrockCameraFov {
         final var options = Minecraft.getInstance().options;
         return BedrockCameraPosition.deathFieldOfView(partialTick, fov,
                 options.fovEffectScale().get().floatValue());
+    }
+
+    /**
+     * Java narrows the view by up to 1.077 times over the first 20 death ticks. A native 1.26.60.5 death under a server
+     * free camera keeps the same field of view, and the default death profile replaces this curve with its own.
+     */
+    @WrapOperation(method = "modifyFovBasedOnDeathOrFluid", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;isDeadOrDying()Z"), require = 1, allow = 1)
+    private boolean skipJavaDeathZoom(final LivingEntity entity, final Operation<Boolean> original) {
+        return !BedrockInputPermissions.isBedrockConnection() && original.call(entity);
     }
 
     @WrapOperation(method = "tickFov", at = @At(value = "INVOKE",
