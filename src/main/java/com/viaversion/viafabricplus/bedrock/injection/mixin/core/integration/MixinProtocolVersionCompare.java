@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Same-version fast path from ViaVersion#5168. Remove it with {@link MixinSpecialProtocolVersionComparator} once the
- * pinned ViaVersion includes that change. The injection is optional, so a changed compareTo only loses the fast path.
+ * Returns 0 when a version is compared with itself, before ViaVersion looks up any custom comparator, so such checks
+ * skip the comparator work. The injection is optional, so a changed compareTo only loses the fast path.
  */
 @Mixin(value = ProtocolVersion.class, remap = false)
 public abstract class MixinProtocolVersionCompare {
