@@ -308,6 +308,15 @@ public final class BedrockItemUse {
         airAllowed = false;
     }
 
+    /**
+     * Java predicts a bucket pickup as a pass, but the server picks the fluid up through a block use. Count it as the
+     * successful block use it is, so a held use waits the native build delay instead of placing the fluid back on the
+     * next frame.
+     */
+    public static void pickedUpFluid() {
+        successfulAttempt = true;
+    }
+
     public static void predicted(final boolean success) {
         successfulAttempt |= success;
         predictedResult = !success ? BlockUsePrediction.Result.FAILED

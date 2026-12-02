@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
 
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import com.viaversion.viafabricplus.bedrock.inventory.BedrockBucketInteraction;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
@@ -39,6 +40,7 @@ public abstract class MixinBucketInteraction {
         }
         // Java sends fluid pickup as use-in-air. Bedrock requires the source block hit.
         ((MultiPlayerGameMode) (Object) this).useItemOn(localPlayer, hand, hit);
+        BedrockItemUse.pickedUpFluid();
         cir.setReturnValue(InteractionResult.SUCCESS);
     }
 }
