@@ -5,18 +5,35 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BedrockMouseSensitivityTest {
-    /** Native Bedrock 1.26.60.5 yaw per raw mouse count, measured with /tp displacement at FOV 60. */
+    /** Native Bedrock 1.26.60.5 yaw per raw mouse count, from 200-count turns in PlayerAuthInput recordings. */
     @ParameterizedTest
-    @CsvSource({"0.0, 0.00759", "0.25, 0.11434", "0.5, 0.25984", "0.75, 0.44352", "1.0, 0.66234"})
+    @CsvSource({"0.0, 0.00759369", "0.1, 0.04717415", "0.25, 0.11434685", "0.5, 0.25985122",
+            "0.75, 0.44351494", "0.9, 0.57072869", "1.0, 0.66232414"})
     void javaTurnMatchesMeasuredNativeTurn(final double sensitivity, final double nativeDegreesPerCount) {
-        final double f = BedrockMouseSensitivity.javaSensitivity(sensitivity) * 0.6000000238418579D + 0.20000000298023224D;
-        final double javaDegreesPerCount = f * f * f * 8.0D * 0.15D;
-        assertEquals(nativeDegreesPerCount, javaDegreesPerCount, 0.0005D);
+        assertEquals(nativeDegreesPerCount, javaDegreesPerCount(sensitivity), 0.0000001D);
+    }
+
+    @Test
+    void turnRateRisesBetweenMeasurements() {
+        double previous = javaDegreesPerCount(0.0D);
+        for (int step = 1; step <= 100; step++) {
+            final double current = javaDegreesPerCount(step / 100.0D);
+            assertTrue(current > previous, "rate at " + step / 100.0D);
+            previous = current;
+        }
+    }
+
+    /** Java's MouseHandler and Entity.turn arithmetic for a sensitivity option value. */
+    private static double javaDegreesPerCount(final double sensitivity) {
+        final double f = BedrockMouseSensitivity.javaSensitivity(sensitivity) * 0.6F + 0.2F;
+        return f * f * f * 8.0D * 0.15F;
     }
 }
