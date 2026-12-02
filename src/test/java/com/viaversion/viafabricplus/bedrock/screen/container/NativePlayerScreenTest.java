@@ -17,6 +17,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
@@ -1133,6 +1134,118 @@ class NativePlayerScreenTest {
                 }
             } finally { screen.discard(); }
         }
+    }
+
+    @Test
+    void hoveringRecipesMovesTheSelectionImageWithoutRebuildingTheScene() throws Exception {
+        recipeBook((screen, logger) -> {
+            final var root = (NativeUiLayout.Box) get(screen, "root");
+            final var cells = recipeCells(screen);
+            for (final var cell : List.of(cells.get(0), cells.get(5), cells.get(0))) {
+                screen.mouseMoved(cell.x() + cell.width() / 2, cell.y() + cell.height() / 2);
+                screen.containerTick();
+                final List<NativeUiPresentation.Draw> draws = drawsAt(screen, cell.x() + cell.width() / 2, cell.y() + cell.height() / 2);
+                final var selected = draws.stream().filter(draw -> draw.box().node().flag("selected_cell_visible", false)).toList();
+                assertEquals(1, selected.size());
+                assertTrue(selected.getFirst().box().visibleBounds().contains(cell.x() + cell.width() / 2, cell.y() + cell.height() / 2));
+            }
+            assertSame(root, get(screen, "root"));
+            assertTrue(mockingDetails(logger).getInvocations().isEmpty());
+        });
+    }
+
+    @Test
+    void anEmptyPressBetweenTheRecipeBookAndTheInventoryKeepsTheNativeScreen() throws Exception {
+        recipeBook((screen, logger) -> {
+            // The fold between both panels maps presses to button.container_reset_held. With nothing held, native ignores it.
+            final var fold = boxes((NativeUiLayout.Box) get(screen, "root")).stream()
+                    .filter(box -> box.node().name().equals("center_fold")).findFirst().orElseThrow().visibleBounds();
+            final double x = fold.x() + fold.width() / 2, y = fold.y() + fold.height() / 2;
+            screen.mouseMoved(x, y);
+            for (final int button : List.of(InputConstants.MOUSE_BUTTON_LEFT, InputConstants.MOUSE_BUTTON_RIGHT)) {
+                final var press = new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
+                screen.mouseClicked(press, false);
+                screen.mouseReleased(press);
+            }
+            assertTrue(mockingDetails(logger).getInvocations().isEmpty(), () -> mockingDetails(logger).getInvocations().toString());
+        });
+    }
+
+    private interface RecipeBookCheck {
+        void run(BedrockNativeContainerScreen screen, Logger logger) throws Exception;
+    }
+
+    /** A survival inventory with its recipe book open over 300 recipes. */
+    private static void recipeBook(final RecipeBookCheck check) throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class);
+        final var clock = new AtomicLong();
+        final var logger = mock(Logger.class);
+        final var impl = mock(ViaFabricPlusBedrock.class);
+        when(impl.logger()).thenReturn(logger);
+        game.player = player;
+        game.gameMode = mock(MultiPlayerGameMode.class);
+        player.containerMenu = menu;
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
+            final var cells = IntStream.range(0, 300).mapToObj(id ->
+                    new PlayerInventoryUi.Cell(id, id + 10, -1, 0, 0, 1, false, false, "", Map.of())).toList();
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "All", "Crafting",
+                    List.of(300, 0, 0, 0), cells, "", -1);
+            final Map<Integer, Item> items = IntStream.range(0, 300).boxed().collect(Collectors.toMap(id -> id,
+                    id -> new StructuredItem(320, 1, new StructuredDataContainer())));
+            final var previews = IntStream.range(0, 300).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
+            final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(), 0, 1, 8, 1,
+                    GsonUtil.getGson().toJson(state), items);
+            final var presentation = new NativePlayerPresentation(source, previews, Map.of(), clock::get);
+            final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                    false, 1, clock::get, () -> true);
+            set(Screen.class, screen, "minecraft", game);
+            set(Screen.class, screen, "font", font);
+            try {
+                screen.prepare(font, 640, 360);
+                clock.set(1_000_000_000);
+                screen.prepare(font, 640, 360);
+                check.run(screen, logger);
+            } finally { screen.discard(); }
+        }
+    }
+
+    private static List<NativeUiLayout.Rect> recipeCells(final BedrockNativeContainerScreen screen) throws Exception {
+        @SuppressWarnings("unchecked")
+        final var draws = (List<NativeUiPresentation.Draw>) get(screen, "draws");
+        return draws.stream().filter(draw -> draw.box().node().properties().has("recipe_actions"))
+                .filter(draw -> draw.enabled() && draw.alpha() > 0).map(draw -> draw.box().visibleBounds())
+                .filter(bounds -> bounds.width() > 0 && bounds.height() > 0).distinct().toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<NativeUiPresentation.Draw> drawsAt(final BedrockNativeContainerScreen screen, final double x, final double y) throws Exception {
+        final var update = BedrockNativeContainerScreen.class.getDeclaredMethod("updateDraws", double.class, double.class,
+                NativeUiAnimations.class, long.class);
+        update.setAccessible(true);
+        final var lifecycle = (NativeUiAnimationLifecycle) get(screen, "lifecycle");
+        return (List<NativeUiPresentation.Draw>) update.invoke(screen, x, y, lifecycle.animations(), 1_000_000_000L);
+    }
+
+    private static List<NativeUiLayout.Box> boxes(final NativeUiLayout.Box root) {
+        final List<NativeUiLayout.Box> result = new ArrayList<>();
+        result.add(root);
+        for (final var child : root.children()) result.addAll(boxes(child));
+        return result;
     }
 
     @ParameterizedTest

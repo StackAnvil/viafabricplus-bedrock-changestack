@@ -88,12 +88,22 @@ public final class NativeUiPresentation {
         return draws(root, hovered, opacity, _ -> false);
     }
 
-    /** Retained Button components apply their named setters before layout. */
     public static List<Draw> draws(final NativeUiLayout.Box root, final Predicate<NativeUiLayout.Box> hovered,
                            final Function<NativeUiScene.Node, Opacity> opacity,
                            final Predicate<NativeUiScene.Node> retainedButtons) {
+        return draws(root, hovered, opacity, retainedButtons, _ -> false);
+    }
+
+    /**
+     * Retained Button components apply their named setters before layout. A control marked
+     * {@code selected_cell_visible} draws only while {@code selectedCell} accepts it.
+     */
+    public static List<Draw> draws(final NativeUiLayout.Box root, final Predicate<NativeUiLayout.Box> hovered,
+                           final Function<NativeUiScene.Node, Opacity> opacity,
+                           final Predicate<NativeUiScene.Node> retainedButtons,
+                           final Predicate<NativeUiScene.Node> selectedCell) {
         final List<Draw> result = new ArrayList<>();
-        collect(root, new Opacity(1, 1), true, hovered, opacity, retainedButtons,
+        collect(root, new Opacity(1, 1), true, hovered, opacity, retainedButtons, selectedCell,
             Collections.newSetFromMap(new IdentityHashMap<>()), result);
         // Native traversal retains authored child order. Sort the complete draw list
         // so equal cumulative layers keep that order across different subtrees.
@@ -105,9 +115,11 @@ public final class NativeUiPresentation {
                                 final boolean inheritedEnabled, final Predicate<NativeUiLayout.Box> hovered,
                                 final Function<NativeUiScene.Node, Opacity> opacity,
                                 final Predicate<NativeUiScene.Node> retainedButtons,
+                                final Predicate<NativeUiScene.Node> selectedCell,
                                 final Set<NativeUiScene.Node> hidden, final List<Draw> result) {
         final var node = box.node();
-        if (hidden.contains(node) || !node.flag("visible", true) || node.flag("ignored", false)) return;
+        if (hidden.contains(node) || !node.flag("visible", true) || node.flag("ignored", false)
+            || node.flag("selected_cell_visible", false) && !selectedCell.test(node)) return;
         if (node.scroll() && !node.flag("scrollbar_always_visible", false) && NativeUiScroll.maximum(box) == 0) {
             final var panel = NativeUiScroll.descendant(box, node.string("scroll_box_and_track_panel", ""));
             if (panel != null) hidden.add(panel.node());
@@ -157,7 +169,7 @@ public final class NativeUiPresentation {
             if (excluded.contains(child.node().name())) continue;
             final String step = child.node().string("slider_step_variant", "");
             if (!step.isEmpty() && step.endsWith("_hover") != isHovered) continue;
-            collect(child, childAlpha, enabled, hovered, opacity, retainedButtons, hidden, result);
+            collect(child, childAlpha, enabled, hovered, opacity, retainedButtons, selectedCell, hidden, result);
         }
     }
 

@@ -19,6 +19,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCursorPlacement;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
@@ -938,7 +939,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.layoutPointerX = this.pointerX;
         this.layoutPointerY = this.pointerY;
         // Shares the per-frame draw cache, so the frame that follows a layout does not traverse the scene again.
-        this.draws = this.presentationDraws.update(this.root, pointerX, pointerY, animations, this.nativeInput, now);
+        this.draws = this.updateDraws(pointerX, pointerY, animations, now);
         if (this.authoredController()) this.nativeInput.layout(this.root, this.draws, this.width, this.height);
         this.updateGeometry();
         this.reconcileSearch();
@@ -1144,7 +1145,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 handled = true;
             } else if (event.button() != null && event.button().transition()
                     && playerUnsupportedHostAction(event.button().target())) {
-                this.fallback(new IllegalArgumentException("Native inventory host action is not supported"));
+                // Both actions act on the held stack. A press on empty panel space with nothing held changes nothing.
+                if (!this.menu.getCarried().isEmpty()) this.fallback(new IllegalArgumentException("Native inventory host action is not supported"));
                 handled = true;
             } else if (event.button() != null && event.button().target() == NativeUiInput.symbol("button.container_slot_hovered")) {
                 if (event.button().pressed()) player.select(event.collection(), event.collectionIndex());
@@ -1318,6 +1320,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     /** Whether the last refreshed scene no longer reflects the presentation, slots, cursor, or image state. */
+    private List<NativeUiPresentation.Draw> updateDraws(final double x, final double y, final NativeUiAnimations animations, final long now) {
+        return this.presentation instanceof NativePlayerPresentation player && !this.helping()
+                ? this.presentationDraws.update(this.root, x, y, animations, this.nativeInput, now, player::selectedCell, player.selectionRevision())
+                : this.presentationDraws.update(this.root, x, y, animations, this.nativeInput, now);
+    }
+
     private boolean stale() {
         boolean changed = this.presentation.revision() != this.previousPresentationRevision || this.previous.size() != this.sceneSlots.size()
             || !ItemStack.matches(this.previousCarried, this.menu.getCarried());
@@ -1377,7 +1385,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             }
             if (!this.closing() && this.updateWindows()) this.refresh();
             final var previousDraws = this.draws;
-            this.draws = this.presentationDraws.update(this.root, mouseX, mouseY, this.lifecycle.animations(), this.nativeInput, now);
+            this.draws = this.updateDraws(mouseX, mouseY, this.lifecycle.animations(), now);
             if (this.draws != previousDraws) {
                 if (this.authoredController()) this.nativeInput.layout(this.root, this.draws, this.width, this.height);
                 this.updateGeometry();
