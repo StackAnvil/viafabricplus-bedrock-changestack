@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
@@ -19,6 +20,9 @@ final class NativeHudOverlayState {
     private long elapsed;
     private int lifetime;
     private NativeUiLayout.Box layout;
+    private List<NativeUiPresentation.Draw> draws;
+    private NativeUiLayout.Box drawsLayout;
+    private long drawsRevision;
     private NativeUiLayout.Metrics metrics;
     private int width, height;
     private long layoutRevision, imageRevision;
@@ -67,11 +71,23 @@ final class NativeHudOverlayState {
         return this.layout;
     }
 
+    /** The painter list for a layout. It changes only with the layout or an animated opacity. */
+    List<NativeUiPresentation.Draw> draws(final NativeUiLayout.Box layout, final long now) {
+        final long revision = this.animations.opacityRevision();
+        if (this.draws == null || this.drawsLayout != layout || this.drawsRevision != revision) {
+            this.draws = NativeUiPresentation.draws(layout, _ -> false, node -> this.animations.opacityAt(node, now));
+            this.drawsLayout = layout;
+            // Collecting can start a first-render track, which belongs to the list it just produced.
+            this.drawsRevision = this.animations.opacityRevision();
+        }
+        return this.draws;
+    }
+
     void tick() {
         if (this.scene == null) return;
         this.elapsed++;
         this.lifecycle.advance(time(0));
         if (!active() && !this.retainExpired) clear();
     }
-    void clear() { this.scene = null; this.animations = null; this.lifecycle = null; this.layout = null; this.metrics = null; this.elapsed = 0; this.lifetime = 0; }
+    void clear() { this.scene = null; this.animations = null; this.lifecycle = null; this.layout = null; this.draws = null; this.drawsLayout = null; this.metrics = null; this.elapsed = 0; this.lifetime = 0; }
 }

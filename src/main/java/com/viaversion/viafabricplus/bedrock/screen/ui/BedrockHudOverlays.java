@@ -104,7 +104,7 @@ public final class BedrockHudOverlays {
             final long now = state.time(delta.getGameTimeDeltaPartialTick(false));
             state.animations().advance(state.scene().root(), now);
             final var layout = state.layout(renderer, viewport.width(), viewport.height(), images.revision());
-            final var draws = NativeUiPresentation.draws(layout, _ -> false, node -> state.animations().opacityAt(node, now));
+            final var draws = state.draws(layout, now);
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().scale(viewport.renderScale(), viewport.renderScale());
