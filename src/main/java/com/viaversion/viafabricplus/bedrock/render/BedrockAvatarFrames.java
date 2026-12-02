@@ -19,7 +19,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Samples the avatars of one world extraction pass together. Each avatar's playback, Molang runtime and variables
+ * Samples the avatars of one world extraction pass together, and runs other independent actor samples on the same
+ * workers. Each avatar's playback, Molang runtime and variables
  * belong to that avatar alone, so their samples run on worker threads while the render thread waits. Everything that
  * reaches shared state, such as attachable resources, effects and textures, stays on the render thread and runs in
  * extraction order before any extracted state is submitted.
@@ -70,15 +71,9 @@ public final class BedrockAvatarFrames {
         final List<Job> jobs = List.copyOf(JOBS);
         JOBS.clear();
         BATCHED.clear();
-        final List<CompletableFuture<Void>> running = new ArrayList<>();
-        Job inline = null;
-        for (final Job job : jobs) {
-            if (job.pending == null) continue;
-            if (inline == null) inline = job;
-            else running.add(CompletableFuture.runAsync(job.pending::sample, EXECUTOR));
-        }
-        if (inline != null) inline.pending.sample();
-        for (final var future : running) future.join();
+        final List<Runnable> samples = new ArrayList<>();
+        for (final Job job : jobs) if (job.pending != null) samples.add(job.pending::sample);
+        runTogether(samples);
         RuntimeException failure = null;
         for (final Job job : jobs) {
             try {
@@ -90,6 +85,18 @@ public final class BedrockAvatarFrames {
             }
         }
         if (failure != null) throw failure;
+    }
+
+    /** Runs independent samples on the workers and this thread, and returns when all have finished. */
+    static void runTogether(final List<? extends Runnable> samples) {
+        if (EXECUTOR == null || samples.size() < 2) {
+            for (final Runnable sample : samples) sample.run();
+            return;
+        }
+        final List<CompletableFuture<Void>> running = new ArrayList<>();
+        for (int index = 1; index < samples.size(); index++) running.add(CompletableFuture.runAsync(samples.get(index), EXECUTOR));
+        samples.getFirst().run();
+        for (final var future : running) future.join();
     }
 
     private record Job(BedrockPlayerSkins.PendingPose pending,

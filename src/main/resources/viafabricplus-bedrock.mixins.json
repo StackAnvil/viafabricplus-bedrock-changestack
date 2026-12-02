@@ -176,6 +176,7 @@
     "features.render.MixinOptionsEmote",
     "features.render.MixinAvatarAnimationState",
     "features.render.MixinAvatarAnimationRenderer",
+    "features.render.MixinBedrockActorSamples",
     "features.render.MixinBedrockAvatarFrames",
     "features.render.MixinBedrockWalkingAnimation",
     "features.render.MixinBedrockFirstPersonVisibility",

@@ -232,26 +232,20 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             return;
         }
         if (state.playback != null) {
-            final var input = new BedrockActorFrame(state.ageInTicks / 20F, state.yaw,
-                    camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z).input(state.nativeState);
-            final Map<String, Object> actorQueries = new HashMap<>(BedrockActorQueries.equipmentAndVehicle(state.actor));
-            actorQueries.putAll(BedrockActorQueries.actorMotion(state.actor, state.partialTick));
-            actorQueries.put("is_alive", state.actor.isAlive());
-            actorQueries.put("is_on_ground", state.actor.onGround());
-            actorQueries.put("is_in_water", state.actor.isInWater());
-            final Map<String, Object> queries = BedrockQueryLayer.owning(input.queries(), actorQueries);
-            final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
-            final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
+            Sample sample = state.sample;
+            state.sample = null;
+            if (sample == null) {
+                sample = prepare(state, camera);
+                sample.run();
+            }
+            if (sample.failure != null) throw sample.failure;
             final ActorPlayback actor = state.playback;
-            actor.models = state.models.stream().map(RenderedModel::geometry).distinct().toList();
-            actor.queries = queries;
-            actor.scale = state.scale;
-            actor.playback.commands(BedrockActorState.animations(state.actor.getUUID()));
-            state.pose = actor.playback.sample(state.ageInTicks / 20F, new BedrockActorAnimation.Frame(queries, Map.of()),
-                    !Minecraft.getInstance().isPaused(), sounds::add, particles::add);
+            final List<BedrockActorAnimation.SoundCue> sounds = sample.sounds;
+            final List<BedrockActorAnimation.ParticleCue> particles = sample.particles;
+            state.pose = sample.pose;
             actor.pose = state.pose;
-            state.visibility = actor.playback.visibility();
-            state.scriptScale = actor.playback.scale();
+            state.visibility = sample.visibility;
+            state.scriptScale = sample.scale;
             final Vec3 origin = new Vec3(state.x, state.y, state.z);
             for (final var sound : sounds) sound.play(this.effectPosition(actor, sound.locator(), origin, state.yaw));
             final var owner = new WeakReference<>(state.actor);
@@ -291,6 +285,80 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             poseStack.popPose();
         }
         super.submit(renderState, poseStack, nodes, camera);
+    }
+
+    /** Prepares an actor frame on the render thread. Its {@link Sample#run} only touches this actor's playback. */
+    private static Sample prepare(final State state, final CameraRenderState camera) {
+        final var input = new BedrockActorFrame(state.ageInTicks / 20F, state.yaw,
+                camera.pos.x - state.x, camera.pos.y - state.y, camera.pos.z - state.z).input(state.nativeState);
+        final Map<String, Object> actorQueries = new HashMap<>(BedrockActorQueries.equipmentAndVehicle(state.actor));
+        actorQueries.putAll(BedrockActorQueries.actorMotion(state.actor, state.partialTick));
+        actorQueries.put("is_alive", state.actor.isAlive());
+        actorQueries.put("is_on_ground", state.actor.onGround());
+        actorQueries.put("is_in_water", state.actor.isInWater());
+        final Map<String, Object> queries = BedrockQueryLayer.owning(input.queries(), actorQueries);
+        final ActorPlayback actor = state.playback;
+        actor.models = state.models.stream().map(RenderedModel::geometry).distinct().toList();
+        actor.queries = queries;
+        actor.scale = state.scale;
+        actor.playback.commands(BedrockActorState.animations(state.actor.getUUID()));
+        actor.playback.prepareCommands();
+        return new Sample(actor.playback, state.ageInTicks / 20F, new BedrockActorAnimation.Frame(queries, Map.of()),
+                !Minecraft.getInstance().isPaused());
+    }
+
+    /**
+     * Samples the custom actors of one entity pass together before they are submitted. Actors of one type share their
+     * parsed graph, so an actor joins only after its first sample has built its controllers on the render thread.
+     */
+    public static void sampleTogether(final List<EntityRenderState> states, final CameraRenderState camera) {
+        final List<Sample> samples = new ArrayList<>();
+        final Set<ActorPlayback> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (final EntityRenderState renderState : states) {
+            if (!(renderState instanceof State state) || state.playback == null) continue;
+            state.sample = null;
+            if (!state.playback.playback.started() || !seen.add(state.playback)) continue;
+            state.sample = prepare(state, camera);
+            samples.add(state.sample);
+        }
+        BedrockAvatarFrames.runTogether(samples);
+    }
+
+    /** Drops samples that were not submitted, so a later frame cannot use them. */
+    public static void clearSamples(final List<EntityRenderState> states) {
+        for (final EntityRenderState renderState : states) if (renderState instanceof State state) state.sample = null;
+    }
+
+    private static final class Sample implements Runnable {
+        private final BedrockActorAnimation.Playback playback;
+        private final float time;
+        private final BedrockActorAnimation.Frame frame;
+        private final boolean eventsEnabled;
+        private final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
+        private final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
+        private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
+        private BedrockActorAnimation.Visibility visibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
+        private BedrockBoneAnimation.Vector scale = UNIT_SCALE;
+        private RuntimeException failure;
+
+        private Sample(final BedrockActorAnimation.Playback playback, final float time,
+                       final BedrockActorAnimation.Frame frame, final boolean eventsEnabled) {
+            this.playback = playback;
+            this.time = time;
+            this.frame = frame;
+            this.eventsEnabled = eventsEnabled;
+        }
+
+        @Override
+        public void run() {
+            try {
+                this.pose = this.playback.sample(this.time, this.frame, this.eventsEnabled, this.sounds::add, this.particles::add);
+                this.visibility = this.playback.visibility();
+                this.scale = this.playback.scale();
+            } catch (final RuntimeException error) {
+                this.failure = error;
+            }
+        }
     }
 
     private org.joml.Matrix4f effectLocator(final ActorPlayback actor, final String locator, final Vec3 position, final float yaw) {
@@ -358,6 +426,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private float partialTick;
         private float scale = 1F;
         private BedrockBoneAnimation.Vector scriptScale = UNIT_SCALE;
+        private Sample sample;
         public Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }
         public BedrockActorAnimation.Visibility visibility() { return this.visibility; }
     }

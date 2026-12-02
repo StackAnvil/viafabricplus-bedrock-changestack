@@ -519,6 +519,19 @@ public final class BedrockActorAnimation {
         };
 
         /** Supplies retained commands for this actor lifetime, independently for each perspective. */
+        /** Whether this playback has sampled once. A first sample builds its controllers and may resolve graph entries. */
+        public boolean started() {
+            return this.active != null;
+        }
+
+        /**
+         * Resolves changed native commands now. Resolution can add entries to the graph that every actor of the type
+         * shares, so a sample that runs on a worker thread must not be the first to see a change.
+         */
+        public void prepareCommands() {
+            if (this.active != null) this.updateCommands();
+        }
+
         public void commands(final NativeAnimationControllers source) {
             if (this.commandSource == source) return;
             if (this.commandSource != null) {
