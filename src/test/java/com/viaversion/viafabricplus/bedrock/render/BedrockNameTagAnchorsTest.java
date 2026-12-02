@@ -144,4 +144,12 @@ final class BedrockNameTagAnchorsTest {
             return BedrockNameTagAnchors.get(this.user, this.actor.javaId(), this.actor.javaUuid());
         }
     }
+
+    @Test
+    void pickedInteractionProxyCountsAsLookingAtItsActor() {
+        final Map<String, String> owners = Map.of("pig-box", "pig");
+        assertEquals("pig", BedrockNameTagAnchors.lookedAt("pig-box", owners::get));
+        assertEquals("cow", BedrockNameTagAnchors.lookedAt("cow", owners::get));
+        assertNull(BedrockNameTagAnchors.lookedAt(null, owners::get));
+    }
 }

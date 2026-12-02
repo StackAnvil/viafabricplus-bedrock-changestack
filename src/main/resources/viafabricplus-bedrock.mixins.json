@@ -151,6 +151,7 @@
     "features.render.MixinBedrockNameTags",
     "features.render.MixinBedrockNameTagMetadata",
     "features.render.MixinBedrockNameTagRenderer",
+    "features.render.MixinBedrockPickedNameTag",
     "features.render.MixinBedrockScoreboardSidebar",
     "features.render.MixinBedrockRenderingResources",
     "features.render.MixinServerUiTextureResources",

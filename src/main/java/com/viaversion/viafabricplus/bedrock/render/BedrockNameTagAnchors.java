@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
@@ -86,11 +87,23 @@ public final class BedrockNameTagAnchors implements StorableObject {
      * camera than actor data 140, and draws sneaking actors (flag 1) and actors with flag 129 depth tested only.
      * Java already hides a named mob unless it is looked at or its name is always visible, so only players need
      * the looked-at rule here. It applies when the server sends data 81 as zero, and the distance rule when it
-     * sends data 140: the client-side defaults of both are not established. Java's 64 block limit applies first.
+     * sends data 140. A native named pig without either shows its tag only while picked: in creative to 6 blocks
+     * and not at 6.5, and in survival not at 4.5, so the pick reach ends it before any distance default would.
+     * The player defaults of both remain unestablished. Java's 64 block limit applies first.
      */
     public static boolean hidesName(final Snapshot snapshot, final boolean player, final boolean lookedAt, final double distanceSq) {
         final boolean far = snapshot.renderDistance().map(limit -> distanceSq > (double) limit * limit).orElse(false);
         return far || player && snapshot.hiddenUnlessLookedAt() && !lookedAt;
+    }
+
+    /**
+     * The actor the crosshair looks at. Native picking aims at an interaction proxy for each picking box, so a picked
+     * proxy stands for its owner, both for Java's named-mob rule and for the native player rule above.
+     */
+    public static <T> T lookedAt(final T picked, final UnaryOperator<T> owner) {
+        if (picked == null) return null;
+        final T actor = owner.apply(picked);
+        return actor == null ? picked : actor;
     }
 
     public record Snapshot(UUID uuid, Optional<Float> height, Optional<Float> renderDistance, boolean hiddenUnlessLookedAt,

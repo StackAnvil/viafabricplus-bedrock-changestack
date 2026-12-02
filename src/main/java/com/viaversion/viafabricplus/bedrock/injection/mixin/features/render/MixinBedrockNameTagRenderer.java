@@ -9,6 +9,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
 import com.viaversion.viafabricplus.bedrock.render.BedrockNameTagAnchors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -40,7 +41,8 @@ public abstract class MixinBedrockNameTagRenderer {
             if (snapshot != null) {
                 state.nameTagAttachment = snapshot.attachment(state.nameTagAttachment);
                 if (state.nameTag != null && BedrockNameTagAnchors.hidesName(snapshot, entity instanceof Player,
-                        Minecraft.getInstance().crosshairPickEntity == entity, state.distanceToCameraSq)) state.nameTag = null;
+                        BedrockNameTagAnchors.lookedAt(Minecraft.getInstance().crosshairPickEntity, BedrockActorPicking::owner) == entity,
+                        state.distanceToCameraSq)) state.nameTag = null;
                 // Java draws a discrete name depth tested only, like the native sneaking and flag 129 tags.
                 if (snapshot.depthTested()) state.isDiscrete = true;
             }
