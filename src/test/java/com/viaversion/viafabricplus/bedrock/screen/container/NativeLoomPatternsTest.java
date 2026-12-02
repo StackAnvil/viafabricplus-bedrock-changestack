@@ -5,6 +5,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NativeLoomPatternsTest {
 
@@ -14,26 +16,38 @@ class NativeLoomPatternsTest {
     @Test
     void emptyLoomListsEveryPatternByNameAndSelectsTheFirst() {
         // Native 1.26.60.5 shows the full sorted grid with the first cell selected before any input is placed.
-        final List<String> shown = NativeLoomPatterns.shown(List.of(), TAG, false, Function.identity());
+        final List<String> shown = NativeLoomPatterns.shown(List.of(), TAG, Function.identity());
         assertEquals(List.of("border", "circle", "diagonal_up_left", "square_bottom_left", "triangle_top", "triangles_top"), shown);
-        final String selected = NativeLoomPatterns.selected(shown, null);
+        final String selected = NativeLoomPatterns.selected(shown, List.of(), false, null);
         assertEquals("border", selected);
         assertEquals(-1, NativeLoomPatterns.button(List.of(), selected));
     }
 
     @Test
     void selectionReachesJavaThroughTheSamePatternOnceBothInputsArePresent() {
-        final List<String> shown = NativeLoomPatterns.shown(TAG, TAG, false, Function.identity());
-        assertEquals(2, NativeLoomPatterns.button(TAG, NativeLoomPatterns.selected(shown, null)));
+        final List<String> shown = NativeLoomPatterns.shown(TAG, TAG, Function.identity());
+        assertEquals(2, NativeLoomPatterns.button(TAG, NativeLoomPatterns.selected(shown, TAG, false, null)));
         assertEquals(4, NativeLoomPatterns.button(TAG, shown.get(2)));
-        // A pattern chosen before the inputs arrived stays selected.
-        assertEquals("triangle_top", NativeLoomPatterns.selected(shown, "triangle_top"));
+        // Native keeps a pattern chosen before the inputs arrived.
+        assertEquals("triangle_top", NativeLoomPatterns.selected(shown, TAG, false, "triangle_top"));
     }
 
     @Test
-    void patternItemShowsOnlyThePatternsJavaOffersForIt() {
-        final List<String> shown = NativeLoomPatterns.shown(List.of("creeper"), TAG, true, Function.identity());
-        assertEquals(List.of("creeper"), shown);
-        assertEquals("creeper", NativeLoomPatterns.selected(shown, "border"));
+    void patternItemJoinsTheSortedGridAndAnotherChoiceReturnsIt() {
+        // Native: a creeper pattern item sorts between circle and cross and is selected; picking border returns it.
+        final List<String> offered = List.of("creeper");
+        final List<String> shown = NativeLoomPatterns.shown(offered, TAG, Function.identity());
+        assertEquals(List.of("border", "circle", "creeper", "diagonal_up_left", "square_bottom_left", "triangle_top", "triangles_top"), shown);
+        assertEquals("creeper", NativeLoomPatterns.selected(shown, offered, true, "border"));
+        assertTrue(NativeLoomPatterns.returnsItem(offered, true, "border"));
+        assertFalse(NativeLoomPatterns.returnsItem(offered, true, "creeper"));
+    }
+
+    @Test
+    void returnedItemTakesTheFirstEmptySlotHotbarFirst() {
+        // Native put the returned item in the second hotbar slot, the first empty one, with the main inventory empty.
+        assertEquals(32, NativeLoomPatterns.returnSlot(List.of(false, true, true), List.of(true), 31, 4));
+        assertEquals(5, NativeLoomPatterns.returnSlot(List.of(false, false), List.of(false, true), 31, 4));
+        assertEquals(-1, NativeLoomPatterns.returnSlot(List.of(false), List.of(false), 31, 4));
     }
 }
