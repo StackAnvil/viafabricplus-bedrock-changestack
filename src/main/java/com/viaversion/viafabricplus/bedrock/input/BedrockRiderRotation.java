@@ -49,6 +49,11 @@ public final class BedrockRiderRotation {
         return data == null ? 0F : Math.max(0F, floatData(data, ActorDataIds.SEAT_THIRD_PERSON_CAMERA_RADIUS));
     }
 
+    /** The seat's SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING spring, or 0 when the seat does not override the camera's spring. */
+    public static float cameraRelaxSpring(final Map<ActorDataIds, Number> data) {
+        return data == null ? 0F : Math.max(0F, floatData(data, ActorDataIds.SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING));
+    }
+
     /**
      * Applies the seat lock to the local rider. A tick also turns the body to the lock centre, as the native passenger systems
      * do. A mouse turn moves the previous yaw by the same correction, so the interpolated camera does not jump back.
