@@ -31,6 +31,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.input.BedrockBoatInput;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockVehicleAuthority;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
@@ -38,6 +39,9 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockMovementPosition;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
@@ -45,6 +49,7 @@ import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -53,6 +58,24 @@ public abstract class MixinEntity {
 
     @Shadow
     protected Vec3 stuckSpeedMultiplier;
+
+    @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/EntityType;getDimensions()Lnet/minecraft/world/entity/EntityDimensions;"))
+    private EntityDimensions createNativeBoatShape(final EntityDimensions dimensions, @Local(argsOnly = true) final Level level) {
+        return this.stackanvil$nativeShape(dimensions, level);
+    }
+
+    @ModifyExpressionValue(method = "getDimensions", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/EntityType;getDimensions()Lnet/minecraft/world/entity/EntityDimensions;"))
+    private EntityDimensions keepNativeBoatShape(final EntityDimensions dimensions) {
+        return this.stackanvil$nativeShape(dimensions, ((Entity) (Object) this).level());
+    }
+
+    @Unique
+    private EntityDimensions stackanvil$nativeShape(final EntityDimensions dimensions, final Level level) {
+        return (Object) this instanceof AbstractBoat && level != null && level.isClientSide() && BedrockInputPermissions.isBedrockConnection()
+                ? BedrockBoatInput.nativeShape(dimensions) : dimensions;
+    }
 
     @Definition(id = "movementLength", local = @Local(type = double.class, ordinal = 0))
     @Expression("movementLength > ?")

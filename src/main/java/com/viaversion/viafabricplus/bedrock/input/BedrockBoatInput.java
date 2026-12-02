@@ -7,30 +7,44 @@ package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** Gather the controlling passenger's input before the vehicle's movement phase. */
 public final class BedrockBoatInput {
     /**
-     * Native 1.26.60.5 boats on land follow v' = slip * (slip * v + 0.08) while paddling forward: packed ice (slip 0.98)
-     * gave 0.9604 v + 0.0784 and stone (slip 0.6) gave 0.36 v + 0.048 per tick. Java keeps slip * v and adds 0.04, so a
-     * ridden Bedrock boat accelerated half as fast and BDS corrected it every six ticks.
+     * Native 1.26.60.5 boat paddling, traced at the paddle system 0x14ad15310 and the friction system 0x14ace0140. Each
+     * tick the boat keeps slip of its velocity and turn speed, adds the paddle forces, and keeps slip of its velocity again
+     * before it moves. A paddle pushes with its speed times 0.01375; the speed is 3.0 on the first stroke tick and on every
+     * tenth tick after it, and 2.9 otherwise. The two paddles push forward with their sum and turn with 3 times their
+     * difference, which changes the turn speed by ten times that torque. Below 0.1 block per tick (after the first
+     * friction) a turning boat's forces keep another slip factor and its torque is 1.6 times as large.
+     * <p>
+     * The slip comes from the block under the boat's center while the boat stood on ground after its last move; air there
+     * counts as 0.9. A boat that left a packed-ice edge at 1.47975 blocks per tick moved 1.27037 on its first tick off the
+     * ground, which solves (1.47975 f + 0.07975) f = 1.27037 for f = 0.9000. After a move without ground contact the
+     * friction system keeps the velocity and turn speed (its default friction at 0x14eec7060 is 1.0) and the paddle system
+     * adds no force, so the boat flies on at a constant horizontal speed. Its vertical speed follows (v - 0.04) * 0.98.
      */
-    static final float NATIVE_LAND_FORCE = 0.08F;
-    /** Native reversing on land: 0.36 v + 0.00576 on stone and 0.9604 v + 0.0095 on packed ice. */
+    static final float PADDLE_FORCE = 0.01375F;
+    static final float PADDLE_SPEED = 2.9F;
+    static final float PADDLE_STROKE_SPEED = 3.0F;
+    static final int PADDLE_STROKE_TICKS = 10;
+    static final float PADDLE_TORQUE = 3F;
+    static final float TURN_SCALE = 10F;
+    static final float SLOW_TURN_BOOST = 1.6F;
+    static final double SLOW_SPEED = 0.1;
+    /** Native reversing on land, measured: 0.36 v + 0.00576 on stone and 0.9604 v + 0.0095 on packed ice. */
     static final float NATIVE_LAND_REVERSE_FORCE = 0.0096F;
-    /** Native turning without forward or reverse input creeps forward by 0.04 * slip squared: 0.36 v + 0.0143 on stone, 0.9604 v + 0.0383 on packed ice. */
-    static final float NATIVE_LAND_TURN_FORCE = 0.04F;
-    /** Native yaw speed while turning on land: d' = slip * (slip * d +- 1.913) degrees per tick on stone and packed ice. */
-    static final float NATIVE_LAND_TURN_RATE = 1.913F;
-    /**
-     * Above this horizontal speed the native turn acceleration is 0.625 times as large. Packed-ice captures kept 1.876 per
-     * tick through 0.0763 block per tick and turned with 1.172 from 0.107 on, including at 1.0.
-     */
-    static final double NATIVE_FAST_TURN_SPEED = 0.1;
-    static final float NATIVE_FAST_TURN_SCALE = 0.625F;
+    static final float NATIVE_AIR_SLIP = 0.9F;
+    static final float NATIVE_FALL_DRAG = 0.98F;
+    static final float NATIVE_WIDTH = 1.4F;
+    /** Java's own horizontal friction for a boat in the air. */
+    public static final float JAVA_AIR_FRICTION = 0.9F;
 
     private BedrockBoatInput() {}
 
@@ -40,25 +54,67 @@ public final class BedrockBoatInput {
         return BedrockInputPermissions.isBedrockConnection() && player != null && boat.getControllingPassenger() == player;
     }
 
-    /** The extra land friction after Java's own, so that the boat keeps slip squared of its speed. */
-    public static float landFriction(final float slip) {
-        return slip;
+    /**
+     * The factor after Java's own friction that leaves the boat with native slip squared of its speed and turn speed. A
+     * boat without ground contact passes a slip of 1.
+     */
+    public static float nativeFriction(final float javaFriction, final float slip) {
+        return slip * slip / javaFriction;
     }
 
-    public static float landForwardForce(final float slip) {
-        return NATIVE_LAND_FORCE * slip;
+    /** The vertical speed after Java applied gravity. */
+    public static double nativeFall(final double javaVerticalSpeed) {
+        return javaVerticalSpeed * NATIVE_FALL_DRAG;
+    }
+
+    /** The native slip of the block under the boat's center. */
+    public static float nativeSlip(final BlockState below) {
+        return below.isAir() ? NATIVE_AIR_SLIP : below.getBlock().getFriction();
+    }
+
+    /**
+     * Native 1.26.60.5 boats and chest boats collide as 1.4 blocks wide (their {@code minecraft:collision_box}); Java's are
+     * 1.375. A boat that flew into a wall stopped 0.0125 blocks short of the native position, so the server corrected it.
+     * The Java height stays, because Java derives the rider's seat height from it.
+     */
+    public static EntityDimensions nativeShape(final EntityDimensions dimensions) {
+        return new EntityDimensions(NATIVE_WIDTH, dimensions.height(), dimensions.eyeHeight(), dimensions.attachments(), dimensions.fixed());
+    }
+
+    public static BlockPos below(final AbstractBoat boat) {
+        return BlockPos.containing(boat.getX(), boat.getY() - 0.2, boat.getZ());
+    }
+
+    /** One paddle's force on its stroke tick, counting from 0 at the first tick with paddle input. */
+    public static float paddleForce(final int strokeTick) {
+        return PADDLE_FORCE * (strokeTick % PADDLE_STROKE_TICKS == 0 ? PADDLE_STROKE_SPEED : PADDLE_SPEED);
+    }
+
+    /**
+     * Whether native treats the boat as slow. Native measures the velocity after its first friction step; Java's velocity
+     * at the force step has passed both friction steps, so it is divided by slip once.
+     */
+    public static boolean slow(final double javaSpeed, final float slip) {
+        return javaSpeed < SLOW_SPEED * slip;
+    }
+
+    /** The forward force with both paddles, as Java velocity: native adds it before its second friction step. */
+    public static float landForwardForce(final float slip, final int strokeTick, final boolean slowTurn) {
+        return slip * 2F * paddleForce(strokeTick) * (slowTurn ? slip : 1F);
+    }
+
+    /** The forward creep of a single turning paddle. */
+    public static float landTurnForce(final float slip, final int strokeTick, final boolean slow) {
+        return slip * paddleForce(strokeTick) * (slow ? slip : 1F);
     }
 
     public static float landReverseForce(final float slip) {
         return NATIVE_LAND_REVERSE_FORCE * slip;
     }
 
-    public static float landTurnForce(final float slip) {
-        return NATIVE_LAND_TURN_FORCE * slip * slip;
-    }
-
-    public static float landTurnRate(final float slip, final double speed) {
-        return NATIVE_LAND_TURN_RATE * slip * (speed > NATIVE_FAST_TURN_SPEED ? NATIVE_FAST_TURN_SCALE : 1F);
+    /** The change of turn speed in degrees per tick for one turning paddle. */
+    public static float landTurnRate(final float slip, final int strokeTick, final boolean slow) {
+        return slip * TURN_SCALE * PADDLE_TORQUE * paddleForce(strokeTick) * (slow ? SLOW_TURN_BOOST : 1F);
     }
 
     public static void beforeTick(final AbstractBoat boat) {

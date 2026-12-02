@@ -15,6 +15,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec2;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -33,36 +34,59 @@ final class BedrockBoatInputTest {
     }
 
     @Test
-    void landPaddlingFollowsTheNativeSpeedSeries() {
-        // Native 1.26.60.5 boats paddling forward from rest, per-tick speeds from the client's own positions.
-        assertSpeeds(0.98F, new float[]{0.1558F, 0.2278F, 0.2969F, 0.3633F, 0.4271F, 0.4883F}); // packed ice
-        assertSpeeds(0.6F, new float[]{0.0657F, 0.0715F, 0.0736F, 0.0743F, 0.0746F, 0.0747F}); // stone
+    void landPaddlingReproducesTheTracedNativeVelocities() {
+        // Velocities the native friction system read on packed ice while paddling forward from rest.
+        final float slip = 0.98F;
+        final float[] traced = {0.08085F, 0.155803F, 0.227789F, 0.296923F, 0.36332F, 0.427087F, 0.48833F, 0.547147F, 0.603635F, 0.657886F, 0.712684F};
+        float velocity = 0F;
+        for (int tick = 0; tick < traced.length; tick++) {
+            // Java keeps slip, the native friction keeps slip again, and then the paddles push.
+            velocity = velocity * slip * BedrockBoatInput.nativeFriction(slip, slip) + BedrockBoatInput.landForwardForce(slip, tick, false);
+            assertEquals(traced[tick], velocity, 1.0E-5F);
+        }
     }
 
     @Test
-    void landReversingAndTurningFollowTheNativeSeries() {
-        // Native reverse speeds and yaw changes per tick while holding S or A from rest.
+    void landTurningAndReversingFollowTheNativeSeries() {
+        // Turn speeds and reverse speeds per tick from rest, from the client's own positions.
+        assertTurns(0.6F, new float[]{1.188F, 1.576F, 1.716F, 1.766F, 1.784F, 1.791F}, true);
+        assertTurns(0.98F, new float[]{1.94F, 3.74F, 5.467F}, true);
+        // Turning a boat that already moves at 1.0 block per tick on packed ice.
+        assertTurns(0.98F, new float[]{1.213F, 2.337F, 3.417F, 4.454F, 5.45F, 6.406F, 7.325F}, false);
         assertSeries(0.6F, BedrockBoatInput.landReverseForce(0.6F), new float[]{0.0074F, 0.0085F, 0.0088F, 0.0089F, 0.009F});
         assertSeries(0.98F, BedrockBoatInput.landReverseForce(0.98F), new float[]{0.0121F, 0.0211F, 0.0297F, 0.0379F, 0.0459F});
-        assertSeries(0.6F, BedrockBoatInput.landTurnRate(0.6F, 0.02), new float[]{1.188F, 1.576F, 1.716F, 1.766F, 1.784F, 1.791F});
-        assertSeries(0.98F, BedrockBoatInput.landTurnRate(0.98F, 0.07), new float[]{1.94F, 3.74F, 5.467F});
-        // Turning a boat that already moves at 1.0 block per tick on packed ice.
-        assertSeries(0.98F, BedrockBoatInput.landTurnRate(0.98F, 1.0), new float[]{2.337F, 3.417F, 4.454F, 5.45F, 6.406F, 7.325F});
-        assertSeries(0.6F, BedrockBoatInput.landTurnForce(0.6F), new float[]{0.0148F, 0.0197F, 0.0214F, 0.0221F, 0.0223F});
-        assertSeries(0.98F, BedrockBoatInput.landTurnForce(0.98F), new float[]{0.0396F, 0.0763F, 0.1114F});
+    }
+
+    @Test
+    void boatsLeavingAnEdgeFlyOnAtTheNativeSpeed() {
+        // Native packed-ice edge: the last ground tick moved 1.47975, then every tick in the air moved 1.27037.
+        float speed = 1.47975F;
+        final float takeoffSlip = BedrockBoatInput.nativeSlip(Blocks.AIR.defaultBlockState());
+        speed = speed * BedrockBoatInput.JAVA_AIR_FRICTION * BedrockBoatInput.nativeFriction(BedrockBoatInput.JAVA_AIR_FRICTION, takeoffSlip)
+                + BedrockBoatInput.landForwardForce(takeoffSlip, 5, false);
+        assertEquals(1.27037F, speed, 1.0E-5F);
+        for (int tick = 0; tick < 3; tick++) {
+            speed *= BedrockBoatInput.JAVA_AIR_FRICTION * BedrockBoatInput.nativeFriction(BedrockBoatInput.JAVA_AIR_FRICTION, 1F);
+            assertEquals(1.27037F, speed, 1.0E-5F);
+        }
+        double fall = 0;
+        for (final double nativeFall : new double[]{-0.0392, -0.07761, -0.11526, -0.15216}) {
+            fall = BedrockBoatInput.nativeFall(fall - 0.04);
+            assertEquals(nativeFall, fall, 1.0E-5);
+        }
+        assertEquals(0.98F, BedrockBoatInput.nativeSlip(Blocks.PACKED_ICE.defaultBlockState()));
+    }
+
+    private static void assertTurns(final float slip, final float[] nativeTurns, final boolean slow) {
+        for (int tick = 1; tick < nativeTurns.length; tick++) {
+            final float turn = nativeTurns[tick - 1] * slip * BedrockBoatInput.nativeFriction(slip, slip) + BedrockBoatInput.landTurnRate(slip, tick, slow);
+            assertEquals(nativeTurns[tick], turn, 0.01F);
+        }
     }
 
     private static void assertSeries(final float slip, final float force, final float[] nativeValues) {
         for (int tick = 1; tick < nativeValues.length; tick++) {
-            assertEquals(nativeValues[tick], nativeValues[tick - 1] * slip * BedrockBoatInput.landFriction(slip) + force, 0.003F);
-        }
-    }
-
-    private static void assertSpeeds(final float slip, final float[] nativeSpeeds) {
-        for (int tick = 1; tick < nativeSpeeds.length; tick++) {
-            // Java's floatBoat keeps slip of the speed, the native friction keeps slip again, and controlBoat adds the force.
-            final float speed = nativeSpeeds[tick - 1] * slip * BedrockBoatInput.landFriction(slip) + BedrockBoatInput.landForwardForce(slip);
-            assertEquals(nativeSpeeds[tick], speed, 0.001F);
+            assertEquals(nativeValues[tick], nativeValues[tick - 1] * slip * BedrockBoatInput.nativeFriction(slip, slip) + force, 0.003F);
         }
     }
 

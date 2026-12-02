@@ -51,51 +51,76 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
         BedrockBoatInput.beforeTick((AbstractBoat) (Object) this);
     }
 
+    @Unique private float stackanvil$javaSlip;
+    /** The native slip for this tick, 1 without ground contact, or NaN while Java boat physics apply. */
     @Unique private float stackanvil$landSlip = Float.NaN;
+    @Unique private boolean stackanvil$airborne;
 
     @ModifyExpressionValue(method = "floatBoat", at = @At(value = "FIELD",
             target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;landFriction:F", ordinal = 0))
-    private float rememberLandSlip(final float slip) {
-        this.stackanvil$landSlip = slip;
+    private float rememberJavaSlip(final float slip) {
+        this.stackanvil$javaSlip = slip;
         return slip;
     }
 
     @Inject(method = "floatBoat", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;setDeltaMovement(DDD)V", ordinal = 0, shift = At.Shift.AFTER))
-    private void applyNativeLandFriction(final CallbackInfo ci) {
+    private void applyNativeFriction(final CallbackInfo ci) {
         final AbstractBoat boat = (AbstractBoat) (Object) this;
-        if (this.status != AbstractBoat.Status.ON_LAND || Float.isNaN(this.stackanvil$landSlip) || !BedrockBoatInput.nativeLandPhysics(boat)) return;
-        final float friction = BedrockBoatInput.landFriction(this.stackanvil$landSlip);
+        final boolean land = this.status == AbstractBoat.Status.ON_LAND;
+        if (!land && this.status != AbstractBoat.Status.IN_AIR || !BedrockBoatInput.nativeLandPhysics(boat)) {
+            this.stackanvil$landSlip = Float.NaN;
+            return;
+        }
+        this.stackanvil$airborne = !boat.onGround();
+        this.stackanvil$landSlip = this.stackanvil$airborne ? 1F : BedrockBoatInput.nativeSlip(boat.level().getBlockState(BedrockBoatInput.below(boat)));
+        final float friction = BedrockBoatInput.nativeFriction(land ? this.stackanvil$javaSlip : BedrockBoatInput.JAVA_AIR_FRICTION, this.stackanvil$landSlip);
         final var motion = boat.getDeltaMovement();
-        boat.setDeltaMovement(motion.x * friction, motion.y, motion.z * friction);
+        boat.setDeltaMovement(motion.x * friction, BedrockBoatInput.nativeFall(motion.y), motion.z * friction);
         this.deltaRotation *= friction;
+    }
+
+    @Unique private int stackanvil$strokeTick = -1;
+
+    @Inject(method = "controlBoat", at = @At("HEAD"))
+    private void countNativeStrokes(final CallbackInfo ci) {
+        this.stackanvil$strokeTick = this.inputUp || this.inputLeft != this.inputRight ? this.stackanvil$strokeTick + 1 : -1;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.04F))
     private float nativeLandForwardForce(final float force) {
-        return this.stackanvil$nativeLand() ? BedrockBoatInput.landForwardForce(this.stackanvil$landSlip) : force;
+        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landForwardForce(this.stackanvil$landSlip, this.stackanvil$tick(),
+                this.inputLeft != this.inputRight && this.stackanvil$slow()) : force;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.005F, ordinal = 0))
     private float nativeLandTurnForce(final float force) {
-        return this.stackanvil$nativeLand() ? BedrockBoatInput.landTurnForce(this.stackanvil$landSlip) : force;
+        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landTurnForce(this.stackanvil$landSlip, this.stackanvil$tick(), this.stackanvil$slow()) : force;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.005F, ordinal = 1))
     private float nativeLandReverseForce(final float force) {
-        return this.stackanvil$nativeLand() ? BedrockBoatInput.landReverseForce(this.stackanvil$landSlip) : force;
+        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landReverseForce(this.stackanvil$landSlip) : force;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 1.0F))
     private float nativeLandTurnRate(final float rate) {
-        return this.stackanvil$nativeLand()
-                ? BedrockBoatInput.landTurnRate(this.stackanvil$landSlip, ((AbstractBoat) (Object) this).getDeltaMovement().horizontalDistance()) : rate;
+        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landTurnRate(this.stackanvil$landSlip, this.stackanvil$tick(), this.stackanvil$slow()) : rate;
+    }
+
+    @Unique
+    private int stackanvil$tick() {
+        return Math.max(this.stackanvil$strokeTick, 0);
+    }
+
+    @Unique
+    private boolean stackanvil$slow() {
+        return BedrockBoatInput.slow(((AbstractBoat) (Object) this).getDeltaMovement().horizontalDistance(), this.stackanvil$landSlip);
     }
 
     @Unique
     private boolean stackanvil$nativeLand() {
-        return this.status == AbstractBoat.Status.ON_LAND && !Float.isNaN(this.stackanvil$landSlip)
-                && BedrockBoatInput.nativeLandPhysics((AbstractBoat) (Object) this);
+        return !Float.isNaN(this.stackanvil$landSlip) && BedrockBoatInput.nativeLandPhysics((AbstractBoat) (Object) this);
     }
 
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
@@ -128,6 +153,9 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
         state.capture(Field.BUBBLE_MULTIPLIER, this.bubbleMultiplier, value -> this.bubbleMultiplier = value);
         state.capture(Field.BUBBLE_ANGLE, this.bubbleAngle, value -> this.bubbleAngle = value);
         state.capture(Field.BUBBLE_ANGLE_O, this.bubbleAngleO, value -> this.bubbleAngleO = value);
+        state.capture(Field.STROKE_TICK, this.stackanvil$strokeTick, value -> this.stackanvil$strokeTick = value);
+        state.capture(Field.LAND_SLIP, this.stackanvil$landSlip, value -> this.stackanvil$landSlip = value);
+        state.capture(Field.AIRBORNE, this.stackanvil$airborne, value -> this.stackanvil$airborne = value);
     }
 
     @Override
@@ -142,6 +170,7 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
 
     private enum Field {
         PADDLE_LEFT, PADDLE_RIGHT, BUBBLE_TIME, PADDLE_POSITION_LEFT, PADDLE_POSITION_RIGHT,
-        OUT_OF_CONTROL_TICKS, DELTA_ROTATION, INPUT_LEFT, INPUT_RIGHT, INPUT_UP, INPUT_DOWN, WATER_LEVEL, LAND_FRICTION, STATUS, OLD_STATUS, LAST_YD, IS_ABOVE_BUBBLE_COLUMN, BUBBLE_COLUMN_DIRECTION_IS_DOWN, BUBBLE_MULTIPLIER, BUBBLE_ANGLE, BUBBLE_ANGLE_O
+        OUT_OF_CONTROL_TICKS, DELTA_ROTATION, INPUT_LEFT, INPUT_RIGHT, INPUT_UP, INPUT_DOWN, WATER_LEVEL, LAND_FRICTION, STATUS, OLD_STATUS, LAST_YD, IS_ABOVE_BUBBLE_COLUMN, BUBBLE_COLUMN_DIRECTION_IS_DOWN, BUBBLE_MULTIPLIER, BUBBLE_ANGLE, BUBBLE_ANGLE_O,
+        STROKE_TICK, LAND_SLIP, AIRBORNE
     }
 }
