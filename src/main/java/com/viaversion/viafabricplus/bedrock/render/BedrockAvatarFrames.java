@@ -64,15 +64,21 @@ public final class BedrockAvatarFrames {
         finish.accept(pending.finish());
     }
 
-    /** Samples the collected avatars together, then finishes each one on this thread in extraction order. */
-    public static void end() {
+    /**
+     * Samples the collected avatars together, then finishes each one on this thread in extraction order. The local
+     * player's first-person frame joins them unless its body sampled in this pass, since both share one graph.
+     */
+    public static void end(final UUID localPlayer, final Supplier<Runnable> firstPerson) {
         collecting = false;
-        if (JOBS.isEmpty()) return;
         final List<Job> jobs = List.copyOf(JOBS);
+        final boolean bodySampled = localPlayer != null && BATCHED.contains(localPlayer);
         JOBS.clear();
         BATCHED.clear();
         final List<Runnable> samples = new ArrayList<>();
         for (final Job job : jobs) if (job.pending != null) samples.add(job.pending::sample);
+        final Runnable hands = bodySampled ? null : firstPerson.get();
+        if (hands != null) samples.add(hands);
+        if (samples.isEmpty() && jobs.isEmpty()) return;
         runTogether(samples);
         RuntimeException failure = null;
         for (final Job job : jobs) {

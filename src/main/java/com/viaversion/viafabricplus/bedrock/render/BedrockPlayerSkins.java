@@ -47,6 +47,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -839,11 +840,75 @@ public final class BedrockPlayerSkins {
         }
     }
 
-    private static FirstPersonFrame firstPersonFrame(final AvatarRenderState state,
-                                                     final FirstPersonHandsAndItemsRenderState items,
-                                                     final float partialTick) {
+    /** The first-person sample prepared by the world pass for this frame's hands, or null. */
+    private static FirstPersonSample presampledFirstPerson;
+
+    /**
+     * Prepares this frame's first-person sample during the world pass, so it samples on a worker with the avatars.
+     * Returns null when the hands draw with Java or the body samples in the same pass, since the first-person playback
+     * shares its graph with the body.
+     */
+    public static Runnable prepareFirstPerson(final AvatarRenderState state, final FirstPersonHandsAndItemsRenderState items,
+                                              final float partialTick) {
+        presampledFirstPerson = null;
         final var player = Minecraft.getInstance().player;
-        if (player == null || BedrockFirstPersonItemRendering.usesJavaRenderer(items.mainHandItem, items.offHandItem, player.getUseItem())) return null;
+        if (player == null || state == null || BedrockFirstPersonItemRendering.usesJavaRenderer(items.mainHandItem, items.offHandItem, player.getUseItem())) return null;
+        final FirstPersonSample sample = firstPersonSample(player, state, items, partialTick);
+        if (sample == null) return null;
+        presampledFirstPerson = sample;
+        return sample::run;
+    }
+
+    /** One first-person playback sample with the inputs it was prepared for. */
+    private static final class FirstPersonSample implements Runnable {
+        private final AvatarRenderState state;
+        private final FirstPersonHandsAndItemsRenderState items;
+        private final float partialTick;
+        private final Appearance appearance;
+        private final BedrockActorAnimation.Playback actor;
+        private final Geometry geometry;
+        private final boolean viewBobbing;
+        private final BedrockActorAnimation.Frame frame;
+        private final BedrockActorAnimation.Frame input;
+        private final float time;
+        private Map<String, BedrockBoneAnimation.Transform> pose;
+        private RuntimeException failure;
+
+        private FirstPersonSample(final AvatarRenderState state, final FirstPersonHandsAndItemsRenderState items,
+                                  final float partialTick, final Appearance appearance, final Geometry geometry,
+                                  final boolean viewBobbing, final BedrockActorAnimation.Frame frame,
+                                  final BedrockActorAnimation.Frame input) {
+            this.state = state;
+            this.items = items;
+            this.partialTick = partialTick;
+            this.appearance = appearance;
+            this.actor = appearance.firstPersonActor;
+            this.geometry = geometry;
+            this.viewBobbing = viewBobbing;
+            this.frame = frame;
+            this.input = input;
+            this.time = (System.nanoTime() - appearance.started) / 1_000_000_000F;
+        }
+
+        @Override
+        public void run() {
+            try {
+                this.pose = this.actor.sample(this.time, this.input, false, null, null);
+            } catch (final RuntimeException error) {
+                this.failure = error;
+            }
+        }
+
+        private boolean matches(final AvatarRenderState state, final FirstPersonHandsAndItemsRenderState items,
+                                final float partialTick) {
+            return this.pose != null && this.state == state && this.items == items && this.partialTick == partialTick
+                    && this.appearance.firstPersonActor == this.actor;
+        }
+    }
+
+    private static FirstPersonSample firstPersonSample(final LocalPlayer player, final AvatarRenderState state,
+                                                       final FirstPersonHandsAndItemsRenderState items,
+                                                       final float partialTick) {
         final Appearance appearance = firstPersonAppearance(state);
         if (appearance == null) return null;
         final var source = firstPersonActor(appearance);
@@ -864,8 +929,31 @@ public final class BedrockPlayerSkins {
                 itemAnimation(player, items.mainHandItem, items.offHandItem), items.oldMainHandHeight,
                 items.mainHandHeight, items.oldOffHandHeight, items.offHandHeight, partialTick);
         appearance.firstPersonActor.commands(BedrockActorState.animations(player.getUUID()));
-        final var pose = appearance.firstPersonActor.sample((System.nanoTime() - appearance.started) / 1_000_000_000F,
-                frame.withParentSetup(BedrockPlayerAttachables.parentSetup(player, state, frame, true, items.mainHandItem, items.offHandItem)), false, null, null);
+        return new FirstPersonSample(state, items, partialTick, appearance, geometry, viewBobbing, frame,
+                frame.withParentSetup(BedrockPlayerAttachables.parentSetup(player, state, frame, true, items.mainHandItem, items.offHandItem)));
+    }
+
+    private static FirstPersonFrame firstPersonFrame(final AvatarRenderState state,
+                                                     final FirstPersonHandsAndItemsRenderState items,
+                                                     final float partialTick) {
+        final var player = Minecraft.getInstance().player;
+        final FirstPersonSample presampled = presampledFirstPerson;
+        presampledFirstPerson = null;
+        if (player == null || BedrockFirstPersonItemRendering.usesJavaRenderer(items.mainHandItem, items.offHandItem, player.getUseItem())) return null;
+        final FirstPersonSample sample;
+        if (presampled != null && presampled.matches(state, items, partialTick)) {
+            sample = presampled;
+        } else {
+            sample = firstPersonSample(player, state, items, partialTick);
+            if (sample == null) return null;
+            sample.run();
+        }
+        if (sample.failure != null) throw sample.failure;
+        final Appearance appearance = sample.appearance;
+        final Geometry geometry = sample.geometry;
+        final boolean viewBobbing = sample.viewBobbing;
+        final var frame = sample.frame;
+        final var pose = sample.pose;
         final var camera = viewBobbing
                 ? appearance.firstPersonCamera.sample(player.xRotO, player.getXRot(), player.yRotO, player.getYRot(),
                     partialTick, System.nanoTime() / 1_000_000_000D)

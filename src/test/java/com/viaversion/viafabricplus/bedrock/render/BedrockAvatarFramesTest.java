@@ -25,7 +25,7 @@ final class BedrockAvatarFramesTest {
             frame(events, first, "first again");
             assertEquals(List.of("prepare first", "prepare second"), events);
         } finally {
-            BedrockAvatarFrames.end();
+            BedrockAvatarFrames.end(null, () -> null);
         }
         assertEquals(List.of("prepare first", "prepare second", "finish first", "finish second",
                 "prepare first again", "finish first again"), events);
