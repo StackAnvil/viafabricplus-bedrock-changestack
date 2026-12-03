@@ -14,6 +14,12 @@ import net.raphimc.viabedrock.api.model.MotionFriction;
 
 /** Ordinary ground and air motion; liquid, glide, flight and mounted paths have separate stages. */
 public final class BedrockAirMovement {
+    /**
+     * ComputeRestitution bounces only a fall faster than this fixed speed. Java compares the fall with the entity's
+     * effective gravity instead.
+     */
+    public static final float BOUNCE_SPEED = 0.08F;
+
     private BedrockAirMovement() {
     }
 
@@ -52,5 +58,19 @@ public final class BedrockAirMovement {
 
     public static float afterVerticalDrag(final double motionY, final float friction) {
         return (float) motionY * friction;
+    }
+
+    /**
+     * Native restitution reflects the fall speed alone. ApplyGravityWithBounceCorrection then replaces gravity for the
+     * bounce tick: it solves the contact time from the distance fallen under constant gravity and applies gravity only
+     * for the rest of the tick. Java instead adds linear sub-tick gravity and drag to the reflection, then applies full
+     * gravity, so its bounce starts lower.
+     */
+    public static float afterBounceGravity(final double motionY, final double gravity, final float fallSpeed, final float fallen) {
+        final float scale = Math.abs((float) gravity);
+        if (MotionFriction.belowCutoff(fallen) || MotionFriction.belowCutoff(scale)) return (float) motionY;
+        final float contact = Math.abs((Math.abs(fallSpeed)
+                - (float) Math.sqrt((scale + scale) * Math.abs(fallen) + fallSpeed * fallSpeed)) / (float) gravity);
+        return (1F - contact) * Math.signum(fallSpeed) * scale + (float) motionY;
     }
 }

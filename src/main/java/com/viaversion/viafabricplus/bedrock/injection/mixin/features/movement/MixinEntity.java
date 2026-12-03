@@ -34,6 +34,7 @@ import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.input.BedrockBoatInput;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockVehicleAuthority;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockMovementPosition;
@@ -125,6 +126,31 @@ public abstract class MixinEntity {
         final boolean nativeGround = entity instanceof LocalPlayer player && BedrockGroundState.applies(player)
                 ? BedrockGroundState.ground(entity.onGround(), (float) requested.y, (float) movement.y) : ground;
         original.call(entity, nativeGround, horizontalCollision, movement);
+    }
+
+    // Native ComputeRestitution bounces a fall of at least 0.08 per tick and reflects only the fall speed. The
+    // gravity of the bounce tick follows in travelInAir, as ApplyGravityWithBounceCorrection does.
+    @ModifyExpressionValue(method = "restituteMovementAfterCollisions", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;getEffectiveGravity()D", ordinal = 0), require = 1, allow = 1)
+    private double useNativeBounceSpeed(final double gravity) {
+        return this.stackanvil$nativeBounce() ? Math.nextDown((double) BedrockAirMovement.BOUNCE_SPEED) : gravity;
+    }
+
+    @ModifyExpressionValue(method = "restituteMovementAfterCollisions", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;getEffectiveGravity()D", ordinal = 1), require = 1, allow = 1)
+    private double reflectNativeFallSpeedWithoutGravity(final double gravity) {
+        return this.stackanvil$nativeBounce() ? 0D : gravity;
+    }
+
+    @ModifyExpressionValue(method = "restituteMovementAfterCollisions", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/util/Mth;lerp(DDD)D"), require = 1, allow = 1)
+    private double reflectNativeFallSpeedWithoutDrag(final double drag) {
+        return this.stackanvil$nativeBounce() ? 1D : drag;
+    }
+
+    @Unique
+    private boolean stackanvil$nativeBounce() {
+        return (Object) this instanceof LocalPlayer player && BedrockAirMovement.applies(player);
     }
 
     @WrapOperation(method = "handleOnAboveBubbleColumn", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setDeltaMovement(DDD)V"), require = 1, allow = 1)

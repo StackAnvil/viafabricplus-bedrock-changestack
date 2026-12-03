@@ -30,6 +30,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef;
+import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
 import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
@@ -182,14 +183,25 @@ public abstract class MixinLivingEntity {
     }
 
     @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;handleRelativeFrictionAndCalculateMovement(Lnet/minecraft/world/phys/Vec3;F)Lnet/minecraft/world/phys/Vec3;"))
-    private Vec3 captureNativeCollisionMotion(final LivingEntity entity, final Vec3 input, final float friction, final Operation<Vec3> original) {
+    private Vec3 captureNativeCollisionMotion(final LivingEntity entity, final Vec3 input, final float friction, final Operation<Vec3> original,
+                                              @Share("bedrockBounceSpeed") final LocalFloatRef bounceSpeed,
+                                              @Share("bedrockBounceFallen") final LocalFloatRef bounceFallen) {
+        final double fallSpeed = entity.getDeltaMovement().y;
+        final double startY = entity.getY();
         final Vec3 motion = original.call(entity, input, friction);
         if (entity instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)) {
             // Flying players bypass liquid travel, so this is the motion after move and before Java gravity/friction.
             ((IBedrockFlightMotion) player).viaFabricPlusBedrock$captureFlightMotion(motion, friction);
         }
-        return entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)
-                ? BedrockAirMovement.afterCollision(motion) : motion;
+        if (!(entity instanceof LocalPlayer player) || !BedrockAirMovement.applies(player)) {
+            return motion;
+        }
+        if (player.verticalCollisionBelow && fallSpeed < 0D && motion.y > 0D) {
+            // Landing clears falling motion unless the block reflected it.
+            bounceSpeed.set((float) fallSpeed);
+            bounceFallen.set((float) (startY - player.getY()));
+        }
+        return BedrockAirMovement.afterCollision(motion);
     }
 
     @ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"), require = 1, allow = 1)
@@ -204,9 +216,15 @@ public abstract class MixinLivingEntity {
     @Expression("movementY - ?")
     @ModifyExpressionValue(method = "travelInAir", at = @At("MIXINEXTRAS:EXPRESSION"), require = 1, allow = 1)
     private double roundNativeAirGravity(final double difference, @Local(name = "movementY") final double motionY,
-                                         @Share("bedrockAirGravity") final LocalDoubleRef gravity) {
-        return (Object) this instanceof LocalPlayer player && BedrockAirMovement.applies(player)
-                ? BedrockAirMovement.afterGravity(motionY, gravity.get()) : difference;
+                                         @Share("bedrockAirGravity") final LocalDoubleRef gravity,
+                                         @Share("bedrockBounceSpeed") final LocalFloatRef bounceSpeed,
+                                         @Share("bedrockBounceFallen") final LocalFloatRef bounceFallen) {
+        if (!((Object) this instanceof LocalPlayer player) || !BedrockAirMovement.applies(player)) {
+            return difference;
+        }
+        return bounceSpeed.get() < 0F
+                ? BedrockAirMovement.afterBounceGravity(motionY, gravity.get(), bounceSpeed.get(), bounceFallen.get())
+                : BedrockAirMovement.afterGravity(motionY, gravity.get());
     }
 
     @Definition(id = "movementY", local = @Local(type = double.class, name = "movementY"))

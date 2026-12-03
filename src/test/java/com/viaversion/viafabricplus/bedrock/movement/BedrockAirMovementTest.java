@@ -40,6 +40,20 @@ final class BedrockAirMovementTest {
     }
 
     @Test
+    void bounceAppliesGravityOnlyAfterContact() {
+        // Native 1.26.60.5 auth-input rise in the tick after landing, from fall speed and distance fallen before contact.
+        assertBounce(-0.37663F, 0.23152F, 1F, 0.33611D); // slime, 1-block drop; Java 26.3 rises 0.33376
+        assertBounce(-0.11420F, 0.00620F, 1F, 0.03769D); // last slime bounce of that chain
+        assertBounce(-0.71707F, 0.09123F, 0.75F, 0.45856D); // bed, 3-block drop; Java 26.3 rises 0.45477
+        assertBounce(-0.84391F, 0.59303F, 0.75F, 0.59525D); // bed, 5-block drop
+    }
+
+    private static void assertBounce(final float fallSpeed, final float fallen, final float restitution, final double nativeRise) {
+        final float motion = BedrockAirMovement.afterBounceGravity(-fallSpeed * restitution, 0.08D, fallSpeed, fallen);
+        assertEquals(nativeRise, BedrockAirMovement.afterVerticalDrag(motion, 0.98F), 2.0E-5);
+    }
+
+    @Test
     void liquidReleaseKeepsCoastingBelowJavasStopSpeed() {
         // Native 1.26.60.5 auth-input steps after releasing forward at full lava and water speed.
         assertCoast(0.0392D, 0.5D, new double[]{0.0196, 0.0098, 0.0049, 0.00245, 0.001225, 0.000613, 0.000306, 0.000153});
