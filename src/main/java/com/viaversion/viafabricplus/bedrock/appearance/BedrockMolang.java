@@ -226,10 +226,10 @@ final class BedrockMolang {
     }
 
     /** The clocks that particles and emitters write on every frame. */
-    static final BedrockMolangVariables.Handle PARTICLE_AGE = variableHandle("particle_age");
-    static final BedrockMolangVariables.Handle PARTICLE_LIFETIME = variableHandle("particle_lifetime");
-    static final BedrockMolangVariables.Handle EMITTER_AGE = variableHandle("emitter_age");
-    static final BedrockMolangVariables.Handle EMITTER_LIFETIME = variableHandle("emitter_lifetime");
+    static final BedrockMolangVariables.Handle PARTICLE_AGE = BedrockMolangVariables.PARTICLE_AGE;
+    static final BedrockMolangVariables.Handle PARTICLE_LIFETIME = BedrockMolangVariables.PARTICLE_LIFETIME;
+    static final BedrockMolangVariables.Handle EMITTER_AGE = BedrockMolangVariables.EMITTER_AGE;
+    static final BedrockMolangVariables.Handle EMITTER_LIFETIME = BedrockMolangVariables.EMITTER_LIFETIME;
 
     void variable(final BedrockMolangVariables.Handle variable, final float value) {
         this.variables.set(variable, value);
