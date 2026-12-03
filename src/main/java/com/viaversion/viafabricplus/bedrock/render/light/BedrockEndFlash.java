@@ -17,6 +17,7 @@ public final class BedrockEndFlash {
     static final float MIN_PAUSE_SECONDS = 3F;
     static final float MAX_PAUSE_SECONDS = 10F;
     static final float DRAGON_DIVISOR = 3F;
+    static final double SOUND_DISTANCE = 50D;
     private static final float TICKS_PER_SECOND = 20F;
 
     private final DoubleSupplier random;
@@ -25,6 +26,9 @@ public final class BedrockEndFlash {
     private float pauseTicks;
     private float pauseSeconds;
     private float intensity;
+    private float yawRadians;
+    private float pitchDegrees;
+    private boolean soundThisTick;
 
     public BedrockEndFlash(final DoubleSupplier random) {
         this.random = random;
@@ -34,10 +38,12 @@ public final class BedrockEndFlash {
     }
 
     /**
-     * Advances one dimension tick. When a pause ends, the native tick also draws two angles. Only the Vibrant Visuals
-     * End light direction (0x145376690 through 0x1453b71d0) reads them; the classic sky draws no flash quad.
+     * Advances one dimension tick. The End tick plays the flash sound before it advances the state, whenever no flash
+     * tick has run yet (0x14716c98a), so the sound starts with the first lit tick. When a pause ends, the tick draws the
+     * two angles that place that sound (0x14716d749..0x14716d793). The classic sky draws no flash quad.
      */
     public void tick() {
+        this.soundThisTick = this.flashTicks == 0F;
         if (this.pauseTicks == 0F) {
             this.flashTicks++;
             // The classic renderer uses the sine branch; the other curve belongs to Vibrant Visuals (service +0x230).
@@ -53,6 +59,8 @@ public final class BedrockEndFlash {
         if (this.pauseTicks < this.pauseSeconds * TICKS_PER_SECOND) return;
         this.pauseTicks = 0F;
         this.flashTicks = 0F;
+        this.yawRadians = this.between((float) (-Math.PI / 2D), (float) (Math.PI / 2D));
+        this.pitchDegrees = this.between(-90F, 90F);
         this.pauseSeconds = this.between(MIN_PAUSE_SECONDS, MAX_PAUSE_SECONDS);
     }
 
@@ -62,6 +70,25 @@ public final class BedrockEndFlash {
      */
     public float intensity(final boolean dragon) {
         return dragon ? this.intensity / DRAGON_DIVISOR : this.intensity;
+    }
+
+    /** Returns true when this tick plays {@code ambient.weather.the_end_light_flash} (LevelSoundEvent 556). */
+    public boolean soundThisTick() {
+        return this.soundThisTick;
+    }
+
+    /**
+     * Returns the sound's offset from the player, 50 blocks along the flash direction (0x14716c9de..0x14716cbff). The
+     * native yaw adds the radian angle to its degree conversion before it rotates; the angles start at 0.
+     */
+    public double[] soundOffset() {
+        final double yaw = Math.toRadians(Math.toDegrees(this.yawRadians) + this.yawRadians);
+        final double pitch = Math.toRadians(this.pitchDegrees);
+        return new double[]{
+                -Math.cos(pitch) * Math.sin(yaw) * SOUND_DISTANCE,
+                Math.cos(pitch) * Math.cos(yaw) * SOUND_DISTANCE,
+                Math.sin(pitch) * SOUND_DISTANCE
+        };
     }
 
     private float between(final float min, final float max) {

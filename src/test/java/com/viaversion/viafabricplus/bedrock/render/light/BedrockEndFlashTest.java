@@ -4,7 +4,10 @@ import java.util.ArrayDeque;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockEndFlashTest {
     @Test
@@ -28,7 +31,7 @@ class BedrockEndFlashTest {
 
     @Test
     void drawsThePauseBeforeTheFlashAndUsesTheNativeBounds() {
-        final var draws = new ArrayDeque<>(List.of(0.0, 1.0, 0.0, 1.0));
+        final var draws = new ArrayDeque<>(List.of(0.0, 1.0, 0.0, 0.5, 0.5, 1.0));
         final BedrockEndFlash flash = new BedrockEndFlash(draws::removeFirst);
         int flashTicks = 0;
         for (flash.tick(); flash.intensity(false) > 0F; flash.tick()) flashTicks++;
@@ -41,5 +44,29 @@ class BedrockEndFlashTest {
             ticksUntilLit++;
         } while (flash.intensity(false) == 0F);
         assertEquals(60, ticksUntilLit);
+    }
+
+    @Test
+    void playsTheSoundOnEachFirstLitTickAtTheNativeOffset() {
+        // Pause 3 s and flash 1 s, then the next flash length, the yaw and pitch draws, and the next pause.
+        final var draws = new ArrayDeque<>(List.of(0.0, 0.0, 0.0, 0.75, 0.5, 0.0));
+        final BedrockEndFlash flash = new BedrockEndFlash(draws::removeFirst);
+        flash.tick();
+        assertTrue(flash.soundThisTick());
+        // The angles start at 0, so the first sound plays straight above the player.
+        assertArrayEquals(new double[]{0, 50, 0}, flash.soundOffset(), 1.0E-9);
+        int ticks = 1;
+        do {
+            flash.tick();
+            ticks++;
+            if (flash.soundThisTick()) break;
+        } while (ticks < 200);
+        // The 1 s flash ends on tick 20, and the next flash lights 60 ticks later.
+        assertEquals(80, ticks);
+        assertTrue(flash.intensity(false) > 0F);
+        // A yaw of pi/4 turns by 45 degrees plus 0.785, which separates native from a plain radian conversion.
+        assertArrayEquals(new double[]{-35.836644, 34.867391, 0}, flash.soundOffset(), 1.0E-5);
+        flash.tick();
+        assertFalse(flash.soundThisTick());
     }
 }

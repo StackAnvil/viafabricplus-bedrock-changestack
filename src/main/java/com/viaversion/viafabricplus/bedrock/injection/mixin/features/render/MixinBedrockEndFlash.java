@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockEndFlash;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockEndFlash;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
 import net.minecraft.client.Minecraft;
@@ -22,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(EndFlashState.class)
-public abstract class MixinBedrockEndFlash {
+public abstract class MixinBedrockEndFlash implements IBedrockEndFlash {
     @Shadow
     private float intensity;
     @Shadow
@@ -55,6 +56,11 @@ public abstract class MixinBedrockEndFlash {
     @Inject(method = "getIntensity", at = @At("HEAD"), cancellable = true)
     private void currentIntensity(final float partialTicks, final CallbackInfoReturnable<Float> cir) {
         if (this.viaFabricPlusBedrock$native) cir.setReturnValue(this.intensity);
+    }
+
+    @Override
+    public BedrockEndFlash viaFabricPlusBedrock$nativeSchedule() {
+        return this.viaFabricPlusBedrock$native ? this.viaFabricPlusBedrock$schedule : null;
     }
 
     @Unique

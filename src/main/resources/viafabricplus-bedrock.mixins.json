@@ -261,6 +261,7 @@
     "features.movement.RemotePlayerRotationAccess",
     "features.movement.MixinRemotePlayerMovementPacketListener",
     "features.movement.MixinPlayer",
+    "features.sound.MixinBedrockEndFlashSound",
     "features.sound.MixinBedrockMiningAudio",
     "features.block.MixinBedrockCommandBlockSettings",
     "features.block.MixinBedrockStructureBlockSettings",
