@@ -35,6 +35,7 @@ public final class BedrockMovementEffects {
         PayloadTypeRegistry.clientboundPlay().register(MovementEffectPayload.TYPE, MovementEffectPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(UnderwaterMovementPayload.TYPE, UnderwaterMovementPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(FlightMovementPayload.TYPE, FlightMovementPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PlayerAttributeTimingPayload.TYPE, PlayerAttributeTimingPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             if (clockOwner.get() == listener.getConnection()) TIMELINE.resetHistory();
             else TIMELINE.clear();
@@ -63,6 +64,13 @@ public final class BedrockMovementEffects {
                 (payload, context) -> {
                     if (context.client().getConnection() == listener) {
                         UNDERWATER_SPEEDS.put(payload.attribute().entityId(), payload.attribute().speed());
+                    }
+                }));
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(PlayerAttributeTimingPayload.TYPE,
+                (payload, context) -> {
+                    if (context.client().getConnection() == listener) {
+                        BedrockPhysicalReplay.attributeTiming(payload.timing());
                     }
                 }));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->

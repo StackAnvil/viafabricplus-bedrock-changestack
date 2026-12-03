@@ -1,0 +1,88 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.input;
+
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalGraphState;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeMap;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.raphimc.viabedrock.api.model.PlayerAttributeTiming;
+import net.raphimc.viabedrock.api.model.PlayerModeTiming;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+final class PhysicalAttributeSchedulingTest {
+    @BeforeAll
+    static void initializeGame() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void aServerSpeedChangeAtAnEarlierTickMovesEveryLaterReplayedFrame() throws ReflectiveOperationException {
+        final LocalPlayer player = mock(LocalPlayer.class);
+        when(player.level()).thenReturn(mock(ClientLevel.class));
+        final AttributeMap attributes = new AttributeMap(Player.createAttributes().build());
+        when(player.getAttributes()).thenReturn(attributes);
+        final AttributeInstance speed = attributes.getInstance(Attributes.MOVEMENT_SPEED);
+        final double[] position = {0};
+        // Each frame snapshot owns the position and the speed base, as the physical graph does.
+        final Map<PhysicalGraphState, double[]> snapshots = new IdentityHashMap<>();
+        final var history = new PhysicalReplayHistory<PhysicalGraphState>(8, () -> {
+            final var state = mock(PhysicalGraphState.class);
+            snapshots.put(state, new double[]{position[0], speed.getBaseValue()});
+            return state;
+        }, state -> state, state -> {
+            position[0] = snapshots.get(state)[0];
+            speed.setBaseValue(snapshots.get(state)[1]);
+        }, (previous, next) -> () -> {}, state -> true, frame -> {}, frame -> {});
+        final Runnable walk = () -> position[0] += speed.getValue();
+        for (long frame = 15; frame <= 20; frame++) {
+            history.begin(frame);
+            history.record(walk);
+            walk.run();
+            history.complete(frame);
+        }
+        // The vanilla handler has already applied the update live, after the retained frames.
+        speed.setBaseValue(.2);
+        history.begin(21);
+
+        final var sessionType = Class.forName(BedrockPhysicalReplay.class.getName() + "$Session");
+        final var constructor = sessionType.getDeclaredConstructor(LocalPlayer.class);
+        constructor.setAccessible(true);
+        final Object session = constructor.newInstance(player);
+        final var historyField = sessionType.getDeclaredField("history");
+        historyField.setAccessible(true);
+        historyField.set(session, history);
+        final var schedule = sessionType.getDeclaredMethod("scheduleAttributes", PlayerAttributeTiming.class, List.class);
+        schedule.setAccessible(true);
+        // Input tick 105 completed frame 20; server tick 102 is followed by frame 18.
+        schedule.invoke(session, new PlayerAttributeTiming(1, UUID.randomUUID(), UUID.randomUUID(),
+                new PlayerModeTiming(102, 105, 20, 100, 17, 18)),
+                List.of(new ClientboundUpdateAttributesPacket.AttributeSnapshot(Attributes.MOVEMENT_SPEED, .2, List.of())));
+
+        history.replay();
+        // Frames 15 to 17 keep 0.1 per tick; frames 18 to 20 replay at the server's 0.2.
+        assertEquals(.9, position[0], 1e-6);
+        assertEquals(.2, speed.getBaseValue());
+    }
+}

@@ -14,9 +14,11 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
+import net.raphimc.viabedrock.api.model.PlayerAttributeTiming;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import java.util.Objects;
@@ -25,6 +27,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.Level;
@@ -112,6 +116,37 @@ public final class BedrockPhysicalReplay {
                 && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
             if (message.timing() == null) modeSnapshot(message);
             else session.commands.add(new Mode(message));
+        }
+    }
+
+    /** The binding precedes its Java attribute update, which is the next one for the local player. */
+    public static void attributeTiming(final PlayerAttributeTiming timing) {
+        final Minecraft client = Minecraft.getInstance();
+        if (session != null && client.player == session.player && client.level == session.level
+                && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
+            session.attributeTiming = timing;
+        }
+    }
+
+    /** Native history stores the server's update at its tick; the vanilla handler has already applied it live. */
+    public static void attributes(final ClientboundUpdateAttributesPacket packet) {
+        if (session == null || packet.getEntityId() != session.player.getId()) return;
+        final PlayerAttributeTiming timing = session.attributeTiming;
+        session.attributeTiming = null;
+        if (timing != null && timing.entityId() == session.player.getId() && timing.uuid().equals(session.player.getUUID())
+                && Objects.equals(BedrockActorState.liveLifetime(session.player.getUUID()), timing.lifetime())) {
+            session.commands.add(new Attributes(timing, List.copyOf(packet.getValues())));
+        }
+    }
+
+    /** Apply the packet's server values as the vanilla handler does; a live attribute snapshot would also freeze client modifiers. */
+    static void applyAttributes(final LivingEntity actor, final List<ClientboundUpdateAttributesPacket.AttributeSnapshot> values) {
+        for (ClientboundUpdateAttributesPacket.AttributeSnapshot value : values) {
+            final AttributeInstance attribute = actor.getAttributes().getInstance(value.attribute());
+            if (attribute == null) continue;
+            attribute.setBaseValue(value.base());
+            attribute.removeModifiers();
+            value.modifiers().forEach(attribute::addTransientModifier);
         }
     }
 
@@ -240,11 +275,12 @@ public final class BedrockPhysicalReplay {
         else action.run();
     }
 
-    private sealed interface Command permits Correction, Motion, Mode {}
+    private sealed interface Command permits Correction, Motion, Mode, Attributes {}
     private record Correction(PlayerCorrection value) implements Command {}
     private record CorrectionGroup(UUID actor, UUID lifetime) {}
     private record Motion(ActorMotionCommand value) implements Command {}
     private record Mode(PlayerModeMessage value) implements Command {}
+    private record Attributes(PlayerAttributeTiming timing, List<ClientboundUpdateAttributesPacket.AttributeSnapshot> values) implements Command {}
 
     private static final class Session {
         private final LocalPlayer player;
@@ -266,6 +302,7 @@ public final class BedrockPhysicalReplay {
         private final List<Command> commands = new ArrayList<>();
         private boolean applyingMotion;
         private boolean positionSync;
+        private PlayerAttributeTiming attributeTiming;
 
         private Session(final LocalPlayer player) {
             this.player = player;
@@ -366,6 +403,7 @@ public final class BedrockPhysicalReplay {
                     case Correction correction -> this.scheduleCorrection(correction.value);
                     case Motion motion -> this.scheduleMotion(motion.value);
                     case Mode mode -> this.scheduleMode(mode.value);
+                    case Attributes attributes -> this.scheduleAttributes(attributes.timing, attributes.values);
                 }
             }
             this.commands.clear();
@@ -407,6 +445,14 @@ public final class BedrockPhysicalReplay {
                         BedrockPlayerModes.applyEvent(this.player, message);
                         this.positionSync = true;
                     }, placement.dirty() || placement.pending());
+        }
+
+        private void scheduleAttributes(final PlayerAttributeTiming timing, final List<ClientboundUpdateAttributesPacket.AttributeSnapshot> values) {
+            final var placement = timing.timing().locate(this.history.oldestFrame(), this.history.completedFrame());
+            if (placement == null) return;
+            // Replay re-simulates the later frames, so the position catches up without a server correction.
+            this.history.schedule(placement.frame(), state -> true, () -> applyAttributes(this.player, values),
+                    placement.dirty() || placement.pending());
         }
 
         private Entity motionActor(final ActorMotionCommand command) {

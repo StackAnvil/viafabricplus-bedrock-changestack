@@ -17,6 +17,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.PacketUtils;
 import net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.world.entity.Entity;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.minecraft.world.entity.InterpolationHandler;
@@ -25,6 +26,8 @@ import net.minecraft.world.entity.Relative;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Set;
 
 @Mixin(ClientPacketListener.class)
@@ -64,6 +67,11 @@ public abstract class MixinPlayerCorrectionPacketListener {
             entity.xRotO = entity.getXRot();
         }
         return !this.viaFabricPlusBedrock$playerCorrection && original.call(change, relatives, entity, teleport);
+    }
+
+    @Inject(method = "handleUpdateAttributes", at = @At("TAIL"))
+    private void placeLocalAttributesAtTheirServerTick(final ClientboundUpdateAttributesPacket packet, final CallbackInfo ci) {
+        if (Minecraft.getInstance().getConnection() == (Object) this && BedrockInputPermissions.isBedrockConnection()) BedrockPhysicalReplay.attributes(packet);
     }
 
     @WrapMethod(method = "handleMoveVehicle")
