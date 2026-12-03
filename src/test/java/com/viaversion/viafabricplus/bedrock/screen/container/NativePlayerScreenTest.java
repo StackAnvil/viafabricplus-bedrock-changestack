@@ -106,7 +106,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
         when(ordinary.getMenu()).thenReturn(menu);
@@ -177,7 +177,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         when(ordinary.getMenu()).thenReturn(menu);
         when(owner.getConnection()).thenReturn(mock(Connection.class));
@@ -281,7 +281,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         when(game.getLastInputType()).thenReturn(InputType.KEYBOARD_ARROW);
         when(game.getNarrator()).thenReturn(mock(GameNarrator.class));
@@ -359,7 +359,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
         when(ordinary.getMenu()).thenReturn(menu);
@@ -439,7 +439,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
         when(ordinary.getMenu()).thenReturn(menu);
@@ -494,7 +494,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
         when(ordinary.getMenu()).thenReturn(menu);
@@ -552,7 +552,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         set(Minecraft.class, game, "gameMode", mock(MultiPlayerGameMode.class));
         when(ordinary.getMenu()).thenReturn(menu);
@@ -651,7 +651,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         final var logger = mock(Logger.class);
         final var impl = mock(ViaFabricPlusBedrock.class);
@@ -748,7 +748,7 @@ class NativePlayerScreenTest {
         final var connection = mock(Connection.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         game.player = player;
         game.gameMode = mock(MultiPlayerGameMode.class);
@@ -980,7 +980,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var time = new AtomicLong();
         // Every clock read is a later frame, as when the client reopens the screen on a busy render thread.
         final LongSupplier clock = () -> time.addAndGet(20_000_000);
@@ -1046,7 +1046,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         final var logger = mock(Logger.class);
         final var impl = mock(ViaFabricPlusBedrock.class);
@@ -1184,7 +1184,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         final var logger = mock(Logger.class);
         final var impl = mock(ViaFabricPlusBedrock.class);
@@ -1258,7 +1258,7 @@ class NativePlayerScreenTest {
         final var owner = mock(ClientPacketListener.class);
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         final var clock = new AtomicLong();
         final var impl = mock(ViaFabricPlusBedrock.class);
         when(impl.logger()).thenReturn(mock(Logger.class));

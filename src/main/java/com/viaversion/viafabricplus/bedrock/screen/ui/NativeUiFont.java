@@ -72,6 +72,16 @@ public final class NativeUiFont {
         return Math.max(0, (int) Math.floor(((double) height / scale + 2) / Math.ceil(lineHeight(node))));
     }
 
+    /**
+     * The width of one line in label units. Native 1.26.60.5 sums the glyph advances, multiplies by the font scale and
+     * rounds up in screen units ({@code ceilf} in {@code 0x140e6be40-0x140e6c126}), so the width is whole only after
+     * scaling.
+     */
+    public static float lineWidth(final float advances, final float scale) {
+        if (scale == 0) return 0;
+        return (float) Math.ceil(advances * scale) / scale;
+    }
+
     public static NativeUiLayout.Size intrinsic(final NativeUiScene.Node node, final float width,
                                              final int lines) {
         final float scale = scale(node);

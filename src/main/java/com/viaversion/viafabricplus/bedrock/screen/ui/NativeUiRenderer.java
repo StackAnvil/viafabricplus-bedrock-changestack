@@ -58,8 +58,27 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     @Override
     public NativeUiLayout.Size constrained(final NativeUiScene.Node node, final float width) {
         if (!node.type().equals("label")) return this.intrinsic(node);
-        final int lines = this.lines(node, this.text(node), NativeUiFont.wrapWidth(node, width)).lines.size();
+        final Component text = this.text(node);
+        final int lines = this.lines(node, text, this.splitWidth(node, text, width)).lines.size();
         return NativeUiFont.constrained(node, width, lines);
+    }
+
+    /**
+     * Java splits on whole label units, but native measures a line as its advances times the font scale rounded up in
+     * screen units. A paragraph whose native width fits the box stays on one row even when the box is a fraction of a
+     * unit narrower than Java's rounded width, as a label sized by its own text is.
+     */
+    private int splitWidth(final NativeUiScene.Node node, final Component text, final float width) {
+        final int wrap = NativeUiFont.wrapWidth(node, width);
+        final float scale = NativeUiFont.scale(node);
+        if (scale == 0) return wrap;
+        float widest = 0;
+        for (final var paragraph : NativeUiText.labelParagraphs(text)) {
+            final float advances = this.font.getSplitter().stringWidth(paragraph);
+            if (NativeUiFont.lineWidth(advances, scale) * scale > width + 1.0E-3F) return wrap;
+            widest = Math.max(widest, advances);
+        }
+        return Math.max(wrap, (int) Math.ceil(widest));
     }
 
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw, final NativeUiAnimations animations) {
@@ -93,7 +112,10 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         return switch (node.type()) {
             case "label" -> {
                 final var paragraphs = NativeUiText.labelParagraphs(this.text(node));
-                final int width = paragraphs.stream().mapToInt(this.font::width).max().orElse(0);
+                final float scale = NativeUiFont.scale(node);
+                final float width = (float) paragraphs.stream()
+                    .mapToDouble(paragraph -> NativeUiFont.lineWidth(this.font.getSplitter().stringWidth(paragraph), scale))
+                    .max().orElse(0);
                 yield NativeUiFont.intrinsic(node, width, paragraphs.size());
             }
             case "image" -> {
@@ -115,7 +137,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         final float scale = NativeUiFont.scale(node);
         if (scale == 0) return;
         final int width = NativeUiFont.wrapWidth(node, box.bounds().width());
-        final var lines = this.lines(node, text, width).visible(this.font, NativeUiFont.visibleLines(node, box.bounds().height()));
+        final var lines = this.lines(node, text, this.splitWidth(node, text, box.bounds().width())).visible(this.font, NativeUiFont.visibleLines(node, box.bounds().height()));
         final String alignment = node.string("text_alignment", "left");
         final int uiScale = NativeUiViewport.current().scale();
         float y = box.bounds().y();

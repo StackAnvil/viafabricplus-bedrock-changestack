@@ -189,7 +189,7 @@ class NativePlayerPresentationTest {
             assertEquals(Set.of(0), frame.recipes().keySet());
             final var scene = NativeUiScene.parse(frame.scene().toString(), BedrockNativeContainerScreen.RENDERERS).root();
             final var images = new NativeUiImages();
-            final var renderer = new NativeUiRenderer(mock(Font.class), images);
+            final var renderer = new NativeUiRenderer(mock(Font.class, RETURNS_DEEP_STUBS), images);
             try {
                 renderer.prepare(scene);
                 final var layout = new NativeUiLayout(renderer, null).layout(scene, 640, 360, Map.of());

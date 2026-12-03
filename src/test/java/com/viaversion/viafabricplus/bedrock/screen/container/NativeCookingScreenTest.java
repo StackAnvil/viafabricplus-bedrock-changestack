@@ -32,6 +32,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.CharacterEvent;
@@ -253,7 +254,7 @@ class NativeCookingScreenTest {
             f.menu.getSlot(0).set(NativePlayerScreenTest.bundle(5));
             f.menu.setCarried(secondary ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, 5));
             f.clock.set(1_000_000_000L);
-            f.screen.prepare(mock(Font.class), 640, 320);
+            f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
             field.setAccessible(true);
             @SuppressWarnings("unchecked")
@@ -313,9 +314,9 @@ class NativeCookingScreenTest {
                     previous.inventoryRevision(), previous.cursorRevision(), previous.snapshot(), previous.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, source, _ -> new ItemStack(Items.IRON_INGOT)));
             f.presentation.searchCapability(true);
-            f.screen.prepare(mock(Font.class), 640, 360);
+            f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 360);
             f.clock.set(1_000_000_000);
-            f.screen.prepare(mock(Font.class), 640, 360);
+            f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 360);
             final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
             field.setAccessible(true);
             @SuppressWarnings("unchecked")
@@ -365,7 +366,7 @@ class NativeCookingScreenTest {
                     next.inventoryRevision(), next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
             f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
-            f.screen.prepare(mock(Font.class), 640, 320);
+            f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
             field.setAccessible(true);
             @SuppressWarnings("unchecked")
@@ -381,7 +382,7 @@ class NativeCookingScreenTest {
                     next.cursorRevision(), next.snapshot(), next.recipeItems());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, update, _ -> new ItemStack(Items.IRON_INGOT)));
             f.clock.addAndGet(1_000_000_000);
-            f.screen.prepare(mock(Font.class), 640, 320);
+            f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             @SuppressWarnings("unchecked")
             final var helpDraws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
             final var selected = helpDraws.stream().filter(draw -> draw.box().node().properties().has("help_topic")
@@ -441,7 +442,7 @@ class NativeCookingScreenTest {
             assertFalse(first.events().isEmpty());
             assertEquals(2, first.events().getFirst().button().previous());
 
-            f.screen.prepare(mock(Font.class), 640, 320);
+            f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             f.screen.mouseMoved(f.recipeX, f.recipeY);
             final var repeated = input.button("button.menu_select", true, 1, f.clock.get(), true);
             assertFalse(repeated.events().isEmpty());
@@ -1440,7 +1441,7 @@ class NativeCookingScreenTest {
             try (final var f = new Fixture()) {
                 f.menu.slots.get(3).set(new ItemStack(Items.IRON_INGOT, count));
                 f.menu.setCarried(new ItemStack(Items.IRON_INGOT, count));
-                f.screen.prepare(mock(Font.class), 640, 320);
+                f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
                 f.screen.containerTick();
                 assertSame(f.screen, f.displayed.get());
                 assertEquals(count, f.menu.slots.get(3).getItem().getCount());
@@ -1907,7 +1908,7 @@ class NativeCookingScreenTest {
             assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
             f.presentation.searchCapability(true);
             f.networking.when(() -> ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE)).thenReturn(true);
-            final var font = mock(Font.class);
+            final var font = mock(Font.class, RETURNS_DEEP_STUBS);
             when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
             when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
             when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
@@ -1989,7 +1990,7 @@ class NativeCookingScreenTest {
                                     640, 320, 1, 1));
             final var font = Minecraft.class.getField("font");
             font.setAccessible(true);
-            font.set(f.game, mock(Font.class));
+            font.set(f.game, mock(Font.class, RETURNS_DEEP_STUBS));
             f.displayed.set(f.ordinary);
             assertFalse(
                     BedrockNativeCooking.action(
@@ -2091,6 +2092,7 @@ class NativeCookingScreenTest {
             f.menu.getSlot(31).set(new ItemStack(Items.IRON_INGOT, 9));
             final var font = mock(Font.class);
             when(font.width(any(FormattedText.class))).thenAnswer(call -> ((FormattedText) call.getArgument(0)).getString().length() * 6);
+            when(font.getSplitter()).thenReturn(new StringSplitter((codePoint, style) -> 6));
             f.screen.prepare(font, 640, 320);
             final var source = pointer(initialButton, 127, 219);
             assertEquals(31, f.screen.nativeHoveredSlot(source.x(), source.y()).index);
@@ -2260,7 +2262,7 @@ class NativeCookingScreenTest {
             this.presentation.searchCapability(true);
             this.presentation.restoreQuery(retained);
             this.networking.when(() -> ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE)).thenReturn(true);
-            final var font = mock(Font.class);
+            final var font = mock(Font.class, RETURNS_DEEP_STUBS);
             when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
             when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
             when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
@@ -2393,7 +2395,7 @@ class NativeCookingScreenTest {
                 final var minecraft = Screen.class.getDeclaredField("minecraft");
                 minecraft.setAccessible(true);
                 minecraft.set(this.screen, this.game);
-                this.screen.prepare(mock(Font.class), 640, 320);
+                this.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
                 final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
                 drawsField.setAccessible(true);
                 final var draws =

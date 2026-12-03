@@ -299,7 +299,7 @@ class NativeCookingPresentationTest {
         final var frame = presentation.resolve(5, "", slots(), Map.of(), false);
         final var scene = NativeUiScene.parse(frame.scene().toString(), BedrockNativeContainerScreen.RENDERERS);
         final var images = new NativeUiImages();
-        final var renderer = new NativeUiRenderer(mock(Font.class), images);
+        final var renderer = new NativeUiRenderer(mock(Font.class, RETURNS_DEEP_STUBS), images);
         try {
             final var root = new NativeUiLayout(renderer).layout(scene.root(), 427, 240, Map.of());
             final var draws = NativeUiPresentation.draws(root, _ -> false);
@@ -319,7 +319,7 @@ class NativeCookingPresentationTest {
             final var frame = presentation.resolve(5, "", slots(), Map.of(), false);
             final var scene = NativeUiScene.parse(frame.scene().toString(), BedrockNativeContainerScreen.RENDERERS);
             final var images = new NativeUiImages();
-            final var renderer = new NativeUiRenderer(mock(Font.class), images);
+            final var renderer = new NativeUiRenderer(mock(Font.class, RETURNS_DEEP_STUBS), images);
             try {
                 final var root = new NativeUiLayout(renderer).layout(scene.root(), 640, 360, Map.of());
                 final var draws = NativeUiPresentation.draws(root, _ -> false);

@@ -36,8 +36,9 @@ final class NativeUiRendererTest {
 
     @Test
     void measuresStyledParagraphsAndEmptyLinesInsteadOfLiteralEscapeSequences() {
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         when(font.width(any(FormattedText.class))).thenAnswer(call -> (int) Math.ceil(((FormattedText) call.getArgument(0)).getString().length() * 6.5F));
+        when(font.getSplitter()).thenReturn(new StringSplitter((codePoint, style) -> 6.5F));
         final var renderer = new NativeUiRenderer(font, mock(NativeUiImages.class));
         final String first = UUID.randomUUID().toString().substring(0, 35), second = UUID.randomUUID().toString().substring(0, 10);
         final var node = label(first + "\n\n" + second);
@@ -54,7 +55,7 @@ final class NativeUiRendererTest {
 
     @Test
     void retainsWrappingForLiveScenesAndReleasesRetiredNodes() {
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         when(font.split(any(FormattedText.class), anyInt())).thenReturn(List.of(FormattedCharSequence.EMPTY));
         final var renderer = new NativeUiRenderer(font, mock(NativeUiImages.class));
         final var root = label(UUID.randomUUID().toString());
@@ -162,6 +163,26 @@ final class NativeUiRendererTest {
         }
     }
 
+    @Test
+    void keepsASelfSizedLineOnOneRowWhenItsNativeWidthFitsAFractionalBox() {
+        try (final var viewport = mockStatic(NativeUiViewport.class)) {
+            viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(640, 360, 2, 2));
+            // Smooth H advances at four times scale give a 92.85-unit line, which native rounds up to a 93-unit box.
+            final var font = drawingFont(new StringSplitter((codePoint, style) -> 5.8034F));
+            final var renderer = new NativeUiRenderer(font, mock(NativeUiImages.class));
+            final var title = label("HHHH");
+            title.properties().addProperty("font_size", "extra_large");
+            assertEquals(40, renderer.constrained(title, 93).height());
+            final var submitted = new ArrayList<String>();
+            final var bounds = new NativeUiLayout.Rect(0, 0, 93, 40);
+            renderer.label(graphics(font, submitted, new ArrayList<>()), new NativeUiLayout.Box(title, bounds,
+                new NativeUiLayout.Rect(0, 0, 640, 360), new NativeUiLayout.Size(93, 40), bounds, 0, List.of()), 1);
+            assertEquals(List.of("HHHH"), submitted);
+            // A box narrower than the native width still wraps.
+            assertEquals(80, renderer.constrained(title, 92).height());
+        }
+    }
+
     private static NativeUiLayout.Box box(final NativeUiScene.Node node, final float height) {
         final var bounds = new NativeUiLayout.Rect(0, 0, 70, height);
         return new NativeUiLayout.Box(node, bounds, new NativeUiLayout.Rect(0, 0, 640, 360),
@@ -169,8 +190,11 @@ final class NativeUiRendererTest {
     }
 
     private static Font drawingFont() {
-        final var font = mock(Font.class);
-        final var splitter = new StringSplitter((codePoint, style) -> codePoint == '.' ? 2 : 6);
+        return drawingFont(new StringSplitter((codePoint, style) -> codePoint == '.' ? 2 : 6));
+    }
+
+    private static Font drawingFont(final StringSplitter splitter) {
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         when(font.getSplitter()).thenReturn(splitter);
         when(font.width(any(FormattedCharSequence.class))).thenAnswer(call -> (int) Math.ceil(splitter.stringWidth((FormattedCharSequence) call.getArgument(0))));
         when(font.split(any(FormattedText.class), anyInt())).thenAnswer(call -> splitter

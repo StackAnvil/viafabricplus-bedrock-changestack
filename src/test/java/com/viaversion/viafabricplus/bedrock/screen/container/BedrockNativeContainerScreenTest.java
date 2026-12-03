@@ -139,7 +139,7 @@ final class BedrockNativeContainerScreenTest {
         guiField.set(game, gui);
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
-        fontField.set(game, mock(Font.class));
+        fontField.set(game, mock(Font.class, RETURNS_DEEP_STUBS));
         final var window = mock(Window.class);
         when(game.getWindow()).thenReturn(window);
         when(window.getWidth()).thenReturn(640);
@@ -299,7 +299,7 @@ final class BedrockNativeContainerScreenTest {
                 minecraft.setAccessible(true);
                 minecraft.set(screen, game);
                 when(gui.screen()).thenReturn(screen);
-                screen.prepare(mock(Font.class), 640, 320);
+                screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
                 clock.set(2_000_000_000L);
                 screen.onClose();
                 assertTrue(screen.closing());
@@ -356,7 +356,7 @@ final class BedrockNativeContainerScreenTest {
             final var minecraft = Screen.class.getDeclaredField("minecraft");
             minecraft.setAccessible(true);
             minecraft.set(screen, game);
-            screen.prepare(mock(Font.class), 640, 320);
+            screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             clock.set(1_000_000_000);
             screen.containerTick();
             final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
@@ -432,7 +432,7 @@ final class BedrockNativeContainerScreenTest {
             final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory, Component.empty(), ui,
                     ContainerUi.Kind.BREWING_STAND, false, 3, List.of(400, 19, 20));
             containers.when(() -> BedrockNativeContainers.current(listener, menu)).thenReturn(true);
-            screen.prepare(mock(Font.class), 427, 240);
+            screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 427, 240);
             final var before = scene.get(screen);
             assertSame(menu, screen.getMenu());
             assertEquals(41, menu.slots.size());
@@ -511,7 +511,7 @@ final class BedrockNativeContainerScreenTest {
                 final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory,
                         Component.empty(), ui, kind, false, 1, kind.initialData());
                 minecraft.set(screen, game);
-                screen.prepare(mock(Font.class), 640, 320);
+                screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
                 assertSame(menu.slots.getFirst(), screen.nativeHoveredSlot(101, 51));
                 reset(game.gameMode);
                 for (final var input : List.of(ContainerInput.PICKUP, ContainerInput.QUICK_MOVE, ContainerInput.QUICK_CRAFT)) {
@@ -563,11 +563,11 @@ final class BedrockNativeContainerScreenTest {
                             ContainerUi.Kind.CHEST_3_ROWS,
                             false,
                             1, List.of());
-            screen.prepare(mock(Font.class), 640, 320);
+            screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             final var clock = new java.util.concurrent.atomic.AtomicLong();
             final var animated = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()), inventory, Component.empty(),
                 program(null, true), ContainerUi.Kind.CHEST_3_ROWS, false, 1, List.of(), clock::get);
-            animated.prepare(mock(Font.class), 640, 320);
+            animated.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             final var refresh = BedrockNativeContainerScreen.class.getDeclaredMethod("refresh");
             refresh.setAccessible(true);
             clock.set(500_000_000);
@@ -595,7 +595,7 @@ final class BedrockNativeContainerScreenTest {
                             ContainerUi.Kind.CHEST_3_ROWS,
                             false,
                             1, List.of());
-            assertThrows(IllegalArgumentException.class, () -> unsupported.prepare(mock(Font.class), 640, 320));
+            assertThrows(IllegalArgumentException.class, () -> unsupported.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
             final var hiddenUnsupported =
                     new BedrockNativeContainerScreen(
                             listener,
@@ -606,7 +606,7 @@ final class BedrockNativeContainerScreenTest {
                             ContainerUi.Kind.CHEST_3_ROWS,
                             false,
                             1, List.of());
-            assertDoesNotThrow(() -> hiddenUnsupported.prepare(mock(Font.class), 640, 320));
+            assertDoesNotThrow(() -> hiddenUnsupported.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
             final var minecraft = Screen.class.getDeclaredField("minecraft");
             minecraft.setAccessible(true);
             minecraft.set(screen, game);
@@ -827,7 +827,7 @@ final class BedrockNativeContainerScreenTest {
                 minecraft.set(screen, game);
                 final var font = Screen.class.getDeclaredField("font");
                 font.setAccessible(true);
-                font.set(screen, mock(Font.class));
+                font.set(screen, mock(Font.class, RETURNS_DEEP_STUBS));
                 when(gui.screen()).thenReturn(screen);
                 try {
                     screen.init(640, 320);
@@ -864,7 +864,7 @@ final class BedrockNativeContainerScreenTest {
         final var ordinary = mock(AbstractContainerScreen.class);
         when(ordinary.getMenu()).thenReturn(menu);
         final var game = mock(Minecraft.class);
-        final var font = mock(Font.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         when(font.split(any(FormattedText.class), anyInt())).thenAnswer(call ->
             List.of(FormattedCharSequence.forward(((FormattedText) call.getArgument(0)).getString(), Style.EMPTY)));
         final var fontField = Minecraft.class.getField("font");
@@ -964,14 +964,14 @@ final class BedrockNativeContainerScreenTest {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), countOneProgram(false), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
-            assertDoesNotThrow(() -> screen.prepare(mock(Font.class), 640, 320));
+            assertDoesNotThrow(() -> screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
             final var scope = BedrockNativeContainerScreen.class.getDeclaredField("actionScope");
             scope.setAccessible(true);
             assertEquals(new ContainerUi.ActionScope(true, java.util.Set.of(9), java.util.Set.of(9)), scope.get(screen));
 
             final var slotDrop = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), countOneProgram(true), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
-            assertThrows(IllegalArgumentException.class, () -> slotDrop.prepare(mock(Font.class), 640, 320));
+            assertThrows(IllegalArgumentException.class, () -> slotDrop.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
 
             final var carriedStack = mock(ItemStack.class);
             when(carriedStack.getCount()).thenReturn(1);
@@ -980,7 +980,7 @@ final class BedrockNativeContainerScreenTest {
             final var carried = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), countOneProgram(false), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
             assertEquals("Native count-one scope cannot own a carried item",
-                    assertThrows(IllegalArgumentException.class, () -> carried.prepare(mock(Font.class), 640, 320)).getMessage());
+                    assertThrows(IllegalArgumentException.class, () -> carried.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320)).getMessage());
         } finally { session.clear(); }
     }
 
@@ -1090,7 +1090,7 @@ final class BedrockNativeContainerScreenTest {
             final var waiting = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, 549);
             final var early = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), logicalShopProgram(true), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, waiting);
-            assertThrows(IllegalStateException.class, () -> early.prepare(mock(Font.class), 640, 320));
+            assertThrows(IllegalStateException.class, () -> early.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
 
             final var contents = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, 549);
             assertFalse(contents.apply(listener, menu, new NativeContainerItems(7, 1, 549, false,
@@ -1101,7 +1101,7 @@ final class BedrockNativeContainerScreenTest {
                     List.of()), List.of()));
             final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), logicalShopProgram(true), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, contents);
-            screen.prepare(mock(Font.class), 640, 320);
+            screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             final var scope = BedrockNativeContainerScreen.class.getDeclaredField("actionScope");
             scope.setAccessible(true);
             assertEquals(new ContainerUi.ActionScope(true, Set.of(487), Set.of(487)), scope.get(screen));
@@ -1135,7 +1135,7 @@ final class BedrockNativeContainerScreenTest {
             // Vanilla input cannot address logical slots, so an ordinary-scope scene keeps the stock chest.
             final var ordinary = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), logicalShopProgram(false), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, contents);
-            assertThrows(IllegalArgumentException.class, () -> ordinary.prepare(mock(Font.class), 640, 320));
+            assertThrows(IllegalArgumentException.class, () -> ordinary.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
         } finally {
             session.clear();
             menu.getSlot(487 % 54).set(ItemStack.EMPTY);

@@ -139,6 +139,15 @@ final class NativeUiFontTest {
         assertEquals(bitmap.y() + 2, smooth.y());
     }
 
+    @Test
+    void roundsLineWidthsUpAfterScalingLikeNative() {
+        // Four smooth H glyphs advance 4 x 5.8034 units; an extra-large title (scale 4) measures ceil(92.85) = 93.
+        assertEquals(93F / 4F, NativeUiFont.lineWidth(4 * 5.8034F, 4), 1.0E-6F);
+        // Java's whole-unit width would round first: ceil(23.21) x 4 = 96, three units wider.
+        assertEquals(10F, NativeUiFont.lineWidth(10, .8F), 1.0E-6F);
+        assertEquals(0F, NativeUiFont.lineWidth(10, 0));
+    }
+
     private static NativeUiLayout.Box layout(final JsonObject root) {
         root.addProperty("anchor_from", "top_left");
         root.addProperty("anchor_to", "top_left");
