@@ -89,8 +89,7 @@ final class BedrockMolang {
 
     BedrockMolang() {
         // Mocha resolves a property on every read, so each query name keeps one bound function.
-        final Map<String, ObjectProperty> bound = new HashMap<>();
-        final ObjectValue query = name -> bound.computeIfAbsent(name, this::queryProperty);
+        final ObjectValue query = new Queries(this);
         this.scope.set("query", query);
         this.scope.set("q", query);
         this.scope.set("variable", this.variables);
@@ -221,19 +220,19 @@ final class BedrockMolang {
         this.variables.set(name, NumberValue.of(value));
     }
 
-    /** The key of a root variable name, for variables written on every frame. */
-    static long variableKey(final String name) {
-        return BedrockMolangVariables.key(name);
+    /** The slot of a root variable name, for variables written on every frame. */
+    static BedrockMolangVariables.Handle variableHandle(final String name) {
+        return BedrockMolangVariables.handle(name);
     }
 
-    /** Keys of the clocks that particles and emitters write on every frame. */
-    static final long PARTICLE_AGE = BedrockMolangVariables.key("particle_age");
-    static final long PARTICLE_LIFETIME = BedrockMolangVariables.key("particle_lifetime");
-    static final long EMITTER_AGE = BedrockMolangVariables.key("emitter_age");
-    static final long EMITTER_LIFETIME = BedrockMolangVariables.key("emitter_lifetime");
+    /** The clocks that particles and emitters write on every frame. */
+    static final BedrockMolangVariables.Handle PARTICLE_AGE = variableHandle("particle_age");
+    static final BedrockMolangVariables.Handle PARTICLE_LIFETIME = variableHandle("particle_lifetime");
+    static final BedrockMolangVariables.Handle EMITTER_AGE = variableHandle("emitter_age");
+    static final BedrockMolangVariables.Handle EMITTER_LIFETIME = variableHandle("emitter_lifetime");
 
-    void variable(final long key, final float value) {
-        this.variables.set(key, NumberValue.of(value));
+    void variable(final BedrockMolangVariables.Handle variable, final float value) {
+        this.variables.set(variable, value);
     }
 
     void binding(final String name, final Map<String, ?> values) {
@@ -314,7 +313,7 @@ final class BedrockMolang {
         if (program == null) return current;
         if (program.expressions() == null) return program.constant();
         final float value = (this.evaluation == null ? this.single : this.evaluation)
-                .eval(program.expressions(), current).getAsNumber();
+                .number(program.expressions(), current);
         // Native Molang converts bad arithmetic results to zero.
         return Float.isFinite(value) ? value : 0;
     }
@@ -481,6 +480,21 @@ final class BedrockMolang {
             return access.object() instanceof IdentifierExpression object
                     && (object.name().equalsIgnoreCase("query")
                             || object.name().equalsIgnoreCase("q"));
+        }
+    }
+
+    /** The query table. Each name keeps one bound function, so compiled calls keep the function they read. */
+    private static final class Queries implements MoLangEngine.StableMembers {
+        private final BedrockMolang runtime;
+        private final Map<String, ObjectProperty> bound = new HashMap<>();
+
+        private Queries(final BedrockMolang runtime) {
+            this.runtime = runtime;
+        }
+
+        @Override
+        public ObjectProperty getProperty(final String name) {
+            return this.bound.computeIfAbsent(name, this.runtime::queryProperty);
         }
     }
 }

@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.util.MoLangEngine;
+import net.raphimc.viabedrock.api.util.MoLangSlots;
 import org.redlance.mocha.runtime.value.NumberValue;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.ObjectProperty;
@@ -21,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Native hashed variables copy struct values and retain case-sensitive members. */
 // Mocha assignments dispatch only to MutableObjectBinding, including nested member writes.
-final class BedrockMolangVariables extends MutableObjectBinding implements MoLangEngine.KeyedMembers {
+final class BedrockMolangVariables extends MutableObjectBinding implements MoLangEngine.KeyedMembers, MoLangEngine.SlottedMembers {
     /**
      * Native Molang reads a variable or member that was never assigned as zero. It must also stay traversable,
      * because vanilla controllers index arrays with a variable path that only exists on some variants, such as
@@ -32,7 +33,14 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
     // Expressions use a fixed set of names, and every variable read otherwise built and hashed a new string.
     private static final Map<String, Long> ROOT_HASHES = new ConcurrentHashMap<>();
     private static final Map<String, Long> MEMBER_HASHES = new ConcurrentHashMap<>();
-    private final Long2ObjectOpenHashMap<ObjectProperty> properties = new Long2ObjectOpenHashMap<>();
+    /*
+     * Every root variable hash gets one process-wide slot, so compiled scripts read and write an array instead of
+     * a hash map and store numbers without boxing them. Servers can send arbitrary hashes, so the registry is
+     * bounded and later hashes use the overflow map.
+     */
+    private static final MoLangSlots.Registry<Long> SLOTS = new MoLangSlots.Registry<>(1 << 16);
+    private final MoLangSlots slots = new MoLangSlots();
+    private final Long2ObjectOpenHashMap<ObjectProperty> overflow = new Long2ObjectOpenHashMap<>();
     // Names come from parsed scripts, so a scope resolves each name instance's hash once. Paths split at runtime
     // bring new instances, so the cache stays small and starts over when full.
     private final Map<String, Long> hashes = new IdentityHashMap<>();
@@ -62,6 +70,12 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
         return rootHash(name);
     }
 
+    /** A root variable the host writes on every frame, resolved to its slot once. */
+    static Handle handle(final String name) {
+        final long key = rootHash(name);
+        return new Handle(key, SLOTS.index(key));
+    }
+
     private Long hash(final String name) {
         Long hash = this.hashes.get(name);
         if (hash == null) {
@@ -89,7 +103,10 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
 
     @Override
     public ObjectProperty property(final long key) {
-        return this.properties.getOrDefault(key, UNSET_PROPERTY);
+        final int slot = SLOTS.find(key);
+        if (slot < 0) return this.overflow.getOrDefault(key, UNSET_PROPERTY);
+        final Value value = this.slots.value(slot);
+        return value == null ? UNSET_PROPERTY : ObjectProperty.property(value, false);
     }
 
     @Override
@@ -97,6 +114,51 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
         if (this.blocked()) return false;
         this.put(key, value);
         return true;
+    }
+
+    @Override
+    public int memberSlot(final String name) {
+        return SLOTS.index(rootHash(name));
+    }
+
+    /** Every slot reads as a member, because an unset variable reads as the unset value. */
+    @Override
+    public boolean has(final int slot) {
+        return true;
+    }
+
+    @Override
+    public float number(final int slot) {
+        return this.slots.number(slot);
+    }
+
+    @Override
+    public boolean test(final int slot) {
+        return this.slots.test(slot);
+    }
+
+    @Override
+    public Value value(final int slot) {
+        final Value value = this.slots.value(slot);
+        return value == null ? UNSET : value;
+    }
+
+    @Override
+    public boolean set(final int slot, final Value value) {
+        if (this.blocked()) return false;
+        this.slots.set(slot, value == null ? null : copy(value));
+        return true;
+    }
+
+    @Override
+    public boolean set(final int slot, final float number) {
+        if (this.blocked()) return false;
+        this.slots.set(slot, number);
+        return true;
+    }
+
+    boolean set(final Handle handle, final float number) {
+        return handle.slot() >= 0 ? this.set(handle.slot(), number) : this.set(handle.key(), NumberValue.of(number));
     }
 
     void setPath(final String name, final Value value) {
@@ -113,12 +175,15 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
     }
 
     private void put(final long hash, final Value value) {
-        if (value == null) this.properties.remove(hash);
-        else this.properties.put(hash, ObjectProperty.property(copy(value), false));
+        final int slot = SLOTS.index(hash);
+        if (slot >= 0) this.slots.set(slot, value == null ? null : copy(value));
+        else if (value == null) this.overflow.remove(hash);
+        else this.overflow.put(hash, ObjectProperty.property(copy(value), false));
     }
 
     void setAllFrom(final BedrockMolangVariables source) {
-        source.properties.long2ObjectEntrySet().fastForEach(entry -> this.put(entry.getLongKey(), entry.getValue().value()));
+        this.slots.putAll(source.slots, BedrockMolangVariables::copy);
+        source.overflow.long2ObjectEntrySet().fastForEach(entry -> this.put(entry.getLongKey(), entry.getValue().value()));
     }
 
     void apply(final MolangVariables source) {
@@ -203,5 +268,9 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
             else this.properties.put(key, ObjectProperty.property(copy(value), false));
             return true;
         }
+    }
+
+    /** A root variable's key with its slot, or -1 when the registry was full. */
+    record Handle(long key, int slot) {
     }
 }

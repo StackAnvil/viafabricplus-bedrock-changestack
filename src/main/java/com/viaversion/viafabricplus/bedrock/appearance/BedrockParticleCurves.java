@@ -19,13 +19,13 @@ import java.util.TreeMap;
 /** Particle render curves, including the target client's evaluation order and float arithmetic. */
 final class BedrockParticleCurves {
 
-    // Particles apply every curve on each render, so the variables are written through precomputed keys in name order.
+    // Particles apply every curve on each render, so the variables are written through precomputed slots in name order.
     private final Curve[] order;
-    private final long[] keys;
+    private final BedrockMolangVariables.Handle[] keys;
 
     private BedrockParticleCurves(final Map<String, Curve> curves) {
         this.order = curves.values().toArray(Curve[]::new);
-        this.keys = curves.keySet().stream().mapToLong(BedrockMolang::variableKey).toArray();
+        this.keys = curves.keySet().stream().map(BedrockMolang::variableHandle).toArray(BedrockMolangVariables.Handle[]::new);
     }
 
     static BedrockParticleCurves read(final JsonElement value) throws IOException {
