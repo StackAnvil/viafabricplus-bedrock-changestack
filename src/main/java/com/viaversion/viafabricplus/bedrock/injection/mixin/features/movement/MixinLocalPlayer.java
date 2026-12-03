@@ -83,6 +83,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LocalPlayer.class)
 public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture, IBedrockRidingJump, IBedrockTeleportTravel, PhysicalStateAccess.Local {
@@ -193,13 +194,48 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         super(level, profile);
     }
 
+    @Unique
+    private float viaFabricPlusBedrock$escapeBodyHeight = Float.NaN;
+
+    @Shadow
+    private void moveTowardsClosestSpace(final double x, final double z) {
+    }
+
     @Inject(method = "moveTowardsClosestSpace", at = @At("HEAD"), cancellable = true)
-    private void respectNativeBlockEscapeFlag(final double x, final double z, final CallbackInfo ci) {
-        if (!BedrockInputPermissions.isBedrockConnection()) return;
+    private void deferBlockEscapeToNativePosture(final double x, final double z, final CallbackInfo ci) {
+        // aiStep escapes before the posture trigger; applyInput runs it again after the trigger.
+        if (BedrockInputPermissions.isBedrockConnection() && Float.isNaN(this.viaFabricPlusBedrock$escapeBodyHeight)) ci.cancel();
+    }
+
+    @Inject(method = "suffocatesAt", at = @At("HEAD"), cancellable = true)
+    private void probeNativePostureBody(final BlockPos column, final CallbackInfoReturnable<Boolean> cir) {
+        if (!Float.isNaN(this.viaFabricPlusBedrock$escapeBodyHeight)) {
+            cir.setReturnValue(this.level().collidesWithSuffocatingBlock(this,
+                    BedrockPlayerPosture.escapeProbe(this.getBoundingBox(), column, this.viaFabricPlusBedrock$escapeBodyHeight)));
+        }
+    }
+
+    /**
+     * Native UpdateDepenetration (0x147b43fe0) enables the push out of blocks only for actor flag 109, which BDS keeps
+     * on players. It runs in the movement systems after the posture trigger, so a player whose head cell fills crawls
+     * in place, and a player inside a block for its whole crawling body is pushed out.
+     */
+    @Unique
+    private void viaFabricPlusBedrock$escapeTowardsClosestSpace() {
+        if (this.noPhysics || this.isPassenger()) return;
         final var actor = BedrockActorState.state(this.getUUID());
-        // Native overlap kernel 0x14901c270 schedules escape only for actor flag 109.
-        // Java otherwise replaces horizontal motion whenever a corner overlaps a block.
-        if (actor != null && !actor.flags().contains(ActorFlags.PUSH_TOWARDS_CLOSEST_SPACE)) ci.cancel();
+        if (actor != null && !actor.flags().contains(ActorFlags.PUSH_TOWARDS_CLOSEST_SPACE)) return;
+        this.viaFabricPlusBedrock$escapeBodyHeight = BedrockPlayerPosture.bodyHeight(this.viaFabricPlusBedrock$posture,
+                BedrockPlayerPosture.sneakShape());
+        try {
+            final double offset = this.getBbWidth() * 0.35D;
+            this.moveTowardsClosestSpace(this.getX() - offset, this.getZ() + offset);
+            this.moveTowardsClosestSpace(this.getX() - offset, this.getZ() - offset);
+            this.moveTowardsClosestSpace(this.getX() + offset, this.getZ() - offset);
+            this.moveTowardsClosestSpace(this.getX() + offset, this.getZ() + offset);
+        } finally {
+            this.viaFabricPlusBedrock$escapeBodyHeight = Float.NaN;
+        }
     }
 
     @Inject(method = "rideTick", at = @At("RETURN"))
@@ -325,6 +361,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                             this.isInWater(), this.xxa * this.xxa + this.zza * this.zza, true));
             this.setSwimming(this.viaFabricPlusBedrock$posture.swimming());
             this.setShiftKeyDown(this.viaFabricPlusBedrock$posture.sneaking());
+            this.viaFabricPlusBedrock$escapeTowardsClosestSpace();
         }
     }
 
