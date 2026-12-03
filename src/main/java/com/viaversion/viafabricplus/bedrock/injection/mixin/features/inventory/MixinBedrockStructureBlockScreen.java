@@ -1,0 +1,158 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
+
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockStructureBlockSettings;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorControls;
+import com.viaversion.viafabricplus.bedrock.screen.StructureBlockSettingsPayload;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.StructureBlockEditScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.StructureBlockEntity;
+import net.minecraft.world.level.block.state.properties.StructureMode;
+import net.raphimc.viabedrock.api.model.StructureBlockSettings;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/** Adds the native structure editor settings that Java's screen has no fields for, and sends them with each edit. */
+@Mixin(StructureBlockEditScreen.class)
+public abstract class MixinBedrockStructureBlockScreen extends Screen {
+    /**
+     * The free row left of Include Entities in both modes: below the size or integrity boxes, which end at 140, and above
+     * the mode caption that Java draws at 174. The row ends before the Include Entities label.
+     */
+    @Unique private static final int ROW_Y = 155;
+    @Unique private static final int ROW_HEIGHT = 18;
+    @Unique private static final int LABEL_Y = 145;
+    @Unique private static final int LABEL_COLOR = 0xFFA0A0A0;
+    @Shadow @Final private StructureBlockEntity structure;
+    @Unique private boolean viaFabricPlusBedrock$loaded;
+    @Unique private boolean viaFabricPlusBedrock$removeBlocks;
+    @Unique private int viaFabricPlusBedrock$redstoneSaveMode;
+    @Unique private int viaFabricPlusBedrock$animationMode;
+    @Unique private float viaFabricPlusBedrock$animationSeconds;
+    @Unique private CycleButton<Boolean> viaFabricPlusBedrock$removeBlocksButton;
+    @Unique private CycleButton<Integer> viaFabricPlusBedrock$redstoneButton;
+    @Unique private CycleButton<Integer> viaFabricPlusBedrock$animationButton;
+    @Unique private EditBox viaFabricPlusBedrock$animationTime;
+
+    protected MixinBedrockStructureBlockScreen(final Component title) {
+        super(title);
+    }
+
+    @Inject(method = "init", at = @At("TAIL"))
+    private void addNativeSettings(final CallbackInfo ci) {
+        this.viaFabricPlusBedrock$removeBlocksButton = null;
+        if (!BedrockInputPermissions.isBedrockConnection() || !ClientPlayNetworking.canSend(StructureBlockSettingsPayload.TYPE)) return;
+        if (!this.viaFabricPlusBedrock$loaded) {
+            final var settings = (IBedrockStructureBlockSettings) this.structure;
+            this.viaFabricPlusBedrock$removeBlocks = settings.viaFabricPlusBedrock$removeBlocks();
+            this.viaFabricPlusBedrock$redstoneSaveMode = settings.viaFabricPlusBedrock$redstoneSaveMode();
+            this.viaFabricPlusBedrock$animationMode = settings.viaFabricPlusBedrock$animationMode();
+            this.viaFabricPlusBedrock$animationSeconds = settings.viaFabricPlusBedrock$animationSeconds();
+            this.viaFabricPlusBedrock$loaded = true;
+        }
+        final int left = this.width / 2 - 154;
+        this.viaFabricPlusBedrock$removeBlocksButton = this.addRenderableWidget(CycleButton.booleanBuilder(
+                        Component.translatable("structure_block.viafabricplus.remove"), Component.translatable("structure_block.viafabricplus.off"),
+                        this.viaFabricPlusBedrock$removeBlocks)
+                .displayOnlyValue()
+                .create(left, ROW_Y, 76, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.remove_blocks"),
+                        (button, value) -> this.viaFabricPlusBedrock$removeBlocks = value));
+        this.viaFabricPlusBedrock$redstoneButton = this.addRenderableWidget(CycleButton.<Integer>builder(mode -> Component.translatable(mode == 0
+                        ? "structure_block.viafabricplus.save_to_memory" : "structure_block.viafabricplus.save_to_disk"), this.viaFabricPlusBedrock$redstoneSaveMode)
+                .withValues(0, 1)
+                .displayOnlyValue()
+                .create(left + 80, ROW_Y, 144, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.redstone_save_mode"),
+                        (button, value) -> this.viaFabricPlusBedrock$redstoneSaveMode = value));
+        this.viaFabricPlusBedrock$animationButton = this.addRenderableWidget(CycleButton.<Integer>builder(mode -> Component.translatable(switch (mode) {
+                    case 1 -> "structure_block.viafabricplus.place_by_layer";
+                    case 2 -> "structure_block.viafabricplus.place_by_block";
+                    default -> "structure_block.viafabricplus.place_by_none";
+                }), this.viaFabricPlusBedrock$animationMode)
+                .withValues(0, 1, 2)
+                .displayOnlyValue()
+                .create(left + 80, ROW_Y, 100, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.animation_mode"),
+                        (button, value) -> this.viaFabricPlusBedrock$animationMode = value));
+        final var time = new EditBox(this.font, left + 184, ROW_Y, 40, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.animation_time"));
+        time.setMaxLength(8);
+        time.setValue(this.viaFabricPlusBedrock$secondsText());
+        time.setHint(Component.translatable("structure_block.viafabricplus.animation_time_tip"));
+        time.setTooltip(Tooltip.create(Component.translatable("structure_block.viafabricplus.animation_time")));
+        time.setResponder(text -> {
+            final Float seconds = NativeStructureEditorControls.animationSeconds(text);
+            if (seconds != null) this.viaFabricPlusBedrock$animationSeconds = seconds;
+            else if (text.isEmpty()) this.viaFabricPlusBedrock$animationSeconds = 0F;
+            else time.setValue(this.viaFabricPlusBedrock$secondsText());
+        });
+        this.viaFabricPlusBedrock$animationTime = this.addRenderableWidget(time);
+        this.viaFabricPlusBedrock$showFor(this.structure.getMode());
+    }
+
+    @Unique
+    private String viaFabricPlusBedrock$secondsText() {
+        final float seconds = this.viaFabricPlusBedrock$animationSeconds;
+        return seconds == Math.rint(seconds) ? Integer.toString((int) seconds) : Float.toString(seconds);
+    }
+
+    @Inject(method = "updateMode", at = @At("TAIL"))
+    private void showNativeSettings(final StructureMode mode, final CallbackInfo ci) {
+        this.viaFabricPlusBedrock$showFor(mode);
+    }
+
+    @Unique
+    private void viaFabricPlusBedrock$showFor(final StructureMode mode) {
+        if (this.viaFabricPlusBedrock$removeBlocksButton == null) return;
+        final Set<NativeStructureEditorControls> shown = NativeStructureEditorControls.shownIn(mode);
+        show(this.viaFabricPlusBedrock$removeBlocksButton, shown.contains(NativeStructureEditorControls.REMOVE_BLOCKS));
+        show(this.viaFabricPlusBedrock$redstoneButton, shown.contains(NativeStructureEditorControls.REDSTONE_SAVE_MODE));
+        show(this.viaFabricPlusBedrock$animationButton, shown.contains(NativeStructureEditorControls.ANIMATION_MODE));
+        show(this.viaFabricPlusBedrock$animationTime, shown.contains(NativeStructureEditorControls.ANIMATION_TIME));
+    }
+
+    @Unique
+    private static void show(final AbstractWidget widget, final boolean visible) {
+        widget.visible = visible;
+        widget.active = visible;
+    }
+
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void labelNativeSettings(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta,
+                                     final CallbackInfo ci) {
+        if (this.viaFabricPlusBedrock$removeBlocksButton == null || !this.viaFabricPlusBedrock$removeBlocksButton.visible) return;
+        graphics.text(this.font, Component.translatable("structure_block.viafabricplus.remove_blocks"),
+                this.viaFabricPlusBedrock$removeBlocksButton.getX() + 1, LABEL_Y, LABEL_COLOR);
+        final boolean save = this.viaFabricPlusBedrock$redstoneButton.visible;
+        graphics.text(this.font, Component.translatable(save ? "structure_block.viafabricplus.redstone_save_mode"
+                        : "structure_block.viafabricplus.animation_mode"),
+                (save ? this.viaFabricPlusBedrock$redstoneButton : this.viaFabricPlusBedrock$animationButton).getX() + 1, LABEL_Y, LABEL_COLOR);
+    }
+
+    @Inject(method = "sendToServer", at = @At("HEAD"))
+    private void sendNativeSettings(final StructureBlockEntity.UpdateType type, final CallbackInfoReturnable<Boolean> cir) {
+        if (this.viaFabricPlusBedrock$removeBlocksButton == null) return;
+        final var position = this.structure.getBlockPos();
+        ClientPlayNetworking.send(new StructureBlockSettingsPayload(new StructureBlockSettings(
+                new BlockPosition(position.getX(), position.getY(), position.getZ()), this.viaFabricPlusBedrock$removeBlocks,
+                this.viaFabricPlusBedrock$redstoneSaveMode, this.viaFabricPlusBedrock$animationMode,
+                this.viaFabricPlusBedrock$animationSeconds)));
+    }
+}
