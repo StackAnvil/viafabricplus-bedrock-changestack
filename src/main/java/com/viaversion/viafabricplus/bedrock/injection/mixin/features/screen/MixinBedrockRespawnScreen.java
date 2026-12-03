@@ -9,6 +9,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenKeys;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenStages;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenUpdates;
 import net.minecraft.client.gui.ActiveTextCollector;
@@ -106,6 +107,12 @@ public abstract class MixinBedrockRespawnScreen extends Screen {
                                        final CallbackInfoReturnable<Boolean> cir) {
         if (event.button() == BedrockDeathScreenStages.GAME_MENU_MOUSE_BUTTON
                 && BedrockInputPermissions.isBedrockConnection() && this.bedrockOpenGameMenu()) cir.setReturnValue(true);
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        if (BedrockInputPermissions.isBedrockConnection()) BedrockDeathScreenKeys.closed();
     }
 
     @Override
