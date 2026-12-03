@@ -110,6 +110,15 @@ public abstract class MixinEntity {
         if (bounds.get() != null) entity.setBoundingBox(bounds.get());
     }
 
+    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;equal(DD)Z"), require = 2, allow = 2)
+    private boolean finalizeNativeHorizontalContact(final double requested, final double resolved, final Operation<Boolean> original) {
+        // Java ignores differences below 1.0E-5, so a native snap onto a face would keep the motion it stopped.
+        if ((Object) this instanceof LocalPlayer player && BedrockGroundState.applies(player)) {
+            return !BedrockGroundState.contact((float) requested, (float) resolved);
+        }
+        return original.call(requested, resolved);
+    }
+
     @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setOnGroundWithMovement(ZZLnet/minecraft/world/phys/Vec3;)V"))
     private void finalizeNativeGround(final Entity entity, final boolean ground, final boolean horizontalCollision, final Vec3 movement,
                                       final Operation<Void> original, @Local(argsOnly = true) final Vec3 requested) {

@@ -8,7 +8,10 @@ package com.viaversion.viafabricplus.bedrock.movement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture.SneakShape;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.model.CollisionContact;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -55,6 +58,35 @@ class BedrockDepenetrationTest {
         // An axis blocked on both sides stops; a blocked offset side turns to the free side.
         assertPush(-0.1F, 0F, 55.3, 10.6, world(55, 10, 0, 1, 0, -1));
         assertPush(0.1F, 0F, 65.3, 10.5, world(65, 10, -1, 0, 0, 1, 0, -1));
+    }
+
+    @Test
+    void stopsOnTheColumnFaceThatTheLastPushReaches() {
+        // Native x per tick at a column free only on x, with the body 0.2 toward -x. The last full push ends 7.6E-6
+        // inside the face. ActorMove snaps the body onto it, FinalizeMove flags the x collision and the player stays.
+        final List<AABB> world = world(35, 10, 0, 1, 0, -1);
+        final List<CollisionContact.Box> obstacles = new ArrayList<>();
+        for (final AABB box : world) {
+            obstacles.add(new CollisionContact.Box((float) box.minX, (float) box.minY, (float) box.minZ,
+                    (float) box.maxX, (float) box.maxY, (float) box.maxZ));
+        }
+        final float x = 34.800007F;
+        final float z = 10.6F;
+        AABB box = new AABB(x - 0.3F, 121F, z - 0.3F, x + 0.3F, 121F + STANDING, z + 0.3F);
+        double motionX = -0.1 * 0.546;
+        for (final float expected : new float[]{34.700001F, 34.700001F, 34.700001F}) {
+            motionX = BedrockDepenetration.accumulate(motionX, BedrockDepenetration.push(box, world).x);
+            final float request = (float) motionX;
+            final Position3f recovered = CollisionContact.recover(new CollisionContact.Box((float) box.minX, (float) box.minY,
+                    (float) box.minZ, (float) box.maxX, (float) box.maxY, (float) box.maxZ), new Position3f(request, -0.0784F, 0F),
+                    obstacles, new Position3f(0.01F, 0.01F, 0.01F));
+            // Without a recovery, the deep column overlap does not block and the floor stops the fall.
+            final float resolved = recovered == null ? request : recovered.x();
+            final var moved = BedrockMovementPosition.advance(box, new Vec3(resolved, 0, 0));
+            box = moved.bounds();
+            motionX = BedrockGroundState.contact(request, resolved) ? 0 : motionX * 0.546;
+            assertEquals(expected, (float) moved.position().x);
+        }
     }
 
     @Test

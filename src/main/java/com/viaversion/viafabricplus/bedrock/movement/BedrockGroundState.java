@@ -10,9 +10,9 @@ import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContex
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/** Native FinalizeMove callback 0x145dd9980 ground membership update. */
+/** Native FinalizeMove callback 0x145dd9980 ground membership and collision axes. */
 public final class BedrockGroundState {
-    private static final float VERTICAL_CONTACT = 0x1.0p-23F;
+    private static final float CONTACT = 0x1.0p-23F;
 
     private BedrockGroundState() {
     }
@@ -28,9 +28,14 @@ public final class BedrockGroundState {
      * request keeps the previous state, including negative zero. Any other request clears it.
      */
     public static boolean ground(final boolean previous, final float requestedY, final float resolvedY) {
-        if (Math.abs(requestedY - resolvedY) > VERTICAL_CONTACT) {
+        if (contact(requestedY, resolvedY)) {
             return requestedY < 0F;
         }
         return requestedY == 0F && previous;
+    }
+
+    /** An axis collides when collision changed its request by more than 2^-23, as FinalizeMove compares each axis. */
+    public static boolean contact(final float requested, final float resolved) {
+        return Math.abs(requested - resolved) > CONTACT;
     }
 }
