@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
 import net.minecraft.util.Mth;
+import org.joml.Vector4f;
 
 /** Inputs to the classic Bedrock 1.26.60 light-image builders. */
 public final class BedrockLightmapMath {
@@ -66,6 +67,18 @@ public final class BedrockLightmapMath {
     public static float nightVision(final int duration) {
         if (duration == -1 || duration > 200) return 1F;
         return Mth.sin((duration - 1F) * (float) Math.PI * 0.2F) * 0.3F + 0.7F;
+    }
+
+    /**
+     * Brightens lava fog by night vision. Unlike Java, native normalizes a fog color with a zero channel and ignores
+     * blindness and darkness here: paired 1.26.60.5 Fancy frames draw lava fog (76, 13, 0) as (255, 43, 0) with night
+     * vision alone and with either effect.
+     */
+    public static void lavaNightVision(final Vector4f color, final float strength) {
+        final float maximum = Math.max(color.x, Math.max(color.y, color.z));
+        if (maximum <= 0F) return;
+        final float gain = Mth.lerp(strength, 1F, 1F / maximum);
+        color.set(color.x * gain, color.y * gain, color.z * gain, color.w);
     }
 
     public static float darknessPulse(final long worldTick, final float partialTick, final float intensity) {

@@ -11,8 +11,11 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.fog.environment.BlindnessFogEnvironment;
 import net.minecraft.client.renderer.fog.environment.FogEnvironment;
@@ -21,7 +24,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import org.spongepowered.asm.mixin.Mixin;
+import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(FogRenderer.class)
 public abstract class MixinBedrockVisionFog {
@@ -55,6 +61,16 @@ public abstract class MixinBedrockVisionFog {
         final float maximum = original.call(red, greenBlue);
         // Current native controls cap reciprocal brightness at 255, including the first two daytime expiry steps.
         return visibility.get() != null ? Math.max(maximum, 1F / 255F) : maximum;
+    }
+
+    @Inject(method = "computeFogColor", at = @At("TAIL"))
+    private void brightenLavaFog(final Camera camera, final float partialTicks, final ClientLevel level, final int renderDistance,
+                                 final float darkenWorldAmount, final Vector4f dest, final CallbackInfo ci) {
+        if (camera.getFluidInCamera() != FogType.LAVA || BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == null
+            || !(camera.entity() instanceof LivingEntity living) || !living.hasEffect(MobEffects.NIGHT_VISION)) return;
+        // Java already brightened a color without a zero channel when darkness is absent.
+        if (!living.hasEffect(MobEffects.DARKNESS) && dest.x != 0F && dest.y != 0F && dest.z != 0F) return;
+        BedrockLightmapMath.lavaNightVision(dest, GameRenderer.nightVisionScale(living, partialTicks));
     }
 
 }

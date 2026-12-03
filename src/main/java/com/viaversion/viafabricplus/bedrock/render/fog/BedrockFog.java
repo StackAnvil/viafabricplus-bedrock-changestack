@@ -116,11 +116,10 @@ public final class BedrockFog {
         FogTransition transition = FogTransition.NONE;
         if (water) {
             transition = FogStack.resolveTransition(SESSION.snapshot(), medium, biomeKeys, distance);
-            transition = transition.withInitial(modulate(transition.initial(), dimension, time));
         }
         // Native multiplies the target color by the submerged dim (0x145373c82) before the blend at 0x145373e20.
         final float dim = SUBMERGED.factor(Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
-        final FogSetting modulated = modulate(target, dimension, time);
+        final FogSetting modulated = modulate(target, dimension, medium, time);
         frame = STATE.advance(water, fluid == FogType.LAVA, fluid == FogType.POWDER_SNOW,
             modulated.withColor(modulated.red() * dim, modulated.green() * dim, modulated.blue() * dim),
             transition, seconds, (float) camera.position().y, level.getSeaLevel());
@@ -167,9 +166,23 @@ public final class BedrockFog {
         return frame != null && camera.getFluidInCamera() == FogType.WATER;
     }
 
-    private static FogSetting modulate(final FogSetting setting, final @Nullable Dimension dimension, final long time) {
-        final Vector3f rgb = color(new Vector3f(setting.red(), setting.green(), setting.blue()), dimension, time);
+    private static FogSetting modulate(final FogSetting setting, final @Nullable Dimension dimension, final String medium,
+                                       final long time) {
+        final Vector3f rgb = mediumColor(new Vector3f(setting.red(), setting.green(), setting.blue()), dimension, medium, time);
         return setting.withColor(rgb.x, rgb.y, rgb.z);
+    }
+
+    /**
+     * Applies the Overworld clock modulation to every medium except water and lava. Paired Fancy frames of the
+     * 1.26.60.5 client draw lava fog (76, 13, 0) at noon and at midnight, and its underwater fog keeps the same
+     * channel ratios at midnight; only the submerged dim and underwater brightening darken them. Powder snow frames
+     * match native at noon and midnight with the modulation, so it keeps it.
+     */
+    static Vector3f mediumColor(final Vector3f rgb, final @Nullable Dimension dimension, final String medium, final long time) {
+        return switch (medium) {
+            case "water", "lava", "lava_resistance" -> rgb;
+            default -> color(rgb, dimension, time);
+        };
     }
 
     private static void clearFrame() {

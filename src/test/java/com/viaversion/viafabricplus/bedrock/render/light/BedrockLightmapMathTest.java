@@ -1,5 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -80,5 +81,23 @@ class BedrockLightmapMathTest {
         assertEquals(0.2F, BedrockLightmapMath.darknessPulse(0L, 0F, 1F, true));
         assertEquals(0.45F, BedrockLightmapMath.darknessPulse(0L, 0F, 1F, false));
         assertEquals(0F, BedrockLightmapMath.darknessPulse(40L, 0F, 1F, true));
+    }
+
+    @Test
+    void nightVisionNormalizesLavaFogDespiteItsZeroBlueChannel() {
+        // Native draws (76, 13, 0) lava fog as (255, 43, 0) with full night vision.
+        final var full = new Vector4f(76F / 255F, 13F / 255F, 0F, 1F);
+        BedrockLightmapMath.lavaNightVision(full, 1F);
+        assertEquals(255, (int) (full.x * 255F + 0.0001F));
+        assertEquals(43, (int) (full.y * 255F));
+        assertEquals(0F, full.z);
+        assertEquals(1F, full.w);
+        final var flicker = new Vector4f(0.4F, 0.1F, 0F, 1F);
+        BedrockLightmapMath.lavaNightVision(flicker, 0.5F);
+        assertEquals(0.7F, flicker.x, 0.00001F);
+        assertEquals(0.175F, flicker.y, 0.00001F);
+        final var black = new Vector4f(0F, 0F, 0F, 1F);
+        BedrockLightmapMath.lavaNightVision(black, 1F);
+        assertEquals(new Vector4f(0F, 0F, 0F, 1F), black);
     }
 }

@@ -36,6 +36,19 @@ class BedrockFogTest {
     }
 
     @Test
+    void waterAndLavaFogKeepTheirColorAtMidnight() {
+        // Native draws dimmed lava fog as (76, 13, 0) at noon and at midnight.
+        for (final String medium : new String[]{"water", "lava", "lava_resistance"}) {
+            final var color = BedrockFog.mediumColor(new Vector3f(0.3F, 0.05F, 0F), Dimension.OVERWORLD, medium, 18000);
+            assertEquals(new Vector3f(0.3F, 0.05F, 0F), color);
+        }
+        for (final String medium : new String[]{"air", "weather", "powder_snow"}) {
+            assertEquals(BedrockFog.color(rgb(0x204060), Dimension.OVERWORLD, 18000),
+                BedrockFog.mediumColor(rgb(0x204060), Dimension.OVERWORLD, medium, 18000));
+        }
+    }
+
+    @Test
     void sunsetFogWarmsWhenLookingTowardTheSunAndFadesInRain() {
         final var base = new Vector3f(0.2F, 0.4F, 0.6F);
         final var west = new Vector3f(base);
