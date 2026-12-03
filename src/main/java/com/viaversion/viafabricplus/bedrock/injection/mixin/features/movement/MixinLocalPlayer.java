@@ -54,6 +54,8 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockDepenetration;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockSprintCollision;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -405,6 +407,34 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         return this.isSprintingPossible(allowedInShallowWater || BedrockInputPermissions.isBedrockConnection());
     }
 
+    @Shadow private boolean wasSprinting;
+
+    /** Whether the last self move stopped short along its dominant horizontal axis, by the native sprint wall check. */
+    @Unique private boolean viaFabricPlusBedrock$sprintBlocked;
+
+    @ModifyExpressionValue(method = "shouldStopRunSprinting", at = @At(value = "FIELD", target = "Lnet/minecraft/client/player/LocalPlayer;horizontalCollision:Z"))
+    private boolean stopSprintWhenTheWallHoldsTheMove(final boolean horizontalCollision) {
+        return BedrockInputPermissions.isBedrockConnection() ? this.viaFabricPlusBedrock$sprintBlocked : horizontalCollision;
+    }
+
+    @ModifyExpressionValue(method = "shouldStopRunSprinting", at = @At(value = "FIELD", target = "Lnet/minecraft/client/player/LocalPlayer;minorHorizontalCollision:Z"))
+    private boolean ignoreJavaMinorCollision(final boolean minorHorizontalCollision) {
+        return !BedrockInputPermissions.isBedrockConnection() && minorHorizontalCollision;
+    }
+
+    @ModifyReturnValue(method = "shouldStopRunSprinting", at = @At("RETURN"))
+    private boolean reportSprintRestartedAndStopped(final boolean stop) {
+        // A sprint that aiStep started this tick never reaches sendIsSprintingIfNeeded. Native reports the
+        // restart for the held key and the stop in the same input, every tick that the wall holds the player.
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        if (stop && !this.wasSprinting && BedrockInputPermissions.isBedrockConnection() && !PhysicalReplayContext.replaying()
+                && player.connection.hasClientLoaded()) {
+            player.connection.send(new ServerboundPlayerCommandPacket(player, ServerboundPlayerCommandPacket.Action.START_SPRINTING));
+            player.connection.send(new ServerboundPlayerCommandPacket(player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
+        }
+        return stop;
+    }
+
     @Shadow private boolean crouching;
     @Shadow private int sprintTriggerTime;
     @Shadow private int jumpRidingTicks;
@@ -418,7 +448,12 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @WrapMethod(method = "move")
     private void retainCompleteLocalWorldMovement(final MoverType type, final Vec3 motion, final Operation<Void> original) {
+        final double x = this.getX();
+        final double z = this.getZ();
         BedrockPhysicalReplay.motion((LocalPlayer) (Object) this, () -> original.call(type, motion));
+        if (type == MoverType.SELF) {
+            this.viaFabricPlusBedrock$sprintBlocked = BedrockSprintCollision.blocksSprint(motion.x, motion.z, this.getX() - x, this.getZ() - z);
+        }
     }
 
     @WrapMethod(method = "aiStep")
@@ -584,6 +619,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         state.capture(PhysicsField.ITEM_USE_SCALE, this.viaFabricPlusBedrock$itemUseScale, value -> this.viaFabricPlusBedrock$itemUseScale = value);
         state.capture(PhysicsField.CROUCHING, this.crouching, value -> this.crouching = value);
         state.capture(PhysicsField.SPRINT_TRIGGER_TIME, this.sprintTriggerTime, value -> this.sprintTriggerTime = value);
+        state.capture(PhysicsField.SPRINT_BLOCKED, this.viaFabricPlusBedrock$sprintBlocked, value -> this.viaFabricPlusBedrock$sprintBlocked = value);
         state.capture(PhysicsField.JUMP_RIDING_TICKS, this.jumpRidingTicks, value -> this.jumpRidingTicks = value);
         state.capture(PhysicsField.JUMP_RIDING_SCALE, this.jumpRidingScale, value -> this.jumpRidingScale = value);
         state.capture(PhysicsField.AUTO_JUMP_ENABLED, this.autoJumpEnabled, value -> this.autoJumpEnabled = value);
@@ -593,7 +629,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     private enum PhysicsField {
         PERMISSIONS, GAME_MODE, INPUT, POSTURE, SERVER_CRAWLING, WAS_SWIMMING, INPUT_IN_WATER, GROUND_JUMP, SNEAKING_INPUT, SNEAKING_SCALE, ITEM_USE_SCALE,
-        CROUCHING, SPRINT_TRIGGER_TIME, JUMP_RIDING_TICKS, JUMP_RIDING_SCALE, AUTO_JUMP_ENABLED, AUTO_JUMP_TIME, WAS_FALL_FLYING
+        CROUCHING, SPRINT_TRIGGER_TIME, SPRINT_BLOCKED, JUMP_RIDING_TICKS, JUMP_RIDING_SCALE, AUTO_JUMP_ENABLED, AUTO_JUMP_TIME, WAS_FALL_FLYING
     }
 
 }

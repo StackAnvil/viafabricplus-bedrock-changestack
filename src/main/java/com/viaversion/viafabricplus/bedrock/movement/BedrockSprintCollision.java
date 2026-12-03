@@ -1,0 +1,27 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.movement;
+
+/**
+ * The wall check of native 1.26.60.5 IntentSprintTriggerSystem (per-entity callback 0x14b341890).
+ * Native keeps a sprint while the last move covered at least 5e-5 blocks along the dominant horizontal
+ * axis of its requested movement. Java instead stops on any horizontal collision that is not minor.
+ */
+public final class BedrockSprintCollision {
+
+    private static final float MIN_DISPLACEMENT = 5.0E-5F;
+
+    private BedrockSprintCollision() {
+    }
+
+    /** Whether a move that requested the given horizontal movement and covered the given displacement stops a sprint. */
+    public static boolean blocksSprint(final double requestedX, final double requestedZ, final double movedX, final double movedZ) {
+        final double x = Math.abs(requestedX);
+        final double z = Math.abs(requestedZ);
+        // An equal request on both axes checks neither, so native does not stop the sprint.
+        return z > x && Math.abs(movedZ) < MIN_DISPLACEMENT || x > z && Math.abs(movedX) < MIN_DISPLACEMENT;
+    }
+}

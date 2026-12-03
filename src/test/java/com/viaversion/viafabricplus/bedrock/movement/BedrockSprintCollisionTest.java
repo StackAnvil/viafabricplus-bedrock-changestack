@@ -1,0 +1,40 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.movement;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BedrockSprintCollisionTest {
+
+    @Test
+    void stopsTheSprintOnceAFlatWallHoldsTheMoveInPlace() {
+        // Native 1.26.60.5 capture: the first wall tick still moved 0.1749, the next move covered nothing.
+        assertFalse(BedrockSprintCollision.blocksSprint(0D, 0.2806, 0D, 0.1749));
+        assertTrue(BedrockSprintCollision.blocksSprint(0D, 0.1274, 0D, 0D));
+    }
+
+    @Test
+    void keepsTheSprintWhileSlidingAlongAWallAtAnAngle() {
+        // At yaw -30 and -45 the blocked z request is smaller than the x slide, so native keeps sprinting.
+        assertFalse(BedrockSprintCollision.blocksSprint(0.1403, 0.1103, 0.1403, 0D));
+        assertFalse(BedrockSprintCollision.blocksSprint(0.1984, 0.0901, 0.1984, 0D));
+    }
+
+    @Test
+    void stopsWhenTheBlockedAxisDominatesTheRequest() {
+        assertTrue(BedrockSprintCollision.blocksSprint(-0.2, 0.05, 0.00004, 0.05));
+        assertFalse(BedrockSprintCollision.blocksSprint(-0.2, 0.05, -0.00005, 0.05));
+    }
+
+    @Test
+    void keepsTheSprintForAnEqualRequestOnBothAxes() {
+        assertFalse(BedrockSprintCollision.blocksSprint(0.1, -0.1, 0D, 0D));
+        assertFalse(BedrockSprintCollision.blocksSprint(0D, 0D, 0D, 0D));
+    }
+}
