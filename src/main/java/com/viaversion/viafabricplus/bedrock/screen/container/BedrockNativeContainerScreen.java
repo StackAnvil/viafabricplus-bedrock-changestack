@@ -658,6 +658,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.stonecutter() && this.menu instanceof StonecutterMenu stonecutter) {
             // The recipe options follow the Java slots as display-only entries of the native "stones" collection.
             this.stoneOptions = this.stoneOptions(stonecutter);
+            // Java clears its selection on a new input, while native selects the first recipe and shows its result.
+            final int stoneButton = NativeStonecutterSelection.button(stonecutter.getSelectedRecipeIndex(), this.stoneOptions.size());
+            if (stoneButton >= 0 && stonecutter.clickMenuButton(this.minecraft.player, stoneButton))
+                this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, stoneButton);
             for (final var option : this.stoneOptions)
                 slots.add(new ContainerUi.Slot(slots.size(), NativeInventoryItemPresentation.values(option, false, this.showTags)));
             ((NativeContainerPresentation) this.presentation).data(List.of(
