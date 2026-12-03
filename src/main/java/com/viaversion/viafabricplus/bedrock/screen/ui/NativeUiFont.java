@@ -36,7 +36,12 @@ public final class NativeUiFont {
         if (!Float.isFinite(grid) || grid <= 0) {
             throw new IllegalArgumentException("Unsupported native font origin grid");
         }
-        return origin(x, y, grid, uiScale);
+        final float lineOffset = node.number("font_line_offset", 0);
+        if (!Float.isFinite(lineOffset) || Math.abs(lineOffset) > 64) {
+            throw new IllegalArgumentException("Unsupported native font line offset");
+        }
+        // A face whose glyphs sit lower in their line than the bitmap baseline moves its origin by that many label units.
+        return origin(x, y + lineOffset * fontScale, grid, uiScale);
     }
 
     private static float snap(final float coordinate, final float fontScale, final int uiScale) {

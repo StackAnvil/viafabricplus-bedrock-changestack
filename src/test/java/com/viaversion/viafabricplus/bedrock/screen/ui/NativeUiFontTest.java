@@ -126,6 +126,19 @@ final class NativeUiFontTest {
         assertThrows(IllegalArgumentException.class, () -> layout(root));
     }
 
+    @Test
+    void movesSmoothLabelsDownByTheirLineOffsetInLabelUnits() {
+        // At font_scale_factor 2 and UI scale 2, a 1-unit line offset moves the origin 2 units.
+        final JsonObject label = node("label", "default", "default");
+        label.addProperty("font_scale_factor", 2);
+        final var plain = layout(label);
+        final var bitmap = NativeUiFont.origin(plain.node(), 10, 20, 2, 2);
+        label.addProperty("font_line_offset", 1);
+        final var smooth = NativeUiFont.origin(layout(label).node(), 10, 20, 2, 2);
+        assertEquals(bitmap.x(), smooth.x());
+        assertEquals(bitmap.y() + 2, smooth.y());
+    }
+
     private static NativeUiLayout.Box layout(final JsonObject root) {
         root.addProperty("anchor_from", "top_left");
         root.addProperty("anchor_to", "top_left");
