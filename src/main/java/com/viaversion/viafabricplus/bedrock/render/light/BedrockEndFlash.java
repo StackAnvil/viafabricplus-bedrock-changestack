@@ -34,11 +34,10 @@ public final class BedrockEndFlash {
     }
 
     /**
-     * Advances one dimension tick.
-     *
-     * @return true when this tick ended a pause, so the next flash needs new angles
+     * Advances one dimension tick. When a pause ends, the native tick also draws two angles. Only the Vibrant Visuals
+     * End light direction (0x145376690 through 0x1453b71d0) reads them; the classic sky draws no flash quad.
      */
-    public boolean tick() {
+    public void tick() {
         if (this.pauseTicks == 0F) {
             this.flashTicks++;
             // The classic renderer uses the sine branch; the other curve belongs to Vibrant Visuals (service +0x230).
@@ -48,14 +47,13 @@ public final class BedrockEndFlash {
                 this.flashSeconds = this.between(MIN_FLASH_SECONDS, MAX_FLASH_SECONDS);
                 this.pauseTicks++;
             }
-            return false;
+            return;
         }
         this.pauseTicks++;
-        if (this.pauseTicks < this.pauseSeconds * TICKS_PER_SECOND) return false;
+        if (this.pauseTicks < this.pauseSeconds * TICKS_PER_SECOND) return;
         this.pauseTicks = 0F;
         this.flashTicks = 0F;
         this.pauseSeconds = this.between(MIN_PAUSE_SECONDS, MAX_PAUSE_SECONDS);
-        return true;
     }
 
     /**

@@ -9,7 +9,6 @@ import com.viaversion.viafabricplus.bedrock.render.light.BedrockEndFlash;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.EndFlashState;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -28,10 +27,6 @@ public abstract class MixinBedrockEndFlash {
     private float intensity;
     @Shadow
     private float oldIntensity;
-    @Shadow
-    private float xAngle;
-    @Shadow
-    private float yAngle;
 
     @Unique
     private final RandomSource viaFabricPlusBedrock$random = RandomSource.create();
@@ -50,9 +45,8 @@ public abstract class MixinBedrockEndFlash {
         }
         if (this.viaFabricPlusBedrock$schedule == null) {
             this.viaFabricPlusBedrock$schedule = new BedrockEndFlash(this.viaFabricPlusBedrock$random::nextFloat);
-            this.viaFabricPlusBedrock$newAngles();
         }
-        if (this.viaFabricPlusBedrock$schedule.tick()) this.viaFabricPlusBedrock$newAngles();
+        this.viaFabricPlusBedrock$schedule.tick();
         this.oldIntensity = this.intensity;
         this.intensity = this.viaFabricPlusBedrock$schedule.intensity(viaFabricPlusBedrock$dragon(minecraft));
         ci.cancel();
@@ -61,13 +55,6 @@ public abstract class MixinBedrockEndFlash {
     @Inject(method = "getIntensity", at = @At("HEAD"), cancellable = true)
     private void currentIntensity(final float partialTicks, final CallbackInfoReturnable<Float> cir) {
         if (this.viaFabricPlusBedrock$native) cir.setReturnValue(this.intensity);
-    }
-
-    @Unique
-    private void viaFabricPlusBedrock$newAngles() {
-        // Native flash orientation is not mapped to Java's flash quad yet; keep Java's angle ranges.
-        this.xAngle = Mth.randomBetween(this.viaFabricPlusBedrock$random, -60F, 10F);
-        this.yAngle = Mth.randomBetween(this.viaFabricPlusBedrock$random, -180F, 180F);
     }
 
     @Unique

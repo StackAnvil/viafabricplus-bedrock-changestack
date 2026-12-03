@@ -5,26 +5,23 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockEndFlashTest {
     @Test
     void flashesWithANativeSineCurveThenPausesForTheDrawnLength() {
         final BedrockEndFlash flash = new BedrockEndFlash(() -> 0.5);
         // A midpoint draw gives a 3 s flash and a 6.5 s pause.
-        for (int tick = 1; tick <= 15; tick++) assertFalse(flash.tick());
+        for (int tick = 1; tick <= 15; tick++) flash.tick();
         assertEquals(0.70710677F, flash.intensity(false), 1.0E-6F);
         for (int tick = 16; tick <= 30; tick++) flash.tick();
         assertEquals(1F, flash.intensity(false), 1.0E-6F);
         assertEquals(1F / 3F, flash.intensity(true), 1.0E-6F);
         for (int tick = 31; tick <= 60; tick++) flash.tick();
         assertEquals(0F, flash.intensity(false));
-        for (int tick = 61; tick < 189; tick++) {
-            assertFalse(flash.tick());
+        for (int tick = 61; tick <= 189; tick++) {
+            flash.tick();
             assertEquals(0F, flash.intensity(false));
         }
-        assertTrue(flash.tick());
         flash.tick();
         assertEquals((float) Math.sin(Math.PI / 60.0), flash.intensity(false), 1.0E-6F);
     }
@@ -34,7 +31,7 @@ class BedrockEndFlashTest {
         final var draws = new ArrayDeque<>(List.of(0.0, 1.0, 0.0, 1.0));
         final BedrockEndFlash flash = new BedrockEndFlash(draws::removeFirst);
         int flashTicks = 0;
-        while (flash.tick() || flash.intensity(false) > 0F) flashTicks++;
+        for (flash.tick(); flash.intensity(false) > 0F; flash.tick()) flashTicks++;
         // The final flash tick resets the intensity, so a 5 s flash shows 99 lit ticks.
         assertEquals(99, flashTicks);
         // The 3 s pause counts the dark final flash tick, so the next flash lights 60 ticks after it.
