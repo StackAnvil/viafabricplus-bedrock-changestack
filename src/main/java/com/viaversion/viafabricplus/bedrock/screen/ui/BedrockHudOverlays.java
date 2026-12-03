@@ -62,7 +62,7 @@ public final class BedrockHudOverlays {
                 if (!state.accept(payload.inputs().resolve(program))) return;
                 retainTextCaches();
                 switch (payload.kind()) {
-                    case ROOT, CHAT, SCOREBOARD, TOAST -> {}
+                    case ROOT, CHAT, SCOREBOARD, TOAST, MATCHMAKING -> {}
                     case TITLE -> client.gui.hud.clearTitles();
                     case ACTIONBAR -> client.gui.hud.setOverlayMessage(Component.empty(), false);
                 }
@@ -75,6 +75,7 @@ public final class BedrockHudOverlays {
     }
 
     public static void tick() {
+        NativeMatchmakingExit.tick();
         boolean retired = false;
         for (final var state : states.values()) {
             final boolean active = state.active();
@@ -83,6 +84,9 @@ public final class BedrockHudOverlays {
         }
         if (retired) retainTextCaches();
     }
+
+    /** True while the kind's scene is on screen. */
+    public static boolean shown(final Kind kind) { return states.get(kind).active(); }
 
     private static void retainTextCaches() {
         if (renderer != null) renderer.retain(states.values().stream().filter(NativeHudOverlayState::active)

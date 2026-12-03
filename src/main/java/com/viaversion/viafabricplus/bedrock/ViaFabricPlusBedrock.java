@@ -127,6 +127,7 @@ import org.apache.logging.log4j.Logger;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockCommandBlockScreen;
 import com.viaversion.viafabricplus.bedrock.screen.CommandBlockEditPayload;
 import com.viaversion.viafabricplus.bedrock.screen.StructureBlockSettingsPayload;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeMatchmakingExit;
 import com.viaversion.viafabricplus.bedrock.screen.CommandMinecartEditPayload;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockNativeDeathText;
 import com.viaversion.viafabricplus.bedrock.screen.death.NativeDeathTextPayload;
@@ -164,6 +165,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BedrockServerSettings.register();
         BedrockDataDrivenScreens.register();
         BedrockHudOverlays.register();
+        NativeMatchmakingExit.register();
         BedrockUiContext.register();
         BedrockNativeUiHurt.register();
         BedrockNativeNpcs.register();

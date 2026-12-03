@@ -18,7 +18,7 @@ public record NativeHudPayload(NativeHudInputs inputs) implements CustomPacketPa
         (payload, buffer) -> NativeHudInputs.TYPE.write(buffer, payload.inputs),
         buffer -> new NativeHudPayload(NativeHudInputs.TYPE.read(buffer)));
 
-    public enum Kind { ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST }
+    public enum Kind { ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING }
 
     public Kind kind() { return Kind.valueOf(this.inputs.kind().name()); }
 

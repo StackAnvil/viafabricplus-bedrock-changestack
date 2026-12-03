@@ -15,11 +15,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** The native toast screen draws last, above the HUD and open screens, where Java draws its own toasts. */
+/** The native toast screen draws last, above the HUD and open screens, where Java draws its own toasts. It also hosts the matchmaking popup. */
 @Mixin(ToastManager.class)
 public abstract class MixinNativeToasts {
     @Inject(method = "extractRenderState", at = @At("TAIL"), require = 1)
     private void nativeToast(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         BedrockHudOverlays.draw(Kind.TOAST, graphics, Minecraft.getInstance().getDeltaTracker());
+        BedrockHudOverlays.draw(Kind.MATCHMAKING, graphics, Minecraft.getInstance().getDeltaTracker());
     }
 }

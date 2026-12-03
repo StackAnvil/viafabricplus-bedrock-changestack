@@ -177,6 +177,7 @@
     "features.render.MixinLivingEntityRenderer",
     "features.render.MixinLivingEntityBodyRotation",
     "features.render.MixinOptionsEmote",
+    "features.input.MixinOptionsMatchmakingExit",
     "features.render.MixinAvatarAnimationState",
     "features.render.MixinAvatarAnimationRenderer",
     "features.render.MixinBedrockActorSamples",
