@@ -37,6 +37,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockBlockSlowdown;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockMoveRelative;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
@@ -111,10 +112,17 @@ public abstract class MixinLivingEntity {
     @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;moveRelative(FLnet/minecraft/world/phys/Vec3;)V"), require = 1, allow = 1)
     private void applyNativeGroundAndAirAcceleration(final LivingEntity entity, final float speed, final Vec3 input, final Operation<Void> original) {
         if (entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)) {
-            player.setDeltaMovement(BedrockMoveRelative.accelerate(player.getDeltaMovement(), input, speed, player.getYRot()));
+            player.setDeltaMovement(BedrockMoveRelative.accelerate(player.getDeltaMovement(), input,
+                    BedrockBlockSlowdown.groundSpeed(player, speed), player.getYRot()));
         } else {
             original.call(entity, speed, input);
         }
+    }
+
+    // Native has no block speed factor after the move; soul sand slows the ground impulse instead.
+    @ModifyReturnValue(method = "getBlockSpeedFactor", at = @At("RETURN"), require = 1, allow = 1)
+    private float removeJavaBlockSpeedFactor(final float factor) {
+        return (Object) this instanceof LocalPlayer player && BedrockGroundState.applies(player) ? 1F : factor;
     }
 
     @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onClimbable()Z"))

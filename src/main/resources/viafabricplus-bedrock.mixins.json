@@ -258,6 +258,8 @@
     "features.movement.MixinEntityFluidInteraction",
     "features.movement.MixinEntityFluidInteraction_CurrentAccumulator",
     "features.movement.MixinHoneyBlock",
+    "features.movement.MixinPowderSnowBlock",
+    "features.movement.MixinStuckInBlock",
     "features.movement.MixinLivingEntity",
     "features.movement.MixinPotentSulfurBlockEntity",
     "features.movement.MixinFireworkRocketEntity",
