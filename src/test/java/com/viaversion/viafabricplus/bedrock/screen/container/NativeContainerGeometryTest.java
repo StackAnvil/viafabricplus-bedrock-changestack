@@ -429,6 +429,21 @@ final class NativeContainerGeometryTest {
         }
     }
 
+    /** Hover rebuilds lend parsed controls to the next geometry. A withdrawn recipe action must not stay admitted. */
+    @Test
+    void aRebuiltGeometryRevalidatesRecipesWhoseAuthorityChanged() {
+        final var slot = draw(0, true, 1, 0, 0, 18, new NativeUiLayout.Rect(0, 0, 100, 100), 0);
+        final var recipe = recipe(7, 1);
+        final var authority = Map.of(7, Set.of(NativeCookingAction.Mode.PRIMARY.button(), NativeCookingAction.Mode.SECONDARY.button()));
+        final var first = new NativeContainerGeometry(List.of(recipe), 1, authority, false, false, false, Set.of(), null);
+        final var hovered = new NativeContainerGeometry(List.of(slot, recipe), 1, authority, false, false, false, Set.of(), first);
+        assertEquals(7, hovered.recipe(9, 1).id());
+        assertEquals(0, hovered.hovered(1, 1));
+        final var withdrawn = Map.of(7, Set.of(NativeCookingAction.Mode.PRIMARY.button()));
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeContainerGeometry(List.of(slot, recipe), 1, withdrawn, false, false, false, Set.of(), hovered));
+    }
+
     private static NativeUiPresentation.Draw recipe(final int id, final float layer) {
         final var props = new JsonObject();
         props.addProperty("recipe_id", id);

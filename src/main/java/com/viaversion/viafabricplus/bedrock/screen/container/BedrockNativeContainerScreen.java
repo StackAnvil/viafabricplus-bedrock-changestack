@@ -156,6 +156,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private NativeUiLayout.Box root;
     private NativeUiLayout.Box windowRoot;
     private NativeUiScene.Node windowFocus;
+    private NativeUiScene.Node windowScene;
+    private final Map<NativeUiScene.Node, NativeUiCollectionWindow> windows = new IdentityHashMap<>();
     private NativeContainerGeometry geometry;
     private List<NativeUiPresentation.Draw> draws = List.of();
     private final NativeContainerDraws presentationDraws = new NativeContainerDraws();
@@ -746,7 +748,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.windowRoot == this.root && this.windowFocus == focused) return false;
         this.windowRoot = this.root;
         this.windowFocus = focused;
-        return player.windows(NativeUiCollectionWindow.visible(this.root, focused));
+        // Hover places the layout again on most pointer moves. A window node keeps its authored range, so only
+        // its bounds are read again.
+        if (this.windowScene != this.scene) {
+            this.windowScene = this.scene;
+            this.windows.clear();
+        }
+        return player.windows(NativeUiCollectionWindow.visible(this.root, focused,
+                node -> this.windows.computeIfAbsent(node, NativeUiCollectionWindow::from)));
     }
 
     private void refreshScene(final List<ContainerUi.Slot> slots, final long instant) {
@@ -891,6 +900,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.cursorPlacement = false;
         this.selectedCursorRoots.clear();
         this.selectedCursorNodes(this.scene);
+        // Boxes mirror the scene's nodes, so cursor-following controls are known before placement.
+        this.vanillaCursor.clear();
+        this.cursor(this.scene, false, false);
         final var cursor = new NativeUiCursorPlacement((float) this.pointerX, (float) this.pointerY, true);
         this.solver = new NativeUiLayout(this.renderer, animations);
         this.solvedScene = this.scene;
@@ -947,8 +959,6 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.authoredController()) this.nativeInput.layout(this.root, this.draws, this.width, this.height);
         this.updateGeometry();
         this.reconcileSearch();
-        this.vanillaCursor.clear();
-        this.cursor(this.root, false, false);
         // Hover changes place the layout again on most pointer moves; anchors are only read when items move.
         this.anchorsRoot = null;
         this.layoutRevision = animations.layoutRevision();
@@ -1180,7 +1190,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.help() != null, this.crafter() ? Set.copyOf(CRAFTER_SLOT_BUTTONS)
                         : this.stonecutter() ? Set.of(STONE_SELECT, "button.container_slot_hovered")
                         : this.loom() ? Set.of(PATTERN_SELECT, "button.container_slot_hovered")
-                        : this.enchanting() ? Set.of(ENCHANT_SELECT) : Set.of());
+                        : this.enchanting() ? Set.of(ENCHANT_SELECT) : Set.of(), this.geometry);
         this.requireCoverage();
     }
 
@@ -1672,11 +1682,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return selected;
     }
 
-    private void cursor(final NativeUiLayout.Box box, final boolean inherited, final boolean selectedParent) {
-        final boolean cursor = inherited || box.node().flag("follows_cursor", false);
-        final boolean selected = selectedParent || this.selectedCursorRoots.contains(box.node());
-        if (cursor && !selected) this.vanillaCursor.add(box.node());
-        for (final var child : box.children()) this.cursor(child, cursor, selected);
+    private void cursor(final NativeUiScene.Node node, final boolean inherited, final boolean selectedParent) {
+        final boolean cursor = inherited || node.flag("follows_cursor", false);
+        final boolean selected = selectedParent || this.selectedCursorRoots.contains(node);
+        if (cursor && !selected) this.vanillaCursor.add(node);
+        for (final var child : node.children()) this.cursor(child, cursor, selected);
     }
 
     private Map<Integer, NativeInventoryFlights.Anchor> anchors() {

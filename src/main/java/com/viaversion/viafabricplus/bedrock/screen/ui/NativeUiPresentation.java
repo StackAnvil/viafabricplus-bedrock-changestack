@@ -6,8 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -107,8 +107,30 @@ public final class NativeUiPresentation {
             Collections.newSetFromMap(new IdentityHashMap<>()), result);
         // Native traversal retains authored child order. Sort the complete draw list
         // so equal cumulative layers keep that order across different subtrees.
-        result.sort(Comparator.comparingDouble(draw -> draw.box().layer()));
-        return result;
+        return byLayer(result);
+    }
+
+    /** A stable sort by layer. A scene has few distinct layers, so each draw goes to its layer's bucket. */
+    private static List<Draw> byLayer(final List<Draw> draws) {
+        final int size = draws.size();
+        final float[] layers = new float[size];
+        boolean sorted = true;
+        for (int index = 0; index < size; index++) {
+            layers[index] = draws.get(index).box().layer();
+            if (index > 0 && Float.compare(layers[index - 1], layers[index]) > 0) sorted = false;
+        }
+        if (sorted) return draws;
+        final float[] keys = layers.clone();
+        Arrays.sort(keys);
+        int unique = 0;
+        for (final float key : keys) if (unique == 0 || Float.compare(keys[unique - 1], key) != 0) keys[unique++] = key;
+        final int[] bucket = new int[size];
+        final int[] next = new int[unique + 1];
+        for (int index = 0; index < size; index++) next[(bucket[index] = Arrays.binarySearch(keys, 0, unique, layers[index])) + 1]++;
+        for (int key = 0; key < unique; key++) next[key + 1] += next[key];
+        final Draw[] ordered = new Draw[size];
+        for (int index = 0; index < size; index++) ordered[next[bucket[index]]++] = draws.get(index);
+        return new ArrayList<>(Arrays.asList(ordered));
     }
 
     private static void collect(final NativeUiLayout.Box box, final Opacity inheritedAlpha,

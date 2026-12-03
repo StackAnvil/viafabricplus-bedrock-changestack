@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.google.gson.JsonElement;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiBindings;
 
@@ -43,13 +44,20 @@ public record NativeUiCollectionWindow(String key, int size, UiBindings.Window r
     }
 
     public static Map<String, UiBindings.Window> visible(final NativeUiLayout.Box root, final NativeUiScene.Node focused) {
+        return visible(root, focused, NativeUiCollectionWindow::from);
+    }
+
+    /** {@code windows} may return a retained {@link #from} result for a node of the same scene. */
+    public static Map<String, UiBindings.Window> visible(final NativeUiLayout.Box root, final NativeUiScene.Node focused,
+                                                         final Function<NativeUiScene.Node, NativeUiCollectionWindow> windows) {
         final Map<String, UiBindings.Window> result = new HashMap<>();
-        collect(root, focused, result);
+        collect(root, focused, windows, result);
         return Map.copyOf(result);
     }
 
-    private static void collect(final NativeUiLayout.Box box, final NativeUiScene.Node focused, final Map<String, UiBindings.Window> result) {
-        final var window = from(box.node());
+    private static void collect(final NativeUiLayout.Box box, final NativeUiScene.Node focused,
+                                final Function<NativeUiScene.Node, NativeUiCollectionWindow> windows, final Map<String, UiBindings.Window> result) {
+        final var window = box.node().has("collection_window_key") ? windows.apply(box.node()) : null;
         if (window != null) {
             final var clip = box.visibleBounds();
             final int columns = Math.clamp((int) Math.floor(box.bounds().width() / window.cellWidth), 1, 128);
@@ -74,7 +82,7 @@ public record NativeUiCollectionWindow(String key, int size, UiBindings.Window r
             if (result.put(window.key, new UiBindings.Window(start, Math.max(1, end - start), retainedStart, retainedCount)) != null)
                 throw new IllegalArgumentException("Duplicate native collection window identity");
         }
-        for (final var child : box.children()) collect(child, focused, result);
+        for (final var child : box.children()) collect(child, focused, windows, result);
     }
 
     private static boolean contains(final NativeUiScene.Node node, final NativeUiScene.Node selected) {

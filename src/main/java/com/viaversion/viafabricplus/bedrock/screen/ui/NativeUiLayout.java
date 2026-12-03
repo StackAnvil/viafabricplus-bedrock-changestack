@@ -644,9 +644,15 @@ public final class NativeUiLayout {
         }
         // Native requests use the actual parent control after layout, not a grid's
         // virtual cell or the unscrolled child origin.
-        final List<Box> children = new ArrayList<>();
-        for (final Box child : box.children) children.add(this.positionCursors(child, bounds, clip, contentClips));
-        return new Box(box.node, bounds, clip, box.content, box.scrollViewport, box.layer, List.copyOf(children));
+        final List<Box> children = new ArrayList<>(box.children.size());
+        boolean changed = !clip.equals(box.clip);
+        for (final Box child : box.children) {
+            final Box placed = this.positionCursors(child, bounds, clip, contentClips);
+            changed |= placed != child;
+            children.add(placed);
+        }
+        // Unchanged subtrees keep their boxes, so identity caches of draws, input and geometry stay valid.
+        return changed ? new Box(box.node, bounds, clip, box.content, box.scrollViewport, box.layer, List.copyOf(children)) : box;
     }
 
     private record CursorOffset(NativeUiCursorPlacement placement, float x, float y) {}
@@ -660,10 +666,18 @@ public final class NativeUiLayout {
             bounds, box.layer, List.copyOf(children));
     }
 
+    /** Copies only the path to {@code target}. Other subtrees keep their boxes. */
     private static Box replace(final Box box, final NativeUiScene.Node target, final Box replacement) {
         if (box.node == target) return replacement;
-        return new Box(box.node, box.bounds, box.clip, box.content, box.scrollViewport, box.layer,
-            box.children.stream().map(child -> replace(child, target, replacement)).toList());
+        List<Box> children = null;
+        for (int index = 0; index < box.children.size(); index++) {
+            final Box child = box.children.get(index);
+            final Box replaced = replace(child, target, replacement);
+            if (replaced == child) continue;
+            if (children == null) children = new ArrayList<>(box.children);
+            children.set(index, replaced);
+        }
+        return children == null ? box : new Box(box.node, box.bounds, box.clip, box.content, box.scrollViewport, box.layer, List.copyOf(children));
     }
 
     private static Box descendant(final List<Box> children, final String name) {

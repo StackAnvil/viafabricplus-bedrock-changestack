@@ -31,6 +31,15 @@ final class NativeContainerGeometry {
     private final List<ControlRegion> controls;
     private final List<NativeUiPresentation.Draw> draws;
     private final Set<Integer> registered = new HashSet<>();
+    private final Set<Integer> reinjected = new HashSet<>();
+    private final Map<NativeUiScene.Node, NodeControl> enabledControls = new IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, NodeControl> disabledControls = new IdentityHashMap<>();
+    private final int slotCount;
+    private final Map<Integer, Set<String>> recipeActions;
+    private final boolean cooking;
+    private final boolean player;
+    private final boolean helpButton;
+    private final Set<String> commands;
     private boolean navigation;
 
     NativeContainerGeometry(final List<NativeUiPresentation.Draw> draws, final int slotCount) {
@@ -62,49 +71,87 @@ final class NativeContainerGeometry {
     NativeContainerGeometry(final List<NativeUiPresentation.Draw> draws, final int slotCount,
                             final Map<Integer, Set<String>> recipeActions, final boolean cooking, final boolean player,
                             final boolean helpButton, final Set<String> commands) {
+        this(draws, slotCount, recipeActions, cooking, player, helpButton, commands, null);
+    }
+
+    /**
+     * {@code previous} lends its parsed node controls when the scene configuration is the same. Hover changes the
+     * draw list on almost every pointer move, while the authored mappings of the remaining nodes stay the same.
+     */
+    NativeContainerGeometry(final List<NativeUiPresentation.Draw> draws, final int slotCount,
+                            final Map<Integer, Set<String>> recipeActions, final boolean cooking, final boolean player,
+                            final boolean helpButton, final Set<String> commands, final NativeContainerGeometry previous) {
         this.draws = List.copyOf(draws);
+        this.slotCount = slotCount;
+        this.recipeActions = recipeActions;
+        this.cooking = cooking;
+        this.player = player;
+        this.helpButton = helpButton;
+        this.commands = commands;
         if (cooking) for (final var draw : draws) {
             if (cookingSearchEditor(draw.box().node())) this.collectSearchClear(draw.box().node());
         }
-        final Set<Integer> reinjected = new HashSet<>();
         if (cooking) for (final var draw : draws) {
             final var input = NativeUiInput.parse(draw.box().node().properties());
-            for (final var mapping : input.mappings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) reinjected.add(mapping.target());
-            for (final var mapping : input.hoverBindings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) reinjected.add(mapping.target());
+            for (final var mapping : input.mappings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) this.reinjected.add(mapping.target());
+            for (final var mapping : input.hoverBindings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) this.reinjected.add(mapping.target());
         }
+        final boolean reuse = previous != null && this.sameContext(previous);
         final List<ControlRegion> regions = new ArrayList<>();
         for (final var draw : draws) {
             final var box = draw.box();
             final var node = box.node();
-            final var recipe = recipe(node, draw.enabled(), recipeActions);
-            final var preference = cooking ? NativeCookingPreferenceControl.parse(node) : null;
-            final boolean navigation = cooking && NativeCookingNavigation.mapped(node);
-            if (draw.enabled()) validateActions(node, recipe, cooking, reinjected, player, this.searchClear.contains(node), helpButton, commands);
-            final boolean mappedSlot = node.has("inventory_actions") && node.has("inventory_slot");
-            final Set<String> help = player || cooking || helpButton ? helpInputs(node) : Set.of();
-            final Map<String, String> commandInputs = commandInputs(node, commands);
-            final boolean command = !help.isEmpty() || !commandInputs.isEmpty()
-                    || node.type().equals("button") && (node.string("inventory_command", "").equals("close") || node.flag("help_close", false));
-            if (mappedSlot && recipe != null) throw new IllegalArgumentException("Recipe control cannot also own an inventory slot");
-            if (navigation && (mappedSlot || recipe != null))
-                throw new IllegalArgumentException("Native navigation cannot also own an inventory or recipe action");
-            this.navigation |= navigation;
-            final Set<String> clearInputs = this.searchClear.contains(node) ? searchClearInputs(node) : Set.of();
-            if (!mappedSlot && !command && recipe == null && preference == null && !navigation && clearInputs.isEmpty()) continue;
-            final int slot = mappedSlot ? node.get("inventory_slot").getAsInt() : -1;
-            if (mappedSlot && (slot < 0 || slot >= slotCount))
-                throw new IllegalArgumentException("Invalid native inventory slot");
+            final var cache = draw.enabled() ? this.enabledControls : this.disabledControls;
+            var control = cache.get(node);
+            if (control == null) {
+                if (reuse) control = (draw.enabled() ? previous.enabledControls : previous.disabledControls).get(node);
+                if (control == null) control = this.analyze(node, draw.enabled());
+                cache.put(node, control);
+            }
+            this.navigation |= control.navigation;
+            if (!control.control) continue;
             // A mapped control remains registered while its entrance animation has zero extent.
             // Pointer regions below still require visible, non-empty geometry.
-            if (mappedSlot) this.registered.add(slot);
+            if (control.slot >= 0) this.registered.add(control.slot);
             if (draw.enabled() && draw.alpha() > 0 && box.visibleBounds().width() > 0 && box.visibleBounds().height() > 0) {
-                regions.add(new ControlRegion(slot, closeInputs(node), help, commandInputs, commandIndex(node), clearInputs, recipe, preference, box.bounds(), box.clip(), box.layer()));
+                regions.add(new ControlRegion(control, box.bounds(), box.clip(), box.layer()));
             }
         }
         // Later draws cover earlier controls when their authored layers are equal.
         final var frontToBack = new ArrayList<>(regions.reversed());
         frontToBack.sort(Comparator.comparingDouble(ControlRegion::layer).reversed());
         this.controls = List.copyOf(frontToBack);
+    }
+
+    private boolean sameContext(final NativeContainerGeometry previous) {
+        return this.slotCount == previous.slotCount && this.cooking == previous.cooking && this.player == previous.player
+                && this.helpButton == previous.helpButton && this.commands.equals(previous.commands)
+                && this.recipeActions.equals(previous.recipeActions) && this.reinjected.equals(previous.reinjected)
+                && this.searchClear.equals(previous.searchClear);
+    }
+
+    /** Everything here reads authored mappings, which keep their values while the node exists. */
+    private NodeControl analyze(final NativeUiScene.Node node, final boolean enabled) {
+        final var recipe = recipe(node, enabled, this.recipeActions);
+        final var preference = this.cooking ? NativeCookingPreferenceControl.parse(node) : null;
+        final boolean navigation = this.cooking && NativeCookingNavigation.mapped(node);
+        final boolean searchClear = this.searchClear.contains(node);
+        if (enabled) validateActions(node, recipe, this.cooking, this.reinjected, this.player, searchClear, this.helpButton, this.commands);
+        final boolean mappedSlot = node.has("inventory_actions") && node.has("inventory_slot");
+        final Set<String> help = this.player || this.cooking || this.helpButton ? helpInputs(node) : Set.of();
+        final Map<String, String> commandInputs = commandInputs(node, this.commands);
+        final boolean command = !help.isEmpty() || !commandInputs.isEmpty()
+                || node.type().equals("button") && (node.string("inventory_command", "").equals("close") || node.flag("help_close", false));
+        if (mappedSlot && recipe != null) throw new IllegalArgumentException("Recipe control cannot also own an inventory slot");
+        if (navigation && (mappedSlot || recipe != null))
+            throw new IllegalArgumentException("Native navigation cannot also own an inventory or recipe action");
+        final Set<String> clearInputs = searchClear ? searchClearInputs(node) : Set.of();
+        if (!mappedSlot && !command && recipe == null && preference == null && !navigation && clearInputs.isEmpty())
+            return new NodeControl(false, navigation, -1, Set.of(), Set.of(), Map.of(), -1, Set.of(), null, null);
+        final int slot = mappedSlot ? node.get("inventory_slot").getAsInt() : -1;
+        if (mappedSlot && (slot < 0 || slot >= this.slotCount))
+            throw new IllegalArgumentException("Invalid native inventory slot");
+        return new NodeControl(true, navigation, slot, closeInputs(node), help, commandInputs, commandIndex(node), clearInputs, recipe, preference);
     }
 
     /** Box identity retains bounds, clipping, layers and the prepared scene's action mappings. */
@@ -159,7 +206,7 @@ final class NativeContainerGeometry {
     boolean clearsSearch(final NativeUiScene.Node node) { return this.searchClear.contains(node); }
 
     boolean clearsSearch(final double x, final double y, final String input) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.searchClearInputs.contains(input);
+        for (final var region : this.controls) if (region.contains(x, y)) return region.searchClearInputs().contains(input);
         return false;
     }
 
@@ -193,13 +240,13 @@ final class NativeContainerGeometry {
 
     /** The command target the pressed input reaches at a point, or null. */
     String command(final double x, final double y, final String input) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs.get(input);
+        for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs().get(input);
         return null;
     }
 
     /** The collection cell a command button belongs to, such as a stonecutter recipe option, or -1. */
     int commandIndex(final double x, final double y, final String input) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs.containsKey(input) ? region.commandIndex : -1;
+        for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs().containsKey(input) ? region.commandIndex() : -1;
         return -1;
     }
 
@@ -316,27 +363,27 @@ final class NativeContainerGeometry {
     }
 
     int hovered(final double x, final double y) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.slot;
+        for (final var region : this.controls) if (region.contains(x, y)) return region.slot();
         return -1;
     }
 
     RecipeControl recipe(final double x, final double y) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.recipe;
+        for (final var region : this.controls) if (region.contains(x, y)) return region.recipe();
         return null;
     }
 
     record RecipeControl(int id, Map<String, NativeCookingAction.Mode> inputs) { }
 
     NativeCookingPreferenceControl preference(final double x, final double y) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.preference;
+        for (final var region : this.controls) if (region.contains(x, y)) return region.preference();
         return null;
     }
 
-    boolean hasPreferences() { return this.navigation || this.controls.stream().anyMatch(region -> region.preference != null); }
+    boolean hasPreferences() { return this.navigation || this.controls.stream().anyMatch(region -> region.preference() != null); }
 
     boolean hasLayoutPreferences() {
-        return this.controls.stream().anyMatch(region -> region.preference != null
-                && region.preference.kind() == NativeCookingPreferenceControl.Kind.LAYOUT);
+        return this.controls.stream().anyMatch(region -> region.preference() != null
+                && region.preference().kind() == NativeCookingPreferenceControl.Kind.LAYOUT);
     }
 
     boolean contains(final int slot, final double x, final double y) {
@@ -344,12 +391,12 @@ final class NativeContainerGeometry {
     }
 
     boolean closes(final double x, final double y, final String input) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.closeInputs.contains(input);
+        for (final var region : this.controls) if (region.contains(x, y)) return region.closeInputs().contains(input);
         return false;
     }
 
     boolean help(final double x, final double y, final String input) {
-        for (final var region : this.controls) if (region.contains(x, y)) return region.helpInputs.contains(input);
+        for (final var region : this.controls) if (region.contains(x, y)) return region.helpInputs().contains(input);
         return false;
     }
 
@@ -375,8 +422,19 @@ final class NativeContainerGeometry {
         }
     }
 
-    private record ControlRegion(int slot, Set<String> closeInputs, Set<String> helpInputs, Map<String, String> commandInputs, int commandIndex, Set<String> searchClearInputs, RecipeControl recipe, NativeCookingPreferenceControl preference,
-                                 NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float layer) {
+    private record NodeControl(boolean control, boolean navigation, int slot, Set<String> closeInputs, Set<String> helpInputs,
+                               Map<String, String> commandInputs, int commandIndex, Set<String> searchClearInputs, RecipeControl recipe,
+                               NativeCookingPreferenceControl preference) { }
+
+    private record ControlRegion(NodeControl control, NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float layer) {
+        int slot() { return this.control.slot; }
+        Set<String> closeInputs() { return this.control.closeInputs; }
+        Set<String> helpInputs() { return this.control.helpInputs; }
+        Map<String, String> commandInputs() { return this.control.commandInputs; }
+        int commandIndex() { return this.control.commandIndex; }
+        Set<String> searchClearInputs() { return this.control.searchClearInputs; }
+        RecipeControl recipe() { return this.control.recipe; }
+        NativeCookingPreferenceControl preference() { return this.control.preference; }
         boolean contains(final double x, final double y) { return this.bounds.intersect(this.clip).contains(x, y); }
     }
 }
