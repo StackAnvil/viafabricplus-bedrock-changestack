@@ -394,7 +394,7 @@ final class BedrockParticleEffect {
                          final Vector3f inheritedVelocity, final Vector3f offset, final Vector3f initialVelocity) {
             this.environment = environment;
             randomVariables(environment, random, "particle");
-            environment.variable("particle_age", 0);
+            environment.variable(BedrockMolang.PARTICLE_AGE, 0);
             final var sample = shape.sample(environment, random, attachment == null ? null : attachment.bounds());
             this.position = sample.position().add(offset);
             this.velocity = speed.sample(environment, sample.direction()).add(initialVelocity);
@@ -404,7 +404,7 @@ final class BedrockParticleEffect {
                     attachment != null && attachment.hasLocator(!space.position()), this.position, this.velocity, this.facing,
                     () -> environment.evaluate(particleCreation, 0), inheritedVelocity);
             this.duration = BedrockParticleLifetime.duration(environment.evaluate(lifetime, 1));
-            environment.variable("particle_lifetime", (float) this.duration / 1_000_000_000F);
+            environment.variable(BedrockMolang.PARTICLE_LIFETIME, (float) this.duration / 1_000_000_000F);
             this.rotation = environment.evaluate(BedrockParticleEffect.this.rotation, 0);
             this.rotationRate = environment.evaluate(BedrockParticleEffect.this.rotationRate, 0);
         }
@@ -427,8 +427,8 @@ final class BedrockParticleEffect {
             final long previousAge = this.age;
             this.delta = seconds;
             this.context();
-            this.environment.variable("emitter_age", emitterAge);
-            this.environment.variable("emitter_lifetime", emitterLifetime);
+            this.environment.variable(BedrockMolang.EMITTER_AGE, emitterAge);
+            this.environment.variable(BedrockMolang.EMITTER_LIFETIME, emitterLifetime);
             this.environment.evaluate(particleUpdate, 0);
             final Vector3f previous = collision == null ? null : new Vector3f(this.position);
             if (motion != null) {
@@ -464,8 +464,8 @@ final class BedrockParticleEffect {
 
         private void context() {
             final float seconds = this.seconds();
-            this.environment.variable("particle_age", seconds);
-            this.environment.variable("particle_lifetime", (float) this.duration / 1_000_000_000F);
+            this.environment.variable(BedrockMolang.PARTICLE_AGE, seconds);
+            this.environment.variable(BedrockMolang.PARTICLE_LIFETIME, (float) this.duration / 1_000_000_000F);
             this.environment.clock(seconds, seconds, this.delta);
         }
 

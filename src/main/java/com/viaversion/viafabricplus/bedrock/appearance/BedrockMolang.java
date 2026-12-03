@@ -50,19 +50,29 @@ final class BedrockMolang {
     static final String OWNING_ENTITY_VARIABLES = "owning_entity_variables";
     /** Queries that read this runtime's clocks when a frame does not supply them. */
     private static final Set<String> CLOCK_QUERIES = Set.of("anim_time", "life_time", "delta_time", "spellcolor", "key_frame_lerp_time");
-    private final Scope scope = new BedrockMolangScope(MolangInterpreter.standard().scope());
+    /*
+     * Building the standard scope lowercases every builtin name and extends math. Each particle starts its own
+     * runtime, so runtimes copy one prepared scope instead.
+     */
+    private static final Scope STANDARD = standardScope();
+    private final Scope scope = STANDARD.copy();
     private Map<String, ?> queries = Map.of();
     /*
      * A frame's query map is immutable and replaced for the next frame. Scripts read the same queries many times per
      * frame through the same parsed name instances, so each name resolves once per query map.
      */
     private final Map<String, Object> resolvedQueries = new java.util.IdentityHashMap<>();
+    // Emitters hand every particle a new query map each frame, and most particles never read a query, so the
+    // cache empties only when a query is read under a new map.
+    private Map<String, ?> resolvedSource = Map.of();
     private static final Object NO_QUERY = new Object();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
     /** Target query.key_frame_lerp_time (0x142cbfb40) reads the keyframe interpolation time the animation sets. */
     private float keyFrameLerpTime;
     private MoLangEngine.Evaluation evaluation;
+    // Particles evaluate a billboard group every frame, and a new group evaluator copied the scope each time.
+    private MoLangEngine.Evaluation group;
     // A fresh evaluator per expression rebuilt its function table, math binding and temporaries every time,
     // which made per-frame actor animation the client's largest allocation source.
     private final MoLangEngine.Evaluation single;
@@ -71,11 +81,13 @@ final class BedrockMolang {
     private MutableObjectBinding context;
     private Set<String> missingQueries = new java.util.HashSet<>();
 
+    private static Scope standardScope() {
+        final Scope scope = new BedrockMolangScope(MolangInterpreter.standard().scope());
+        scope.set("math", MoLangMath.extend((ObjectValue) scope.get("math")));
+        return scope;
+    }
+
     BedrockMolang() {
-        this.scope
-                .set(
-                        "math",
-                        MoLangMath.extend((ObjectValue) this.scope.get("math")));
         // Mocha resolves a property on every read, so each query name keeps one bound function.
         final Map<String, ObjectProperty> bound = new HashMap<>();
         final ObjectValue query = name -> bound.computeIfAbsent(name, this::queryProperty);
@@ -154,11 +166,14 @@ final class BedrockMolang {
     void queries(final Map<String, ?> queries) { this.useQueries(queries); }
 
     private void useQueries(final Map<String, ?> queries) {
-        if (queries != this.queries) this.resolvedQueries.clear();
         this.queries = queries;
     }
 
     private Object query(final String name) {
+        if (this.resolvedSource != this.queries) {
+            this.resolvedQueries.clear();
+            this.resolvedSource = this.queries;
+        }
         Object value = this.resolvedQueries.get(name);
         if (value == null) {
             value = this.queries.get(name);
@@ -206,6 +221,16 @@ final class BedrockMolang {
         this.variables.set(name, NumberValue.of(value));
     }
 
+    /** Keys of the clocks that particles and emitters write on every frame. */
+    static final long PARTICLE_AGE = BedrockMolangVariables.key("particle_age");
+    static final long PARTICLE_LIFETIME = BedrockMolangVariables.key("particle_lifetime");
+    static final long EMITTER_AGE = BedrockMolangVariables.key("emitter_age");
+    static final long EMITTER_LIFETIME = BedrockMolangVariables.key("emitter_lifetime");
+
+    void variable(final long key, final float value) {
+        this.variables.set(key, NumberValue.of(value));
+    }
+
     void binding(final String name, final Map<String, ?> values) {
         this.scope.set(name, this.cachedBinding(values, values));
     }
@@ -251,7 +276,9 @@ final class BedrockMolang {
 
     <T> T evaluateGroup(final Supplier<T> expressions) {
         if (this.evaluation != null) return expressions.get();
-        this.evaluation = MoLangEngine.createEvaluation(this.scope);
+        if (this.group == null) this.group = MoLangEngine.createGroupEvaluation(this.scope);
+        this.group.restart();
+        this.evaluation = this.group;
         try {
             return expressions.get();
         } finally {

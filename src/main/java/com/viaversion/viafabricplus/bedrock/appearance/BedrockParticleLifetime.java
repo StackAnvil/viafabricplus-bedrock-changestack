@@ -36,7 +36,7 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
         private boolean firstUpdate = true, expired, hadActor;
 
         private Clock(final BedrockMolang environment) {
-            environment.variable("emitter_age", 0);
+            environment.variable(BedrockMolang.EMITTER_AGE, 0);
             this.configure(environment);
         }
 
@@ -58,8 +58,8 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
             this.age += elapsed;
             final float age = (float) this.age / 1_000_000_000F;
             final float lifetime = (float) this.active / 1_000_000_000F;
-            environment.variable("emitter_age", age);
-            environment.variable("emitter_lifetime", lifetime);
+            environment.variable(BedrockMolang.EMITTER_AGE, age);
+            environment.variable(BedrockMolang.EMITTER_LIFETIME, lifetime);
             environment.clock(age, age, (float) elapsed / 1_000_000_000F);
             if (!contextValid || this.hadActor && !actor) this.expire(expirationEvent);
             this.hadActor |= actor;

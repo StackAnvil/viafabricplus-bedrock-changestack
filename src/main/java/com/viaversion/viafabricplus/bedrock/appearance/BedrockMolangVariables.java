@@ -57,6 +57,11 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
         return hash;
     }
 
+    /** The key that a root variable name resolves to. */
+    static long key(final String name) {
+        return rootHash(name);
+    }
+
     private Long hash(final String name) {
         Long hash = this.hashes.get(name);
         if (hash == null) {
