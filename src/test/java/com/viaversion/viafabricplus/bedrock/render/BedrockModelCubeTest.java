@@ -44,4 +44,17 @@ final class BedrockModelCubeTest {
         assertArrayEquals(new float[] {4, 2, 7, .2F, .3F, 0, -1, 0}, emitted.getFirst(), .00001F);
         assertArrayEquals(new float[] {6, 2, 10, .4F, .5F, 0, -1, 0}, emitted.get(2), .00001F);
     }
+
+    @Test
+    void aFlatCubeDrawsOnlyTheFacesThatCoverArea() {
+        final Set<Direction> all = Set.of(Direction.values());
+        assertEquals(2 * 4, drawnVertices(new BedrockModelCube(0, 0, 0, 4, 0, 4, 0, false, 16, 16, all)));
+        assertEquals(6 * 4, drawnVertices(new BedrockModelCube(0, 0, 0, 4, 0, 4, .5F, false, 16, 16, all)));
+    }
+
+    private static int drawnVertices(final ModelPart.Cube cube) {
+        final var consumer = mock(VertexConsumer.class);
+        new ModelPart(java.util.List.of(cube), java.util.Map.of()).render(new PoseStack(), consumer, 0, 0, -1);
+        return mockingDetails(consumer).getInvocations().size();
+    }
 }

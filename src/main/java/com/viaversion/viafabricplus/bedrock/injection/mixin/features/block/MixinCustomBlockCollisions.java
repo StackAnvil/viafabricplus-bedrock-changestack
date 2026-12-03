@@ -14,6 +14,7 @@ import net.minecraft.world.level.BlockGetter;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(BlockCollisions.class)
@@ -25,9 +26,18 @@ public abstract class MixinCustomBlockCollisions {
         throw new AssertionError();
     }
 
+    /*
+     * One query walks every cell of its box, and resolving the custom block snapshot looks up the Via connection.
+     * Campfire smoke on Lifeboat spent 7% of the render thread here, so a query resolves it once.
+     */
+    @Unique private byte viaFabricPlusBedrock$extendedCollision = -1;
+
     @ModifyExpressionValue(method = "computeNext", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/Cursor3D;getNextType()I"))
     private int customCollisionBoundary(final int original) {
-        if (original == 0 || !BedrockCustomBlocks.hasExtendedCollision()) return original;
+        if (original == 0) return original;
+        if (this.viaFabricPlusBedrock$extendedCollision < 0)
+            this.viaFabricPlusBedrock$extendedCollision = (byte) (BedrockCustomBlocks.hasExtendedCollision() ? 1 : 0);
+        if (this.viaFabricPlusBedrock$extendedCollision == 0) return original;
         final BlockGetter chunk = this.getChunk(this.cursor.nextX(), this.cursor.nextZ());
         if (chunk == null) return original;
         this.pos.set(this.cursor.nextX(), this.cursor.nextY(), this.cursor.nextZ());

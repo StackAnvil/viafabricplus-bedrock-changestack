@@ -221,6 +221,11 @@ final class BedrockMolang {
         this.variables.set(name, NumberValue.of(value));
     }
 
+    /** The key of a root variable name, for variables written on every frame. */
+    static long variableKey(final String name) {
+        return BedrockMolangVariables.key(name);
+    }
+
     /** Keys of the clocks that particles and emitters write on every frame. */
     static final long PARTICLE_AGE = BedrockMolangVariables.key("particle_age");
     static final long PARTICLE_LIFETIME = BedrockMolangVariables.key("particle_lifetime");

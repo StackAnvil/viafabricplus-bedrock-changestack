@@ -295,7 +295,7 @@ public final class BedrockParticlePlayback {
         // Prune before capturing the batch. Children appended during updates wait for the next batch.
         BedrockParticleFrames.advance(EMITTERS, COUNTS, playing -> playing.loaded.effect.identifier,
                 playing -> playing.emitter.alive(), BedrockParticlePlayback::retire, playing -> {
-            final var attachment = playing.attachment == null ? null : playing.attachment.get();
+            final var attachment = playing.attachment(clock);
             final var update = playing.interpolation.update(elapsed);
             if (update.isPresent()) {
                 playing.emitter.queryContext(attachment, camera.position());
@@ -306,7 +306,7 @@ public final class BedrockParticlePlayback {
         }, playing -> playing.emitter.size());
         // Manual child particles are visible in this frame even though new emitters have not advanced yet.
         for (final Playing playing : EMITTERS) {
-            final var attachment = playing.attachment == null ? null : playing.attachment.get();
+            final var attachment = playing.attachment(clock);
             playing.emitter.queryContext(attachment, camera.position());
             // Invisible carriers still evaluate per-render scripts, UVs, and tint expressions.
             final var visuals = playing.emitter.visuals(playing.interpolation.render(playing.emitter.shortLived()));
@@ -386,6 +386,22 @@ public final class BedrockParticlePlayback {
             this.emitter = emitter;
             this.attachment = attachment;
             this.depth = depth;
+        }
+
+        /*
+         * An attachment samples its actor's queries, which copies the rendered query map. The update and render
+         * passes of one frame see the same actor, so they share one sample.
+         */
+        private long sampledFrame = -1;
+        private BedrockParticleAttachment sampled;
+
+        BedrockParticleAttachment attachment(final long frame) {
+            if (this.attachment == null) return null;
+            if (this.sampledFrame != frame) {
+                this.sampled = this.attachment.get();
+                this.sampledFrame = frame;
+            }
+            return this.sampled;
         }
     }
     private record Quad(RenderType type, float x, float y, float z, BedrockParticleFacing.Basis facing, float width, float height,

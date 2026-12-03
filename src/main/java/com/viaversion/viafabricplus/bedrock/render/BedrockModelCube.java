@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.Arrays;
 import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.Direction;
@@ -19,10 +20,18 @@ final class BedrockModelCube extends ModelPart.Cube {
         super(0, 0, x, y, z, sizeX, sizeY, sizeZ, inflate, inflate, inflate, mirror, width, height, faces);
     }
 
+    /*
+     * A cube with a zero size, such as a flat plane, still has faces along its collapsed axes. They cover no area
+     * under any pose, so they produce no pixels, and about a sixth of the faces of lobby skins and cosmetics were
+     * such faces. Geometry assigns the polygons after construction, so the drawn set is taken on the first draw.
+     */
+    private ModelPart.Polygon[] drawn;
+
     @Override
     public void compile(final PoseStack.Pose pose, final VertexConsumer consumer, final int light, final int overlay, final int color) {
+        if (this.drawn == null) this.drawn = drawn(this.polygons);
         final Vector3f transformed = new Vector3f();
-        for (final ModelPart.Polygon polygon : this.polygons) {
+        for (final ModelPart.Polygon polygon : this.drawn) {
             pose.transformNormal(polygon.normal(), transformed);
             final float normalX = transformed.x, normalY = transformed.y, normalZ = transformed.z;
             for (final ModelPart.Vertex vertex : polygon.vertices()) {
@@ -31,5 +40,22 @@ final class BedrockModelCube extends ModelPart.Cube {
                         normalX, normalY, normalZ);
             }
         }
+    }
+
+    static ModelPart.Polygon[] drawn(final ModelPart.Polygon[] polygons) {
+        int count = 0;
+        final ModelPart.Polygon[] drawn = new ModelPart.Polygon[polygons.length];
+        for (final ModelPart.Polygon polygon : polygons) if (!collapsed(polygon)) drawn[count++] = polygon;
+        return count == polygons.length ? polygons : Arrays.copyOf(drawn, count);
+    }
+
+    /** Twice the area of a planar quad is the length of its diagonals' cross product; a triangle repeats a corner. */
+    private static boolean collapsed(final ModelPart.Polygon polygon) {
+        final ModelPart.Vertex[] corners = polygon.vertices();
+        if (corners.length != 4) return false;
+        final float ax = corners[2].x() - corners[0].x(), ay = corners[2].y() - corners[0].y(), az = corners[2].z() - corners[0].z();
+        final float bx = corners[3].x() - corners[1].x(), by = corners[3].y() - corners[1].y(), bz = corners[3].z() - corners[1].z();
+        final float cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+        return cx == 0 && cy == 0 && cz == 0;
     }
 }
