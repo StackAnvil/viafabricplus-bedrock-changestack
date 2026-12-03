@@ -69,8 +69,10 @@ void main() {
     glintTileLight *= lightMapColor.rgb;
 #endif
 #endif
-    glintTexCoords = vec4(bedrock_glint_uv(UV0, BedrockGlintAnimation.x, BedrockGlintAnimation.z),
-                          bedrock_glint_uv(UV0, BedrockGlintAnimation.y, BedrockGlintAnimation.w));
+    // The draw's UV transform maps atlas coordinates to the item's own icon; it is the identity for actor textures.
+    vec2 glintSource = (TextureMat * vec4(UV0, 0.0, 1.0)).xy;
+    glintTexCoords = vec4(bedrock_glint_uv(glintSource, BedrockGlintAnimation.x, BedrockGlintAnimation.z),
+                          bedrock_glint_uv(glintSource, BedrockGlintAnimation.y, BedrockGlintAnimation.w));
 #else
     texCoord0 = (TextureMat * vec4(UV0, 0.0, 1.0)).xy;
 #endif

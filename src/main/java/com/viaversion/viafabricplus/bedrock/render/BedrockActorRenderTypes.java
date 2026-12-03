@@ -174,7 +174,15 @@ public final class BedrockActorRenderTypes {
     public static RenderType createFrameGlint(final List<Identifier> textures, final BedrockActorMaterialDefinitions.Material material,
             final boolean ignoreLighting, final float multiplier, final BedrockActorGlintFrames.Frame frame,
             final float scaleU, final float scaleV, final boolean netherLighting) {
-        return create(textures, material, ignoreLighting, multiplier, BedrockActorUvTransform.IDENTITY, netherLighting,
+        return createFrameGlint(textures, material, ignoreLighting, multiplier, frame, scaleU, scaleV, netherLighting,
+                BedrockActorUvTransform.IDENTITY);
+    }
+
+    /** A frame glint whose glint input UVs pass through {@code glintUv}; the base texture keeps its own UVs. */
+    public static RenderType createFrameGlint(final List<Identifier> textures, final BedrockActorMaterialDefinitions.Material material,
+            final boolean ignoreLighting, final float multiplier, final BedrockActorGlintFrames.Frame frame,
+            final float scaleU, final float scaleV, final boolean netherLighting, final BedrockActorUvTransform glintUv) {
+        return create(textures, material, ignoreLighting, multiplier, glintUv, netherLighting,
                 java.util.Objects.requireNonNull(frame).sample(netherLighting, scaleU, scaleV), GlintLighting.LIGHTMAP, null);
     }
 
