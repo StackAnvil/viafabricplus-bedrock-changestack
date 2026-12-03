@@ -625,6 +625,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     /** The renderer-wide copy offsets, which the native item renderer fills once with uniform values in [-1, 1). */
     private static final float[] ITEM_COPY_OFFSETS = new float[16];
+    /** Native flat dropped items span 0.5 block per 16 texels under their 0.3 transform. */
+    private static final float FLAT_ITEM_MESH_SCALE = .5F / .3F;
     static {
         final var random = new java.util.Random(0x5eed);
         for (int index = 0; index < ITEM_COPY_OFFSETS.length; index++) ITEM_COPY_OFFSETS[index] = random.nextFloat() * 2F - 1F;
@@ -634,7 +636,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
      * The native item renderer (REA: 0x146e70cd0, copies 0x146e708c0, offsets filled in its constructor 0x146e6f0c0).
      * It bobs by 0.1 * sin(2 * 0.05 * (age + partial) + bob offset) + 0.1, lifted by 0.2, and spins around Y by max(0.05 * (age + partial) - 0.025, 0) radians. Flat items scale by 0.3 and
      * block items by 0.25. A stack draws one copy below 2 items, two below 6, three below 21 and otherwise four, each
-     * later copy offset by three of the renderer's offsets times 0.2 / scale.
+     * later copy offset by three of the renderer's offsets times 0.2 / scale. A gdb trace of a dropped stick shows the
+     * 0.3 path and a draw matrix scaled by exactly 0.3, yet top-down native frames of a stick and a diamond show
+     * 16 texels spanning 0.5 block, so the native flat item mesh is 5/3 larger than a one-unit icon.
      */
     private void extractItem(final ItemEntity item, final State state, final float partial) {
         final ItemStack stack = item.getItem();
@@ -649,7 +653,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         // capture shows swords, sprites and blocks all lifted.
         state.itemBob = .2F + Mth.sin(time * 2F + item.bobOffs) * .1F + .1F;
         state.itemSpin = Math.max(time - .025F, 0F);
-        state.itemScale = render.usesBlockLight() ? .25F : .3F;
+        state.itemBlock = render.usesBlockLight();
         final int count = stack.getCount();
         state.itemCopies = count < 2 ? 1 : count < 6 ? 2 : count < 21 ? 3 : 4;
     }
@@ -714,28 +718,39 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     }
 
     private static void submitItem(final State state, final PoseStack poses, final SubmitNodeCollector nodes) {
-        poses.pushPose();
-        try {
-            poses.translate(0F, state.itemBob, 0F);
-            poses.rotate(Axis.YP, state.itemSpin);
-            poses.scale(state.itemScale, state.itemScale, state.itemScale);
-            final float spread = .2F / state.itemScale;
-            for (int copy = 0; copy < state.itemCopies; copy++) {
-                poses.pushPose();
-                if (copy > 0) {
-                    final int at = (copy - 1) * 3;
-                    poses.translate(ITEM_COPY_OFFSETS[at] * spread, ITEM_COPY_OFFSETS[at + 1] * spread, ITEM_COPY_OFFSETS[at + 2] * spread);
-                }
+        for (int copy = 0; copy < state.itemCopies; copy++) {
+            poses.pushPose();
+            try {
+                poseItemCopy(poses, state.itemBob, state.itemSpin, state.itemBlock, copy, state.itemMesh != null);
                 if (state.itemMesh != null) {
-                    // Native geometry space: the mesh is in pixels with y up, centered on its origin.
-                    poses.scale(-1F, -1F, 1F);
-                    poses.translate(0F, -1.5F, 0F);
                     nodes.submitModel(state.itemMesh.model(), state, poses, state.itemMesh.type(), state.lightCoords,
                             OverlayTexture.NO_OVERLAY, state.outlineColor);
                 } else state.item.submit(poses, nodes, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
-                poses.popPose();
-            }
-        } finally { poses.popPose(); }
+            } finally { poses.popPose(); }
+        }
+    }
+
+    /**
+     * Places one copy of a dropped item. The copy offset follows the native 0.3 or 0.25 transform; the 5/3 flat mesh
+     * size applies inside it, so it does not widen the spread of a stack.
+     */
+    static void poseItemCopy(final PoseStack poses, final float bob, final float spin, final boolean block, final int copy,
+                             final boolean nativeMesh) {
+        final float scale = block ? .25F : .3F;
+        poses.translate(0F, bob, 0F);
+        poses.rotate(Axis.YP, spin);
+        poses.scale(scale, scale, scale);
+        if (copy > 0) {
+            final float spread = .2F / scale;
+            final int at = (copy - 1) * 3;
+            poses.translate(ITEM_COPY_OFFSETS[at] * spread, ITEM_COPY_OFFSETS[at + 1] * spread, ITEM_COPY_OFFSETS[at + 2] * spread);
+        }
+        if (!block) poses.scale(FLAT_ITEM_MESH_SCALE, FLAT_ITEM_MESH_SCALE, FLAT_ITEM_MESH_SCALE);
+        if (nativeMesh) {
+            // Native geometry space: the mesh is in pixels with y up, centered on its origin.
+            poses.scale(-1F, -1F, 1F);
+            poses.translate(0F, -1.5F, 0F);
+        }
     }
 
     /**
@@ -963,7 +978,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private ItemStackRenderState item;
         private ItemMesh itemMesh;
         private MovingBlockRenderState movingBlock;
-        private float itemBob, itemSpin, itemScale;
+        private float itemBob, itemSpin;
+        private boolean itemBlock;
         private int itemCopies;
         private int overlay;
         private BedrockBoneAnimation.Vector scriptScale;
