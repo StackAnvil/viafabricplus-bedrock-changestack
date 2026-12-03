@@ -1,0 +1,105 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.movement;
+
+import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture.SneakShape;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec2;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Native 1.26.60.5 pushes on BDS 1.26.66.1 after a stone column filled the cells at the player's feet and head. */
+class BedrockDepenetrationTest {
+
+    private static final float STANDING = BedrockPlayerPosture.bodyHeight(PlayerPosture.STANDING, SneakShape.CURRENT);
+
+    @Test
+    void centeredBodyStepsDiagonallyOutOfALoneColumn() {
+        // Native x per tick (z is x + 5): 12 pushes of 0.0707, then ground friction after the body left the column.
+        // The capture's second input covered two ticks and skipped 5.6414.
+        final List<AABB> world = world(5, 10);
+        final double[] perTick = {5.5707, 5.6414, 5.7121, 5.7828, 5.8536, 5.9243, 5.9950, 6.0657, 6.1364, 6.2071, 6.2778, 6.3485, 6.3871, 6.4082};
+        double x = 5.5;
+        double z = 10.5;
+        double motionX = 0;
+        double motionZ = 0;
+        for (final double expected : perTick) {
+            final Vec2 push = BedrockDepenetration.push(body(x, z, STANDING), world);
+            motionX = BedrockDepenetration.accumulate(motionX, push.x);
+            motionZ = BedrockDepenetration.accumulate(motionZ, push.y);
+            x += motionX;
+            z += motionZ;
+            motionX *= 0.546;
+            motionZ *= 0.546;
+            assertEquals(expected, x, 1.0E-4);
+            assertEquals(expected + 5, z, 1.0E-4);
+        }
+    }
+
+    @Test
+    void pushesAwayFromTheColumnCenterAndTurnsOnlyBlockedAxes() {
+        // Offset from the column center.
+        assertPush(0.0894F, -0.0447F, 15.7, 10.4, world(15, 10));
+        assertPush(0.0759F, -0.0651F, 25.85, 10.2, world(25, 10));
+        // A centered body tries +x and +z, then the opposite side of each blocked axis.
+        assertPush(0F, -0.1F, 35.5, 10.5, world(35, 10, 1, 0, -1, 0, 0, 1));
+        assertPush(-0.0707F, 0.0707F, 45.5, 10.5, world(45, 10, 1, 0, 0, -1));
+        // An axis blocked on both sides stops; a blocked offset side turns to the free side.
+        assertPush(-0.1F, 0F, 55.3, 10.6, world(55, 10, 0, 1, 0, -1));
+        assertPush(0.1F, 0F, 65.3, 10.5, world(65, 10, -1, 0, 0, 1, 0, -1));
+    }
+
+    @Test
+    void crawlingBodyIgnoresABlockInItsHeadCell() {
+        final var crawling = BedrockPlayerPosture.bodyHeight(new PlayerPosture(false, true, false), SneakShape.CURRENT);
+        final List<AABB> head = List.of(new AABB(6, 122, 0, 7, 123, 1));
+        assertSame(Vec2.ZERO, BedrockDepenetration.push(body(6.5, 0.5, crawling), head));
+        assertEquals(0.0707F, BedrockDepenetration.push(body(6.5, 0.5, STANDING), head).x, 1.0E-4F);
+    }
+
+    @Test
+    void keepsFasterMotionAlongThePush() {
+        assertEquals(0.2, BedrockDepenetration.accumulate(0.2, 0.1F));
+        assertEquals(-0.15, BedrockDepenetration.accumulate(-0.15, -0.1F));
+        assertEquals(0.05, BedrockDepenetration.accumulate(-0.05, 0.1F), 1.0E-7);
+    }
+
+    private static void assertPush(final float x, final float z, final double bodyX, final double bodyZ, final List<AABB> world) {
+        final Vec2 push = BedrockDepenetration.push(body(bodyX, bodyZ, STANDING), world);
+        assertEquals(x, push.x, 1.0E-4F);
+        assertEquals(z, push.y, 1.0E-4F);
+    }
+
+    private static AABB body(final double x, final double z, final float height) {
+        return new AABB(x - 0.3, 121, z - 0.3, x + 0.3, 121 + height, z + 0.3);
+    }
+
+    /** A stone floor, a stone column at feet and head height, and stone neighbor columns at the given x/z offsets. */
+    private static List<AABB> world(final int x, final int z, final int... neighbors) {
+        final List<AABB> boxes = new ArrayList<>();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                boxes.add(new AABB(x + dx, 120, z + dz, x + dx + 1, 121, z + dz + 1));
+            }
+        }
+        column(boxes, x, z);
+        for (int i = 0; i < neighbors.length; i += 2) {
+            column(boxes, x + neighbors[i], z + neighbors[i + 1]);
+        }
+        return boxes;
+    }
+
+    private static void column(final List<AABB> boxes, final int x, final int z) {
+        boxes.add(new AABB(x, 121, z, x + 1, 122, z + 1));
+        boxes.add(new AABB(x, 122, z, x + 1, 123, z + 1));
+    }
+
+}

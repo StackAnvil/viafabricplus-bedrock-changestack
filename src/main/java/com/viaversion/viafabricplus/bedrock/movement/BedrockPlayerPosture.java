@@ -6,7 +6,6 @@
 package com.viaversion.viafabricplus.bedrock.movement;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -47,15 +46,6 @@ public final class BedrockPlayerPosture {
             return 0.6F;
         }
         return posture.sneaking() ? sneak.height() : 1.8F;
-    }
-
-    /**
-     * Java's suffocation probe for one block column, over the body of the posture that native depenetration uses.
-     * Native evaluates the posture before its movement systems push the player out of blocks.
-     */
-    public static AABB escapeProbe(final AABB body, final BlockPos column, final float height) {
-        return new AABB(column.getX(), body.minY, column.getZ(), column.getX() + 1D, body.minY + height, column.getZ() + 1D)
-                .deflate(1.0E-7D);
     }
 
     /** The sneaking body and camera for the current world, or the current shape before its StartGame version arrives. */

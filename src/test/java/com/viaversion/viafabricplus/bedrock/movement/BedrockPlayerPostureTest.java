@@ -6,10 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.movement;
 
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture.SneakShape;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.AABB;
-import net.raphimc.viabedrock.api.model.PlayerPosture;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -43,21 +41,6 @@ class BedrockPlayerPostureTest {
         assertTrue(probe.minY < probe.maxY);
         assertThrows(IllegalArgumentException.class,
                 () -> BedrockPlayerPosture.probe(new AABB(0, 0, 0, 1, 1, 1), Pose.SLEEPING, SneakShape.CURRENT));
-    }
-
-    @Test
-    void crawlingBodyEscapesOnlyWhenTheBlockFillsItsFeetCell() {
-        final var body = new AABB(6.2, 121, 0.2, 6.8, 122.8, 0.8);
-        final var column = new BlockPos(6, 121, 0);
-        final var headBlock = new AABB(6, 122, 0, 7, 123, 1);
-        final var feetBlock = new AABB(6, 121, 0, 7, 122, 1);
-        final var standing = BedrockPlayerPosture.bodyHeight(PlayerPosture.STANDING, SneakShape.CURRENT);
-        final var crawling = BedrockPlayerPosture.bodyHeight(new PlayerPosture(false, true, false), SneakShape.CURRENT);
-        assertTrue(BedrockPlayerPosture.escapeProbe(body, column, standing).intersects(headBlock));
-        assertFalse(BedrockPlayerPosture.escapeProbe(body, column, crawling).intersects(headBlock));
-        assertTrue(BedrockPlayerPosture.escapeProbe(body, column, crawling).intersects(feetBlock));
-        assertEquals(1.49F, BedrockPlayerPosture.bodyHeight(new PlayerPosture(false, false, true), SneakShape.CURRENT));
-        assertEquals(0.6F, BedrockPlayerPosture.bodyHeight(new PlayerPosture(true, false, false), SneakShape.CURRENT));
     }
 
     @Test

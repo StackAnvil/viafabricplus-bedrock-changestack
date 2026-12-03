@@ -52,6 +52,7 @@ import net.minecraft.world.entity.MoverType;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPhysicalReplay;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockDepenetration;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -70,6 +71,10 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.phys.Vec2;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
@@ -194,25 +199,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         super(level, profile);
     }
 
-    @Unique
-    private float viaFabricPlusBedrock$escapeBodyHeight = Float.NaN;
-
-    @Shadow
-    private void moveTowardsClosestSpace(final double x, final double z) {
-    }
-
     @Inject(method = "moveTowardsClosestSpace", at = @At("HEAD"), cancellable = true)
-    private void deferBlockEscapeToNativePosture(final double x, final double z, final CallbackInfo ci) {
-        // aiStep escapes before the posture trigger; applyInput runs it again after the trigger.
-        if (BedrockInputPermissions.isBedrockConnection() && Float.isNaN(this.viaFabricPlusBedrock$escapeBodyHeight)) ci.cancel();
-    }
-
-    @Inject(method = "suffocatesAt", at = @At("HEAD"), cancellable = true)
-    private void probeNativePostureBody(final BlockPos column, final CallbackInfoReturnable<Boolean> cir) {
-        if (!Float.isNaN(this.viaFabricPlusBedrock$escapeBodyHeight)) {
-            cir.setReturnValue(this.level().collidesWithSuffocatingBlock(this,
-                    BedrockPlayerPosture.escapeProbe(this.getBoundingBox(), column, this.viaFabricPlusBedrock$escapeBodyHeight)));
-        }
+    private void replaceJavaBlockEscape(final double x, final double z, final CallbackInfo ci) {
+        if (BedrockInputPermissions.isBedrockConnection()) ci.cancel();
     }
 
     /**
@@ -225,17 +214,16 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         if (this.noPhysics || this.isPassenger()) return;
         final var actor = BedrockActorState.state(this.getUUID());
         if (actor != null && !actor.flags().contains(ActorFlags.PUSH_TOWARDS_CLOSEST_SPACE)) return;
-        this.viaFabricPlusBedrock$escapeBodyHeight = BedrockPlayerPosture.bodyHeight(this.viaFabricPlusBedrock$posture,
-                BedrockPlayerPosture.sneakShape());
-        try {
-            final double offset = this.getBbWidth() * 0.35D;
-            this.moveTowardsClosestSpace(this.getX() - offset, this.getZ() + offset);
-            this.moveTowardsClosestSpace(this.getX() - offset, this.getZ() - offset);
-            this.moveTowardsClosestSpace(this.getX() + offset, this.getZ() - offset);
-            this.moveTowardsClosestSpace(this.getX() + offset, this.getZ() + offset);
-        } finally {
-            this.viaFabricPlusBedrock$escapeBodyHeight = Float.NaN;
+        final AABB box = this.getBoundingBox();
+        final AABB body = new AABB(box.minX, box.minY, box.minZ, box.maxX,
+                box.minY + BedrockPlayerPosture.bodyHeight(this.viaFabricPlusBedrock$posture, BedrockPlayerPosture.sneakShape()), box.maxZ);
+        final List<AABB> boxes = new ArrayList<>();
+        for (final VoxelShape shape : this.level().getBlockCollisions(this, BedrockDepenetration.searchArea(body))) {
+            boxes.addAll(shape.toAabbs());
         }
+        final Vec2 push = BedrockDepenetration.push(body, boxes);
+        final Vec3 motion = this.getDeltaMovement();
+        this.setDeltaMovement(BedrockDepenetration.accumulate(motion.x, push.x), motion.y, BedrockDepenetration.accumulate(motion.z, push.y));
     }
 
     @Inject(method = "rideTick", at = @At("RETURN"))
