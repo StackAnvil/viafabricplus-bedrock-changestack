@@ -145,6 +145,7 @@
     "features.render.MixinBedrockActorPreparedRenderType",
     "features.render.MixinBedrockActorSubmission",
     "features.render.MixinBedrockCatAnimation",
+    "features.render.MixinBedrockHeldItemShading",
     "features.render.MixinBedrockDynamicTexture",
     "features.render.MixinBedrockCloudFog",
     "features.render.MixinBedrockCloudPipelines",
