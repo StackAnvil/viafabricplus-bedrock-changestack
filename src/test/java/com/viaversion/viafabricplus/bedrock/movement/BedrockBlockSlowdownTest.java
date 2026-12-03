@@ -36,6 +36,20 @@ final class BedrockBlockSlowdownTest {
     }
 
     @Test
+    void groundFrictionComesFromTheBlockATenthBelowTheFeet() {
+        // Paired lanes over ice at y 199: native walked at stone speed on a bottom slab (feet 200.5), a closed trapdoor
+        // (200.1825) and a repeater (200.125), and slid like ice on a carpet (200.0625) and an open trapdoor (200.0).
+        assertEquals(200, BedrockBlockSlowdown.groundPos(20.5D, 200.5D, 0.5D).getY());
+        assertEquals(200, BedrockBlockSlowdown.groundPos(20.5D, 200.1825D, 0.5D).getY());
+        assertEquals(200, BedrockBlockSlowdown.groundPos(20.5D, 200.125D, 0.5D).getY());
+        assertEquals(199, BedrockBlockSlowdown.groundPos(20.5D, 200.0625D, 0.5D).getY());
+        assertEquals(199, BedrockBlockSlowdown.groundPos(20.5D, 200D, 0.5D).getY());
+        // With its box still on an ice strip at z 53 and its center over an air gap at z 54, native walked at stone
+        // speed: the block under the center is air, not the supporting ice.
+        assertEquals(new BlockPos(20, 199, 54), BedrockBlockSlowdown.groundPos(20.5D, 200D, 54.2D));
+    }
+
+    @Test
     void stuckBlocksUseTheBoxAfterTheMove() {
         // Native stays stuck in a sweet berry bush at x 116 until its box clears x 117, one tick before Java.
         final BlockPos bush = new BlockPos(116, 200, 68);

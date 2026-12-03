@@ -44,6 +44,7 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.InteractionHand;
@@ -117,6 +118,12 @@ public abstract class MixinLivingEntity {
         } else {
             original.call(entity, speed, input);
         }
+    }
+
+    @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getBlockPosBelowThatAffectsMyMovement()Lnet/minecraft/core/BlockPos;"), require = 1, allow = 1)
+    private BlockPos sampleNativeGroundBlock(final LivingEntity entity, final Operation<BlockPos> original) {
+        return entity instanceof LocalPlayer player && BedrockAirMovement.applies(player)
+                ? BedrockBlockSlowdown.groundPos(player.getX(), player.getY(), player.getZ()) : original.call(entity);
     }
 
     // Native has no block speed factor after the move; soul sand slows the ground impulse instead.

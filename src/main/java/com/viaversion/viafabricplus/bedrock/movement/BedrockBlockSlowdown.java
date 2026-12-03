@@ -22,7 +22,8 @@ public final class BedrockBlockSlowdown {
      * a release. The factor reproduces paired runs with no effect, Speed II and Slowness II in every tick.
      */
     public static final float SOUL_SAND_GROUND_SPEED = 0.543991F;
-    private static final double BELOW_FEET = 0.500001D;
+    /** Native 1.26.60.5 adds this float to the feet height before it floors the ground block (0x146d0b720). */
+    private static final float GROUND_DEPTH = -0.1F;
     private static final double INSIDE_DEFLATION = 1.0E-5F;
 
     private BedrockBlockSlowdown() {
@@ -37,16 +38,23 @@ public final class BedrockBlockSlowdown {
         if (!player.onGround()) {
             return speed;
         }
-        // Native samples the block under the player's center. Java's supporting block would keep the stone a player
-        // still stands on at a soul sand edge for one more tick.
-        final BlockPos below = BlockPos.containing(player.getX(), player.getY() - BELOW_FEET, player.getZ());
-        final boolean soulSand = player.level().getBlockState(below).is(Blocks.SOUL_SAND);
+        final boolean soulSand = player.level().getBlockState(groundPos(player.getX(), player.getY(), player.getZ())).is(Blocks.SOUL_SAND);
         if (!soulSand) {
             return speed;
         }
         final var enchantment = player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SOUL_SPEED);
         final boolean soulSpeed = EnchantmentHelper.getItemEnchantmentLevel(enchantment, player.getItemBySlot(EquipmentSlot.FEET)) > 0;
         return groundSpeed(speed, true, true, soulSpeed);
+    }
+
+    /**
+     * The block whose friction and soul sand factor apply to a walking player. Native takes the block 0.1 below the
+     * feet under the player's center, and air there counts as the default 0.6 friction. Java takes the block 0.5 below
+     * the supporting block, so a bottom slab, closed trapdoor or repeater on ice slid with ice friction, and a player
+     * whose center was past an ice edge kept the ice friction.
+     */
+    public static BlockPos groundPos(final double x, final double feetY, final double z) {
+        return BlockPos.containing(x, (float) feetY + GROUND_DEPTH, z);
     }
 
     /**
