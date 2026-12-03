@@ -6,13 +6,18 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.mojang.blaze3d.platform.Lighting;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorRenderTypes;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorUvTransform;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
@@ -22,6 +27,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SmithingTemplateItem;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Draws the smithing screen's {@code equipment_preview_renderer}: a bare armor stand that wears the result. A native
@@ -47,12 +56,25 @@ public final class NativeEquipmentPreview {
         this.state.showArms = true;
     }
 
+    private static final Map<Identifier, RenderType> BODY_TYPES = new HashMap<>();
+
     /**
      * Native lights the stand evenly while it is tilted toward the viewer. Java's inventory entity lighting darkens
-     * the front faces at that tilt, so the preview uses the flat GUI item lighting, the closest fixed Java entry.
+     * the front faces at that tilt, so worn items use the flat GUI item lighting, the closest fixed Java entry.
      */
     public static Lighting.Entry lighting(final EntityRenderState state, final Lighting.Entry fallback) {
         return state instanceof PreviewState ? Lighting.Entry.ITEMS_FLAT : fallback;
+    }
+
+    /**
+     * The stand body uses the native actor face shading of the add-on's GUI actor pipeline, as native draws the stand
+     * as an actor. Java's lighting entries are fixed and leave the wood about 20% darker. Returns null for any other
+     * stand.
+     */
+    public static RenderType bodyRenderType(final EntityRenderState state, final Identifier texture) {
+        if (!(state instanceof PreviewState)) return null;
+        return BODY_TYPES.computeIfAbsent(texture, id -> BedrockActorRenderTypes.createGui(List.of(id),
+                BedrockActorMaterialDefinitions.Material.CUTOUT, false, 1F, BedrockActorUvTransform.IDENTITY));
     }
 
     EntityRenderState renderState() {

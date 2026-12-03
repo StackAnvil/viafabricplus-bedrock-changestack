@@ -113,6 +113,7 @@
     "features.creative.MixinCreativeModeTab_ItemDisplayBuilder",
     "features.creative.MixinCreativeModeTabs",
     "features.inventory.MixinNativeContainerGeometry",
+    "features.inventory.MixinNativePreviewArmorStand",
     "features.inventory.MixinNativeContainerScreenAdmission",
     "features.inventory.MixinNativeContainerAwaitingContents",
     "features.inventory.MixinBucketInteraction",
