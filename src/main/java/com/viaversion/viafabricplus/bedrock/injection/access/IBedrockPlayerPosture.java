@@ -11,4 +11,7 @@ public interface IBedrockPlayerPosture {
 
     PlayerPosture viaFabricPlusBedrock$posture();
 
+    /** Reports the posture of the removed dead player, which Java no longer ticks. */
+    void viaFabricPlusBedrock$reportDeadPosture(PlayerPosture posture);
+
 }

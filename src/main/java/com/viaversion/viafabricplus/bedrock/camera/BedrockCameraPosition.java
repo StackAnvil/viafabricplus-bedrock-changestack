@@ -109,9 +109,12 @@ public final class BedrockCameraPosition {
         DEATH.tick(player.getHealth() <= 0, player.deathTime);
         if (DEATH.active() && player.isRemoved()) {
             // Native posture keeps following the space around the dead body, which moves the death camera pivot.
-            final var posture = DEATH.tickPosture(((IBedrockPlayerPosture) player).viaFabricPlusBedrock$posture(),
+            final var access = (IBedrockPlayerPosture) player;
+            final var posture = DEATH.tickPosture(access.viaFabricPlusBedrock$posture(),
                     BedrockPlayerPosture.space(player), player.isInWater());
             player.setPose(posture.crawling() || posture.swimming() ? Pose.SWIMMING : posture.sneaking() ? Pose.CROUCHING : Pose.STANDING);
+            // The first input after respawn reports the posture edges taken while dead.
+            access.viaFabricPlusBedrock$reportDeadPosture(posture);
         }
     }
 

@@ -171,6 +171,21 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         return this.viaFabricPlusBedrock$posture;
     }
 
+    @Override
+    public void viaFabricPlusBedrock$reportDeadPosture(final PlayerPosture posture) {
+        this.viaFabricPlusBedrock$posture = posture;
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        if (!BedrockInputPermissions.isBedrockConnection() || !player.connection.hasClientLoaded()
+                || !ClientPlayNetworking.canSend(PlayerPredictionPayload.TYPE)) {
+            return;
+        }
+        // Core keeps the posture edges of dead frames for the first input after respawn.
+        final long frame = BedrockMovementEffects.completeFrame();
+        if (frame >= 0) {
+            this.viaFabricPlusBedrock$sendPrediction(player, frame);
+        }
+    }
+
     protected MixinLocalPlayer(final ClientLevel level, final GameProfile profile) {
         super(level, profile);
     }
@@ -330,16 +345,21 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         if (frame < 0 || !ClientPlayNetworking.canSend(PlayerPredictionPayload.TYPE)) {
             return;
         }
+        this.viaFabricPlusBedrock$sendPrediction(player, frame);
+        final var vehicle = BedrockVehiclePredictions.capture(player, frame);
+        if (vehicle != null) {
+            ClientPlayNetworking.send(new VehiclePredictionPayload(vehicle));
+        }
+    }
+
+    @Unique
+    private void viaFabricPlusBedrock$sendPrediction(final LocalPlayer player, final long frame) {
         final Vec3 motion = player.getDeltaMovement();
         ClientPlayNetworking.send(new PlayerPredictionPayload(new PlayerPrediction(frame,
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                 this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
                 this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale)));
-        final var vehicle = BedrockVehiclePredictions.capture(player, frame);
-        if (vehicle != null) {
-            ClientPlayNetworking.send(new VehiclePredictionPayload(vehicle));
-        }
     }
 
     @Shadow
