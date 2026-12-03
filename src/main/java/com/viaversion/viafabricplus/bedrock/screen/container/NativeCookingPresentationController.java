@@ -50,7 +50,7 @@ final class NativeCookingPresentationController<C, M> {
         if (update) {
             final var previous = this.presentation.message();
             if (message.updateSequence() <= previous.updateSequence()
-                    || message.view().family() != previous.view().family()) return false;
+                    || message.view().family() != this.presentation.view().family()) return false;
         } else if (message.sequence() <= this.session.sequence()) return false;
         try {
             final Map<Integer, ItemStack> items = new HashMap<>();
@@ -76,14 +76,14 @@ final class NativeCookingPresentationController<C, M> {
     }
 
     private void restoreQuery(final NativeCookingPresentation presentation) {
-        final String retained = this.queries.get(presentation.message().view().family());
+        final String retained = this.queries.get(presentation.view().family());
         if (retained != null) presentation.restoreQuery(retained);
     }
 
     boolean query(final C owner, final M menu, final int menuId, final String text) {
         final var current = this.current(owner, menu, menuId);
         if (current == null || !current.query(text)) return false;
-        this.queries.put(current.message().view().family(), text);
+        this.queries.put(current.view().family(), text);
         return true;
     }
 

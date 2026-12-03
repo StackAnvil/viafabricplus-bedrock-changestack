@@ -113,6 +113,9 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
 
     NativeCookingMessage message() { return this.message; }
 
+    /** The current message's decoded view. Decoding parses the message's JSON snapshot again on every call. */
+    CookingUi.MenuView view() { return this.view; }
+
     CookingUi.Selection selectedSource() { return this.selection; }
 
     void selectedSource(final CookingUi.Selection source) {
@@ -194,7 +197,7 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
     void restoreQuery(final String text) {
         if (this.query.equals(text)) return;
         this.query = text;
-        this.queryDirty = !text.equals(this.message.view().book().searchText());
+        this.queryDirty = !text.equals(this.view.book().searchText());
         this.revision++;
     }
 

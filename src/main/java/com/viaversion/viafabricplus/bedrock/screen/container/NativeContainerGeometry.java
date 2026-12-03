@@ -32,6 +32,7 @@ final class NativeContainerGeometry {
     private final List<NativeUiPresentation.Draw> draws;
     private final Set<Integer> registered = new HashSet<>();
     private final Set<Integer> reinjected = new HashSet<>();
+    private final Map<NativeUiScene.Node, Set<Integer>> globalTargets = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, NodeControl> enabledControls = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, NodeControl> disabledControls = new IdentityHashMap<>();
     private final int slotCount;
@@ -92,9 +93,11 @@ final class NativeContainerGeometry {
             if (cookingSearchEditor(draw.box().node())) this.collectSearchClear(draw.box().node());
         }
         if (cooking) for (final var draw : draws) {
-            final var input = NativeUiInput.parse(draw.box().node().properties());
-            for (final var mapping : input.mappings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) this.reinjected.add(mapping.target());
-            for (final var mapping : input.hoverBindings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) this.reinjected.add(mapping.target());
+            final var node = draw.box().node();
+            var targets = previous != null ? previous.globalTargets.get(node) : null;
+            if (targets == null) targets = globalTargets(node);
+            this.globalTargets.put(node, targets);
+            this.reinjected.addAll(targets);
         }
         final boolean reuse = previous != null && this.sameContext(previous);
         final List<ControlRegion> regions = new ArrayList<>();
@@ -121,6 +124,14 @@ final class NativeContainerGeometry {
         final var frontToBack = new ArrayList<>(regions.reversed());
         frontToBack.sort(Comparator.comparingDouble(ControlRegion::layer).reversed());
         this.controls = List.copyOf(frontToBack);
+    }
+
+    private static Set<Integer> globalTargets(final NativeUiScene.Node node) {
+        final var input = NativeUiInput.parse(node.properties());
+        final Set<Integer> targets = new HashSet<>();
+        for (final var mapping : input.mappings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) targets.add(mapping.target());
+        for (final var mapping : input.hoverBindings()) if (mapping.scope() == NativeUiInput.Scope.GLOBAL) targets.add(mapping.target());
+        return Set.copyOf(targets);
     }
 
     private boolean sameContext(final NativeContainerGeometry previous) {

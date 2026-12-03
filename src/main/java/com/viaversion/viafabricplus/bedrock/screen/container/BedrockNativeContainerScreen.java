@@ -2247,7 +2247,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (!(this.presentation instanceof NativeCookingPresentation cooking)) return controllerHandled;
         final var message = cooking.message();
-        final var initial = NativeCookingPreferenceControl.snapshot(message.view().family(), message.view().book());
+        final var initial = NativeCookingPreferenceControl.snapshot(cooking.view().family(), cooking.view().book());
         FurnaceOptions desired = initial;
         boolean handled = controllerHandled;
         for (final var event : result.events()) {
@@ -2280,7 +2280,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             } else if (event.button() != null && NativeCookingNavigation.supports(event.button().target())) {
                 if (cooking.idle() && this.nativeInput.enabled(event.node())
                         && message.updateSequence() == this.cookingUpdate && Minecraft.getInstance().gui.screen() == this) {
-                    final var transition = NativeCookingNavigation.transition(desired, message.view().book(), event.button());
+                    final var transition = NativeCookingNavigation.transition(desired, cooking.view().book(), event.button());
                     desired = transition.options();
                     if (transition.refresh()) this.tooltipSources.clearHover();
                 }
@@ -2349,14 +2349,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final var message = cooking.message();
         if (message.updateSequence() != this.cookingUpdate) return current;
         try {
-            return control.options(current, message.view().book().forcedRecipeBookLayout(), change);
+            return control.options(current, cooking.view().book().forcedRecipeBookLayout(), change);
         } catch (final RuntimeException error) { this.fallback(error); return current; }
     }
 
     private boolean waitingForPreference() {
         if (this.preferenceChange == null || !(this.presentation instanceof NativeCookingPresentation cooking)) return false;
         final var message = cooking.message();
-        final var book = message.view().book();
+        final var book = cooking.view().book();
         final var expected = this.preferenceChange.expected;
         if (message.updateSequence() > this.preferenceChange.update && book.tab() == expected.leftTab()
                 && book.filtering() == expected.filtering() && book.effectiveLayout() == expected.layout()) {
