@@ -276,20 +276,7 @@ public final class BedrockParticlePlayback {
         final long elapsed = previousClock == 0 || minecraft.isPaused() ? 0 : Math.max(0, clock - previousClock);
         previousClock = clock;
         final List<Quad> quads = new ArrayList<>();
-        final Map<BlockPos, List<BedrockParticleCollision.Box>> collisionBoxes = new HashMap<>();
-        final BedrockParticleCollision.Terrain terrain = (x, y, z) -> {
-            final BlockPos cell = new BlockPos(x, y, z);
-            final var cached = collisionBoxes.get(cell);
-            if (cached != null) return cached;
-            final List<BedrockParticleCollision.Box> boxes = new ArrayList<>();
-            for (final var shape : level.getBlockCollisions(null, new AABB(x, y, z, x + 1D, y + 1D, z + 1D)))
-                for (final AABB box : shape.toAabbs())
-                    boxes.add(new BedrockParticleCollision.Box((float) box.minX, (float) box.minY, (float) box.minZ,
-                            (float) box.maxX, (float) box.maxY, (float) box.maxZ));
-            final var result = List.copyOf(boxes);
-            if (collisionBoxes.size() < 4096) collisionBoxes.put(cell, result);
-            return result;
-        };
+        final BedrockParticleCollision.Terrain terrain = new BedrockParticleTerrain(level);
         final var cameraMatrix = new BedrockParticleAttachment.Matrix(
                 new Matrix4f().rotation(camera.rotation()).get(new float[16]));
         // Prune before capturing the batch. Children appended during updates wait for the next batch.
