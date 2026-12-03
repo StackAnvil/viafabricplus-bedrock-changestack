@@ -14,6 +14,7 @@ import static com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorC
 import static com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorControls.ANIMATION_TIME;
 import static com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorControls.REDSTONE_SAVE_MODE;
 import static com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorControls.REMOVE_BLOCKS;
+import static com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorControls.WATERLOG_BLOCKS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,7 +24,7 @@ class NativeStructureEditorControlsTest {
     @Test
     void eachModeShowsTheNativeEditorSettings() {
         assertEquals(EnumSet.of(REMOVE_BLOCKS, REDSTONE_SAVE_MODE), NativeStructureEditorControls.shownIn(StructureMode.SAVE));
-        assertEquals(EnumSet.of(REMOVE_BLOCKS, ANIMATION_MODE, ANIMATION_TIME), NativeStructureEditorControls.shownIn(StructureMode.LOAD));
+        assertEquals(EnumSet.of(REMOVE_BLOCKS, WATERLOG_BLOCKS, ANIMATION_MODE, ANIMATION_TIME), NativeStructureEditorControls.shownIn(StructureMode.LOAD));
         assertTrue(NativeStructureEditorControls.shownIn(StructureMode.CORNER).isEmpty());
         assertTrue(NativeStructureEditorControls.shownIn(StructureMode.DATA).isEmpty());
     }

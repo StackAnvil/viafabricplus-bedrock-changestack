@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockStructureBlockSettings;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorControls;
@@ -44,13 +45,17 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     @Unique private static final int LABEL_Y = 145;
     @Unique private static final int LABEL_COLOR = 0xFFA0A0A0;
     @Shadow @Final private StructureBlockEntity structure;
+    @Shadow private CycleButton<Boolean> strictButton;
     @Unique private boolean viaFabricPlusBedrock$loaded;
     @Unique private boolean viaFabricPlusBedrock$removeBlocks;
     @Unique private int viaFabricPlusBedrock$redstoneSaveMode;
     @Unique private int viaFabricPlusBedrock$animationMode;
     @Unique private float viaFabricPlusBedrock$animationSeconds;
+    /** Starts off for each opened screen, as the native editor's toggle does. */
+    @Unique private boolean viaFabricPlusBedrock$waterlog;
     @Unique private CycleButton<Boolean> viaFabricPlusBedrock$removeBlocksButton;
     @Unique private CycleButton<Integer> viaFabricPlusBedrock$redstoneButton;
+    @Unique private CycleButton<Boolean> viaFabricPlusBedrock$waterlogButton;
     @Unique private CycleButton<Integer> viaFabricPlusBedrock$animationButton;
     @Unique private EditBox viaFabricPlusBedrock$animationTime;
 
@@ -83,6 +88,12 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
                 .displayOnlyValue()
                 .create(left + 80, ROW_Y, 144, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.redstone_save_mode"),
                         (button, value) -> this.viaFabricPlusBedrock$redstoneSaveMode = value));
+        // Java's strict placement has no Bedrock field, so Load mode shows the native waterlog toggle in its place.
+        this.viaFabricPlusBedrock$waterlogButton = this.addRenderableWidget(CycleButton.onOffBuilder(this.viaFabricPlusBedrock$waterlog)
+                .displayOnlyValue()
+                .create(this.strictButton.getX(), this.strictButton.getY(), this.strictButton.getWidth(), this.strictButton.getHeight(),
+                        Component.translatable("structure_block.viafabricplus.waterlog_blocks"),
+                        (button, value) -> this.viaFabricPlusBedrock$waterlog = value));
         this.viaFabricPlusBedrock$animationButton = this.addRenderableWidget(CycleButton.<Integer>builder(mode -> Component.translatable(switch (mode) {
                     case 1 -> "structure_block.viafabricplus.place_by_layer";
                     case 2 -> "structure_block.viafabricplus.place_by_block";
@@ -124,6 +135,9 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
         final Set<NativeStructureEditorControls> shown = NativeStructureEditorControls.shownIn(mode);
         show(this.viaFabricPlusBedrock$removeBlocksButton, shown.contains(NativeStructureEditorControls.REMOVE_BLOCKS));
         show(this.viaFabricPlusBedrock$redstoneButton, shown.contains(NativeStructureEditorControls.REDSTONE_SAVE_MODE));
+        final boolean waterlog = shown.contains(NativeStructureEditorControls.WATERLOG_BLOCKS);
+        show(this.viaFabricPlusBedrock$waterlogButton, waterlog);
+        if (waterlog) show(this.strictButton, false);
         show(this.viaFabricPlusBedrock$animationButton, shown.contains(NativeStructureEditorControls.ANIMATION_MODE));
         show(this.viaFabricPlusBedrock$animationTime, shown.contains(NativeStructureEditorControls.ANIMATION_TIME));
     }
@@ -132,6 +146,13 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     private static void show(final AbstractWidget widget, final boolean visible) {
         widget.visible = visible;
         widget.active = visible;
+    }
+
+    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/gui/screens/inventory/StructureBlockEditScreen;STRICT_LABEL:Lnet/minecraft/network/chat/Component;"))
+    private Component labelWaterlog(final Component strict) {
+        return this.viaFabricPlusBedrock$waterlogButton != null && this.viaFabricPlusBedrock$waterlogButton.visible
+                ? Component.translatable("structure_block.viafabricplus.waterlog_blocks") : strict;
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
@@ -153,6 +174,6 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
         ClientPlayNetworking.send(new StructureBlockSettingsPayload(new StructureBlockSettings(
                 new BlockPosition(position.getX(), position.getY(), position.getZ()), this.viaFabricPlusBedrock$removeBlocks,
                 this.viaFabricPlusBedrock$redstoneSaveMode, this.viaFabricPlusBedrock$animationMode,
-                this.viaFabricPlusBedrock$animationSeconds)));
+                this.viaFabricPlusBedrock$animationSeconds, this.viaFabricPlusBedrock$waterlog)));
     }
 }
