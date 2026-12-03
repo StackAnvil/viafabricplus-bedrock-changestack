@@ -18,8 +18,16 @@ public final class BedrockAirMovement {
     }
 
     public static boolean applies(final LocalPlayer player) {
+        return usesNativeMotionCutoff(player) && !player.isInWater() && !player.isInLava();
+    }
+
+    /**
+     * Native walking and swimming keep only the post-collision 2^-23 cutoff of {@link #afterCollision}. Java's 0.003
+     * stop speed would end a release coast in water or lava early, while native keeps sliding by 0.8 or 0.5 per tick.
+     */
+    public static boolean usesNativeMotionCutoff(final LocalPlayer player) {
         return BedrockInputPermissions.isBedrockConnection() && !player.getAbilities().flying
-                && !player.isPassenger() && !player.isFallFlying() && !player.isInWater() && !player.isInLava()
+                && !player.isPassenger() && !player.isFallFlying()
                 && PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player;
     }
 

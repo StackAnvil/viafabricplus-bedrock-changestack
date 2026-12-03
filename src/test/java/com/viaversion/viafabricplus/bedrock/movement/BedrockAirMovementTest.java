@@ -39,4 +39,20 @@ final class BedrockAirMovementTest {
         }
     }
 
+    @Test
+    void liquidReleaseKeepsCoastingBelowJavasStopSpeed() {
+        // Native 1.26.60.5 auth-input steps after releasing forward at full lava and water speed.
+        assertCoast(0.0392D, 0.5D, new double[]{0.0196, 0.0098, 0.0049, 0.00245, 0.001225, 0.000613, 0.000306, 0.000153});
+        assertCoast(0.07839D, 0.8D, new double[]{0.06271, 0.05017, 0.04014, 0.03211, 0.02569, 0.02055, 0.01644, 0.01315,
+                0.01052, 0.00842, 0.00673, 0.00539, 0.00431, 0.00345, 0.00276, 0.00221, 0.00177, 0.00141, 0.00113});
+    }
+
+    private static void assertCoast(final double releaseStep, final double liquidFriction, final double[] nativeSteps) {
+        double motion = releaseStep;
+        for (final double expected : nativeSteps) {
+            motion = BedrockAirMovement.afterCollision(new Vec3(0D, 0D, motion)).z * liquidFriction;
+            assertEquals(expected, motion, 5.0E-6);
+        }
+    }
+
 }

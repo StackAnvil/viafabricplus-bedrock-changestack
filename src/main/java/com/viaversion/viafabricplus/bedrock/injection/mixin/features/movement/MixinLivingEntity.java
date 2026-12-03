@@ -145,7 +145,14 @@ public abstract class MixinLivingEntity {
     @ModifyExpressionValue(method = "aiStep", at = @At("MIXINEXTRAS:EXPRESSION"), require = 4, allow = 4)
     private boolean deferNativeMotionCutoff(final boolean belowCutoff) {
         return belowCutoff && !((Object) this instanceof LocalPlayer player
-                && (BedrockFlightPhysics.applies(player) || BedrockAirMovement.applies(player)));
+                && (BedrockFlightPhysics.applies(player) || BedrockAirMovement.usesNativeMotionCutoff(player)));
+    }
+
+    @Inject(method = {"travelInWater", "travelInLava"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V", shift = At.Shift.AFTER), require = 2, allow = 2)
+    private void cutNativeLiquidMotion(final CallbackInfo ci) {
+        if ((Object) this instanceof LocalPlayer player && BedrockAirMovement.usesNativeMotionCutoff(player)) {
+            player.setDeltaMovement(BedrockAirMovement.afterCollision(player.getDeltaMovement()));
+        }
     }
 
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;jumping:Z", opcode = Opcodes.GETFIELD), require = 1, allow = 1)
