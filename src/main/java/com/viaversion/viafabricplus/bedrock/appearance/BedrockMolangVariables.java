@@ -40,13 +40,17 @@ final class BedrockMolangVariables extends MutableObjectBinding implements MoLan
      */
     private static final MoLangSlots.Registry<Long> SLOTS = new MoLangSlots.Registry<>(1 << 16);
     /*
-     * Particles and emitters write their clocks on every frame. These names register before any script name, so
+     * Particles and emitters write their clocks and particle random values on every frame. These names register before any script name, so
      * they take the first slots, which MoLangSlots keeps in fields.
      */
     static final Handle PARTICLE_AGE = handle("particle_age");
     static final Handle PARTICLE_LIFETIME = handle("particle_lifetime");
     static final Handle EMITTER_AGE = handle("emitter_age");
     static final Handle EMITTER_LIFETIME = handle("emitter_lifetime");
+    static final Handle PARTICLE_RANDOM_1 = handle("particle_random_1");
+    static final Handle PARTICLE_RANDOM_2 = handle("particle_random_2");
+    static final Handle PARTICLE_RANDOM_3 = handle("particle_random_3");
+    static final Handle PARTICLE_RANDOM_4 = handle("particle_random_4");
     private final MoLangSlots slots = new MoLangSlots();
     private final Long2ObjectOpenHashMap<ObjectProperty> overflow = new Long2ObjectOpenHashMap<>();
     // Names come from parsed scripts, so a scope resolves each name instance's hash once. Paths split at runtime

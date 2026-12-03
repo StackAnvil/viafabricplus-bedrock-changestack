@@ -221,17 +221,18 @@ final class BedrockParticleQueriesTest {
         emitter.queryContext(first, Vec3.ZERO);
         emitter.advance(0, 10, first, (x, y, z) -> List.of());
         emitter.queryContext(first, Vec3.ZERO);
-        assertEquals(15, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        // Both particles run their update against the emitter's shared v.local.
+        assertEquals(16, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         assertEquals(13, BedrockParticleEffectTest.sample(emitter).getFirst().height());
         final var second = new BedrockParticleAttachment(new Vec3(3, 4, 12), 180, null, null,
                 Map.of("ground_speed", 4F, "is_in_water", true, "property", (BedrockActorAnimation.Query) _ -> 6F));
         emitter.queryContext(second, Vec3.ZERO);
         emitter.advance(50_000_000, 10, second, (x, y, z) -> List.of());
         emitter.queryContext(second, Vec3.ZERO);
-        assertEquals(19, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(21, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         assertEquals(14, BedrockParticleEffectTest.sample(emitter).getFirst().height());
         emitter.queryContext(null, Vec3.ZERO);
-        assertEquals(9, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(11, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         assertEquals(13, BedrockParticleEffectTest.sample(emitter).getFirst().height());
     }
 

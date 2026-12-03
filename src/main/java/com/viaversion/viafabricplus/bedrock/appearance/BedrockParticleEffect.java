@@ -168,7 +168,7 @@ final class BedrockParticleEffect {
         private final Vector3f currentOrigin = new Vector3f(), previousOrigin = new Vector3f(), inheritedVelocity = new Vector3f();
         private BedrockParticleAttachment.Matrix renderMatrix;
         private boolean firstUpdate = true, hadAttachment, absolute, attached, contextValid = true;
-        private float remainder, cachedRate, distance;
+        private float remainder, cachedRate, distance, clockAge, clockDelta;
         private int maximum, emitted;
 
         private Emitter(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment.Matrix transform,
@@ -189,7 +189,7 @@ final class BedrockParticleEffect {
         private void restart() {
             this.maximum = this.manualLimit();
             this.emitted = 0;
-            randomVariables(this.environment, this.random, "emitter");
+            randomVariables(this.environment, this.random);
             this.environment.evaluate(creation, 0);
         }
 
@@ -219,11 +219,13 @@ final class BedrockParticleEffect {
                         if (!this.contextValid && space.position()) this.particles.clear();
                     });
             final float seconds = (float) frame.nanos() / 1_000_000_000F;
+            this.clockAge = frame.age();
+            this.clockDelta = seconds;
             final int requested = frame.emitting() ? this.automaticRequests(seconds) : 0;
             final int room = Math.min(Math.max(0, available.getAsInt()), this.maximum - this.particles.size());
             for (int index = 0; index < Math.min(requested, room); index++) {
                 if (available.getAsInt() <= 0) break;
-                final Particle particle = new Particle(this.environment.copy(), this.random, attachment, this.inheritedVelocity, new Vector3f(), new Vector3f());
+                final Particle particle = new Particle(this.environment, this.random, attachment, this.inheritedVelocity, new Vector3f(), new Vector3f());
                 this.particles.add(particle);
                 this.event(particleEvents.creation(), particle);
                 this.emitted++;
@@ -257,9 +259,11 @@ final class BedrockParticleEffect {
                 emitterEvents.travel(previousDistance, this.distance, this.clock.expired(), this::emitterEvent);
             }
             // Native emits against the existing population, then updates newborns in this frame.
+            this.environment.variable(BedrockMolang.EMITTER_AGE, frame.age());
+            this.environment.variable(BedrockMolang.EMITTER_LIFETIME, frame.lifetime());
             for (int index = 0; index < this.particles.size();) {
                 final Particle particle = this.particles.get(index);
-                final boolean alive = particle.advance(frame.nanos(), frame.age(), frame.lifetime(), collisionOrigin, terrain,
+                final boolean alive = particle.advance(frame.nanos(), collisionOrigin, terrain,
                         this.world, this.baseOrigin, names -> this.event(names, particle),
                         velocity -> this.eventPoint(particle.position, velocity).velocity(),
                         contact -> this.event(contact.names(), particle.environment, contact.transform(), contact.velocity()));
@@ -270,6 +274,12 @@ final class BedrockParticleEffect {
                     if (index < this.particles.size()) this.particles.set(index, last);
                 }
             }
+            this.restoreClock();
+        }
+
+        /** Particles bind their clocks into the emitter's runtime, so emitter expressions get the emitter's back. */
+        private void restoreClock() {
+            this.environment.clock(this.clockAge, this.clockAge, this.clockDelta);
         }
 
         void initialize(final BedrockMolang.Program expression) {
@@ -281,7 +291,6 @@ final class BedrockParticleEffect {
             final Map<String, Object> queries = new HashMap<>(BedrockParticleQueries.sample(attachment, this.previousOrigin, camera));
             queries.putAll(this.countQueries);
             this.environment.queries(queries);
-            for (final Particle particle : this.particles) particle.environment.queries(queries);
         }
 
         private int automaticRequests(final float seconds) {
@@ -325,7 +334,7 @@ final class BedrockParticleEffect {
         boolean emit(final Vector3f position, final Vector3f velocity, final int available) {
             if (this.clock.expired() || available <= 0 || !position.isFinite() || !velocity.isFinite()) return false;
             if (this.particles.size() >= this.manualLimit()) return false;
-            final Particle particle = new Particle(this.environment.copy(), this.random, null, new Vector3f(), position, velocity);
+            final Particle particle = new Particle(this.environment, this.random, null, new Vector3f(), position, velocity);
             this.particles.add(particle);
             this.event(particleEvents.creation(), particle);
             this.emitted++;
@@ -372,6 +381,7 @@ final class BedrockParticleEffect {
             if (!this.contextValid && space.position()) return List.of();
             for (final Particle particle : this.particles) particle.prepare(frame.refresh());
             if (frame.force()) for (final Particle particle : this.particles) particle.prepare(true);
+            this.restoreClock();
             if (!frame.visible()) return List.of();
             final List<Visual> result = new ArrayList<>();
             for (final Particle particle : this.particles) result.add(particle.visual(this.renderMatrix, frame));
@@ -383,6 +393,9 @@ final class BedrockParticleEffect {
         private final BedrockMolang environment;
         private final Vector3f position, velocity, facing;
         private final long duration;
+        // Native particles keep their four random values and clocks in the particle (1.26.60.5 0x146b49c00 reads
+        // them at +0xb8 to +0xd0) and write them into the emitter's variables before each evaluation.
+        private final float random1, random2, random3, random4;
         private long age;
         private float delta, rotation, rotationRate, previousRotation;
         private final Vector3f previousPosition = new Vector3f(), previousFacing = new Vector3f();
@@ -393,8 +406,11 @@ final class BedrockParticleEffect {
         private Particle(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment attachment,
                          final Vector3f inheritedVelocity, final Vector3f offset, final Vector3f initialVelocity) {
             this.environment = environment;
-            randomVariables(environment, random, "particle");
-            environment.variable(BedrockMolang.PARTICLE_AGE, 0);
+            this.random1 = random.nextFloat();
+            this.random2 = random.nextFloat();
+            this.random3 = random.nextFloat();
+            this.random4 = random.nextFloat();
+            this.bind(0, 0);
             final var sample = shape.sample(environment, random, attachment == null ? null : attachment.bounds());
             this.position = sample.position().add(offset);
             this.velocity = speed.sample(environment, sample.direction()).add(initialVelocity);
@@ -417,8 +433,7 @@ final class BedrockParticleEffect {
             }
         }
 
-        private boolean advance(final long nanos, final float emitterAge, final float emitterLifetime,
-                                final net.minecraft.world.phys.Vec3 collisionOrigin, final BedrockParticleCollision.Terrain terrain,
+        private boolean advance(final long nanos, final net.minecraft.world.phys.Vec3 collisionOrigin, final BedrockParticleCollision.Terrain terrain,
                                 final BedrockParticleBlocks.World world, final net.minecraft.world.phys.Vec3 blockOrigin,
                                 final java.util.function.Consumer<List<String>> event,
                                 final java.util.function.Function<Vector3f, Vector3f> eventVelocity,
@@ -427,8 +442,6 @@ final class BedrockParticleEffect {
             final long previousAge = this.age;
             this.delta = seconds;
             this.context();
-            this.environment.variable(BedrockMolang.EMITTER_AGE, emitterAge);
-            this.environment.variable(BedrockMolang.EMITTER_LIFETIME, emitterLifetime);
             this.environment.evaluate(particleUpdate, 0);
             final Vector3f previous = collision == null ? null : new Vector3f(this.position);
             if (motion != null) {
@@ -464,9 +477,18 @@ final class BedrockParticleEffect {
 
         private void context() {
             final float seconds = this.seconds();
-            this.environment.variable(BedrockMolang.PARTICLE_AGE, seconds);
-            this.environment.variable(BedrockMolang.PARTICLE_LIFETIME, (float) this.duration / 1_000_000_000F);
+            this.bind(seconds, (float) this.duration / 1_000_000_000F);
             this.environment.clock(seconds, seconds, this.delta);
+        }
+
+        /** Writes this particle's clocks and random values into the emitter's variables, as native does per particle. */
+        private void bind(final float age, final float lifetime) {
+            this.environment.variable(BedrockMolang.PARTICLE_AGE, age);
+            this.environment.variable(BedrockMolang.PARTICLE_LIFETIME, lifetime);
+            this.environment.variable(BedrockMolang.PARTICLE_RANDOM_1, this.random1);
+            this.environment.variable(BedrockMolang.PARTICLE_RANDOM_2, this.random2);
+            this.environment.variable(BedrockMolang.PARTICLE_RANDOM_3, this.random3);
+            this.environment.variable(BedrockMolang.PARTICLE_RANDOM_4, this.random4);
         }
 
         private void prepare(final boolean refresh) {
@@ -870,8 +892,8 @@ final class BedrockParticleEffect {
     static int boundedCount(final float value, final int maximum) {
         return Float.isFinite(value) ? (int) Math.clamp(value, 0, maximum) : 0;
     }
-    private static void randomVariables(final BedrockMolang environment, final RandomGenerator random, final String prefix) {
-        for (int index = 1; index <= 4; index++) environment.variable(prefix + "_random_" + index, random.nextFloat());
+    private static void randomVariables(final BedrockMolang environment, final RandomGenerator random) {
+        for (int index = 1; index <= 4; index++) environment.variable("emitter_random_" + index, random.nextFloat());
     }
     static Vector3f evaluated(final List<BedrockMolang.Program> values, final BedrockMolang environment) {
         return new Vector3f(environment.evaluate(values.get(0), 0), environment.evaluate(values.get(1), 0), environment.evaluate(values.get(2), 0));

@@ -141,8 +141,10 @@ final class BedrockParticleInterpolationTest {
         interpolation.update(0);
         assertTrue(emitter.emit(new Vector3f(7, 0, 0), new Vector3f(), 100));
         final var next = emitter.visuals(interpolation.render(emitter.shortLived()));
-        assertEquals(2.5F, next.get(0).width());
-        assertEquals(1.5F, next.get(1).width());
+        // Both particles share the emitter's v.renders. The new particle prepares before and after the old one,
+        // so they interpolate 2 to 4 and 3 to 5.
+        assertEquals(3F, next.get(0).width());
+        assertEquals(4F, next.get(1).width());
         assertEquals(new Vector3f(7, 0, 0), next.get(1).position());
     }
 

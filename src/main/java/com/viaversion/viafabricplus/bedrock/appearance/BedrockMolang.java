@@ -230,6 +230,10 @@ final class BedrockMolang {
     static final BedrockMolangVariables.Handle PARTICLE_LIFETIME = BedrockMolangVariables.PARTICLE_LIFETIME;
     static final BedrockMolangVariables.Handle EMITTER_AGE = BedrockMolangVariables.EMITTER_AGE;
     static final BedrockMolangVariables.Handle EMITTER_LIFETIME = BedrockMolangVariables.EMITTER_LIFETIME;
+    static final BedrockMolangVariables.Handle PARTICLE_RANDOM_1 = BedrockMolangVariables.PARTICLE_RANDOM_1;
+    static final BedrockMolangVariables.Handle PARTICLE_RANDOM_2 = BedrockMolangVariables.PARTICLE_RANDOM_2;
+    static final BedrockMolangVariables.Handle PARTICLE_RANDOM_3 = BedrockMolangVariables.PARTICLE_RANDOM_3;
+    static final BedrockMolangVariables.Handle PARTICLE_RANDOM_4 = BedrockMolangVariables.PARTICLE_RANDOM_4;
 
     void variable(final BedrockMolangVariables.Handle variable, final float value) {
         this.variables.set(variable, value);

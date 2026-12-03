@@ -39,7 +39,7 @@ final class BedrockParticleCurvesTest {
     }
 
     @Test
-    void evaluatesCurvesBeforeRenderScriptsWithSeparateParticleState() throws Exception {
+    void evaluatesCurvesBeforeRenderScriptsInTheSharedEmitterState() throws Exception {
         final var document = BedrockParticleEffectTest.burst();
         final var effect = document.getAsJsonObject("particle_effect");
         effect.add("curves", json("""
@@ -56,11 +56,12 @@ final class BedrockParticleCurvesTest {
         environment.variable("size", 99);
         final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
         emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
-        for (final var visual : BedrockParticleEffectTest.sample(emitter)) assertEquals(1.2F, visual.width());
-        for (final var visual : BedrockParticleEffectTest.sample(emitter)) assertEquals(2.2F, visual.width());
+        // The curve resets v.size for each particle, while v.renders accumulates in the emitter's variables.
+        assertEquals(List.of(1.2F, 2.2F), widths(BedrockParticleEffectTest.sample(emitter)));
+        assertEquals(List.of(3.2F, 4.2F), widths(BedrockParticleEffectTest.sample(emitter)));
         emitter.advance(100_000_000, 10, null, (x, y, z) -> List.of());
-        for (final var visual : BedrockParticleEffectTest.sample(emitter)) assertEquals(3.4F, visual.width());
-        assertEquals(99, evaluate(environment, "v.size"));
+        assertEquals(List.of(5.4F, 6.4F), widths(BedrockParticleEffectTest.sample(emitter)));
+        assertEquals(6.4F, evaluate(environment, "v.size"));
     }
 
     @Test
@@ -117,4 +118,8 @@ final class BedrockParticleCurvesTest {
     }
 
     private static JsonObject json(final String text) { return JsonParser.parseString(text).getAsJsonObject(); }
+
+    private static List<Float> widths(final List<BedrockParticleEffect.Visual> visuals) {
+        return visuals.stream().map(BedrockParticleEffect.Visual::width).toList();
+    }
 }

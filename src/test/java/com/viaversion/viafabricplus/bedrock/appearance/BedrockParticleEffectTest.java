@@ -494,7 +494,7 @@ final class BedrockParticleEffectTest {
     }
 
     @Test
-    void isolatesParticleVariablesAndPreservesActorQueries() throws Exception {
+    void sharesParticleVariablesThroughTheEmitterAndPreservesActorQueries() throws Exception {
         final JsonObject document = burst();
         final var components = components(document);
         components.add("minecraft:particle_initialization", json("""
@@ -510,10 +510,11 @@ final class BedrockParticleEffectTest {
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         final var first = BedrockParticleEffectTest.sample(emitter);
         assertEquals(2, first.size());
+        // Native particles bind into the emitter's variable map, so each render sees the previous particle's write.
         assertEquals(3, first.get(0).width());
-        assertEquals(first.get(0).width(), first.get(1).width());
+        assertEquals(4, first.get(1).width());
         emitter.advance(50_000_000, 8, null, (x, y, z) -> List.of());
-        assertEquals(4, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(5, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         assertEquals(9, environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.phase\""), 0), 0));
     }
 

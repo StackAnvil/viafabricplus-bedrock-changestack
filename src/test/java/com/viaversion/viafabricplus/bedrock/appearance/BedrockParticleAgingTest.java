@@ -106,9 +106,10 @@ final class BedrockParticleAgingTest {
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         emitter.advance(75_000_000, 10, null, (x, y, z) -> List.of());
         final var first = BedrockParticleEffectTest.sample(emitter).getFirst();
-        assertEquals(101, first.width());
+        // Both particles update the emitter's shared counters before the first render.
+        assertEquals(201, first.width());
         assertEquals(.05F, first.height());
-        assertEquals(102, BedrockParticleEffectTest.sample(emitter).getFirst().width());
+        assertEquals(203, BedrockParticleEffectTest.sample(emitter).getFirst().width());
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
     }
