@@ -33,7 +33,6 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.client.resources.model.EquipmentClientInfo;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -951,23 +950,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                 poses.rotateDegrees(Axis.XP, -90F);
                 poses.rotateDegrees(Axis.YP, 180F);
                 poses.translate((held.left() ? -1F : 1F) / 16F, (held.baby() ? 1F : 2F) / 16F, (held.baby() ? -4.5F : -10F) / 16F);
-                held.item().submit(poses, nodes, heldItemLight(state, poses, camera), OverlayTexture.NO_OVERLAY, state.outlineColor);
+                // The native held item renderer (0x14531cb28) lights the item with its holder's actor light.
+                held.item().submit(poses, nodes, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
                 poses.popPose();
             }
         } finally { poses.popPose(); }
         super.submit(state, poses, nodes, camera);
-    }
-
-    /**
-     * Native actors light each submitted model at that model's own anchor, so a held item samples the block and sky
-     * light around its rendered position instead of the actor's eye cell.
-     */
-    private static int heldItemLight(final State state, final PoseStack poses, final CameraRenderState camera) {
-        final var level = Minecraft.getInstance().level;
-        if (level == null || camera == null || camera.pos == null) return state.lightCoords;
-        final Matrix4f item = poses.last().pose();
-        return BedrockHeldItemLighting.packedLight(level, BlockPos.containing(
-                camera.pos.x + item.m30(), camera.pos.y + item.m31(), camera.pos.z + item.m32()));
     }
 
     public static final class State extends EntityRenderState implements BedrockAnimatedEntityState {
