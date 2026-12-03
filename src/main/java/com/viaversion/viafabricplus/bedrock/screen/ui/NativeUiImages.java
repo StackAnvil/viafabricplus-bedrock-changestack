@@ -225,15 +225,28 @@ public final class NativeUiImages implements AutoCloseable {
                 color & 0xFF000000 | 0x303030);
             return;
         }
-        for (final var region : NativeUiImageRegions.regions(node, box.bounds(), animations.source(node, image.width, image.height))) {
-            final int x0 = Math.round(Math.min(region.x0(), region.x1())), x1 = Math.round(Math.max(region.x0(), region.x1()));
-            final int y0 = Math.round(Math.min(region.y0(), region.y1())), y1 = Math.round(Math.max(region.y0(), region.y1()));
-            // Native solid nine-slices can stretch a single texture point across a nonempty region.
-            if (x0 == x1 || y0 == y1) continue;
-            final boolean reverseX = region.x0() > region.x1(), reverseY = region.y0() > region.y1();
-            graphics.innerBlit(RenderPipelines.GUI_TEXTURED, image.id, x0, x1, y0, y1,
-                (reverseX ? region.u1() : region.u0()) / image.width, (reverseX ? region.u0() : region.u1()) / image.width,
-                (reverseY ? region.v1() : region.v0()) / image.height, (reverseY ? region.v0() : region.v1()) / image.height, color);
+        // Edges round on the physical pixel grid: native draws a background whose left edge is 294.5 units at UI
+        // scale 2 from pixel 589, where whole-unit rounding started it a pixel later.
+        final int pixels = NativeUiViewport.current().scale();
+        boolean scaled = false;
+        try {
+            for (final var region : NativeUiImageRegions.regions(node, box.bounds(), animations.source(node, image.width, image.height))) {
+                final int x0 = Math.round(Math.min(region.x0(), region.x1()) * pixels), x1 = Math.round(Math.max(region.x0(), region.x1()) * pixels);
+                final int y0 = Math.round(Math.min(region.y0(), region.y1()) * pixels), y1 = Math.round(Math.max(region.y0(), region.y1()) * pixels);
+                // Native solid nine-slices can stretch a single texture point across a nonempty region.
+                if (x0 == x1 || y0 == y1) continue;
+                if (!scaled) {
+                    graphics.pose().pushMatrix();
+                    graphics.pose().scale(1F / pixels, 1F / pixels);
+                    scaled = true;
+                }
+                final boolean reverseX = region.x0() > region.x1(), reverseY = region.y0() > region.y1();
+                graphics.innerBlit(RenderPipelines.GUI_TEXTURED, image.id, x0, x1, y0, y1,
+                    (reverseX ? region.u1() : region.u0()) / image.width, (reverseX ? region.u0() : region.u1()) / image.width,
+                    (reverseY ? region.v1() : region.v0()) / image.height, (reverseY ? region.v0() : region.v1()) / image.height, color);
+            }
+        } finally {
+            if (scaled) graphics.pose().popMatrix();
         }
     }
 

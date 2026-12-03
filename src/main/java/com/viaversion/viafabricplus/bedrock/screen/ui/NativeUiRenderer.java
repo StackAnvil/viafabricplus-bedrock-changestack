@@ -141,10 +141,17 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         final String alignment = node.string("text_alignment", "left");
         final int uiScale = NativeUiViewport.current().scale();
         float y = box.bounds().y();
+        final boolean msdf = !node.flag("font_origin_snap", true);
         for (final var line : lines) {
             final int lineWidth = this.font.width(line);
-            final int x = alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0;
-            final var origin = NativeUiFont.origin(node, box.bounds().x() + x * scale, y, scale, uiScale);
+            final float x;
+            if (msdf && alignment.equals("center")) {
+                final float nativeWidth = NativeUiFont.lineWidth(this.font.getSplitter().stringWidth(line), scale) * scale;
+                x = NativeUiFont.msdfCenterOffset(box.bounds().width(), nativeWidth, scale, uiScale);
+            } else {
+                x = (alignment.equals("center") ? (width - lineWidth) / 2 : alignment.equals("right") ? width - lineWidth : 0) * scale;
+            }
+            final var origin = NativeUiFont.origin(node, box.bounds().x() + x, y, scale, uiScale);
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().translate(origin.x(), origin.y());

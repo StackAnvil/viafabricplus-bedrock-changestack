@@ -46,6 +46,22 @@ public final class NativeUiFont {
         return (int) (coordinate * (uiScale / fontScale)) * (fontScale / uiScale);
     }
 
+    /**
+     * Offset from the box's left edge to a centered MSDF line, in GUI units. Native 1.26.60.5 ({@code 0x146c0c014-0x146c0c07f})
+     * truncates half the line width to the UI pixel grid in the face's own scale, which is the font scale times
+     * {@link #MSDF_FACE_SCALE}, and starts the line half a face unit left of the box center minus that half width.
+     *
+     * @param lineWidth the native line width, already rounded up in GUI units
+     */
+    public static float msdfCenterOffset(final float boxWidth, final float lineWidth, final float fontScale, final int uiScale) {
+        final float face = fontScale * MSDF_FACE_SCALE;
+        if (face == 0) return 0;
+        return boxWidth / 2 - face / 2 - face * (int) (uiScale * lineWidth / (2 * face)) / uiScale;
+    }
+
+    /** The smooth face's measure factor ({@code 0x140e6be40} receives 4/3 times the font scale). */
+    static final float MSDF_FACE_SCALE = 4F / 3F;
+
     public record Origin(float x, float y) { }
 
     public static int wrapWidth(final NativeUiScene.Node node, final float width) {

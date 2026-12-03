@@ -25,6 +25,7 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import org.joml.Matrix3x2fStack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -46,13 +47,16 @@ final class NativeUiImagesTest {
         final var node = new NativeUiScene.Node("background", "image", properties, List.of(), Integer.MIN_VALUE);
         final var id = Identifier.parse(texture(0));
         final var graphics = mock(GuiGraphicsExtractor.class);
+        when(graphics.pose()).thenReturn(new Matrix3x2fStack(4));
         final var animations = new NativeUiAnimations();
-        try (final var images = spy(new NativeUiImages())) {
+        try (final var images = spy(new NativeUiImages());
+             final var viewport = mockStatic(NativeUiViewport.class)) {
+            viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(640, 360, 2, 2));
             doReturn(new NativeUiImages.Image(id, 2, 2, null)).when(images).image(node);
             final var bounds = new NativeUiLayout.Rect(0, 0, 640, 360);
             final var box = new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(2, 2), bounds, 0, List.of());
             images.draw(graphics, box, 0xFFFFFFFF, animations);
-            verify(graphics).innerBlit(RenderPipelines.GUI_TEXTURED, id, 1, 639, 1, 359,
+            verify(graphics).innerBlit(RenderPipelines.GUI_TEXTURED, id, 2, 1278, 2, 718,
                 .5F, .5F, .5F, .5F, 0xFFFFFFFF);
 
             clearInvocations(graphics);
@@ -60,6 +64,28 @@ final class NativeUiImagesTest {
             images.draw(graphics, new NativeUiLayout.Box(node, empty, bounds, new NativeUiLayout.Size(2, 2), empty, 0, List.of()),
                 0xFFFFFFFF, animations);
             verifyNoInteractions(graphics);
+        }
+    }
+
+    @Test
+    void startsHalfUnitImageEdgesOnTheirPhysicalPixel() {
+        // A 1.26.60.5 "A" title background at UI scale 2 starts at 294.5 units, pixel 589 on native.
+        final JsonObject properties = new JsonObject();
+        properties.addProperty("texture", texture(0));
+        final var node = new NativeUiScene.Node("title_background", "image", properties, List.of(), Integer.MIN_VALUE);
+        final var id = Identifier.parse(texture(0));
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var pose = new Matrix3x2fStack(4);
+        when(graphics.pose()).thenReturn(pose);
+        try (final var images = spy(new NativeUiImages());
+             final var viewport = mockStatic(NativeUiViewport.class)) {
+            viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(640, 360, 2, 2));
+            doReturn(new NativeUiImages.Image(id, 2, 2, null)).when(images).image(node);
+            final var bounds = new NativeUiLayout.Rect(294.5F, 113, 51, 51);
+            images.draw(graphics, new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(2, 2), bounds, 0, List.of()),
+                0xFFFFFFFF, new NativeUiAnimations());
+            verify(graphics).innerBlit(RenderPipelines.GUI_TEXTURED, id, 589, 691, 226, 328, 0, 1, 0, 1, 0xFFFFFFFF);
+            assertEquals(1F, pose.m00());
         }
     }
 

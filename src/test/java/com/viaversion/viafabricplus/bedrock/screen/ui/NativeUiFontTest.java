@@ -138,6 +138,16 @@ final class NativeUiFontTest {
     }
 
     @Test
+    void centersMsdfTitlesOnTheNativeHalfWidthGrid() {
+        // Paired 1.26.60.5 extra_large smooth titles at UI scale 2: "A" (21-unit box) starts 0.16 units left of its
+        // box and "AgB" (60 units) 2.02 units left, as the truncated half width predicts.
+        assertEquals(-1F / 6F, NativeUiFont.msdfCenterOffset(21, 21, 4, 2), 1.0E-4F);
+        assertEquals(-2F, NativeUiFont.msdfCenterOffset(60, 60, 4, 2), 1.0E-4F);
+        // "HHHHHHHH" (186 units) starts 0.34 units left.
+        assertEquals(-1F / 3F, NativeUiFont.msdfCenterOffset(186, 186, 4, 2), 1.0E-4F);
+    }
+
+    @Test
     void roundsLineWidthsUpAfterScalingLikeNative() {
         // Four smooth H glyphs advance 4 x 5.8034 units; an extra-large title (scale 4) measures ceil(92.85) = 93.
         assertEquals(93F / 4F, NativeUiFont.lineWidth(4 * 5.8034F, 4), 1.0E-6F);
