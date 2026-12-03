@@ -7,7 +7,9 @@ package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.raphimc.viabedrock.api.model.CameraTrackingState;
 import net.raphimc.viabedrock.api.model.CameraSplineState;
@@ -17,6 +19,7 @@ import net.raphimc.viabedrock.api.model.CameraTrackingRuntime;
 import net.raphimc.viabedrock.api.model.CameraTargetTracker;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Pose;
 import net.raphimc.viabedrock.api.model.CameraAudioListener;
 import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPoseTimeline;
@@ -104,6 +107,12 @@ public final class BedrockCameraPosition {
         }
         // Java stops ticking its dead local actor. The native death counter continues on camera ticks.
         DEATH.tick(player.getHealth() <= 0, player.deathTime);
+        if (DEATH.active() && player.isRemoved()) {
+            // Native posture keeps following the space around the dead body, which moves the death camera pivot.
+            final var posture = DEATH.tickPosture(((IBedrockPlayerPosture) player).viaFabricPlusBedrock$posture(),
+                    BedrockPlayerPosture.space(player), player.isInWater());
+            player.setPose(posture.crawling() || posture.swimming() ? Pose.SWIMMING : posture.sneaking() ? Pose.CROUCHING : Pose.STANDING);
+        }
     }
 
     public static boolean defaultDeathActive() {

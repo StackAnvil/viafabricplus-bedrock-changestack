@@ -10,6 +10,7 @@ import net.raphimc.viabedrock.api.model.CameraFollowRuntime;
 import net.raphimc.viabedrock.api.model.CameraOrbit;
 import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
 
 /** The default death profile and counter in Bedrock 1.26.60.5. */
@@ -20,6 +21,7 @@ final class BedrockDeathCamera {
     private short ticks;
     private CameraOrbit orbit;
     private CameraAvoidance avoidance;
+    private PlayerPosture posture;
 
     void tick(final boolean dead, final int initialDeathTicks) {
         if (!dead) {
@@ -34,6 +36,17 @@ final class BedrockDeathCamera {
 
     boolean active() {
         return this.active;
+    }
+
+    /**
+     * Native SneakTriggerIntentSystem 0x14b313690 keeps evaluating the dead local player's posture without movement
+     * input. Java stops ticking its dead local actor after 20 ticks, so continue from the posture it reached.
+     */
+    PlayerPosture tickPosture(final PlayerPosture alive, final PlayerPosture.Space space, final boolean inWater) {
+        if (!this.active) return alive;
+        this.posture = (this.posture == null ? alive : this.posture).next(space,
+                new PlayerPosture.Input(false, false, false, inWater, 0F, true));
+        return this.posture;
     }
 
     float fieldOfView(final float partialTick) {
@@ -75,5 +88,6 @@ final class BedrockDeathCamera {
         this.ticks = 0;
         this.orbit = null;
         this.avoidance = null;
+        this.posture = null;
     }
 }

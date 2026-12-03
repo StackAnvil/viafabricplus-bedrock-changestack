@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.raphimc.viabedrock.api.model.CameraFollowRuntime;
 import net.raphimc.viabedrock.api.model.CameraPose;
+import net.raphimc.viabedrock.api.model.PlayerPosture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -30,6 +31,28 @@ final class BedrockDeathCameraTest {
         assertFalse(camera.active());
         camera.tick(true, 0);
         assertEquals(60F, camera.fieldOfView(0));
+    }
+
+    @Test
+    void deadPlayerKeepsTakingTheNativePostureForTheSpaceAroundItsBody() {
+        final var camera = new BedrockDeathCamera();
+        final var headBlocked = new PlayerPosture.Space(false, false, true);
+        final var enclosed = new PlayerPosture.Space(false, false, false);
+        final var open = new PlayerPosture.Space(true, true, true);
+        assertEquals(PlayerPosture.STANDING, camera.tickPosture(PlayerPosture.STANDING, headBlocked, false),
+                "A living player keeps its own posture");
+
+        camera.tick(true, 20);
+        assertEquals(PlayerPosture.STANDING, camera.tickPosture(PlayerPosture.STANDING, enclosed, false),
+                "A body without crawling space keeps its posture");
+        assertTrue(camera.tickPosture(PlayerPosture.STANDING, headBlocked, false).crawling());
+        assertEquals(PlayerPosture.STANDING, camera.tickPosture(PlayerPosture.STANDING, open, false));
+
+        camera.tick(false, 0);
+        camera.tick(true, 0);
+        final var crawlingAtDeath = new PlayerPosture(false, true, false);
+        assertEquals(crawlingAtDeath, camera.tickPosture(crawlingAtDeath, enclosed, false),
+                "A new death starts from the living posture");
     }
 
     @Test
