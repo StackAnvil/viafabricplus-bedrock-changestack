@@ -8,8 +8,11 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
+import com.viaversion.viafabricplus.bedrock.screen.container.NativeEquipmentPreview;
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -49,5 +52,12 @@ public abstract class MixinGuiEntityRenderer {
         } finally {
             pose.popPose();
         }
+    }
+
+    @WrapOperation(method = "renderToTexture(Lnet/minecraft/client/renderer/state/gui/pip/GuiEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/Lighting;setupFor(Lcom/mojang/blaze3d/platform/Lighting$Entry;)V"))
+    private void nativePreviewLighting(final Lighting lighting, final Lighting.Entry entry, final Operation<Void> original,
+                                       @Local(argsOnly = true) final GuiEntityRenderState state) {
+        original.call(lighting, NativeEquipmentPreview.lighting(state.renderState(), entry));
     }
 }

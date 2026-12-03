@@ -5,11 +5,13 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -25,18 +27,36 @@ import org.joml.Vector3f;
  * Draws the smithing screen's {@code equipment_preview_renderer}: a bare armor stand that wears the result. A native
  * capture shows a static stand at the control's {@code rotation_x} and {@code rotation_y}, drawn beyond its 25 px box.
  */
-final class NativeEquipmentPreview {
+public final class NativeEquipmentPreview {
     static final String RENDERER = "equipment_preview_renderer";
-    /** Native draws the stand about 42 units tall over its 25-unit box, so the region extends past the box. */
-    private static final float HEIGHT = 42F;
+    /**
+     * A paired 1.26.60.5 capture draws the stand about 51 units tall over its 25-unit box, with its middle 6 units
+     * above the box center, so the region extends past the box.
+     */
+    private static final float HEIGHT = 51F;
+    private static final float RAISE = 6F;
+    /** Room around the stand so the tilted helmet and arms are not clipped. */
+    private static final int MARGIN = 6;
     private static final float ARMOR_STAND_HEIGHT = 1.975F;
-    private final ArmorStandRenderState state = new ArmorStandRenderState();
+    private final ArmorStandRenderState state = new PreviewState();
     private ItemStack shown = ItemStack.EMPTY;
 
     NativeEquipmentPreview() {
         this.state.entityType = EntityTypes.ARMOR_STAND;
         this.state.showBasePlate = false;
         this.state.showArms = true;
+    }
+
+    /**
+     * Native lights the stand evenly while it is tilted toward the viewer. Java's inventory entity lighting darkens
+     * the front faces at that tilt, so the preview uses the flat GUI item lighting, the closest fixed Java entry.
+     */
+    public static Lighting.Entry lighting(final EntityRenderState state, final Lighting.Entry fallback) {
+        return state instanceof PreviewState ? Lighting.Entry.ITEMS_FLAT : fallback;
+    }
+
+    EntityRenderState renderState() {
+        return this.state;
     }
 
     /** The native template type (0x14cc62be0): 1 for the netherite upgrade, 2 for an armor trim, otherwise 0. */
@@ -57,12 +77,13 @@ final class NativeEquipmentPreview {
         this.state.bodyRot = 180F - rotationY;
         final var bounds = box.bounds();
         final float centerX = bounds.x() + bounds.width() / 2F;
-        final float centerY = bounds.y() + bounds.height() / 2F;
-        final int x0 = Math.round(centerX - HEIGHT / 2F);
-        final int y0 = Math.round(centerY - HEIGHT / 2F);
-        final var angle = new Quaternionf().rotationXYZ((float) Math.toRadians(rotationX), 0F, (float) Math.PI);
-        graphics.entity(this.state, HEIGHT / ARMOR_STAND_HEIGHT, new Vector3f(0F, 1F, 0F), angle, null,
-                x0, y0, x0 + Math.round(HEIGHT), y0 + Math.round(HEIGHT));
+        final float centerY = bounds.y() + bounds.height() / 2F - RAISE;
+        final int x0 = Math.round(centerX - HEIGHT / 2F) - MARGIN;
+        final int y0 = Math.round(centerY - HEIGHT / 2F) - MARGIN;
+        final int size = Math.round(HEIGHT) + 2 * MARGIN;
+        graphics.entity(this.state, HEIGHT / ARMOR_STAND_HEIGHT, new Vector3f(0F, 1F, 0F),
+                new Quaternionf().rotationXYZ((float) Math.toRadians(rotationX), 0F, (float) Math.PI), null,
+                x0, y0, x0 + size, y0 + size);
     }
 
     /** Equip the result the way Java's smithing screen does, so trims, dyes and held tools render the same way. */
@@ -99,5 +120,9 @@ final class NativeEquipmentPreview {
                 resolver.updateForTopItem(this.state.rightHandItemState, result, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, minecraft.level, null, 0);
             }
         }
+    }
+
+    /** Marks the preview's own stand so only it gets the native lighting. */
+    private static final class PreviewState extends ArmorStandRenderState {
     }
 }
