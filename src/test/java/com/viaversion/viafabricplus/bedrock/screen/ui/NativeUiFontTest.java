@@ -127,16 +127,14 @@ final class NativeUiFontTest {
     }
 
     @Test
-    void movesSmoothLabelsDownByTheirLineOffsetInLabelUnits() {
-        // At font_scale_factor 2 and UI scale 2, a 1-unit line offset moves the origin 2 units.
+    void keepsTheFractionalOriginOfUnsnappedMsdfLabels() {
+        // A title at font scale 4 and UI scale 2 snaps bitmap origins to 2-unit steps; native leaves MSDF origins alone.
         final JsonObject label = node("label", "default", "default");
-        label.addProperty("font_scale_factor", 2);
-        final var plain = layout(label);
-        final var bitmap = NativeUiFont.origin(plain.node(), 10, 20, 2, 2);
-        label.addProperty("font_line_offset", 1);
-        final var smooth = NativeUiFont.origin(layout(label).node(), 10, 20, 2, 2);
-        assertEquals(bitmap.x(), smooth.x());
-        assertEquals(bitmap.y() + 2, smooth.y());
+        label.addProperty("font_size", "extra_large");
+        final var bitmap = NativeUiFont.origin(layout(label).node(), 309.5F, 118.25F, 4, 2);
+        assertEquals(new NativeUiFont.Origin(308, 118), bitmap);
+        label.addProperty("font_origin_snap", false);
+        assertEquals(new NativeUiFont.Origin(309.5F, 119.25F), NativeUiFont.origin(layout(label).node(), 309.5F, 118.25F, 4, 2));
     }
 
     @Test

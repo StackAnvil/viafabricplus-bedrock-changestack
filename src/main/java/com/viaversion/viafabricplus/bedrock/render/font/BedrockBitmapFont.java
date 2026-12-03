@@ -38,8 +38,8 @@ public final class BedrockBitmapFont implements GlyphProvider {
     private static final AtomicLong NEXT_TEXTURE = new AtomicLong();
     private static final int SMOOTH_TABLE_BYTES = 4 + 256 * 4;
     static final float SMOOTH_CELL_UNITS = 32F / 3;
-    /** Label units from the line top to a smooth cell's top; the cell then sits 0.46 units above Java's bitmap line. */
-    static final float SMOOTH_CELL_TOP = -.46F;
+    /** Label units from the unsnapped label origin to a smooth cell's top. */
+    static final float SMOOTH_CELL_TOP = -.38F;
     private final NativeImage image;
     private final BedrockBitmapGlyph.Sampling sampling;
     private final Identifier textureId;
@@ -102,8 +102,9 @@ public final class BedrockBitmapFont implements GlyphProvider {
     /**
      * Draws a smooth-font page with the native advance table that sits beside it in the same pack. Paired BDS 1.26.60.5
      * title captures at 8 pixels per label unit fit a native cell at 32/3 units, with each glyph advancing by its table
-     * value times that size: eight H glyphs step 46.43 pixels and eight i glyphs 16.29 pixels. The cap height spans
-     * pixels 282 to 329 under the title's own line, which puts the cell top at {@link #SMOOTH_CELL_TOP}. Native samples
+     * value times that size: eight H glyphs step 46.43 pixels and eight i glyphs 16.29 pixels. Native draws MSDF labels
+     * from their unsnapped origin, one unit below the label top; with that origin the ink of H, i, A, B and AgB
+     * titles matches native rows within 0.1 unit at {@link #SMOOTH_CELL_TOP}. Native samples
      * the distance field, so the coverage page uses linear sampling.
      */
     public static GlyphProvider loadSmooth(final ResourceManager resources, final Identifier file, final int[][] grid)
