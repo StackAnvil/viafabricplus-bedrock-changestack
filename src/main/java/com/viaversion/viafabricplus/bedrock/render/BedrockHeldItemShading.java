@@ -74,8 +74,10 @@ public final class BedrockHeldItemShading {
     }
 
     /**
-     * The atlas of a held flat item that native shades as an actor. Inventory, ground and frame items keep Java's draw,
-     * and so do block and translucent items, whose native held materials are not ported.
+     * The atlas of a held flat item that native shades as an actor. Inventory, ground and frame items keep Java's draw.
+     * So do block and translucent items: the held renderer also holds {@code opaque_block_color} and
+     * {@code entity_alphablend}, but its draw passes material handles without copying them, so their use counts showed
+     * no change for held stone, stained glass or leaves, and the item kinds that select each material are unknown.
      */
     static @Nullable Identifier nativeAtlas(final RenderType type, final ItemDisplayContext context) {
         return held(context) && type == Sheets.cutoutItemSheet() ? TextureAtlas.LOCATION_ITEMS : null;
