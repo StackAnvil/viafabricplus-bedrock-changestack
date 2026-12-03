@@ -158,6 +158,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     private PlayerPosture viaFabricPlusBedrock$posture = PlayerPosture.STANDING;
 
     @Unique
+    private boolean viaFabricPlusBedrock$serverCrawling;
+
+    @Unique
     private final SneakingInputState viaFabricPlusBedrock$sneakingInput = new SneakingInputState();
 
     @Unique
@@ -307,6 +310,13 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                     this.setSwimming(false);
                 }
             }
+            final var actor = BedrockActorState.state(this.getUUID());
+            if (actor != null && actor.flags().contains(ActorFlags.CRAWLING) != this.viaFabricPlusBedrock$serverCrawling) {
+                // Native posture evaluation starts from the actor's CRAWLING flag, which a server SetActorData overwrites.
+                this.viaFabricPlusBedrock$serverCrawling = !this.viaFabricPlusBedrock$serverCrawling;
+                this.viaFabricPlusBedrock$posture = new PlayerPosture(this.viaFabricPlusBedrock$posture.swimming(),
+                        this.viaFabricPlusBedrock$serverCrawling, this.viaFabricPlusBedrock$posture.sneaking());
+            }
             this.viaFabricPlusBedrock$posture = new PlayerPosture(this.isSwimming(),
                     this.viaFabricPlusBedrock$posture.crawling(), this.viaFabricPlusBedrock$posture.sneaking()).next(space,
                     new PlayerPosture.Input(this.input.keyPresses.shift(),
@@ -359,7 +369,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                 this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
-                this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale)));
+                this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale, this.viaFabricPlusBedrock$serverCrawling)));
     }
 
     @Shadow
@@ -540,6 +550,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                 net.minecraft.client.Minecraft.getInstance().gameMode.getPlayerMode(), PhysicalReplayContext::restoreGameMode);
         state.capture(PhysicsField.INPUT, PhysicalInput.capture(this.input), value -> value.restore(this.input));
         state.capture(PhysicsField.POSTURE, this.viaFabricPlusBedrock$posture, value -> this.viaFabricPlusBedrock$posture = value);
+        state.capture(PhysicsField.SERVER_CRAWLING, this.viaFabricPlusBedrock$serverCrawling, value -> this.viaFabricPlusBedrock$serverCrawling = value);
         state.capture(PhysicsField.WAS_SWIMMING, this.viaFabricPlusBedrock$wasSwimming, value -> this.viaFabricPlusBedrock$wasSwimming = value);
         state.capture(PhysicsField.INPUT_IN_WATER, this.viaFabricPlusBedrock$inputInWater, value -> this.viaFabricPlusBedrock$inputInWater = value);
         state.capture(PhysicsField.GROUND_JUMP, this.viaFabricPlusBedrock$groundJump, value -> this.viaFabricPlusBedrock$groundJump = value);
@@ -556,7 +567,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     }
 
     private enum PhysicsField {
-        PERMISSIONS, GAME_MODE, INPUT, POSTURE, WAS_SWIMMING, INPUT_IN_WATER, GROUND_JUMP, SNEAKING_INPUT, SNEAKING_SCALE, ITEM_USE_SCALE,
+        PERMISSIONS, GAME_MODE, INPUT, POSTURE, SERVER_CRAWLING, WAS_SWIMMING, INPUT_IN_WATER, GROUND_JUMP, SNEAKING_INPUT, SNEAKING_SCALE, ITEM_USE_SCALE,
         CROUCHING, SPRINT_TRIGGER_TIME, JUMP_RIDING_TICKS, JUMP_RIDING_SCALE, AUTO_JUMP_ENABLED, AUTO_JUMP_TIME, WAS_FALL_FLYING
     }
 
