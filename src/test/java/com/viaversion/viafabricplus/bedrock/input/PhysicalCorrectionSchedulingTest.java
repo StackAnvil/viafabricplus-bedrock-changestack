@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalActorState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalGraphState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
@@ -142,16 +144,38 @@ final class PhysicalCorrectionSchedulingTest {
         }
     }
 
+    /**
+     * Native 1.26.60.5 sent HandledTeleport with the exact MovePlayer target in 38 of 38 paired BDS teleports, also
+     * while walking. Tick 105 is the latest sent input and tick 104 the one before it.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {104, 105})
+    void reportsANearTeleportWithoutTravelInTheAcknowledgingInput(final long tick) throws ReflectiveOperationException {
+        try (var fixture = new Fixture()) {
+            fixture.scheduleTeleport(tick, 200.25F);
+            if (fixture.history.needsReplay()) assertTrue(fixture.history.replay());
+            fixture.applyLiveCommands();
+            verify(fixture.player).setPos(200.25D, 1D, 2D);
+            assertTrue(fixture.travel.skipsTravel());
+            fixture.history.complete(21);
+            fixture.history.begin(22);
+            assertFalse(fixture.history.needsReplay());
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
-        private final LocalPlayer player = mock(LocalPlayer.class);
+        private final LocalPlayer player = mock(LocalPlayer.class, withSettings().extraInterfaces(IBedrockTeleportTravel.class));
+        private final BedrockTeleportTravel travel = new BedrockTeleportTravel();
         private final ClientLevel level = mock(ClientLevel.class);
         private final UUID uuid = UUID.randomUUID(), lifetime = UUID.randomUUID();
         private final MockedStatic<BedrockActorState> nativeState = mockStatic(BedrockActorState.class);
         private final PhysicalReplayHistory<PhysicalGraphState> history;
         private final Object session;
         private final Method schedule;
+        private final Method applyLiveCommands;
 
         private Fixture() throws ReflectiveOperationException {
+            when(((IBedrockTeleportTravel) this.player).viaFabricPlusBedrock$teleportTravel()).thenReturn(this.travel);
             when(this.player.level()).thenReturn(this.level);
             when(this.player.getId()).thenReturn(1);
             when(this.player.getUUID()).thenReturn(this.uuid);
@@ -175,11 +199,15 @@ final class PhysicalCorrectionSchedulingTest {
             historyField.set(this.session, this.history);
             this.schedule = sessionType.getDeclaredMethod("scheduleCorrection", PlayerCorrection.class);
             this.schedule.setAccessible(true);
+            this.applyLiveCommands = sessionType.getDeclaredMethod("applyLiveCommands");
+            this.applyLiveCommands.setAccessible(true);
         }
 
         private void seedHistory() {
             for (long frame = 15; frame <= 20; frame++) {
                 this.history.begin(frame);
+                // Each retained frame is one physical tick, which ends the travel filter.
+                this.history.record(() -> this.travel.runTick(() -> {}));
                 this.history.complete(frame);
             }
             this.history.begin(21);
@@ -190,6 +218,15 @@ final class PhysicalCorrectionSchedulingTest {
                     new MovementCorrectionTiming(tick, 105, 20, 100, -1),
                     new Position3f(position, 1F, 2F), new Position3f(.25F, .5F, .75F),
                     new Position2f(20F, 70F), null, 0F, 0F, ground));
+        }
+
+        private void scheduleTeleport(final long tick, final float position) throws ReflectiveOperationException {
+            this.schedule.invoke(this.session, PlayerCorrection.teleport(1, this.uuid, this.lifetime, 1,
+                    new MovementCorrectionTiming(tick, 105, 20, 100, -1), new Position3f(position, 1F, 2F), 0F, false));
+        }
+
+        private void applyLiveCommands() throws ReflectiveOperationException {
+            this.applyLiveCommands.invoke(this.session);
         }
 
         @Override

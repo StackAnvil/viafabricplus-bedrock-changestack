@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** Connection-owned recording and real execution of the client's historical physical tick graph. */
 public final class BedrockPhysicalReplay {
@@ -303,6 +304,7 @@ public final class BedrockPhysicalReplay {
         private boolean applyingMotion;
         private boolean positionSync;
         private PlayerAttributeTiming attributeTiming;
+        private final List<Runnable> liveCommands = new ArrayList<>();
 
         private Session(final LocalPlayer player) {
             this.player = player;
@@ -395,6 +397,13 @@ public final class BedrockPhysicalReplay {
                 }
                 if (this.history.before(frame) == null) this.history.begin(frame);
             }
+            this.applyLiveCommands();
+        }
+
+        /** Runs after any rewind, so the live state that the current input captures keeps these commands. */
+        private void applyLiveCommands() {
+            this.liveCommands.forEach(Runnable::run);
+            this.liveCommands.clear();
         }
 
         private void scheduleCommands() {
@@ -428,12 +437,38 @@ public final class BedrockPhysicalReplay {
             // A queued history command can change the comparison state during rewind.
             if (placement.dirty() && !this.history.hasHistoricalCommands(group) && !target.correction().differs(correction)) return;
             final long lease = this.controlLease;
-            this.history.schedule(placement.frame(), state -> this.controlLease == lease
-                            && state.correctionTarget(actor, this.player, correction, this.controlLease) != null,
-                    () -> {
-                        PhysicalMovementCorrection.apply(actor, correction);
-                        this.positionSync = true;
-                    }, placement.dirty(), group);
+            final Predicate<PhysicalGraphState> applicable = state -> this.controlLease == lease
+                    && state.correctionTarget(actor, this.player, correction, this.controlLease) != null;
+            final Runnable command = () -> {
+                PhysicalMovementCorrection.apply(actor, correction);
+                if (correction.teleport()) this.markTeleportTravel();
+                this.positionSync = true;
+            };
+            if (!correction.teleport()) {
+                this.history.schedule(placement.frame(), applicable, command, placement.dirty(), group);
+                return;
+            }
+            // Native 1.26.60.5 reports the teleport target, without travel, in the input that acknowledges it.
+            // A teleport for the input being captured runs now instead of on the next rewind.
+            final long live = this.history.completedFrame() + 1;
+            if (placement.pending()) {
+                if (this.history.schedule(live, applicable, command, false, group)) this.runLive(live, applicable, command);
+            } else if (this.history.schedule(placement.frame(), applicable, command, placement.dirty(), group)
+                    && this.history.schedule(live, state -> true, this::markTeleportTravel, false)) {
+                this.runLive(live, state -> true, this::markTeleportTravel);
+            }
+        }
+
+        private void runLive(final long frame, final Predicate<PhysicalGraphState> applicable, final Runnable command) {
+            this.liveCommands.add(() -> {
+                final PhysicalGraphState state = this.history.before(frame);
+                if (state != null && applicable.test(state)) command.run();
+            });
+        }
+
+        /** MovePlayer command apply 0x1410ea600 adds the travel filter marker for mode Teleport. */
+        private void markTeleportTravel() {
+            ((IBedrockTeleportTravel) this.player).viaFabricPlusBedrock$teleportTravel().markTeleported();
         }
 
         private void scheduleMode(final PlayerModeMessage message) {
