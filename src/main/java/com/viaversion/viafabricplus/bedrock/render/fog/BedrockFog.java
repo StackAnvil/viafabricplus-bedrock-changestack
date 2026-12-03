@@ -21,7 +21,9 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.FogType;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
@@ -90,8 +92,9 @@ public final class BedrockFog {
         final Dimension dimension = BedrockLightmapExtractor.dimension(Minecraft.getInstance());
         final FogType fluid = camera.getFluidInCamera();
         final boolean spectator = camera.entity() instanceof Player player && player.isSpectator();
+        final boolean fireResistant = camera.entity() instanceof LivingEntity living && living.hasEffect(MobEffects.FIRE_RESISTANCE);
         final String medium = owner != null && owner == Minecraft.getInstance().getConnection()
-            ? medium(dimension, fluid, spectator, level.getRainLevel(1F), level.getThunderLevel(1F)) : null;
+            ? medium(dimension, fluid, spectator, fireResistant, level.getRainLevel(1F), level.getThunderLevel(1F)) : null;
         final long now = System.nanoTime();
         final float seconds = frameNanos == 0L ? 0F : (now - frameNanos) / 1.0E9F;
         frameNanos = now;
@@ -230,15 +233,17 @@ public final class BedrockFog {
     /**
      * Native selects the medium per frame (0x145383570): water, then lava and powder snow unless the camera's player
      * is a spectator, then weather or air. Writer 0x145ad0a70 advances the weather weight (Weather+0x4c), which the
-     * fog reader at 0x145373218 blends between air and weather.
+     * fog reader at 0x145373218 blends between air and weather. In lava a player with fire resistance sees the
+     * {@code lava_resistance} distances: paired Fancy frames of the 1.26.60.5 client show the floor through 2 to 4 blocks
+     * of lava fog with the effect and none without it.
      *
      * @return the fog medium, or null to keep Java's fog
      */
     static @Nullable String medium(final @Nullable Dimension dimension, final FogType fluid, final boolean spectator,
-                                   final float rain, final float thunder) {
+                                   final boolean fireResistant, final float rain, final float thunder) {
         if (dimension == null) return null;
         if (fluid == FogType.WATER) return "water";
-        if (fluid == FogType.LAVA && !spectator) return "lava";
+        if (fluid == FogType.LAVA && !spectator) return fireResistant ? "lava_resistance" : "lava";
         if (fluid == FogType.POWDER_SNOW && !spectator) return "powder_snow";
         return rain > 0 ? "weather" : "air";
     }

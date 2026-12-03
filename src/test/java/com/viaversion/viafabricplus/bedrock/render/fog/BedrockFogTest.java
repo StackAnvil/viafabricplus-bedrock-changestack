@@ -64,20 +64,23 @@ class BedrockFogTest {
     }
 
     @Test
-    void cameraMediumFollowsNativeFluidOrderAndSelectsWeather() {
+    void cameraMediumFollowsNativeFluidOrderFireResistanceAndWeather() {
         for (final Dimension dimension : Dimension.values()) {
-            assertEquals("air", BedrockFog.medium(dimension, FogType.NONE, false, 0, 0));
-            assertEquals("weather", BedrockFog.medium(dimension, FogType.NONE, false, 0.5F, 0));
+            assertEquals("air", BedrockFog.medium(dimension, FogType.NONE, false, false, 0, 0));
+            assertEquals("weather", BedrockFog.medium(dimension, FogType.NONE, false, false, 0.5F, 0));
             // The native weight uses rain only, so thunder alone leaves the air medium in place.
-            assertEquals("air", BedrockFog.medium(dimension, FogType.NONE, false, 0, 0.5F));
-            assertEquals("water", BedrockFog.medium(dimension, FogType.WATER, true, 1, 1));
-            assertEquals("lava", BedrockFog.medium(dimension, FogType.LAVA, false, 1, 1));
-            assertEquals("powder_snow", BedrockFog.medium(dimension, FogType.POWDER_SNOW, false, 1, 1));
+            assertEquals("air", BedrockFog.medium(dimension, FogType.NONE, false, false, 0, 0.5F));
+            assertEquals("water", BedrockFog.medium(dimension, FogType.WATER, true, false, 1, 1));
+            assertEquals("lava", BedrockFog.medium(dimension, FogType.LAVA, false, false, 1, 1));
+            // Fire resistance swaps the lava distances for the lava_resistance ones; it does not change other media.
+            assertEquals("lava_resistance", BedrockFog.medium(dimension, FogType.LAVA, false, true, 1, 1));
+            assertEquals("water", BedrockFog.medium(dimension, FogType.WATER, false, true, 0, 0));
+            assertEquals("powder_snow", BedrockFog.medium(dimension, FogType.POWDER_SNOW, false, false, 1, 1));
             // Spectators see through lava and powder snow, but not water.
-            assertEquals("air", BedrockFog.medium(dimension, FogType.LAVA, true, 0, 0));
-            assertEquals("air", BedrockFog.medium(dimension, FogType.POWDER_SNOW, true, 0, 0));
+            assertEquals("air", BedrockFog.medium(dimension, FogType.LAVA, true, false, 0, 0));
+            assertEquals("air", BedrockFog.medium(dimension, FogType.POWDER_SNOW, true, false, 0, 0));
         }
-        assertNull(BedrockFog.medium(null, FogType.WATER, false, 0, 0));
+        assertNull(BedrockFog.medium(null, FogType.WATER, false, false, 0, 0));
     }
 
     @Test

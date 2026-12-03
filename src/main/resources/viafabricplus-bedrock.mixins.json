@@ -166,6 +166,7 @@
     "features.render.MixinBedrockLightmapPipelines",
     "features.render.MixinBedrockVisionFog",
     "features.render.MixinBedrockFog",
+    "features.render.MixinBedrockScreenFire",
     "features.render.MixinBedrockFontDefinitions",
     "features.render.MixinBedrockEndFlash",
     "features.render.MixinBedrockEndFlashSky",
