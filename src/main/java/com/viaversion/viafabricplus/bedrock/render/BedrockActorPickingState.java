@@ -79,7 +79,11 @@ public final class BedrockActorPickingState {
 
     public NativeActorPickingMessage.Part part(final UUID proxy, final Function<UUID, UUID> lifetimes) {
         final var owner = this.proxyOwner(proxy, lifetimes);
-        if (owner == null) return null;
+        return owner == null ? null : part(owner, proxy);
+    }
+
+    /** The part of {@code owner} that {@code proxy} stands for, or null. */
+    public static NativeActorPickingMessage.Part part(final NativeActorPickingMessage.Snapshot owner, final UUID proxy) {
         for (final var part : owner.parts()) if (part.proxy().equals(proxy)) return part;
         return null;
     }

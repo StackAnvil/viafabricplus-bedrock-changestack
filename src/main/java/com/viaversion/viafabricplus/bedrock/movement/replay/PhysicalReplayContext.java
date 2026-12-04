@@ -27,11 +27,15 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 /** Historical physics runs on the client thread. Other threads retain normal network and world behavior. */
 public final class PhysicalReplayContext {
     private static final ThreadLocal<State> CURRENT = new ThreadLocal<>();
+    // Actor and world lookups ask for the replay state on every read, and replay runs only briefly within a tick.
+    private static final AtomicInteger ACTIVE = new AtomicInteger();
     private static final ThreadLocal<PhysicalStep> RECORDING = new ThreadLocal<>();
 
     private PhysicalReplayContext() {}
@@ -39,15 +43,26 @@ public final class PhysicalReplayContext {
     public static Scope enter(final Level level, final Connection connection, final Set<Entity> predictedActors) {
         if (CURRENT.get() != null) throw new IllegalStateException("Physical replay is already running");
         CURRENT.set(new State(level, connection, predictedActors));
-        return CURRENT::remove;
+        ACTIVE.incrementAndGet();
+        final AtomicBoolean open = new AtomicBoolean(true);
+        return () -> {
+            if (!open.getAndSet(false)) return;
+            CURRENT.remove();
+            ACTIVE.decrementAndGet();
+        };
+    }
+
+    /** The replay state of this thread, without the thread-local lookup while no replay runs. */
+    private static State current() {
+        return ACTIVE.get() == 0 ? null : CURRENT.get();
     }
 
     public static boolean replaying() {
-        return CURRENT.get() != null;
+        return current() != null;
     }
 
     public static boolean predicts(final Entity actor) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && (state.step == null ? state.actors : state.step.predictedActors).contains(actor);
     }
 
@@ -56,12 +71,12 @@ public final class PhysicalReplayContext {
     }
 
     public static boolean suppressesNetwork(final Connection connection) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.connection == connection;
     }
 
     public static PlayerInputPermissions permissions(final PlayerInputPermissions live) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.permissions != null ? state.permissions : live;
     }
 
@@ -70,12 +85,12 @@ public final class PhysicalReplayContext {
     }
 
     public static GameType gameMode(final GameType live) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.gameMode != null ? state.gameMode : live;
     }
 
     public static GameType gameMode(final Player player, final GameType live) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.gameMode != null && player == Minecraft.getInstance().player ? state.gameMode : live;
     }
 
@@ -84,18 +99,18 @@ public final class PhysicalReplayContext {
     }
 
     public static PlayerModeMessage.State playerMode(final PlayerModeMessage.State live) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.playerModeSet ? state.playerMode : live;
     }
 
     public static void restorePlayerMode(final PlayerModeMessage.State value) {
-        final State state = CURRENT.get();
+        final State state = current();
         state.playerMode = value;
         state.playerModeSet = true;
     }
 
     public static Entity camera(final Entity liveCamera) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.step != null ? state.step.camera : liveCamera;
     }
 
@@ -105,7 +120,7 @@ public final class PhysicalReplayContext {
     }
 
     public static PhysicalItemUse itemUse(final Entity actor) {
-        final State state = CURRENT.get();
+        final State state = current();
         if (state == null || state.step == null || !state.step.itemUse.containsKey(actor)) {
             throw new IllegalStateException("Historical physics requested unrecorded item-use input");
         }
@@ -118,7 +133,7 @@ public final class PhysicalReplayContext {
     }
 
     public static boolean foodEligibility(final FoodData food, final boolean live) {
-        final State state = CURRENT.get();
+        final State state = current();
         if (state == null || state.step == null) return live;
         final Boolean eligible = state.step.foodEligibility.get(food);
         if (eligible == null) throw new IllegalStateException("Historical physics requested unrecorded food eligibility");
@@ -126,7 +141,7 @@ public final class PhysicalReplayContext {
     }
 
     public static ItemStack equipment(final LivingEntity actor, final EquipmentSlot slot) {
-        final State state = CURRENT.get();
+        final State state = current();
         if (state == null || state.step == null) return null;
         final var equipment = state.step.equipment.get(actor);
         return equipment == null ? null : equipment.get(slot).copy();
@@ -137,17 +152,17 @@ public final class PhysicalReplayContext {
     }
 
     public static long completedFrame(final long liveFrame) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state == null ? liveFrame : state.frame - 1;
     }
 
     public static Long gameTime(final Level level) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.level == level && state.step != null ? state.step.gameTime : null;
     }
 
     public static NativeActorMessage.Snapshot actor(final UUID uuid, final Supplier<NativeActorMessage.Snapshot> live) {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null && state.metadata.containsKey(uuid) ? state.metadata.get(uuid) : live.get();
     }
 
@@ -156,7 +171,7 @@ public final class PhysicalReplayContext {
     }
 
     public static PhysicalCollisionCache collisions(final Entity actor) {
-        final State state = CURRENT.get();
+        final State state = current();
         if (state != null) {
             if (state.step == null || !state.step.predictedActors.contains(actor)) return null;
             return state.collisions.computeIfAbsent(actor, entity -> new PhysicalCollisionCache(
@@ -181,12 +196,12 @@ public final class PhysicalReplayContext {
     }
 
     private static PhysicalStep inputStep() {
-        final State state = CURRENT.get();
+        final State state = current();
         return state != null ? state.step : RECORDING.get();
     }
 
     private static void pollValue(final ClientInput input, final Runnable livePoll) {
-        final State state = CURRENT.get();
+        final State state = current();
         if (state != null) {
             if (state.step == null || state.poll >= state.step.inputs.size()) {
                 throw new IllegalStateException("Historical physics requested an unrecorded input poll");
@@ -250,7 +265,7 @@ public final class PhysicalReplayContext {
         }
 
         public void replay() {
-            final State state = CURRENT.get();
+            final State state = current();
             state.step = this;
             state.poll = 0;
             state.collisions.clear();

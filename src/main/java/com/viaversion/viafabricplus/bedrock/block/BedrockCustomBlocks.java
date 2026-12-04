@@ -65,11 +65,6 @@ public final class BedrockCustomBlocks {
 
     public record CachedVisual(Object snapshot, @Nullable Visual visual) {}
 
-    public static boolean hasExtendedCollision() {
-        final Snapshot current = currentSnapshot();
-        return current != null && current.extendedCollision();
-    }
-
     /**
      * Whether a state's custom collision leaves its block, resolved against the current session once, or null when no
      * custom block's collision does. A collision query asks this for every cell it walks.
@@ -86,7 +81,7 @@ public final class BedrockCustomBlocks {
     private static final Object NO_SESSION = new Object();
 
     /** An object that changes whenever the custom block definitions do. */
-    static Object generation() {
+    public static Object generation() {
         final Snapshot current = currentSnapshot();
         return current != null ? current : NO_SESSION;
     }

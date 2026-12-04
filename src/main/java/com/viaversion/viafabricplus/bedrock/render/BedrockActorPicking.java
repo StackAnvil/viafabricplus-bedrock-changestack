@@ -72,10 +72,12 @@ public final class BedrockActorPicking {
      * its proxy stays where the server put it. Paired probes put the knot proxy 0.375 too high with the lag applied.
      */
     public static AABB bounds(final Entity proxy) {
+        // Every getBoundingBox call lands here, so the proxy's owner is resolved once.
         final var snapshot = STATE.proxyOwner(proxy.getUUID(), BedrockActorState::lifetime);
-        final var part = STATE.part(proxy.getUUID(), BedrockActorState::lifetime);
-        if (snapshot == null || part == null) return null;
-        final Entity owner = owner(proxy);
+        if (snapshot == null) return null;
+        final var part = BedrockActorPickingState.part(snapshot, proxy.getUUID());
+        if (part == null) return null;
+        final Entity owner = owner(proxy, snapshot);
         if (owner instanceof Shulker shulker) {
             return shulkerBounds(shulker.getBoundingBox(), shulker.getAttachFace().getOpposite());
         }
@@ -240,11 +242,12 @@ public final class BedrockActorPicking {
     }
 
     public static Entity owner(final Entity proxy) {
-        if (proxy instanceof EnderDragonPart part) {
-            // Java picks a dragon through its parts; Bedrock attacks the dragon itself.
-            return part.parentMob;
-        }
-        final var snapshot = STATE.proxyOwner(proxy.getUUID(), BedrockActorState::lifetime);
+        return owner(proxy, STATE.proxyOwner(proxy.getUUID(), BedrockActorState::lifetime));
+    }
+
+    private static Entity owner(final Entity proxy, final NativeActorPickingMessage.Snapshot snapshot) {
+        // Java picks a dragon through its parts; Bedrock attacks the dragon itself.
+        if (proxy instanceof EnderDragonPart part) return part.parentMob;
         return snapshot == null ? null : proxy.level().getEntity(snapshot.owner());
     }
 

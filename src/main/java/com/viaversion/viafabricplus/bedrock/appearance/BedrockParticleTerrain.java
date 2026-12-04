@@ -22,8 +22,10 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Collision boxes for particle sweeps during one frame. A cell holds what {@code level.getBlockCollisions(null, cell)}
@@ -40,16 +42,28 @@ final class BedrockParticleTerrain implements BedrockParticleCollision.Terrain {
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private final Long2ObjectOpenHashMap<List<BedrockParticleCollision.Box>> cells = new Long2ObjectOpenHashMap<>();
     private final Long2BooleanOpenHashMap sections = new Long2BooleanOpenHashMap();
-    private final Reference2ByteOpenHashMap<BlockState> flags = new Reference2ByteOpenHashMap<>();
+    // State flags outlive a frame while the custom block snapshot stays the same. Each frame builds a new terrain, and
+    // resolving every palette state through the custom block hooks again took about 1% of render time.
+    private static WeakReference<Object> flagsGeneration = new WeakReference<>(null);
+    private static Reference2ByteOpenHashMap<BlockState> sharedFlags;
+    private final Reference2ByteOpenHashMap<BlockState> flags;
     // A custom block with large collision also joins edge and corner cells, as MixinCustomBlockCollisions does.
+    private final Predicate<BlockState> extendedCollisions;
     private final boolean extendedCollision;
     private BlockGetter chunk;
     private long chunkKey = Long.MIN_VALUE;
 
     BedrockParticleTerrain(final Level level) {
         this.level = level;
-        this.flags.defaultReturnValue((byte) -1);
-        this.extendedCollision = BedrockCustomBlocks.hasExtendedCollision();
+        final Object generation = BedrockCustomBlocks.generation();
+        if (sharedFlags == null || flagsGeneration.get() != generation) {
+            sharedFlags = new Reference2ByteOpenHashMap<>();
+            sharedFlags.defaultReturnValue((byte) -1);
+            flagsGeneration = new WeakReference<>(generation);
+        }
+        this.flags = sharedFlags;
+        this.extendedCollisions = BedrockCustomBlocks.extendedCollisions();
+        this.extendedCollision = this.extendedCollisions != null;
     }
 
     @Override
@@ -142,15 +156,12 @@ final class BedrockParticleTerrain implements BedrockParticleCollision.Terrain {
         return this.chunk;
     }
 
-    /** Collision flags for a state, resolved once per frame because custom block hooks look up the session. */
+    /** Collision flags for a state, resolved once per custom block snapshot because custom block hooks look up the session. */
     private byte flags(final BlockState state) {
         byte flags = this.flags.getByte(state);
         if (flags >= 0) return flags;
         flags = (byte) ((state.hasLargeCollisionShape() ? LARGE : 0) | (state.is(Blocks.MOVING_PISTON) ? PISTON : 0));
-        if (this.extendedCollision) {
-            final var visual = BedrockCustomBlocks.current(state);
-            if (visual != null && visual.largeCollision()) flags |= LARGE_CUSTOM;
-        }
+        if (this.extendedCollision && this.extendedCollisions.test(state)) flags |= LARGE_CUSTOM;
         this.flags.put(state, flags);
         return flags;
     }

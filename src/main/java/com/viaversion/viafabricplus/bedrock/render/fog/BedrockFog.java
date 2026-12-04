@@ -187,6 +187,8 @@ public final class BedrockFog {
 
     private static void clearFrame() {
         frame = null;
+        cachedSamples = null;
+        cachedLevel = null;
         weatherWeight = 0F;
         STATE.reset();
         UNDERWATER.reset();
@@ -218,9 +220,28 @@ public final class BedrockFog {
         return weather == null ? air : weatherBlend(air, weather, weatherWeight);
     }
 
+    // Sampling looks up the biome at every sample position, which took about 1% of render time each frame. The samples
+    // change only when the camera enters another block, or within a second when a chunk loads its biomes.
+    private static BiomeSamples cachedSamples;
+    private static ClientLevel cachedLevel;
+    private static long cachedOrigin, cachedSecond;
+
     /** The camera biome at each native sample position around the floored camera position. */
     private static BiomeSamples biomes(final Camera camera, final ClientLevel level) {
         final BlockPos origin = camera.blockPosition();
+        // Wall-clock time, since a server can freeze the game clock.
+        final long second = System.nanoTime() / 1_000_000_000L;
+        if (cachedSamples != null && cachedLevel == level && cachedOrigin == origin.asLong() && cachedSecond == second) {
+            return cachedSamples;
+        }
+        cachedSamples = sample(origin, level);
+        cachedLevel = level;
+        cachedOrigin = origin.asLong();
+        cachedSecond = second;
+        return cachedSamples;
+    }
+
+    private static BiomeSamples sample(final BlockPos origin, final ClientLevel level) {
         final var position = new BlockPos.MutableBlockPos();
         final List<@Nullable String> biomes = new ArrayList<>(FogStack.BIOME_SAMPLES.length);
         int wet = 0;

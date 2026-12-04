@@ -10,7 +10,9 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +27,9 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 public final class BedrockEntityResources {
     private static ResourcePackStorage source;
     private static final Map<String, CompletableFuture<Definition>> ACTORS = new HashMap<>();
+    // The client entity identifier of each entity file, by its shared bytes. Every actor type scans all entity files, and
+    // parsing them again for each type dominated actor loading on servers with hundreds of entity files.
+    private static final Map<byte[], String> ENTITY_IDENTIFIERS = Collections.synchronizedMap(new IdentityHashMap<>());
 
     private BedrockEntityResources() {}
 
@@ -33,6 +38,7 @@ public final class BedrockEntityResources {
         if (source != accepted) {
             ACTORS.values().forEach(result -> result.cancel(false));
             ACTORS.clear();
+            ENTITY_IDENTIFIERS.clear();
             source = accepted;
         }
         final var result = ACTORS.computeIfAbsent(identifier, _ -> BedrockActorDependencies.get(accepted).thenApplyAsync(dependencies -> {
@@ -72,12 +78,9 @@ public final class BedrockEntityResources {
             final Map<String, byte[]> files = new LinkedHashMap<>();
             for (final var entry : layer.resources().entrySet()) {
                 final String path = entry.getKey();
-                if (path.startsWith("entity/") && path.endsWith(".json")) {
-                    final var nativeEntity = com.google.gson.JsonParser.parseString(new String(entry.getValue(), StandardCharsets.UTF_8))
-                            .getAsJsonObject().getAsJsonObject("minecraft:client_entity");
-                    if (nativeEntity != null && identifier.equals(nativeEntity.getAsJsonObject("description").get("identifier").getAsString()))
-                        files.put(path, entry.getValue());
-                }
+                if (path.startsWith("entity/") && path.endsWith(".json")
+                        && identifier.equals(ENTITY_IDENTIFIERS.computeIfAbsent(entry.getValue(), BedrockEntityResources::entityIdentifier)))
+                    files.put(path, entry.getValue());
                 if (path.equals("manifest.json") || path.startsWith("materials/") || path.startsWith("animations/")
                         || path.startsWith("animation_controllers/") || path.startsWith("render_controllers/")
                         || textures.stream().anyMatch(texture -> path.startsWith(texture + "."))) files.put(path, entry.getValue());
@@ -142,12 +145,19 @@ public final class BedrockEntityResources {
         }
     }
 
+    private static String entityIdentifier(final byte[] bytes) {
+        final var nativeEntity = com.google.gson.JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
+                .getAsJsonObject().getAsJsonObject("minecraft:client_entity");
+        return nativeEntity == null ? "" : nativeEntity.getAsJsonObject("description").get("identifier").getAsString();
+    }
+
     private static byte[] bytes(final JsonObject json) { return json.toString().getBytes(StandardCharsets.UTF_8); }
 
     public static synchronized void clear() {
         source = null;
         ACTORS.values().forEach(result -> result.cancel(false));
         ACTORS.clear();
+        ENTITY_IDENTIFIERS.clear();
         BedrockActorDependencies.clear();
     }
 }
