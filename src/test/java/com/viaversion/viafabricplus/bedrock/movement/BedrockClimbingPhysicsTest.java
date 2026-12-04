@@ -11,6 +11,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockClimbingPhysicsTest {
@@ -48,6 +49,50 @@ class BedrockClimbingPhysicsTest {
         // Entity.restituteMovementAfterCollisions clears velocity at a non-bouncing ceiling.
         final double collisionMotion = 0;
         assertEquals(-0.0784F, BedrockClimbingPhysics.afterGravity((collisionMotion - 0.08F) * 0.98F, false), 0.00000001);
+    }
+
+    @Test
+    void scaffoldingAscentMovesByItsSpeedBeforeGravityAndReportsTheCapturedMotion() {
+        double feet = 150;
+        double motion = -0.0784F;
+        for (int tick = 0; tick < 10; tick++) {
+            final double movement = BedrockClimbingPhysics.beforeScaffoldingMovement(motion, true, false, true, true);
+            feet += movement;
+            motion = (movement - 0.08F) * 0.98F;
+        }
+        // Native 1.26.60.5 rose from 150.0 to 151.5 and sent a 0.0686 delta on each tick.
+        assertEquals(151.5, feet, 0.00001);
+        assertEquals(0.0686, motion, 0.00001);
+    }
+
+    @Test
+    void scaffoldingDescentSkipsGravityAndThenKeepsItsCarriedMotion() {
+        assertTrue(BedrockClimbingPhysics.descendsScaffolding(false, true, false, true));
+        final double movement = BedrockClimbingPhysics.beforeScaffoldingMovement(-0.0784F, false, true, false, true);
+        assertEquals(-0.15F, movement);
+        assertEquals(-0.147, movement * 0.98F, 0.000001);
+        // Below the last scaffolding block the player moves by the carried motion before gravity resumes.
+        assertFalse(BedrockClimbingPhysics.descendsScaffolding(false, true, true, false));
+        assertEquals(-0.147, BedrockClimbingPhysics.beforeScaffoldingMovement(-0.147, false, true, true, false), 0.000001);
+    }
+
+    @Test
+    void scaffoldingDoesNotClampAFallLikeJavaClimbing() {
+        assertEquals(-0.5, BedrockClimbingPhysics.beforeScaffoldingMovement(-0.5, false, false, true, true));
+        assertEquals(0.15F, BedrockClimbingPhysics.beforeScaffoldingMovement(-0.5, true, true, true, true));
+    }
+
+    @Test
+    void scaffoldingTopReleasesAHeldJumpOnTheSixthGroundedTick() {
+        int ticks = 0;
+        for (int tick = 1; tick <= 5; tick++) {
+            ticks = BedrockClimbingPhysics.scaffoldingJumpTicks(ticks, true);
+            assertFalse(BedrockClimbingPhysics.releasesScaffoldingJump(ticks));
+        }
+        ticks = BedrockClimbingPhysics.scaffoldingJumpTicks(ticks, true);
+        assertTrue(BedrockClimbingPhysics.releasesScaffoldingJump(ticks));
+        ticks = BedrockClimbingPhysics.scaffoldingJumpTicks(ticks, false);
+        assertFalse(BedrockClimbingPhysics.releasesScaffoldingJump(BedrockClimbingPhysics.scaffoldingJumpTicks(ticks, true)));
     }
 
 }

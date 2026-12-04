@@ -100,15 +100,31 @@ public abstract class MixinLivingEntity {
     @Unique
     private ItemStack viaFabricPlusBedrock$pendingUseTick;
 
+    @Unique
+    private boolean viaFabricPlusBedrock$scaffoldingDescent;
+
     @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;handleOnClimbable(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"), require = 1, allow = 1)
     private Vec3 applyNativeClimbingBeforeMovement(final LivingEntity entity, final Vec3 requestedMotion, final Operation<Vec3> original) {
         final Vec3 javaMotion = original.call(entity, requestedMotion);
-        if (entity instanceof LocalPlayer player && BedrockClimbingPhysics.applies(player)) {
+        this.viaFabricPlusBedrock$scaffoldingDescent = false;
+        if (!(entity instanceof LocalPlayer player)) {
+            return javaMotion;
+        }
+        if (BedrockClimbingPhysics.applies(player)) {
             // handleOnClimbable overwrites its argument. Capture it at the call before Java clamps X/Z and falling Y.
             return new Vec3(requestedMotion.x, BedrockClimbingPhysics.beforeMovement(requestedMotion.y,
                     player.input.keyPresses.jump(), player.isShiftKeyDown()), requestedMotion.z);
         }
-        return javaMotion;
+        final boolean inScaffolding = BedrockClimbingPhysics.inScaffolding(player);
+        final boolean overScaffolding = BedrockClimbingPhysics.overScaffolding(player);
+        if (!inScaffolding && !overScaffolding) {
+            return javaMotion;
+        }
+        final boolean jumping = player.input.keyPresses.jump();
+        final boolean sneaking = player.isShiftKeyDown();
+        this.viaFabricPlusBedrock$scaffoldingDescent = BedrockClimbingPhysics.descendsScaffolding(jumping, sneaking, inScaffolding, overScaffolding);
+        return new Vec3(requestedMotion.x, BedrockClimbingPhysics.beforeScaffoldingMovement(requestedMotion.y,
+                jumping, sneaking, inScaffolding, overScaffolding), requestedMotion.z);
     }
 
     @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;moveRelative(FLnet/minecraft/world/phys/Vec3;)V"), require = 1, allow = 1)
@@ -136,7 +152,8 @@ public abstract class MixinLivingEntity {
     @WrapOperation(method = "handleRelativeFrictionAndCalculateMovement", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;onClimbable()Z"))
     private boolean retainCollisionResolvedClimbingMotion(final LivingEntity entity, final Operation<Boolean> original) {
         // Native jump climbing precedes move. Java's later impulse would replace collision-resolved motion.
-        return !(entity instanceof LocalPlayer player && BedrockClimbingPhysics.applies(player)) && original.call(entity);
+        return !(entity instanceof LocalPlayer player && (BedrockClimbingPhysics.applies(player)
+                || BedrockClimbingPhysics.inScaffolding(player))) && original.call(entity);
     }
 
     @Inject(method = "travelInAir", at = @At("RETURN"))
@@ -206,6 +223,11 @@ public abstract class MixinLivingEntity {
 
     @ModifyExpressionValue(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getEffectiveGravity()D"), require = 1, allow = 1)
     private double retainNativeAirGravity(final double gravity, @Share("bedrockAirGravity") final LocalDoubleRef retained) {
+        if (this.viaFabricPlusBedrock$scaffoldingDescent) {
+            this.viaFabricPlusBedrock$scaffoldingDescent = false;
+            retained.set(0D);
+            return 0D;
+        }
         final double effective = (Object) this instanceof LocalPlayer player && BedrockAirMovement.applies(player)
                 ? BedrockAirMovement.effectiveGravity(player.getDeltaMovement().y, player.getGravity(), gravity) : gravity;
         retained.set(effective);

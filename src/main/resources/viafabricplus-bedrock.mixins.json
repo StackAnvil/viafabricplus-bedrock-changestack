@@ -264,6 +264,7 @@
     "features.movement.MixinLivingEntity",
     "features.movement.MixinPotentSulfurBlockEntity",
     "features.movement.MixinFireworkRocketEntity",
+    "features.movement.MixinTridentItem",
     "features.movement.MixinLocalPlayer",
     "features.movement.MixinPlayerCorrectionPacketListener",
     "features.movement.MixinRemotePlayerInterpolation",

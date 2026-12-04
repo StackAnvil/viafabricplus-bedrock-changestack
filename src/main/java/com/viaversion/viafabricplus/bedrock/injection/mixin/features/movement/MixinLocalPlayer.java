@@ -177,6 +177,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Unique
     private float viaFabricPlusBedrock$itemUseScale = 1F;
 
+    @Unique
+    private int viaFabricPlusBedrock$scaffoldingJumpTicks;
+
     @Override
     public PlayerPosture viaFabricPlusBedrock$posture() {
         return this.viaFabricPlusBedrock$posture;
@@ -264,11 +267,22 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @Override
     public void jumpFromGround() {
-        if (BedrockClimbingPhysics.applies((LocalPlayer) (Object) this)) {
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        if (BedrockClimbingPhysics.applies(player) || BedrockClimbingPhysics.inScaffolding(player)) {
             return;
         }
         super.jumpFromGround();
         this.viaFabricPlusBedrock$groundJump = BedrockInputPermissions.isBedrockConnection();
+    }
+
+    // Native ScaffoldingIntentSystem counts grounded jump ticks on a scaffolding top and releases the jump on the sixth.
+    @ModifyExpressionValue(method = "applyInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Input;jump()Z"), require = 1, allow = 1)
+    private boolean delayNativeScaffoldingJump(final boolean jump) {
+        final LocalPlayer player = (LocalPlayer) (Object) this;
+        final boolean holding = jump && player.onGround() && BedrockClimbingPhysics.overScaffolding(player)
+                && !BedrockClimbingPhysics.inScaffolding(player);
+        this.viaFabricPlusBedrock$scaffoldingJumpTicks = BedrockClimbingPhysics.scaffoldingJumpTicks(this.viaFabricPlusBedrock$scaffoldingJumpTicks, holding);
+        return jump && (!holding || BedrockClimbingPhysics.releasesScaffoldingJump(this.viaFabricPlusBedrock$scaffoldingJumpTicks));
     }
 
     @ModifyReturnValue(method = "isMovingSlowly", at = @At("RETURN"))
@@ -625,11 +639,13 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         state.capture(PhysicsField.AUTO_JUMP_ENABLED, this.autoJumpEnabled, value -> this.autoJumpEnabled = value);
         state.capture(PhysicsField.AUTO_JUMP_TIME, this.autoJumpTime, value -> this.autoJumpTime = value);
         state.capture(PhysicsField.WAS_FALL_FLYING, this.wasFallFlying, value -> this.wasFallFlying = value);
+        state.capture(PhysicsField.SCAFFOLDING_JUMP_TICKS, this.viaFabricPlusBedrock$scaffoldingJumpTicks, value -> this.viaFabricPlusBedrock$scaffoldingJumpTicks = value);
     }
 
     private enum PhysicsField {
         PERMISSIONS, GAME_MODE, INPUT, POSTURE, SERVER_CRAWLING, WAS_SWIMMING, INPUT_IN_WATER, GROUND_JUMP, SNEAKING_INPUT, SNEAKING_SCALE, ITEM_USE_SCALE,
-        CROUCHING, SPRINT_TRIGGER_TIME, SPRINT_BLOCKED, JUMP_RIDING_TICKS, JUMP_RIDING_SCALE, AUTO_JUMP_ENABLED, AUTO_JUMP_TIME, WAS_FALL_FLYING
+        CROUCHING, SPRINT_TRIGGER_TIME, SPRINT_BLOCKED, JUMP_RIDING_TICKS, JUMP_RIDING_SCALE, AUTO_JUMP_ENABLED, AUTO_JUMP_TIME, WAS_FALL_FLYING,
+        SCAFFOLDING_JUMP_TICKS
     }
 
 }
