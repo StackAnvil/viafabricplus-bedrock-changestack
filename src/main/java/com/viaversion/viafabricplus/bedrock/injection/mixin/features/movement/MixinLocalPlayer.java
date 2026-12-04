@@ -51,6 +51,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.MoverType;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPhysicalReplay;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockGlideStop;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockDepenetration;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
@@ -163,6 +164,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     private boolean viaFabricPlusBedrock$groundJump;
 
     @Unique
+    private boolean viaFabricPlusBedrock$stopGliding;
+
+    @Unique
     private PlayerPosture viaFabricPlusBedrock$posture = PlayerPosture.STANDING;
 
     @Unique
@@ -257,6 +261,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
         this.viaFabricPlusBedrock$inputInWater = this.isInWater();
         this.viaFabricPlusBedrock$groundJump = false;
+        this.viaFabricPlusBedrock$stopGliding = false;
         this.viaFabricPlusBedrock$itemUseScale = 1F;
         if (BedrockInputPermissions.isBedrockConnection()) {
             final var swiftSneak = this.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SWIFT_SNEAK);
@@ -383,6 +388,32 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
     private void applyNativeFlightInput(final CallbackInfo ci) {
         BedrockFlightPhysics.applyInput((LocalPlayer) (Object) this);
+        // Native also ends a glide, at any glide age, once the previous move left the player in water.
+        if (BedrockInputPermissions.isBedrockConnection() && this.isFallFlying() && this.isInWater()) {
+            this.viaFabricPlusBedrock$stopGlidingBeforeTravel();
+        }
+    }
+
+    /**
+     * Java reaches this call only on a jump press edge in the air. Native uses the same press to end a glide that has
+     * lasted long enough, before this frame's travel; Java would only refuse to start another glide.
+     */
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;tryToStartFallFlying()Z"))
+    private boolean stopNativeGlideOnJumpPress(final LocalPlayer player, final Operation<Boolean> original) {
+        if (BedrockInputPermissions.isBedrockConnection() && player.isFallFlying()) {
+            if (BedrockGlideStop.stopsOnJumpPress(player.getFallFlyingTicks())) {
+                this.viaFabricPlusBedrock$stopGlidingBeforeTravel();
+            }
+            return false;
+        }
+        return original.call(player);
+    }
+
+    @Unique
+    private void viaFabricPlusBedrock$stopGlidingBeforeTravel() {
+        // Java has no glide stop command. Core reports StopGliding for the completed frame that carries this stop.
+        this.stopFallFlying();
+        this.viaFabricPlusBedrock$stopGliding = true;
     }
 
     @Inject(method = "sendChanges", at = @At("RETURN"))
@@ -410,7 +441,8 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                 new Position3f((float) player.getX(), (float) player.getY(), (float) player.getZ()),
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                 this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
-                this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale, this.viaFabricPlusBedrock$serverCrawling)));
+                this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale, this.viaFabricPlusBedrock$serverCrawling,
+                this.viaFabricPlusBedrock$stopGliding)));
     }
 
     @Shadow
@@ -628,6 +660,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         state.capture(PhysicsField.WAS_SWIMMING, this.viaFabricPlusBedrock$wasSwimming, value -> this.viaFabricPlusBedrock$wasSwimming = value);
         state.capture(PhysicsField.INPUT_IN_WATER, this.viaFabricPlusBedrock$inputInWater, value -> this.viaFabricPlusBedrock$inputInWater = value);
         state.capture(PhysicsField.GROUND_JUMP, this.viaFabricPlusBedrock$groundJump, value -> this.viaFabricPlusBedrock$groundJump = value);
+        state.capture(PhysicsField.STOP_GLIDING, this.viaFabricPlusBedrock$stopGliding, value -> this.viaFabricPlusBedrock$stopGliding = value);
         state.capture(PhysicsField.SNEAKING_INPUT, this.viaFabricPlusBedrock$sneakingInput.snapshot(), this.viaFabricPlusBedrock$sneakingInput::restore);
         state.capture(PhysicsField.SNEAKING_SCALE, this.viaFabricPlusBedrock$sneakingScale, value -> this.viaFabricPlusBedrock$sneakingScale = value);
         state.capture(PhysicsField.ITEM_USE_SCALE, this.viaFabricPlusBedrock$itemUseScale, value -> this.viaFabricPlusBedrock$itemUseScale = value);
@@ -643,7 +676,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     }
 
     private enum PhysicsField {
-        PERMISSIONS, GAME_MODE, INPUT, POSTURE, SERVER_CRAWLING, WAS_SWIMMING, INPUT_IN_WATER, GROUND_JUMP, SNEAKING_INPUT, SNEAKING_SCALE, ITEM_USE_SCALE,
+        PERMISSIONS, GAME_MODE, INPUT, POSTURE, SERVER_CRAWLING, WAS_SWIMMING, INPUT_IN_WATER, GROUND_JUMP, STOP_GLIDING, SNEAKING_INPUT, SNEAKING_SCALE, ITEM_USE_SCALE,
         CROUCHING, SPRINT_TRIGGER_TIME, SPRINT_BLOCKED, JUMP_RIDING_TICKS, JUMP_RIDING_SCALE, AUTO_JUMP_ENABLED, AUTO_JUMP_TIME, WAS_FALL_FLYING,
         SCAFFOLDING_JUMP_TICKS
     }
