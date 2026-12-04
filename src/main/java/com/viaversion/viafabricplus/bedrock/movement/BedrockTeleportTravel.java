@@ -6,6 +6,8 @@
 package com.viaversion.viafabricplus.bedrock.movement;
 
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.entity.Entity;
 
 /** Native HasTeleportedFlagComponent filters travel until the physical tick completes. */
 public final class BedrockTeleportTravel {
@@ -17,6 +19,16 @@ public final class BedrockTeleportTravel {
 
     public boolean skipsTravel() {
         return this.teleported;
+    }
+
+    /**
+     * Native 1.26.60.5 holds the local player, without travel or gravity, while its chunk is missing. It reports the
+     * same position with zero motion until the chunk arrives and then moves on the next tick. A replayed frame checks
+     * the chunk again, so a correction received during the wait replays the held frames as normal travel.
+     */
+    public static boolean waitsForChunk(final Entity player) {
+        return !player.level().getChunkSource().hasChunk(SectionPos.blockToSectionCoord(player.getBlockX()),
+                SectionPos.blockToSectionCoord(player.getBlockZ()));
     }
 
     public void runTick(final Runnable tick) {

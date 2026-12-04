@@ -44,6 +44,7 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockClimbingPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -167,7 +168,8 @@ public abstract class MixinLivingEntity {
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
     private void applyNativeTravelState(final Vec3 input, final CallbackInfo ci) {
         if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()) {
-            if (((IBedrockTeleportTravel) player).viaFabricPlusBedrock$teleportTravel().skipsTravel()) ci.cancel();
+            if (((IBedrockTeleportTravel) player).viaFabricPlusBedrock$teleportTravel().skipsTravel()
+                    || BedrockTeleportTravel.waitsForChunk(player)) ci.cancel();
             else BedrockGeyserPhysics.apply(player);
         }
     }

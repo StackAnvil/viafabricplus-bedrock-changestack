@@ -388,8 +388,9 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
     private void applyNativeFlightInput(final CallbackInfo ci) {
         BedrockFlightPhysics.applyInput((LocalPlayer) (Object) this);
-        // Native also ends a glide, at any glide age, once the previous move left the player in water.
-        if (BedrockInputPermissions.isBedrockConnection() && this.isFallFlying() && this.isInWater()) {
+        // Native also ends a glide, at any glide age, once the previous move left the player in water or on the
+        // ground. The landing frame still glides; the next frame moves with ground physics and reports the stop.
+        if (BedrockInputPermissions.isBedrockConnection() && this.isFallFlying() && (this.isInWater() || this.onGround())) {
             this.viaFabricPlusBedrock$stopGlidingBeforeTravel();
         }
     }
