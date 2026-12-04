@@ -6,13 +6,19 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorAttackPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -40,15 +46,37 @@ public abstract class MixinNativeActorPickingLocalPlayer {
         return BedrockActorPicking.filter(original, camera, start, start.add(camera.getViewVector(partialTick).scale(entityReach)));
     }
 
+    @ModifyExpressionValue(method = "pick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;pick(DFZ)Lnet/minecraft/world/phys/HitResult;"))
+    private static HitResult nativeBlockInReach(final HitResult hit, final Entity camera, final double blockReach,
+                                                final double entityReach, final float partialTick,
+                                                @Share("blockInReach") final LocalBooleanRef blockInReach) {
+        blockInReach.set(nativePicking(camera) && BedrockActorPicking.filterBlockHit(hit, camera.getEyePosition(partialTick),
+                blockReach).getType() == HitResult.Type.BLOCK);
+        return hit;
+    }
+
+    @WrapOperation(method = "pick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/projectile/ProjectileUtil;getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;"))
+    private static EntityHitResult nativeBoxesBeforeBlock(final Entity shooter, final Vec3 from, final Vec3 to, final AABB area,
+                                                          final Predicate<Entity> targets, final double maxDistanceSquared,
+                                                          final Operation<EntityHitResult> original,
+                                                          @Share("blockInReach") final LocalBooleanRef blockInReach) {
+        return BedrockActorPicking.pickBeforeBlock(blockInReach.get(),
+                () -> original.call(shooter, from, to, area, targets, maxDistanceSquared));
+    }
+
     @Inject(method = "filterHitResult", at = @At("HEAD"), cancellable = true)
     private static void nativeBlockCenterRange(final HitResult hit, final Vec3 eye, final double reach,
                                                final CallbackInfoReturnable<HitResult> cir) {
-        final Entity camera = Minecraft.getInstance().getCameraEntity();
-        if (camera != null && BedrockActorPicking.nativeCamera(camera)
-                && ClientPlayNetworking.canSend(NativeActorAttackPayload.TYPE)
+        if (nativePicking(Minecraft.getInstance().getCameraEntity())
                 && hit instanceof BlockHitResult && hit.getType() == HitResult.Type.BLOCK) {
             cir.setReturnValue(BedrockActorPicking.filterBlockHit(hit, eye, reach));
         }
+    }
+
+    private static boolean nativePicking(final Entity camera) {
+        return camera != null && BedrockActorPicking.nativeCamera(camera) && ClientPlayNetworking.canSend(NativeActorAttackPayload.TYPE);
     }
 
 }

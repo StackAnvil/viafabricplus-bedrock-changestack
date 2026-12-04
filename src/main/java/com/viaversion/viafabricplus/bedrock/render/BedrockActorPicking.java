@@ -27,10 +27,12 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Negotiated picking targets on the current connection; actor physics stay untouched. */
 public final class BedrockActorPicking {
     private static final BedrockActorPickingState STATE = new BedrockActorPickingState();
+    private static boolean physicalBoxes;
 
     private BedrockActorPicking() {}
 
@@ -52,12 +54,40 @@ public final class BedrockActorPicking {
      * interpolation lag (drawn position minus the last received position) closes that difference.
      */
     public static AABB bounds(final Entity proxy) {
+        final var snapshot = STATE.proxyOwner(proxy.getUUID(), BedrockActorState::lifetime);
         final var part = STATE.part(proxy.getUUID(), BedrockActorState::lifetime);
-        if (part == null) return null;
+        if (snapshot == null || part == null) return null;
         final Entity owner = owner(proxy);
-        if (owner == null || owner == proxy) return bounds(proxy.getX(), proxy.getY(), proxy.getZ(), part);
+        if (owner == null || owner == proxy) {
+            return pickedBounds(bounds(proxy.getX(), proxy.getY(), proxy.getZ(), part), snapshot.reachPadding(), physicalBoxes);
+        }
         final float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        return drawnBounds(proxy.position(), owner.getPosition(partialTick), owner.getPositionCodec().getBase(), part);
+        return pickedBounds(drawnBounds(proxy.position(), owner.getPosition(partialTick), owner.getPositionCodec().getBase(), part),
+                snapshot.reachPadding(), physicalBoxes);
+    }
+
+    /**
+     * Native picking drops the 0.1 block padding while the block ray finds a block within block reach. Paired BDS
+     * 1.26.66.1 runs with a husk 4 blocks ahead of the eye: with nothing behind it, native hit at yaw 6.3 and missed at
+     * 6.4 (padded edge 6.34). With a block 4.5 blocks ahead, it hit at 4.6 and missed at 4.7 (unpadded edge 4.63), and
+     * the top edge moved from the padded -6.03 to the unpadded -4.33 degrees of pitch. The floor block below the ray
+     * switched the rule at the block-center reach: a yaw 5.5 ray kept the padding at 16 degrees of pitch, whose floor
+     * block center is 6.44 blocks away, and lost it at 17 degrees (5.52 blocks). A survival player with a block 3.5
+     * blocks away, beyond entity reach, also lost the padding.
+     */
+    static AABB pickedBounds(final AABB padded, final float padding, final boolean blockInReach) {
+        return blockInReach ? padded.deflate(padding) : padded;
+    }
+
+    /** Run one entity pick with the boxes that native uses when the block ray found a block within reach. */
+    public static <T> T pickBeforeBlock(final boolean blockInReach, final Supplier<T> pick) {
+        final boolean previous = physicalBoxes;
+        physicalBoxes = blockInReach;
+        try {
+            return pick.get();
+        } finally {
+            physicalBoxes = previous;
+        }
     }
 
     static AABB drawnBounds(final Vec3 proxy, final Vec3 ownerDrawn, final Vec3 ownerReceived,
@@ -97,7 +127,7 @@ public final class BedrockActorPicking {
                 return true;
             }
             final AABB bounds = bounds(candidate);
-            return bounds != null && withinReach(bounds, snapshot.reachPadding(), start, end);
+            return bounds != null && withinReach(bounds, physicalBoxes ? 0F : snapshot.reachPadding(), start, end);
         };
     }
 

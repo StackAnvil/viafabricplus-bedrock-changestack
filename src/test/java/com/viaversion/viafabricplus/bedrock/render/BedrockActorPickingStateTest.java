@@ -56,6 +56,21 @@ class BedrockActorPickingStateTest {
     }
 
     @Test
+    void dropsThePaddingWhileABlockIsWithinReach() {
+        // Native 1.26.60.5 on BDS 1.26.66.1: a 0.6 x 1.9 husk at 20.5,101,24.5 seen from eye 20.5,102.62,20.5 at pitch 0.
+        // With nothing behind it, yaw 6.3 hits the padding. With a block 4.5 blocks ahead, yaw 4.6 hits and 4.7 misses.
+        final AABB padded = new AABB(20.1D, 100.9D, 24.1D, 20.9D, 103D, 24.9D);
+        final Vec3 eye = new Vec3(20.5D, 102.62D, 20.5D);
+        final double[][] controls = {{6.3D, 1D, 0D}, {4.6D, 1D, 1D}, {4.7D, 1D, 0D}};
+        for (final double[] control : controls) {
+            final double yaw = Math.toRadians(control[0]);
+            final Vec3 end = eye.add(-Math.sin(yaw) * 5.7D, 0D, Math.cos(yaw) * 5.7D);
+            assertEquals(control[1] == 1D, BedrockActorPicking.pickedBounds(padded, .1F, false).clip(eye, end).isPresent());
+            assertEquals(control[2] == 1D, BedrockActorPicking.pickedBounds(padded, .1F, true).clip(eye, end).isPresent());
+        }
+    }
+
+    @Test
     void keepsNativeBlockReachIndependentOfTheHitSurface() {
         // Stone and fence share the center boundary despite different faces. The diagonal pair isolates radial reach.
         final BlockPos position = new BlockPos(-498, 65, -112);
