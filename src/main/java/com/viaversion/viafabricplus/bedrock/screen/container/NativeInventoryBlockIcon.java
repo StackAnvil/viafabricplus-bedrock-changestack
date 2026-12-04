@@ -14,6 +14,7 @@ import java.util.Set;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -46,6 +47,16 @@ public final class NativeInventoryBlockIcon {
     public static ItemQuads quads(final ItemStack stack, final Vector3fc guiRotation, final ItemQuads quads) {
         if (!JAVA_BLOCK_VIEW.equals(guiRotation) || NATIVE_JAVA_TOP.contains(stack.getItem())) return quads;
         return TURNED.computeIfAbsent(quads, NativeInventoryBlockIcon::turnCubeTop);
+    }
+
+    /**
+     * Whether a native UI slot draws this block icon unshaded. Paired 1.26.60.5 captures show every face of glowstone,
+     * sea lantern, shroomlight, froglights, jack o'lantern, beacon, magma (light 3), sculk catalyst (6), enchanting table
+     * (7) and crying obsidian (10) at full brightness. The end portal frame and sculk sensors (light 1) and an unlit
+     * redstone lamp keep the 186/255 and 127/255 side shades, so a default block light above 1 removes the shading.
+     */
+    public static boolean unshaded(final Item item) {
+        return item instanceof BlockItem block && block.getBlock().defaultBlockState().getLightEmission() > 1;
     }
 
     /** Turns the top texture of a model made of one full cube by 180 degrees. Other models stay unchanged. */

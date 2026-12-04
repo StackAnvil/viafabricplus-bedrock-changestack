@@ -18,7 +18,10 @@ import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Turns full block icon tops in GUI slots like native UI items; see {@link NativeInventoryBlockIcon}. */
+/**
+ * Turns full block icon tops in GUI slots like native UI items, and draws light-emitting blocks unshaded; see
+ * {@link NativeInventoryBlockIcon}.
+ */
 @Mixin(CuboidItemModelWrapper.class)
 public abstract class MixinNativeGuiBlockIcon {
     @WrapOperation(method = "update", at = @At(value = "INVOKE",
@@ -26,7 +29,12 @@ public abstract class MixinNativeGuiBlockIcon {
     private void turnNativeTop(final ItemStackRenderState.LayerRenderState layer, final ItemQuads quads, final Operation<Void> original,
                                @Local(argsOnly = true) final ItemStack stack, @Local(argsOnly = true) final ItemDisplayContext context) {
         final var transform = ((ItemLayerRenderStateAccess) (Object) layer).stackanvil$itemTransform();
-        original.call(layer, context == ItemDisplayContext.GUI && transform != null && NativeInventoryItemShading.active()
-                ? NativeInventoryBlockIcon.quads(stack, transform.rotation(), quads) : quads);
+        if (context != ItemDisplayContext.GUI || transform == null || !NativeInventoryItemShading.active()) {
+            original.call(layer, quads);
+            return;
+        }
+        // Front lighting draws through NativeInventoryItemShading's unlit setup.
+        if (NativeInventoryBlockIcon.unshaded(stack.getItem())) layer.setUsesBlockLight(false);
+        original.call(layer, NativeInventoryBlockIcon.quads(stack, transform.rotation(), quads));
     }
 }

@@ -29,6 +29,7 @@
     "features.render.MixinNativeGuiItemAtlas",
     "features.render.MixinNativeGuiItemShading",
     "features.render.MixinNativeGuiBlockIcon",
+    "features.render.MixinNativeBannerColor",
     "features.render.ItemStackRenderStateAccess",
     "features.render.ItemLayerRenderStateAccess",
     "features.render.MixinNativeGuiOversizedItem",

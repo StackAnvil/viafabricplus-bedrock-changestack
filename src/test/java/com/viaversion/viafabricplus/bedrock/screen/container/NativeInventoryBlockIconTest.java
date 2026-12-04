@@ -6,17 +6,29 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.core.Direction;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.Items;
 import org.joml.Vector3f;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class NativeInventoryBlockIconTest {
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
     @Test
     void fullCubeTopShowsTheTextureCornerFromTheOppositeCorner() {
         final ItemQuads turned = NativeInventoryBlockIcon.turnCubeTop(cube(1F));
@@ -34,6 +46,21 @@ class NativeInventoryBlockIconTest {
     void shapesOtherThanAFullCubeKeepJavasTop() {
         final ItemQuads slab = cube(.5F);
         assertSame(slab, NativeInventoryBlockIcon.turnCubeTop(slab));
+    }
+
+    @Test
+    void lightEmittingBlockIconsDrawUnshadedLikeNative() {
+        assertTrue(NativeInventoryBlockIcon.unshaded(Items.GLOWSTONE));
+        assertTrue(NativeInventoryBlockIcon.unshaded(Items.MAGMA_BLOCK));
+        assertTrue(NativeInventoryBlockIcon.unshaded(Items.ENCHANTING_TABLE));
+    }
+
+    @Test
+    void dimAndUnlitBlocksKeepNativeFaceShading() {
+        assertFalse(NativeInventoryBlockIcon.unshaded(Items.REDSTONE_LAMP));
+        assertFalse(NativeInventoryBlockIcon.unshaded(Items.FURNACE));
+        assertFalse(NativeInventoryBlockIcon.unshaded(Items.END_PORTAL_FRAME));
+        assertFalse(NativeInventoryBlockIcon.unshaded(Items.STONE));
     }
 
     /** A box from y 0 to height with Java's default positional UVs: u along +x, v along +z on the top. */
