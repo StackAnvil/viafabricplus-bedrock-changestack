@@ -71,6 +71,33 @@ class BedrockActorPickingStateTest {
     }
 
     @Test
+    void picksAShulkerByItsPeekBoxWithThePeekingFaceInset() {
+        // Native 1.26.60.5 on BDS 1.26.66.1: hovered top of a floor shulker at 20.5,101,24.5.
+        final AABB closed = BedrockActorPicking.shulkerBounds(new AABB(20D, 101D, 24D, 21D, 102D, 25D), Direction.UP);
+        assertEquals(101.98D, closed.maxY, 1E-6D);
+        assertArrayEquals(new double[]{20D, 101D, 24D, 21D, 25D},
+                new double[]{closed.minX, closed.minY, closed.minZ, closed.maxX, closed.maxZ});
+        // Java's box at peek 30 reaches 102.2061; native hit its top at 102.1861.
+        final AABB open = BedrockActorPicking.shulkerBounds(new AABB(20D, 101D, 24D, 21D, 102.2061074D, 25D), Direction.UP);
+        assertEquals(102.1861D, open.maxY, 1E-4D);
+    }
+
+    @Test
+    void lowersThePickingEyeHalfwayToTheSneakingEyeEachTick() {
+        // Native 1.26.60.5 on BDS 1.26.66.1: eye height at which a sneak press first hovered a husk top, by tick after the
+        // press. The hover reflects the last frame before the tick, late in the interpolation between two ticks.
+        final float[][] hovers = {{1.46F, 1F}, {1.40F, 2F}, {1.34F, 3F}, {1.30F, 4F}, {1.29F, 5F}, {1.28F, 6F}, {1.275F, 7F}};
+        for (final float[] hover : hovers) {
+            final NativePickingEye eye = new NativePickingEye();
+            eye.reset(1.62F);
+            for (int tick = 1; tick < hover[1]; tick++) eye.tick(1.27F);
+            assertTrue(eye.height(.95F) > hover[0], "still above " + hover[0] + " before tick " + (int) hover[1]);
+            eye.tick(1.27F);
+            assertTrue(eye.height(.95F) <= hover[0], "at or below " + hover[0] + " in tick " + (int) hover[1]);
+        }
+    }
+
+    @Test
     void keepsNativeBlockReachIndependentOfTheHitSurface() {
         // Stone and fence share the center boundary despite different faces. The diagonal pair isolates radial reach.
         final BlockPos position = new BlockPos(-498, 65, -112);

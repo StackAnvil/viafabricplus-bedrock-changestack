@@ -16,6 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Entity.class)
 public abstract class MixinNativeActorPickingEntity {
+    @Inject(method = "getEyePosition(F)Lnet/minecraft/world/phys/Vec3;", at = @At("HEAD"), cancellable = true)
+    private void nativePickingEye(final float partialTick, final CallbackInfoReturnable<Vec3> cir) {
+        final Vec3 eye = BedrockActorPicking.pickingEye((Entity) (Object) this, partialTick);
+        if (eye != null) {
+            cir.setReturnValue(eye);
+        }
+    }
+
     @Inject(method = "getViewVector", at = @At("HEAD"), cancellable = true)
     private void nativeViewVector(final float partialTick, final CallbackInfoReturnable<Vec3> cir) {
         final Entity entity = (Entity) (Object) this;

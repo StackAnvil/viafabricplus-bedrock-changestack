@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -24,12 +25,23 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.function.Predicate;
 
 @Mixin(LocalPlayer.class)
 public abstract class MixinNativeActorPickingLocalPlayer {
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void tickNativePickingEye(final CallbackInfo ci) {
+        BedrockActorPicking.tickEye((LocalPlayer) (Object) this);
+    }
+
+    @WrapMethod(method = "raycastHitResult")
+    private HitResult pickFromNativeEye(final float partialTick, final Entity camera, final Operation<HitResult> original) {
+        return BedrockActorPicking.withPickingEye(() -> original.call(partialTick, camera));
+    }
+
     @ModifyExpressionValue(method = "raycastHitResult", at = @At(value = "FIELD",
             target = "Lnet/minecraft/world/entity/EntitySelector;CAN_BE_PICKED:Ljava/util/function/Predicate;"))
     private Predicate<Entity> nativeAttackRangeTargets(final Predicate<Entity> original, final float partialTick, final Entity camera) {

@@ -9,10 +9,13 @@ import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.Direction;
 import net.minecraft.network.Connection;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -32,6 +35,11 @@ import java.util.function.Supplier;
 /** Negotiated picking targets on the current connection; actor physics stay untouched. */
 public final class BedrockActorPicking {
     private static final BedrockActorPickingState STATE = new BedrockActorPickingState();
+    /** Native pulls the peeking face of a shulker's box this far toward its attached face. */
+    static final double SHULKER_FACE_INSET = .02D;
+    private static final NativePickingEye EYE = new NativePickingEye();
+    private static Entity eyeEntity;
+    private static boolean pickingEye;
     private static boolean physicalBoxes;
 
     private BedrockActorPicking() {}
@@ -58,6 +66,9 @@ public final class BedrockActorPicking {
         final var part = STATE.part(proxy.getUUID(), BedrockActorState::lifetime);
         if (snapshot == null || part == null) return null;
         final Entity owner = owner(proxy);
+        if (owner instanceof Shulker shulker) {
+            return shulkerBounds(shulker.getBoundingBox(), shulker.getAttachFace().getOpposite());
+        }
         if (owner == null || owner == proxy) {
             return pickedBounds(bounds(proxy.getX(), proxy.getY(), proxy.getZ(), part), snapshot.reachPadding(), physicalBoxes);
         }
@@ -77,6 +88,57 @@ public final class BedrockActorPicking {
      */
     static AABB pickedBounds(final AABB padded, final float padding, final boolean blockInReach) {
         return blockInReach ? padded.deflate(padding) : padded;
+    }
+
+    /**
+     * Native picks a shulker by Java's peek box, not by its synced 0.6 by 1.8 default size, with the peeking face
+     * 0.02 blocks closer. Paired BDS 1.26.66.1 probes hovered the top of a shulker on the floor and read the hit
+     * point: native hit 101.98 with the shell closed and 102.1861 at peek 30, where Java's box reaches 102.0 and
+     * 102.2061. The values between them (102.0045, 102.0345, 102.0755, 102.1264) follow Java's peek animation of 0.05
+     * per tick, and the sides stayed at the block faces. Native never pads this box: with no block behind a raised
+     * shulker, a level ray hit its front face at 24.0001 and its side edge between 7.8 and 8.4 degrees of yaw (unpadded
+     * 8.13), and missed a ray 0.13 blocks above its top. The probes covered a shulker attached to the floor only.
+     */
+    static AABB shulkerBounds(final AABB javaBounds, final Direction peek) {
+        return javaBounds.contract(peek.getStepX() * SHULKER_FACE_INSET, peek.getStepY() * SHULKER_FACE_INSET,
+                peek.getStepZ() * SHULKER_FACE_INSET);
+    }
+
+    /**
+     * Advance the native picking eye once per tick, after the local player tick that can change the pose. Paired BDS
+     * 1.26.66.1 probes held the eye on the top edge of a husk 4 blocks ahead for an eye height between the standing
+     * 1.62 and the sneaking 1.27 and pressed sneak. Native hovered the husk 1 tick after the sneak started for edge
+     * eye heights down to 1.46, 2 ticks for 1.44 to 1.365, 3 for 1.36 to 1.32, 4 for 1.30, 5 for 1.29, 6 for 1.28 and
+     * 7 for 1.275, while Java's eye reached 1.27 in the first tick.
+     */
+    public static void tickEye(final Entity camera) {
+        if (camera != eyeEntity) {
+            eyeEntity = camera;
+            EYE.reset(camera.getEyeHeight());
+            return;
+        }
+        EYE.tick(camera.getEyeHeight());
+    }
+
+    /** The eye position for a pick inside {@link #withPickingEye}, or null to keep Java's. */
+    public static Vec3 pickingEye(final Entity entity, final float partialTick) {
+        if (!pickingEye || entity != eyeEntity || !nativeCamera(entity)) {
+            return null;
+        }
+        return new Vec3(Mth.lerp(partialTick, entity.xo, entity.getX()),
+                Mth.lerp(partialTick, entity.yo, entity.getY()) + EYE.height(partialTick),
+                Mth.lerp(partialTick, entity.zo, entity.getZ()));
+    }
+
+    /** Run the crosshair pick from the native picking eye. */
+    public static <T> T withPickingEye(final Supplier<T> pick) {
+        final boolean previous = pickingEye;
+        pickingEye = true;
+        try {
+            return pick.get();
+        } finally {
+            pickingEye = previous;
+        }
     }
 
     /** Run one entity pick with the boxes that native uses when the block ray found a block within reach. */
@@ -127,7 +189,8 @@ public final class BedrockActorPicking {
                 return true;
             }
             final AABB bounds = bounds(candidate);
-            return bounds != null && withinReach(bounds, physicalBoxes ? 0F : snapshot.reachPadding(), start, end);
+            final boolean padded = !physicalBoxes && !(owner(candidate) instanceof Shulker);
+            return bounds != null && withinReach(bounds, padded ? snapshot.reachPadding() : 0F, start, end);
         };
     }
 
