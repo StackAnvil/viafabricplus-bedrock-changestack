@@ -13,6 +13,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.raphimc.viabedrock.api.model.MovementEffectTimeline;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
+import com.viaversion.viafabricplus.bedrock.movement.ChunkColumnPayload;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
@@ -36,12 +38,14 @@ public final class BedrockMovementEffects {
         PayloadTypeRegistry.clientboundPlay().register(UnderwaterMovementPayload.TYPE, UnderwaterMovementPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(FlightMovementPayload.TYPE, FlightMovementPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PlayerAttributeTimingPayload.TYPE, PlayerAttributeTimingPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ChunkColumnPayload.TYPE, ChunkColumnPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             if (clockOwner.get() == listener.getConnection()) TIMELINE.resetHistory();
             else TIMELINE.clear();
             clockOwner = new WeakReference<>(listener.getConnection());
             listenerOwner = listener;
             BedrockPhysicalReplay.clear();
+            BedrockTeleportTravel.clearColumns();
             UNDERWATER_SPEEDS.clear();
             FLIGHT_CONTEXTS.clear();
         });
@@ -74,6 +78,13 @@ public final class BedrockMovementEffects {
                     }
                 }));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(ChunkColumnPayload.TYPE,
+                (payload, context) -> {
+                    if (context.client().getConnection() == listener && context.client().level != null) {
+                        BedrockTeleportTravel.acceptColumn(context.client().level, payload.state());
+                    }
+                }));
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(FlightMovementPayload.TYPE,
                 (payload, context) -> {
                     if (context.client().getConnection() == listener) {
@@ -84,6 +95,7 @@ public final class BedrockMovementEffects {
             if (listenerOwner != listener) return;
             listenerOwner = null;
             BedrockPhysicalReplay.clear();
+            BedrockTeleportTravel.clearColumns();
             TIMELINE.resetHistory();
             UNDERWATER_SPEEDS.clear();
             FLIGHT_CONTEXTS.clear();

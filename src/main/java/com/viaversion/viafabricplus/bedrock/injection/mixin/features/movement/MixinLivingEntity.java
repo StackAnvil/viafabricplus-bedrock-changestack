@@ -48,6 +48,7 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
@@ -59,6 +60,7 @@ import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.GlideMovement;
 import net.raphimc.viabedrock.api.model.WaterMovement;
@@ -163,6 +165,14 @@ public abstract class MixinLivingEntity {
             final Vec3 motion = player.getDeltaMovement();
             player.setDeltaMovement(motion.x, BedrockClimbingPhysics.afterGravity(motion.y, player.horizontalCollision), motion.z);
         }
+    }
+
+    // Java moves a client entity at -0.1 per tick in a chunk it lacks. Native falls with full gravity once its
+    // Bedrock column has arrived, even while that column's subchunks and the Java chunk are still pending.
+    @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;hasChunkAt(Lnet/minecraft/core/BlockPos;)Z"), require = 1, allow = 1)
+    private boolean travelInLoadedBedrockColumn(final Level level, final BlockPos pos, final Operation<Boolean> original) {
+        return original.call(level, pos) || (Object) this instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
+                && BedrockTeleportTravel.hasBedrockColumn(level, SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
     }
 
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)

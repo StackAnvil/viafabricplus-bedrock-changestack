@@ -12,6 +12,8 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkSource;
+import net.raphimc.viabedrock.api.model.ChunkColumnState;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +54,39 @@ final class BedrockTeleportTravelTest {
         assertTrue(f.history.markDirty(40));
         assertTrue(f.history.replay());
         assertEquals(List.of(true, true, false, false), f.observations);
+    }
+
+    @AfterEach
+    void forgetColumns() {
+        BedrockTeleportTravel.clearColumns();
+    }
+
+    @Test
+    void bedrockColumnEndsTheHoldBeforeJavaReceivesTheChunk() {
+        final Entity player = mock(Entity.class);
+        final Level level = mock(Level.class);
+        final ChunkSource chunks = mock(ChunkSource.class);
+        when(player.level()).thenReturn(level);
+        when(player.getBlockX()).thenReturn(15000);
+        when(player.getBlockZ()).thenReturn(-15001);
+        when(level.getChunkSource()).thenReturn(chunks);
+        // Java lacks the chunk throughout, as while ViaBedrock waits for the column's requested subchunks.
+        when(chunks.hasChunk(anyInt(), anyInt())).thenReturn(false);
+        final var f = new Fixture(() -> BedrockTeleportTravel.waitsForChunk(player));
+        f.tick(40);
+        BedrockTeleportTravel.acceptColumn(level, new ChunkColumnState(938, -938, true));
+        f.tick(41);
+        // Native resumes in the first frame after the LevelChunk of its own column.
+        BedrockTeleportTravel.acceptColumn(level, new ChunkColumnState(937, -938, true));
+        f.tick(42);
+        assertEquals(List.of(true, true, false), f.observations);
+        BedrockTeleportTravel.acceptColumn(level, new ChunkColumnState(937, -938, false));
+        f.tick(43);
+        BedrockTeleportTravel.acceptColumn(level, new ChunkColumnState(937, -938, true));
+        when(player.level()).thenReturn(mock(Level.class, call -> call.getMethod().getName().equals("getChunkSource") ? chunks : null));
+        f.tick(44);
+        // An unloaded column and a column of the previous level hold the player again.
+        assertEquals(List.of(true, true, false, true, true), f.observations);
     }
 
     @Test
