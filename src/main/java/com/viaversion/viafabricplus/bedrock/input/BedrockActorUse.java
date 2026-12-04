@@ -16,6 +16,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Interaction;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -55,8 +56,10 @@ public final class BedrockActorUse {
 
     private static HoveredActor hovered(final EntityHitResult hit) {
         final Entity entity = hit.getEntity();
-        // The same entity-relative hit point that Java's interact packet carries.
-        final Vec3 relative = hit.getLocation().subtract(entity.getX(), entity.getY(), entity.getZ());
+        // The same entity-relative hit point that Java's interact packet carries. ViaBedrock resolves a dragon part id
+        // to the dragon and adds the dragon's position, so a part's hit is reported relative to the dragon.
+        final Entity anchor = entity instanceof EnderDragonPart part ? part.parentMob : entity;
+        final Vec3 relative = hit.getLocation().subtract(anchor.getX(), anchor.getY(), anchor.getZ());
         return new HoveredActor(entity.getId(), (float) relative.x, (float) relative.y, (float) relative.z);
     }
 

@@ -13,8 +13,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.Connection;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
+import net.minecraft.world.entity.decoration.painting.Painting;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -23,10 +24,12 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
+import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
 import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -37,10 +40,15 @@ public final class BedrockActorPicking {
     private static final BedrockActorPickingState STATE = new BedrockActorPickingState();
     /** Native pulls the peeking face of a shulker's box this far toward its attached face. */
     static final double SHULKER_FACE_INSET = .02D;
+    /** Native pulls each painting edge this far in along the wall; its depth stays Java's 1/16 block. */
+    static final double PAINTING_EDGE_INSET = 1D / 32D;
+    /** The vanilla ender dragon's synced box height, for a dragon whose height was never synced. */
+    private static final float DRAGON_HEIGHT = 4F;
     private static final NativePickingEye EYE = new NativePickingEye();
     private static Entity eyeEntity;
     private static boolean pickingEye;
     private static boolean physicalBoxes;
+    private static boolean pickingTargets;
 
     private BedrockActorPicking() {}
 
@@ -59,7 +67,9 @@ public final class BedrockActorPicking {
      * Proxies snap to the newest server position, but native picks the actor where it is drawn. Paired BDS 1.26.60.5
      * runs drove a husk across a fixed ray at 0.1 block per tick and logged the server position of every hit: native
      * hits trailed the server by 0.5 block, and unshifted proxies by 0.2 block. Shifting each part by its owner's
-     * interpolation lag (drawn position minus the last received position) closes that difference.
+     * interpolation lag (drawn position minus the last received position) closes that difference. A block-attached
+     * owner such as a leash knot never draws at its received position: Java snaps it 0.375 above the block's floor, so
+     * its proxy stays where the server put it. Paired probes put the knot proxy 0.375 too high with the lag applied.
      */
     public static AABB bounds(final Entity proxy) {
         final var snapshot = STATE.proxyOwner(proxy.getUUID(), BedrockActorState::lifetime);
@@ -69,7 +79,7 @@ public final class BedrockActorPicking {
         if (owner instanceof Shulker shulker) {
             return shulkerBounds(shulker.getBoundingBox(), shulker.getAttachFace().getOpposite());
         }
-        if (owner == null || owner == proxy) {
+        if (owner == null || owner == proxy || owner instanceof BlockAttachedEntity) {
             return pickedBounds(bounds(proxy.getX(), proxy.getY(), proxy.getZ(), part), snapshot.reachPadding(), physicalBoxes);
         }
         final float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
@@ -141,15 +151,81 @@ public final class BedrockActorPicking {
         }
     }
 
-    /** Run one entity pick with the boxes that native uses when the block ray found a block within reach. */
-    public static <T> T pickBeforeBlock(final boolean blockInReach, final Supplier<T> pick) {
-        final boolean previous = physicalBoxes;
+    /**
+     * Run one entity pick with the boxes that native uses when the block ray found a block within reach. Native drops
+     * the padding only to decide the hit: the hit point it reports stays on the padded box. Paired BDS 1.26.66.1 probes
+     * with the wall 4.5 blocks away hit a husk 0.3 blocks wide of center and reported its front at 28.1, the padded
+     * face of a husk at z 28.5, and the same point with the wall out of reach.
+     */
+    public static EntityHitResult pickBeforeBlock(final boolean blockInReach, final Vec3 from, final Vec3 to,
+                                                  final Supplier<EntityHitResult> pick) {
+        final boolean previousBoxes = physicalBoxes;
+        final boolean previousPicking = pickingTargets;
         physicalBoxes = blockInReach;
+        pickingTargets = true;
         try {
-            return pick.get();
+            final EntityHitResult hit = pick.get();
+            if (hit == null || !blockInReach) {
+                return hit;
+            }
+            physicalBoxes = false;
+            final Entity target = hit.getEntity();
+            final Optional<Vec3> padded = target.getBoundingBox().inflate(target.getPickRadius()).clip(from, to);
+            return padded.map(location -> new EntityHitResult(target, location)).orElse(hit);
         } finally {
-            physicalBoxes = previous;
+            physicalBoxes = previousBoxes;
+            pickingTargets = previousPicking;
         }
+    }
+
+    /** The box that native picks for a Java entity whose own box differs from the native shape, during a pick. */
+    public static AABB nativeShape(final Entity entity, final AABB box) {
+        if (!pickingTargets) {
+            return box;
+        }
+        final AABB shape;
+        if (entity instanceof Painting painting) {
+            shape = paintingBounds(box, painting.getDirection().getAxis());
+        } else if (entity instanceof EnderDragonPart part) {
+            final var bounds = BedrockActorState.bounds(part.parentMob.getUUID());
+            final float height = bounds == null || bounds.height() == null ? DRAGON_HEIGHT : bounds.height();
+            shape = dragonPartBounds(part.name, box, height * part.parentMob.getScale());
+        } else {
+            return box;
+        }
+        final double padding = NativeActorHitboxes.PICK_PADDING;
+        return pickedBounds(shape.inflate(padding), (float) padding, physicalBoxes);
+    }
+
+    /**
+     * Native picks a painting by Java's box with each edge along the wall 1/32 block closer to the center. Paired BDS
+     * 1.26.66.1 probes on a wall at z 30 found the sides of 4 by 4, 4 by 3, 2 by 1 and 1 by 1 paintings at 18.0313 and
+     * 21.9688, 24.0313 and 25.9688, and 13.0313 and 13.9688, and the top and bottom edges 1/32 inside the motive, all
+     * on the plane 1/16 block in front of the wall. Hit points are reported on that box padded by 0.1, at z 29.8375.
+     */
+    static AABB paintingBounds(final AABB javaBounds, final Direction.Axis facing) {
+        final double x = facing == Direction.Axis.X ? 0D : PAINTING_EDGE_INSET;
+        final double z = facing == Direction.Axis.Z ? 0D : PAINTING_EDGE_INSET;
+        return javaBounds.deflate(x, PAINTING_EDGE_INSET, z);
+    }
+
+    /**
+     * Native moves the same dragon parts as Java from the same flight history, but its EnderDragon tick (1.26.60.5
+     * 0x14acca850) centers every part box on the part position plus half the dragon's box height, except the tails,
+     * which it centers on the part position, while Java stands each part on its position. The constructor
+     * (0x14acc9ac0) gives the wings 3 blocks of height where Java has 2; the other sizes match. Paired probes of a
+     * dragon held at y 101 hit its neck between 101.6 and 104.6, its body front 3 blocks ahead of it between x 18
+     * and 23, and both wings from 103.47 up, 0.1 below the native bottom 2.5 above the dragon. The dragon's own 13
+     * by 4 box is never picked.
+     */
+    static AABB dragonPartBounds(final String part, final AABB javaBounds, final float dragonHeight) {
+        final double centerX = (javaBounds.minX + javaBounds.maxX) * .5D;
+        final double centerZ = (javaBounds.minZ + javaBounds.maxZ) * .5D;
+        final double halfWidth = (javaBounds.maxX - javaBounds.minX) * .5D;
+        final double height = "wing".equals(part) ? 3D : javaBounds.maxY - javaBounds.minY;
+        final double centerY = javaBounds.minY + ("tail".equals(part) ? 0D : dragonHeight * .5D);
+        return new AABB(centerX - halfWidth, centerY - height * .5D, centerZ - halfWidth,
+                centerX + halfWidth, centerY + height * .5D, centerZ + halfWidth);
     }
 
     static AABB drawnBounds(final Vec3 proxy, final Vec3 ownerDrawn, final Vec3 ownerReceived,
@@ -180,7 +256,9 @@ public final class BedrockActorPicking {
             final Entity identity = candidate instanceof EnderDragonPart part ? part.parentMob : candidate;
             if (!STATE.eligible(identity.getUUID(), BedrockActorState::lifetime, camera.getUUID(), uuid -> {
                 final Entity owner = identity.getUUID().equals(uuid) ? candidate : candidate.level().getEntity(uuid);
-                return owner != null && !owner.isRemoved() && vanilla.test(pickedAs(owner));
+                // Java never picks the dragon itself, and native never picks its 13 by 4 box: the dragon is picked only
+                // through its parts.
+                return owner != null && !owner.isRemoved() && vanilla.test(owner);
             })) {
                 return false;
             }
@@ -192,11 +270,6 @@ public final class BedrockActorPicking {
             final boolean padded = !physicalBoxes && !(owner(candidate) instanceof Shulker);
             return bounds != null && withinReach(bounds, padded ? snapshot.reachPadding() : 0F, start, end);
         };
-    }
-
-    /** Java never picks a dragon itself, only its parts; native picking still targets the dragon. */
-    static Entity pickedAs(final Entity owner) {
-        return owner instanceof EnderDragon dragon ? dragon.getSubEntities()[0] : owner;
     }
 
     static boolean withinReach(final AABB pickedBounds, final float padding, final Vec3 start, final Vec3 end) {

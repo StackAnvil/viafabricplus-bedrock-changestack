@@ -83,6 +83,46 @@ class BedrockActorPickingStateTest {
     }
 
     @Test
+    void picksAPaintingByItsMotiveInsetAlongTheWall() {
+        // Native 1.26.60.5 on BDS 1.26.66.1: a 4 by 4 painting centered at 20,104,29.96875 on a wall at z 30, with the wall
+        // in block reach. Level rays from eye z 25.5 hit at x 18.0325 and 21.9675 and miss at 18.0305 and 21.9695.
+        final AABB java = new AABB(18D, 102D, 29.9375D, 22D, 106D, 30D);
+        final AABB picked = BedrockActorPicking.pickedBounds(BedrockActorPicking.paintingBounds(java, Direction.Axis.Z)
+                .inflate(.1F), .1F, true);
+        final double[][] level = {{18.0305D, 0D}, {18.0325D, 1D}, {21.9675D, 1D}, {21.9695D, 0D}};
+        for (final double[] ray : level) {
+            final Vec3 eye = new Vec3(ray[0], 102.62D, 25.5D);
+            assertEquals(ray[1] == 1D, picked.clip(eye, eye.add(0D, 0D, 5D)).isPresent(), "x " + ray[0]);
+        }
+        // From eye y 105.62 the top edge sits on the plane 1/16 in front of the wall: pitch -4 hits, -5 misses.
+        final Vec3 eye = new Vec3(20.1D, 105.62D, 25.5D);
+        for (final double[] ray : new double[][]{{-4D, 1D}, {-5D, 0D}}) {
+            final double pitch = Math.toRadians(ray[0]);
+            final Vec3 end = eye.add(0D, -Math.sin(pitch) * 5D, Math.cos(pitch) * 5D);
+            assertEquals(ray[1] == 1D, picked.clip(eye, end).isPresent(), "pitch " + ray[0]);
+        }
+        // The reported hit point stays on the padded box.
+        final AABB padded = BedrockActorPicking.paintingBounds(java, Direction.Axis.Z).inflate(.1F);
+        assertEquals(29.8375D, padded.clip(new Vec3(20D, 104D, 25.5D), new Vec3(20D, 104D, 31D)).orElseThrow().z, 1E-6D);
+    }
+
+    @Test
+    void centersDragonPartsHalfTheDragonHeightAboveTheirJavaPosition() {
+        // Native 1.26.60.5 on BDS 1.26.66.1: a dragon held near y 101.06. Both wings reported their padded bottom at 103.47.
+        final AABB wing = BedrockActorPicking.dragonPartBounds("wing", new AABB(14D, 103.06D, 20D, 18D, 105.06D, 24D), 4F);
+        assertEquals(103.46D, wing.inflate(.1D).minY, 1E-4D);
+        assertEquals(3D, wing.getYsize(), 1E-6D);
+        assertEquals(4D, wing.getXsize(), 1E-6D);
+        // The neck stands 0.5 above the dragon and the tails sink by half their height.
+        final AABB neck = BedrockActorPicking.dragonPartBounds("neck", new AABB(19D, 101D, 15D, 22D, 104D, 18D), 4F);
+        assertArrayEquals(new double[]{19D, 101.5D, 15D, 22D, 104.5D, 18D},
+                new double[]{neck.minX, neck.minY, neck.minZ, neck.maxX, neck.maxY, neck.maxZ}, 1E-6D);
+        final AABB tail = BedrockActorPicking.dragonPartBounds("tail", new AABB(19.5D, 102.5D, 24D, 21.5D, 104.5D, 26D), 4F);
+        assertEquals(101.5D, tail.minY, 1E-6D);
+        assertEquals(103.5D, tail.maxY, 1E-6D);
+    }
+
+    @Test
     void lowersThePickingEyeHalfwayToTheSneakingEyeEachTick() {
         // Native 1.26.60.5 on BDS 1.26.66.1: eye height at which a sneak press first hovered a husk top, by tick after the
         // press. The hover reflects the last frame before the tick, late in the interpolation between two ticks.

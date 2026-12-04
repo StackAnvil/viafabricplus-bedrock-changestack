@@ -8,7 +8,6 @@ package com.viaversion.viafabricplus.bedrock.render;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.phys.BlockHitResult;
@@ -76,19 +75,6 @@ class BedrockActorAttackTest {
         assertEquals(12, attack.target());
         assertEquals(dragon.getUUID(), attack.owner());
         assertEquals(lifetime, attack.lifetime());
-    }
-
-    @Test
-    void judgesAPublishedDragonPickableThroughItsParts() {
-        final EnderDragonPart part = mock(EnderDragonPart.class);
-        when(part.isPickable()).thenReturn(true);
-        final EnderDragon dragon = mock(EnderDragon.class);
-        when(dragon.isPickable()).thenReturn(false);
-        when(dragon.getSubEntities()).thenReturn(new EnderDragonPart[]{part});
-        assertFalse(EntitySelector.CAN_BE_PICKED.test(dragon));
-        assertTrue(EntitySelector.CAN_BE_PICKED.test(BedrockActorPicking.pickedAs(dragon)));
-        final Entity ordinary = target(3);
-        assertSame(ordinary, BedrockActorPicking.pickedAs(ordinary));
     }
 
     @Test

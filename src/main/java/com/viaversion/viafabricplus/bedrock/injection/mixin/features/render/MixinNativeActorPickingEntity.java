@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -46,6 +47,11 @@ public abstract class MixinNativeActorPickingEntity {
         if (bounds != null) {
             cir.setReturnValue(bounds);
         }
+    }
+
+    @ModifyReturnValue(method = "getBoundingBox", at = @At("RETURN"))
+    private AABB nativePickedShape(final AABB original) {
+        return BedrockActorPicking.nativeShape((Entity) (Object) this, original);
     }
 
     @Inject(method = "getRootVehicle", at = @At("HEAD"), cancellable = true)

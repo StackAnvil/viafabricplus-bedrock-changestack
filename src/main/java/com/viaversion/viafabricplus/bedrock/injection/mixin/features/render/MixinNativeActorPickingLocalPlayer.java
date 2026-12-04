@@ -74,7 +74,7 @@ public abstract class MixinNativeActorPickingLocalPlayer {
                                                           final Predicate<Entity> targets, final double maxDistanceSquared,
                                                           final Operation<EntityHitResult> original,
                                                           @Share("blockInReach") final LocalBooleanRef blockInReach) {
-        return BedrockActorPicking.pickBeforeBlock(blockInReach.get(),
+        return BedrockActorPicking.pickBeforeBlock(blockInReach.get(), from, to,
                 () -> original.call(shooter, from, to, area, targets, maxDistanceSquared));
     }
 
