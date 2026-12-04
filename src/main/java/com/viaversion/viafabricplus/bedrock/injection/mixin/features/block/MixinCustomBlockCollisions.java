@@ -11,11 +11,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Cursor3D;
 import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+
+import java.util.function.Predicate;
 
 @Mixin(BlockCollisions.class)
 public abstract class MixinCustomBlockCollisions {
@@ -30,20 +33,23 @@ public abstract class MixinCustomBlockCollisions {
      * One query walks every cell of its box, and resolving the custom block snapshot looks up the Via connection.
      * Campfire smoke on Lifeboat spent 7% of the render thread here, so a query resolves it once.
      */
-    @Unique private byte viaFabricPlusBedrock$extendedCollision = -1;
+    @Unique private boolean viaFabricPlusBedrock$resolved;
+    @Unique private Predicate<BlockState> viaFabricPlusBedrock$extendedCollisions;
 
     @ModifyExpressionValue(method = "computeNext", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/Cursor3D;getNextType()I"))
     private int customCollisionBoundary(final int original) {
         if (original == 0) return original;
-        if (this.viaFabricPlusBedrock$extendedCollision < 0)
-            this.viaFabricPlusBedrock$extendedCollision = (byte) (BedrockCustomBlocks.hasExtendedCollision() ? 1 : 0);
-        if (this.viaFabricPlusBedrock$extendedCollision == 0) return original;
+        if (!this.viaFabricPlusBedrock$resolved) {
+            this.viaFabricPlusBedrock$extendedCollisions = BedrockCustomBlocks.extendedCollisions();
+            this.viaFabricPlusBedrock$resolved = true;
+        }
+        final Predicate<BlockState> extended = this.viaFabricPlusBedrock$extendedCollisions;
+        if (extended == null) return original;
         final BlockGetter chunk = this.getChunk(this.cursor.nextX(), this.cursor.nextZ());
         if (chunk == null) return original;
         this.pos.set(this.cursor.nextX(), this.cursor.nextY(), this.cursor.nextZ());
-        final var visual = BedrockCustomBlocks.current(chunk.getBlockState(this.pos));
         // Java excludes edge/corner cells except moving pistons. Native custom
         // components can extend into these cells on several axes simultaneously.
-        return visual != null && visual.largeCollision() ? 0 : original;
+        return extended.test(chunk.getBlockState(this.pos)) ? 0 : original;
     }
 }

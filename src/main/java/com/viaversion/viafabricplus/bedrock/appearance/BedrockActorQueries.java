@@ -9,6 +9,7 @@ import com.google.common.collect.MapMaker;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -55,15 +56,26 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 public final class BedrockActorQueries {
     private BedrockActorQueries() {}
 
+    /**
+     * Rendered-frame queries that a sample answers only from its own state. Native state adds only set flags, so flags
+     * from the rendered frame must not outlive it.
+     */
+    private static final Set<String> SAMPLED_ONLY = sampledOnly();
+
+    private static Set<String> sampledOnly() {
+        final Set<String> names = new HashSet<>(NativeActorIntegerQueries.names());
+        names.addAll(NativeActorFlagQueries.FLAGS.keySet());
+        names.addAll(List.of("has_target", "has_head_gear", "is_riding_any_entity_of_type"));
+        return Set.copyOf(names);
+    }
+
+    /**
+     * The rendered queries with live actor state on top. The result layers the new state over {@code rendered}
+     * instead of copying it, since attached emitters sample every rendered actor each frame.
+     */
     public static Map<String, Object> sample(final Entity actor, final NativeActorMessage.Snapshot state,
                                               final Map<String, ?> rendered) {
-        final Map<String, Object> queries = new HashMap<>(rendered);
-        queries.remove("has_target");
-        queries.remove("has_head_gear");
-        queries.remove("is_riding_any_entity_of_type");
-        NativeActorIntegerQueries.names().forEach(queries::remove);
-        // Native state now adds only set flags, so flags from the rendered frame must not outlive it.
-        NativeActorFlagQueries.FLAGS.keySet().forEach(queries::remove);
+        final Map<String, Object> queries = HashMap.newHashMap(64);
         queries.putAll(nativeState(state));
         queries.put("is_emoting", isEmoting(actor.getUUID(), state));
         queries.putAll(actorState(actor, state));
@@ -85,7 +97,7 @@ public final class BedrockActorQueries {
             queries.put("is_sneaking", actor.isShiftKeyDown());
             queries.put("is_swimming", actor.isSwimming());
         }
-        return Map.copyOf(queries);
+        return BedrockQueryLayer.owning(rendered, SAMPLED_ONLY, queries);
     }
 
     /**

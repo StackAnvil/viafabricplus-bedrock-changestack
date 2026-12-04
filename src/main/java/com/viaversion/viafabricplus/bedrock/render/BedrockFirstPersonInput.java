@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +21,8 @@ final class BedrockFirstPersonInput {
                                             final float oldMainHeight, final float mainHeight,
                                             final float oldOffHeight, final float offHeight,
                                             final float partialTick) {
-        final var queries = new HashMap<>(actor.queries());
         // Hand rendering retains the previous stack while the equipped slot changes.
-        queries.putAll(items.queries());
+        final var queries = new HashMap<String, Object>(items.queries());
         final Map<String, Object> variables = new HashMap<>(actor.variables());
         final var context = new HashMap<>(actor.context());
         // Java's hand submission has no native VR pose source.
@@ -38,6 +38,7 @@ final class BedrockFirstPersonInput {
             variables.put("short_arm_offset_right", 22F - ((Number) pivot.evaluate(List.of("rightarm", 1))).floatValue());
             variables.put("short_arm_offset_left", 22F - ((Number) pivot.evaluate(List.of("leftarm", 1))).floatValue());
         }
-        return new BedrockActorAnimation.Frame(queries, variables, context);
+        // Layered over the actor queries, which every first-person frame would otherwise copy.
+        return new BedrockActorAnimation.Frame(BedrockQueryLayer.owning(actor.queries(), queries), variables, context);
     }
 }

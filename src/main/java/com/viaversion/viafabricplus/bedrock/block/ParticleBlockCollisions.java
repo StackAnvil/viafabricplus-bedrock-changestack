@@ -24,25 +24,26 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Block collisions for Java particle movement during one particle tick. BlockCollisions walks one block past the swept
  * box on every side and reads every cell of that layer, but it keeps a face cell only for a state with
- * hasLargeCollisionShape, an edge cell only for a moving piston, and no corner cell. The custom block hooks also
- * resolve the session for each of those states. This walks the same cells in the same order and returns the same
+ * hasLargeCollisionShape, an edge cell only for a moving piston, and no corner cell, unless a custom block's collision
+ * leaves its block, which joins any outer cell. The custom block hooks resolve the session for each of those states. This walks the same cells in the same order and returns the same
  * shapes, but it reads an outer cell only where that cell holds such a state. A section whose palette may hold one is
  * scanned into a bit set, which the section keeps until one of its blocks changes, it reads chunk data, or the custom
  * block snapshot that decides the custom flags changes. Other sections need no scan.
  */
 public final class ParticleBlockCollisions {
-    private static final byte LARGE = 1, PISTON = 2;
+    private static final byte LARGE = 1, PISTON = 2, LARGE_CUSTOM = 4;
     /** A section without large states. */
     private static final long[] NONE = new long[0];
     private static @Nullable ParticleBlockCollisions current;
 
     private final Level level;
-    // Custom blocks that extend their collision also join edge and corner cells through MixinCustomBlockCollisions.
-    private final boolean extendedCollision = BedrockCustomBlocks.hasExtendedCollision();
+    // Whether any custom block's collision leaves its block, so that MixinCustomBlockCollisions applies.
+    private final @Nullable Predicate<BlockState> extendedCollisions = BedrockCustomBlocks.extendedCollisions();
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     private final Object generation = BedrockCustomBlocks.generation();
     private final Reference2ByteOpenHashMap<BlockState> flags = new Reference2ByteOpenHashMap<>();
@@ -66,7 +67,7 @@ public final class ParticleBlockCollisions {
     /** The block collisions of {@code box}, or null when BlockCollisions has to walk it. */
     public static @Nullable List<VoxelShape> collect(final Level level, final CollisionContext context, final AABB box) {
         final ParticleBlockCollisions scope = current;
-        return scope != null && scope.level == level && !scope.extendedCollision ? scope.walk(context, box) : null;
+        return scope != null && scope.level == level ? scope.walk(context, box) : null;
     }
 
     private @Nullable List<VoxelShape> walk(final CollisionContext context, final AABB box) {
@@ -78,7 +79,7 @@ public final class ParticleBlockCollisions {
         // Cursor3D order: x changes fastest, then y, then z.
         for (int z = z0; z <= z1; z++) for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
             final int type = (x == x0 || x == x1 ? 1 : 0) + (y == y0 || y == y1 ? 1 : 0) + (z == z0 || z == z1 ? 1 : 0);
-            if (type == 3) continue;
+            if (type == 3 && this.extendedCollisions == null) continue;
             final BlockGetter chunk = this.chunk(x >> 4, z >> 4);
             if (chunk == null) continue;
             if (type != 0) {
@@ -88,7 +89,11 @@ public final class ParticleBlockCollisions {
                 if (large == NONE || (large[index >> 6] & 1L << index) == 0) continue;
             }
             final BlockState state = chunk.getBlockState(this.pos.set(x, y, z));
-            if (type == 1 && (this.flags(state) & LARGE) == 0 || type == 2 && (this.flags(state) & PISTON) == 0) continue;
+            if (type != 0) {
+                final byte flags = this.flags(state);
+                // A custom block whose collision leaves its block joins every outer cell, as MixinCustomBlockCollisions does.
+                if ((flags & LARGE_CUSTOM) == 0 && (type == 3 || type == 1 && (flags & LARGE) == 0 || type == 2 && (flags & PISTON) == 0)) continue;
+            }
             final VoxelShape shape = context.getCollisionShape(state, this.level, this.pos);
             final VoxelShape moved;
             if (shape == Shapes.block()) {
@@ -143,6 +148,7 @@ public final class ParticleBlockCollisions {
         byte flags = this.flags.getByte(state);
         if (flags < 0) {
             flags = (byte) ((state.hasLargeCollisionShape() ? LARGE : 0) | (state.is(Blocks.MOVING_PISTON) ? PISTON : 0));
+            if (this.extendedCollisions != null && this.extendedCollisions.test(state)) flags |= LARGE_CUSTOM;
             this.flags.put(state, flags);
         }
         return flags;

@@ -31,7 +31,7 @@ public final class BedrockParticleAttachment {
         this.fixed = fixed;
         this.locator = locator == null ? null : new Matrix(locator.get(new float[16]));
         this.bounds = bounds;
-        this.queries = Map.copyOf(queries);
+        this.queries = BedrockQueryLayer.frozen(queries) ? queries : Map.copyOf(queries);
         this.offset = Vec3.ZERO;
         this.actor = actor;
     }

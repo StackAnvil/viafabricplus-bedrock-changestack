@@ -916,11 +916,13 @@ public final class BedrockPlayerSkins {
             appearance.firstPersonSource = source;
             appearance.firstPersonActor = source.fork();
         }
-        final Map<String, Object> queries = new HashMap<>(actorQueries(player, state, partialTick));
-        queries.put("is_first_person", true);
-        queries.put("is_spectator", state.isSpectator);
+        final Map<String, Object> firstPerson = new HashMap<>();
+        firstPerson.put("is_first_person", true);
+        firstPerson.put("is_spectator", state.isSpectator);
         final Geometry geometry = geometry(appearance, true);
-        if (geometry != null) queries.putAll(geometry.queries());
+        if (geometry != null) firstPerson.putAll(geometry.queries());
+        // Layered instead of copied, since the frame would otherwise flatten the actor queries every frame.
+        final Map<String, Object> queries = BedrockQueryLayer.owning(actorQueries(player, state, partialTick), firstPerson);
         final boolean viewBobbing = Minecraft.getInstance().options.bobView().get();
         final Map<String, Float> variables = actorVariables(player, state, true);
         variables.put("bob_animation", viewBobbing ? 1F : 0F);

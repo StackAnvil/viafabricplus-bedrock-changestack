@@ -16,15 +16,18 @@ import java.util.Set;
  *
  * <p>Each rendered actor builds many frames per draw, such as one per equipment slot. Those frames differ from the
  * actor's queries in only a few entries, so copying the full query map for each one dominated render time. Lookups
- * check the top layer first. Iteration, which Molang evaluation does not need, merges the layers once on demand.
+ * check the top layer first. A layer can also hide base keys that the frame no longer answers. Iteration, which Molang
+ * evaluation does not need, merges the layers once on demand.
  */
 public final class BedrockQueryLayer extends AbstractMap<String, Object> {
     private final Map<String, ?> base;
     private final Map<String, ?> top;
+    private final Set<String> hidden;
     private Map<String, Object> merged;
 
-    private BedrockQueryLayer(final Map<String, ?> base, final Map<String, ?> top) {
+    private BedrockQueryLayer(final Map<String, ?> base, final Set<String> hidden, final Map<String, ?> top) {
         this.base = base;
+        this.hidden = hidden;
         this.top = top;
     }
 
@@ -32,7 +35,7 @@ public final class BedrockQueryLayer extends AbstractMap<String, Object> {
     public static Map<String, Object> of(final Map<String, ?> base, final Map<String, ?> top) {
         final Map<String, ?> frozenBase = immutable(base);
         if (top.isEmpty()) return frozenBase instanceof BedrockQueryLayer layer ? layer : Map.copyOf(frozenBase);
-        return new BedrockQueryLayer(frozenBase, Map.copyOf(top));
+        return new BedrockQueryLayer(frozenBase, Set.of(), Map.copyOf(top));
     }
 
     /**
@@ -42,7 +45,15 @@ public final class BedrockQueryLayer extends AbstractMap<String, Object> {
     public static Map<String, Object> owning(final Map<String, ?> base, final Map<String, ?> top) {
         final Map<String, ?> frozenBase = immutable(base);
         if (top.isEmpty()) return frozenBase instanceof BedrockQueryLayer layer ? layer : Map.copyOf(frozenBase);
-        return new BedrockQueryLayer(frozenBase, Collections.unmodifiableMap(top));
+        return new BedrockQueryLayer(frozenBase, Set.of(), Collections.unmodifiableMap(top));
+    }
+
+    /**
+     * Like {@link #owning}, but keys in {@code hidden} that {@code top} does not set are absent instead of read from
+     * {@code base}. {@code hidden} must not change afterwards.
+     */
+    public static Map<String, Object> owning(final Map<String, ?> base, final Set<String> hidden, final Map<String, ?> top) {
+        return new BedrockQueryLayer(immutable(base), hidden, Collections.unmodifiableMap(top));
     }
 
     /** Whether {@code queries} can be shared without a defensive copy. */
@@ -57,17 +68,17 @@ public final class BedrockQueryLayer extends AbstractMap<String, Object> {
     @Override
     public Object get(final Object key) {
         final Object value = this.top.get(key);
-        return value != null ? value : this.base.get(key);
+        return value != null || this.hidden.contains(key) ? value : this.base.get(key);
     }
 
     @Override
     public boolean containsKey(final Object key) {
-        return this.top.containsKey(key) || this.base.containsKey(key);
+        return this.top.containsKey(key) || !this.hidden.contains(key) && this.base.containsKey(key);
     }
 
     @Override
     public boolean isEmpty() {
-        return false;
+        return this.top.isEmpty() && this.merged().isEmpty();
     }
 
     @Override
@@ -83,6 +94,7 @@ public final class BedrockQueryLayer extends AbstractMap<String, Object> {
     private Map<String, Object> merged() {
         if (this.merged == null) {
             final Map<String, Object> merged = new HashMap<>(this.base);
+            merged.keySet().removeAll(this.hidden);
             merged.putAll(this.top);
             this.merged = Map.copyOf(merged);
         }

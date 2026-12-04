@@ -22,6 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** Session-specific shapes for block states reserved by the resource-pack converter. */
 public final class BedrockCustomBlocks {
@@ -41,7 +42,10 @@ public final class BedrockCustomBlocks {
 
     public static @Nullable Visual current(final BlockState state) {
         final Snapshot current = currentSnapshot();
-        if (current == null) return null;
+        return current == null ? null : visual(current, state);
+    }
+
+    private static @Nullable Visual visual(final Snapshot current, final BlockState state) {
         // Chunk meshing asks every state for its shapes and light, so each state remembers its lookup per snapshot.
         // One immutable holder keeps the snapshot and its result together across meshing threads.
         final var holder = (CachedState) state;
@@ -64,6 +68,19 @@ public final class BedrockCustomBlocks {
     public static boolean hasExtendedCollision() {
         final Snapshot current = currentSnapshot();
         return current != null && current.extendedCollision();
+    }
+
+    /**
+     * Whether a state's custom collision leaves its block, resolved against the current session once, or null when no
+     * custom block's collision does. A collision query asks this for every cell it walks.
+     */
+    public static @Nullable Predicate<BlockState> extendedCollisions() {
+        final Snapshot current = currentSnapshot();
+        if (current == null || !current.extendedCollision()) return null;
+        return state -> {
+            final Visual visual = visual(current, state);
+            return visual != null && visual.largeCollision();
+        };
     }
 
     private static final Object NO_SESSION = new Object();
