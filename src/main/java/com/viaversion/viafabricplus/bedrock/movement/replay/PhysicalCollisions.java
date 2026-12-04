@@ -29,11 +29,17 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /** The native movement request gathers once, including the native step and inset regions. */
 public final class PhysicalCollisions {
     private static final ThreadLocal<Move> CURRENT = new ThreadLocal<>();
+    /*
+     * Moves in progress on any thread. Every Java particle that moves asks for its colliders through these hooks,
+     * and a thread-local read for each one cost about 2% of the render thread on Lifeboat.
+     */
+    private static final AtomicInteger MOVES = new AtomicInteger();
     private static final ThreadLocal<Entity> SNEAK_SUPPORT = new ThreadLocal<>();
     /** Native ActorMove 0x147b42620 resolves Y, then X, then Z regardless of the dominant axis. */
     private static final ImmutableList<Direction.Axis> NATIVE_AXIS_ORDER = ImmutableList.of(Direction.Axis.Y, Direction.Axis.X, Direction.Axis.Z);
@@ -54,6 +60,7 @@ public final class PhysicalCollisions {
         CURRENT.set(new Move(actor, cache, MovementCollisionQuery.bounds(box(actor.getBoundingBox()), capped, actor.maxUpStep()),
                 actor instanceof LocalPlayer player && BedrockAirMovement.applies(player),
                 actor instanceof LocalPlayer local && (BedrockAirMovement.applies(local) || swimmingNatively(local))));
+        MOVES.incrementAndGet();
         try {
             // Native captures a collision request even when its resulting displacement is zero.
             final List<VoxelShape> colliders = collect(actor.level());
@@ -67,6 +74,7 @@ public final class PhysicalCollisions {
         } finally {
             if (previous == null) CURRENT.remove();
             else CURRENT.set(previous);
+            MOVES.decrementAndGet();
         }
     }
 
@@ -83,12 +91,16 @@ public final class PhysicalCollisions {
 
     /** Native fixed order applies to the admitted local player's movement and step queries. */
     public static ImmutableList<Direction.Axis> axisOrder(final ImmutableList<Direction.Axis> java) {
-        final Move move = CURRENT.get();
+        final Move move = current();
         return move != null && move.nativeAxes ? NATIVE_AXIS_ORDER : java;
     }
 
+    private static Move current() {
+        return MOVES.get() == 0 ? null : CURRENT.get();
+    }
+
     public static boolean processesZeroRequests() {
-        final Move move = CURRENT.get();
+        final Move move = current();
         return move != null && move.nativeOrder;
     }
 
@@ -115,12 +127,12 @@ public final class PhysicalCollisions {
     }
 
     public static boolean active(final Entity actor) {
-        final Move move = CURRENT.get();
+        final Move move = current();
         return move != null && move.actor == actor;
     }
 
     public static List<VoxelShape> collect(final Level level) {
-        final Move move = CURRENT.get();
+        final Move move = current();
         return move != null && move.actor.level() == level ? move.cache.gather(move.query, region -> fetch(move.actor, region)) : null;
     }
 

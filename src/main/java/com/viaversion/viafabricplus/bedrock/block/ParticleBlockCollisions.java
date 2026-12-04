@@ -1,0 +1,159 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/florianreuth/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.block;
+
+import it.unimi.dsi.fastutil.objects.Reference2ByteOpenHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Block collisions for Java particle movement during one particle tick. BlockCollisions walks one block past the swept
+ * box on every side and reads every cell of that layer, but it keeps a face cell only for a state with
+ * hasLargeCollisionShape, an edge cell only for a moving piston, and no corner cell. The custom block hooks also
+ * resolve the session for each of those states. This walks the same cells in the same order and returns the same
+ * shapes, but it reads an outer cell only where that cell holds such a state. A section whose palette may hold one is
+ * scanned into a bit set, which the section keeps until one of its blocks changes, it reads chunk data, or the custom
+ * block snapshot that decides the custom flags changes. Other sections need no scan.
+ */
+public final class ParticleBlockCollisions {
+    private static final byte LARGE = 1, PISTON = 2;
+    /** A section without large states. */
+    private static final long[] NONE = new long[0];
+    private static @Nullable ParticleBlockCollisions current;
+
+    private final Level level;
+    // Custom blocks that extend their collision also join edge and corner cells through MixinCustomBlockCollisions.
+    private final boolean extendedCollision = BedrockCustomBlocks.hasExtendedCollision();
+    private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+    private final Object generation = BedrockCustomBlocks.generation();
+    private final Reference2ByteOpenHashMap<BlockState> flags = new Reference2ByteOpenHashMap<>();
+    private @Nullable BlockGetter chunk;
+    private long chunkKey = Long.MIN_VALUE;
+
+    private ParticleBlockCollisions(final Level level) {
+        this.level = level;
+        this.flags.defaultReturnValue((byte) -1);
+    }
+
+    /** Opens the scope for one particle tick on the render thread. */
+    public static void begin(final @Nullable Level level) {
+        current = level == null ? null : new ParticleBlockCollisions(level);
+    }
+
+    public static void end() {
+        current = null;
+    }
+
+    /** The block collisions of {@code box}, or null when BlockCollisions has to walk it. */
+    public static @Nullable List<VoxelShape> collect(final Level level, final CollisionContext context, final AABB box) {
+        final ParticleBlockCollisions scope = current;
+        return scope != null && scope.level == level && !scope.extendedCollision ? scope.walk(context, box) : null;
+    }
+
+    private @Nullable List<VoxelShape> walk(final CollisionContext context, final AABB box) {
+        final int x0 = Mth.floor(box.minX - 1.0E-7) - 1, x1 = Mth.floor(box.maxX + 1.0E-7) + 1;
+        final int y0 = Mth.floor(box.minY - 1.0E-7) - 1, y1 = Mth.floor(box.maxY + 1.0E-7) + 1;
+        final int z0 = Mth.floor(box.minZ - 1.0E-7) - 1, z1 = Mth.floor(box.maxZ + 1.0E-7) + 1;
+        List<VoxelShape> shapes = List.of();
+        VoxelShape swept = null;
+        // Cursor3D order: x changes fastest, then y, then z.
+        for (int z = z0; z <= z1; z++) for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+            final int type = (x == x0 || x == x1 ? 1 : 0) + (y == y0 || y == y1 ? 1 : 0) + (z == z0 || z == z1 ? 1 : 0);
+            if (type == 3) continue;
+            final BlockGetter chunk = this.chunk(x >> 4, z >> 4);
+            if (chunk == null) continue;
+            if (type != 0) {
+                final long[] large = this.section(chunk, y);
+                if (large == null) return null;
+                final int index = (y & 15) << 8 | (z & 15) << 4 | (x & 15);
+                if (large == NONE || (large[index >> 6] & 1L << index) == 0) continue;
+            }
+            final BlockState state = chunk.getBlockState(this.pos.set(x, y, z));
+            if (type == 1 && (this.flags(state) & LARGE) == 0 || type == 2 && (this.flags(state) & PISTON) == 0) continue;
+            final VoxelShape shape = context.getCollisionShape(state, this.level, this.pos);
+            final VoxelShape moved;
+            if (shape == Shapes.block()) {
+                if (!box.intersects(x, y, z, x + 1D, y + 1D, z + 1D)) continue;
+                moved = shape.move(this.pos);
+            } else {
+                moved = shape.move(this.pos);
+                if (moved.isEmpty()) continue;
+                if (swept == null) swept = Shapes.create(box);
+                if (!Shapes.joinIsNotEmpty(moved, swept, BooleanOp.AND)) continue;
+            }
+            if (shapes.isEmpty()) shapes = new ArrayList<>(2);
+            shapes.add(moved);
+        }
+        return shapes;
+    }
+
+    /** The positions in a section whose state has a large shape or is a moving piston, or null for an unknown chunk. */
+    private long @Nullable [] section(final BlockGetter getter, final int y) {
+        // Unknown chunk types take the full walk.
+        if (!(getter instanceof ChunkAccess chunk)) return null;
+        final int index = chunk.getSectionIndexFromSectionY(y >> 4);
+        if (index < 0 || index >= chunk.getSectionsCount()) return NONE;
+        final LevelChunkSection section = chunk.getSection(index);
+        if (!(section instanceof Cache cache)) return this.scan(section);
+        final Cached cached = cache.viaFabricPlusBedrock$largeCollisions();
+        if (cached != null && cached.generation() == this.generation) return cached.positions();
+        final long[] positions = this.scan(section);
+        cache.viaFabricPlusBedrock$largeCollisions(new Cached(this.generation, positions));
+        return positions;
+    }
+
+    private long[] scan(final LevelChunkSection section) {
+        // The palette can still list states that are gone, which only costs a scan.
+        if (section.hasOnlyAir() || !section.maybeHas(state -> this.flags(state) != 0)) return NONE;
+        final long[] positions = new long[64];
+        for (int i = 0; i < 4096; i++)
+            if (this.flags(section.getBlockState(i & 15, i >> 8, i >> 4 & 15)) != 0) positions[i >> 6] |= 1L << i;
+        return positions;
+    }
+
+    /** Large-collision positions that a section keeps, implemented on LevelChunkSection. */
+    public interface Cache {
+        @Nullable Cached viaFabricPlusBedrock$largeCollisions();
+
+        void viaFabricPlusBedrock$largeCollisions(@Nullable Cached cached);
+    }
+
+    public record Cached(Object generation, long[] positions) {}
+
+    private byte flags(final BlockState state) {
+        byte flags = this.flags.getByte(state);
+        if (flags < 0) {
+            flags = (byte) ((state.hasLargeCollisionShape() ? LARGE : 0) | (state.is(Blocks.MOVING_PISTON) ? PISTON : 0));
+            this.flags.put(state, flags);
+        }
+        return flags;
+    }
+
+    private @Nullable BlockGetter chunk(final int chunkX, final int chunkZ) {
+        final long key = (long) chunkX << 32 | chunkZ & 0xFFFFFFFFL;
+        if (key != this.chunkKey) {
+            this.chunk = this.level.getChunkForCollisions(chunkX, chunkZ);
+            this.chunkKey = key;
+        }
+        return this.chunk;
+    }
+}

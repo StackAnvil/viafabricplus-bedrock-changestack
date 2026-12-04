@@ -17,9 +17,13 @@ public final class BedrockParticleQueries {
 
     private BedrockParticleQueries() {}
 
+    /**
+     * Every emitter samples these twice per frame. The actor's queries are already immutable, so the particle fields
+     * layer over them instead of copying every actor query into a new map.
+     */
     static Map<String, Object> sample(final BedrockParticleAttachment attachment, final Vector3f origin, final Vec3 camera) {
-        final Map<String, Object> queries = new HashMap<>();
-        if (attachment != null && attachment.hasActor()) queries.putAll(attachment.queries());
+        final Map<String, ?> actor = attachment != null && attachment.hasActor() ? attachment.queries() : Map.of();
+        final Map<String, Object> queries = HashMap.newHashMap(16);
         final float x = origin.x - (float) camera.x, y = origin.y - (float) camera.y, z = origin.z - (float) camera.z;
         queries.put("distance_from_camera", (float) Math.sqrt((y * y + x * x) + z * z));
         // The target particle context leaves these generic animation fields at their constructor defaults.
@@ -28,8 +32,8 @@ public final class BedrockParticleQueries {
         queries.put("frame_alpha", 0F);
         queries.put("life_time", 0F);
         queries.putAll(BedrockParticleCounts.UNBOUND);
-        queries.putIfAbsent("spellcolor", BedrockMolangColor.ZERO);
-        return Map.copyOf(queries);
+        if (!actor.containsKey("spellcolor")) queries.putIfAbsent("spellcolor", BedrockMolangColor.ZERO);
+        return BedrockQueryLayer.owning(actor, queries);
     }
 
 }

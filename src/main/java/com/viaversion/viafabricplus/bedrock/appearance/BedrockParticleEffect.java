@@ -14,7 +14,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -288,9 +287,7 @@ final class BedrockParticleEffect {
 
         void queryContext(final BedrockParticleAttachment attachment, final net.minecraft.world.phys.Vec3 camera) {
             this.contextValid = attachment == null ? !this.hadAttachment : attachment.hasActor();
-            final Map<String, Object> queries = new HashMap<>(BedrockParticleQueries.sample(attachment, this.previousOrigin, camera));
-            queries.putAll(this.countQueries);
-            this.environment.queries(queries);
+            this.environment.queries(BedrockQueryLayer.of(BedrockParticleQueries.sample(attachment, this.previousOrigin, camera), this.countQueries));
         }
 
         private int automaticRequests(final float seconds) {

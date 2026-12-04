@@ -66,6 +66,14 @@ public final class BedrockCustomBlocks {
         return current != null && current.extendedCollision();
     }
 
+    private static final Object NO_SESSION = new Object();
+
+    /** An object that changes whenever the custom block definitions do. */
+    static Object generation() {
+        final Snapshot current = currentSnapshot();
+        return current != null ? current : NO_SESSION;
+    }
+
     private static @Nullable Snapshot currentSnapshot() {
         if (Minecraft.getInstance() == null || Minecraft.getInstance().getConnection() == null) {
             return null;
