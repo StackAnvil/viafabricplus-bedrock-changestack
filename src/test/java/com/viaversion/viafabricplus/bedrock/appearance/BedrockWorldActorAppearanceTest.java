@@ -110,6 +110,31 @@ final class BedrockWorldActorAppearanceTest {
     }
 
     @Test
+    void bundledZombieSwingsItsLegsOnceWhileWalking() throws Exception {
+        Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
+        final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:zombie");
+        final var actor = new BedrockWorldActorAppearance(resources, "minecraft:zombie").playback();
+        final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
+                "minecraft:zombie", "", 1F, Set.of(), 0, 0, null, Map.of(), 1L, 0L, Map.of());
+        final Map<String, Object> queries = new HashMap<>(BedrockActorQueries.nativeState(state));
+        queries.put("is_alive", true);
+        queries.put("is_on_ground", true);
+        queries.put("modified_distance_moved", .3F);
+        queries.put("modified_move_speed", 1F);
+        BedrockWorldActorAppearance.Frame frame = null;
+        for (int attempt = 0; attempt < 64 && frame == null; attempt++) {
+            frame = actor.sample(attempt, new BedrockActorAnimation.Frame(queries, Map.of()), false);
+            if (frame == null) for (final String missing : actor.missingQueries()) queries.putIfAbsent(missing, 0F);
+        }
+        assertNotNull(frame, () -> "missing " + actor.missingQueries() + ", unsupported " + actor.unsupported());
+        // The renderer supplies no gliding_speed_value; native sets it to 1. tcos0 is cos(0.3 * 38.17) * 57.3, and
+        // animation.humanoid.move turns the legs by 1.4 times it, once.
+        final float swing = (float) Math.cos(Math.toRadians(.3 * 38.17)) * 57.3F;
+        assertEquals(-1.4F * swing, frame.pose().get("leftleg").rotation().x(), .01F);
+        assertEquals(1.4F * swing, frame.pose().get("rightleg").rotation().x(), .01F);
+    }
+
+    @Test
     void bundledHardcodedRenderersDrawTheirVariantTexturesAndModels() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var library = BedrockBuiltinAssets.load().library();

@@ -36,6 +36,8 @@ public final class BedrockWorldActorAppearance {
         this.hardcoded = BedrockHardcodedActor.of(identifier);
     }
 
+    private static final String GLIDING_SPEED_VALUE = "gliding_speed_value";
+
     public Playback playback() { return new Playback(); }
 
     public final class Playback {
@@ -92,11 +94,24 @@ public final class BedrockWorldActorAppearance {
                             final boolean select) throws IOException {
             final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
             final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
-            final var pose = this.animation.sample(seconds, input, emit, sounds::add, particles::add);
+            final var pose = this.animation.sample(seconds, renderVariables(input), emit, sounds::add, particles::add);
             final var draws = select || this.draws == null ? this.select() : this.draws;
             final var scale = this.animation.scale();
             if (!this.animation.hasCompleteQueries() || draws == null) return null;
             return new Frame(pose, scale, draws, List.copyOf(sounds), List.copyOf(particles));
+        }
+
+        /**
+         * Target 1.26.60.5 DataDrivenRenderer::render (0x145985040) sets variable.gliding_speed_value to 1 at
+         * 0x145985681 before it runs the actor's scripts. Vanilla zombie, husk, drowned and skeleton scripts divide
+         * their limb swing by it, and Molang division by zero answers 0, so without it these actors never swing
+         * their arms and legs.
+         */
+        private static BedrockActorAnimation.Frame renderVariables(final BedrockActorAnimation.Frame input) {
+            if (input.variables().containsKey(GLIDING_SPEED_VALUE)) return input;
+            final Map<String, Object> variables = new java.util.HashMap<>(input.variables());
+            variables.put(GLIDING_SPEED_VALUE, 1F);
+            return new BedrockActorAnimation.Frame(input.queries(), variables, input.context(), input.parentSetup());
         }
 
         /** Selects draws from the most recently sampled animation state, or null when a draw is unsupported. */
