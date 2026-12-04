@@ -52,7 +52,10 @@ final class BedrockResourceLibrary {
     private final Map<byte[], JsonObject> documents = new java.util.IdentityHashMap<>();
     private List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> resourcePacks;
     private List<net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer> actorLayers;
-    private final Map<String, List<JsonObject>> models;
+    // Model identifiers index their source bytes, and only models an actor reads stay parsed. Keeping every parsed
+    // geometry held about 300 MB per library on Mineville, whose packs ship 48 MB of model JSON.
+    private final Map<String, List<ModelSource>> models;
+    private final Map<String, JsonObject> parsedModels = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, BedrockSoundEvent> sounds;
     private final net.raphimc.viabedrock.api.resourcepack.SoundTranslations translations;
     private final Map<String, BedrockLevelSounds.Configured> levelSounds;
@@ -73,34 +76,31 @@ final class BedrockResourceLibrary {
         this.vanillaSource = source == null ? this : source;
         this.packs = List.copyOf(packs);
         this.inherited = builtin;
-        final Map<String, List<JsonObject>> models = new LinkedHashMap<>();
+        final Map<String, List<ModelSource>> models = new LinkedHashMap<>();
         if (builtin != null) models.putAll(builtin.models);
         for (int index = builtin == null ? 0 : builtin.packs.size(); index < packs.size(); index++) {
             final Pack pack = packs.get(index);
-            final Map<String, List<JsonObject>> local = new LinkedHashMap<>();
+            final Map<String, List<ModelSource>> local = new LinkedHashMap<>();
             for (final var entry : pack.files.entrySet()) {
                 if (!entry.getKey().startsWith("models/") || !entry.getKey().endsWith(".json"))
                     continue;
                 final JsonObject document = json(entry.getValue());
                 if (document.has("minecraft:geometry")) {
-                    for (final var element : document.getAsJsonArray("minecraft:geometry")) {
+                    final JsonArray elements = document.getAsJsonArray("minecraft:geometry");
+                    for (int element = 0; element < elements.size(); element++) {
                         final String identifier =
-                                element.getAsJsonObject()
+                                elements.get(element).getAsJsonObject()
                                         .getAsJsonObject("description")
                                         .get("identifier")
                                         .getAsString();
-                        final JsonArray geometries = new JsonArray();
-                        geometries.add(element.deepCopy());
-                        final JsonObject selected = format(document);
-                        selected.add("minecraft:geometry", geometries);
-                        addModel(local, identifier, selected);
+                        final ModelSource model = new ModelSource(entry.getValue(), null, element);
+                        addModel(local, identifier, model, model.select(document));
                     }
                 } else {
                     for (final var definition : document.entrySet()) {
                         if (!definition.getKey().startsWith("geometry.")) continue;
-                        final JsonObject selected = format(document);
-                        selected.add(definition.getKey(), definition.getValue().deepCopy());
-                        addModel(local, definition.getKey().split(":", -1)[0], selected);
+                        final ModelSource model = new ModelSource(entry.getValue(), definition.getKey(), -1);
+                        addModel(local, definition.getKey().split(":", -1)[0], model, model.select(document));
                     }
                 }
             }
@@ -108,9 +108,9 @@ final class BedrockResourceLibrary {
             // legacy (1.8.0) definition over a higher "minecraft:geometry" one. The vanilla_1.21.90 villager_v2 copy
             // omits the brim's bind_pose_rotation, and native farmers keep the base pack's flat brim.
             local.forEach((identifier, documents) -> {
-                final List<JsonObject> lower = models.get(identifier);
-                if (lower != null && lower.stream().noneMatch(document -> document.has("minecraft:geometry"))
-                        && documents.stream().allMatch(document -> document.has("minecraft:geometry"))) return;
+                final List<ModelSource> lower = models.get(identifier);
+                if (lower != null && lower.stream().noneMatch(ModelSource::geometryArray)
+                        && documents.stream().allMatch(ModelSource::geometryArray)) return;
                 models.put(identifier, documents);
             });
         }
@@ -413,10 +413,54 @@ final class BedrockResourceLibrary {
     record LevelSound(String name, float volume, float pitch) {}
 
     JsonObject model(final String identifier) throws IOException {
-        final List<JsonObject> definitions = this.models.get(identifier);
+        final List<ModelSource> definitions = this.models.get(identifier);
         if (definitions == null) return null;
         if (definitions.size() != 1) throw new IOException("The built-in model name is ambiguous");
-        return definitions.getFirst();
+        // An inherited model keeps one parsed copy in the library that indexed it. Sources compare their bytes by identity.
+        if (this.inherited != null && definitions.equals(this.inherited.models.get(identifier))) return this.inherited.model(identifier);
+        final JsonObject cached = this.parsedModels.get(identifier);
+        if (cached != null) return cached;
+        final JsonObject parsed = definitions.getFirst().select(parsedDocument(definitions.getFirst().bytes()));
+        final JsonObject existing = this.parsedModels.putIfAbsent(identifier, parsed);
+        return existing == null ? parsed : existing;
+    }
+
+    // Merged geometry files hold many models, so the latest few parsed files are kept while actors resolve theirs.
+    // Soft references let a full heap drop them, since one merged file can parse to hundreds of megabytes.
+    private static final int PARSED_MODEL_FILES = 4;
+    private static final Map<byte[], java.lang.ref.SoftReference<JsonObject>> PARSED_FILES = new java.util.IdentityHashMap<>();
+    private static final java.util.ArrayDeque<byte[]> PARSED_ORDER = new java.util.ArrayDeque<>();
+
+    private static JsonObject parsedDocument(final byte[] bytes) throws IOException {
+        synchronized (PARSED_FILES) {
+            final var reference = PARSED_FILES.get(bytes);
+            final JsonObject cached = reference == null ? null : reference.get();
+            if (cached != null) return cached;
+            final JsonObject document = json(bytes);
+            if (reference == null) {
+                if (PARSED_ORDER.size() == PARSED_MODEL_FILES) PARSED_FILES.remove(PARSED_ORDER.removeFirst());
+                PARSED_ORDER.addLast(bytes);
+            }
+            PARSED_FILES.put(bytes, new java.lang.ref.SoftReference<>(document));
+            return document;
+        }
+    }
+
+    /** One geometry in a model file: an element of its "minecraft:geometry" array, or a legacy top-level key. */
+    private record ModelSource(byte[] bytes, String key, int element) {
+        boolean geometryArray() { return this.element >= 0; }
+
+        JsonObject select(final JsonObject document) {
+            final JsonObject selected = format(document);
+            if (this.element >= 0) {
+                final JsonArray geometries = new JsonArray();
+                geometries.add(document.getAsJsonArray("minecraft:geometry").get(this.element).deepCopy());
+                selected.add("minecraft:geometry", geometries);
+            } else {
+                selected.add(this.key, document.get(this.key).deepCopy());
+            }
+            return selected;
+        }
     }
 
     /** Shares parsed native documents even after an independent actor view copies their byte buffers.
@@ -609,15 +653,20 @@ final class BedrockResourceLibrary {
     }
 
     private static void addModel(
-            final Map<String, List<JsonObject>> models,
+            final Map<String, List<ModelSource>> models,
             final String identifier,
+            final ModelSource source,
             final JsonObject document)
             throws IOException {
         if (!MODEL_IDENTIFIER.matcher(identifier).matches())
             throw new IOException("Invalid built-in model identifier");
-        final List<JsonObject> definitions =
+        final List<ModelSource> definitions =
                 models.computeIfAbsent(identifier, name -> new ArrayList<>());
-        if (!definitions.contains(document)) definitions.add(document);
+        // An identical repeated definition is one model; differing ones make the identifier ambiguous.
+        for (final ModelSource existing : definitions) {
+            if (existing.select(parsedDocument(existing.bytes())).equals(document)) return;
+        }
+        definitions.add(source);
     }
 
     // The bytes are already in memory, so a size cap only drops content. SunRealms ships a 16 MB
