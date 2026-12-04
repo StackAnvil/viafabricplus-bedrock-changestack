@@ -17,7 +17,10 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.PacketUtils;
 import net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.minecraft.world.entity.InterpolationHandler;
@@ -72,6 +75,26 @@ public abstract class MixinPlayerCorrectionPacketListener {
     @Inject(method = "handleUpdateAttributes", at = @At("TAIL"))
     private void placeLocalAttributesAtTheirServerTick(final ClientboundUpdateAttributesPacket packet, final CallbackInfo ci) {
         if (Minecraft.getInstance().getConnection() == (Object) this && BedrockInputPermissions.isBedrockConnection()) BedrockPhysicalReplay.attributes(packet);
+    }
+
+    @Inject(method = "handleUpdateMobEffect", at = @At("TAIL"))
+    private void placeLocalEffectAtItsServerTick(final ClientboundUpdateMobEffectPacket packet, final CallbackInfo ci) {
+        if (Minecraft.getInstance().getConnection() == (Object) this && BedrockInputPermissions.isBedrockConnection()) {
+            BedrockPhysicalReplay.update(packet.getEntityId(), player -> {
+                // The same instance as the vanilla handler creates.
+                final MobEffectInstance effect = new MobEffectInstance(packet.getEffect(), packet.getEffectDurationTicks(),
+                        packet.getEffectAmplifier(), packet.isEffectAmbient(), packet.isEffectVisible(), packet.effectShowsIcon(), null);
+                if (!packet.shouldBlend()) effect.skipBlending();
+                player.forceAddEffect(effect, null);
+            });
+        }
+    }
+
+    @Inject(method = "handleRemoveMobEffect", at = @At("TAIL"))
+    private void placeLocalEffectRemovalAtItsServerTick(final ClientboundRemoveMobEffectPacket packet, final CallbackInfo ci) {
+        if (Minecraft.getInstance().getConnection() == (Object) this && BedrockInputPermissions.isBedrockConnection()) {
+            BedrockPhysicalReplay.update(packet.entityId(), player -> player.removeEffectNoUpdate(packet.effect()));
+        }
     }
 
     @WrapMethod(method = "handleMoveVehicle")

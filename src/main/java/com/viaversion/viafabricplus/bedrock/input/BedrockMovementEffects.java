@@ -37,7 +37,7 @@ public final class BedrockMovementEffects {
         PayloadTypeRegistry.clientboundPlay().register(MovementEffectPayload.TYPE, MovementEffectPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(UnderwaterMovementPayload.TYPE, UnderwaterMovementPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(FlightMovementPayload.TYPE, FlightMovementPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(PlayerAttributeTimingPayload.TYPE, PlayerAttributeTimingPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PlayerUpdateTimingPayload.TYPE, PlayerUpdateTimingPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ChunkColumnPayload.TYPE, ChunkColumnPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             if (clockOwner.get() == listener.getConnection()) TIMELINE.resetHistory();
@@ -71,10 +71,10 @@ public final class BedrockMovementEffects {
                     }
                 }));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
-            ClientPlayNetworking.registerReceiver(PlayerAttributeTimingPayload.TYPE,
+            ClientPlayNetworking.registerReceiver(PlayerUpdateTimingPayload.TYPE,
                 (payload, context) -> {
                     if (context.client().getConnection() == listener) {
-                        BedrockPhysicalReplay.attributeTiming(payload.timing());
+                        BedrockPhysicalReplay.updateTiming(payload.timing());
                     }
                 }));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
@@ -170,6 +170,10 @@ public final class BedrockMovementEffects {
 
     public static void predictGeyserBoost(final int entityId) {
         TIMELINE.predictGeyserBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1) + 1);
+    }
+
+    public static void predictGlideBoost(final int entityId) {
+        TIMELINE.predictGlideBoost(entityId, PhysicalReplayContext.completedFrame(TIMELINE.frameId() - 1) + 1);
     }
 
     public static @Nullable Float underwaterSpeed(final int entityId) {

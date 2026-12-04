@@ -14,7 +14,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
-import net.raphimc.viabedrock.api.model.PlayerAttributeTiming;
+import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /** Connection-owned recording and real execution of the client's historical physical tick graph. */
@@ -120,23 +121,33 @@ public final class BedrockPhysicalReplay {
         }
     }
 
-    /** The binding precedes its Java attribute update, which is the next one for the local player. */
-    public static void attributeTiming(final PlayerAttributeTiming timing) {
+    /** The binding precedes its Java attribute or mob effect update, which is the next one for the local player. */
+    public static void updateTiming(final PlayerUpdateTiming timing) {
         final Minecraft client = Minecraft.getInstance();
         if (session != null && client.player == session.player && client.level == session.level
                 && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
-            session.attributeTiming = timing;
+            session.updateTiming = timing;
         }
     }
 
     /** Native history stores the server's update at its tick; the vanilla handler has already applied it live. */
     public static void attributes(final ClientboundUpdateAttributesPacket packet) {
-        if (session == null || packet.getEntityId() != session.player.getId()) return;
-        final PlayerAttributeTiming timing = session.attributeTiming;
-        session.attributeTiming = null;
+        final List<ClientboundUpdateAttributesPacket.AttributeSnapshot> values = List.copyOf(packet.getValues());
+        update(packet.getEntityId(), player -> applyAttributes(player, values));
+    }
+
+    /**
+     * Places a local attribute or mob effect update at the server tick of its binding. Native history stores both at
+     * that tick, so a Speed change or the start of Levitation and Slow Falling replays from the input after it.
+     */
+    public static void update(final int entityId, final Consumer<LocalPlayer> change) {
+        if (session == null || entityId != session.player.getId()) return;
+        final PlayerUpdateTiming timing = session.updateTiming;
+        session.updateTiming = null;
         if (timing != null && timing.entityId() == session.player.getId() && timing.uuid().equals(session.player.getUUID())
                 && Objects.equals(BedrockActorState.liveLifetime(session.player.getUUID()), timing.lifetime())) {
-            session.commands.add(new Attributes(timing, List.copyOf(packet.getValues())));
+            final LocalPlayer player = session.player;
+            session.commands.add(new Update(timing, () -> change.accept(player)));
         }
     }
 
@@ -271,17 +282,25 @@ public final class BedrockPhysicalReplay {
         } else action.run();
     }
 
+    /** Records a world-physics step at the start of the next frame's physics, so that it moves that frame and later ones. */
+    public static void nextWorldPhysics(final LocalPlayer player, final Runnable action) {
+        final Session current = sessionFor(Minecraft.getInstance(), player);
+        if (current != null && current.openFrame) current.nextFrame.add(new DeferredStep(current.frame + 1, action));
+        else action.run();
+    }
+
     public static void worldPhysics(final Level level, final Runnable action) {
         if (session != null && session.level == level && !PhysicalReplayContext.replaying()) session.record(action);
         else action.run();
     }
 
-    private sealed interface Command permits Correction, Motion, Mode, Attributes {}
+    private sealed interface Command permits Correction, Motion, Mode, Update {}
     private record Correction(PlayerCorrection value) implements Command {}
     private record CorrectionGroup(UUID actor, UUID lifetime) {}
     private record Motion(ActorMotionCommand value) implements Command {}
     private record Mode(PlayerModeMessage value) implements Command {}
-    private record Attributes(PlayerAttributeTiming timing, List<ClientboundUpdateAttributesPacket.AttributeSnapshot> values) implements Command {}
+    private record Update(PlayerUpdateTiming timing, Runnable change) implements Command {}
+    private record DeferredStep(long frame, Runnable action) {}
 
     private static final class Session {
         private final LocalPlayer player;
@@ -303,8 +322,9 @@ public final class BedrockPhysicalReplay {
         private final List<Command> commands = new ArrayList<>();
         private boolean applyingMotion;
         private boolean positionSync;
-        private PlayerAttributeTiming attributeTiming;
+        private PlayerUpdateTiming updateTiming;
         private final List<Runnable> liveCommands = new ArrayList<>();
+        private final List<DeferredStep> nextFrame = new ArrayList<>();
 
         private Session(final LocalPlayer player) {
             this.player = player;
@@ -404,6 +424,10 @@ public final class BedrockPhysicalReplay {
         private void applyLiveCommands() {
             this.liveCommands.forEach(Runnable::run);
             this.liveCommands.clear();
+            // Steps deferred by the previous frame belong to this frame's history.
+            final List<DeferredStep> due = this.nextFrame.stream().filter(step -> step.frame() == this.frame).toList();
+            this.nextFrame.removeIf(step -> step.frame() <= this.frame);
+            due.forEach(step -> this.record(step.action()));
         }
 
         private void scheduleCommands() {
@@ -412,7 +436,7 @@ public final class BedrockPhysicalReplay {
                     case Correction correction -> this.scheduleCorrection(correction.value);
                     case Motion motion -> this.scheduleMotion(motion.value);
                     case Mode mode -> this.scheduleMode(mode.value);
-                    case Attributes attributes -> this.scheduleAttributes(attributes.timing, attributes.values);
+                    case Update update -> this.scheduleUpdate(update.timing, update.change);
                 }
             }
             this.commands.clear();
@@ -482,12 +506,11 @@ public final class BedrockPhysicalReplay {
                     }, placement.dirty() || placement.pending());
         }
 
-        private void scheduleAttributes(final PlayerAttributeTiming timing, final List<ClientboundUpdateAttributesPacket.AttributeSnapshot> values) {
+        private void scheduleUpdate(final PlayerUpdateTiming timing, final Runnable change) {
             final var placement = timing.timing().locate(this.history.oldestFrame(), this.history.completedFrame());
             if (placement == null) return;
             // Replay re-simulates the later frames, so the position catches up without a server correction.
-            this.history.schedule(placement.frame(), state -> true, () -> applyAttributes(this.player, values),
-                    placement.dirty() || placement.pending());
+            this.history.schedule(placement.frame(), state -> true, change, placement.dirty() || placement.pending());
         }
 
         private Entity motionActor(final ActorMotionCommand command) {

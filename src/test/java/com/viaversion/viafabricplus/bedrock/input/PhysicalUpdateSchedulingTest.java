@@ -16,7 +16,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeMap;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.raphimc.viabedrock.api.model.PlayerAttributeTiming;
+import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.PlayerModeTiming;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-final class PhysicalAttributeSchedulingTest {
+final class PhysicalUpdateSchedulingTest {
     @BeforeAll
     static void initializeGame() {
         SharedConstants.tryDetectVersion();
@@ -73,12 +73,12 @@ final class PhysicalAttributeSchedulingTest {
         final var historyField = sessionType.getDeclaredField("history");
         historyField.setAccessible(true);
         historyField.set(session, history);
-        final var schedule = sessionType.getDeclaredMethod("scheduleAttributes", PlayerAttributeTiming.class, List.class);
+        final var schedule = sessionType.getDeclaredMethod("scheduleUpdate", PlayerUpdateTiming.class, Runnable.class);
         schedule.setAccessible(true);
         // Input tick 105 completed frame 20; server tick 102 is followed by frame 18.
-        schedule.invoke(session, new PlayerAttributeTiming(1, UUID.randomUUID(), UUID.randomUUID(),
-                new PlayerModeTiming(102, 105, 20, 100, 17, 18)),
-                List.of(new ClientboundUpdateAttributesPacket.AttributeSnapshot(Attributes.MOVEMENT_SPEED, .2, List.of())));
+        schedule.invoke(session, new PlayerUpdateTiming(1, UUID.randomUUID(), UUID.randomUUID(),
+                new PlayerModeTiming(102, 105, 20, 100, 17, 18)), (Runnable) () -> BedrockPhysicalReplay.applyAttributes(player,
+                List.of(new ClientboundUpdateAttributesPacket.AttributeSnapshot(Attributes.MOVEMENT_SPEED, .2, List.of()))));
 
         history.replay();
         // Frames 15 to 17 keep 0.1 per tick; frames 18 to 20 replay at the server's 0.2.
