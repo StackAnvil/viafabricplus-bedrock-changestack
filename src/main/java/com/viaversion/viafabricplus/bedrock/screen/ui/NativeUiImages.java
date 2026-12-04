@@ -146,6 +146,15 @@ public final class NativeUiImages implements AutoCloseable {
         return this.image(texture, false);
     }
 
+    /** Returns an accepted pack texture, or null when no layer has a usable image. */
+    public Image optionalImage(final String texture) {
+        try {
+            return this.image(texture, true);
+        } catch (final IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
     private Image image(final String texture, final boolean allowMissing) {
         final int reloads = BedrockUiContext.reloads();
         if (reloads != this.resolvedReloads) {

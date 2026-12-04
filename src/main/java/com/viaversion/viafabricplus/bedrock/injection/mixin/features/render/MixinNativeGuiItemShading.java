@@ -1,0 +1,30 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.platform.Lighting;
+import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventoryItemShading;
+import net.minecraft.client.gui.render.GuiItemAtlas;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/** Shades block items in the GUI item atlas like native UI items; see {@link NativeInventoryItemShading}. */
+@Mixin(GuiItemAtlas.class)
+public abstract class MixinNativeGuiItemShading {
+    @WrapOperation(method = "drawToSlot", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/platform/Lighting;setupFor(Lcom/mojang/blaze3d/platform/Lighting$Entry;)V"))
+    private void shadeLikeNative(final Lighting lighting, final Lighting.Entry entry, final Operation<Void> original,
+                                 @Local(argsOnly = true) final ItemStackRenderState item) {
+        final var layers = ((ItemStackRenderStateAccess) item).stackanvil$layers();
+        final var transform = layers.length == 0 ? null : ((ItemLayerRenderStateAccess) (Object) layers[0]).stackanvil$itemTransform();
+        if (entry != Lighting.Entry.ITEMS_3D || transform == null || !NativeInventoryItemShading.active()
+                || !NativeInventoryItemShading.setup(transform.rotation())) original.call(lighting, entry);
+    }
+}

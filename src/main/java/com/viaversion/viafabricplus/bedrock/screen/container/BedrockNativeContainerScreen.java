@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import net.minecraft.client.Minecraft;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.Font;
@@ -346,12 +347,18 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     /**
      * Draws a banner_pattern_renderer as the flat front of a banner, as native draws both the pattern cells and the
      * result preview. A pattern cell shows its pattern in white over a gray base, as native binds ("0_{pattern}_" with
-     * colors "8_15_"). The result renderer shows the result banner with its layers.
+     * colors "8_15_"). The result renderer shows the result banner with its layers. A pattern cell draws the Bedrock
+     * pattern texture, a white RGB mask with the pattern in alpha, in Bedrock's white dye color 0xF0F0F0: 2560 x 1440
+     * captures of native 1.26.60.5 show its pattern pixels at a flat (240, 240, 240), where Java's pattern sprite keeps
+     * the cloth texture. A pattern without a Bedrock texture keeps Java's sprite.
      */
+    private static final int LOOM_OPTION_WHITE = 0xFFF0F0F0;
+
     private void bannerPattern(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box) {
         final DyeColor base;
         final BannerPatternLayers layers;
-        if (box.node().has("option_slot")) {
+        final boolean optionCell = box.node().has("option_slot");
+        if (optionCell) {
             final int index = box.node().get("option_slot").getAsInt();
             if (index < 0 || index >= this.loomOptions.size()) return;
             base = DyeColor.GRAY;
@@ -373,9 +380,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             graphics.pose().scale(bounds.width() / 20F, bounds.height() / 40F);
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, graphics.getSprite(Sheets.BANNER_BASE), -1, -1, 64, 64,
                     base.getTextureDiffuseColor());
-            for (final var layer : layers.layers())
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
+            for (final var layer : layers.layers()) {
+                final var flat = optionCell ? this.images.optionalImage(JsonUiProgram.textureId(
+                        "textures/entity/banner/banner_" + layer.pattern().value().assetId().getPath())) : null;
+                if (flat != null) graphics.innerBlit(RenderPipelines.GUI_TEXTURED, flat.id(), -1, 63, -1, 63, 0F, 1F, 0F, 1F, LOOM_OPTION_WHITE);
+                else graphics.blitSprite(RenderPipelines.GUI_TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
                         -1, -1, 64, 64, layer.color().getTextureDiffuseColor());
+            }
         } finally {
             graphics.pose().popMatrix();
             graphics.disableScissor();

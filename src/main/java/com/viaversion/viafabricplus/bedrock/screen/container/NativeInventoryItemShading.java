@@ -1,0 +1,88 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.lwjgl.system.MemoryStack;
+
+/**
+ * Block items in native UI slots. The 1.26.60.5 UI item mesh builder at 0x146e78190, which references the
+ * {@code ui_item} material name at 0x14f59ddee, tessellates a block item with the face shade table at 0x14f2e32a0:
+ * down and up 1.0, north and south 0.5, west and east 0.73. The shades become 8-bit vertex colors for the
+ * {@code ui_item} material, whose {@code color_uv} vertex shader applies no light, so paired 2560 x 1440 captures of
+ * white concrete, white wool and oak planks show the top at 1.0, the left (east) face at 186/255 and the right (north)
+ * face at 127/255 of the texture color. Native rasterizes the icon at the UI's own pixel scale with point sampling.
+ * Java's two item lights leave those faces at 0.65 and 0.40, and its item atlas renders at Java's GUI scale.
+ */
+public final class NativeInventoryItemShading {
+    /** Native vertex shades of up, east-west and north-south faces, after 8-bit truncation. */
+    static final float UP = 1F, EAST_WEST = 186 / 255F, NORTH_SOUTH = 127 / 255F;
+    // Java's item shader computes min(1, 0.4 + 0.6 * (max(0, L0.N) + max(0, L1.N))).
+    private static final float AMBIENT = .4F, POWER = .6F;
+    private static final int MAX_ROTATIONS = 64;
+    // Each rotation keeps its own buffer, written once, so later atlas draws cannot overwrite a pending draw's lights.
+    private static final Map<Vector3f, GpuBuffer> LIGHTS = new HashMap<>();
+
+    private NativeInventoryItemShading() {
+    }
+
+    /** Whether GUI items draw like native UI items: only while a Bedrock world is shown. */
+    public static boolean active() {
+        return BedrockLightmapExtractor.dimension(Minecraft.getInstance()) != null;
+    }
+
+    /** The scale of the GUI item atlas: native UI icons rasterize at the native UI scale when it exceeds Java's. */
+    public static int atlasScale(final int javaScale) {
+        if (!active()) return javaScale;
+        return Math.max(javaScale, NativeUiViewport.current().scale());
+    }
+
+    /**
+     * Java's first item light for a block model shown with the given GUI rotation. The second light is its negation, so
+     * Java's shader gives each face {@code 0.4 + 0.6 * |L.N|}. With L in model space equal to the native shade of each
+     * axis, every axis-aligned face receives its native shade whatever its view direction.
+     */
+    static Vector3f light(final Vector3fc rotationDegrees) {
+        final var axes = new Vector3f(intensity(EAST_WEST), intensity(UP), intensity(NORTH_SOUTH));
+        // The GUI item atlas flips Y with scale(size, -size, size), which flips Y in the normal matrix too.
+        return new Quaternionf().rotationXYZ((float) Math.toRadians(rotationDegrees.x()), (float) Math.toRadians(rotationDegrees.y()),
+                (float) Math.toRadians(rotationDegrees.z())).transform(axes).mul(1F, -1F, 1F);
+    }
+
+    /** Binds the native shading lights for one atlas item with its GUI rotation, or returns false to keep Java's. */
+    public static boolean setup(final Vector3fc rotationDegrees) {
+        GpuBuffer lights = LIGHTS.get(new Vector3f(rotationDegrees));
+        if (lights == null) {
+            if (LIGHTS.size() >= MAX_ROTATIONS) return false;
+            final var device = RenderSystem.getDevice();
+            lights = device.createBuffer(() -> "Native UI item lighting", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, Lighting.UBO_SIZE);
+            final Vector3f light = light(rotationDegrees);
+            try (final MemoryStack stack = MemoryStack.stackPush()) {
+                final ByteBuffer data = Std140Builder.onStack(stack, Lighting.UBO_SIZE).putVec3(light).putVec3(light.negate(new Vector3f())).get();
+                device.createCommandEncoder().writeToBuffer(lights.slice(), data);
+            }
+            LIGHTS.put(new Vector3f(rotationDegrees), lights);
+        }
+        RenderSystem.setShaderLights(lights.slice());
+        return true;
+    }
+
+    private static float intensity(final float shade) {
+        return (shade - AMBIENT) / POWER;
+    }
+}

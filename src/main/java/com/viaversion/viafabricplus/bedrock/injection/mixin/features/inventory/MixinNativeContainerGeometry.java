@@ -10,6 +10,7 @@ import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContai
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Font;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -37,6 +38,12 @@ public abstract class MixinNativeContainerGeometry {
                                    final int x, final int y, final String count, final Operation<Void> original) {
         if ((Object) this instanceof BedrockNativeContainerScreen nativeScreen) nativeScreen.nativeDecorations(stack, count);
         else original.call(graphics, font, stack, x, y, count);
+    }
+
+    /** Authored native screens draw their own empty slot images, such as the inventory's armor_overlay controls. */
+    @WrapOperation(method = "extractSlot", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/inventory/Slot;getNoItemIcon()Lnet/minecraft/resources/Identifier;"))
+    private Identifier nativeEmptySlot(final Slot slot, final Operation<Identifier> original) {
+        return (Object) this instanceof BedrockNativeContainerScreen ? null : original.call(slot);
     }
 
     @Inject(method = "removed", at = @At("HEAD"), cancellable = true)
