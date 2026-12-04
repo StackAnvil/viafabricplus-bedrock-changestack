@@ -24,6 +24,11 @@ public abstract class MixinNativeGuiItemShading {
                                  @Local(argsOnly = true) final ItemStackRenderState item) {
         final var layers = ((ItemStackRenderStateAccess) item).stackanvil$layers();
         final var transform = layers.length == 0 ? null : ((ItemLayerRenderStateAccess) (Object) layers[0]).stackanvil$itemTransform();
+        if (entry == Lighting.Entry.ITEMS_FLAT && NativeInventoryItemShading.active()) {
+            // Front-lit models: flat sprites, and the shield mesh that ViaBedrock draws like the unlit ui_shield.
+            NativeInventoryItemShading.setupUnlit();
+            return;
+        }
         if (entry != Lighting.Entry.ITEMS_3D || transform == null || !NativeInventoryItemShading.active()
                 || !NativeInventoryItemShading.setup(transform.rotation())) original.call(lighting, entry);
     }

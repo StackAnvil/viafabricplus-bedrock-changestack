@@ -37,6 +37,12 @@ public final class NativeInventoryItemShading {
     private static final int MAX_ROTATIONS = 64;
     // Each rotation keeps its own buffer, written once, so later atlas draws cannot overwrite a pending draw's lights.
     private static final Map<Vector3f, GpuBuffer> LIGHTS = new HashMap<>();
+    /**
+     * Native draws shields, banners and mob heads with dedicated unlit UI materials (ui_shield, ui_banner and
+     * ui_mob_head). A strong light along the view axis gives every face that faces the viewer a shade of 1.
+     */
+    static final Vector3f UNLIT = new Vector3f(0, 0, 10);
+    private static GpuBuffer unlitLights;
 
     private NativeInventoryItemShading() {
     }
@@ -80,6 +86,19 @@ public final class NativeInventoryItemShading {
         }
         RenderSystem.setShaderLights(lights.slice());
         return true;
+    }
+
+    /** Binds lights that leave front-lit atlas items unshaded, like native's unlit UI item materials. */
+    public static void setupUnlit() {
+        if (unlitLights == null) {
+            final var device = RenderSystem.getDevice();
+            unlitLights = device.createBuffer(() -> "Native unlit UI item lighting", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, Lighting.UBO_SIZE);
+            try (final MemoryStack stack = MemoryStack.stackPush()) {
+                final ByteBuffer data = Std140Builder.onStack(stack, Lighting.UBO_SIZE).putVec3(UNLIT).putVec3(UNLIT.negate(new Vector3f())).get();
+                device.createCommandEncoder().writeToBuffer(unlitLights.slice(), data);
+            }
+        }
+        RenderSystem.setShaderLights(unlitLights.slice());
     }
 
     private static float intensity(final float shade) {

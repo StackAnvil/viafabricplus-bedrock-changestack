@@ -28,6 +28,15 @@ class NativeInventoryItemShadingTest {
         assertEquals(127 / 255F, shade(rotation, 0, 0, 1), 1E-4F);
     }
 
+    @Test
+    void frontLitItemsStayUnshadedOnEveryFaceTowardTheViewer() {
+        // The native shield pose shows its front and two thin edges; all draw at full brightness like ui_shield.
+        for (final Vector3f normal : new Vector3f[]{new Vector3f(0, 0, 1), new Vector3f(.5F, -.433F, .75F), new Vector3f(-.866F, .25F, .433F)}) {
+            final float dot = NativeInventoryItemShading.UNLIT.dot(normal);
+            assertEquals(1F, Math.min(1F, .4F + .6F * (Math.max(0F, dot) + Math.max(0F, -dot))), 1E-6F);
+        }
+    }
+
     /** Java's item shader for one model face, with the atlas's Y flip applied to the rotated normal. */
     private static float shade(final Vector3f rotation, final float x, final float y, final float z) {
         final var light = NativeInventoryItemShading.light(rotation);
