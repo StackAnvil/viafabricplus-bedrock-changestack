@@ -1,0 +1,76 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.core.Direction;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+class NativeInventoryBlockIconTest {
+    @Test
+    void fullCubeTopShowsTheTextureCornerFromTheOppositeCorner() {
+        final ItemQuads turned = NativeInventoryBlockIcon.turnCubeTop(cube(1F));
+        final BakedQuad top = face(turned, Direction.UP);
+        // The texture's (0, 0) corner, at the north-west top corner in Java's model, moves to the south-east one.
+        assertEquals(uv(0, 0), uvAt(top, 1, 1, 1));
+        assertEquals(uv(16, 16), uvAt(top, 0, 1, 0));
+        assertEquals(uv(16, 0), uvAt(top, 0, 1, 1));
+        for (final Direction side : Direction.Plane.HORIZONTAL) {
+            assertEquals(face(cube(1F), side).packedUV0(), face(turned, side).packedUV0());
+        }
+    }
+
+    @Test
+    void shapesOtherThanAFullCubeKeepJavasTop() {
+        final ItemQuads slab = cube(.5F);
+        assertSame(slab, NativeInventoryBlockIcon.turnCubeTop(slab));
+    }
+
+    /** A box from y 0 to height with Java's default positional UVs: u along +x, v along +z on the top. */
+    private static ItemQuads cube(final float height) {
+        final List<BakedQuad> quads = new ArrayList<>();
+        for (final Direction direction : Direction.values()) {
+            final float[][] corners = switch (direction) {
+                case UP -> new float[][] {{0, height, 0}, {0, height, 1}, {1, height, 1}, {1, height, 0}};
+                case DOWN -> new float[][] {{0, 0, 1}, {0, 0, 0}, {1, 0, 0}, {1, 0, 1}};
+                case NORTH -> new float[][] {{1, height, 0}, {1, 0, 0}, {0, 0, 0}, {0, height, 0}};
+                case SOUTH -> new float[][] {{0, height, 1}, {0, 0, 1}, {1, 0, 1}, {1, height, 1}};
+                case WEST -> new float[][] {{0, height, 0}, {0, 0, 0}, {0, 0, 1}, {0, height, 1}};
+                case EAST -> new float[][] {{1, height, 1}, {1, 0, 1}, {1, 0, 0}, {1, height, 0}};
+            };
+            final Vector3f[] positions = new Vector3f[4];
+            final long[] uvs = new long[4];
+            for (int i = 0; i < 4; i++) {
+                positions[i] = new Vector3f(corners[i][0], corners[i][1], corners[i][2]);
+                uvs[i] = direction == Direction.UP ? uv(corners[i][0] * 16, corners[i][2] * 16) : uv(i, direction.ordinal());
+            }
+            quads.add(new BakedQuad(positions[0], positions[1], positions[2], positions[3], uvs[0], uvs[1], uvs[2], uvs[3], direction, null));
+        }
+        return new ItemQuads(quads, quads, List.of());
+    }
+
+    private static BakedQuad face(final ItemQuads quads, final Direction direction) {
+        return quads.all().stream().filter(quad -> quad.direction() == direction).findFirst().orElseThrow();
+    }
+
+    private static long uvAt(final BakedQuad quad, final float x, final float y, final float z) {
+        for (int i = 0; i < 4; i++) {
+            if (quad.position(i).equals(new Vector3f(x, y, z))) return quad.packedUV(i);
+        }
+        throw new AssertionError("No vertex at " + x + ", " + y + ", " + z);
+    }
+
+    private static long uv(final float u, final float v) {
+        return ((long) Float.floatToIntBits(u) << 32) | (Float.floatToIntBits(v) & 0xFFFFFFFFL);
+    }
+}
