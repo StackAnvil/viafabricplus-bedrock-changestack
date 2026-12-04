@@ -29,6 +29,14 @@ class NativeInventoryItemShadingTest {
     }
 
     @Test
+    void dedicatedBlockShapesGetNativeBlockFaceShades() {
+        final var rotation = new Vector3f(30, 45, 0);
+        assertEquals(1F, shade(rotation, true, 0, 1, 0), 1E-4F);
+        assertEquals(.6F, shade(rotation, true, -1, 0, 0), 1E-4F);
+        assertEquals(.8F, shade(rotation, true, 0, 0, 1), 1E-4F);
+    }
+
+    @Test
     void frontLitItemsStayUnshadedOnEveryFaceTowardTheViewer() {
         // The native shield pose shows its front and two thin edges; all draw at full brightness like ui_shield.
         for (final Vector3f normal : new Vector3f[]{new Vector3f(0, 0, 1), new Vector3f(.5F, -.433F, .75F), new Vector3f(-.866F, .25F, .433F)}) {
@@ -39,7 +47,11 @@ class NativeInventoryItemShadingTest {
 
     /** Java's item shader for one model face, with the atlas's Y flip applied to the rotated normal. */
     private static float shade(final Vector3f rotation, final float x, final float y, final float z) {
-        final var light = NativeInventoryItemShading.light(rotation);
+        return shade(rotation, false, x, y, z);
+    }
+
+    private static float shade(final Vector3f rotation, final boolean blockShades, final float x, final float y, final float z) {
+        final var light = NativeInventoryItemShading.light(rotation, blockShades);
         final var normal = new Quaternionf().rotationXYZ((float) Math.toRadians(rotation.x), (float) Math.toRadians(rotation.y),
                 (float) Math.toRadians(rotation.z)).transform(new Vector3f(x, y, z)).mul(1F, -1F, 1F);
         final float dot = light.dot(normal);

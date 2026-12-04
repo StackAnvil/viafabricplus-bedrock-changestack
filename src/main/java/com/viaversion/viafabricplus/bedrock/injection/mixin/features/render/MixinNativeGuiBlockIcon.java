@@ -35,6 +35,6 @@ public abstract class MixinNativeGuiBlockIcon {
         }
         // Front lighting draws through NativeInventoryItemShading's unlit setup.
         if (NativeInventoryBlockIcon.unshaded(stack.getItem())) layer.setUsesBlockLight(false);
-        original.call(layer, NativeInventoryBlockIcon.quads(stack, transform.rotation(), quads));
+        original.call(layer, NativeInventoryBlockIcon.quads(stack.getItem(), transform.rotation(), quads));
     }
 }

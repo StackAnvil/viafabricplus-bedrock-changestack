@@ -63,6 +63,21 @@ class NativeInventoryBlockIconTest {
         assertFalse(NativeInventoryBlockIcon.unshaded(Items.STONE));
     }
 
+    @Test
+    void dragonEggIconDrawsItsOwnUnshadedMeshDespiteLightOne() {
+        assertTrue(NativeInventoryBlockIcon.unshaded(Items.DRAGON_EGG));
+    }
+
+    @Test
+    void dedicatedShapeIconsUseBlockFaceShadesWithoutChangingTheirQuads() {
+        final ItemQuads lectern = cube(.5F);
+        assertSame(lectern, NativeInventoryBlockIcon.quads(Items.LECTERN, new Vector3f(30, 225, 0), lectern));
+        assertTrue(NativeInventoryBlockIcon.blockShaded(lectern));
+        final ItemQuads stone = cube(1F);
+        assertFalse(NativeInventoryBlockIcon.blockShaded(NativeInventoryBlockIcon.quads(Items.STONE,
+                new Vector3f(30, 225, 0), stone)));
+    }
+
     /** A box from y 0 to height with Java's default positional UVs: u along +x, v along +z on the top. */
     private static ItemQuads cube(final float height) {
         final List<BakedQuad> quads = new ArrayList<>();

@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.common.collect.MapMaker;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -16,7 +17,6 @@ import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -39,24 +39,46 @@ public final class NativeInventoryBlockIcon {
     private static final Set<Item> NATIVE_JAVA_TOP = Set.of(Items.LOOM, Items.CRAFTER, Items.COMMAND_BLOCK,
             Items.CHAIN_COMMAND_BLOCK, Items.REPEATING_COMMAND_BLOCK);
     private static final Map<ItemQuads, ItemQuads> TURNED = new MapMaker().weakKeys().makeMap();
+    /**
+     * Blocks that native draws with a dedicated block shape and the block face shades (see
+     * {@link NativeInventoryItemShading}). ViaBedrock gives most of them the native view; the lectern, end portal frame
+     * and calibrated sculk sensor keep Java's.
+     */
+    private static final Set<Item> BLOCK_SHADED = Set.of(Items.LECTERN, Items.STONECUTTER, Items.GRINDSTONE, Items.COMPOSTER,
+            Items.END_PORTAL_FRAME, Items.SCULK_SENSOR, Items.CALIBRATED_SCULK_SENSOR, Items.ANVIL, Items.CHIPPED_ANVIL,
+            Items.DAMAGED_ANVIL, Items.SCAFFOLDING, Items.AZALEA, Items.FLOWERING_AZALEA);
+    // The GUI atlas sees only the layer's quads, so the quads of block-shaded items carry the choice there.
+    private static final Set<ItemQuads> BLOCK_SHADED_QUADS = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
 
     private NativeInventoryBlockIcon() {
     }
 
     /** The quads a native UI slot draws for this item model: Java's, with a full cube's top turned 180 degrees. */
-    public static ItemQuads quads(final ItemStack stack, final Vector3fc guiRotation, final ItemQuads quads) {
-        if (!JAVA_BLOCK_VIEW.equals(guiRotation) || NATIVE_JAVA_TOP.contains(stack.getItem())) return quads;
+    public static ItemQuads quads(final Item item, final Vector3fc guiRotation, final ItemQuads quads) {
+        if (BLOCK_SHADED.contains(item)) {
+            BLOCK_SHADED_QUADS.add(quads);
+            return quads;
+        }
+        if (!JAVA_BLOCK_VIEW.equals(guiRotation) || NATIVE_JAVA_TOP.contains(item)) return quads;
         return TURNED.computeIfAbsent(quads, NativeInventoryBlockIcon::turnCubeTop);
+    }
+
+    /** Whether these item quads draw with the block face shades of a dedicated native block shape. */
+    public static boolean blockShaded(final ItemQuads quads) {
+        return BLOCK_SHADED_QUADS.contains(quads);
     }
 
     /**
      * Whether a native UI slot draws this block icon unshaded. Paired 1.26.60.5 captures show every face of glowstone,
      * sea lantern, shroomlight, froglights, jack o'lantern, beacon, magma (light 3), sculk catalyst (6), enchanting table
-     * (7) and crying obsidian (10) at full brightness. The end portal frame and sculk sensors (light 1) and an unlit
-     * redstone lamp keep the 186/255 and 127/255 side shades, so a default block light above 1 removes the shading.
+     * (7) and crying obsidian (10) at full brightness. The end portal frame and sculk sensors (light 1) keep the block
+     * face shades and an unlit redstone lamp the UI shades, so a default block light above 1 removes the shading. The
+     * dragon egg (light 1) has its own native mesh: most of its pixels in a 2608 x 1488 capture keep the texture's
+     * exact colors on every face, and Java's egg matches 93.4% of the cell unshaded against 89.3% with block shades.
      */
     public static boolean unshaded(final Item item) {
-        return item instanceof BlockItem block && block.getBlock().defaultBlockState().getLightEmission() > 1;
+        return item == Items.DRAGON_EGG
+                || item instanceof BlockItem block && block.getBlock().defaultBlockState().getLightEmission() > 1;
     }
 
     /** Turns the top texture of a model made of one full cube by 180 degrees. Other models stay unchanged. */

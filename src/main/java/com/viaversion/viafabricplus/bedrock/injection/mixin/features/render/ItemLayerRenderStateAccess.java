@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
@@ -14,4 +15,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface ItemLayerRenderStateAccess {
     @Accessor("itemTransform")
     ItemTransform stackanvil$itemTransform();
+
+    @Accessor("quads")
+    ItemQuads stackanvil$quads();
 }
