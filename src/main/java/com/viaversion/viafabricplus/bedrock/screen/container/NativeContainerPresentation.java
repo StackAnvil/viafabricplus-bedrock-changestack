@@ -49,6 +49,8 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
 
     ContainerUi.Kind kind() { return this.kind; }
 
+    List<Integer> data() { return this.data; }
+
     void data(final List<Integer> values) {
         this.kind.validateData(values);
         if (!values.equals(this.data)) {
@@ -94,7 +96,8 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
 
     private boolean defaults(final JsonObject node) {
         boolean added = false;
-        if (node.has("type") && node.get("type").getAsString().equals("toggle")) {
+        // The beacon's effect toggles show the controller's selection, which the screen applies on each press.
+        if (node.has("type") && node.get("type").getAsString().equals("toggle") && this.kind != ContainerUi.Kind.BEACON) {
             final String alias = node.has("toggle_view_binding_name") && !node.get("toggle_view_binding_name").getAsString().isEmpty()
                     ? node.get("toggle_view_binding_name").getAsString() : node.get("name").getAsString();
             if (!alias.isEmpty() && !this.toggles.containsKey(alias)) {

@@ -35,6 +35,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -58,6 +59,10 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CrafterMenu;
 import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.BeaconMenu;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.network.protocol.game.ServerboundSetBeaconPacket;
 import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
 import net.minecraft.util.Mth;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
@@ -69,6 +74,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.model.SavedItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -260,6 +268,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     /** The name in the native anvil's edit box, which starts as the input item's name. */
     private String anvilName = "";
+    private final NativeBeaconSelection beaconSelection = new NativeBeaconSelection();
     private ItemStack anvilInput = ItemStack.EMPTY;
 
     /** Java's AnvilScreen.onNameChanged: the unchanged default name clears the rename. */
@@ -272,8 +281,63 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private static final String ENCHANT_SELECT = "button.menu_ok";
+    private static final String BEACON_PRESS = "button.menu_ok";
     private static final Identifier ENCHANTING_BOOK = Identifier.withDefaultNamespace("textures/entity/enchantment/enchanting_table_book.png");
     private BookModel bookModel;
+
+    private boolean beacon() {
+        return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.BEACON;
+    }
+
+    /** Java's beacon effects in the order of {@link ContainerUi.Kind#BEACON_EFFECTS}. */
+    private static final List<Holder<MobEffect>> BEACON_EFFECTS = List.of(MobEffects.SPEED, MobEffects.HASTE, MobEffects.RESISTANCE,
+            MobEffects.JUMP_BOOST, MobEffects.STRENGTH, MobEffects.REGENERATION);
+
+    private static int beaconEffect(final Holder<MobEffect> effect) {
+        return effect == null ? 0 : BEACON_EFFECTS.indexOf(effect) + 1;
+    }
+
+    private static Optional<Holder<MobEffect>> beaconEffect(final int code) {
+        return code == 0 ? Optional.empty() : Optional.of(BEACON_EFFECTS.get(code - 1));
+    }
+
+    /**
+     * The item an authored renderer names through a numeric #item_id_aux (legacy item ID shifted by 16, plus the
+     * auxiliary value), or null without one. The beacon screen draws its payment items this way.
+     */
+    private static ItemStack legacyItem(final NativeUiScene.Node node) {
+        final var bag = node.get("property_bag");
+        final var value = bag != null && bag.isJsonObject() ? bag.getAsJsonObject().get("#item_id_aux") : null;
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return null;
+        final int idAux = value.getAsInt();
+        final String bedrock = SavedItemStack.legacyIdentifier((short) (idAux >> 16));
+        final var variants = bedrock == null ? null : BedrockProtocol.MAPPINGS.getBedrockToJavaMetaItems().get(bedrock);
+        // A null meta key maps every auxiliary value of the item.
+        final var mapping = variants == null ? null : variants.getOrDefault(idAux & 0xFFFF, variants.get(null));
+        if (mapping == null) throw new IllegalArgumentException("Unknown legacy item in native inventory UI");
+        return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(mapping.identifier())));
+    }
+
+    /** The beacon data the scene shows; the pyramid level and the block's effects arrive as menu data after opening. */
+    private List<Integer> beaconData(final BeaconMenu beacon) {
+        this.beaconSelection.block(beaconEffect(beacon.getPrimaryEffect()), beaconEffect(beacon.getSecondaryEffect()));
+        return this.beaconSelection.data(beacon.getLevels());
+    }
+
+    /** Applies a native beacon button, which names itself through its collection details. */
+    private void beaconButton(final String button) {
+        if (!(this.menu instanceof BeaconMenu beacon)) return;
+        switch (this.beaconSelection.press(button, beacon.getLevels(), beacon.hasPayment())) {
+            case CLOSE -> this.onClose();
+            case CONFIRM -> {
+                // Native sends BeaconPayment and destroys the payment, then keeps the screen open, unlike Java's screen.
+                this.minecraft.getConnection().send(new ServerboundSetBeaconPacket(beaconEffect(this.beaconSelection.primary()),
+                        beaconEffect(this.beaconSelection.secondary())));
+                this.refreshSafely();
+            }
+            case NONE -> this.refreshSafely();
+        }
+    }
 
     private boolean enchanting() {
         return this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.ENCHANTING;
@@ -689,6 +753,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.anvilName = input.isEmpty() ? "" : input.getHoverName().getString();
             }
             container.data(List.of(anvil.getCost(), this.minecraft.player.experienceLevel, this.minecraft.player.hasInfiniteMaterials() ? 1 : 0));
+        }
+        if (this.beacon() && this.menu instanceof BeaconMenu beacon) {
+            ((NativeContainerPresentation) this.presentation).data(this.beaconData(beacon));
         }
         if (this.enchanting() && this.menu instanceof EnchantmentMenu enchanting) {
             // Each option row follows the Java slots as an entry that carries its rune text.
@@ -1201,7 +1268,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.help() != null, this.crafter() ? Set.copyOf(CRAFTER_SLOT_BUTTONS)
                         : this.stonecutter() ? Set.of(STONE_SELECT, "button.container_slot_hovered")
                         : this.loom() ? Set.of(PATTERN_SELECT, "button.container_slot_hovered")
-                        : this.enchanting() ? Set.of(ENCHANT_SELECT) : Set.of(), this.geometry);
+                        : this.enchanting() ? Set.of(ENCHANT_SELECT) : this.beacon() ? Set.of(BEACON_PRESS) : Set.of(), this.geometry);
         this.requireCoverage();
     }
 
@@ -1356,6 +1423,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             || !ItemStack.matches(this.previousCarried, this.menu.getCarried());
         for (int i = 0; !changed && i < this.previous.size(); i++)
             changed = !ItemStack.matches(this.previous.get(i), this.sceneSlots.get(i).getItem());
+        // Menu data, such as the beacon's pyramid level, changes without a slot update.
+        if (!changed && this.beacon() && this.menu instanceof BeaconMenu beacon && this.presentation instanceof NativeContainerPresentation container)
+            changed = !container.data().equals(this.beaconData(beacon));
         return changed || !Objects.equals(this.showTags, this.showTags()) || this.images.revision() != this.imageRevision;
     }
 
@@ -1517,6 +1587,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 graphics.pose().translate(box.bounds().x(), box.bounds().y());
                 graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
                 NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha), () -> graphics.item(stack, 0, 0));
+            } finally { graphics.pose().popMatrix(); }
+            return;
+        }
+        final var legacy = legacyItem(box.node());
+        if (legacy != null) {
+            // Authored static icons, such as the beacon's payment items, name a legacy numeric item ID.
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(box.bounds().x(), box.bounds().y());
+                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
+                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha), () -> graphics.item(legacy, 0, 0));
             } finally { graphics.pose().popMatrix(); }
             return;
         }
@@ -1866,6 +1947,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final String command = this.geometry.command(event.x(), event.y(), input);
         if (STONE_SELECT.equals(command) && this.stonecutter()) {
             this.selectStone(this.geometry.commandIndex(event.x(), event.y(), input));
+            this.nativeButtons.add(event.button());
+            return true;
+        }
+        if (BEACON_PRESS.equals(command) && this.beacon()) {
+            this.beaconButton(this.geometry.commandCollection(event.x(), event.y(), input));
             this.nativeButtons.add(event.button());
             return true;
         }

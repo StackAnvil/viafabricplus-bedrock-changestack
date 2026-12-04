@@ -158,11 +158,11 @@ final class NativeContainerGeometry {
             throw new IllegalArgumentException("Native navigation cannot also own an inventory or recipe action");
         final Set<String> clearInputs = searchClear ? searchClearInputs(node) : Set.of();
         if (!mappedSlot && !command && recipe == null && preference == null && !navigation && clearInputs.isEmpty())
-            return new NodeControl(false, navigation, -1, Set.of(), Set.of(), Map.of(), -1, Set.of(), null, null);
+            return new NodeControl(false, navigation, -1, Set.of(), Set.of(), Map.of(), -1, "", Set.of(), null, null);
         final int slot = mappedSlot ? node.get("inventory_slot").getAsInt() : -1;
         if (mappedSlot && (slot < 0 || slot >= this.slotCount))
             throw new IllegalArgumentException("Invalid native inventory slot");
-        return new NodeControl(true, navigation, slot, closeInputs(node), help, commandInputs, commandIndex(node), clearInputs, recipe, preference);
+        return new NodeControl(true, navigation, slot, closeInputs(node), help, commandInputs, commandIndex(node), commandCollection(node), clearInputs, recipe, preference);
     }
 
     /** Box identity retains bounds, clipping, layers and the prepared scene's action mappings. */
@@ -236,7 +236,7 @@ final class NativeContainerGeometry {
     }
 
     private static Map<String, String> commandInputs(final NativeUiScene.Node node, final Set<String> commands) {
-        if (commands.isEmpty() || !node.type().equals("button") || !node.has("button_mappings")) return Map.of();
+        if (commands.isEmpty() || !Set.of("button", "toggle").contains(node.type()) || !node.has("button_mappings")) return Map.of();
         final Map<String, String> inputs = new HashMap<>();
         for (final var value : node.properties().getAsJsonArray("button_mappings")) {
             final var mapping = value.getAsJsonObject();
@@ -259,6 +259,21 @@ final class NativeContainerGeometry {
     int commandIndex(final double x, final double y, final String input) {
         for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs().containsKey(input) ? region.commandIndex() : -1;
         return -1;
+    }
+
+    /**
+     * The collection a command button names through its collection_details binding, or "". The native beacon
+     * controller tells its buttons apart by this name.
+     */
+    String commandCollection(final double x, final double y, final String input) {
+        for (final var region : this.controls) if (region.contains(x, y)) return region.commandInputs().containsKey(input) ? region.commandCollection() : "";
+        return "";
+    }
+
+    private static String commandCollection(final NativeUiScene.Node node) {
+        final var bag = node.get("property_bag");
+        final var name = bag != null && bag.isJsonObject() ? bag.getAsJsonObject().get("#collection_name") : null;
+        return name != null && name.isJsonPrimitive() && name.getAsJsonPrimitive().isString() ? name.getAsString() : "";
     }
 
     private static int commandIndex(final NativeUiScene.Node node) {
@@ -434,7 +449,7 @@ final class NativeContainerGeometry {
     }
 
     private record NodeControl(boolean control, boolean navigation, int slot, Set<String> closeInputs, Set<String> helpInputs,
-                               Map<String, String> commandInputs, int commandIndex, Set<String> searchClearInputs, RecipeControl recipe,
+                               Map<String, String> commandInputs, int commandIndex, String commandCollection, Set<String> searchClearInputs, RecipeControl recipe,
                                NativeCookingPreferenceControl preference) { }
 
     private record ControlRegion(NodeControl control, NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float layer) {
@@ -443,6 +458,7 @@ final class NativeContainerGeometry {
         Set<String> helpInputs() { return this.control.helpInputs; }
         Map<String, String> commandInputs() { return this.control.commandInputs; }
         int commandIndex() { return this.control.commandIndex; }
+        String commandCollection() { return this.control.commandCollection; }
         Set<String> searchClearInputs() { return this.control.searchClearInputs; }
         RecipeControl recipe() { return this.control.recipe; }
         NativeCookingPreferenceControl preference() { return this.control.preference; }
