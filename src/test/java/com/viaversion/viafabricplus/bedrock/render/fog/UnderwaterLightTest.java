@@ -31,6 +31,16 @@ class UnderwaterLightTest {
     }
 
     @Test
+    void midnightChannelLightMatchesTheTracedNativeFogColor() {
+        // 1.26.60.5 at midnight in a channel with raw light 10: 0x14538ffe0 read vision 0.051282 and smoothed light
+        // 0.769231, then turned the dimmed (0.058824, 0.296079, 0.474510) into (0.060661, 0.305327, 0.489332).
+        final var color = settle(10, 11).brighten(new Vector3f(0.058824F, 0.296079F, 0.474510F));
+        assertEquals(0.060661F, color.x, 0.00005F);
+        assertEquals(0.305327F, color.y, 0.00005F);
+        assertEquals(0.489332F, color.z, 0.00005F);
+    }
+
+    @Test
     void theFirstUnderwaterFrameBarelyBrightens() {
         final var light = new UnderwaterLight();
         light.advance(15, 0);

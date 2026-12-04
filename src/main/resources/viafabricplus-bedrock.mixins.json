@@ -168,6 +168,7 @@
     "features.render.MixinBedrockLightmapPipelines",
     "features.render.MixinBedrockVisionFog",
     "features.render.MixinBedrockFog",
+    "features.render.MixinBedrockUnderwaterOverlay",
     "features.render.MixinBedrockScreenFire",
     "features.render.MixinBedrockFontDefinitions",
     "features.render.MixinBedrockEndFlash",
