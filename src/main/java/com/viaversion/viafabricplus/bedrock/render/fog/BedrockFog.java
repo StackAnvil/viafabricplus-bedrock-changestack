@@ -130,7 +130,7 @@ public final class BedrockFog {
         frameWater = water;
         final var color = new Vector3f(frame.red(), frame.green(), frame.blue());
         if (water) {
-            UNDERWATER.advance(level.getRawBrightness(camera.blockPosition(), 0), level.getSkyDarken());
+            UNDERWATER.advance(level, camera.blockPosition(), level.getSkyDarken());
             UNDERWATER.brighten(color);
         }
         if (dimension == Dimension.OVERWORLD && fluid == FogType.NONE) {

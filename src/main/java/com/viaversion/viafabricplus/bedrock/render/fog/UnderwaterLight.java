@@ -5,7 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.BlockAndLightGetter;
+import net.minecraft.world.level.LightLayer;
 import org.joml.Vector3f;
 
 /**
@@ -23,13 +26,21 @@ final class UnderwaterLight {
     }
 
     /**
+     * Advances one frame from the light at the camera block. Native reads the brightness pair there (0x1432d0fd0)
+     * and keeps only its sky byte, so block light near the camera does not raise the visibility.
+     */
+    void advance(final BlockAndLightGetter level, final BlockPos camera, final int skyDarken) {
+        this.advance(level.getBrightness(LightLayer.SKY, camera), skyDarken);
+    }
+
+    /**
      * Advances one frame.
      *
-     * @param light the camera's raw light level, 0 to 15
+     * @param skyLight the camera's raw sky light level, 0 to 15
      * @param skyDarken the level's sky darkening, 0 at noon and 11 at night
      */
-    void advance(final int light, final int skyDarken) {
-        float sample = Math.max(light, 2F);
+    void advance(final int skyLight, final int skyDarken) {
+        float sample = Math.max(skyLight, 2F);
         if (skyDarken > 1) sample *= (skyDarken + 1F) / -13F + 1F;
         this.smoothed = sample * 0.1F + this.smoothed * 0.9F;
         this.vision += (this.smoothed / 15F - this.vision) * 0.167446F;

@@ -5,6 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import java.lang.reflect.Proxy;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockAndLightGetter;
+import net.minecraft.world.level.LightLayer;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +49,22 @@ class UnderwaterLightTest {
         final var light = new UnderwaterLight();
         light.advance(15, 0);
         assertEquals(TAIGA_WATER.x * 1.00888F, light.brighten(new Vector3f(TAIGA_WATER)).x, 0.0002F);
+    }
+
+    @Test
+    void blockLightAtTheCameraDoesNotBrightenSealedWater() {
+        // Paired 1.26.60.5 Fancy frames in a roofed water box lit by glowstone stay nearly unchanged from noon to
+        // midnight, as with the minimum sample of 2. The sky byte is 0 there while block light reaches 8.
+        final BlockAndLightGetter level = (BlockAndLightGetter) Proxy.newProxyInstance(
+            BlockAndLightGetter.class.getClassLoader(), new Class<?>[]{BlockAndLightGetter.class},
+            (_, method, arguments) -> switch (method.getName()) {
+                case "getBrightness" -> arguments[0] == LightLayer.SKY ? 0 : 8;
+                case "getRawBrightness" -> 8;
+                default -> throw new UnsupportedOperationException(method.getName());
+            });
+        final var light = new UnderwaterLight();
+        for (int frame = 0; frame < 400; frame++) light.advance(level, BlockPos.ZERO, 0);
+        assertEquals(2F / 15F, light.vision(), 0.0001F);
     }
 
     private static UnderwaterLight settle(final int light, final int skyDarken) {
