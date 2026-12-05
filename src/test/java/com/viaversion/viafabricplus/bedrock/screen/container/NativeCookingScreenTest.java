@@ -1721,7 +1721,7 @@ class NativeCookingScreenTest {
                     List.of(0, 2), f.sent.stream().map(NativeCookingAction::eventPhase).toList());
             f.screen.containerTick();
             assertEquals(2, f.sent.size());
-            verify(f.game, times(1)).setScreenAndShow(f.ordinary);
+            verify(f.game.gui, times(1)).setScreen(f.ordinary);
             verify(f.player, never()).closeContainer();
             assertFalse(BedrockNativeContainers.replacing(f.menu));
         }
@@ -1739,7 +1739,7 @@ class NativeCookingScreenTest {
             f.screen.containerTick();
             assertSame(other, f.displayed.get());
             assertEquals(1, f.sent.size());
-            verify(f.game, never()).setScreenAndShow(any());
+            verify(f.game.gui, never()).setScreen(any());
         }
     }
 
@@ -2343,8 +2343,8 @@ class NativeCookingScreenTest {
                                     BedrockNativeContainers.screenInstalled(call.getArgument(0));
                                     return null;
                                 })
-                        .when(this.game)
-                        .setScreenAndShow(any());
+                        .when(gui)
+                        .setScreen(any());
                 final var implementation = mock(ViaFabricPlusBedrock.class);
                 final var settings = mock(com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings.class);
                 @SuppressWarnings("unchecked")

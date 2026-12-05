@@ -150,7 +150,7 @@ final class BedrockNativeContainerScreenTest {
         doAnswer(call -> { ((Runnable) call.getArgument(0)).run(); return null; })
             .when(game).execute(any(Runnable.class));
         doAnswer(call -> { displayed.set(call.getArgument(0)); return null; })
-            .when(game).setScreenAndShow(any());
+            .when(gui).setScreen(any());
         final var implementation = mock(ViaFabricPlusBedrock.class);
         final var settings = mock(BedrockSettings.class);
         final var enabled = mock(BooleanSetting.class);
@@ -649,7 +649,7 @@ final class BedrockNativeContainerScreenTest {
     }
 
     @Test
-    void presentationReplacementNeverLeaksItsSameMenuRemovalGuard() {
+    void presentationReplacementNeverLeaksItsSameMenuRemovalGuard() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final var player = mock(LocalPlayer.class);
@@ -659,6 +659,10 @@ final class BedrockNativeContainerScreenTest {
         player.containerMenu = menu;
         final var game = mock(Minecraft.class);
         game.player = player;
+        final var gui = mock(Gui.class);
+        final var guiField = Minecraft.class.getField("gui");
+        guiField.setAccessible(true);
+        guiField.set(game, gui);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             final var screen = new ContainerScreen(menu, inventory, Component.empty());
@@ -666,12 +670,12 @@ final class BedrockNativeContainerScreenTest {
                 assertTrue(BedrockNativeContainers.replacing(menu));
                 assertFalse(BedrockNativeContainers.replacing(foreign));
                 throw new IllegalStateException("Screen initialization failed");
-            }).when(game).setScreenAndShow(screen);
+            }).when(gui).setScreen(screen);
             assertThrows(IllegalStateException.class, () -> BedrockNativeContainers.replace(screen));
             assertFalse(BedrockNativeContainers.replacing(menu));
             player.containerMenu = foreign;
             BedrockNativeContainers.replace(screen);
-            verify(game, times(1)).setScreenAndShow(screen);
+            verify(gui, times(1)).setScreen(screen);
             assertFalse(BedrockNativeContainers.replacing(foreign));
         }
     }
@@ -834,8 +838,8 @@ final class BedrockNativeContainerScreenTest {
                     current.set(false);
                     if (!sameMenu) player.containerMenu = ChestMenu.threeRows(8, inventory);
                     assertDoesNotThrow(() -> screen.resize(512, 300));
-                    if (sameMenu) verify(game).setScreenAndShow(ordinary);
-                    else verify(game, never()).setScreenAndShow(any());
+                    if (sameMenu) verify(gui).setScreen(ordinary);
+                    else verify(gui, never()).setScreen(any());
                     assertSame(carried, menu.getCarried());
                     assertEquals(3, menu.getCarried().getCount());
                     verify(player, never()).closeContainer();

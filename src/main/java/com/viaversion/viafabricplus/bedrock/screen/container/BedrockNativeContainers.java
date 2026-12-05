@@ -216,7 +216,8 @@ public final class BedrockNativeContainers {
         if (!(screen instanceof AbstractContainerScreen<?> ordinary) || screen instanceof BedrockNativeContainerScreen
                 || client.player == null || ordinary.getMenu() != client.player.containerMenu || !enabled()) return false;
         final var menu = ordinary.getMenu();
-        return PRESENTATIONS.awaiting(client.getConnection(), menu, menu.containerId, ticks, AWAITING_CONTENTS_TICKS);
+        return PRESENTATIONS.awaiting(client.getConnection(), menu, menu.containerId, ticks, AWAITING_CONTENTS_TICKS)
+                || BedrockNativePlayerInventory.awaitingWorkbench(ordinary, ticks);
     }
 
     /** Called after vanilla applied a real content packet on the client thread. */
@@ -331,7 +332,8 @@ public final class BedrockNativeContainers {
         final Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.player.containerMenu != screen.getMenu()) return;
         replacing = screen.getMenu();
-        try { client.setScreenAndShow(screen); }
+        // setScreenAndShow forces a frame without the level, which flashed black behind the opening scene.
+        try { client.gui.setScreen(screen); }
         finally { replacing = null; }
     }
 

@@ -36,6 +36,7 @@ final class BedrockNativePlayerInventory {
     private static AbstractContainerMenu retiredMenu;
     private static long retiredOpening;
     private static long retiredGeneration;
+    private static final NativeWorkbenchWait<AbstractContainerMenu> WORKBENCH = new NativeWorkbenchWait<>(20);
 
     private BedrockNativePlayerInventory() {}
 
@@ -113,6 +114,14 @@ final class BedrockNativePlayerInventory {
         } catch (final RuntimeException unsupported) {
             ViaFabricPlusBedrock.impl().logger().warn("Unsupported native player inventory presentation", unsupported);
         }
+    }
+
+    /** Whether an ordinary crafting screen should stay undrawn while its authored workbench presentation is due. */
+    static boolean awaitingWorkbench(final AbstractContainerScreen<?> ordinary, final long now) {
+        final var client = Minecraft.getInstance();
+        return ordinary.getMenu() instanceof CraftingMenu && owner != null && client.getConnection() == owner
+                && ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.TYPE)
+                && WORKBENCH.hides(ordinary.getMenu(), now);
     }
 
     /** Replaces the installed ordinary screen with the current presentation; runs every tick and on deferred admission. */
