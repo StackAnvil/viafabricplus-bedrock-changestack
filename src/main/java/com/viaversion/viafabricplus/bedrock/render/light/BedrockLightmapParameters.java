@@ -14,7 +14,7 @@ import java.util.Arrays;
 /** A render-thread snapshot of the native light-image builder inputs. */
 public record BedrockLightmapParameters(
     Levels levels, Color skyColor, float skyFactor, float gammaFactor, float darknessPulse,
-    float nightVision, boolean neutralSky, boolean end, float endFlash
+    float nightVision, boolean neutralSky, boolean end, float endFlash, float underwater
 ) {
     public static final int UNIFORM_SIZE = new Std140SizeCalculator()
         .putVec4().putVec4().putVec4().putVec4().putVec4()
@@ -25,7 +25,7 @@ public record BedrockLightmapParameters(
         putColor(builder, this.skyColor);
         for (int index = 0; index < 16; index++) builder.putFloat(this.levels.at(index));
         builder.putFloat(this.skyFactor).putFloat(this.gammaFactor).putFloat(this.darknessPulse).putFloat(this.nightVision);
-        builder.putFloat(this.neutralSky ? 1F : 0F).putFloat(this.end ? 1F : 0F).putFloat(this.endFlash).putFloat(0F);
+        builder.putFloat(this.neutralSky ? 1F : 0F).putFloat(this.end ? 1F : 0F).putFloat(this.endFlash).putFloat(this.underwater);
     }
 
     private static void putColor(final Std140Builder builder, final Color color) {

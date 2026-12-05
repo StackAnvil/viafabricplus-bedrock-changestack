@@ -5,7 +5,7 @@ layout(std140) uniform BedrockLightmapInfo {
     vec4 SkyColor;
     vec4 LightLevels[4];
     vec4 Factors; // sky factor, gamma factor, darkness pulse, night vision
-    vec4 State; // lightning flash, End builder, End flash intensity, padding
+    vec4 State; // lightning flash, End builder, End flash intensity, underwater vision
 } lightmapInfo;
 
 layout(location = 0) in vec2 texCoord;
@@ -43,6 +43,12 @@ void main() {
     if (vision > 0.0) {
         float maximum = max(max(color.r, color.g), color.b);
         color = color * (vision / maximum) + color * (1.0 - vision);
+    }
+    // Under water the builder repeats that normalization with the eased underwater visibility.
+    float underwater = lightmapInfo.State.w;
+    if (underwater > 0.0) {
+        float maximum = max(max(color.r, color.g), color.b);
+        color = color * (underwater / maximum) + color * (1.0 - underwater);
     }
     color = clamp(color - vec3(lightmapInfo.Factors.z), 0.0, 1.0);
     vec3 inverse = vec3(1.0) - color;

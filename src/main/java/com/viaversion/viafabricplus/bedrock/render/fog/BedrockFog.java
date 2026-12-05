@@ -41,6 +41,8 @@ public final class BedrockFog {
     /** The fog distance that caps the latest frame, shorter while the camera is in water. */
     private static float frameDistance;
     private static boolean frameAir;
+    /** Whether the latest frame rendered native water fog, the native underwater flag at player +0x968. */
+    private static boolean frameWater;
     /** Native Weather+0x4c, advanced once per frame by 0x145ad0a70. */
     private static float weatherWeight;
     private static long frameNanos;
@@ -125,6 +127,7 @@ public final class BedrockFog {
             transition, seconds, (float) camera.position().y, level.getSeaLevel());
         frameDistance = distance;
         frameAir = medium.equals("air");
+        frameWater = water;
         final var color = new Vector3f(frame.red(), frame.green(), frame.blue());
         if (water) {
             UNDERWATER.advance(level.getRawBrightness(camera.blockPosition(), 0), level.getSkyDarken());
@@ -161,6 +164,15 @@ public final class BedrockFog {
         return (Mth.clamp(direction, threshold, 1F) - threshold) / (1F - threshold);
     }
 
+    /**
+     * Returns the underwater strength of the light image. Native input builder 0x145aeca80 copies the underwater flag
+     * (player +0x968) and the eased visibility (player +0x1060) that also brightens the fog, and the per-pixel builder
+     * 0x145aee4c0 normalizes each texel toward its brightest channel by that visibility while the flag is set.
+     */
+    public static float underwaterLightVision() {
+        return frameWater ? UNDERWATER.vision() : 0F;
+    }
+
     /** Whether the latest frame rendered native water fog instead of Java's water vision ramp. */
     public static boolean nativeWater(final Camera camera) {
         return frame != null && camera.getFluidInCamera() == FogType.WATER;
@@ -187,6 +199,7 @@ public final class BedrockFog {
 
     private static void clearFrame() {
         frame = null;
+        frameWater = false;
         cachedSamples = null;
         cachedLevel = null;
         weatherWeight = 0F;

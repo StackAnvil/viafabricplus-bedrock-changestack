@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render.light;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockLightmapWeather;
+import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -42,7 +43,7 @@ public final class BedrockLightmapExtractor {
         return new BedrockLightmapParameters(BedrockLightmapMath.levels(nether), sky.color(),
             sky.factor(), gamma, BedrockLightmapMath.darknessPulse(level.getLevelData().getGameTime(), partialTick, darkness, end),
             vision, !nether && !end && !minecraft.options.hideLightningFlash().get() && weather.viaFabricPlusBedrock$skyFlash() > 0,
-            end, endFlash);
+            end, endFlash, BedrockFog.underwaterLightVision());
     }
 
     public static @Nullable Dimension dimension(final Minecraft minecraft) {

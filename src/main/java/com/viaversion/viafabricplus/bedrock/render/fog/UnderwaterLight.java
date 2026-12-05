@@ -35,6 +35,11 @@ final class UnderwaterLight {
         this.vision += (this.smoothed / 15F - this.vision) * 0.167446F;
     }
 
+    /** The eased visibility at player +0x1060, which also brightens the light image under water. */
+    float vision() {
+        return this.vision;
+    }
+
     /** Scales the color by {@code 1 + (1 / max(r, g, b, 1/255) - 1) * vision * 0.55}, clamped to 0..1. */
     Vector3f brighten(final Vector3f color) {
         final float brightest = Math.max(Math.max(Math.max(color.y, color.x), color.z), 1F / 255F);
