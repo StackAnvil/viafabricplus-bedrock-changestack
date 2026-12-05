@@ -138,7 +138,7 @@ final class BedrockFormController implements NativeUiController {
     public Activation dismiss() {
         if (this.settings == null) return NativeUiController.super.dismiss();
         this.cancel();
-        Minecraft.getInstance().setScreenAndShow(this.settings);
+        Minecraft.getInstance().gui.setScreen(this.settings);
         return Activation.REPLACED;
     }
 
@@ -166,12 +166,12 @@ final class BedrockFormController implements NativeUiController {
         final Minecraft client = Minecraft.getInstance();
         if (this.settings != null) {
             BedrockServerSettings.fallback(this.owner, this.formId);
-            client.setScreenAndShow(null);
+            client.gui.setScreen(null);
         } else if (this.custom == null)
-            client.setScreenAndShow(new BedrockFallbackFormScreen(this.owner, this.formId, this.scene.fallback()));
+            client.gui.setScreen(new BedrockFallbackFormScreen(this.owner, this.formId, this.scene.fallback()));
         else {
             BedrockNativeForms.fallback(this.owner, this.formId);
-            client.setScreenAndShow(null);
+            client.gui.setScreen(null);
         }
     }
 }

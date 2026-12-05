@@ -153,13 +153,14 @@ final class BedrockNativeFormsTest {
             verify(authored).clearDialog();
             when(gui.screen()).thenReturn(mock(Screen.class));
             BedrockNativeForms.clearDialog(owner);
-            verify(game, never()).setScreenAndShow(any());
+            verify(gui, never()).setScreen(any());
             final var fallback = new BedrockFallbackFormScreen(owner, 7,
                 new BedrockFormScene.Fallback("Options", "", 0, List.of()));
             assertFalse(fallback.clearDialog(stale));
             when(gui.screen()).thenReturn(fallback);
             BedrockNativeForms.clearDialog(owner);
-            verify(game).setScreenAndShow(null);
+            verify(gui).setScreen(null);
+            verify(game, never()).setScreenAndShow(any());
             fallback.onClose();
             verify(owner, never()).send(any());
         }
@@ -176,10 +177,14 @@ final class BedrockNativeFormsTest {
     }
 
     @Test
-    void reconfigurationDropsQueuedFormsAndResponsesOnTheSameConnectedTransport() {
+    void reconfigurationDropsQueuedFormsAndResponsesOnTheSameConnectedTransport() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final var game = mock(Minecraft.class);
+        final var gui = mock(Gui.class);
+        final var field = Minecraft.class.getDeclaredField("gui");
+        field.setAccessible(true);
+        field.set(game, gui);
         final var transport = mock(Connection.class);
         final var oldSession = mock(ClientPacketListener.class);
         final var newSession = mock(ClientPacketListener.class);
@@ -201,13 +206,15 @@ final class BedrockNativeFormsTest {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             BedrockNativeForms.accept(oldSession, message);
             queue.removeFirst().run();
-            verify(game).setScreenAndShow(any(NativeUiSceneScreen.class));
-            clearInvocations(game);
+            verify(gui).setScreen(any(NativeUiSceneScreen.class));
+            // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the opening form.
+            verify(game, never()).setScreenAndShow(any());
+            clearInvocations(gui);
             BedrockNativeForms.accept(oldSession, message);
             BedrockNativeForms.accept(oldSession, new NativeFormMessage(context, 7, "{}"));
             when(game.getConnection()).thenReturn(newSession);
             while (!queue.isEmpty()) queue.removeFirst().run();
-            verify(game, never()).setScreenAndShow(any());
+            verify(gui, never()).setScreen(any());
             assertFalse(BedrockNativeForms.current(oldSession));
             assertTrue(BedrockNativeForms.current(newSession));
             BedrockNativeForms.respond(oldSession, 7, 0);

@@ -139,7 +139,7 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
         if (this.responded) return;
         this.responded = true;
         BedrockNativeForms.respond(this.owner, this.formId, action);
-        this.minecraft.setScreenAndShow(null);
+        this.minecraft.gui.setScreen(null);
     }
 
     boolean clearDialog(final ClientPacketListener owner) {
@@ -160,6 +160,6 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
 
     @Override
     public void tick() {
-        if (!BedrockNativeForms.current(this.owner)) this.minecraft.setScreenAndShow(null);
+        if (!BedrockNativeForms.current(this.owner)) this.minecraft.gui.setScreen(null);
     }
 }

@@ -57,7 +57,7 @@ public final class BedrockNativeNpcs {
     private static void closeOwnedScreen(final BedrockNpcController controller) {
         final var client = Minecraft.getInstance();
         if (controller != null && client.gui.screen() instanceof NativeUiSceneScreen screen && screen.controlledBy(controller))
-            client.setScreenAndShow(null);
+            client.gui.setScreen(null);
     }
 
     static void accept(final ClientPacketListener owner, final NativeNpcDialogueMessage message, final boolean editor) {
@@ -91,7 +91,7 @@ public final class BedrockNativeNpcs {
             }
             active = next;
             try {
-                client.setScreenAndShow(new NativeUiSceneScreen(next));
+                client.gui.setScreen(new NativeUiSceneScreen(next));
             } catch (final RuntimeException error) {
                 next.failed(error);
             }

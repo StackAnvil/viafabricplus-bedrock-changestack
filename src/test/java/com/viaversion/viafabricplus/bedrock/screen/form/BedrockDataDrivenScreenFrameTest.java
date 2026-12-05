@@ -1,0 +1,54 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.form;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.Connection;
+import net.minecraft.server.Bootstrap;
+import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
+import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class BedrockDataDrivenScreenFrameTest {
+    @Test
+    void openingAndServerCloseNeverDrawAFrameWithoutTheLevel() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var game = mock(Minecraft.class);
+        final var gui = mock(Gui.class);
+        final var field = Minecraft.class.getField("gui");
+        field.setAccessible(true);
+        field.set(game, gui);
+        final var shown = new AtomicReference<Screen>();
+        when(gui.screen()).thenAnswer(_ -> shown.get());
+        doAnswer(call -> { shown.set(call.getArgument(0)); return null; }).when(gui).setScreen(any());
+        final var listener = mock(ClientPacketListener.class);
+        final var transport = mock(Connection.class);
+        when(listener.getConnection()).thenReturn(transport);
+        when(transport.isConnected()).thenReturn(true);
+        when(game.getConnection()).thenReturn(listener);
+        final var form = new DataDrivenScreenUi.Form("Rules", List.of(), null);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            BedrockDataDrivenScreens.accept(listener, new DataDrivenScreenMessage(4, 0, form));
+            assertInstanceOf(BedrockDataDrivenScreen.class, shown.get());
+            BedrockDataDrivenScreens.accept(listener, new DataDrivenScreenMessage(4, 0, null));
+            assertNull(shown.get());
+        }
+        // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the screen.
+        verify(game, never()).setScreenAndShow(any());
+        verify(listener, never()).send(any());
+    }
+}

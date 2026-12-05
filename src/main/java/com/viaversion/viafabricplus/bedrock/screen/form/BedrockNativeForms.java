@@ -58,10 +58,10 @@ public final class BedrockNativeForms {
                 if (scene == null) throw new IllegalArgumentException("Unsupported native form");
                 if (custom) {
                     final BedrockCustomFormState state = new BedrockCustomFormState(resolver, form, scene);
-                    client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), state.scene(), state)));
+                    client.gui.setScreen(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), state.scene(), state)));
                 } else {
                     final String source = scene.toString();
-                    client.setScreenAndShow(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(),
+                    client.gui.setScreen(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(),
                         BedrockFormScene.parse(source), null, BedrockActionFormText.parse(source), action)));
                 }
             } catch (final RuntimeException error) {
@@ -78,7 +78,7 @@ public final class BedrockNativeForms {
         final var screen = client.gui.screen();
         if (screen instanceof NativeUiSceneScreen authored) authored.clearDialog();
         else if (screen instanceof BedrockFallbackFormScreen fallback && fallback.clearDialog(owner))
-            client.setScreenAndShow(null);
+            client.gui.setScreen(null);
     }
 
     static void fallback(final ClientPacketListener owner, final int formId) {

@@ -166,7 +166,7 @@ final class BedrockNativeNpcsTest {
         try (final var harness = new Harness()) {
             final var unrelated = mock(Screen.class);
             harness.screen.set(unrelated);
-            doThrow(new IllegalStateException()).when(harness.game).setScreenAndShow(any(NativeUiSceneScreen.class));
+            doThrow(new IllegalStateException()).when(harness.game.gui).setScreen(any(NativeUiSceneScreen.class));
             BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             assertSame(unrelated, harness.screen.get());
@@ -291,7 +291,7 @@ final class BedrockNativeNpcsTest {
             field.set(game, gui);
             when(gui.screen()).thenAnswer(_ -> screen.get());
             doAnswer(call -> { queue.add(call.getArgument(0)); return null; }).when(game).execute(any(Runnable.class));
-            doAnswer(call -> { screen.set(call.getArgument(0)); return null; }).when(game).setScreenAndShow(any());
+            doAnswer(call -> { screen.set(call.getArgument(0)); return null; }).when(gui).setScreen(any());
             singleton = mockStatic(Minecraft.class);
             singleton.when(Minecraft::getInstance).thenReturn(game);
             addon = mockStatic(ViaFabricPlusBedrock.class);
@@ -308,6 +308,8 @@ final class BedrockNativeNpcsTest {
             while (!queue.isEmpty()) run();
             addon.close();
             singleton.close();
+            // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind NPC scenes.
+            verify(game, never()).setScreenAndShow(any());
         }
     }
 }

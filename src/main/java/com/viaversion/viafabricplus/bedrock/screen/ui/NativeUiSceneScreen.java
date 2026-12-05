@@ -650,14 +650,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     public void onClose() {
         if (!this.controller.current()) return;
         switch (this.controller.dismiss()) {
-            case CLOSE -> this.minecraft.setScreenAndShow(null);
+            case CLOSE -> this.minecraft.gui.setScreen(null);
             case STAY -> this.refreshScene();
             case REPLACED -> { /* The controller transferred focus to another native screen. */ }
         }
     }
 
     public void clearDialog() {
-        if (this.controller.current() && this.controller.clearDialog()) this.minecraft.setScreenAndShow(null);
+        if (this.controller.current() && this.controller.clearDialog()) this.minecraft.gui.setScreen(null);
     }
 
     @Override
@@ -667,7 +667,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     @Override
     public void tick() {
-        if (!this.controller.current()) this.minecraft.setScreenAndShow(null);
+        if (!this.controller.current()) this.minecraft.gui.setScreen(null);
         else if (this.imageRevision != this.images.revision()) {
             this.imageRevision = this.images.revision();
             try { this.layout(); }
@@ -689,7 +689,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     private void activate(final NativeUiScene.Node node) {
         switch (this.controller.activate(node)) {
-            case CLOSE -> this.minecraft.setScreenAndShow(null);
+            case CLOSE -> this.minecraft.gui.setScreen(null);
             case STAY -> this.refreshScene();
             case REPLACED -> { /* The controller transferred focus to another native screen. */ }
         }

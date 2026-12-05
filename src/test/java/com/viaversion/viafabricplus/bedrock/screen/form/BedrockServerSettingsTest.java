@@ -68,7 +68,9 @@ final class BedrockServerSettingsTest {
             final var controller = BedrockFormController.serverSettings(fixture.owner, 7, state, settings);
             assertEquals(NativeUiController.Activation.REPLACED, controller.dismiss());
             assertEquals(NativeUiController.Activation.REPLACED, controller.dismiss());
-            verify(fixture.game, times(2)).setScreenAndShow(settings);
+            verify(fixture.game.gui, times(2)).setScreen(settings);
+            // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the settings screen.
+            verify(fixture.game, never()).setScreenAndShow(any());
             final var answers = fixture.sent();
             assertEquals(1, answers.size());
             assertEquals("viabedrock:server_settings/7", answers.getFirst().id().toString());

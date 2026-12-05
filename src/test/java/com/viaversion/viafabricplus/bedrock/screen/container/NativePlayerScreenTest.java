@@ -1036,6 +1036,60 @@ class NativePlayerScreenTest {
         }
     }
 
+    @Test
+    void aReopenedInventoryResolvesItsSceneOnceWithThePreviousRecipeWindows() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var owner = mock(ClientPacketListener.class);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        final var options = mock(Options.class);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
+        final LongSupplier clock = () -> 0;
+        final var logger = mock(Logger.class);
+        final var impl = mock(ViaFabricPlusBedrock.class);
+        when(impl.logger()).thenReturn(logger);
+        game.player = player;
+        game.gameMode = mock(MultiPlayerGameMode.class);
+        player.containerMenu = menu;
+        when(ordinary.getMenu()).thenReturn(menu);
+        when(owner.getConnection()).thenReturn(mock(Connection.class));
+        for (final String name : List.of("keyPickItem", "keyDrop", "keyInventory"))
+            set(Options.class, options, name, mock(KeyMapping.class));
+        set(Minecraft.class, game, "options", options);
+        set(Minecraft.class, game, "gui", mock(Gui.class));
+        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
+            final int program = UiProgramFixtures.publish(UiProgramFixtures.program(UiProgramFixtures.definitions(UiProgramFixtures.defaults())));
+            final var cells = IntStream.range(0, 2).mapToObj(id ->
+                    new PlayerInventoryUi.Cell(id, id + 10, -1, 0, 0, 1, false, false, "", Map.of())).toList();
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "All", "Crafting",
+                    List.of(2, 0, 0, 0), cells, "", -1);
+            final Map<Integer, Item> items = IntStream.range(0, 2).boxed().collect(Collectors.toMap(id -> id,
+                    id -> new StructuredItem(320, 1, new StructuredDataContainer())));
+            final var previews = IntStream.range(0, 2).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
+            final List<Integer> resolves = new ArrayList<>();
+            for (long opening = 1; opening <= 2; opening++) {
+                final var source = new NativePlayerInventoryMessage(program, 0, opening, 8, 1, GsonUtil.getGson().toJson(state), items);
+                final var presentation = spy(new NativePlayerPresentation(source, previews, Map.of(), clock));
+                final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
+                        false, 1, clock, () -> true);
+                set(Screen.class, screen, "minecraft", game);
+                set(Screen.class, screen, "font", font);
+                try {
+                    screen.prepare(font, 640, 360);
+                    resolves.add(mockingDetails(presentation).getInvocations().stream()
+                            .filter(call -> call.getMethod().getName().equals("resolve")).toList().size());
+                } finally { screen.discard(); }
+            }
+            // The first opening resolves again once its layout supplies the recipe windows; a reopening starts with them.
+            assertEquals(List.of(2, 1), resolves);
+            assertTrue(mockingDetails(logger).getInvocations().isEmpty());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {2, 3})
     void creativeScrollingAndResizeKeepTheCompleteCatalogAndOriginalFocusedCell(final int layout) throws Exception {

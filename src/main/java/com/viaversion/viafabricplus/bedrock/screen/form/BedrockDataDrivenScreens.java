@@ -42,7 +42,7 @@ public final class BedrockDataDrivenScreens {
             return;
         }
         try {
-            client.setScreenAndShow(new BedrockDataDrivenScreen(listener, message));
+            client.gui.setScreen(new BedrockDataDrivenScreen(listener, message));
         } catch (final RuntimeException error) {
             // The backend keeps the screen open; closing it reports the same cancel as Escape.
             ViaFabricPlusBedrock.impl().logger().warn("Could not show a Bedrock data-driven screen", error);

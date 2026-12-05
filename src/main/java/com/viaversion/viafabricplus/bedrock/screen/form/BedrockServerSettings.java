@@ -96,7 +96,7 @@ public final class BedrockServerSettings {
                 final var scene = resolver.resolve(source);
                 if (scene != null) {
                     final var state = new BedrockCustomFormState(resolver, source, scene);
-                    client.setScreenAndShow(new NativeUiSceneScreen(
+                    client.gui.setScreen(new NativeUiSceneScreen(
                         BedrockFormController.serverSettings(owner, form.formId(), state, screen)));
                     return;
                 }

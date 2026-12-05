@@ -41,7 +41,7 @@ public final class BedrockCommandBlockScreen extends CommandBlockEditScreen {
         if (!message.open()) {
             if (client.gui.screen() instanceof BedrockCommandBlockScreen screen && screen.containerId == message.containerId()) {
                 screen.serverClosed = true;
-                client.setScreenAndShow(null);
+                client.gui.setScreen(null);
             }
             return;
         }
@@ -51,7 +51,7 @@ public final class BedrockCommandBlockScreen extends CommandBlockEditScreen {
             return;
         }
         final var screen = new BedrockCommandBlockScreen(block, client.getConnection().getConnection(), message.containerId());
-        client.setScreenAndShow(screen);
+        client.gui.setScreen(screen);
         screen.updateGui();
     }
 

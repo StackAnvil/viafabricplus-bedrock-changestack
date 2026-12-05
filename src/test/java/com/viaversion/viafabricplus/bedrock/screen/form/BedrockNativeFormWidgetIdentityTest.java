@@ -17,6 +17,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -58,6 +59,9 @@ class BedrockNativeFormWidgetIdentityTest {
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
         fontField.set(game, font);
+        final var guiField = Minecraft.class.getField("gui");
+        guiField.setAccessible(true);
+        guiField.set(game, mock(Gui.class));
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 0, scene, null));
@@ -94,6 +98,9 @@ class BedrockNativeFormWidgetIdentityTest {
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
         fontField.set(game, font);
+        final var guiField = Minecraft.class.getField("gui");
+        guiField.setAccessible(true);
+        guiField.set(game, mock(Gui.class));
         try (final var singleton = mockStatic(Minecraft.class); final var forms = mockStatic(BedrockNativeForms.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             final var fallback = new BedrockFormScene.Fallback("Menu", "", 10, List.of(
@@ -110,7 +117,8 @@ class BedrockNativeFormWidgetIdentityTest {
             screen.mouseClicked(new MouseButtonEvent(160, 70,
                     new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
             forms.verifyNoMoreInteractions();
-            verify(game).setScreenAndShow(null);
+            verify(game.gui).setScreen(null);
+            verify(game, never()).setScreenAndShow(any());
         }
     }
 
@@ -125,6 +133,9 @@ class BedrockNativeFormWidgetIdentityTest {
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
         fontField.set(game, font);
+        final var guiField = Minecraft.class.getField("gui");
+        guiField.setAccessible(true);
+        guiField.set(game, mock(Gui.class));
         try (final var singleton = mockStatic(Minecraft.class); final var forms = mockStatic(BedrockNativeForms.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             final List<BedrockFormScene.FallbackButton> buttons = new ArrayList<>();

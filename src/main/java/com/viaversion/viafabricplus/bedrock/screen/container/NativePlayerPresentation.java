@@ -32,7 +32,13 @@ import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 
 /** One installed menu retains its actual catalog and serializes edits against acknowledged snapshots. */
 final class NativePlayerPresentation implements NativeInventoryPresentation {
+    /**
+     * The first converged recipe windows of the latest opening. Without them, every opening resolved its scene once
+     * without windows and again with the windows of that layout, which doubled the render-thread work of opening.
+     */
+    private static Seed seed;
     private final LongSupplier clock;
+    private boolean seeded;
     private NativePlayerInventoryMessage message;
     private PlayerInventoryUi program;
     private PlayerInventoryUi.State state;
@@ -56,7 +62,12 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
                              final Map<Integer, ItemStack> craftingPreview, final LongSupplier clock) {
         this.clock = clock;
         this.replace(message, message.state(), previews, craftingPreview);
+        final Seed last = seed;
+        if (last != null && last.equals(new Seed(message.context(), this.state.workbench(), this.state.effectiveLayout(), last.windows())))
+            this.windows = last.windows();
     }
+
+    private record Seed(int context, boolean workbench, int layout, Map<String, UiBindings.Window> windows) {}
 
     private void replace(final NativePlayerInventoryMessage message, final PlayerInventoryUi.State state,
                          final Map<Integer, ItemStack> previews,
@@ -118,7 +129,12 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
 
     boolean windows(final Map<String, UiBindings.Window> windows) {
         final var replacement = Map.copyOf(windows);
-        if (this.windows.equals(replacement)) return false;
+        if (this.windows.equals(replacement)) {
+            // A seed only skips a pass; the screen still lays out every opening until its windows converge.
+            if (!this.seeded) seed = new Seed(this.message.context(), this.state.workbench(), this.state.effectiveLayout(), replacement);
+            this.seeded = true;
+            return false;
+        }
         this.windows = replacement;
         return true;
     }

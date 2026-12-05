@@ -84,7 +84,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     void closeFromBackend() {
         this.closed = true;
-        this.minecraft.setScreenAndShow(null);
+        this.minecraft.gui.setScreen(null);
     }
 
     @Override
@@ -147,7 +147,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     private void closeLocally() {
         this.closed = true;
-        this.minecraft.setScreenAndShow(null);
+        this.minecraft.gui.setScreen(null);
     }
 
     @Override

@@ -25,6 +25,7 @@ import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarratableEntry;
@@ -298,8 +299,8 @@ final class NativeUiSceneScreenInteractionTest {
             final var selected = screen.getChildAt(10, 40).orElseThrow();
             assertTrue(screen.mouseClicked(event(10, 40), false));
             assertEquals(List.of(177), controller.responses);
-            if (activation == NativeUiController.Activation.CLOSE) verify(game).setScreenAndShow(null);
-            else verify(game, never()).setScreenAndShow(any());
+            if (activation == NativeUiController.Activation.CLOSE) verify(game.gui).setScreen(null);
+            else verify(game.gui, never()).setScreen(any());
             assertEquals(activation == NativeUiController.Activation.STAY ? 1 : 0, controller.refreshes);
             if (activation == NativeUiController.Activation.STAY)
                 assertSame(selected, screen.getChildAt(10, 40).orElseThrow());
@@ -315,8 +316,8 @@ final class NativeUiSceneScreenInteractionTest {
             controller.dialog = dialog;
             withScreen(controller, (game, screen) -> {
                 screen.clearDialog();
-                if (dialog) verify(game).setScreenAndShow(null);
-                else verify(game, never()).setScreenAndShow(any());
+                if (dialog) verify(game.gui).setScreen(null);
+                else verify(game.gui, never()).setScreen(any());
                 assertEquals(0, controller.cancels);
                 assertTrue(controller.responses.isEmpty());
             });
@@ -359,7 +360,9 @@ final class NativeUiSceneScreenInteractionTest {
         withScreen(controller, (game, screen) -> {
             controller.current = false;
             screen.tick();
-            verify(game).setScreenAndShow(null);
+            verify(game.gui).setScreen(null);
+            // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the closing scene.
+            verify(game, never()).setScreenAndShow(any());
             assertTrue(controller.responses.isEmpty());
             assertEquals(0, controller.cancels);
         });
@@ -780,6 +783,9 @@ final class NativeUiSceneScreenInteractionTest {
         final var field = Minecraft.class.getField("font");
         field.setAccessible(true);
         field.set(game, font);
+        final var gui = Minecraft.class.getField("gui");
+        gui.setAccessible(true);
+        gui.set(game, mock(Gui.class));
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             final var screen = new NativeUiSceneScreen(controller, clock);
