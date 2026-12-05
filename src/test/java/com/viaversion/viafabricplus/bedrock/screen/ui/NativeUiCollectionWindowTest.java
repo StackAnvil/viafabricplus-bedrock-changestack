@@ -35,6 +35,31 @@ class NativeUiCollectionWindowTest {
     }
 
     @Test
+    void rowsThatOnlyTheScreenEdgeHidesStayInTheWindow() {
+        // The container entrance slides the panel in from below the screen. A window that followed the screen edge
+        // would change on the first frames of every opening and resolve the scene again.
+        final var view = scene(5000, 716, 20, true);
+        // Half a row of scroll keeps row edges away from float rounding of the offset.
+        final var settled = NativeUiCollectionWindow.visible(layout(view, 72, 3249)).get("/view/grid");
+        final var screen = sliding(view, 27);
+        final var entering = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(screen, 72, 54,
+                Map.of(screen.children().getFirst(), 3249F));
+        final var grid = entering.children().getFirst().children().getFirst();
+        assertEquals(27, grid.visibleBounds().height(), 1e-3);
+        assertEquals(settled, NativeUiCollectionWindow.visible(entering).get("/view/grid"));
+    }
+
+    /** A full-screen panel whose scroll view is offset down by {@code offset}, as during the entrance slide. */
+    private static NativeUiScene.Node sliding(final NativeUiScene.Node view, final int offset) {
+        final var properties = view.properties().deepCopy();
+        properties.addProperty("anchor_from", "top_left");
+        properties.addProperty("anchor_to", "top_left");
+        properties.add("offset", pair(0, offset));
+        final var moved = new NativeUiScene.Node(view.name(), view.type(), properties, view.children(), view.action());
+        return new NativeUiScene.Node("screen", "panel", node("screen", "panel", "100%", "100%"), List.of(moved), Integer.MIN_VALUE);
+    }
+
+    @Test
     void visibleWindowGeometryMatchesTheSameCellsInTheFullGrid() {
         final var full = layout(scene(1000, 0, 1000, false), 72, 3240);
         final var windowed = layout(scene(1000, 716, 20, true), 72, 3240);

@@ -13,6 +13,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,10 +34,17 @@ import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 /** One installed menu retains its actual catalog and serializes edits against acknowledged snapshots. */
 final class NativePlayerPresentation implements NativeInventoryPresentation {
     /**
-     * The first converged recipe windows of the latest opening. Without them, every opening resolved its scene once
-     * without windows and again with the windows of that layout, which doubled the render-thread work of opening.
+     * The first converged recipe windows of the latest opening of each context, family and layout. Without them, every
+     * opening resolved its scene once without windows and again with the windows of that layout, which doubled the
+     * render-thread work of opening. Players alternate between the inventory and a crafting table, so one entry per
+     * screen keeps both seeded. Connections publish new contexts, so only the latest few entries are kept.
      */
-    private static Seed seed;
+    private static final Map<Seed, Map<String, UiBindings.Window>> SEEDS = new LinkedHashMap<>(8, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<Seed, Map<String, UiBindings.Window>> eldest) {
+            return this.size() > 8;
+        }
+    };
     private final LongSupplier clock;
     private boolean seeded;
     private NativePlayerInventoryMessage message;
@@ -62,12 +70,16 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
                              final Map<Integer, ItemStack> craftingPreview, final LongSupplier clock) {
         this.clock = clock;
         this.replace(message, message.state(), previews, craftingPreview);
-        final Seed last = seed;
-        if (last != null && last.equals(new Seed(message.context(), this.state.workbench(), this.state.effectiveLayout(), last.windows())))
-            this.windows = last.windows();
+        synchronized (SEEDS) {
+            this.windows = SEEDS.getOrDefault(this.seed(), Map.of());
+        }
     }
 
-    private record Seed(int context, boolean workbench, int layout, Map<String, UiBindings.Window> windows) {}
+    private record Seed(int context, boolean workbench, int layout) {}
+
+    private Seed seed() {
+        return new Seed(this.message.context(), this.state.workbench(), this.state.effectiveLayout());
+    }
 
     private void replace(final NativePlayerInventoryMessage message, final PlayerInventoryUi.State state,
                          final Map<Integer, ItemStack> previews,
@@ -131,7 +143,9 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         final var replacement = Map.copyOf(windows);
         if (this.windows.equals(replacement)) {
             // A seed only skips a pass; the screen still lays out every opening until its windows converge.
-            if (!this.seeded) seed = new Seed(this.message.context(), this.state.workbench(), this.state.effectiveLayout(), replacement);
+            if (!this.seeded) synchronized (SEEDS) {
+                SEEDS.put(this.seed(), replacement);
+            }
             this.seeded = true;
             return false;
         }

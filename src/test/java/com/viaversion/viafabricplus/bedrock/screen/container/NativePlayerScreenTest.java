@@ -1037,7 +1037,7 @@ class NativePlayerScreenTest {
     }
 
     @Test
-    void aReopenedInventoryResolvesItsSceneOnceWithThePreviousRecipeWindows() throws Exception {
+    void reopenedInventoriesResolveTheirScenesOnceThroughTheEntranceSlideAndAnIdenticalRepublish() throws Exception {
         final var game = mock(Minecraft.class);
         final var player = mock(LocalPlayer.class);
         final var inventory = new Inventory(player, new EntityEquipment());
@@ -1046,7 +1046,8 @@ class NativePlayerScreenTest {
         final var ordinary = mock(AbstractContainerScreen.class);
         final var options = mock(Options.class);
         final var font = mock(Font.class, RETURNS_DEEP_STUBS);
-        final LongSupplier clock = () -> 0;
+        final var time = new AtomicLong();
+        final LongSupplier clock = time::get;
         final var logger = mock(Logger.class);
         final var impl = mock(ViaFabricPlusBedrock.class);
         when(impl.logger()).thenReturn(logger);
@@ -1059,19 +1060,29 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
+        final var layout = BedrockNativeContainerScreen.class.getDeclaredMethod("layout", long.class, double.class, double.class);
+        final var windows = BedrockNativeContainerScreen.class.getDeclaredMethod("updateWindows");
+        final var tick = BedrockNativeContainerScreen.class.getDeclaredMethod("containerTick");
+        layout.setAccessible(true);
+        windows.setAccessible(true);
+        tick.setAccessible(true);
         try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             final int program = UiProgramFixtures.publish(UiProgramFixtures.program(UiProgramFixtures.definitions(UiProgramFixtures.defaults())));
-            final var cells = IntStream.range(0, 2).mapToObj(id ->
+            // Enough recipes that the scroll view shows only some rows of the recipe grid.
+            final int recipes = 400;
+            final var cells = IntStream.range(0, recipes).mapToObj(id ->
                     new PlayerInventoryUi.Cell(id, id + 10, -1, 0, 0, 1, false, false, "", Map.of())).toList();
-            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, false, "", "All", "Crafting",
-                    List.of(2, 0, 0, 0), cells, "", -1);
-            final Map<Integer, Item> items = IntStream.range(0, 2).boxed().collect(Collectors.toMap(id -> id,
+            final Map<Integer, Item> items = IntStream.range(0, recipes).boxed().collect(Collectors.toMap(id -> id,
                     id -> new StructuredItem(320, 1, new StructuredDataContainer())));
-            final var previews = IntStream.range(0, 2).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
+            final var previews = IntStream.range(0, recipes).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
             final List<Integer> resolves = new ArrayList<>();
-            for (long opening = 1; opening <= 2; opening++) {
+            // The player alternates between two recipe layouts, as between the inventory and a crafting table.
+            final List<Integer> layouts = List.of(2, 3, 2, 3);
+            for (long opening = 1; opening <= layouts.size(); opening++) {
+                final var state = new PlayerInventoryUi.State(false, false, layouts.get((int) opening - 1), 2, 5, 2, false, "", "All",
+                        "Crafting", List.of(recipes, 0, 0, 0), cells, "", -1);
                 final var source = new NativePlayerInventoryMessage(program, 0, opening, 8, 1, GsonUtil.getGson().toJson(state), items);
                 final var presentation = spy(new NativePlayerPresentation(source, previews, Map.of(), clock));
                 final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
@@ -1080,12 +1091,22 @@ class NativePlayerScreenTest {
                 set(Screen.class, screen, "font", font);
                 try {
                     screen.prepare(font, 640, 360);
+                    // Each frame of the entrance slide lays out the moved panel and reads its recipe windows again.
+                    for (long frame = 1; frame <= 60; frame++) {
+                        time.addAndGet(16_000_000);
+                        layout.invoke(screen, time.get(), 9.0, 9.0);
+                        assertFalse((boolean) windows.invoke(screen), "frame " + frame + " of opening " + opening);
+                    }
+                    // The translator republishes the unchanged snapshot under a newer revision.
+                    assertTrue(presentation.update(new NativePlayerInventoryMessage(program, 0, opening, 8, 2,
+                            GsonUtil.getGson().toJson(state), items), previews, Map.of()));
+                    tick.invoke(screen);
                     resolves.add(mockingDetails(presentation).getInvocations().stream()
                             .filter(call -> call.getMethod().getName().equals("resolve")).toList().size());
                 } finally { screen.discard(); }
             }
-            // The first opening resolves again once its layout supplies the recipe windows; a reopening starts with them.
-            assertEquals(List.of(2, 1), resolves);
+            // Only the first opening of each layout after a client start lays out once without recipe windows.
+            assertEquals(List.of(2, 2, 1, 1), resolves);
             assertTrue(mockingDetails(logger).getInvocations().isEmpty());
         }
     }
