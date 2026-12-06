@@ -1,0 +1,48 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render.light;
+
+/**
+ * How native classic terrain reads the light image. Each vertex keeps the per-channel maximum of the cells around it,
+ * and the terrain shader samples the 16x16 image at level / 15 with bilinear filtering. Java averages the cells and
+ * samples at texel centers, so block-lit and partly sky-lit terrain drew darker and warmer than native.
+ */
+public final class BedrockTerrainLight {
+    private static volatile boolean active;
+
+    private BedrockTerrainLight() {
+    }
+
+    public static boolean active() {
+        return active;
+    }
+
+    /** Returns true when the state changed, so compiled terrain must be rebuilt. */
+    public static boolean active(final boolean value) {
+        final boolean changed = active != value;
+        active = value;
+        return changed;
+    }
+
+    /** Native vertex light: the brightest block and sky level of the cells around the vertex, taken separately. */
+    public static int vertexLight(final int first, final int second, final int third, final int fourth) {
+        final int block = Math.max(Math.max(first & 0xFF, second & 0xFF), Math.max(third & 0xFF, fourth & 0xFF));
+        final int sky = Math.max(Math.max(first >>> 16 & 0xFF, second >>> 16 & 0xFF), Math.max(third >>> 16 & 0xFF, fourth >>> 16 & 0xFF));
+        return block | sky << 16;
+    }
+
+    /**
+     * Moves Java light coordinates (16 per level) to where Java's sampler, uv / 256 + 1 / 32, reads the native
+     * coordinate level / 15. Levels 0 and 15 land on the edge texels, like native clamp-to-edge sampling.
+     */
+    public static int sampleCoords(final int lightCoords) {
+        return coordinate(lightCoords & 0xFFFF) | coordinate(lightCoords >>> 16 & 0xFFFF) << 16;
+    }
+
+    private static int coordinate(final int value) {
+        return Math.clamp(Math.round(value * 16F / 15F) - 8, 0, 255);
+    }
+}
