@@ -1,0 +1,46 @@
+package com.viaversion.viafabricplus.bedrock.render.light;
+
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class BedrockTerrainPipelinesTest {
+    // The varying lines of Sodium 0.9.2's chunk shader after Sodium Extra's fog transform adds locations 4 and 5.
+    private static final String VERTEX = """
+        layout(location = 0) out vec4 v_Color;
+        layout(location = 1) out vec2 v_TexCoord;
+        layout(location = 4) out float v_PlanarDistance;
+        layout(location = 5) out vec2 v_SodiumExtraCylindricalDistance;
+        void main() {
+            v_Color = _vert_color * texture(u_LightTex, _vert_tex_light_coord);
+        }
+        """;
+    private static final String FRAGMENT = """
+        layout(location = 0) in vec4 v_Color;
+        layout(location = 1) in vec2 v_TexCoord;
+        layout(location = 4) in float v_PlanarDistance;
+        layout(location = 5) in vec2 v_SodiumExtraCylindricalDistance;
+        layout(location = 0) out vec4 fragColor;
+        void main() {
+            vec4 color = texture(u_BlockTex, v_TexCoord);
+            color *= v_Color;
+        }
+        """;
+
+    @Test
+    void sodiumLightCoordinateTakesTheSameFreeLocationInBothStagesAfterOtherModsVaryings() {
+        final String vertex = BedrockTerrainPipelines.sodiumSource(VERTEX, ShaderType.VERTEX);
+        final String fragment = BedrockTerrainPipelines.sodiumSource(FRAGMENT, ShaderType.FRAGMENT);
+        assertTrue(vertex.contains("layout(location = 6) out vec2 bedrock_LightCoord;"), vertex);
+        assertTrue(vertex.contains("v_Color = _vert_color;\n    bedrock_LightCoord = _vert_tex_light_coord;"), vertex);
+        assertTrue(fragment.contains("layout(location = 6) in vec2 bedrock_LightCoord;"), fragment);
+        assertTrue(fragment.contains("color *= texture(u_LightTex, bedrock_LightCoord);"), fragment);
+    }
+
+    @Test
+    void changedSodiumSourceKeepsPerVertexLight() {
+        final String changed = VERTEX.replace("texture(u_LightTex, _vert_tex_light_coord)", "light(_vert_tex_light_coord)");
+        assertEquals(changed, BedrockTerrainPipelines.sodiumSource(changed, ShaderType.VERTEX));
+    }
+}

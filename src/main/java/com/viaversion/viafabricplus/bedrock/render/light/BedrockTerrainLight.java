@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import net.minecraft.core.Direction;
+
 /**
  * How native classic terrain reads the light image. Each vertex keeps the per-channel maximum of the cells around it,
  * and the terrain shader samples the 16x16 image at level / 15 with bilinear filtering. Java averages the cells and
@@ -40,6 +42,16 @@ public final class BedrockTerrainLight {
                                   final boolean secondEmissive, final boolean thirdEmissive, final boolean fourthEmissive) {
         return vertexLight(emissive(first, firstEmissive), emissive(second, secondEmissive), emissive(third, thirdEmissive),
                 emissive(fourth, fourthEmissive));
+    }
+
+    /**
+     * The quad vertex to emit at {@code vertex}. Quads draw as two triangles split between their first and third
+     * vertices, so the split decides how corner shading spreads across a face. Native classic terrain splits north,
+     * east and west faces along the other diagonal than Java's face vertex order, so those faces start one vertex
+     * later. The same rule keeps the winding.
+     */
+    public static int quadVertex(final Direction face, final int vertex) {
+        return face == Direction.NORTH || face == Direction.EAST || face == Direction.WEST ? vertex + 1 & 3 : vertex;
     }
 
     private static int emissive(final int light, final boolean emissive) {

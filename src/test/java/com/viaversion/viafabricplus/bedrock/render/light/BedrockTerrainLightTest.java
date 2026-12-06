@@ -1,5 +1,8 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import java.util.Set;
+import net.minecraft.client.renderer.FaceInfo;
+import net.minecraft.core.Direction;
 import net.minecraft.util.LightCoordsUtil;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +48,38 @@ class BedrockTerrainLightTest {
         final int unflagged = BedrockTerrainLight.vertexLight(LightCoordsUtil.pack(2, 4), LightCoordsUtil.pack(5, 9),
             LightCoordsUtil.pack(0, 3), LightCoordsUtil.pack(1, 6), false, false, false, false);
         assertEquals(5, LightCoordsUtil.block(unflagged));
+    }
+
+    @Test
+    void eachFaceSplitsAlongTheDiagonalNativeTerrainUses() {
+        // Measured on head-on native captures of corner-shaded faces: the triangle split that fits each face's shading.
+        assertSplit(Direction.UP, "-x-z", "+x+z");
+        assertSplit(Direction.DOWN, "+x-z", "-x+z");
+        assertSplit(Direction.NORTH, "-x+y", "+x-y");
+        assertSplit(Direction.SOUTH, "-x+y", "+x-y");
+        assertSplit(Direction.EAST, "-z+y", "+z-y");
+        assertSplit(Direction.WEST, "+z+y", "-z-y");
+    }
+
+    /** Checks that emitted vertices 0 and 2, which share the triangle split, sit on the given face corners. */
+    private static void assertSplit(final Direction face, final String first, final String second) {
+        final FaceInfo info = FaceInfo.fromFacing(face);
+        final String start = corner(face, info.getVertexInfo(BedrockTerrainLight.quadVertex(face, 0)));
+        final String end = corner(face, info.getVertexInfo(BedrockTerrainLight.quadVertex(face, 2)));
+        assertEquals(Set.of(first, second), Set.of(start, end), face.toString());
+    }
+
+    /** Names a face corner by the sign of each in-plane axis, in x, z, y order. */
+    private static String corner(final Direction face, final FaceInfo.VertexInfo vertex) {
+        final StringBuilder name = new StringBuilder();
+        if (face.getAxis() != Direction.Axis.X) name.append(sign(vertex.xFace())).append('x');
+        if (face.getAxis() != Direction.Axis.Z) name.append(sign(vertex.zFace())).append('z');
+        if (face.getAxis() != Direction.Axis.Y) name.append(sign(vertex.yFace())).append('y');
+        return name.toString();
+    }
+
+    private static char sign(final FaceInfo.Extent extent) {
+        return extent.name().startsWith("MAX") ? '+' : '-';
     }
 
     /** Texel-space position of vanilla sample_lightmap: clamp(uv / 256 + 0.5 / 16, 0.5 / 16, 15.5 / 16). */
