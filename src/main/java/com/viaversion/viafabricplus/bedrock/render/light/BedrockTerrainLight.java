@@ -11,6 +11,7 @@ package com.viaversion.viafabricplus.bedrock.render.light;
  * samples at texel centers, so block-lit and partly sky-lit terrain drew darker and warmer than native.
  */
 public final class BedrockTerrainLight {
+    private static final int FULL_BLOCK_LIGHT = 15 << 4;
     private static volatile boolean active;
 
     private BedrockTerrainLight() {
@@ -32,6 +33,17 @@ public final class BedrockTerrainLight {
         final int block = Math.max(Math.max(first & 0xFF, second & 0xFF), Math.max(third & 0xFF, fourth & 0xFF));
         final int sky = Math.max(Math.max(first >>> 16 & 0xFF, second >>> 16 & 0xFF), Math.max(third >>> 16 & 0xFF, fourth >>> 16 & 0xFF));
         return block | sky << 16;
+    }
+
+    /** The same rule for light caches that flag emissive cells instead of storing full block light for them. */
+    public static int vertexLight(final int first, final int second, final int third, final int fourth, final boolean firstEmissive,
+                                  final boolean secondEmissive, final boolean thirdEmissive, final boolean fourthEmissive) {
+        return vertexLight(emissive(first, firstEmissive), emissive(second, secondEmissive), emissive(third, thirdEmissive),
+                emissive(fourth, fourthEmissive));
+    }
+
+    private static int emissive(final int light, final boolean emissive) {
+        return emissive ? light & 0xFF0000 | FULL_BLOCK_LIGHT : light;
     }
 
     /**
