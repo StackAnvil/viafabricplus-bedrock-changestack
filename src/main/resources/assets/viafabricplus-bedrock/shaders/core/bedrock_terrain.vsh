@@ -1,12 +1,14 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Java's core/terrain vertex shader, except that the light coordinate reaches the fragment shader unsampled.
+// Java's core/terrain vertex shader, except that the light coordinate reaches the fragment shader unsampled and water
+// takes the native alpha.
 
 #include <minecraft:fog.glsl>
 #include <minecraft:globals.glsl>
 #include <minecraft:projection.glsl>
 #include <minecraft:terrainglobals.glsl>
+#include <viafabricplus-bedrock:bedrock_water.glsl>
 #ifndef MULTIDRAW_TERRAIN
     #include <minecraft:chunksection.glsl>
 #endif
@@ -33,7 +35,7 @@ void main() {
 
     sphericalVertexDistance = fog_spherical_distance(pos);
     cylindricalVertexDistance = fog_cylindrical_distance(pos);
-    vertexColor = Color;
+    vertexColor = bedrock_water_color(Color, length(pos), FogRenderDistanceEnd);
     lightCoord = vec2(UV2);
     texCoord0 = UV0;
 

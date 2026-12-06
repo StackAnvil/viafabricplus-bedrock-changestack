@@ -37,6 +37,9 @@ public final class BedrockTerrainPipelines {
     private static final Pattern SODIUM_FRAGMENT_IN = Pattern.compile("(?m)^(\\s*layout\\s*\\(\\s*location\\s*=\\s*\\d+\\s*\\)\\s*in\\s+vec2\\s+v_TexCoord\\s*;)");
     private static final Pattern INTERFACE_LOCATION = Pattern.compile("layout\\s*\\(\\s*location\\s*=\\s*(\\d+)\\s*\\)\\s*(in|out)\\b");
     private static final String SODIUM_VERTEX_LIGHT = "_vert_color * texture(u_LightTex, _vert_tex_light_coord)";
+    private static final String SODIUM_POSITION = "vec3 position =";
+    private static final String SODIUM_VERTEX_COLOR = "v_Color = _vert_color;";
+    private static final String SODIUM_WATER_COLOR = "bedrock_water_color(_vert_color, length(position), u_RenderFog.y)";
     private static final String SODIUM_FRAGMENT_COLOR = "color *= v_Color;";
     private static final Map<RenderPipeline, RenderPipeline> VARIANTS = new ConcurrentHashMap<>();
 
@@ -59,14 +62,17 @@ public final class BedrockTerrainPipelines {
      * Derives the per-fragment Sodium chunk shader from Sodium's own source instead of shipping a copy: the vertex
      * stage passes the light coordinate on, and the fragment stage samples the light image with it. The new varying
      * takes the location after the last one in the source, since other mods add varyings too: Sodium Extra adds
-     * locations 4 and 5 to both stages. If the source no longer has the expected lines, the original shader is kept.
+     * locations 4 and 5 to both stages. The vertex stage also gives water the native distance alpha from
+     * {@code bedrock_water.glsl}, in the light image pass and in the alpha-only pass of order-independent
+     * transparency. If the source no longer has the expected lines, the original shader is kept.
      */
     public static String sodiumSource(final String source, final ShaderType type) {
         final int location = nextLocation(source, type == ShaderType.VERTEX ? "out" : "in");
         final String result = switch (type) {
-            case VERTEX -> SODIUM_VERTEX_OUT.matcher(source).find() && source.contains(SODIUM_VERTEX_LIGHT)
-                ? SODIUM_VERTEX_OUT.matcher(source).replaceFirst("$1\nlayout(location = " + location + ") out vec2 bedrock_LightCoord;")
-                    .replace(SODIUM_VERTEX_LIGHT, "_vert_color;\n    bedrock_LightCoord = _vert_tex_light_coord")
+            case VERTEX -> SODIUM_VERTEX_OUT.matcher(source).find() && source.contains(SODIUM_VERTEX_LIGHT) && source.contains(SODIUM_POSITION)
+                ? SODIUM_VERTEX_OUT.matcher(source).replaceFirst("$1\nlayout(location = " + location + ") out vec2 bedrock_LightCoord;\n#include <viafabricplus-bedrock:bedrock_water.glsl>")
+                    .replace(SODIUM_VERTEX_COLOR, "v_Color = " + SODIUM_WATER_COLOR + ";")
+                    .replace(SODIUM_VERTEX_LIGHT, SODIUM_WATER_COLOR + ";\n    bedrock_LightCoord = _vert_tex_light_coord")
                 : null;
             case FRAGMENT -> SODIUM_FRAGMENT_IN.matcher(source).find() && source.contains(SODIUM_FRAGMENT_COLOR)
                 ? SODIUM_FRAGMENT_IN.matcher(source).replaceFirst("$1\nlayout(location = " + location + ") in vec2 bedrock_LightCoord;\n#ifndef OIT_ALPHA_ONLY\nuniform sampler2D u_LightTex;\n#endif")

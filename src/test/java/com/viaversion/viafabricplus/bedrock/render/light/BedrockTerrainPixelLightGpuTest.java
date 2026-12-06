@@ -8,6 +8,7 @@ import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -20,7 +21,7 @@ import static org.lwjgl.opengl.GL33C.*;
  * Draws a 16-pixel terrain quad through the add-on's terrain shaders, with block light 12 on its left vertices and 13
  * on its right ones. Native classic terrain samples the light image per pixel at the interpolated level / 15, so a
  * light image with a step between texels 12 and 13 must reach full brightness well before the right edge, where a
- * per-vertex sample would still blend the two vertex colors.
+ * per-vertex sample would still blend the two vertex colors. It also checks the native distance alpha of water.
  */
 @EnabledIfEnvironmentVariable(named = "STACKANVIL_LIGHTMAP_GPU_TESTS", matches = "1")
 final class BedrockTerrainPixelLightGpuTest {
@@ -28,9 +29,82 @@ final class BedrockTerrainPixelLightGpuTest {
 
     @Test
     void terrainSamplesTheLightImageAtEachPixelsInterpolatedLevel() {
+        try (final var stack = MemoryStack.stackPush()) {
+            // Red steps from 0 to 255 between block texels 12 and 13 of the image.
+            final ByteBuffer light = stack.calloc(16 * 16 * 4);
+            for (int sky = 0; sky < 16; sky++) for (int block = 13; block < 16; block++) light.put((sky * 16 + block) * 4, (byte) -1);
+            final int left = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(12, 0));
+            final int right = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(13, 0));
+            final ByteBuffer quad = stack.calloc(4 * VERTEX);
+            for (final float[] corner : new float[][] {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
+                vertex(quad, corner[0], corner[1], 0, 1, corner[0] < 0 ? left : right);
+            }
+            final ByteBuffer pixels = draw(WIDTH, 1, quad.flip(), 2000, identity(stack.callocFloat(16)), (byte) -1, light);
+            // Light coordinates round to a sixteenth of a texel, up to 8 of 255 here. A per-vertex sample would
+            // still be about 60 darker at pixel 10, where the per-pixel sample has reached full brightness.
+            for (int x = 0; x < WIDTH; x++) {
+                final float level = 12 + (x + .5F) / WIDTH;
+                final float texel = level * 16 / 15 - .5F;
+                final float expected = Math.clamp(texel - 12, 0, 1) * 255;
+                assertEquals(expected, pixels.get(x * 4) & 0xFF, 8, "pixel " + x + " at block light " + level);
+            }
+        }
+    }
+
+    /**
+     * Draws still water, flowing water and an opaque-colored block in rows of 4-block quads from the camera out to 128
+     * blocks, with Java's water texture alpha of 180. At a 128-block render distance native water reaches its texture
+     * alpha at the fade distance (128 - 16) / 2 + 2 = 58, from 0.65 of it at the camera.
+     */
+    @Test
+    void waterAlphaFadesFromTheSurfaceTransparencyToTheNativeTextureAlphaWithDistance() {
+        try (final var stack = MemoryStack.stackPush()) {
+            final ByteBuffer light = stack.calloc(16 * 16 * 4);
+            for (int i = 0; i < light.capacity(); i++) light.put(i, (byte) -1);
+            final int full = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(15, 15));
+            final float[] alphas = {
+                ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, true)) / 255F,
+                ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, false)) / 255F,
+                1F};
+            final int columns = 32;
+            final ByteBuffer quads = stack.calloc(alphas.length * columns * 6 * VERTEX);
+            for (int row = 0; row < alphas.length; row++) {
+                for (int column = 0; column < columns; column++) {
+                    // Rows are 0.01 blocks deep, so the camera distance is the x coordinate.
+                    for (final int[] corner : new int[][] {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}) {
+                        vertex(quads, (column + corner[0]) * 4, 0, (row + corner[1]) * .01F, alphas[row], full);
+                    }
+                }
+            }
+            // Maps x 0..128 and z 0..0.03 to the target.
+            final FloatBuffer modelView = stack.callocFloat(16).put(0, 1 / 64F).put(9, 2 / .03F).put(12, -1).put(13, -1).put(15, 1);
+            final ByteBuffer pixels = draw(columns, alphas.length, quads.flip(), 128, modelView, (byte) 180, light);
+            for (int column = 0; column < columns; column++) {
+                final float distance = column * 4 + 2;
+                final float fade = Math.min(distance / 58F, 1F);
+                final float still = (.65F + (1 - .65F) * fade) * 240F;
+                final float flowing = (.65F + (1 - .65F) * fade) * 255F;
+                assertEquals(still, pixels.get(column * 4 + 3) & 0xFF, 2, "still water at " + distance);
+                assertEquals(flowing, pixels.get((columns + column) * 4 + 3) & 0xFF, 2, "flowing water at " + distance);
+                assertEquals(180, pixels.get((2 * columns + column) * 4 + 3) & 0xFF, 1, "other terrain at " + distance);
+            }
+        }
+    }
+
+    private static final int VERTEX = 32;
+
+    private static void vertex(final ByteBuffer buffer, final float x, final float y, final float z, final float alpha, final int light) {
+        buffer.putFloat(x).putFloat(y).putFloat(z).putFloat(1).putFloat(1).putFloat(1).putFloat(alpha)
+            .putShort((short) (light & 0xFFFF)).putShort((short) (light >>> 16));
+    }
+
+    /** Draws triangles or a fan of 4 vertices through the terrain shaders and reads back the RGBA pixels. */
+    private static ByteBuffer draw(final int width, final int height, final ByteBuffer vertices, final float renderDistance,
+                                   final FloatBuffer modelView, final byte atlasAlpha, final ByteBuffer lightImage) {
+        final ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4);
         EglTestContext.run(() -> {
             final int program = program();
-            final int vao = glGenVertexArrays(), vertices = glGenBuffers(), framebuffer = glGenFramebuffers();
+            final int vao = glGenVertexArrays(), buffer = glGenBuffers(), framebuffer = glGenFramebuffers();
             final int target = glGenTextures(), atlas = glGenTextures(), lightmap = glGenTextures();
             final int[] blocks = new int[5];
             glGenBuffers(blocks);
@@ -38,72 +112,50 @@ final class BedrockTerrainPixelLightGpuTest {
                 glUseProgram(program);
                 block(program, "Globals", blocks[0], 0, stack.callocFloat(12));
                 final FloatBuffer fog = stack.callocFloat(12);
-                fog.put(4, 1000).put(5, 2000).put(6, 1000).put(7, 2000);
+                fog.put(4, 1000).put(5, 2000).put(6, 1000).put(7, renderDistance);
                 block(program, "Fog", blocks[1], 1, fog);
                 block(program, "Projection", blocks[2], 2, identity(stack.callocFloat(16)));
-                final FloatBuffer terrain = identity(stack.callocFloat(20));
                 glBindBuffer(GL_UNIFORM_BUFFER, blocks[3]);
                 glBufferData(GL_UNIFORM_BUFFER, 80, GL_STATIC_DRAW);
-                glBufferSubData(GL_UNIFORM_BUFFER, 0, terrain.limit(16));
+                glBufferSubData(GL_UNIFORM_BUFFER, 0, modelView);
                 glBufferSubData(GL_UNIFORM_BUFFER, 64, stack.ints(1, 1));
                 bind(program, "TerrainUniform", blocks[3], 3);
                 block(program, "ChunkSection", blocks[4], 4, stack.floats(0, 0, 0, 1));
 
-                image(atlas, 1, 1, stack.bytes((byte) -1, (byte) -1, (byte) -1, (byte) -1), GL_NEAREST);
+                image(atlas, 1, 1, stack.bytes((byte) -1, (byte) -1, (byte) -1, atlasAlpha), GL_NEAREST);
                 glUniform1i(glGetUniformLocation(program, "Sampler0"), 0);
-                // Red steps from 0 to 255 between block texels 12 and 13 of the image.
-                final ByteBuffer light = stack.calloc(16 * 16 * 4);
-                for (int sky = 0; sky < 16; sky++) for (int block = 13; block < 16; block++) light.put((sky * 16 + block) * 4, (byte) -1);
                 glActiveTexture(GL_TEXTURE1);
-                image(lightmap, 16, 16, light, GL_LINEAR);
+                image(lightmap, 16, 16, lightImage, GL_LINEAR);
                 glUniform1i(glGetUniformLocation(program, "Sampler2"), 1);
 
-                final int left = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(12, 0));
-                final int right = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(13, 0));
-                final ByteBuffer quad = stack.calloc(4 * 32);
-                for (final float[] corner : new float[][] {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
-                    final int coords = corner[0] < 0 ? left : right;
-                    quad.putFloat(corner[0]).putFloat(corner[1]).putFloat(0).putFloat(1).putFloat(1).putFloat(1).putFloat(1)
-                        .putShort((short) (coords & 0xFFFF)).putShort((short) (coords >>> 16));
-                }
-                quad.flip();
                 glBindVertexArray(vao);
-                glBindBuffer(GL_ARRAY_BUFFER, vertices);
-                glBufferData(GL_ARRAY_BUFFER, quad, GL_STATIC_DRAW);
+                glBindBuffer(GL_ARRAY_BUFFER, buffer);
+                glBufferData(GL_ARRAY_BUFFER, vertices, GL_STATIC_DRAW);
                 glEnableVertexAttribArray(0);
-                glVertexAttribPointer(0, 3, GL_FLOAT, false, 32, 0);
+                glVertexAttribPointer(0, 3, GL_FLOAT, false, VERTEX, 0);
                 glEnableVertexAttribArray(1);
-                glVertexAttribPointer(1, 4, GL_FLOAT, false, 32, 12);
+                glVertexAttribPointer(1, 4, GL_FLOAT, false, VERTEX, 12);
                 glVertexAttrib2f(2, .5F, .5F);
                 glEnableVertexAttribArray(3);
-                glVertexAttribIPointer(3, 2, GL_SHORT, 32, 28);
+                glVertexAttribIPointer(3, 2, GL_SHORT, VERTEX, 28);
 
                 glActiveTexture(GL_TEXTURE2);
-                image(target, WIDTH, 1, null, GL_NEAREST);
+                image(target, width, height, null, GL_NEAREST);
                 glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
                 assertEquals(GL_FRAMEBUFFER_COMPLETE, glCheckFramebufferStatus(GL_FRAMEBUFFER));
-                glViewport(0, 0, WIDTH, 1);
+                glViewport(0, 0, width, height);
                 glDisable(GL_CULL_FACE);
                 glDisable(GL_DEPTH_TEST);
-                glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
-
-                final ByteBuffer pixels = stack.malloc(WIDTH * 4);
-                glReadPixels(0, 0, WIDTH, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-                // Light coordinates round to a sixteenth of a texel, up to 8 of 255 here. A per-vertex sample would
-                // still be about 60 darker at pixel 10, where the per-pixel sample has reached full brightness.
-                for (int x = 0; x < WIDTH; x++) {
-                    final float level = 12 + (x + .5F) / WIDTH;
-                    final float texel = level * 16 / 15 - .5F;
-                    final float expected = Math.clamp(texel - 12, 0, 1) * 255;
-                    assertEquals(expected, pixels.get(x * 4) & 0xFF, 8, "pixel " + x + " at block light " + level);
-                }
+                final int count = vertices.limit() / VERTEX;
+                glDrawArrays(count == 4 ? GL_TRIANGLE_FAN : GL_TRIANGLES, 0, count);
+                glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
             } finally {
                 glUseProgram(0);
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
                 glBindVertexArray(0);
                 glDeleteBuffers(blocks);
-                glDeleteBuffers(vertices);
+                glDeleteBuffers(buffer);
                 glDeleteTextures(target);
                 glDeleteTextures(atlas);
                 glDeleteTextures(lightmap);
@@ -112,6 +164,7 @@ final class BedrockTerrainPixelLightGpuTest {
                 glDeleteProgram(program);
             }
         });
+        return pixels;
     }
 
     private static FloatBuffer identity(final FloatBuffer matrix) {

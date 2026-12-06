@@ -29,17 +29,18 @@ class BedrockWaterSurfaceTest {
     }
 
     @Test
-    void stillWaterDrawsJavasTextureWithTheNativeTextureBrightnessAndSurfaceAlpha() {
-        // Native noon pools over white and black concrete: alpha 0.62 and 0.928 of the add-on's water color.
-        final int color = BedrockWaterSurface.color(0xFF44AFF5, true);
-        assertEquals(0.65F * 240F / 255F, ARGB.alpha(color) / 255F * 180F / 255F, 0.005F);
-        assertEquals(0xAF * 163.98F / 177.09F, ARGB.green(color), 1F);
+    void stillAndFlowingWaterTakeTheNativeTextureBrightness() {
+        assertEquals(0xAF * 163.98F / 177.09F, ARGB.green(BedrockWaterSurface.color(0xFF44AFF5, true)), 1F);
+        assertEquals(0xAF, ARGB.green(BedrockWaterSurface.color(0xFF44AFF5, false)), 1F);
     }
 
     @Test
-    void flowingWaterUsesTheOpaqueNativeFlowingTexture() {
-        final int color = BedrockWaterSurface.color(0xFF44AFF5, false);
-        assertEquals(0.65F, ARGB.alpha(color) / 255F * 180F / 255F, 0.005F);
-        assertEquals(0xAF, ARGB.green(color), 1F);
+    void waterAlphaCarriesTheSurfaceTransparencyBelowTheOpaqueTerrainAlpha() {
+        // bedrock_water.glsl leaves alpha 254 and 255 to other terrain and reads the transparency from the upper bits.
+        for (final boolean still : new boolean[] {true, false}) {
+            final int alpha = ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, still));
+            assertEquals(0.65F, (alpha >> 1) / 126F, 0.005F);
+            assertEquals(still ? 0 : 1, alpha & 1);
+        }
     }
 }

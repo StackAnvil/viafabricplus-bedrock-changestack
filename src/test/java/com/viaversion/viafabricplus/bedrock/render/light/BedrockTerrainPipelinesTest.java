@@ -13,7 +13,12 @@ class BedrockTerrainPipelinesTest {
         layout(location = 4) out float v_PlanarDistance;
         layout(location = 5) out vec2 v_SodiumExtraCylindricalDistance;
         void main() {
+            vec3 position = _vert_position + translation;
+        #ifndef OIT_ALPHA_ONLY
             v_Color = _vert_color * texture(u_LightTex, _vert_tex_light_coord);
+        #else
+            v_Color = _vert_color;
+        #endif
         }
         """;
     private static final String FRAGMENT = """
@@ -33,9 +38,16 @@ class BedrockTerrainPipelinesTest {
         final String vertex = BedrockTerrainPipelines.sodiumSource(VERTEX, ShaderType.VERTEX);
         final String fragment = BedrockTerrainPipelines.sodiumSource(FRAGMENT, ShaderType.FRAGMENT);
         assertTrue(vertex.contains("layout(location = 6) out vec2 bedrock_LightCoord;"), vertex);
-        assertTrue(vertex.contains("v_Color = _vert_color;\n    bedrock_LightCoord = _vert_tex_light_coord;"), vertex);
+        assertTrue(vertex.contains("bedrock_LightCoord = _vert_tex_light_coord;"), vertex);
         assertTrue(fragment.contains("layout(location = 6) in vec2 bedrock_LightCoord;"), fragment);
         assertTrue(fragment.contains("color *= texture(u_LightTex, bedrock_LightCoord);"), fragment);
+    }
+
+    @Test
+    void sodiumWaterTakesTheNativeDistanceAlphaInTheLightAndAlphaOnlyPasses() {
+        final String vertex = BedrockTerrainPipelines.sodiumSource(VERTEX, ShaderType.VERTEX);
+        assertTrue(vertex.contains("#include <viafabricplus-bedrock:bedrock_water.glsl>"), vertex);
+        assertEquals(2, vertex.split("v_Color = bedrock_water_color\\(_vert_color, length\\(position\\), u_RenderFog.y\\);", -1).length - 1, vertex);
     }
 
     @Test
