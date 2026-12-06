@@ -5,24 +5,90 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.QuartPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeResolver;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Native classic water shading. The renderchunk material multiplies the texture by the vertex color, so water draws
  * as texture * water_surface_color * light, with texture alpha * water_surface_transparency. Its vertex shader then
  * moves the transparency toward opaque with camera distance, which the add-on's terrain shaders reproduce in
  * {@code bedrock_water.glsl} from the alpha that {@link #color} encodes.
+ * <p>
+ * The transparency is the biome's {@code surface_opacity}, averaged per vertex over the 16 by 16 columns centered on
+ * the vertex, so it ramps over 16 blocks at a biome border like native. Side and bottom faces take the flat light of
+ * the cell they face and a fixed native shade instead of Java's directional shade; sides also draw more transparent.
  */
 public final class BedrockWaterSurface {
-    /** The vanilla biomes_client.json default water_surface_transparency. */
+    /** The native default {@code surface_opacity} for biomes whose client definition does not set one. */
     static final float SURFACE_TRANSPARENCY = 0.65F;
+    /** Native side faces draw at this share of the surface transparency. */
+    public static final float SIDE_TRANSPARENCY = 0.69F;
+    /** The native shade of side faces, which does not depend on their direction. */
+    public static final float SIDE_SHADE = 0.57F;
+    /** The native shade of bottom faces. */
+    public static final float BOTTOM_SHADE = 0.65F;
+    private static final int BLEND_RADIUS = 8;
+    private static final int CACHE_LIMIT = 4096;
+    private static volatile Map<ResourceKey<Biome>, Float> biomeTransparency = Map.of();
+    private static final ThreadLocal<Cache> CACHE = ThreadLocal.withInitial(Cache::new);
     // Mean grey of the vanilla Bedrock textures (still_water_grey, flowing_water_grey) over Java's (water_still,
     // water_flow), so Java's textures draw with the native texture's brightness. bedrock_water.glsl scales the alpha.
     private static final float STILL_GREY = 163.98F / 177.09F;
     private static final float FLOWING_GREY = 167.96F / 168.75F;
 
     private BedrockWaterSurface() {
+    }
+
+    /** Replaces the per-biome {@code surface_opacity} values; biomes without one use the native default. */
+    public static void biomeTransparency(final Map<String, Float> transparency) {
+        final Map<ResourceKey<Biome>, Float> keyed = new HashMap<>();
+        transparency.forEach((biome, value) -> {
+            final Identifier identifier = Identifier.tryParse(biome);
+            if (identifier != null) keyed.put(ResourceKey.create(Registries.BIOME, identifier), value);
+        });
+        biomeTransparency = Map.copyOf(keyed);
+    }
+
+    /** Whether any biome sets a transparency other than the default, so a world needs to remesh its water. */
+    public static boolean hasBiomeTransparency() {
+        return !biomeTransparency.isEmpty();
+    }
+
+    /**
+     * The native transparency at a water vertex: the mean {@code surface_opacity} of the 16 by 16 columns from
+     * {@code x - 8} and {@code z - 8}, read from the biome cells at the vertex height.
+     */
+    public static float vertexTransparency(final @Nullable BiomeResolver biomes, final int x, final int y, final int z) {
+        final Map<ResourceKey<Biome>, Float> transparency = biomeTransparency;
+        if (biomes == null || transparency.isEmpty()) return SURFACE_TRANSPARENCY;
+        final Cache cache = CACHE.get();
+        cache.reset(biomes, transparency);
+        final int quartY = QuartPos.fromBlock(y);
+        float sum = 0F;
+        for (int quartX = QuartPos.fromBlock(x - BLEND_RADIUS); quartX <= QuartPos.fromBlock(x + BLEND_RADIUS - 1); quartX++) {
+            final int columnsX = overlap(x, quartX);
+            for (int quartZ = QuartPos.fromBlock(z - BLEND_RADIUS); quartZ <= QuartPos.fromBlock(z + BLEND_RADIUS - 1); quartZ++) {
+                sum += columnsX * overlap(z, quartZ) * cache.transparency(quartX, quartY, quartZ);
+            }
+        }
+        return sum / (4F * BLEND_RADIUS * BLEND_RADIUS);
+    }
+
+    private static int overlap(final int vertex, final int quart) {
+        final int start = QuartPos.toBlock(quart);
+        return Math.min(vertex + BLEND_RADIUS, start + 4) - Math.max(vertex - BLEND_RADIUS, start);
     }
 
     /**
@@ -37,11 +103,34 @@ public final class BedrockWaterSurface {
 
     /**
      * The vertex color that draws Java's water texture like the native texture. Its alpha byte stays below 254, which
-     * marks it as water for the terrain shaders: the upper bits carry the surface transparency in 126ths and the low
-     * bit is set for flowing water, whose native texture is opaque.
+     * marks it as water for the terrain shaders: the upper bits carry the transparency in 126ths and the low bit is set
+     * for flowing water, whose native texture is opaque.
      */
-    public static int color(final int color, final boolean still) {
-        final int transparency = Math.round(Math.clamp(SURFACE_TRANSPARENCY, 0F, 1F) * 126F);
-        return ARGB.color(transparency << 1 | (still ? 0 : 1), ARGB.scaleRGB(color, still ? STILL_GREY : FLOWING_GREY));
+    public static int color(final int color, final boolean still, final float transparency) {
+        final int encoded = Math.round(Math.clamp(transparency, 0F, 1F) * 126F);
+        return ARGB.color(encoded << 1 | (still ? 0 : 1), ARGB.scaleRGB(color, still ? STILL_GREY : FLOWING_GREY));
+    }
+
+    private static final class Cache {
+        private final Long2FloatOpenHashMap values = new Long2FloatOpenHashMap();
+        private @Nullable BiomeResolver biomes;
+        private @Nullable Map<ResourceKey<Biome>, Float> transparency;
+
+        void reset(final BiomeResolver biomes, final Map<ResourceKey<Biome>, Float> transparency) {
+            if (this.biomes != biomes || this.transparency != transparency || this.values.size() > CACHE_LIMIT) {
+                this.values.clear();
+                this.biomes = biomes;
+                this.transparency = transparency;
+            }
+        }
+
+        float transparency(final int quartX, final int quartY, final int quartZ) {
+            final long key = BlockPos.asLong(quartX, quartY, quartZ);
+            if (this.values.containsKey(key)) return this.values.get(key);
+            final float value = this.biomes.getNoiseBiome(quartX, quartY, quartZ).unwrapKey()
+                .map(this.transparency::get).orElse(SURFACE_TRANSPARENCY);
+            this.values.put(key, value);
+            return value;
+        }
     }
 }

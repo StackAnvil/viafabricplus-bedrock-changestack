@@ -9,6 +9,8 @@ import com.viaversion.viafabricplus.bedrock.block.BedrockSodiumLightData;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockSodiumFluidQuad;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockTerrainLight;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockWaterSurface;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -26,7 +28,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
-/** Sodium's fluid quads with the same native water surface as {@code MixinBedrockWaterSurface}. */
+/** Sodium's fluid quads with the same native water faces as {@code MixinBedrockWaterSurface}. */
 @Pseudo
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.DefaultFluidRenderer", remap = false)
 public abstract class MixinSodiumWaterSurface {
@@ -48,13 +50,27 @@ public abstract class MixinSodiumWaterSurface {
         } else {
             still = direction == Direction.DOWN;
         }
-        for (int i = 0; i < 4; i++) {
-            this.quadColors[i] = BedrockWaterSurface.color(this.quadColors[i], still);
-        }
-        if (direction != Direction.UP) return;
-        // Native top faces take the averaged light of the cells above and no corner shading.
         final BedrockSodiumFluidQuad vertices = (BedrockSodiumFluidQuad) quad;
         final int[] light = ((BedrockSodiumLightData) lightData).viaFabricPlusBedrock$light();
+        final ClientLevel biomes = Minecraft.getInstance().level;
+        final float share = direction.getAxis().isHorizontal() ? BedrockWaterSurface.SIDE_TRANSPARENCY : 1F;
+        for (int i = 0; i < 4; i++) {
+            final int cornerX = Math.round(vertices.getX(i));
+            final int cornerZ = Math.round(vertices.getZ(i));
+            final float transparency = share * BedrockWaterSurface.vertexTransparency(biomes, position.getX() + cornerX, position.getY(), position.getZ() + cornerZ);
+            this.quadColors[i] = BedrockWaterSurface.color(this.quadColors[i], still, transparency);
+        }
+        if (direction != Direction.UP) {
+            // Native side and bottom faces take the flat light of the cell they face and a fixed shade, without AO.
+            final int faceLight = LightCoordsUtil.getLightCoords(level, position.relative(direction));
+            final float shade = direction == Direction.DOWN ? BedrockWaterSurface.BOTTOM_SHADE : BedrockWaterSurface.SIDE_SHADE;
+            for (int i = 0; i < 4; i++) {
+                light[i] = faceLight;
+                this.brightness[i] = shade;
+            }
+            return;
+        }
+        // Native top faces take the averaged light of the cells above and no corner shading.
         final BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
         final int[] cells = new int[4];
         for (int i = 0; i < 4; i++) {

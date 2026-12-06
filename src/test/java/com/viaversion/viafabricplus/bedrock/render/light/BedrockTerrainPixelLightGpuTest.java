@@ -63,8 +63,8 @@ final class BedrockTerrainPixelLightGpuTest {
             for (int i = 0; i < light.capacity(); i++) light.put(i, (byte) -1);
             final int full = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(15, 15));
             final float[] alphas = {
-                ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, true)) / 255F,
-                ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, false)) / 255F,
+                ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, true, BedrockWaterSurface.SURFACE_TRANSPARENCY)) / 255F,
+                ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, false, BedrockWaterSurface.SURFACE_TRANSPARENCY)) / 255F,
                 1F};
             final int columns = 32;
             final ByteBuffer quads = stack.calloc(alphas.length * columns * 6 * VERTEX);

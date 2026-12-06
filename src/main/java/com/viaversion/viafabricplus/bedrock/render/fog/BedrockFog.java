@@ -7,9 +7,11 @@ package com.viaversion.viafabricplus.bedrock.render.fog;
 
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockWaterSurface;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEndSkyTexture;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -70,8 +72,14 @@ public final class BedrockFog {
             owner = listener;
             clearFrame();
             final long generation = SESSION.begin();
+            BedrockWaterSurface.biomeTransparency(Map.of());
             ClientPlayNetworking.registerReceiver(FogPayload.TYPE, (payload, context) -> {
-                if (client.getConnection() == listener) SESSION.accept(generation, payload.state());
+                if (client.getConnection() != listener || !SESSION.accept(generation, payload.state())) return;
+                final Map<String, Float> transparency = payload.state().waterOpacity();
+                if (transparency.isEmpty() && !BedrockWaterSurface.hasBiomeTransparency()) return;
+                BedrockWaterSurface.biomeTransparency(transparency);
+                // Water meshed before the payload arrived still carries the default transparency.
+                if (client.level != null) client.levelExtractor.allChanged();
             });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
@@ -80,6 +88,7 @@ public final class BedrockFog {
                 owner = null;
                 clearFrame();
                 SESSION.clear();
+                BedrockWaterSurface.biomeTransparency(Map.of());
                 BedrockEndSkyTexture.clear();
             }
         }));
