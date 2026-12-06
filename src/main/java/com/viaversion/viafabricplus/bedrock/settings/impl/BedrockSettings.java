@@ -29,6 +29,7 @@ import com.viaversion.viafabricplus.bedrock.settings.base.CaptionDuration;
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelPreset;
 import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
+import com.viaversion.viafabricplus.bedrock.settings.base.FractionSetting;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeCookingControlStyle;
 import com.viaversion.viafabricplus.bedrock.settings.base.ResourcePackDownloads;
 
@@ -62,11 +63,13 @@ public final class BedrockSettings {
     private final BooleanSetting nativeSidebar;
     private final EnumSetting<NativeCookingControlStyle> nativeCookingControls;
     private final ParticleViewDistanceSetting particleViewDistance;
+    private final FractionSetting hudTextBackgroundOpacity;
     private final BooleanSetting captions;
     private final BooleanSetting hideOwnCaptions;
     private final BooleanSetting hideAmbientCaptions;
     private final EnumSetting<CaptionDuration> captionDuration;
     private final EnumSetting<CaptionPosition> captionPosition;
+    private final BooleanSetting screenAnimations;
     private final List<FeelPreset.Choice> feelChoices;
     private final EnumSetting<ResourcePackDownloads> resourcePackDownloads;
 
@@ -93,13 +96,18 @@ public final class BedrockSettings {
         this.nativeCookingControls = group.registerEnum("native_cooking_controls", NativeCookingControlStyle.MOUSE_AND_KEYBOARD);
         this.particleViewDistance = new ParticleViewDistanceSetting();
         group.register("particle_view_distance", this.particleViewDistance);
+        // Native options.txt gfx_hud_text_background_opacity, 0.6 in a 1.26.60.5 profile.
+        this.hudTextBackgroundOpacity = new FractionSetting("hud_text_background_opacity", .6F) {};
+        group.register("hud_text_background_opacity", this.hudTextBackgroundOpacity);
         this.captions = group.registerBoolean("captions", false);
         this.hideOwnCaptions = group.registerBoolean("hide_own_captions", false);
         this.hideAmbientCaptions = group.registerBoolean("hide_ambient_captions", false);
         this.captionDuration = group.registerEnum("caption_duration", CaptionDuration.ONE_AND_A_HALF_SECONDS);
         this.captionPosition = group.registerEnum("caption_position", CaptionPosition.TOP_RIGHT);
-        // Only choices with a Java Edition counterpart belong here. Sizing, cooking control,
-        // particle and caption preferences stay independent of the presets.
+        // Native options.txt screen_animations, 1 in a 1.26.60.5 profile.
+        this.screenAnimations = group.registerBoolean("screen_animations", true);
+        // Only choices with a Java Edition counterpart belong here. Sizing, cooking control, particle,
+        // caption, text background and screen animation preferences stay independent of the presets.
         this.feelChoices = List.of(
             new FeelPreset.Choice(this.nativeInventoryScreens, true),
             new FeelPreset.Choice(this.bedrockFonts, true),
@@ -155,11 +163,15 @@ public final class BedrockSettings {
 
     public ParticleViewDistanceSetting particleViewDistance() { return this.particleViewDistance; }
 
+    public FractionSetting hudTextBackgroundOpacity() { return this.hudTextBackgroundOpacity; }
+
     public BooleanSetting captions() { return this.captions; }
     public BooleanSetting hideOwnCaptions() { return this.hideOwnCaptions; }
     public BooleanSetting hideAmbientCaptions() { return this.hideAmbientCaptions; }
     public EnumSetting<CaptionDuration> captionDuration() { return this.captionDuration; }
     public EnumSetting<CaptionPosition> captionPosition() { return this.captionPosition; }
+
+    public BooleanSetting screenAnimations() { return this.screenAnimations; }
 
     public BooleanSetting replaceDefaultPort() {
         return this.replaceDefaultPort;

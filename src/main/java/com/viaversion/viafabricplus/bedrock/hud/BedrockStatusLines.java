@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenView;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
@@ -24,8 +25,6 @@ import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
  */
 public final class BedrockStatusLines {
 
-    /** The image's authored 0.7 alpha is replaced by #hud_text_background_alpha, the 0.6 default text background opacity. */
-    static final float BACKGROUND_OPACITY = .6F;
     static final int PADDING_X = 6;
     static final int PADDING_Y = 2;
 
@@ -44,7 +43,8 @@ public final class BedrockStatusLines {
         if (texts.isEmpty()) return;
         final var font = client.font;
         final var boxes = layout(texts.stream().map(font::width).toList(), font.lineHeight);
-        final int background = Math.round(BACKGROUND_OPACITY * 255F) << 24;
+        // The image's authored 0.7 alpha is replaced by #hud_text_background_alpha, the text background opacity option.
+        final int background = Math.round(ViaFabricPlusBedrock.impl().settings().hudTextBackgroundOpacity().value() * 255F) << 24;
         final var viewport = NativeUiViewport.current();
         graphics.pose().pushMatrix();
         try {

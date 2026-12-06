@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.death;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.DeathScreenAccess;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -14,15 +15,18 @@ import net.minecraft.network.chat.Component;
 /**
  * Projects the Bedrock death screen stages onto Java's death screen controls.
  *
- * <p>The keyboard and mouse layout shows the reason after 500 ms and the buttons after 1000 ms. Non-hardcore
+ * <p>The keyboard and mouse layout shows the reason after 500 ms and the buttons after 1000 ms. Without screen
+ * animations, native skips the OverlayStart wait, so the reason shows at once and the buttons after 500 ms. Non-hardcore
  * worlds offer Respawn and Game menu; hardcore worlds offer Exit world first and Spectate world second. A
  * respawn request hides both, then shows a progress line until the player is alive.</p>
  */
 public final class BedrockDeathScreenStages {
-    /** Java client ticks before the reason appears (native ContentPrompt). */
+    /** Java client ticks before the reason appears (native ContentPrompt) with screen animations. */
     public static final int MESSAGE_TICKS = 10;
-    /** Java client ticks before the buttons appear and accept input (native ContentButton). */
+    /** Java client ticks before the buttons appear and accept input (native ContentButton) with screen animations. */
     public static final int BUTTON_TICKS = 20;
+    /** ContentPrompt waits 500 ms before ContentButton whether or not screen animations are on. */
+    private static final int PROMPT_TICKS = BUTTON_TICKS - MESSAGE_TICKS;
     /** The DOM button 3 that opens the native game menu is the first extra (back) mouse button. */
     public static final int GAME_MENU_MOUSE_BUTTON = InputConstants.MOUSE_BUTTON_4;
 
@@ -63,11 +67,23 @@ public final class BedrockDeathScreenStages {
     }
 
     public static boolean messageShown(final DeathScreen screen, final boolean pending) {
-        return !pending && ((DeathScreenAccess) screen).bedrockDeathDelay() >= MESSAGE_TICKS;
+        return !pending && ((DeathScreenAccess) screen).bedrockDeathDelay() >= messageTicks(screenAnimations());
     }
 
     public static boolean buttonsShown(final DeathScreen screen, final boolean pending) {
-        return !pending && ((DeathScreenAccess) screen).bedrockDeathDelay() >= BUTTON_TICKS;
+        return !pending && ((DeathScreenAccess) screen).bedrockDeathDelay() >= messageTicks(screenAnimations()) + PROMPT_TICKS;
+    }
+
+    /** Native OverlayStart waits 500 ms for ContentPrompt only while screen animations are on. */
+    static int messageTicks(final boolean animated) {
+        return animated ? MESSAGE_TICKS : 0;
+    }
+
+    /** The native gameplay router reads the option on every stage change, so a change applies to an open screen. */
+    public static boolean screenAnimations() {
+        final ViaFabricPlusBedrock addon = ViaFabricPlusBedrock.impl();
+        // Before the add-on initializes, use the native default.
+        return addon == null || addon.settings().screenAnimations().isActive();
     }
 
     /** Native selects this progress text by world mode, including a hardcore spectate request. */

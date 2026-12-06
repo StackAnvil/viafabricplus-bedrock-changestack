@@ -104,7 +104,7 @@ public final class BedrockDeathScreenView implements AutoCloseable {
      * resources are released until the screen draws again, which a respawned player's screen never does.
      */
     public void hidden() {
-        this.motion.enter(Stage.BACKGROUND, Util.getMillis());
+        this.motion.enter(Stage.BACKGROUND, Util.getMillis(), BedrockDeathScreenStages.screenAnimations());
         this.returning = true;
         this.pressed = null;
         this.close();
@@ -126,7 +126,7 @@ public final class BedrockDeathScreenView implements AutoCloseable {
         } else {
             next = Stage.OVERLAY_START;
         }
-        this.motion.enter(next, now);
+        this.motion.enter(next, now, BedrockDeathScreenStages.screenAnimations());
     }
 
     // Layout ------------------------------------------------------------------------------------------------------------

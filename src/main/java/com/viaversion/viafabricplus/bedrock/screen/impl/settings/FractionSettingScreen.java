@@ -5,19 +5,18 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.impl.settings;
 
-import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
+import com.viaversion.viafabricplus.bedrock.settings.base.FractionSetting;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import net.raphimc.viabedrock.api.model.NativeParticleRange;
 import org.jspecify.annotations.NonNull;
 
-public final class ParticleViewDistanceScreen extends VFPScreen {
-    private final ParticleViewDistanceSetting setting;
+public final class FractionSettingScreen extends VFPScreen {
+    private final FractionSetting setting;
 
-    public ParticleViewDistanceScreen(final ParticleViewDistanceSetting setting) {
+    public FractionSettingScreen(final FractionSetting setting) {
         super(setting.name(), true);
         this.setting = setting;
     }
@@ -26,10 +25,10 @@ public final class ParticleViewDistanceScreen extends VFPScreen {
     protected void init() {
         super.init();
         final int sliderWidth = Math.min(300, this.width - 40);
-        this.addRenderableWidget(new DistanceSlider((this.width - sliderWidth) / 2, this.height / 2 - 10,
+        this.addRenderableWidget(new FractionSlider((this.width - sliderWidth) / 2, this.height / 2 - 10,
                 sliderWidth, this.setting));
         this.addFooter(Button.builder(Component.translatable("controls.reset"), _ -> {
-            this.setting.set(NativeParticleRange.DEFAULT_VIEW_DISTANCE);
+            this.setting.set(this.setting.defaultValue());
             this.rebuildWidgets();
         }).build(), Button.builder(Component.translatable("gui.done"), _ -> this.onClose()).build());
     }
@@ -41,10 +40,10 @@ public final class ParticleViewDistanceScreen extends VFPScreen {
         this.renderScreenTitle(graphics);
     }
 
-    private static final class DistanceSlider extends AbstractSliderButton {
-        private final ParticleViewDistanceSetting setting;
+    private static final class FractionSlider extends AbstractSliderButton {
+        private final FractionSetting setting;
 
-        private DistanceSlider(final int x, final int y, final int width, final ParticleViewDistanceSetting setting) {
+        private FractionSlider(final int x, final int y, final int width, final FractionSetting setting) {
             super(x, y, width, 20, Component.empty(), setting.value());
             this.setting = setting;
             this.updateMessage();

@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.impl.settings;
 
-import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
+import com.viaversion.viafabricplus.bedrock.settings.base.FractionSetting;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;
 import net.minecraft.ChatFormatting;
@@ -14,10 +14,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.NonNull;
 
-public final class ParticleViewDistanceEntry extends VFPListEntry {
-    private final ParticleViewDistanceSetting setting;
+public final class FractionSettingEntry extends VFPListEntry {
+    private final FractionSetting setting;
 
-    public ParticleViewDistanceEntry(final ParticleViewDistanceSetting setting) { this.setting = setting; }
+    public FractionSettingEntry(final FractionSetting setting) { this.setting = setting; }
 
     @Override
     public @NonNull Component getNarration() {
@@ -26,7 +26,7 @@ public final class ParticleViewDistanceEntry extends VFPListEntry {
 
     @Override
     public void mappedMouseClicked() {
-        new ParticleViewDistanceScreen(this.setting).open(Minecraft.getInstance().gui.screen());
+        new FractionSettingScreen(this.setting).open(Minecraft.getInstance().gui.screen());
     }
 
     @Override

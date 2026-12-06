@@ -26,18 +26,23 @@ public final class BedrockDeathScreenMotion {
 
     public Stage stage() { return this.stage; }
 
-    /** Applies the CSS of a new stage at {@code now}. Transitions start from the values shown at that time. */
-    public void enter(final Stage next, final long now) {
+    /**
+     * Applies the CSS of a new stage at {@code now}. Transitions start from the values shown at that time. Without
+     * screen animations the wrapper loses its animationEnabled class and with it every transition duration. The
+     * secondary button's transition-delay is not gated by that class, so its value still changes after the delay.
+     */
+    public void enter(final Stage next, final long now, final boolean animated) {
         if (next == this.stage) return;
         this.stage = next;
-        final boolean jump = next == Stage.START;
+        final boolean jump = next == Stage.START || !animated;
+        final long content = animated ? CONTENT_FADE : 0;
         this.wrapper.to(next == Stage.START ? 0 : 1, now, jump ? 0 : WRAPPER_FADE, 0, Easing.EASE);
         this.background.to(next == Stage.START ? BACKGROUND_START : 1, now, jump ? 0 : BACKGROUND_SHRINK, 0, Easing.EASE);
         final boolean buttons = next == Stage.CONTENT_BUTTON || next == Stage.CONTENT_BUTTON_INSTANT;
-        this.message.to(buttons || next == Stage.CONTENT_PROMPT ? 1 : 0, now, CONTENT_FADE, 0, Easing.EASE_IN_OUT);
-        this.primary.to(buttons ? 1 : 0, now, CONTENT_FADE, 0, Easing.EASE_IN_OUT);
-        this.secondary.to(buttons ? 1 : 0, now, CONTENT_FADE, next == Stage.CONTENT_BUTTON ? SECONDARY_DELAY : 0, Easing.EASE_IN_OUT);
-        this.progress.to(next == Stage.RESPAWNING ? 1 : 0, now, CONTENT_FADE, 0, Easing.EASE_IN_OUT);
+        this.message.to(buttons || next == Stage.CONTENT_PROMPT ? 1 : 0, now, content, 0, Easing.EASE_IN_OUT);
+        this.primary.to(buttons ? 1 : 0, now, content, 0, Easing.EASE_IN_OUT);
+        this.secondary.to(buttons ? 1 : 0, now, content, next == Stage.CONTENT_BUTTON ? SECONDARY_DELAY : 0, Easing.EASE_IN_OUT);
+        this.progress.to(next == Stage.RESPAWNING ? 1 : 0, now, content, 0, Easing.EASE_IN_OUT);
     }
 
     public float wrapperOpacity(final long now) { return this.wrapper.value(now); }
@@ -67,7 +72,7 @@ public final class BedrockDeathScreenMotion {
         void to(final float target, final long now, final long duration, final long delay, final Easing easing) {
             // An unchanged value starts no transition; a style without one ends the running transition.
             if (target == this.to) {
-                if (duration <= 0) {
+                if (duration <= 0 && delay <= 0) {
                     this.from = target;
                     this.duration = 0;
                 }
@@ -83,8 +88,9 @@ public final class BedrockDeathScreenMotion {
 
         float value(final long now) {
             final long elapsed = now - this.start - this.delay;
+            // A zero duration with a delay still changes the value, at the end of the delay.
+            if (elapsed < 0) return this.from;
             if (this.duration <= 0 || elapsed >= this.duration) return this.to;
-            if (elapsed <= 0) return this.from;
             return this.from + (this.to - this.from) * this.easing.apply(elapsed / (float) this.duration);
         }
     }
