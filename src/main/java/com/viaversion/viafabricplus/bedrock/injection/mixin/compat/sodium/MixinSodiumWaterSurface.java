@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.sodium;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.block.BedrockSodiumLightData;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockSodiumFluidQuad;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockTerrainLight;
@@ -22,6 +24,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,6 +37,8 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 public abstract class MixinSodiumWaterSurface {
     @Shadow @Final private int[] quadColors;
     @Shadow @Final private float[] brightness;
+    /** Whether the top face that updateQuad prepared last may draw its underside. */
+    @Unique private boolean bedrock$topUnderside = true;
 
     // Sodium converts the colors to ABGR before this point; the change scales all three color channels alike and
     // replaces only the alpha byte, which is the top byte in both layouts.
@@ -42,7 +47,11 @@ public abstract class MixinSodiumWaterSurface {
                                     @Coerce final Object lighter, final Direction direction, @Coerce final Object facing,
                                     final float faceBrightness, @Coerce final Object colorProvider, final FluidState fluid,
                                     final CallbackInfo ci, final int normal, @Coerce final Object lightData) {
-        if (!BedrockTerrainLight.active() || !fluid.is(FluidTags.WATER)) return;
+        final boolean nativeWater = BedrockTerrainLight.active() && fluid.is(FluidTags.WATER);
+        if (direction == Direction.UP) {
+            this.bedrock$topUnderside = !nativeWater || BedrockWaterSurface.drawsTopUnderside(level.getBlockState(position.above()));
+        }
+        if (!nativeWater) return;
         final boolean still;
         if (direction == Direction.UP) {
             final Vec3 flow = fluid.getFlow(level, position);
@@ -82,6 +91,28 @@ public abstract class MixinSodiumWaterSurface {
             }
             light[i] = BedrockWaterSurface.topVertexLight(cells[0], cells[1], cells[2], cells[3]);
             this.brightness[i] = faceBrightness;
+        }
+    }
+
+    // Sodium draws a source block's underside only when a flood fill through its neighbours reaches open space from both
+    // sides (exposure 3). Native draws it whenever the block above does not hide it, for example under glass.
+    @WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/pipeline/DefaultFluidRenderer;getUpFaceExposureByNeighbors(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/material/FluidState;)I"))
+    private int nativeTopExposure(@Coerce final Object renderer, final BlockAndTintGetter level, final BlockPos position,
+                                  final FluidState fluid, final Operation<Integer> original) {
+        if (BedrockTerrainLight.active() && fluid.is(FluidTags.WATER)
+            && BedrockWaterSurface.drawsTopUnderside(level.getBlockState(position.above()))) {
+            return 3;
+        }
+        return original.call(renderer, level, position, fluid);
+    }
+
+    // The second quad of render's top face is its flipped underside; updateQuad runs once before both.
+    @WrapOperation(method = "render", at = @At(value = "INVOKE", ordinal = 1, target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/pipeline/DefaultFluidRenderer;writeQuad(Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/buffers/ChunkModelBuilder;Lnet/caffeinemc/mods/sodium/client/render/chunk/translucent_sorting/TranslucentGeometryCollector;Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/material/Material;Lnet/minecraft/core/BlockPos;Lnet/caffeinemc/mods/sodium/client/model/quad/ModelQuadView;Lnet/caffeinemc/mods/sodium/client/model/quad/properties/ModelQuadFacing;Z)V"))
+    private void nativeTopUnderside(@Coerce final Object renderer, @Coerce final Object builder, @Coerce final Object collector,
+                                    @Coerce final Object material, final BlockPos offset, @Coerce final Object quad,
+                                    @Coerce final Object facing, final boolean flip, final Operation<Void> original) {
+        if (this.bedrock$topUnderside) {
+            original.call(renderer, builder, collector, material, offset, quad, facing, flip);
         }
     }
 }

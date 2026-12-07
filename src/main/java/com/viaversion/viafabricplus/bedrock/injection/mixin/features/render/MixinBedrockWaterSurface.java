@@ -55,7 +55,8 @@ public abstract class MixinBedrockWaterSurface {
             colors[i] = BedrockWaterSurface.color(color, still, bedrock$transparency(position, cornerX, cornerZ, 1F));
             light[i] = this.bedrock$topLight(level, position, cornerX, cornerZ);
         }
-        bedrock$face(builder, vertices, colors, light, addBackFace);
+        // Native draws the underside only when the block directly above does not hide the surface.
+        bedrock$face(builder, vertices, colors, light, BedrockWaterSurface.drawsTopUnderside(level.getBlockState(position.above())));
     }
 
     @WrapOperation(method = "tesselate", at = @At(value = "INVOKE", target = ADD_FACE, ordinal = 1))

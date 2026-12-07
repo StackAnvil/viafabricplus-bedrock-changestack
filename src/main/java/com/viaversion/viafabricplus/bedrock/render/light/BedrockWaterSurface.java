@@ -15,6 +15,7 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -26,9 +27,11 @@ import java.util.Map;
  * moves the transparency toward opaque with camera distance, which the add-on's terrain shaders reproduce in
  * {@code bedrock_water.glsl} from the alpha that {@link #color} encodes.
  * <p>
- * The transparency is the biome's {@code surface_opacity}, averaged per vertex over the 16 by 16 columns centered on
- * the vertex, so it ramps over 16 blocks at a biome border like native. Side and bottom faces take the flat light of
- * the cell they face and a fixed native shade instead of Java's directional shade; sides also draw more transparent.
+ * The transparency is the biome's {@code surface_opacity}, averaged per vertex over the 16 by 16 columns from
+ * {@code x - 7} and {@code z - 7}, so it ramps over 16 blocks at a biome border and reaches its midpoint one block
+ * before the border like native. Side and bottom faces take the flat light of the cell they face and a fixed native
+ * shade instead of Java's directional shade; sides also draw more transparent. The top face's underside is drawn only
+ * when the block above the water does not hide it.
  */
 public final class BedrockWaterSurface {
     /** The native default {@code surface_opacity} for biomes whose client definition does not set one. */
@@ -38,8 +41,10 @@ public final class BedrockWaterSurface {
     /** The native shade of side faces, which does not depend on their direction. */
     public static final float SIDE_SHADE = 0.57F;
     /** The native shade of bottom faces. */
-    public static final float BOTTOM_SHADE = 0.65F;
-    private static final int BLEND_RADIUS = 8;
+    public static final float BOTTOM_SHADE = 0.5F;
+    /** The first and last blended column relative to the vertex, inclusive. */
+    private static final int BLEND_MIN = -7;
+    private static final int BLEND_MAX = 8;
     private static final int CACHE_LIMIT = 4096;
     private static volatile Map<ResourceKey<Biome>, Float> biomeTransparency = Map.of();
     private static final ThreadLocal<Cache> CACHE = ThreadLocal.withInitial(Cache::new);
@@ -68,7 +73,7 @@ public final class BedrockWaterSurface {
 
     /**
      * The native transparency at a water vertex: the mean {@code surface_opacity} of the 16 by 16 columns from
-     * {@code x - 8} and {@code z - 8}, read from the biome cells at the vertex height.
+     * {@code x - 7} to {@code x + 8} and {@code z - 7} to {@code z + 8}, read from the biome cells at the vertex height.
      */
     public static float vertexTransparency(final @Nullable BiomeResolver biomes, final int x, final int y, final int z) {
         final Map<ResourceKey<Biome>, Float> transparency = biomeTransparency;
@@ -77,18 +82,28 @@ public final class BedrockWaterSurface {
         cache.reset(biomes, transparency);
         final int quartY = QuartPos.fromBlock(y);
         float sum = 0F;
-        for (int quartX = QuartPos.fromBlock(x - BLEND_RADIUS); quartX <= QuartPos.fromBlock(x + BLEND_RADIUS - 1); quartX++) {
+        for (int quartX = QuartPos.fromBlock(x + BLEND_MIN); quartX <= QuartPos.fromBlock(x + BLEND_MAX); quartX++) {
             final int columnsX = overlap(x, quartX);
-            for (int quartZ = QuartPos.fromBlock(z - BLEND_RADIUS); quartZ <= QuartPos.fromBlock(z + BLEND_RADIUS - 1); quartZ++) {
+            for (int quartZ = QuartPos.fromBlock(z + BLEND_MIN); quartZ <= QuartPos.fromBlock(z + BLEND_MAX); quartZ++) {
                 sum += columnsX * overlap(z, quartZ) * cache.transparency(quartX, quartY, quartZ);
             }
         }
-        return sum / (4F * BLEND_RADIUS * BLEND_RADIUS);
+        final int columns = BLEND_MAX - BLEND_MIN + 1;
+        return sum / (columns * columns);
     }
 
     private static int overlap(final int vertex, final int quart) {
         final int start = QuartPos.toBlock(quart);
-        return Math.min(vertex + BLEND_RADIUS, start + 4) - Math.max(vertex - BLEND_RADIUS, start);
+        return Math.min(vertex + BLEND_MAX + 1, start + 4) - Math.max(vertex + BLEND_MIN, start);
+    }
+
+    /**
+     * Whether native draws the underside of a water top face below {@code above}. Native omits it under a block that
+     * hides the surface, while Java also draws it when one of the eight cells beside that block is open. Sodium draws a
+     * source block's underside only when its neighbours expose it.
+     */
+    public static boolean drawsTopUnderside(final BlockState above) {
+        return !above.isSolidRender();
     }
 
     /**

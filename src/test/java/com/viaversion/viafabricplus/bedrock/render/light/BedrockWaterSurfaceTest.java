@@ -1,17 +1,22 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
 import java.util.Map;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockWaterSurfaceTest {
     @Test
@@ -52,18 +57,37 @@ class BedrockWaterSurfaceTest {
     }
 
     @Test
-    void waterTransparencyRampsOverSixteenBlocksAcrossABiomeBorder() {
-        // Native pools crossing from plains into a warm ocean at x 3864 ramp from 0.65 to 0.55 between x 3856 and 3872.
+    void waterUndersideIsHiddenOnlyByAnOpaqueBlockDirectlyAbove() {
+        // Sealed native tanks let 0.37 of the background through from below, the same as one layer from above;
+        // under air or glass they let 0.14 through, so the underside of the top face was drawn as a second layer.
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        assertFalse(BedrockWaterSurface.drawsTopUnderside(Blocks.STONE.defaultBlockState()));
+        assertTrue(BedrockWaterSurface.drawsTopUnderside(Blocks.AIR.defaultBlockState()));
+        assertTrue(BedrockWaterSurface.drawsTopUnderside(Blocks.GLASS.defaultBlockState()));
+    }
+
+    @Test
+    void waterTransparencyRampIsHalfwayOneBlockBeforeABiomeBorderOnBothAxes() {
+        // Native pools crossing desert to warm ocean borders on both axes fit a 16-column box from x - 7 to x + 8:
+        // across a border at x 0 the vertex transparency leaves 0.65 after x -9, is halfway at x -1 and is 0.55 from x 7.
         BedrockWaterSurface.biomeTransparency(Map.of("minecraft:warm_ocean", 0.55F));
         try {
-            final ResourceKey<Biome> plains = ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace("plains"));
+            final ResourceKey<Biome> desert = ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace("desert"));
             final ResourceKey<Biome> warmOcean = ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace("warm_ocean"));
-            final BiomeResolver biomes = (quartX, quartY, quartZ) ->
-                Holder.Reference.createStandAlone(null, quartX < 0 ? plains : warmOcean);
-            assertEquals(0.65F, BedrockWaterSurface.vertexTransparency(biomes, -8, 62, 5), 1E-6F);
-            assertEquals(0.625F, BedrockWaterSurface.vertexTransparency(biomes, -4, 62, 5), 1E-6F);
-            assertEquals(0.60F, BedrockWaterSurface.vertexTransparency(biomes, 0, 62, 5), 1E-6F);
-            assertEquals(0.55F, BedrockWaterSurface.vertexTransparency(biomes, 8, 62, 5), 1E-6F);
+            final BiomeResolver alongX = (quartX, quartY, quartZ) ->
+                Holder.Reference.createStandAlone(null, quartX < 0 ? desert : warmOcean);
+            assertEquals(0.65F, BedrockWaterSurface.vertexTransparency(alongX, -9, 62, 5), 1E-6F);
+            assertEquals(0.625F, BedrockWaterSurface.vertexTransparency(alongX, -5, 62, 5), 1E-6F);
+            assertEquals(0.60F, BedrockWaterSurface.vertexTransparency(alongX, -1, 62, 5), 1E-6F);
+            assertEquals(0.55F, BedrockWaterSurface.vertexTransparency(alongX, 7, 62, 5), 1E-6F);
+            // The box sits on the same side of the vertex along z, so with the warm ocean at negative z the ramp is
+            // still halfway at z -1.
+            final BiomeResolver alongZ = (quartX, quartY, quartZ) ->
+                Holder.Reference.createStandAlone(null, quartZ < 0 ? warmOcean : desert);
+            assertEquals(0.55F, BedrockWaterSurface.vertexTransparency(alongZ, 5, 62, -9), 1E-6F);
+            assertEquals(0.60F, BedrockWaterSurface.vertexTransparency(alongZ, 5, 62, -1), 1E-6F);
+            assertEquals(0.65F, BedrockWaterSurface.vertexTransparency(alongZ, 5, 62, 7), 1E-6F);
         } finally {
             BedrockWaterSurface.biomeTransparency(Map.of());
         }
