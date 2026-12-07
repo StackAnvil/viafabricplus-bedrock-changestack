@@ -32,7 +32,9 @@ import org.lwjgl.system.MemoryStack;
  * <p>Blocks that native draws with a dedicated block shape (see {@link NativeInventoryBlockIcon#blockShaded}) instead
  * carry the block face shades: up 1.0, north and south 0.8, west and east 0.6. Paired 2608 x 1488 captures of 11 such
  * icons give medians of 0.60 to 0.61 and 0.80 to 0.81, and the carpet, pressure plate, daylight detector, cactus, snow
- * layer and stairs keep the UI table.
+ * layer and stairs keep the UI table. Native draws some faces of these shapes without a face shade, such as the
+ * composter's inner walls. Their model elements set {@code shade_direction_override} to up, which Java honors only for
+ * placed blocks, so these icons draw such quads with an up normal (see {@link #faceShadeOverrides}).
  */
 public final class NativeInventoryItemShading {
     /** Native vertex shades of up, east-west and north-south faces, after 8-bit truncation. */
@@ -51,6 +53,7 @@ public final class NativeInventoryItemShading {
      */
     static final Vector3f UNLIT = new Vector3f(0, 0, 10);
     private static GpuBuffer unlitLights;
+    private static boolean faceShadeOverrides;
 
     private NativeInventoryItemShading() {
     }
@@ -99,6 +102,16 @@ public final class NativeInventoryItemShading {
         }
         RenderSystem.setShaderLights(lights.slice());
         return true;
+    }
+
+    /** Whether the GUI atlas item being drawn takes each quad's shade direction override as its normal. */
+    public static boolean faceShadeOverrides() {
+        return faceShadeOverrides;
+    }
+
+    /** Set while the GUI atlas draws a block-shaded item, so its quads follow their shade direction overrides. */
+    public static void setFaceShadeOverrides(final boolean enabled) {
+        faceShadeOverrides = enabled;
     }
 
     /** Binds lights that leave front-lit atlas items unshaded, like native's unlit UI item materials. */

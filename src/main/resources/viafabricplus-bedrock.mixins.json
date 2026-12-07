@@ -28,6 +28,7 @@
     "features.render.MixinNativeGuiItemExtraction",
     "features.render.MixinNativeGuiItemAtlas",
     "features.render.MixinNativeGuiItemShading",
+    "features.render.MixinNativeGuiFaceShadeOverride",
     "features.render.MixinNativeGuiBlockIcon",
     "features.render.MixinNativeBannerColor",
     "features.render.ItemStackRenderStateAccess",

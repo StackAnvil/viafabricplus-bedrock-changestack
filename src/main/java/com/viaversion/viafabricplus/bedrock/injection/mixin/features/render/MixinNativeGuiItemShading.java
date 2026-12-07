@@ -15,6 +15,8 @@ import net.minecraft.client.gui.render.GuiItemAtlas;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Shades block items in the GUI item atlas like native UI items, with the block face shades for dedicated block shapes;
@@ -34,9 +36,17 @@ public abstract class MixinNativeGuiItemShading {
             NativeInventoryItemShading.setupUnlit();
             return;
         }
+        final boolean blockShaded = layer != null && NativeInventoryBlockIcon.blockShaded(layer.stackanvil$quads());
         if (entry != Lighting.Entry.ITEMS_3D || transform == null || !NativeInventoryItemShading.active()
-                || !NativeInventoryItemShading.setup(transform.rotation(), NativeInventoryBlockIcon.blockShaded(layer.stackanvil$quads()))) {
+                || !NativeInventoryItemShading.setup(transform.rotation(), blockShaded)) {
             original.call(lighting, entry);
+            return;
         }
+        NativeInventoryItemShading.setFaceShadeOverrides(blockShaded);
+    }
+
+    @Inject(method = "drawToSlot", at = @At("RETURN"))
+    private void endFaceShadeOverrides(final CallbackInfo ci) {
+        NativeInventoryItemShading.setFaceShadeOverrides(false);
     }
 }
