@@ -50,7 +50,6 @@ final class NativeUiPlayerCameraTest {
         assertEquals(21.033003F, state.xRot, .00001F);
         assertEquals(-18.84F, state.yRot, .00001F);
         assertEquals(-18.84F, state.bodyRot, .00001F);
-        assertEquals(-37.68F, context.yaw(), .00001F);
         context.camera(5, 9);
         context.scoped(() -> { BedrockGuiActorContext.extracted(state); return null; });
         assertEquals(5, state.xRot);

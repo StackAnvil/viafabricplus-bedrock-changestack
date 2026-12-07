@@ -421,16 +421,14 @@ public final class BedrockPlayerSkins {
             queries.put("is_swimming", state.isVisuallySwimming);
             queries.put("is_riding", state.isPassenger);
             queries.put("is_alive", true);
-            queries.put("target_x_rotation", state.xRot);
-            queries.put("head_x_rotation", BedrockPlayerQueries.headPitch(state.xRot));
-            queries.put("target_y_rotation", gui == null ? targetYaw(state.yRot) : gui.yaw());
+            lookQueries(queries, state);
             queries.put("modified_move_speed", state.walkAnimationSpeed);
             queries.put("modified_distance_moved", state.walkAnimationPos);
             if (gui != null) queries.put("is_in_ui", true);
             final var selection = appearance.serverControllers.select(state.ageInTicks / 20F,
                     actor == null ? Map.of() : actor.properties(), queries,
                     Map.of("is_first_person", 0F, "is_paperdoll", 0F, "map_face_icon", 0F, "attack_time", state.swingAnimation,
-                            "player_x_rotation", state.xRot, "player_y_rotation", gui == null ? state.yRot : gui.yaw(), "gliding_speed_value", Math.max(1, state.speedValue)), Map.of(), true);
+                            "player_x_rotation", state.xRot, "player_y_rotation", state.yRot, "gliding_speed_value", Math.max(1, state.speedValue)), Map.of(), true);
             if (gui != null) { gui.selection(selection); return selection; }
             appearance.serverSelection = selection;
             appearance.selectionAge = state.ageInTicks;
@@ -809,7 +807,7 @@ public final class BedrockPlayerSkins {
                         .variables());
         variables.put("attack_time", state.swingAnimation);
         variables.put("player_x_rotation", state.xRot);
-        variables.put("player_y_rotation", BedrockGuiActorContext.current() == null ? state.yRot : BedrockGuiActorContext.current().yaw());
+        variables.put("player_y_rotation", state.yRot);
         variables.put("gliding_speed_value", Math.max(1, state.speedValue));
         variables.put(
                 "is_holding_right",
@@ -1216,6 +1214,17 @@ public final class BedrockPlayerSkins {
         return Float.isNaN(wrapped) ? -85F : Math.clamp(wrapped, -85F, 85F);
     }
 
+    /**
+     * The head look queries. query.target_y_rotation is the head yaw relative to the body. The inventory preview's
+     * extracted state carries native's cursor head and body yaws, so the preview head turns by their difference as
+     * well, not by the whole actor yaw.
+     */
+    static void lookQueries(final Map<String, Object> queries, final AvatarRenderState state) {
+        queries.put("target_x_rotation", state.xRot);
+        queries.put("head_x_rotation", BedrockPlayerQueries.headPitch(state.xRot));
+        queries.put("target_y_rotation", targetYaw(state.yRot));
+    }
+
     /** The actor queries for one avatar frame. Extract them once and pass them to the pose and its attachables. */
     public static Map<String, Object> actorQueries(final Avatar entity, final AvatarRenderState state, final float partialTick) {
         final Map<String, Object> queries = new HashMap<>();
@@ -1248,9 +1257,7 @@ public final class BedrockPlayerSkins {
                 BedrockActorState.isCharging(entity.getUUID()));
         queries.put("blocking", BedrockActorState.isBlocking(entity.getUUID(), entity.isBlocking()));
         queries.put("shield_blocking_bob", BedrockActorState.shieldBlockingBob(entity.getUUID(), partialTick));
-        queries.put("target_x_rotation", state.xRot);
-        queries.put("head_x_rotation", BedrockPlayerQueries.headPitch(state.xRot));
-        queries.put("target_y_rotation", BedrockGuiActorContext.current() == null ? targetYaw(state.yRot) : BedrockGuiActorContext.current().yaw());
+        lookQueries(queries, state);
         queries.put("body_y_rotation", state.bodyRot);
         queries.put("walk_distance", entity instanceof BedrockWalkingAnimation.Provider walking
                 ? walking.bedrockWalkingAnimation().sample(partialTick) : 0F);

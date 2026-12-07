@@ -33,7 +33,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     private final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
     private BedrockActorAnimation.Playback source, playback;
     private BedrockPlayerControllers.Selection selection;
-    private float pitch, yaw;
+    private float pitch;
     private float bodyYaw, headYaw;
     private float opacity = 1;
     private Matrix4f modelTransform;
@@ -121,7 +121,6 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     public void pose(final float pitch, final float yaw, final float bodyYaw, final float headYaw,
                      final Matrix4fc modelTransform) {
         this.pitch = pitch;
-        this.yaw = yaw;
         this.bodyYaw = bodyYaw;
         this.headYaw = headYaw;
         this.modelTransform = modelTransform == null ? null : new Matrix4f(modelTransform);
@@ -167,8 +166,6 @@ public final class BedrockGuiActorContext implements AutoCloseable {
         }
         return (T) this.resources.computeIfAbsent(identifier, _ -> create.get());
     }
-
-    public float yaw() { return this.yaw; }
 
     public float seconds() { return (System.nanoTime() - this.started) / 1_000_000_000F; }
     public BedrockEmotePlayback.GuiPlayback emote() { return this.emote; }
