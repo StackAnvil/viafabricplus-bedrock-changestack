@@ -53,7 +53,7 @@ public abstract class MixinBedrockWaterSurface {
         for (int i = 0; i < 4; i++) {
             final int cornerX = i >> 1, cornerZ = i == 1 || i == 2 ? 1 : 0;
             colors[i] = BedrockWaterSurface.color(color, still, bedrock$transparency(position, cornerX, cornerZ, 1F));
-            light[i] = this.bedrock$topLight(level, position, cornerX, cornerZ);
+            light[i] = BedrockWaterSurface.topVertexLight(level, position.getX() + cornerX, position.getY() + 1, position.getZ() + cornerZ);
         }
         // Native draws the underside only when the block directly above does not hide the surface.
         bedrock$face(builder, vertices, colors, light, BedrockWaterSurface.drawsTopUnderside(level.getBlockState(position.above())));
@@ -130,16 +130,6 @@ public abstract class MixinBedrockWaterSurface {
                 bedrock$vertex(builder, vertices[i], colors[i], light[i]);
             }
         }
-    }
-
-    private int bedrock$topLight(final BlockAndTintGetter level, final BlockPos position, final int cornerX, final int cornerZ) {
-        final BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
-        final int[] cells = new int[4];
-        for (int i = 0; i < 4; i++) {
-            cell.set(position.getX() + cornerX - 1 + (i & 1), position.getY() + 1, position.getZ() + cornerZ - 1 + (i >> 1));
-            cells[i] = LightCoordsUtil.getLightCoords(level, cell);
-        }
-        return BedrockWaterSurface.topVertexLight(cells[0], cells[1], cells[2], cells[3]);
     }
 
     private static void bedrock$vertex(final VertexConsumer builder, final float[] vertex, final int color, final int lightCoords) {

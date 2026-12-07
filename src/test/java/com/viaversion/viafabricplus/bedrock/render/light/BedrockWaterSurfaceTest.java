@@ -11,7 +11,10 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,25 +22,57 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockWaterSurfaceTest {
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    private static int blockLevel(final BlockState[] blocks, final int... levels) {
+        final int[] light = new int[4];
+        for (int i = 0; i < 4; i++) light[i] = LightCoordsUtil.pack(levels[i], 0);
+        return LightCoordsUtil.block(BedrockWaterSurface.topVertexLight(blocks, light));
+    }
+
+    private static BlockState[] cells(final Block... blocks) {
+        final BlockState[] states = new BlockState[4];
+        for (int i = 0; i < 4; i++) states[i] = blocks[i].defaultBlockState();
+        return states;
+    }
+
     @Test
     void topVertexAveragesTheFourCellsAboveAndRoundsHalfUp() {
+        final BlockState[] open = cells(Blocks.AIR, Blocks.AIR, Blocks.AIR, Blocks.AIR);
         // Native pools under a row of level 9 light: a vertex between the 9 and 8 cells drew level 9, not 8.
-        assertEquals(9, LightCoordsUtil.block(BedrockWaterSurface.topVertexLight(
-            LightCoordsUtil.pack(9, 0), LightCoordsUtil.pack(8, 0), LightCoordsUtil.pack(9, 0), LightCoordsUtil.pack(8, 0))));
+        assertEquals(9, blockLevel(open, 9, 8, 9, 8));
         // One level 9 cell in a level 8 layer: its four vertices average 8.25 and drew level 8.
-        assertEquals(8, LightCoordsUtil.block(BedrockWaterSurface.topVertexLight(
-            LightCoordsUtil.pack(9, 0), LightCoordsUtil.pack(8, 0), LightCoordsUtil.pack(8, 0), LightCoordsUtil.pack(8, 0))));
+        assertEquals(8, blockLevel(open, 9, 8, 8, 8));
         // Below a point light the vertex takes the mean, one level under the brightest cell.
-        assertEquals(12, LightCoordsUtil.block(BedrockWaterSurface.topVertexLight(
-            LightCoordsUtil.pack(13, 0), LightCoordsUtil.pack(12, 0), LightCoordsUtil.pack(12, 0), LightCoordsUtil.pack(11, 0))));
+        assertEquals(12, blockLevel(open, 13, 12, 12, 11));
     }
 
     @Test
     void topVertexAveragesSkyLightSeparately() {
-        final int light = BedrockWaterSurface.topVertexLight(LightCoordsUtil.pack(14, 15), LightCoordsUtil.pack(0, 15),
-            LightCoordsUtil.pack(0, 13), LightCoordsUtil.pack(0, 12));
+        final int light = BedrockWaterSurface.topVertexLight(cells(Blocks.AIR, Blocks.AIR, Blocks.AIR, Blocks.AIR), new int[] {
+            LightCoordsUtil.pack(14, 15), LightCoordsUtil.pack(0, 15), LightCoordsUtil.pack(0, 13), LightCoordsUtil.pack(0, 12)});
         assertEquals(4, LightCoordsUtil.block(light));
         assertEquals(14, LightCoordsUtil.sky(light));
+    }
+
+    @Test
+    void topVertexBesideAWallKeepsTheLightOfTheOpenCells() {
+        // A one-block tank under an open or glass top with a glowstone or sea lantern background has level 14 above
+        // the water and solid blocks beside it. Native draws the top face's underside at level 14: seen from below it adds
+        // the same color as native only at 14, not at the level 7 that Java's light of 0 in the solid blocks gives.
+        assertEquals(14, blockLevel(cells(Blocks.AIR, Blocks.AIR, Blocks.STONE, Blocks.STONE), 14, 14, 0, 0));
+        assertEquals(14, blockLevel(cells(Blocks.GLASS, Blocks.STONE, Blocks.GLASS, Blocks.STONE), 14, 0, 14, 0));
+    }
+
+    @Test
+    void topVertexCountsHiddenCellsAsTheDimmestOpenCell() {
+        // Along a walled channel lit from one end, native vertices between level 13 and 12 cells drew level 12, not
+        // the 12.5 rounded up to 13 that a mean of only the open cells gives.
+        assertEquals(12, blockLevel(cells(Blocks.STONE, Blocks.STONE, Blocks.AIR, Blocks.AIR), 0, 0, 13, 12));
     }
 
     @Test
@@ -60,8 +95,6 @@ class BedrockWaterSurfaceTest {
     void waterUndersideIsHiddenOnlyByAnOpaqueBlockDirectlyAbove() {
         // Sealed native tanks let 0.37 of the background through from below, the same as one layer from above;
         // under air or glass they let 0.14 through, so the underside of the top face was drawn as a second layer.
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
         assertFalse(BedrockWaterSurface.drawsTopUnderside(Blocks.STONE.defaultBlockState()));
         assertTrue(BedrockWaterSurface.drawsTopUnderside(Blocks.AIR.defaultBlockState()));
         assertTrue(BedrockWaterSurface.drawsTopUnderside(Blocks.GLASS.defaultBlockState()));

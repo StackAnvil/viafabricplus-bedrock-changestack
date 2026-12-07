@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
 import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
@@ -16,6 +17,7 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.lighting.LightEngine;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -29,7 +31,8 @@ import java.util.Map;
  * <p>
  * The transparency is the biome's {@code surface_opacity}, averaged per vertex over the 16 by 16 columns from
  * {@code x - 7} and {@code z - 7}, so it ramps over 16 blocks at a biome border and reaches its midpoint one block
- * before the border like native. Side and bottom faces take the flat light of the cell they face and a fixed native
+ * before the border like native. Top-face vertices average the light of the cells above them, where a cell that hides
+ * the surface counts as the dimmest open one. Side and bottom faces take the flat light of the cell they face and a fixed native
  * shade instead of Java's directional shade; sides also draw more transparent. The top face's underside is drawn only
  * when the block above the water does not hide it.
  */
@@ -107,12 +110,42 @@ public final class BedrockWaterSurface {
     }
 
     /**
-     * Native light at a top-face vertex: the block and sky levels of the four cells above the water that meet at the
-     * vertex, each averaged and rounded half up. Cells are given as Java light coordinates.
+     * Native light at the top-face vertex at block corner {@code x, z}, from the four cells at height {@code y} that meet
+     * there. See {@link #topVertexLight(BlockState[], int[])}.
      */
-    public static int topVertexLight(final int first, final int second, final int third, final int fourth) {
-        final int block = LightCoordsUtil.block(first) + LightCoordsUtil.block(second) + LightCoordsUtil.block(third) + LightCoordsUtil.block(fourth);
-        final int sky = LightCoordsUtil.sky(first) + LightCoordsUtil.sky(second) + LightCoordsUtil.sky(third) + LightCoordsUtil.sky(fourth);
+    public static int topVertexLight(final BlockAndTintGetter level, final int x, final int y, final int z) {
+        final BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
+        final BlockState[] blocks = new BlockState[4];
+        final int[] light = new int[4];
+        for (int i = 0; i < 4; i++) {
+            cell.set(x - 1 + (i & 1), y, z - 1 + (i >> 1));
+            blocks[i] = level.getBlockState(cell);
+            light[i] = LightCoordsUtil.getLightCoords(level, cell);
+        }
+        return topVertexLight(blocks, light);
+    }
+
+    /**
+     * Native light at a top-face vertex: the block and sky levels of the four cells above the water that meet at the
+     * vertex, each averaged and rounded half up. A cell whose block hides the surface counts as the dimmest open cell
+     * instead of with Java's light of 0 inside it, so a pool along a wall or under a narrow opening stays as bright as
+     * the open water. Light is given as Java light coordinates.
+     */
+    public static int topVertexLight(final BlockState[] blocks, final int[] light) {
+        int openBlock = LightEngine.MAX_LEVEL, openSky = LightEngine.MAX_LEVEL;
+        boolean open = false;
+        for (int i = 0; i < 4; i++) {
+            if (blocks[i].isSolidRender()) continue;
+            open = true;
+            openBlock = Math.min(openBlock, LightCoordsUtil.block(light[i]));
+            openSky = Math.min(openSky, LightCoordsUtil.sky(light[i]));
+        }
+        int block = 0, sky = 0;
+        for (int i = 0; i < 4; i++) {
+            final boolean hidden = open && blocks[i].isSolidRender();
+            block += hidden ? openBlock : LightCoordsUtil.block(light[i]);
+            sky += hidden ? openSky : LightCoordsUtil.sky(light[i]);
+        }
         return LightCoordsUtil.pack(block + 2 >> 2, sky + 2 >> 2);
     }
 

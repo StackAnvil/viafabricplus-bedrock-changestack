@@ -80,16 +80,9 @@ public abstract class MixinSodiumWaterSurface {
             return;
         }
         // Native top faces take the averaged light of the cells above and no corner shading.
-        final BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
-        final int[] cells = new int[4];
         for (int i = 0; i < 4; i++) {
-            final int cornerX = Math.round(vertices.getX(i));
-            final int cornerZ = Math.round(vertices.getZ(i));
-            for (int j = 0; j < 4; j++) {
-                cell.set(position.getX() + cornerX - 1 + (j & 1), position.getY() + 1, position.getZ() + cornerZ - 1 + (j >> 1));
-                cells[j] = LightCoordsUtil.getLightCoords(level, cell);
-            }
-            light[i] = BedrockWaterSurface.topVertexLight(cells[0], cells[1], cells[2], cells[3]);
+            light[i] = BedrockWaterSurface.topVertexLight(level, position.getX() + Math.round(vertices.getX(i)), position.getY() + 1,
+                position.getZ() + Math.round(vertices.getZ(i)));
             this.brightness[i] = faceBrightness;
         }
     }
