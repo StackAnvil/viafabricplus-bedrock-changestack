@@ -12,6 +12,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,9 +27,39 @@ class BedrockCollisionContactsTest {
         final AABB body = new AABB(0.405F, 65F, 0.2F, 1.005F, 66.8F, 0.8F);
         final List<VoxelShape> shapes = List.of(Shapes.box(0, 64, 0, 1, 65, 1), Shapes.box(1, 65, 0, 2, 67, 1));
         final Vec3 expected = new Vec3(Float.intBitsToFloat(0xbba3d700), 0D, 0D);
-        assertEquals(expected, BedrockCollisionContacts.recover(Vec3.ZERO, body, shapes));
-        assertEquals(expected, BedrockCollisionContacts.recover(new Vec3(0D, -0.0784F, 0D), body, shapes));
-        assertNull(BedrockCollisionContacts.recover(Vec3.ZERO, body.move(0.02, 0, 0), shapes));
+        final var allowance = BedrockCollisionContacts.LOCAL_PLAYER_ALLOWANCE;
+        assertEquals(expected, BedrockCollisionContacts.recover(Vec3.ZERO, body, shapes, allowance));
+        assertEquals(expected, BedrockCollisionContacts.recover(new Vec3(0D, -0.0784F, 0D), body, shapes, allowance));
+        assertNull(BedrockCollisionContacts.recover(Vec3.ZERO, body.move(0.02, 0, 0), shapes, allowance));
+    }
+
+    @Test
+    void pushesAHorseOutOfAWallPlacedInsideItLikeNative() {
+        // A stone wall at x 8 filled across a ridden 1.4-wide horse, gathered x, then z, then y like the native query.
+        final List<VoxelShape> wall = new ArrayList<>();
+        wall.add(Shapes.box(-4, 200, -6, 71, 201, 7));
+        for (int z = -1; z <= 1; z++) {
+            for (int y = 201; y <= 202; y++) {
+                wall.add(Shapes.box(8, y, z, 9, y + 1, z + 1));
+            }
+        }
+        final Vec3 request = new Vec3(0.25, -0.0784, 0);
+        // Native moved the horse from (7.8383, 0.3326) to (7.3, 0.7) and from (7.3213, 0.3755) to (7.3, 0.3755).
+        final AABB deep = horse(7.8383, 0.3326);
+        final AABB deepAfter = deep.move(BedrockCollisionContacts.recover(request, deep, wall, BedrockCollisionContacts.DEFAULT_ALLOWANCE));
+        assertEquals(8D, deepAfter.maxX, 1.0E-6);
+        assertEquals(0D, deepAfter.minZ, 1.0E-6);
+        assertEquals(201D, deepAfter.minY, 1.0E-6);
+        final AABB shallow = horse(7.3213, 0.3755);
+        final AABB shallowAfter = shallow.move(BedrockCollisionContacts.recover(request, shallow, wall, BedrockCollisionContacts.DEFAULT_ALLOWANCE));
+        assertEquals(8D, shallowAfter.maxX, 1.0E-6);
+        assertEquals(shallow.minZ, shallowAfter.minZ, 1.0E-6);
+        // The local player's 0.01 allowance leaves both overlaps to Java, which moves through the wall.
+        assertNull(BedrockCollisionContacts.recover(request, deep, wall, BedrockCollisionContacts.LOCAL_PLAYER_ALLOWANCE));
+    }
+
+    private static AABB horse(final double x, final double z) {
+        return new AABB(x - 0.7F, 201, z - 0.7F, x + 0.7F, 201 + 1.6F, z + 0.7F);
     }
 
     @Test

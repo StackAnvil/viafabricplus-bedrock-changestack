@@ -20,20 +20,31 @@ import java.util.List;
 public final class BedrockCollisionContacts {
 
     private static final double CONTACT_EPSILON = 0.000001F;
-    private static final Position3f LOCAL_DEPENETRATION = new Position3f(0.01F, 0.01F, 0.01F);
+    /**
+     * The local player's depenetration flags (0x10 from actor flag 109) select the zero default, so only its own
+     * 0.01 allowance remains. A local-player trace observed flags 0x10 and 0.01 on all axes.
+     */
+    public static final Position3f LOCAL_PLAYER_ALLOWANCE = new Position3f(0.01F, 0.01F, 0.01F);
+    /**
+     * Native ConfigureDepenetration 0x147b41950 starts from (1, 1, 1) (0x14effd428) for an actor whose depenetration
+     * flags have none of 0x1, 0x4 and 0x10 and that excludes no actors, or that has flag 0x8. Other actors start from
+     * zero (0x14effdc20). Each axis then takes the larger of that default, the component's own allowance and an
+     * optional custom one.
+     */
+    public static final Position3f DEFAULT_ALLOWANCE = new Position3f(1F, 1F, 1F);
 
     private BedrockCollisionContacts() {
     }
 
-    /** Returns native shallow-overlap resolution, or null to keep ordinary precise Java contacts. */
-    public static Vec3 recover(final Vec3 requested, final AABB body, final List<VoxelShape> shapes) {
+    /** Returns native overlap resolution within the allowance, or null to keep ordinary precise Java contacts. */
+    public static Vec3 recover(final Vec3 requested, final AABB body, final List<VoxelShape> shapes, final Position3f allowance) {
         final List<CollisionContact.Box> obstacles = new ArrayList<>();
         for (final VoxelShape shape : shapes) {
             shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> obstacles.add(new CollisionContact.Box(
                     (float) minX, (float) minY, (float) minZ, (float) maxX, (float) maxY, (float) maxZ)));
         }
         final Position3f resolved = CollisionContact.recover(nativeBox(body),
-                new Position3f((float) requested.x, (float) requested.y, (float) requested.z), obstacles, LOCAL_DEPENETRATION);
+                new Position3f((float) requested.x, (float) requested.y, (float) requested.z), obstacles, allowance);
         return resolved == null ? null : new Vec3(resolved.x(), resolved.y(), resolved.z());
     }
 

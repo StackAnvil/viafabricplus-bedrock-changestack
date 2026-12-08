@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import com.google.common.collect.ImmutableList;
+import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockCollisionContacts;
@@ -16,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
@@ -57,9 +59,10 @@ public final class PhysicalCollisions {
         // Preserve precise Java contact boundaries unless the native request actually hits its motion cap.
         final Vec3 effective = capped == motion ? requested : new Vec3(capped.x(), capped.y(), capped.z());
         final Move previous = CURRENT.get();
+        final boolean nativeOrder = actor instanceof LocalPlayer player && BedrockAirMovement.applies(player);
         CURRENT.set(new Move(actor, cache, MovementCollisionQuery.bounds(box(actor.getBoundingBox()), capped, actor.maxUpStep()),
-                actor instanceof LocalPlayer player && BedrockAirMovement.applies(player),
-                actor instanceof LocalPlayer local && (BedrockAirMovement.applies(local) || swimmingNatively(local))));
+                nativeOrder, actor instanceof LocalPlayer local && (nativeOrder || swimmingNatively(local)),
+                depenetrationAllowance(actor, nativeOrder)));
         MOVES.incrementAndGet();
         try {
             // Native captures a collision request even when its resulting displacement is zero.
@@ -104,9 +107,19 @@ public final class PhysicalCollisions {
         return move != null && move.nativeOrder;
     }
 
-    /** Includes step candidates belonging to this admitted local-player move. */
+    /** Includes step candidates belonging to this admitted local-player or predicted-horse move. */
     public static Vec3 recover(final Vec3 requested, final AABB body, final List<VoxelShape> shapes) {
-        return processesZeroRequests() ? BedrockCollisionContacts.recover(requested, body, shapes) : null;
+        final Move move = current();
+        return move != null && move.allowance != null ? BedrockCollisionContacts.recover(requested, body, shapes, move.allowance) : null;
+    }
+
+    /**
+     * The overlap that native ActorMove resolves in this move, or null to keep Java's contacts. ConfigureDepenetration
+     * 0x147b41950 writes it to the move request (+0x48) that ActorMove 0x147b42620 passes to the contact kernel.
+     */
+    private static Position3f depenetrationAllowance(final Entity actor, final boolean nativeOrder) {
+        if (nativeOrder) return BedrockCollisionContacts.LOCAL_PLAYER_ALLOWANCE;
+        return actor instanceof AbstractHorse horse && BedrockHorseMovement.applies(horse) ? BedrockCollisionContacts.DEFAULT_ALLOWANCE : null;
     }
 
     private static Vec3 supported(final Entity actor, final Vec3 effective, final Position3f request, final List<VoxelShape> shapes) {
@@ -189,5 +202,6 @@ public final class PhysicalCollisions {
                 && PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player;
     }
 
-    private record Move(Entity actor, PhysicalCollisionCache cache, CollisionContact.Box query, boolean nativeOrder, boolean nativeAxes) {}
+    private record Move(Entity actor, PhysicalCollisionCache cache, CollisionContact.Box query, boolean nativeOrder, boolean nativeAxes,
+                        Position3f allowance) {}
 }
