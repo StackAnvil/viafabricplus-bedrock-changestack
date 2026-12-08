@@ -215,6 +215,8 @@
     "features.render.MixinBedrockWalkingAnimation",
     "features.render.MixinBedrockFirstPersonVisibility",
     "features.render.MixinBedrockJavaHeldItemModel",
+    "features.render.MixinBedrockHandEquippedItem",
+    "features.render.MixinBedrockHandEquippedTransform",
     "features.render.MixinBedrockFirstPersonBobbing",
     "features.render.MixinBedrockFirstPersonProjection",
     "features.render.MixinBedrockCameraFov",

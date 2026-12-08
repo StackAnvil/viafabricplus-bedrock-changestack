@@ -71,6 +71,20 @@ final class BedrockPlayerModel extends PlayerModel {
         poses.mulPose(matrix);
     }
 
+    /**
+     * Moves the pose to the native rightItem or leftItem bone, where native renderers attach held items. Returns
+     * false while the Java hierarchy is drawn or the geometry has no such bone.
+     */
+    boolean translateToItemBone(final HumanoidArm arm, final PoseStack poses) {
+        final var matrix = this.children.get("animated") == this.animated.model().root()
+                ? this.animated.boneMatrix(arm == HumanoidArm.RIGHT ? "rightitem" : "leftitem") : null;
+        if (matrix == null) return false;
+        this.root().translateAndRotate(poses);
+        matrix.m30(matrix.m30() / 16F).m31(matrix.m31() / 16F).m32(matrix.m32() / 16F);
+        poses.mulPose(matrix);
+        return true;
+    }
+
     Map<String, Matrix4f> boneMatrices() { return this.animated.boneMatrices(); }
 
     /** Uses global bind/current transforms only while the native hierarchy is the rendered tree. */

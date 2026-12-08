@@ -1,0 +1,39 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.render;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+class BedrockHandEquippedItemTest {
+    /**
+     * A sword icon runs from the hilt in its lower left corner to the tip in its upper right corner. In Java model
+     * space, X points from the right arm toward the chest, Y points down and Z points backward.
+     */
+    @Test
+    void swordBladeRisesFiftyFiveDegreesInTheArmsForwardPlane() {
+        final var transform = BedrockHandEquippedItem.transform();
+        final Vector3f hilt = transform.transformPosition(new Vector3f(-.5F, -.5F, 0F));
+        final Vector3f tip = transform.transformPosition(new Vector3f(.5F, .5F, 0F));
+        final Vector3f blade = tip.sub(hilt, new Vector3f());
+
+        assertEquals(.625F * (float) Math.sqrt(2), blade.length(), 1E-5F);
+        blade.normalize();
+        assertEquals(0F, blade.x, 1E-5F);
+        assertEquals(55F, (float) Math.toDegrees(Math.atan2(-blade.y, -blade.z)), 1E-3F);
+        // The icon faces sideways, so a front view shows only its edge.
+        final Vector3f normal = transform.transformDirection(new Vector3f(0F, 0F, 1F)).normalize();
+        assertEquals(1F, Math.abs(normal.x), 1E-5F);
+
+        // The icon center sits level with the item bone, 0.1 block toward the chest and 0.36 block forward.
+        final Vector3f center = transform.transformPosition(new Vector3f());
+        assertEquals(.1F, center.x, 1E-5F);
+        assertEquals(-.0115F, center.y, 1E-4F);
+        assertEquals(-.362F, center.z, 1E-3F);
+    }
+}
