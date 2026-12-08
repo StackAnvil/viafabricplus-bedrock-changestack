@@ -76,8 +76,9 @@ public abstract class MixinEntity {
 
     @Unique
     private EntityDimensions stackanvil$nativeShape(final EntityDimensions dimensions, final Level level) {
-        return (Object) this instanceof AbstractBoat && level != null && level.isClientSide() && BedrockInputPermissions.isBedrockConnection()
-                ? BedrockBoatInput.nativeShape(dimensions) : dimensions;
+        if (level == null || !level.isClientSide() || !BedrockInputPermissions.isBedrockConnection()) return dimensions;
+        return (Object) this instanceof AbstractBoat ? BedrockBoatInput.nativeShape(dimensions)
+                : BedrockHorseMovement.nativeShape(((Entity) (Object) this).getType(), dimensions);
     }
 
     @Definition(id = "movementLength", local = @Local(type = double.class, ordinal = 0))

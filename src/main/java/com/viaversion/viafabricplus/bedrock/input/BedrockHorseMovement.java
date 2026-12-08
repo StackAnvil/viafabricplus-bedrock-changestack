@@ -11,6 +11,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.animal.equine.Donkey;
@@ -23,6 +26,7 @@ import net.minecraft.world.entity.animal.equine.ZombieHorse;
 public final class BedrockHorseMovement {
     static final float JUMP_REDUCED_STEP = 0.5625F;
     static final float RIDDEN_STEP = 1.0625F;
+    static final float NATIVE_WIDTH = 1.4F;
 
     private BedrockHorseMovement() {}
 
@@ -33,6 +37,17 @@ public final class BedrockHorseMovement {
     static boolean isNativeHorse(final AbstractHorse horse) {
         return horse instanceof Horse || horse instanceof Donkey || horse instanceof Mule
                 || horse instanceof SkeletonHorse || horse instanceof ZombieHorse;
+    }
+
+    /**
+     * Native 1.26.60.5 horses, donkeys and mules collide in a box 1.4 blocks wide; Java's is 1.3964844 wide. Ridden into
+     * a wall face at x 8 on BDS, all three native mounts stopped with their center at x 7.3, while a Java-sized horse
+     * stopped 0.0018 block short. Skeleton and zombie horses keep Java's width, as no paired capture measured them.
+     */
+    public static EntityDimensions nativeShape(final EntityType<?> type, final EntityDimensions dimensions) {
+        return type == EntityTypes.HORSE || type == EntityTypes.DONKEY || type == EntityTypes.MULE
+                ? new EntityDimensions(NATIVE_WIDTH, dimensions.height(), dimensions.eyeHeight(), dimensions.attachments(), dimensions.fixed())
+                : dimensions;
     }
 
     /** The ridden step height, limited on blocks that also reduce the native jump factor. */

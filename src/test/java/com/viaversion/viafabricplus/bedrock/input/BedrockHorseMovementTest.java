@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.input;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
@@ -17,6 +19,7 @@ import net.minecraft.world.entity.animal.equine.Mule;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -106,6 +109,18 @@ final class BedrockHorseMovementTest {
         }
         assertEquals(0, jump.ticks());
         assertEquals(0F, jump.scale());
+    }
+
+    @Test
+    void horsesDonkeysAndMulesStopAgainstAWallAtTheNativeDistance() {
+        // Ridden into a wall face at x 8, native horses, donkeys and mules stopped with their center at x 7.3.
+        for (final EntityType<?> type : List.of(EntityTypes.HORSE, EntityTypes.DONKEY, EntityTypes.MULE)) {
+            final var box = BedrockHorseMovement.nativeShape(type, type.getDimensions()).makeBoundingBox(7.3, 201, 0.5);
+            assertEquals(8D, box.maxX, 1.0E-6, type.toString());
+            assertEquals(type.getDimensions().height(), box.getYsize(), 1.0E-6, type.toString());
+        }
+        assertEquals(EntityTypes.SKELETON_HORSE.getDimensions(),
+                BedrockHorseMovement.nativeShape(EntityTypes.SKELETON_HORSE, EntityTypes.SKELETON_HORSE.getDimensions()));
     }
 
     @Test

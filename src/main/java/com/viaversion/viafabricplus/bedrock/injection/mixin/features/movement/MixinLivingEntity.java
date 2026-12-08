@@ -54,6 +54,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
@@ -80,6 +81,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity {
+
+    @ModifyExpressionValue(method = "getDefaultDimensions", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/EntityType;getDimensions()Lnet/minecraft/world/entity/EntityDimensions;"), require = 1, allow = 1)
+    private EntityDimensions keepNativeHorseWidth(final EntityDimensions dimensions) {
+        final LivingEntity entity = (LivingEntity) (Object) this;
+        return entity.level() != null && entity.level().isClientSide() && BedrockInputPermissions.isBedrockConnection()
+                ? BedrockHorseMovement.nativeShape(entity.getType(), dimensions) : dimensions;
+    }
 
     // Native applies a liquid current once per tick, before travel, from the same contact that admits wet physics.
     // Java refreshes fluid contact again after landing and would push a player entering water one tick early.
