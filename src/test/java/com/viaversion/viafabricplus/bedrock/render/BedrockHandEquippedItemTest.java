@@ -13,10 +13,11 @@ import org.junit.jupiter.api.Test;
 class BedrockHandEquippedItemTest {
     /**
      * A sword icon runs from the hilt in its lower left corner to the tip in its upper right corner. In Java model
-     * space, X points from the right arm toward the chest, Y points down and Z points backward.
+     * space, X points from the right arm toward the chest, Y points down and Z points backward. The rise is what the
+     * capture-fitted transform produces relative to the item bone, not a native measurement.
      */
     @Test
-    void swordBladeRisesFiftyFiveDegreesInTheArmsForwardPlane() {
+    void fittedSwordTransformKeepsTheBladeInTheArmsForwardPlane() {
         final var transform = BedrockHandEquippedItem.transform();
         final Vector3f hilt = transform.transformPosition(new Vector3f(-.5F, -.5F, 0F));
         final Vector3f tip = transform.transformPosition(new Vector3f(.5F, .5F, 0F));
@@ -26,7 +27,7 @@ class BedrockHandEquippedItemTest {
         blade.normalize();
         assertEquals(0F, blade.x, 1E-5F);
         assertEquals(55F, (float) Math.toDegrees(Math.atan2(-blade.y, -blade.z)), 1E-3F);
-        // The icon faces sideways, so a front view shows only its edge.
+        // The fitted icon faces sideways, so a front view shows only its edge.
         final Vector3f normal = transform.transformDirection(new Vector3f(0F, 0F, 1F)).normalize();
         assertEquals(1F, Math.abs(normal.x), 1E-5F);
 
