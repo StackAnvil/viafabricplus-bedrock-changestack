@@ -41,8 +41,8 @@ public final class NativeInventoryBlockIcon {
     private static final Map<ItemQuads, ItemQuads> TURNED = new MapMaker().weakKeys().makeMap();
     /**
      * Blocks that native draws with a dedicated block shape and the block face shades (see
-     * {@link NativeInventoryItemShading}). ViaBedrock gives most of them the native view; the lectern, end portal frame
-     * and calibrated sculk sensor keep Java's.
+     * {@link NativeInventoryItemShading}). ViaBedrock gives most of them the native view; the end portal frame keeps
+     * Java's.
      */
     private static final Set<Item> BLOCK_SHADED = Set.of(Items.LECTERN, Items.STONECUTTER, Items.GRINDSTONE, Items.COMPOSTER,
             Items.END_PORTAL_FRAME, Items.SCULK_SENSOR, Items.CALIBRATED_SCULK_SENSOR, Items.ANVIL, Items.CHIPPED_ANVIL,
@@ -61,6 +61,15 @@ public final class NativeInventoryBlockIcon {
         }
         if (!JAVA_BLOCK_VIEW.equals(guiRotation) || NATIVE_JAVA_TOP.contains(item)) return quads;
         return TURNED.computeIfAbsent(quads, NativeInventoryBlockIcon::turnCubeTop);
+    }
+
+    /**
+     * Gives quads derived from block-shaded quads, such as their mipmapped copy, the same block face shades. Without
+     * this, a block-shaded item with a minified face, like the calibrated sculk sensor's amethyst, falls back to the UI
+     * shades and ignores its shade direction overrides.
+     */
+    public static void keepBlockShading(final ItemQuads source, final ItemQuads derived) {
+        if (derived != source && BLOCK_SHADED_QUADS.contains(source)) BLOCK_SHADED_QUADS.add(derived);
     }
 
     /** Whether these item quads draw with the block face shades of a dedicated native block shape. */

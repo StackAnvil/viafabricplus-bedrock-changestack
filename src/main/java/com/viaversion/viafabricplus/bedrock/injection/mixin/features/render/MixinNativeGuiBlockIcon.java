@@ -39,7 +39,9 @@ public abstract class MixinNativeGuiBlockIcon {
         if (NativeInventoryBlockIcon.unshaded(stack.getItem())) layer.setUsesBlockLight(false);
         final ItemQuads nativeQuads = NativeInventoryBlockIcon.quads(stack.getItem(), transform.rotation(), quads);
         // Mipmapped faces use their own textures, which the glint render types cannot sample.
-        original.call(layer, stack.hasFoil() ? nativeQuads : NativeInventoryIconMipmap.quads(transform,
-                ((ItemLayerRenderStateAccess) (Object) layer).stackanvil$localTransform(), NativeUiViewport.current().scale(), nativeQuads));
+        final ItemQuads drawn = stack.hasFoil() ? nativeQuads : NativeInventoryIconMipmap.quads(transform,
+                ((ItemLayerRenderStateAccess) (Object) layer).stackanvil$localTransform(), NativeUiViewport.current().scale(), nativeQuads);
+        NativeInventoryBlockIcon.keepBlockShading(nativeQuads, drawn);
+        original.call(layer, drawn);
     }
 }

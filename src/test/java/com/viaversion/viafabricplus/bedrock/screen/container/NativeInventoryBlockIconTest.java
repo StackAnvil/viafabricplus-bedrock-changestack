@@ -78,6 +78,19 @@ class NativeInventoryBlockIconTest {
                 new Vector3f(30, 225, 0), stone)));
     }
 
+    @Test
+    void mipmappedQuadsOfADedicatedShapeKeepTheBlockFaceShades() {
+        final ItemQuads sensor = cube(.5F);
+        NativeInventoryBlockIcon.quads(Items.CALIBRATED_SCULK_SENSOR, new Vector3f(30, 45, 0), sensor);
+        final ItemQuads mipped = cube(.5F);
+        NativeInventoryBlockIcon.keepBlockShading(sensor, mipped);
+        assertTrue(NativeInventoryBlockIcon.blockShaded(mipped));
+        final ItemQuads stone = cube(1F);
+        final ItemQuads mippedStone = cube(1F);
+        NativeInventoryBlockIcon.keepBlockShading(stone, mippedStone);
+        assertFalse(NativeInventoryBlockIcon.blockShaded(mippedStone));
+    }
+
     /** A box from y 0 to height with Java's default positional UVs: u along +x, v along +z on the top. */
     private static ItemQuads cube(final float height) {
         final List<BakedQuad> quads = new ArrayList<>();
