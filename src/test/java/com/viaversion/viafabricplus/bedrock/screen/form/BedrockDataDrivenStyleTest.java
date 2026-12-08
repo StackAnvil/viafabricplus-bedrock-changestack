@@ -39,6 +39,17 @@ class BedrockDataDrivenStyleTest {
     }
 
     @Test
+    void aFormAtItsHeightLimitTakesEightyPercentOfTheExactWindowHeight() {
+        // Native custom forms at the limit are 278, 209 and 225 units high in 694, 1047 and 1407 pixel windows. The
+        // viewport rounded up to whole units (262 at 1080p) gave 210.
+        assertEquals(278, BedrockDataDrivenScreen.panelHeight(1000, BedrockDataDrivenScreen.pageHeight(694, 2)), 1e-6);
+        assertEquals(209, BedrockDataDrivenScreen.panelHeight(1000, BedrockDataDrivenScreen.pageHeight(1047, 4)), 1e-6);
+        assertEquals(225, BedrockDataDrivenScreen.panelHeight(1000, BedrockDataDrivenScreen.pageHeight(1407, 5)), 1e-6);
+        // A shorter form keeps its natural height.
+        assertEquals(40.5F, BedrockDataDrivenScreen.panelHeight(40.5F, BedrockDataDrivenScreen.pageHeight(694, 2)), 1e-6);
+    }
+
+    @Test
     void imagesFollowTheOreUiPackRule() {
         assertTrue(BedrockDataDrivenStyle.packImage("textures/ui/icon", "pack"));
         assertFalse(BedrockDataDrivenStyle.packImage("https://example.com/a.png", "pack"));

@@ -1,0 +1,108 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2026 ViaVersion and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package com.viaversion.viafabricplus.bedrock.screen.form;
+
+import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Face;
+import java.util.function.ToDoubleFunction;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+/**
+ * A form text field. Java's edit box keeps the value, caret, selection and clipboard; the value, caret and selection
+ * draw in the native input face (Minecraft Seven v2 at 1.6rem), and clicks and scrolling measure in that face.
+ */
+final class BedrockDataDrivenField extends EditBox {
+    private final BedrockDataDrivenText text;
+    private float textLeft;
+    private int scroll;
+    /** The selection's other end; EditBox writes it only through setHighlightPos. */
+    private int anchor;
+
+    BedrockDataDrivenField(final Font font, final BedrockDataDrivenText text, final Component label) {
+        super(font, 0, 0, 10, 10, label);
+        this.text = text;
+    }
+
+    /** The first visible character: the caret stays inside {@code width}, measured in the input face. */
+    static int scroll(final String value, final int scroll, final int cursor, final float width, final ToDoubleFunction<String> measure) {
+        int start = Math.clamp(scroll, 0, Math.min(cursor, value.length()));
+        while (start < cursor && measure.applyAsDouble(value.substring(start, cursor)) > width) start++;
+        return start;
+    }
+
+    /** The caret index in {@code visible} nearest to a point {@code x} units from its start. */
+    static int index(final String visible, final double x, final ToDoubleFunction<String> measure) {
+        double previous = 0;
+        for (int index = 0; index < visible.length(); index++) {
+            final double next = measure.applyAsDouble(visible.substring(0, index + 1));
+            if (x < (previous + next) / 2) return index;
+            previous = next;
+        }
+        return visible.length();
+    }
+
+    private double measure(final String value) { return this.text.width(Face.INPUT, value); }
+
+    private int position(final double x) {
+        final String value = this.getValue();
+        final int start = Math.min(this.scroll, value.length());
+        return start + index(value.substring(start), x - this.textLeft, this::measure);
+    }
+
+    @Override
+    public void setHighlightPos(final int position) {
+        super.setHighlightPos(position);
+        this.anchor = position;
+    }
+
+    @Override
+    public void onClick(final MouseButtonEvent event, final boolean doubleClick) {
+        final int position = this.position(event.x());
+        if (!doubleClick) {
+            this.moveCursorTo(position, event.hasShiftDown());
+            return;
+        }
+        this.moveCursorTo(position, false);
+        final int start = this.getWordPosition(-1);
+        this.moveCursorTo(start, false);
+        this.moveCursorTo(this.getWordPosition(1), true);
+    }
+
+    @Override
+    protected void onDrag(final MouseButtonEvent event, final double dragX, final double dragY) {
+        this.moveCursorTo(this.position(event.x()), true);
+    }
+
+    /** The screen draws the field from its form layout. */
+    @Override
+    public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {}
+
+    /** Draws the visible value on a 1.4rem line box starting at {@code top}, with the selection and the blinking neutral80 caret. */
+    void draw(final GuiGraphicsExtractor graphics, final float left, final float top, final float width, final int color) {
+        this.textLeft = left;
+        final String value = this.getValue();
+        final int cursor = this.getCursorPosition();
+        this.scroll = scroll(value, this.scroll, cursor, width, this::measure);
+        final String visible = value.substring(this.scroll);
+        this.text.draw(graphics, Face.INPUT, visible, left, top, color, 0);
+        if (!this.isFocused()) return;
+        final int anchor = Math.clamp(this.anchor, 0, value.length());
+        final float glyphTop = top + (Face.INPUT.lineHeight - Face.INPUT.size) / 2, glyphBottom = glyphTop + Face.INPUT.size;
+        final int from = Math.max(this.scroll, Math.min(anchor, cursor)), to = Math.max(anchor, cursor);
+        if (to > from) {
+            final float x0 = left + (float) this.measure(value.substring(this.scroll, from));
+            final float x1 = Math.min(left + width, left + (float) this.measure(value.substring(this.scroll, to)));
+            graphics.textHighlight(Math.round(x0), Math.round(glyphTop), Math.round(x1), Math.round(glyphBottom), true);
+        }
+        if (System.currentTimeMillis() / 300 % 2 == 0) {
+            final float caret = left + (float) this.measure(value.substring(this.scroll, cursor));
+            graphics.fill(Math.round(caret), Math.round(glyphTop), Math.round(caret) + 1, Math.round(glyphBottom), BedrockDataDrivenStyle.CARET);
+        }
+    }
+}

@@ -46,7 +46,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     private final ClientPacketListener owner;
     private final BedrockDataDrivenState state;
     private final BedrockDataDrivenText text;
-    private final Map<DataDrivenScreenUi.Binding, EditBox> fields = new HashMap<>();
+    private final Map<DataDrivenScreenUi.Binding, BedrockDataDrivenField> fields = new HashMap<>();
     private final Map<DataDrivenScreenUi.Binding, Long> switchChanges = new HashMap<>();
     private final Map<String, BedrockDataDrivenStyle> styles = new HashMap<>();
     private final List<Hit> hits = new ArrayList<>();
@@ -111,17 +111,17 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     private BedrockDataDrivenStyle style() { return this.style(""); }
 
-    /** Keeps one Java edit box per bound text field so focus, caret and selection survive server updates. */
+    /** Keeps one edit box per bound text field so focus, caret and selection survive server updates. */
     private void syncFields() {
-        final Map<DataDrivenScreenUi.Binding, EditBox> keep = new HashMap<>();
+        final Map<DataDrivenScreenUi.Binding, BedrockDataDrivenField> keep = new HashMap<>();
         for (final var element : this.state.form().controls()) {
             if (!(element instanceof DataDrivenScreenUi.TextField field) || field.binding() == null || keep.containsKey(field.binding()))
                 continue;
             final var binding = field.binding();
-            EditBox box = this.fields.remove(binding);
+            BedrockDataDrivenField box = this.fields.remove(binding);
             final String shown = Objects.toString(this.state.value(binding, field.value()), "");
             if (box == null) {
-                box = new EditBox(this.font, 0, 0, 10, 10, Component.literal(field.label()));
+                box = new BedrockDataDrivenField(this.font, this.text, Component.literal(field.label()));
                 box.setBordered(false);
                 box.setMaxLength(5000);
                 box.setValue(shown);
@@ -136,10 +136,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             box.setEditable(!field.disabled());
             keep.put(binding, box);
         }
-        for (final EditBox removed : this.fields.values()) this.removeWidget(removed);
+        for (final BedrockDataDrivenField removed : this.fields.values()) this.removeWidget(removed);
         this.fields.clear();
         this.fields.putAll(keep);
-        for (final EditBox box : keep.values()) if (!this.children().contains(box)) this.addWidget(box);
+        for (final BedrockDataDrivenField box : keep.values()) if (!this.children().contains(box)) this.addWidget(box);
     }
 
     private void set(final DataDrivenScreenUi.Binding binding, final Object value) {
@@ -213,7 +213,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
         this.viewport = NativeUiViewport.current();
         this.uiWidth = this.viewport.width();
-        this.uiHeight = this.viewport.height();
+        this.uiHeight = pageHeight(Minecraft.getInstance().getWindow().getHeight(), this.viewport.scale());
         this.javaMouseX = mouseX;
         this.javaMouseY = mouseY;
         graphics.pose().pushMatrix();
@@ -237,7 +237,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         this.scrollShrink = 0;
         final float natural = padding[0] + this.title(measure, form, 0, 0, contentWidth)
             + this.column(measure, form.elements(), 0, 0, contentWidth) + padding[2];
-        final float panelHeight = Math.min(natural, this.uiHeight * BedrockDataDrivenStyle.PANEL_MAXIMUM_HEIGHT);
+        final float panelHeight = panelHeight(natural, this.uiHeight);
         // The scroll view takes the height that the panel loses to its 80% limit.
         this.scrollShrink = natural - panelHeight;
         final float panelX = (this.uiWidth - panelWidth) / 2F, panelY = (this.uiHeight - panelHeight) / 2F;
@@ -256,6 +256,22 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         }
         if (form.close() != null) this.closeButton(pass, form.close(), panelX + panelWidth, panelY);
         if (this.open != null) this.openDropdown(pass);
+    }
+
+    /**
+     * The OreUI page height in UI units: the window's exact height, not the viewport rounded up to whole units. At
+     * 1912 x 1047 and scale 4 the page is 261.75 units high, not 262.
+     */
+    static float pageHeight(final int windowHeight, final int scale) {
+        return windowHeight / (float) scale;
+    }
+
+    /**
+     * The panel keeps its natural height up to 80% of the page height, which OreUI lays out in whole UI units: 1047
+     * and 1407 pixel windows at scales 4 and 5 give 209 and 225 units, as native draws them.
+     */
+    static float panelHeight(final float natural, final float pageHeight) {
+        return Math.min(natural, Math.round(pageHeight * BedrockDataDrivenStyle.PANEL_MAXIMUM_HEIGHT));
     }
 
     private float title(final Pass pass, final DataDrivenScreenUi.Form form, final float x, final float y, final float width) {
@@ -835,16 +851,21 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
                 : BedrockDataDrivenStyle.FIELD_IMAGE), input.x(), input.y(), input.width(), input.height(),
             BedrockDataDrivenStyle.FIELD_SLICE, BedrockDataDrivenStyle.FIELD_BORDER, false, -1);
         this.labels(pass, "", field.description(), left, input.y() + input.height() + BedrockDataDrivenStyle.FIELD_GAP, inner, field.disabled());
-        final EditBox box = field.binding() == null ? null : this.fields.get(field.binding());
+        final BedrockDataDrivenField box = field.binding() == null ? null : this.fields.get(field.binding());
         if (box != null) {
             final float[] padding = BedrockDataDrivenStyle.FIELD_PADDING;
-            box.setX(Math.round(input.x() + padding[3]));
-            box.setY(Math.round(input.y() + padding[0] + (Face.INPUT.lineHeight - this.font.lineHeight) / 2));
-            box.setWidth(Math.max(1, Math.round(input.width() - padding[1] - padding[3])));
-            box.setHeight(this.font.lineHeight);
-            box.setTextColor(field.disabled() ? BedrockDataDrivenStyle.INPUT_DISABLED : BedrockDataDrivenStyle.INPUT_TEXT);
-            box.setTextShadow(false);
-            box.extractRenderState(graphics, pass.mouseX(), pass.mouseY(), 0);
+            final float textLeft = input.x() + padding[3], textWidth = Math.max(1, input.width() - padding[1] - padding[3]);
+            box.setX(Math.round(input.x()));
+            box.setY(Math.round(input.y()));
+            box.setWidth(Math.round(input.width()));
+            box.setHeight(Math.round(input.height()));
+            scissor(graphics, textLeft, input.y(), textLeft + textWidth, input.y() + input.height());
+            try {
+                box.draw(graphics, textLeft, input.y() + padding[0], textWidth,
+                    field.disabled() ? BedrockDataDrivenStyle.INPUT_DISABLED : BedrockDataDrivenStyle.INPUT_TEXT);
+            } finally {
+                graphics.disableScissor();
+            }
             if (!field.disabled()) this.hits.add(new Hit(input, pass.clip(), () -> this.setFocused(box)));
         }
         return height;

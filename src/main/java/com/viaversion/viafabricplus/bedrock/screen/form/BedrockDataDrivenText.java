@@ -153,7 +153,10 @@ public final class BedrockDataDrivenText implements AutoCloseable {
         return this.font.width(text) * face.size / this.font.lineHeight;
     }
 
-    /** Wraps at spaces, then breaks words that are wider than a line. Every paragraph keeps at least one line. */
+    /**
+     * Wraps at spaces, then breaks words that are wider than a line. The space at a break is dropped unless it starts a
+     * color span. Every paragraph keeps at least one line.
+     */
     List<Formatted> wrap(final Face face, final Formatted text, final float width) {
         final List<Formatted> lines = new ArrayList<>();
         final String value = text.text();
@@ -192,7 +195,8 @@ public final class BedrockDataDrivenText implements AutoCloseable {
                 lineStart = cut;
             } else {
                 lines.add(text.sub(lineStart, cut));
-                lineStart = cut + 1;
+                // A space that starts a color span stays at the start of the next line, as native draws " codes.".
+                lineStart = cut > start && text.colors()[cut] != text.colors()[cut - 1] ? cut : cut + 1;
             }
         }
     }
