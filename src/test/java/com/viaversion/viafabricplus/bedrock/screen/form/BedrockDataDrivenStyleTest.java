@@ -32,6 +32,13 @@ class BedrockDataDrivenStyleTest {
     }
 
     @Test
+    void textShadowsTakeTheColorOfTheThemeValue() {
+        // The modal form theme gives text a 0.2rem shadow in 40% black.
+        assertEquals(0x66000000, BedrockDataDrivenStyle.shadow("0.2rem 0.2rem rgba(0,0,0,0.4)"));
+        assertEquals(0, BedrockDataDrivenStyle.shadow("none"));
+    }
+
+    @Test
     void imagesFollowTheOreUiPackRule() {
         assertTrue(BedrockDataDrivenStyle.packImage("textures/ui/icon", "pack"));
         assertFalse(BedrockDataDrivenStyle.packImage("https://example.com/a.png", "pack"));

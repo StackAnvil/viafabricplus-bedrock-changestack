@@ -194,7 +194,7 @@ public final class OreUiTheme {
         }
     }
 
-    static int parseColor(final String value, final int fallback) {
+    public static int parseColor(final String value, final int fallback) {
         if (value == null) return fallback;
         final String trimmed = value.trim().toLowerCase(Locale.ROOT);
         if (trimmed.equals("transparent")) return 0;

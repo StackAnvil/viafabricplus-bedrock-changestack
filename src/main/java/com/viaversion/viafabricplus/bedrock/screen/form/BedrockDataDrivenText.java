@@ -11,28 +11,27 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiAssets;
 import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiGlyphs;
 import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiText;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
- * Form text in the OreUI faces. Minecraft Seven Pixel Perfect at 1.8rem matches the bitmap font that the add-on installs
- * as Java's default font, so body text draws with the Java font at one GUI pixel per font pixel. Headers (Minecraft Ten
- * v2) and control text (Minecraft Seven v2) are vector faces; they draw from the OreUI bundle through the OreUI glyph
- * pipeline at physical resolution. Without the shaping library they fall back to the Java font, scaled to their size.
+ * Form text in the OreUI faces, in native UI units. Body text (Minecraft Seven Pixel Perfect), headers (Minecraft Ten
+ * v2) and control text (Minecraft Seven v2) draw from the OreUI bundle through the OreUI glyph pipeline at physical
+ * resolution. Without the shaping library they fall back to the Java font, scaled to their size.
  * Other OreUI routes reuse this renderer for their typography types.
  */
 public final class BedrockDataDrivenText implements AutoCloseable {
     /** CSS face, font size, line height and letter spacing in GUI pixels (rem × 5). */
     public enum Face {
         HEADER("Minecraft Ten v2", 12F, 12F, 0F),
-        BODY(null, 9F, 9F, 0F),
+        BODY("Minecraft Seven Pixel Perfect", 9F, 9F, 0F),
         LABEL("Minecraft Seven v2", 8F, 10F, 0F),
         DESCRIPTION("Minecraft Seven v2", 7F, 10F, 0F),
         INPUT("Minecraft Seven v2", 8F, 14F, 0F),
@@ -74,7 +73,10 @@ public final class BedrockDataDrivenText implements AutoCloseable {
     private OreUiGlyphs glyphs;
     private boolean unavailable;
 
-    public BedrockDataDrivenText(final Font font) { this.font = font; }
+    /** Text drawn in native UI units, rasterized at the native UI scale. */
+    public BedrockDataDrivenText(final Font font) {
+        this.font = font;
+    }
 
     /**
      * Applies the HBUI {@code §} palette used by OreUI text (qI): colors per code, {@code §l} and {@code §o} removed,
@@ -143,12 +145,10 @@ public final class BedrockDataDrivenText implements AutoCloseable {
             }
             return width + face.letterSpacing * (characters - 1);
         }
-        if (face.family != null) {
-            final var prepared = this.prepare(face, text);
-            if (prepared != null) {
-                final float scale = guiScale();
-                return prepared.run().advanceX() / 64F * (face.size * scale / prepared.shapingPixels()) / scale;
-            }
+        final var prepared = this.prepare(face, text);
+        if (prepared != null) {
+            final float scale = guiScale();
+            return prepared.run().advanceX() / 64F * (face.size * scale / prepared.shapingPixels()) / scale;
         }
         return this.font.width(text) * face.size / this.font.lineHeight;
     }
@@ -241,25 +241,23 @@ public final class BedrockDataDrivenText implements AutoCloseable {
             }
             return;
         }
-        if (face.family != null) {
-            final var prepared = this.prepare(face, text);
-            if (prepared != null) {
-                final float scale = guiScale();
-                graphics.pose().pushMatrix();
-                try {
-                    graphics.pose().scale(1F / scale, 1F / scale);
-                    final var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-                    // The OreUI text shadow is a 0.2rem offset copy.
-                    if (shadow != 0) this.glyphs.drawLine(graphics, prepared, (x + 1) * scale, (top + 1) * scale, face.size * scale,
-                        face.lineHeight * scale, tint(shadow), sampler, false);
-                    this.glyphs.drawLine(graphics, prepared, x * scale, top * scale, face.size * scale, face.lineHeight * scale,
-                        tint(color), sampler, false);
-                    return;
-                } catch (final IOException | RuntimeException failure) {
-                    this.disable(failure);
-                } finally {
-                    graphics.pose().popMatrix();
-                }
+        final var prepared = this.prepare(face, text);
+        if (prepared != null) {
+            final float scale = guiScale();
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().scale(1F / scale, 1F / scale);
+                final var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+                // The OreUI text shadow is a 0.2rem offset copy.
+                if (shadow != 0) this.glyphs.drawLine(graphics, prepared, (x + 1) * scale, (top + 1) * scale, face.size * scale,
+                    face.lineHeight * scale, tint(shadow), sampler, false);
+                this.glyphs.drawLine(graphics, prepared, x * scale, top * scale, face.size * scale, face.lineHeight * scale,
+                    tint(color), sampler, false);
+                return;
+            } catch (final IOException | RuntimeException failure) {
+                this.disable(failure);
+            } finally {
+                graphics.pose().popMatrix();
             }
         }
         final float factor = face.size / this.font.lineHeight;
@@ -313,8 +311,8 @@ public final class BedrockDataDrivenText implements AutoCloseable {
         this.close();
     }
 
-    private static float guiScale() {
-        return (float) Minecraft.getInstance().getWindow().getGuiScale();
+    private float guiScale() {
+        return NativeUiViewport.current().scale();
     }
 
     private static OreUiGlyphs.Tint tint(final int argb) {

@@ -38,6 +38,8 @@ record BedrockDataDrivenStyle(
 
     // Roles: neutral, secondary, primary, neutral50, neutral60.
     static final int NEUTRAL = 0xFF48494A, NEUTRAL_TEXT = 0xFFFFFFFF, DIMMER = 0xFFD0D1D4;
+    /** The neutral role bevel: a 0.2rem top edge in 10% white and a 0.2rem bottom edge in 30% black. */
+    static final int BEVEL_TOP = 0x1AFFFFFF, BEVEL_BOTTOM = 0x4D000000;
     static final int SECONDARY = 0xFFD0D1D4, SECONDARY_HOVERED = 0xFFB1B2B5, SECONDARY_BORDER = 0xFF1E1E1F,
         SECONDARY_SHADOW = 0xFF58585A, SECONDARY_TEXT = 0xFF1E1E1F;
     static final int SECONDARY_SPECULAR_TOP = 0x99FFFFFF, SECONDARY_SPECULAR_BOTTOM = 0x66FFFFFF,
@@ -99,7 +101,7 @@ record BedrockDataDrivenStyle(
         if (value == null || value.isBlank() || value.trim().equals("none")) return 0;
         final int color = value.indexOf("rgb") >= 0 ? value.indexOf("rgb") : value.indexOf('#');
         if (color < 0) return 0;
-        return OreUiTheme.of(".x{--c:" + value.substring(color) + "}").values("").color("c", 0);
+        return OreUiTheme.parseColor(value.substring(color), 0);
     }
 
     /**

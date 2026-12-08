@@ -12,18 +12,22 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.server.Bootstrap;
 import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class BedrockDataDrivenScreenFrameTest {
-    @Test
-    void openingAndServerCloseNeverDrawAFrameWithoutTheLevel() throws Exception {
+    private record Lab(Minecraft game, ClientPacketListener listener, AtomicReference<Screen> shown) {}
+
+    private static Lab lab() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final var game = mock(Minecraft.class);
@@ -39,16 +43,51 @@ class BedrockDataDrivenScreenFrameTest {
         when(listener.getConnection()).thenReturn(transport);
         when(transport.isConnected()).thenReturn(true);
         when(game.getConnection()).thenReturn(listener);
+        return new Lab(game, listener, shown);
+    }
+
+    @Test
+    void openingAndServerCloseNeverDrawAFrameWithoutTheLevel() throws Exception {
+        final Lab lab = lab();
         final var form = new DataDrivenScreenUi.Form("Rules", List.of(), null);
         try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
-            BedrockDataDrivenScreens.accept(listener, new DataDrivenScreenMessage(4, 0, form));
-            assertInstanceOf(BedrockDataDrivenScreen.class, shown.get());
-            BedrockDataDrivenScreens.accept(listener, new DataDrivenScreenMessage(4, 0, null));
-            assertNull(shown.get());
+            singleton.when(Minecraft::getInstance).thenReturn(lab.game());
+            BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(4, 0, form));
+            assertInstanceOf(BedrockDataDrivenScreen.class, lab.shown().get());
+            BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(4, 0, null));
+            assertNull(lab.shown().get());
         }
         // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the screen.
-        verify(game, never()).setScreenAndShow(any());
-        verify(listener, never()).send(any());
+        verify(lab.game(), never()).setScreenAndShow(any());
+        verify(lab.listener(), never()).send(any());
+    }
+
+    @Test
+    void escapePressesTheCloseButtonAndLeavesAScreenWithoutOneOpen() throws Exception {
+        final Lab lab = lab();
+        final var close = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_5", "closeButton.onClick");
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(lab.game());
+            // A native message box has no Form.CloseButton and ignores Escape.
+            BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(4, 0,
+                new DataDrivenScreenUi.Form("Delete Item", List.of(), null)));
+            final var box = (BedrockDataDrivenScreen) lab.shown().get();
+            box.onClose();
+            assertSame(box, lab.shown().get());
+            verify(lab.listener(), never()).send(any());
+
+            BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(4, 0, null));
+            BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(5, 0,
+                new DataDrivenScreenUi.Form("Game Settings", List.of(), close)));
+            final var custom = (BedrockDataDrivenScreen) lab.shown().get();
+            custom.onClose();
+            assertNull(lab.shown().get());
+        }
+        // Native Escape sends the close button's closeAction update before ClientCanceled, so the press goes to ViaBedrock.
+        final var sent = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+        verify(lab.listener()).send(sent.capture());
+        final CompoundTag payload = (CompoundTag) sent.getValue().payload().orElseThrow();
+        assertEquals(DataDrivenScreenMessage.PRESS, payload.getStringOr(DataDrivenScreenMessage.OPERATION, ""));
+        assertEquals("closeButton.onClick", payload.getStringOr("path", ""));
     }
 }

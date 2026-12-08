@@ -13,6 +13,9 @@ import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Fa
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Formatted;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,6 +59,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     private Box openBox;
     private Hit pressed;
     private boolean closed;
+    // OreUI lays out in native UI units at the native UI scale, independent of Java's GUI scale.
+    private NativeUiViewport viewport;
+    private float uiWidth, uiHeight;
+    private int javaMouseX, javaMouseY;
 
     BedrockDataDrivenScreen(final ClientPacketListener owner, final DataDrivenScreenMessage message) {
         super(Component.literal(message.form().title()));
@@ -87,8 +94,9 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         this.minecraft.gui.setScreen(null);
     }
 
+    /** Native hides the HUD, including the hotbar, while a data-driven screen is open. */
     @Override
-    public boolean renderHud() { return true; }
+    public boolean renderHud() { return false; }
 
     @Override
     public boolean isPauseScreen() { return false; }
@@ -117,6 +125,8 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
                 box.setBordered(false);
                 box.setMaxLength(5000);
                 box.setValue(shown);
+                // An unfocused native input shows the start of its value; setValue leaves Java's caret and scroll at the end.
+                box.moveCursorToStart(false);
             } else if (!box.getValue().equals(shown)) {
                 // A server change to this path replaces the text, like the controlled native input.
                 box.setResponder(_ -> {});
@@ -156,11 +166,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             this.open = null;
             return;
         }
-        if (!this.closed) {
-            final long edit = this.state.edit(null, null);
-            BedrockDataDrivenScreens.send(this.owner, this.state.screen(), edit, DataDrivenScreenMessage.CLOSE, null, null);
-        }
-        this.closeLocally();
+        // Native Escape presses Form.CloseButton: its closeAction update, then ClientCanceled. A screen without one,
+        // such as a message box, stays open until one of its buttons closes it.
+        final var close = this.state.form().close();
+        if (close != null) this.press(close, true);
     }
 
     @Override
@@ -196,23 +205,42 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         boolean hovered(final Box box) { return box.contains(this.mouseX, this.mouseY) && (this.clip == null || this.clip.contains(this.mouseX, this.mouseY)); }
     }
 
+    /** The OreUI route draws only its layout color over the level, without Java's menu blur. */
+    @Override
+    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {}
+
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+        this.viewport = NativeUiViewport.current();
+        this.uiWidth = this.viewport.width();
+        this.uiHeight = this.viewport.height();
+        this.javaMouseX = mouseX;
+        this.javaMouseY = mouseY;
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(this.viewport.renderScale());
+        try {
+            this.draw(graphics, (int) Math.floor(this.viewport.pointerX(mouseX)), (int) Math.floor(this.viewport.pointerY(mouseY)));
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    private void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
         final var style = this.style();
         final var form = this.state.form();
         this.hits.clear();
-        graphics.fill(0, 0, this.width, this.height, style.layoutBackground());
-        final float panelWidth = Math.min(BedrockDataDrivenStyle.PANEL_WIDTH, this.width);
+        fill(graphics, 0, 0, this.uiWidth, this.uiHeight, style.layoutBackground());
+        final float panelWidth = Math.min(BedrockDataDrivenStyle.PANEL_WIDTH, this.uiWidth);
         final float[] padding = style.panelPadding();
         final float contentWidth = panelWidth - padding[1] - padding[3];
         final Pass measure = new Pass(null, mouseX, mouseY, null);
         this.scrollShrink = 0;
         final float natural = padding[0] + this.title(measure, form, 0, 0, contentWidth)
             + this.column(measure, form.elements(), 0, 0, contentWidth) + padding[2];
-        final float panelHeight = Math.min(natural, this.height * BedrockDataDrivenStyle.PANEL_MAXIMUM_HEIGHT);
+        final float panelHeight = Math.min(natural, this.uiHeight * BedrockDataDrivenStyle.PANEL_MAXIMUM_HEIGHT);
         // The scroll view takes the height that the panel loses to its 80% limit.
         this.scrollShrink = natural - panelHeight;
-        final float panelX = (this.width - panelWidth) / 2F, panelY = (this.height - panelHeight) / 2F;
+        final float panelX = (this.uiWidth - panelWidth) / 2F, panelY = (this.uiHeight - panelHeight) / 2F;
         final var panel = this.images.texture(style.panelImage());
         OreUiImages.borderImage(graphics, panel != null ? panel : this.images.named("container_default"), panelX, panelY, panelWidth,
             panelHeight, style.panelSlice(), style.panelBorder(), true, -1);
@@ -220,7 +248,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         final float left = panelX + padding[3];
         float y = panelY + padding[0];
         y += this.title(pass, form, left, y, contentWidth);
-        graphics.enableScissor(Math.round(panelX), Math.round(panelY), Math.round(panelX + panelWidth), Math.round(panelY + panelHeight));
+        scissor(graphics, panelX, panelY, panelX + panelWidth, panelY + panelHeight);
         try {
             this.column(pass, form.elements(), left, y, contentWidth);
         } finally {
@@ -327,7 +355,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         this.scroll = Math.clamp(this.scroll, 0, this.scrollMaximum);
         final Box box = new Box(x, y, width, visible);
         final var graphics = pass.graphics();
-        graphics.enableScissor(Math.round(x), Math.round(y), Math.round(x + width), Math.round(y + visible));
+        scissor(graphics, x, y, x + width, y + visible);
         try {
             this.column(new Pass(graphics, pass.mouseX(), pass.mouseY(), box), scroll.children(), x, y - this.scroll, width);
         } finally {
@@ -343,7 +371,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
      * screen pixels, or 16 for a rail of 52 or less.
      */
     private void scrollbar(final GuiGraphicsExtractor graphics, final float right, final float top, final float visible, final float content) {
-        final float scale = (float) this.minecraft.getWindow().getGuiScale();
+        final float scale = this.viewport.scale();
         final float margin = 4F;
         final float railX = right - 2F - 2F - 2F, railTop = top + margin, railHeight = visible - margin * 2;
         if (railHeight <= 0) return;
@@ -439,7 +467,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             this.hits.add(new Hit(box, pass.clip(), () -> this.press(binding, button.closes())));
         }
         if (hovered && !button.tooltip().isEmpty()) graphics.setTooltipForNextFrame(this.font, Component.literal(button.tooltip()),
-            pass.mouseX(), pass.mouseY());
+            this.javaMouseX, this.javaMouseY);
     }
 
     /** OreUI draws a button image only when the image path and pack identifier are both set. */
@@ -491,7 +519,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
                 this.hits.add(new Hit(box, pass.clip(), () -> this.press(binding, false)));
             }
             if (pass.hovered(box) && !image.tooltip().isEmpty()) pass.graphics().setTooltipForNextFrame(this.font,
-                Component.literal(image.tooltip()), pass.mouseX(), pass.mouseY());
+                Component.literal(image.tooltip()), this.javaMouseX, this.javaMouseY);
         }
         return padding[0] + height + padding[2];
     }
@@ -514,9 +542,15 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         return top - y;
     }
 
-    /** The neutral row panel: a flat fill with 2.4rem side padding and 1.2rem spacers above and below. */
+    /**
+     * The neutral row panel: a flat fill with 2.4rem side padding and 1.2rem spacers above and below, under the role's
+     * bevel overlay. The bevel draws over the panel edges without taking layout space.
+     */
     private void rowPanel(final Pass pass, final float x, final float y, final float width, final float height) {
-        if (!pass.measure()) fill(pass.graphics(), x, y, x + width, y + height, BedrockDataDrivenStyle.NEUTRAL);
+        if (pass.measure()) return;
+        fill(pass.graphics(), x, y, x + width, y + height, BedrockDataDrivenStyle.NEUTRAL);
+        fill(pass.graphics(), x, y, x + width, y + 1, BedrockDataDrivenStyle.BEVEL_TOP);
+        fill(pass.graphics(), x, y + height - 1, x + width, y + height, BedrockDataDrivenStyle.BEVEL_BOTTOM);
     }
 
     /**
@@ -643,7 +677,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         // The primary overlay is clipped to the fraction of its own width.
         final float clip = trackX + trackWidth * fraction;
         if (clip > trackX) {
-            graphics.enableScissor(Math.round(trackX), Math.round(trackY), Math.round(clip), Math.round(trackY + BedrockDataDrivenStyle.SLIDER_TRACK));
+            scissor(graphics, trackX, trackY, clip, trackY + BedrockDataDrivenStyle.SLIDER_TRACK);
             fill(graphics, trackX, trackY, trackX + trackWidth, trackY + BedrockDataDrivenStyle.SLIDER_TRACK, BedrockDataDrivenStyle.SECONDARY_BORDER);
             fill(graphics, trackX + 1, trackY + 1, trackX + trackWidth - 1, trackY + BedrockDataDrivenStyle.SLIDER_TRACK - 1, BedrockDataDrivenStyle.PRIMARY);
             specular(graphics, trackX + 1, trackY + 1, trackWidth - 2, BedrockDataDrivenStyle.SLIDER_TRACK - 2,
@@ -742,11 +776,11 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         final float item = BedrockDataDrivenStyle.DROPDOWN_ITEM;
         final float listHeight = Math.min(BedrockDataDrivenStyle.DROPDOWN_LIST_MAXIMUM, item * dropdown.options().size() + 3);
         final float x = this.openBox.x(), width = this.openBox.width();
-        final float top = Math.max(0, Math.min(this.openBox.y() - 1, this.height - listHeight));
+        final float top = Math.max(0, Math.min(this.openBox.y() - 1, this.uiHeight - listHeight));
         this.hits.clear();
         graphics.nextStratum();
         fill(graphics, x, top, x + width, top + listHeight, BedrockDataDrivenStyle.SECONDARY_BORDER);
-        graphics.enableScissor(Math.round(x + 1), Math.round(top + 1), Math.round(x + width - 1), Math.round(top + listHeight - 1));
+        scissor(graphics, x + 1, top + 1, x + width - 1, top + listHeight - 1);
         try {
             for (int index = 0; index < dropdown.options().size(); index++) {
                 final var option = dropdown.options().get(index);
@@ -777,7 +811,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         }
         fill(graphics, x + 1, top + listHeight - 2, x + width - 1, top + listHeight - 1, BedrockDataDrivenStyle.NEUTRAL60_DIMMEST);
         // Any other click closes the list.
-        this.hits.addFirst(new Hit(new Box(0, 0, this.width, this.height), null, () -> this.open = null));
+        this.hits.addFirst(new Hit(new Box(0, 0, this.uiWidth, this.uiHeight), null, () -> this.open = null));
     }
 
     /**
@@ -818,6 +852,11 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     // Drawing helpers ---------------------------------------------------------------------------------------------------
 
+    /** Clips to native UI units; Java's scissor rounds to its own GUI grid. */
+    private static void scissor(final GuiGraphicsExtractor graphics, final float x0, final float y0, final float x1, final float y1) {
+        NativeUiScissor.enable(graphics, new NativeUiLayout.Rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)));
+    }
+
     private static void fill(final GuiGraphicsExtractor graphics, final float x0, final float y0, final float x1, final float y1, final int color) {
         if ((color >>> 24) == 0) return;
         final int left = Math.round(x0), top = Math.round(y0), right = Math.round(x1), bottom = Math.round(y1);
@@ -835,9 +874,16 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     // Input ------------------------------------------------------------------------------------------------------------
 
+    /** The event in native UI units, matching the hit boxes and edit boxes laid out by the last frame. */
+    private MouseButtonEvent local(final MouseButtonEvent event) {
+        final var viewport = this.viewport != null ? this.viewport : NativeUiViewport.current();
+        return new MouseButtonEvent(viewport.pointerX(event.x()), viewport.pointerY(event.y()), event.buttonInfo());
+    }
+
     @Override
-    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
+    public boolean mouseClicked(final MouseButtonEvent javaEvent, final boolean doubleClick) {
+        if (javaEvent.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
+        final MouseButtonEvent event = this.local(javaEvent);
         for (int index = this.hits.size() - 1; index >= 0; index--) {
             final Hit hit = this.hits.get(index);
             if (!hit.contains(event.x(), event.y())) continue;
@@ -859,17 +905,18 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     @Override
     public boolean mouseDragged(final MouseButtonEvent event, final double dragX, final double dragY) {
         if (this.dragging != null) {
-            this.drag(event.x());
+            this.drag(this.local(event).x());
             return true;
         }
-        return super.mouseDragged(event, dragX, dragY);
+        final var viewport = this.viewport != null ? this.viewport : NativeUiViewport.current();
+        return super.mouseDragged(this.local(event), viewport.pointerX(dragX), viewport.pointerY(dragY));
     }
 
     @Override
     public boolean mouseReleased(final MouseButtonEvent event) {
         this.dragging = null;
         this.pressed = null;
-        return super.mouseReleased(event);
+        return super.mouseReleased(this.local(event));
     }
 
     @Override
