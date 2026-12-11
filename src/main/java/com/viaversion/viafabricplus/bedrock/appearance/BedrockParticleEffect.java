@@ -158,6 +158,9 @@ final class BedrockParticleEffect {
         private final Map<String, Object> countQueries;
         private final BedrockParticleBlocks.World world;
         private final List<Particle> particles = new ArrayList<>();
+        // Particles whose lifetime is at most 150 ms. A particle's lifetime never changes, so rendering reads this count
+        // each frame instead of scanning the population.
+        private int shortLivedParticles;
         private Consumer<BedrockParticleEvents.Action> dispatcher = _ -> {};
         private final List<String> eventLogs = new ArrayList<>();
         private final int[] eventBudget = {1024};
@@ -209,13 +212,13 @@ final class BedrockParticleEffect {
             for (final Particle particle : this.particles) particle.snapshotMotion();
             this.attached = attachment != null;
             this.contextValid = attachment == null ? !this.hadAttachment : attachment.hasActor();
-            if (!this.contextValid && this.clock.expired() && space.position()) this.particles.clear();
+            if (!this.contextValid && this.clock.expired() && space.position()) this.clearParticles();
             if (attachment != null && !this.hadAttachment) this.absolute = !space.position();
             this.hadAttachment |= attachment != null;
             final var frame = this.clock.advance(nanos, attachment != null, this.contextValid, this.environment,
                     () -> this.environment.evaluate(update, 0), this::restart, () -> {
                         this.emitterEvent(emitterEvents.lifetime().expiration());
-                        if (!this.contextValid && space.position()) this.particles.clear();
+                        if (!this.contextValid && space.position()) this.clearParticles();
                     });
             final float seconds = (float) frame.nanos() / 1_000_000_000F;
             this.clockAge = frame.age();
@@ -225,7 +228,7 @@ final class BedrockParticleEffect {
             for (int index = 0; index < Math.min(requested, room); index++) {
                 if (available.getAsInt() <= 0) break;
                 final Particle particle = new Particle(this.environment, this.random, attachment, this.inheritedVelocity, new Vector3f(), new Vector3f());
-                this.particles.add(particle);
+                this.addParticle(particle);
                 this.event(particleEvents.creation(), particle);
                 this.emitted++;
             }
@@ -269,6 +272,7 @@ final class BedrockParticleEffect {
                 if (alive) index++;
                 else {
                     this.event(particleEvents.expiration(), particle);
+                    if (particle.shortLived()) this.shortLivedParticles--;
                     final Particle last = this.particles.removeLast();
                     if (index < this.particles.size()) this.particles.set(index, last);
                 }
@@ -332,7 +336,7 @@ final class BedrockParticleEffect {
             if (this.clock.expired() || available <= 0 || !position.isFinite() || !velocity.isFinite()) return false;
             if (this.particles.size() >= this.manualLimit()) return false;
             final Particle particle = new Particle(this.environment, this.random, null, new Vector3f(), position, velocity);
-            this.particles.add(particle);
+            this.addParticle(particle);
             this.event(particleEvents.creation(), particle);
             this.emitted++;
             return true;
@@ -371,7 +375,17 @@ final class BedrockParticleEffect {
         }
 
         boolean shortLived() {
-            return this.particles.stream().anyMatch(particle -> particle.duration > 0 && particle.duration < 150_000_001);
+            return this.shortLivedParticles > 0;
+        }
+
+        private void addParticle(final Particle particle) {
+            this.particles.add(particle);
+            if (particle.shortLived()) this.shortLivedParticles++;
+        }
+
+        private void clearParticles() {
+            this.particles.clear();
+            this.shortLivedParticles = 0;
         }
 
         List<Visual> visuals(final BedrockParticleInterpolation.Frame frame) {
@@ -420,6 +434,10 @@ final class BedrockParticleEffect {
             environment.variable(BedrockMolang.PARTICLE_LIFETIME, (float) this.duration / 1_000_000_000F);
             this.rotation = environment.evaluate(BedrockParticleEffect.this.rotation, 0);
             this.rotationRate = environment.evaluate(BedrockParticleEffect.this.rotationRate, 0);
+        }
+
+        private boolean shortLived() {
+            return this.duration > 0 && this.duration < 150_000_001;
         }
 
         private void snapshotMotion() {

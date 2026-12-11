@@ -148,6 +148,29 @@ final class BedrockParticleInterpolationTest {
         assertEquals(new Vector3f(7, 0, 0), next.get(1).position());
     }
 
+    @Test
+    void reportsShortLivedFramesOnlyWhileAShortParticleLives() throws Exception {
+        final var components = components();
+        components.remove("minecraft:emitter_rate_instant");
+        components.add("minecraft:emitter_rate_manual", json("{\"max_particles\":10}"));
+        components.add("minecraft:particle_lifetime_expression", json("{\"max_lifetime\":\"v.short ? 0.15 : 10\"}"));
+        final var environment = new BedrockMolang();
+        final var document = BedrockParticleEffectTest.burst();
+        document.getAsJsonObject("particle_effect").add("components", components);
+        final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
+        assertTrue(emitter.emit(new Vector3f(), new Vector3f(), 100));
+        assertFalse(emitter.shortLived());
+        environment.variable("short", 1);
+        assertTrue(emitter.emit(new Vector3f(), new Vector3f(), 100));
+        assertTrue(emitter.shortLived());
+        // Expiry reads the age before each update, so the short particle leaves on the second update.
+        emitter.advance(200_000_000, 100, null, (x, y, z) -> List.of());
+        assertTrue(emitter.shortLived());
+        emitter.advance(200_000_000, 100, null, (x, y, z) -> List.of());
+        assertEquals(1, emitter.size());
+        assertFalse(emitter.shortLived());
+    }
+
     private static JsonObject components() {
         final var components = BedrockParticleEffectTest.burst().getAsJsonObject("particle_effect").getAsJsonObject("components");
         components.add("minecraft:emitter_rate_instant", json("{\"num_particles\":1}"));
