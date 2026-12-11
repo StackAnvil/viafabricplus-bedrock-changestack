@@ -19,9 +19,14 @@ import it.unimi.dsi.fastutil.ints.IntSets;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntBinaryOperator;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.font.FontOption;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.gui.font.glyphs.BakedSheetGlyph;
@@ -232,6 +237,69 @@ public final class BedrockBitmapFont implements GlyphProvider {
 
     @Override
     public UnbakedGlyph getGlyph(final int codepoint) { return this.glyphs.get(codepoint); }
+
+    /**
+     * Joins each run of adjacent native pages that share a filter into one provider. Native fonts arrive as one bitmap
+     * provider per page, up to 256 Unicode pages per font, and Java's FontSet asks every provider in order for every
+     * codepoint until one has it. With the native pages ahead of Java's Unicode fallback that is millions of misses per
+     * font set, which held the render thread for over a second during each resource reload of a server join. The joined
+     * provider returns the first page's glyph for each codepoint, the same glyph the ordered search selects, and the
+     * pages keep their own textures and stay owned by the font manager.
+     */
+    public static List<GlyphProvider.Conditional> joinPages(final List<GlyphProvider.Conditional> providers) {
+        List<GlyphProvider.Conditional> joined = null;
+        for (int start = 0; start < providers.size(); ) {
+            final GlyphProvider.Conditional first = providers.get(start);
+            int end = start;
+            while (end < providers.size() && providers.get(end).provider() instanceof BedrockBitmapFont
+                    && sameFilter(first.filter(), providers.get(end).filter())) end++;
+            if (end - start > 1) {
+                if (joined == null) joined = new ArrayList<>(providers.subList(0, start));
+                joined.add(new GlyphProvider.Conditional(new Pages(providers.subList(start, end)), first.filter()));
+                start = end;
+            } else {
+                if (joined != null) joined.add(first);
+                start++;
+            }
+        }
+        return joined == null ? providers : joined;
+    }
+
+    /** Filters have no equality, so compare their result for every option combination. */
+    private static boolean sameFilter(final FontOption.Filter first, final FontOption.Filter second) {
+        if (first == second) return true;
+        final FontOption[] options = FontOption.values();
+        for (int mask = 0; mask < 1 << options.length; mask++) {
+            final Set<FontOption> enabled = EnumSet.noneOf(FontOption.class);
+            for (int i = 0; i < options.length; i++) if ((mask & 1 << i) != 0) enabled.add(options[i]);
+            if (first.apply(enabled) != second.apply(enabled)) return false;
+        }
+        return true;
+    }
+
+    /** One lookup for several pages. The font manager closes the pages themselves. */
+    private static final class Pages implements GlyphProvider {
+        private final Int2ObjectMap<UnbakedGlyph> glyphs = new Int2ObjectOpenHashMap<>();
+        private final IntSet supported = IntSets.unmodifiable(this.glyphs.keySet());
+
+        private Pages(final List<GlyphProvider.Conditional> pages) {
+            for (final GlyphProvider.Conditional page : pages) {
+                final GlyphProvider provider = page.provider();
+                provider.getSupportedGlyphs().forEach(codepoint -> {
+                    if (!this.glyphs.containsKey(codepoint)) {
+                        final UnbakedGlyph glyph = provider.getGlyph(codepoint);
+                        if (glyph != null) this.glyphs.put(codepoint, glyph);
+                    }
+                });
+            }
+        }
+
+        @Override
+        public UnbakedGlyph getGlyph(final int codepoint) { return this.glyphs.get(codepoint); }
+
+        @Override
+        public IntSet getSupportedGlyphs() { return this.supported; }
+    }
 
     @Override
     public IntSet getSupportedGlyphs() { return this.supportedGlyphs; }

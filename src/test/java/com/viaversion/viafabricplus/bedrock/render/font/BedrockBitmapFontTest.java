@@ -11,8 +11,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.IntBinaryOperator;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.font.FontOption;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
@@ -123,6 +127,45 @@ final class BedrockBitmapFontTest {
             assertThrows(IOException.class, () -> BedrockBitmapFont.loadUnicode(resources,
                     Identifier.fromNamespaceAndPath("viabedrock", "font/glyph_00.png"), new int[][] {{65, 66, 67}}, 8, 7));
             verify(pixels, times(2)).close();
+        }
+    }
+
+    @Test
+    void joinedAdjacentPagesSelectTheSameGlyphsAsTheOrderedProviderSearch() throws Exception {
+        final var resources = mock(ResourceManager.class);
+        final var pixels = mock(NativeImage.class);
+        when(resources.open(any())).thenAnswer(_ -> new ByteArrayInputStream(new byte[0]));
+        when(pixels.getWidth()).thenReturn(32);
+        when(pixels.getHeight()).thenReturn(32);
+        try (final var decoder = mockStatic(NativeImage.class)) {
+            decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
+            final Identifier file = Identifier.fromNamespaceAndPath("viabedrock", "font/glyph_00.png");
+            final var first = BedrockBitmapFont.loadUnicode(resources, file, new int[][] {{65, 66}, {0, 0}}, 8, 7);
+            final var second = BedrockBitmapFont.loadUnicode(resources, file, new int[][] {{66, 67}, {0, 0}}, 8, 7);
+            final var filtered = BedrockBitmapFont.loadUnicode(resources, file, new int[][] {{68, 0}, {0, 0}}, 8, 7);
+            final var vanilla = mock(GlyphProvider.class);
+            final var uniform = new FontOption.Filter(Map.of(FontOption.UNIFORM, true));
+            final List<GlyphProvider.Conditional> providers = List.of(
+                    new GlyphProvider.Conditional(vanilla, FontOption.Filter.ALWAYS_PASS),
+                    new GlyphProvider.Conditional(first, FontOption.Filter.ALWAYS_PASS),
+                    new GlyphProvider.Conditional(second, new FontOption.Filter(Map.of())),
+                    new GlyphProvider.Conditional(filtered, uniform),
+                    new GlyphProvider.Conditional(vanilla, FontOption.Filter.ALWAYS_PASS));
+
+            final var joined = BedrockBitmapFont.joinPages(providers);
+            assertEquals(4, joined.size());
+            assertSame(providers.get(0), joined.get(0));
+            assertSame(providers.get(3), joined.get(2));
+            assertSame(providers.get(4), joined.get(3));
+            final GlyphProvider pages = joined.get(1).provider();
+            assertSame(first.getGlyph(65), pages.getGlyph(65));
+            assertSame(first.getGlyph(66), pages.getGlyph(66));
+            assertSame(second.getGlyph(67), pages.getGlyph(67));
+            assertNull(pages.getGlyph(68));
+            assertEquals(Set.of(65, 66, 67), Set.copyOf(pages.getSupportedGlyphs()));
+
+            final List<GlyphProvider.Conditional> single = List.of(providers.get(0), providers.get(1), providers.get(3));
+            assertSame(single, BedrockBitmapFont.joinPages(single));
         }
     }
 
