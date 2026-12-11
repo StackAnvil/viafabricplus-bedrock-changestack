@@ -12,6 +12,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenKeys;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenStages;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenUpdates;
+import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenViewHolder;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.TextAlignment;
@@ -111,6 +112,7 @@ public abstract class MixinBedrockRespawnScreen extends Screen {
 
     @Override
     public void removed() {
+        ((BedrockDeathScreenViewHolder) this).viaFabricPlusBedrock$hideView();
         super.removed();
         if (BedrockInputPermissions.isBedrockConnection()) BedrockDeathScreenKeys.closed();
     }

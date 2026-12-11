@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenView;
+import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenViewHolder;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Draws the Java death screen as the native OreUI route on Bedrock connections; the Java screen keeps its state. */
 @Mixin(DeathScreen.class)
-public abstract class MixinBedrockNativeDeathScreen extends Screen {
+public abstract class MixinBedrockNativeDeathScreen extends Screen implements BedrockDeathScreenViewHolder {
     @Unique private BedrockDeathScreenView bedrockView;
     @Unique private boolean bedrockViewUnavailable;
 
@@ -73,8 +74,7 @@ public abstract class MixinBedrockNativeDeathScreen extends Screen {
 
     /** The game menu or a respawn replaces the screen. A retained screen resumes from the background stage. */
     @Override
-    public void removed() {
+    public void viaFabricPlusBedrock$hideView() {
         if (this.bedrockView != null) this.bedrockView.hidden();
-        super.removed();
     }
 }
