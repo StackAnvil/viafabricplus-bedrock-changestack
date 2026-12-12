@@ -60,6 +60,8 @@ dependencies {
     }
     // Reads the bundled resource archives, which are stored ZIPs inside xz streams.
     jarInJar("org.tukaani:xz:1.12")
+    // Decodes the bundled sound banks, which the bundler stores as Opus.
+    jarInJar("io.github.jaredmdobson:concentus:1.0.2")
 
     jarInJar(viaBedrockDependency) {
         exclude(group = "com.mojang", module = "brigadier")

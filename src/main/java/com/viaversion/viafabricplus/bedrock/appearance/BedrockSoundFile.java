@@ -23,7 +23,10 @@ final class BedrockSoundFile {
             throw new IOException("Missing or oversized Bedrock sound file");
         final ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         return switch (data.getInt(0)) {
+            // Server and resource packs can still ship native FSB5 banks.
             case 0x35425346 -> BedrockSoundBank.read(bytes);
+            // The bundled library stores its banks as Opus under the original .fsb paths.
+            case BedrockOpusSound.MAGIC -> BedrockOpusSound.read(bytes);
             case 0x5367674F -> vorbis(bytes, data);
             case 0x46464952 -> {
                 final var wave = WaveSound.read(bytes);
