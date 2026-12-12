@@ -97,6 +97,7 @@
     "features.block.MixinParticleCollisionScope",
     "features.block.MixinLevelChunkSectionCollisions",
     "features.block.MixinCustomBlockResources",
+    "features.block.MixinCarrierBlockSelectors",
     "features.block.MixinBlockFace",
     "features.block.MixinBlockFaceDeserializer",
     "features.block.MixinBlockModelElementDeserializer",
