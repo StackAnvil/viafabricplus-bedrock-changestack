@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock;
 
+import com.viaversion.viafabricplus.bedrock.diagnostics.PerformanceReports;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMapIcons;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCauldronLiquids;
 import com.viaversion.viafabricplus.bedrock.block.CauldronLiquidPayload;
@@ -171,6 +172,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BedrockNativeNpcs.register();
         BedrockNativeContainers.register();
         BedrockFurnacePreferences.register();
+        PerformanceReports.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeSkinPayload.TYPE, NativeSkinPayload.CODEC);
         // Capture the listener identity at INIT. Fabric Context.player() returns the current client player.
         ClientPlayConnectionEvents.INIT.register((listener, client) ->

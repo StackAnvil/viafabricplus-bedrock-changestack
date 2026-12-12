@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.settings.impl;
 
+import com.viaversion.viafabricplus.bedrock.diagnostics.PerformanceReports;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
 import com.viaversion.viafabricplus.bedrock.settings.base.ResourceReloadingBooleanSetting;
 
@@ -79,6 +80,8 @@ public final class BedrockSettings {
         group.register("dressing_room", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.dressing_room"),
             () -> Component.translatable("bedrock_settings.viafabricplus.dressing_room.open"),
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
+        group.register("performance_report", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.performance_report"),
+            PerformanceReports::settingValue, () -> PerformanceReports.save(Minecraft.getInstance(), true)));
         group.register("feel_preset", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.feel_preset"),
             this::feelPresetName, this::applyNextFeelPreset));
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);

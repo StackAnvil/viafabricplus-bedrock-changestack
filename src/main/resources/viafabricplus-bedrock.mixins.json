@@ -8,6 +8,8 @@
   "client": [
     "features.misc.MixinOptionsScreenServerSettings",
     "features.misc.MixinPauseScreenDressingRoom",
+    "features.misc.MixinPerformanceReportFrame",
+    "features.misc.MixinOptionsPerformanceReport",
     "features.render.MixinDownloadedPackSourceDownloader",
     "features.render.MixinDownloadedPackSourceProgress",
     "features.render.MixinClientCommonPacketListenerImplPackPrompt",
