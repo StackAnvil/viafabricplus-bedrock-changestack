@@ -248,6 +248,7 @@
     "features.render.MixinNativeUiPictures",
     "features.render.MixinBedrockBitmapFont",
     "features.render.MixinBedrockFontPages",
+    "features.render.MixinBedrockFontWarmup",
     "features.render.MixinBedrockTrueTypeAtlas",
     "features.render.MixinBedrockTrueTypeFont",
     "features.render.MixinBedrockBitmapGlyphRenderState",

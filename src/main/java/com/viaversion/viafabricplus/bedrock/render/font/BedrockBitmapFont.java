@@ -242,9 +242,10 @@ public final class BedrockBitmapFont implements GlyphProvider {
      * Joins each run of adjacent native pages that share a filter into one provider. Native fonts arrive as one bitmap
      * provider per page, up to 256 Unicode pages per font, and Java's FontSet asks every provider in order for every
      * codepoint until one has it. With the native pages ahead of Java's Unicode fallback that is millions of misses per
-     * font set, which held the render thread for over a second during each resource reload of a server join. The joined
-     * provider returns the first page's glyph for each codepoint, the same glyph the ordered search selects, and the
-     * pages keep their own textures and stay owned by the font manager.
+     * font set, which held the render thread for over a second during each resource reload of a server join. Java's font
+     * preparation runs the same search on reload workers first. The joined provider returns the first page's glyph for
+     * each codepoint, the same glyph the ordered search selects, and the pages keep their own textures and stay owned by
+     * the font manager.
      */
     public static List<GlyphProvider.Conditional> joinPages(final List<GlyphProvider.Conditional> providers) {
         List<GlyphProvider.Conditional> joined = null;
