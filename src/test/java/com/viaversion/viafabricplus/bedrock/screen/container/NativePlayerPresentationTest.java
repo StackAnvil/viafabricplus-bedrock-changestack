@@ -11,6 +11,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.GsonUtil;
@@ -19,6 +20,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +39,7 @@ import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.model.NativeBundleResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.BeforeAll;
@@ -226,6 +229,64 @@ class NativePlayerPresentationTest {
         assertEquals(8, presentation.message().generation());
         assertEquals("oak", presentation.query());
         assertEquals(1, sent.size());
+    }
+
+    @Test
+    void aReopenedUnchangedInventoryKeepsItsFirstCountWhenTheSlotChangesLater() {
+        final String document = """
+                {"namespace":"crafting","inventory_screen":{"type":"screen","controls":[
+                  {"observer":{"type":"grid","grid_dimensions":[1,1],"collection_name":"inventory_items",
+                    "grid_item_template":"crafting.observer_cell"}}]},
+                 "observer_cell":{"type":"panel","controls":[
+                   {"once":{"type":"label","text":"#observed_count","bindings":[{
+                     "binding_type":"collection","binding_collection_name":"inventory_items",
+                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"once"}]}},
+                   {"always":{"type":"label","text":"#observed_count","bindings":[{
+                     "binding_type":"collection","binding_collection_name":"inventory_items",
+                     "binding_name":"#inventory_stack_count","binding_name_override":"#observed_count","binding_condition":"always"}]}}
+                 ]}}
+                """;
+        final int context = UiProgramFixtures.publish(new JsonUiProgram(List.of(Map.of("ui/inventory_screen.json",
+                document.getBytes(StandardCharsets.UTF_8)))));
+        try {
+            final var opened = new NativePlayerPresentation(message(context, 1), Map.of(), Map.of(), () -> 0)
+                    .resolve(0, "", counted(2), Map.of(), false).scene();
+            final var reopened = new NativePlayerPresentation(message(context, 2), Map.of(), Map.of(), () -> 0);
+            assertEquals(opened, reopened.resolve(0, "", counted(2), Map.of(), false).scene());
+            final var changed = reopened.resolve(0, "", counted(5), Map.of(), false).scene();
+            assertEquals("2", label(changed, "once"));
+            assertEquals("5", label(changed, "always"));
+        } finally {
+            UiProgramFixtures.defaultContext();
+        }
+    }
+
+    private static List<ContainerUi.Slot> counted(final int amount) {
+        return IntStream.range(0, 46).mapToObj(id -> new ContainerUi.Slot(id,
+                Map.of("#inventory_stack_count", new JsonPrimitive(id == 9 ? amount : 0)))).toList();
+    }
+
+    private static String label(final JsonObject node, final String name) {
+        if (node.has("name") && name.equals(node.get("name").getAsString())) return node.get("text").getAsString();
+        for (final var entry : node.entrySet()) {
+            if (entry.getValue().isJsonObject()) {
+                final String found = label(entry.getValue().getAsJsonObject(), name);
+                if (found != null) return found;
+            } else if (entry.getValue().isJsonArray()) {
+                for (final var child : entry.getValue().getAsJsonArray()) {
+                    if (!child.isJsonObject()) continue;
+                    final String found = label(child.getAsJsonObject(), name);
+                    if (found != null) return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static NativePlayerInventoryMessage message(final int context, final long opening) {
+        final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, true, "", "Recipes", "Crafting",
+                List.of(0, 0, 0, 0), List.of(), "", -1);
+        return new NativePlayerInventoryMessage(context, 0, opening, 0, 1, GsonUtil.getGson().toJson(state), Map.of());
     }
 
     private static List<ContainerUi.Slot> slots() {

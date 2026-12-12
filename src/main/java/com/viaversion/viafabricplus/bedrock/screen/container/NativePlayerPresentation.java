@@ -45,8 +45,23 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             return this.size() > 8;
         }
     };
+    /**
+     * The first scene of the latest opening of each context, family and layout, with the inputs it was resolved from.
+     * Native keeps its inventory controls and reopens without a stall, while a full resolve here costs about 35 ms on
+     * the render thread (3,996 controls in the default inventory). An opening with the same inputs reuses the scene.
+     */
+    private static final Map<Seed, Opening> OPENINGS = new LinkedHashMap<>(8, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<Seed, Opening> eldest) {
+            return this.size() > 8;
+        }
+    };
     private final LongSupplier clock;
     private boolean seeded;
+    /** The view whose retained bindings hold this opening's first resolve. */
+    private PlayerInventoryUi resolved;
+    /** A reused first scene that the current view has not resolved yet. */
+    private Opening reused;
     private NativePlayerInventoryMessage message;
     private PlayerInventoryUi program;
     private PlayerInventoryUi.State state;
@@ -76,6 +91,14 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
     }
 
     private record Seed(int context, boolean workbench, int layout) {}
+
+    private record Opening(PlayerInventoryUi.MenuView view, Map<String, UiBindings.Window> windows,
+                           BundleTooltipUi.View tooltip, JsonObject scene) {
+        boolean matches(final PlayerInventoryUi.MenuView view, final Map<String, UiBindings.Window> windows,
+                        final BundleTooltipUi.View tooltip) {
+            return this.view.equals(view) && this.windows.equals(windows) && this.tooltip.equals(tooltip);
+        }
+    }
 
     private Seed seed() {
         return new Seed(this.message.context(), this.state.workbench(), this.state.effectiveLayout());
@@ -286,7 +309,34 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             ghosts.put(slot.javaSlot(), ghost);
             return new ContainerUi.Slot(slot.javaSlot(), values);
         }).toList();
-        final var scene = this.program.resolve(new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor), this.windows, tooltip);
+        final var view = new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor);
+        final JsonObject scene;
+        if (this.resolved != this.program) {
+            this.resolved = this.program;
+            final Seed seed = this.seed();
+            final Opening opening;
+            synchronized (OPENINGS) {
+                opening = OPENINGS.get(seed);
+            }
+            if (opening != null && opening.matches(view, this.windows, tooltip)) {
+                scene = opening.scene().deepCopy();
+                this.reused = opening;
+            } else {
+                scene = this.program.resolve(view, this.windows, tooltip);
+                synchronized (OPENINGS) {
+                    OPENINGS.put(seed, new Opening(view, this.windows, tooltip, scene.deepCopy()));
+                }
+                this.reused = null;
+            }
+        } else {
+            // Once-bound values keep what an opening's first resolve read, so a reused opening runs that resolve
+            // before its first change.
+            if (this.reused != null) {
+                this.program.resolve(this.reused.view(), this.reused.windows(), this.reused.tooltip());
+                this.reused = null;
+            }
+            scene = this.program.resolve(view, this.windows, tooltip);
+        }
         final Map<Integer, Set<String>> actions = new HashMap<>();
         final Map<Integer, ItemStack> visible = new HashMap<>();
         this.scope(scene.getAsJsonObject("root"), actions, visible);
