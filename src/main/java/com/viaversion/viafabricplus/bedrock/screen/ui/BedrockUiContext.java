@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockAcceptedResources;
+import com.viaversion.viafabricplus.bedrock.render.BedrockServerUiTextures;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -70,6 +71,8 @@ public final class BedrockUiContext extends SimplePreparableReloadListener<Bedro
             // Validate the current pack's payloads before reusing a program with the same claimed source index.
             final var archive = BedrockAcceptedResources.archive(source).orElse(null);
             if (archive == null) return null;
+            // The pack instance changes with every reload, even when the program below is retained.
+            BedrockServerUiTextures.prepare(source.pack(), archive);
             synchronized (BedrockUiContext.class) {
                 if (retained != null && retained.token.equals(token)) return retained;
             }

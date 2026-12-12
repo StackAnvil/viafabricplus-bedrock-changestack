@@ -26,6 +26,7 @@ import org.apache.logging.log4j.Logger;
  */
 public final class BedrockServerUiTextures {
     private static final Logger LOGGER = LogManager.getLogger("Bedrock UI textures");
+    private static Prepared prepared;
     private boolean loaded;
     private PackResources pack;
     private UiTextureSources textures;
@@ -40,7 +41,8 @@ public final class BedrockServerUiTextures {
                 final var archive = source == null ? Optional.<NativeActorLibrary.Archive>empty() : BedrockAcceptedResources.archive(source);
                 if (archive.isPresent()) {
                     this.pack = source.pack();
-                    this.textures = UiTextureSources.of(archive.get().layers().stream().map(NativeActorLibrary.Layer::resources).toList());
+                    final UiTextureSources ready = prepared(source.pack());
+                    this.textures = ready != null ? ready : sources(archive.get());
                 }
             } catch (final IOException | RuntimeException invalid) {
                 LOGGER.debug("Ignoring unreadable accepted UI sources", invalid);
@@ -50,4 +52,32 @@ public final class BedrockServerUiTextures {
         final byte[] bytes = this.textures.resolve(id.getPath());
         return bytes == null ? found : Optional.of(new Resource(this.pack, () -> new ByteArrayInputStream(bytes)));
     }
+
+    /**
+     * Indexes the accepted UI images of a reload's server pack on the reload worker. Hashing every image name took
+     * about 19 ms on the client thread in the frame that showed the first form after a join.
+     */
+    public static void prepare(final PackResources pack, final NativeActorLibrary.Archive archive) {
+        final UiTextureSources textures;
+        try {
+            textures = sources(archive);
+        } catch (final RuntimeException invalid) {
+            // The first lookup retries and reports it; the UI program does not depend on this index.
+            LOGGER.debug("Could not prepare accepted UI sources", invalid);
+            return;
+        }
+        synchronized (BedrockServerUiTextures.class) {
+            prepared = new Prepared(pack, textures);
+        }
+    }
+
+    private static synchronized UiTextureSources prepared(final PackResources pack) {
+        return prepared != null && prepared.pack == pack ? prepared.textures : null;
+    }
+
+    private static UiTextureSources sources(final NativeActorLibrary.Archive archive) {
+        return UiTextureSources.of(archive.layers().stream().map(NativeActorLibrary.Layer::resources).toList());
+    }
+
+    private record Prepared(PackResources pack, UiTextureSources textures) {}
 }
