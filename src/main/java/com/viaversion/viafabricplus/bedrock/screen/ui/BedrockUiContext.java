@@ -73,7 +73,11 @@ public final class BedrockUiContext extends SimplePreparableReloadListener<Bedro
             synchronized (BedrockUiContext.class) {
                 if (retained != null && retained.token.equals(token)) return retained;
             }
-            final Prepared prepared = new Prepared(token, NativeUiContext.program(archive.layers()));
+            final JsonUiProgram program = NativeUiContext.program(archive.layers());
+            // Labels pick bitmap or Unicode glyphs from the converted bitmap atlases. Convert them here, not on the
+            // client thread when the first form after a reload opens.
+            program.bitmapFontResources();
+            final Prepared prepared = new Prepared(token, program);
             synchronized (BedrockUiContext.class) {
                 retained = prepared;
             }
