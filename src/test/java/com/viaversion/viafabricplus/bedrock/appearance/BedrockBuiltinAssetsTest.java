@@ -5,12 +5,15 @@ import com.google.gson.JsonObject;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -43,6 +46,15 @@ final class BedrockBuiltinAssetsTest {
     }
 
     @Test
+    void rejectsATruncatedXzStreamEvenWhenItsChecksumMatches() throws Exception {
+        final byte[] valid = zip("library/vanilla/pixels", new byte[] {1, 2, 3});
+        // Without its footer the ZIP entry is still readable, so only the xz check can reject it.
+        final byte[] truncated = Arrays.copyOf(valid, valid.length - 12);
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest(truncated, 3), "1.26.51",
+                name -> new ByteArrayInputStream(truncated)));
+    }
+
+    @Test
     void rejectsWrongVersionsBeforeReadingArchives() throws Exception {
         final var manifest = manifest(zip("pixels", new byte[] {1}), 1);
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest, "1.26.60", name -> {
@@ -66,7 +78,7 @@ final class BedrockBuiltinAssetsTest {
         final var manifest = manifest(bytes, 1);
         final var archives = manifest.getAsJsonArray("archives");
         final var second = archives.get(0).getAsJsonObject().deepCopy();
-        second.addProperty("name", "builtin-02.zip");
+        second.addProperty("name", "builtin-02.zip.xz");
         archives.add(second);
         manifest.addProperty("files", 2);
         manifest.addProperty("expandedBytes", 2);
@@ -90,7 +102,7 @@ final class BedrockBuiltinAssetsTest {
         manifest.addProperty("files", 1);
         manifest.addProperty("expandedBytes", size);
         final var archive = new JsonObject();
-        archive.addProperty("name", "builtin-01.zip");
+        archive.addProperty("name", "builtin-01.zip.xz");
         archive.addProperty("sha256", BedrockBuiltinAssets.hash(bytes));
         archive.addProperty("files", 1);
         archive.addProperty("expandedBytes", size);
@@ -100,9 +112,10 @@ final class BedrockBuiltinAssetsTest {
         return manifest;
     }
 
+    /** A ZIP inside one xz stream, like the bundled archives. */
     private static byte[] zip(final String name, final byte[] contents) throws IOException {
         final var output = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(output)) {
+        try (var zip = new ZipOutputStream(new XZOutputStream(output, new LZMA2Options()))) {
             zip.putNextEntry(new ZipEntry(name));
             zip.write(contents);
             zip.closeEntry();

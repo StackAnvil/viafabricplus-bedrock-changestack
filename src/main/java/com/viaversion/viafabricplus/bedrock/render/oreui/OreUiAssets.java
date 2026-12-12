@@ -10,6 +10,7 @@ import com.google.gson.JsonParser;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,11 +25,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipInputStream;
+import org.tukaani.xz.XZInputStream;
 
 /** The versioned OreUI stylesheet and font faces remain separate from classic JSON UI assets. */
 public final class OreUiAssets {
     private static final int MAX_BYTES = 64 * 1024 * 1024;
-    private static final String ROOT = "/assets/viafabricplus-bedrock/builtin_oreui.zip";
+    /** A ZIP with stored entries inside one xz stream; its manifest digest covers the xz bytes. */
+    private static final String ROOT = "/assets/viafabricplus-bedrock/builtin_oreui.zip.xz";
+    /** A 64 MiB LZMA2 dictionary plus decoder state, in KiB. */
+    private static final int XZ_MEMORY_LIMIT_KIB = 65 * 1024;
     private static OreUiAssets bundled;
     private final Map<String, byte[]> files;
     private final List<Face> faces;
@@ -62,7 +67,7 @@ public final class OreUiAssets {
                     || !manifest.get("sha256").getAsString().equals(hash(archive))) throw new IOException("OreUI bundle identity mismatch");
             final Map<String, byte[]> files = new LinkedHashMap<>();
             long total = 0;
-            try (var zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+            try (var xz = new XZInputStream(new ByteArrayInputStream(archive), XZ_MEMORY_LIMIT_KIB); var zip = new ZipInputStream(xz)) {
                 for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                     final String name = entry.getName();
                     if (entry.isDirectory() || files.size() >= 256 || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0
@@ -73,6 +78,8 @@ public final class OreUiAssets {
                     if (bytes.length == 0 || bytes.length > 16 * 1024 * 1024 || total > MAX_BYTES || files.putIfAbsent(name, bytes) != null)
                         throw new IOException("Invalid OreUI bundle contents");
                 }
+                // The ZIP reader stops at the central directory. Read the rest so the xz check runs.
+                xz.transferTo(OutputStream.nullOutputStream());
             }
             final var descriptor = json(required(files, "oreui.json"));
             final String stylesheet = descriptor.get("stylesheet").getAsString();

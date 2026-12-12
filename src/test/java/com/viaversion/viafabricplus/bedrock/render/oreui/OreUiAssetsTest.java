@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OreUiAssetsTest {
@@ -32,7 +34,7 @@ class OreUiAssetsTest {
     }
     private static OreUiAssets read(final Map<String, byte[]> files) throws Exception {
         final var output = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(output)) {
+        try (var zip = new ZipOutputStream(new XZOutputStream(output, new LZMA2Options()))) {
             for (final var file : files.entrySet()) { zip.putNextEntry(new ZipEntry(file.getKey())); zip.write(file.getValue()); zip.closeEntry(); }
         }
         final byte[] bytes = output.toByteArray();

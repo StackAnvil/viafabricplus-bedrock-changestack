@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -58,7 +60,7 @@ final class BedrockSharedCoreImagesTest {
         manifest.addProperty("files", 2);
         manifest.addProperty("expandedBytes", 3);
         final var entry = new JsonObject();
-        entry.addProperty("name", "builtin-01.zip");
+        entry.addProperty("name", "builtin-01.zip.xz");
         entry.addProperty("sha256", BedrockBuiltinAssets.hash(archive));
         entry.addProperty("files", 1);
         entry.addProperty("expandedBytes", 1);
@@ -73,9 +75,10 @@ final class BedrockSharedCoreImagesTest {
         return manifest;
     }
 
+    /** A ZIP inside one xz stream, like the bundled archives. */
     private static byte[] zip(final Map<String, byte[]> entries) throws IOException {
         final var output = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(output)) {
+        try (var zip = new ZipOutputStream(new XZOutputStream(output, new LZMA2Options()))) {
             for (final var entry : entries.entrySet()) {
                 zip.putNextEntry(new ZipEntry(entry.getKey()));
                 zip.write(entry.getValue());

@@ -10,29 +10,47 @@ import com.google.gson.JsonParser;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import org.tukaani.xz.XZInputStream;
 
 /** Loads the versioned built-in resource libraries shipped with the add-on. */
 final class BedrockBuiltinAssets {
     static final int MAX_FILE_BYTES = 32 * 1024 * 1024;
     static final int MAX_TOTAL_BYTES = 256 * 1024 * 1024;
     private static final int MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
+    /** The largest LZMA2 dictionary, 64 MiB for the core image bundle, plus decoder state, in KiB. */
+    private static final int XZ_MEMORY_LIMIT_KIB = 65 * 1024;
+    /**
+     * Library archives hold at most 24 MiB and use a 32 MiB dictionary, so six decoders hold about
+     * 200 MiB at once. More threads gained little in measurements.
+     */
+    private static final int DECODER_THREADS = 6;
     private static final int MAX_LOGICAL_FILES = 32768;
     private static final String PACK_ID = "2099de18-429a-465a-a49b-fc4710a17bb3";
     private static final String ROOT = "/assets/viafabricplus-bedrock/builtin/";
     /** ViaBedrock's image bundle, which a shared library reads instead of repeating its textures. */
-    static final String CORE_IMAGES = "/assets/viabedrock/builtin_images.zip";
+    static final String CORE_IMAGES = "/assets/viabedrock/builtin_images.zip.xz";
     private static Contents bundled;
 
     private BedrockBuiltinAssets() {}
@@ -71,50 +89,41 @@ final class BedrockBuiltinAssets {
                     || archives.isEmpty() || archives.size() > 16) {
                 throw new IOException("Invalid bundled Bedrock asset limits");
             }
-            final Map<String, byte[]> files = new LinkedHashMap<>();
-            final java.util.Set<String> names = new java.util.HashSet<>();
-            long total = 0;
+            final List<Archive> pending = new ArrayList<>();
+            final Set<String> names = new HashSet<>();
             for (final var element : archives) {
                 final JsonObject archive = element.getAsJsonObject();
                 final String name = archive.get("name").getAsString();
-                if (!name.matches("builtin-[0-9]{2}\\.zip") || !names.add(name)) {
+                if (!name.matches("builtin-[0-9]{2}\\.zip\\.xz") || !names.add(name)) {
                     throw new IOException("Invalid bundled Bedrock archive name");
                 }
-                final byte[] bytes;
-                try (InputStream input = resources.open(name)) {
-                    if (input == null) throw new IOException("Missing bundled Bedrock archive: " + name);
-                    bytes = input.readNBytes(MAX_ARCHIVE_BYTES + 1);
-                }
-                if (bytes.length > MAX_ARCHIVE_BYTES
-                        || !hash(bytes).equals(archive.get("sha256").getAsString())) {
-                    throw new IOException("Bundled Bedrock archive checksum mismatch");
-                }
-                final int previousFiles = files.size();
-                final long previousBytes = total;
-                total = readArchive(bytes, files, expectedFiles, expectedBytes, total, false);
-                if (files.size() - previousFiles != archive.get("files").getAsInt()
-                        || total - previousBytes != archive.get("expandedBytes").getAsLong()) {
-                    throw new IOException("Incomplete bundled Bedrock archive");
-                }
+                pending.add(new Archive(name, "Bedrock archive " + name, archive, false));
             }
             // A shared library leaves its textures in the core image bundle. That bundle is derived
             // from the same archives, so its paths complete the manifest totals.
             if (manifest.has("images")) {
-                final JsonObject images = manifest.getAsJsonObject("images");
-                final byte[] bytes;
-                try (InputStream input = resources.open(CORE_IMAGES)) {
-                    if (input == null) throw new IOException("Missing core Bedrock image bundle");
-                    bytes = input.readNBytes(MAX_ARCHIVE_BYTES + 1);
-                }
-                if (bytes.length > MAX_ARCHIVE_BYTES || !hash(bytes).equals(images.get("sha256").getAsString())) {
-                    throw new IOException("Core Bedrock image bundle checksum mismatch");
-                }
-                final int previousFiles = files.size();
-                final long previousBytes = total;
-                total = readArchive(bytes, files, expectedFiles, expectedBytes, total, true);
-                if (files.size() - previousFiles != images.get("files").getAsInt()
-                        || total - previousBytes != images.get("expandedBytes").getAsLong()) {
-                    throw new IOException("Incomplete core Bedrock image bundle");
+                pending.add(new Archive(CORE_IMAGES, "core Bedrock image bundle", manifest.getAsJsonObject("images"), true));
+            }
+            long declaredFiles = 0;
+            long declaredBytes = 0;
+            for (final Archive archive : pending) {
+                final int files = archive.record().get("files").getAsInt();
+                final long bytes = archive.record().get("expandedBytes").getAsLong();
+                if (files < 0 || bytes < 0) throw new IOException("Invalid bundled Bedrock archive limits");
+                declaredFiles += files;
+                declaredBytes += bytes;
+            }
+            if (declaredFiles != expectedFiles || declaredBytes != expectedBytes) {
+                throw new IOException("Bundled Bedrock archive records do not match the manifest totals");
+            }
+            final Map<String, byte[]> files = new LinkedHashMap<>();
+            long total = 0;
+            for (final Map<String, byte[]> entries : decode(pending, resources)) {
+                for (final var entry : entries.entrySet()) {
+                    if (files.putIfAbsent(entry.getKey(), entry.getValue()) != null) {
+                        throw new IOException("Duplicate bundled Bedrock resource");
+                    }
+                    total += entry.getValue().length;
                 }
             }
             if (files.size() != expectedFiles || total != expectedBytes) {
@@ -126,25 +135,82 @@ final class BedrockBuiltinAssets {
         }
     }
 
-    /** Adds one archive's entries and returns the running expanded size. */
-    private static long readArchive(final byte[] bytes, final Map<String, byte[]> files, final int expectedFiles,
-            final long expectedBytes, long total, final boolean skipManifest) throws IOException {
-        try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+    /** One archive resource and the manifest record that describes it. */
+    private record Archive(String name, String description, JsonObject record, boolean skipManifest) {}
+
+    /** Reads and decodes the archives on a small pool and returns their entries in manifest order. */
+    private static List<Map<String, byte[]>> decode(final List<Archive> archives, final ResourceOpener resources)
+            throws IOException {
+        if (archives.size() == 1) return List.of(readArchive(archives.getFirst(), resources));
+        final int threads = Math.min(archives.size(), DECODER_THREADS);
+        try (var executor = Executors.newFixedThreadPool(threads,
+                Thread.ofPlatform().name("Bedrock built-in assets ", 0).daemon().factory())) {
+            // Decode time follows the expanded size, so the largest archives start first and the pool
+            // finishes together. The results keep manifest order.
+            final List<Future<Map<String, byte[]>>> futures = new ArrayList<>(Collections.nCopies(archives.size(), null));
+            final Comparator<Integer> bySize = Comparator.comparingLong(
+                    index -> archives.get(index).record().get("expandedBytes").getAsLong());
+            for (final int index : IntStream.range(0, archives.size()).boxed().sorted(bySize.reversed()).toList()) {
+                final Archive archive = archives.get(index);
+                futures.set(index, executor.submit(() -> readArchive(archive, resources)));
+            }
+            final List<Map<String, byte[]>> results = new ArrayList<>();
+            try {
+                for (final var future : futures) results.add(future.get());
+            } catch (ExecutionException failed) {
+                futures.forEach(future -> future.cancel(true));
+                if (failed.getCause() instanceof IOException invalid) throw invalid;
+                if (failed.getCause() instanceof RuntimeException invalid) throw invalid;
+                throw new IOException("Could not read the bundled Bedrock resources", failed.getCause());
+            } catch (InterruptedException interrupted) {
+                futures.forEach(future -> future.cancel(true));
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while reading the bundled Bedrock resources", interrupted);
+            }
+            return results;
+        }
+    }
+
+    /**
+     * Reads one archive, a ZIP with stored entries inside one xz stream. The digest in its manifest
+     * record covers the xz bytes, so a changed archive fails before it is decoded.
+     */
+    private static Map<String, byte[]> readArchive(final Archive archive, final ResourceOpener resources)
+            throws IOException {
+        final byte[] bytes;
+        try (InputStream input = resources.open(archive.name())) {
+            if (input == null) throw new IOException("Missing " + archive.description());
+            bytes = input.readNBytes(MAX_ARCHIVE_BYTES + 1);
+        }
+        if (bytes.length > MAX_ARCHIVE_BYTES || !hash(bytes).equals(archive.record().get("sha256").getAsString())) {
+            throw new IOException("Checksum mismatch in the " + archive.description());
+        }
+        final Map<String, byte[]> files = new LinkedHashMap<>();
+        final int recordFiles = archive.record().get("files").getAsInt();
+        final long recordBytes = archive.record().get("expandedBytes").getAsLong();
+        long total = 0;
+        try (var xz = new XZInputStream(new ByteArrayInputStream(bytes), XZ_MEMORY_LIMIT_KIB);
+                var zip = new ZipInputStream(xz)) {
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
                 // The core image bundle describes itself in its own manifest, which is not a library file.
-                if (skipManifest && entry.getName().equals("manifest.json")) continue;
+                if (archive.skipManifest() && entry.getName().equals("manifest.json")) continue;
                 validPath(entry.getName());
-                if (entry.isDirectory() || files.size() >= expectedFiles) {
+                if (entry.isDirectory() || files.size() >= recordFiles) {
                     throw new IOException("Invalid bundled Bedrock archive entry");
                 }
                 final byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);
-                if (content.length > MAX_FILE_BYTES || (total += content.length) > expectedBytes
+                if (content.length > MAX_FILE_BYTES || (total += content.length) > recordBytes
                         || files.putIfAbsent(entry.getName(), content) != null) {
                     throw new IOException("Invalid bundled Bedrock asset size or duplicate entry");
                 }
             }
+            // The ZIP reader stops at the central directory. Read the rest so the xz check runs.
+            xz.transferTo(OutputStream.nullOutputStream());
         }
-        return total;
+        if (files.size() != recordFiles || total != recordBytes) {
+            throw new IOException("Incomplete bundled Bedrock archive");
+        }
+        return files;
     }
 
     /** Opens a library file by name, or a core resource by its absolute path. */

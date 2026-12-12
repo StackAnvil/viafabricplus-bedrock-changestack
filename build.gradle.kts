@@ -58,6 +58,8 @@ dependencies {
     jarInJar("org.redlance.mochafloats:runtime:6.1.0") {
         exclude(group = "io.netty")
     }
+    // Reads the bundled resource archives, which are stored ZIPs inside xz streams.
+    jarInJar("org.tukaani:xz:1.12")
 
     jarInJar(viaBedrockDependency) {
         exclude(group = "com.mojang", module = "brigadier")

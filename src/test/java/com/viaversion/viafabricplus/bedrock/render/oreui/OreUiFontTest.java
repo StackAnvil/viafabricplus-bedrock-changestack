@@ -17,6 +17,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -50,7 +52,7 @@ class OreUiFontTest {
         files.put("hbui/fonts/minimal.ttf", resource(fixture));
         if (fallback != null) files.put("hbui/fonts/fallback.ttf", resource(fallback));
         final var output = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(output)) {
+        try (var zip = new ZipOutputStream(new XZOutputStream(output, new LZMA2Options()))) {
             for (final var entry : files.entrySet()) {
                 zip.putNextEntry(new ZipEntry(entry.getKey())); zip.write(entry.getValue()); zip.closeEntry();
             }
@@ -88,7 +90,7 @@ class OreUiFontTest {
 
     @Test
     void keepsPrimaryGlyphsWhileSelectingNativeLocaleFallbackFaces() throws Exception {
-        assumeTrue(OreUiAssets.class.getResource("/assets/viafabricplus-bedrock/builtin_oreui.zip") != null,
+        assumeTrue(OreUiAssets.class.getResource("/assets/viafabricplus-bedrock/builtin_oreui.zip.xz") != null,
                 "Acquired native OreUI assets are required");
         final var assets = OreUiAssets.bundled();
         try (var stream = OreUiFontTest.class.getResourceAsStream("/oreui/native-locale-fonts-2225.json");
