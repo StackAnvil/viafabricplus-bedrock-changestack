@@ -11,6 +11,10 @@ import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenUpdat
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -20,10 +24,16 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.model.NativeFormMessage;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
 public final class BedrockNativeForms {
+    private static final ExecutorService RESOLVER = Executors.newSingleThreadExecutor(
+        Thread.ofPlatform().daemon().name("Bedrock form resolver").factory());
+    /** Counts clear-dialog packets on the client thread, so a form still resolving when one arrives stays closed. */
+    private static int clears;
+
     private BedrockNativeForms() {}
 
     public static void register() {
@@ -36,44 +46,76 @@ public final class BedrockNativeForms {
     /**
      * Resolves a server form with the confirmed UI program, exactly as the backend resolved it to choose this path.
      * Without that program, the backend opens the ordinary form controls instead.
+     * <p>
+     * Resolving expands the form through the JSON UI program, which took about half of the frame that opened the first
+     * form. It runs on one worker, so forms keep their arrival order, while the client thread keeps drawing; only the
+     * screen opens on the client thread. A clear-dialog packet that arrives first drops the pending form, as it would
+     * close the open form without a response.
      */
     static void accept(final ClientPacketListener owner, final NativeFormMessage message) {
         final Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             if (!current(owner)) return;
-            if (owner instanceof BedrockDeathScreenUpdates.Owner deaths
-                    && deaths.bedrockDeathScreens().deferForm(client.player, () -> accept(owner, message))) return;
+            if (heldByDeathScreen(owner, client, message)) return;
             final var program = BedrockUiContext.program(message.context());
             if (program == null) {
                 fallback(owner, message.formId());
                 return;
             }
-            try {
-                final var resolver = new ServerFormUi(program);
-                final var form = JsonParser.parseString(message.form()).getAsJsonObject();
-                // Expanded scenes are local data, not another network message with the 1 MiB wire bound.
-                final boolean custom = "custom_form".equals(form.get("type").getAsString());
-                final var action = custom ? null : new BedrockActionFormSource(resolver, form, NativeUiImages::preload);
-                final var scene = custom ? resolver.resolve(form) : action.resolve();
-                if (scene == null) throw new IllegalArgumentException("Unsupported native form");
-                if (custom) {
-                    final BedrockCustomFormState state = new BedrockCustomFormState(resolver, form, scene);
-                    client.gui.setScreen(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(), state.scene(), state)));
-                } else {
-                    final String source = scene.toString();
-                    client.gui.setScreen(new NativeUiSceneScreen(new BedrockFormController(owner, message.formId(),
-                        BedrockFormScene.parse(source), null, BedrockActionFormText.parse(source), action)));
-                }
-            } catch (final RuntimeException error) {
-                ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; requesting its ordinary controls", error);
-                fallback(owner, message.formId());
-            }
+            final int clearsAtArrival = clears;
+            CompletableFuture.supplyAsync(() -> prepare(program, message), RESOLVER).whenComplete((prepared, error) ->
+                client.execute(() -> {
+                    if (!current(owner) || clears != clearsAtArrival) return;
+                    // The player can die while the form resolves; the death screen then holds it as before.
+                    if (heldByDeathScreen(owner, client, message)) return;
+                    Throwable failure = error instanceof CompletionException wrapped ? wrapped.getCause() : error;
+                    if (failure == null) {
+                        try {
+                            client.gui.setScreen(new NativeUiSceneScreen(prepared.controller(owner, message.formId())));
+                            return;
+                        } catch (final RuntimeException opening) {
+                            failure = opening;
+                        }
+                    }
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not render native form; requesting its ordinary controls", failure);
+                    fallback(owner, message.formId());
+                }));
         });
+    }
+
+    private static boolean heldByDeathScreen(final ClientPacketListener owner, final Minecraft client, final NativeFormMessage message) {
+        return owner instanceof BedrockDeathScreenUpdates.Owner deaths
+            && deaths.bedrockDeathScreens().deferForm(client.player, () -> accept(owner, message));
+    }
+
+    /** Resolves and parses the form's scene off the client thread. */
+    private static Prepared prepare(final JsonUiProgram program, final NativeFormMessage message) {
+        final var resolver = new ServerFormUi(program);
+        final var form = JsonParser.parseString(message.form()).getAsJsonObject();
+        // Expanded scenes are local data, not another network message with the 1 MiB wire bound.
+        final boolean custom = "custom_form".equals(form.get("type").getAsString());
+        final var action = custom ? null : new BedrockActionFormSource(resolver, form, NativeUiImages::preload);
+        final var scene = custom ? resolver.resolve(form) : action.resolve();
+        if (scene == null) throw new IllegalArgumentException("Unsupported native form");
+        if (custom) {
+            final BedrockCustomFormState state = new BedrockCustomFormState(resolver, form, scene);
+            return new Prepared(state.scene(), state, null, null);
+        }
+        final String source = scene.toString();
+        return new Prepared(BedrockFormScene.parse(source), null, BedrockActionFormText.parse(source), action);
+    }
+
+    private record Prepared(BedrockFormScene scene, BedrockCustomFormState state, BedrockActionFormText text,
+                            BedrockActionFormSource action) {
+        BedrockFormController controller(final ClientPacketListener owner, final int formId) {
+            return new BedrockFormController(owner, formId, this.scene, this.state, this.text, this.action);
+        }
     }
 
     /** Called on the client thread after Java processes the server's clear-dialog packet. */
     public static void clearDialog(final ClientPacketListener owner) {
         if (!current(owner)) return;
+        clears++;
         final Minecraft client = Minecraft.getInstance();
         final var screen = client.gui.screen();
         if (screen instanceof NativeUiSceneScreen authored) authored.clearDialog();

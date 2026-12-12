@@ -17,7 +17,8 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.ArrayDeque;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
@@ -192,26 +193,22 @@ final class BedrockNativeFormsTest {
         when(oldSession.getConnection()).thenReturn(transport);
         when(newSession.getConnection()).thenReturn(transport);
         when(game.getConnection()).thenReturn(oldSession);
-        final var queue = new ArrayDeque<Runnable>();
+        final var queue = new LinkedBlockingDeque<Runnable>();
         doAnswer(call -> { queue.add(call.getArgument(0)); return null; })
                 .when(game).execute(any(Runnable.class));
-        final int context = UiProgramFixtures.publish(new JsonUiProgram(List.of(Map.of("ui/server_form.json", """
-                {"namespace":"server_form","main_screen_content":{"type":"button","size":[100,100],"collection_index":0,
-                 "$pressed_button_name":"button.form_button_click"}}
-                """.getBytes(StandardCharsets.UTF_8)))));
-        final var message = new NativeFormMessage(context, 7, """
-                {"type":"form","title":"","content":"","elements":[{"type":"button","text":"Open"}]}
-                """);
+        final var message = new NativeFormMessage(buttonFormProgram(), 7, BUTTON_FORM);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             BedrockNativeForms.accept(oldSession, message);
             queue.removeFirst().run();
+            // The form resolves on a worker and returns to the client thread to open.
+            queue.poll(10, TimeUnit.SECONDS).run();
             verify(gui).setScreen(any(NativeUiSceneScreen.class));
             // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the opening form.
             verify(game, never()).setScreenAndShow(any());
             clearInvocations(gui);
             BedrockNativeForms.accept(oldSession, message);
-            BedrockNativeForms.accept(oldSession, new NativeFormMessage(context, 7, "{}"));
+            BedrockNativeForms.accept(oldSession, new NativeFormMessage(message.context(), 7, "{}"));
             when(game.getConnection()).thenReturn(newSession);
             while (!queue.isEmpty()) queue.removeFirst().run();
             verify(gui, never()).setScreen(any());
@@ -227,5 +224,52 @@ final class BedrockNativeFormsTest {
             assertEquals(1, ((net.minecraft.nbt.CompoundTag)
                     response.getValue().payload().orElseThrow()).getIntOr("button_id", -1));
         }
+    }
+
+    @Test
+    void serverClearArrivingWhileAFormResolvesKeepsThatFormClosedWithoutAResponse() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var game = mock(Minecraft.class);
+        final var gui = mock(Gui.class);
+        final var field = Minecraft.class.getDeclaredField("gui");
+        field.setAccessible(true);
+        field.set(game, gui);
+        final var owner = mock(ClientPacketListener.class);
+        final var transport = mock(Connection.class);
+        when(owner.getConnection()).thenReturn(transport);
+        when(transport.isConnected()).thenReturn(true);
+        when(game.getConnection()).thenReturn(owner);
+        when(gui.screen()).thenReturn(mock(Screen.class));
+        final var queue = new LinkedBlockingDeque<Runnable>();
+        doAnswer(call -> { queue.add(call.getArgument(0)); return null; })
+                .when(game).execute(any(Runnable.class));
+        final var message = new NativeFormMessage(buttonFormProgram(), 7, BUTTON_FORM);
+        try (final var singleton = mockStatic(Minecraft.class)) {
+            singleton.when(Minecraft::getInstance).thenReturn(game);
+            BedrockNativeForms.accept(owner, message);
+            queue.removeFirst().run();
+            BedrockNativeForms.clearDialog(owner);
+            queue.poll(10, TimeUnit.SECONDS).run();
+            verify(gui, never()).setScreen(any());
+            verify(owner, never()).send(any());
+
+            // A form that arrives after the clear opens as usual.
+            BedrockNativeForms.accept(owner, message);
+            queue.removeFirst().run();
+            queue.poll(10, TimeUnit.SECONDS).run();
+            verify(gui).setScreen(any(NativeUiSceneScreen.class));
+        }
+    }
+
+    private static final String BUTTON_FORM = """
+            {"type":"form","title":"","content":"","elements":[{"type":"button","text":"Open"}]}
+            """;
+
+    private static int buttonFormProgram() {
+        return UiProgramFixtures.publish(new JsonUiProgram(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form","main_screen_content":{"type":"button","size":[100,100],"collection_index":0,
+                 "$pressed_button_name":"button.form_button_click"}}
+                """.getBytes(StandardCharsets.UTF_8)))));
     }
 }
