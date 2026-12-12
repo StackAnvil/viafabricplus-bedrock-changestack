@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,9 +35,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 final class ParticleBlockCollisionsTest {
     @BeforeAll
@@ -100,28 +103,38 @@ final class ParticleBlockCollisionsTest {
 
     private static Level level(final Map<BlockPos, BlockState> blocks) {
         final Level level = mock(Level.class);
-        when(level.getChunkForCollisions(anyInt(), anyInt())).thenAnswer(call -> chunk(blocks, call.getArgument(0), call.getArgument(1)));
+        final Map<SectionPos, LevelChunkSection> sections = new HashMap<>();
+        when(level.getChunkForCollisions(anyInt(), anyInt())).thenAnswer(call -> chunk(blocks, sections, call.getArgument(0), call.getArgument(1)));
         when(level.getBlockState(any())).thenAnswer(call -> blocks.getOrDefault(call.getArgument(0), Blocks.AIR.defaultBlockState()));
         doCallRealMethod().when(level).getBlockCollisionsFromContext(any(), any());
         return level;
     }
 
-    private static ChunkAccess chunk(final Map<BlockPos, BlockState> blocks, final int chunkX, final int chunkZ) {
+    private static ChunkAccess chunk(final Map<BlockPos, BlockState> blocks, final Map<SectionPos, LevelChunkSection> sections, final int chunkX, final int chunkZ) {
         final ChunkAccess chunk = mock(ChunkAccess.class);
         when(chunk.getBlockState(any())).thenAnswer(call -> blocks.getOrDefault(call.getArgument(0), Blocks.AIR.defaultBlockState()));
         when(chunk.getSectionsCount()).thenReturn(24);
         when(chunk.getSectionIndexFromSectionY(anyInt())).thenAnswer(call -> (int) call.getArgument(0) + 4);
-        when(chunk.getSection(anyInt())).thenAnswer(call -> {
-            final int sectionY = (int) call.getArgument(0) - 4;
-            final LevelChunkSection section = mock(LevelChunkSection.class);
+        // Like a real section, each one keeps the cells it was scanned into.
+        when(chunk.getSection(anyInt())).thenAnswer(call -> sections.computeIfAbsent(SectionPos.of(chunkX, (int) call.getArgument(0) - 4, chunkZ), position -> {
+            final int sectionY = position.y();
+            final LevelChunkSection section = mock(LevelChunkSection.class, withSettings().extraInterfaces(ParticleBlockCollisions.Cache.class));
+            final AtomicReference<ParticleBlockCollisions.Cached> cached = new AtomicReference<>();
+            final ParticleBlockCollisions.Cache cache = (ParticleBlockCollisions.Cache) section;
+            when(cache.viaFabricPlusBedrock$largeCollisions()).thenAnswer(read -> cached.get());
+            doAnswer(write -> {
+                cached.set(write.getArgument(0));
+                return null;
+            }).when(cache).viaFabricPlusBedrock$largeCollisions(any());
+            when(section.hasOnlyAir()).thenAnswer(test -> blocks.keySet().stream().noneMatch(block -> SectionPos.of(block).equals(position)));
             when(section.maybeHas(any())).thenAnswer(test -> blocks.entrySet().stream()
-                    .anyMatch(entry -> SectionPos.of(entry.getKey()).equals(SectionPos.of(chunkX, sectionY, chunkZ))
+                    .anyMatch(entry -> SectionPos.of(entry.getKey()).equals(position)
                             && test.<Predicate<BlockState>>getArgument(0).test(entry.getValue())));
             when(section.getBlockState(anyInt(), anyInt(), anyInt())).thenAnswer(read -> blocks.getOrDefault(
                     new BlockPos(chunkX * 16 + (int) read.getArgument(0), sectionY * 16 + (int) read.getArgument(1), chunkZ * 16 + (int) read.getArgument(2)),
                     Blocks.AIR.defaultBlockState()));
             return section;
-        });
+        }));
         return chunk;
     }
 }

@@ -31,14 +31,18 @@ import java.util.function.Predicate;
  * box on every side and reads every cell of that layer, but it keeps a face cell only for a state with
  * hasLargeCollisionShape, an edge cell only for a moving piston, and no corner cell, unless a custom block's collision
  * leaves its block, which joins any outer cell. The custom block hooks resolve the session for each of those states. This walks the same cells in the same order and returns the same
- * shapes, but it reads an outer cell only where that cell holds such a state. A section whose palette may hold one is
- * scanned into a bit set, which the section keeps until one of its blocks changes, it reads chunk data, or the custom
- * block snapshot that decides the custom flags changes. Other sections need no scan.
+ * shapes, but it reads an outer cell only where that cell holds such a state, and an inner cell only where it holds a
+ * block other than air, whose collision shape is always empty. Rising smoke sweeps mostly air, so most inner cells are
+ * never read. A section that holds blocks is scanned into bit sets, which the section keeps until one of its blocks
+ * changes, it reads chunk data, or the custom block snapshot that decides the custom flags changes. An empty section
+ * needs no scan.
  */
 public final class ParticleBlockCollisions {
     private static final byte LARGE = 1, PISTON = 2, LARGE_CUSTOM = 4;
-    /** A section without large states. */
+    /** A section that holds only air. */
     private static final long[] NONE = new long[0];
+    /** In a scanned section, the bits of cells with large states come first and the bits of cells other than air follow. */
+    private static final int SOLID = 64;
     private static @Nullable ParticleBlockCollisions current;
 
     private final Level level;
@@ -49,6 +53,9 @@ public final class ParticleBlockCollisions {
     private final Reference2ByteOpenHashMap<BlockState> flags = new Reference2ByteOpenHashMap<>();
     private @Nullable BlockGetter chunk;
     private long chunkKey = Long.MIN_VALUE;
+    private @Nullable BlockGetter sectionChunk;
+    private int sectionY;
+    private long @Nullable [] sectionCells;
 
     private ParticleBlockCollisions(final Level level) {
         this.level = level;
@@ -82,11 +89,12 @@ public final class ParticleBlockCollisions {
             if (type == 3 && this.extendedCollisions == null) continue;
             final BlockGetter chunk = this.chunk(x >> 4, z >> 4);
             if (chunk == null) continue;
-            if (type != 0) {
-                final long[] large = this.section(chunk, y);
-                if (large == null) return null;
+            final long[] cells = this.section(chunk, y);
+            if (cells == null) {
+                if (type != 0) return null;
+            } else {
                 final int index = (y & 15) << 8 | (z & 15) << 4 | (x & 15);
-                if (large == NONE || (large[index >> 6] & 1L << index) == 0) continue;
+                if (cells == NONE || (cells[(type == 0 ? SOLID : 0) + (index >> 6)] & 1L << index) == 0) continue;
             }
             final BlockState state = chunk.getBlockState(this.pos.set(x, y, z));
             if (type != 0) {
@@ -111,8 +119,20 @@ public final class ParticleBlockCollisions {
         return shapes;
     }
 
-    /** The positions in a section whose state has a large shape or is a moving piston, or null for an unknown chunk. */
+    /**
+     * The positions in a section whose state has a large shape or is a moving piston, followed by those whose state is
+     * not air, or null for an unknown chunk.
+     */
     private long @Nullable [] section(final BlockGetter getter, final int y) {
+        // A walk visits each section for many cells in a row.
+        if (getter == this.sectionChunk && y >> 4 == this.sectionY) return this.sectionCells;
+        this.sectionCells = this.lookup(getter, y);
+        this.sectionChunk = getter;
+        this.sectionY = y >> 4;
+        return this.sectionCells;
+    }
+
+    private long @Nullable [] lookup(final BlockGetter getter, final int y) {
         // Unknown chunk types take the full walk.
         if (!(getter instanceof ChunkAccess chunk)) return null;
         final int index = chunk.getSectionIndexFromSectionY(y >> 4);
@@ -127,11 +147,16 @@ public final class ParticleBlockCollisions {
     }
 
     private long[] scan(final LevelChunkSection section) {
-        // The palette can still list states that are gone, which only costs a scan.
-        if (section.hasOnlyAir() || !section.maybeHas(state -> this.flags(state) != 0)) return NONE;
-        final long[] positions = new long[64];
-        for (int i = 0; i < 4096; i++)
-            if (this.flags(section.getBlockState(i & 15, i >> 8, i >> 4 & 15)) != 0) positions[i >> 6] |= 1L << i;
+        if (section.hasOnlyAir()) return NONE;
+        final long[] positions = new long[2 * SOLID];
+        // The palette can still list states that are gone, which only costs a flag lookup per cell.
+        final boolean large = section.maybeHas(state -> this.flags(state) != 0);
+        for (int i = 0; i < 4096; i++) {
+            final BlockState state = section.getBlockState(i & 15, i >> 8, i >> 4 & 15);
+            if (state.isAir()) continue;
+            positions[SOLID + (i >> 6)] |= 1L << i;
+            if (large && this.flags(state) != 0) positions[i >> 6] |= 1L << i;
+        }
         return positions;
     }
 
