@@ -14,23 +14,43 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /** Authored dimension coefficients, resolved against the current layout after animation sampling. */
-record NativeUiDimension(List<Term> terms) {
+record NativeUiDimension(List<Term> terms, int units, Unit leadingUnit) {
     private static final Pattern EXPRESSION = Pattern.compile("([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))(%sm|%cm|%c|%x|%y|%|px)?");
 
     private static final int MAX_PARSED = 4096;
     private static final Map<String, NativeUiDimension> PARSED = new ConcurrentHashMap<>();
 
-    NativeUiDimension { terms = List.copyOf(terms); }
+    /**
+     * Layout asks every node which units its dimensions use several times per pass, so the unit set and the
+     * leading unit are computed once here instead of scanning the terms on each query.
+     */
+    NativeUiDimension(final List<Term> terms) {
+        this(List.copyOf(terms), units(terms), leading(terms));
+    }
+
+    private static int units(final List<Term> terms) {
+        int units = 0;
+        for (final var term : terms) units |= 1 << term.unit.ordinal();
+        return units;
+    }
+
+    private static Unit leading(final List<Term> terms) {
+        for (final var term : terms) if (term.amount != 0) return term.unit;
+        return null;
+    }
 
     static NativeUiDimension parse(final JsonElement value) {
         if (!value.isJsonPrimitive()) throw new IllegalArgumentException("Unsupported native UI dimension");
-        if (value.getAsJsonPrimitive().isNumber()) return new NativeUiDimension(List.of(new Term(Unit.PIXELS, finite(value.getAsFloat()))));
-        // Layout reads the same authored strings on every pass. A parsed dimension is immutable, so it is shared;
-        // invalid expressions are not cached and fail again on each read.
-        final String text = value.getAsString();
+        // Layout reads the same authored values on every pass. A parsed dimension is immutable, so it is shared;
+        // invalid expressions are not cached and fail again on each read. Gson keeps authored numbers as text and
+        // parses them on each read, so numbers are cached under their text too, apart from expression strings.
+        final boolean number = value.getAsJsonPrimitive().isNumber();
+        final String text = number ? "#" + value.getAsNumber() : value.getAsString();
         final NativeUiDimension cached = PARSED.get(text);
         if (cached != null) return cached;
-        final NativeUiDimension parsed = parse(text);
+        final NativeUiDimension parsed = number
+            ? new NativeUiDimension(List.of(new Term(Unit.PIXELS, finite(value.getAsFloat()))))
+            : parse(text);
         if (PARSED.size() >= MAX_PARSED) PARSED.clear();
         PARSED.put(text, parsed);
         return parsed;
@@ -62,15 +82,14 @@ record NativeUiDimension(List<Term> terms) {
         return new NativeUiDimension(List.copyOf(terms));
     }
 
-    boolean uses(final Unit unit) { return this.terms.stream().anyMatch(term -> term.unit == unit); }
+    boolean uses(final Unit unit) { return (this.units & 1 << unit.ordinal()) != 0; }
 
     /** Native builds no dependency term for a zero coefficient, so a bound made only of zeros is absent. */
-    boolean hasTerms() { return this.terms.stream().anyMatch(term -> term.amount != 0); }
+    boolean hasTerms() { return this.leadingUnit != null; }
 
     /** The unit of the first term that native keeps, or null when every coefficient is zero. */
-    Unit leadingUnit() {
-        return this.terms.stream().filter(term -> term.amount != 0).map(Term::unit).findFirst().orElse(null);
-    }
+    @Override
+    public Unit leadingUnit() { return this.leadingUnit; }
 
     /**
      * Sums the terms, skipping zero coefficients as native does. An unsolved (NaN) input yields NaN only when a
