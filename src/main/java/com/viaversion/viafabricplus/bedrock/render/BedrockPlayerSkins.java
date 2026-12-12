@@ -1511,7 +1511,7 @@ public final class BedrockPlayerSkins {
     private record PreviewPlayback(BedrockBoneAnimation animation, BedrockBoneAnimation.Playback sample, long started) {}
 
     public static void rendererContext(final EntityRendererProvider.Context context) {
-        BedrockActorResources.clear();
+        BedrockActorResources.prepare(Minecraft.getInstance().getResourceManager());
         final var client = Minecraft.getInstance();
         rendererContext = BedrockPlayerLayerModels.context(context, client.getAtlasManager(), client.getPalettedTextureManager());
         rendererEpoch++;
