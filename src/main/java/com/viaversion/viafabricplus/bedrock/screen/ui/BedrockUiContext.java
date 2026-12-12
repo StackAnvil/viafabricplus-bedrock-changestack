@@ -46,12 +46,6 @@ public final class BedrockUiContext extends SimplePreparableReloadListener<Bedro
         return state != null && state.generation == generation ? state.program : null;
     }
 
-    /** The generation of the current accepted UI program, or 0 when there is none. */
-    public static int currentGeneration() {
-        final State state = STATE.get();
-        return state == null ? 0 : state.generation;
-    }
-
     /** Counts completed resource reloads, so screens can keep resolved pack resources until the next one. */
     public static int reloads() {
         return reloads;
