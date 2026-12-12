@@ -63,6 +63,7 @@ final class BedrockNativePlayerInventory {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> { if (owner == listener) clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(BedrockNativePlayerInventory::present);
+        ClientTickEvents.END_CLIENT_TICK.register(NativePlayerInventoryWarmup::tick);
     }
 
     private static void clear() {
