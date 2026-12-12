@@ -260,6 +260,35 @@ class BedrockTrueTypeFontTest {
     }
 
     @Test
+    void preparedLatinPageRastersMatchOnDemandRastersAndMalformedGlyphsStillFail() throws Exception {
+        try (var prepared = new BedrockTrueTypeRaster(fixture(), 32); var demand = new BedrockTrueTypeRaster(fixture(), 32)) {
+            prepared.preparePage();
+            for (final int codepoint : new int[]{65, 66, 67, 68}) {
+                final var expected = demand.raster(codepoint);
+                assertGlyph(expected, prepared.raster(codepoint));
+                // A second bake of the same codepoint, after a font set rebuild, rasterizes again.
+                assertGlyph(expected, prepared.raster(codepoint));
+            }
+        }
+        final byte[] bytes = fixture();
+        final var data = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN);
+        final int composite = table(data, 0x676C7966) + data.getInt(table(data, 0x6C6F6361) + 4 * 4);
+        data.putShort(composite + 12, (short) 4);
+        try (var raster = new BedrockTrueTypeRaster(bytes, 32)) {
+            raster.preparePage();
+            assertThrows(IOException.class, () -> raster.raster(67));
+            assertArrayEquals(HexFormat.of().parseHex(RECTANGLE), raster.raster(65).pixels());
+        }
+    }
+
+    /** Records compare arrays by identity, so compare the pixels separately from the other fields. */
+    private static void assertGlyph(final BedrockTrueTypeRaster.Glyph expected, final BedrockTrueTypeRaster.Glyph actual) {
+        assertArrayEquals(expected.pixels(), actual.pixels());
+        assertEquals(expected, new BedrockTrueTypeRaster.Glyph(actual.width(), actual.height(), actual.left(), actual.top(),
+                actual.advance(), actual.oversample(), expected.pixels(), actual.sampling()));
+    }
+
+    @Test
     void rejectsCyclicComponentsAndUsesTheStitchersMissingGlyphForMalformedOutlines() throws Exception {
         final byte[] bytes = fixture();
         final var data = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN);

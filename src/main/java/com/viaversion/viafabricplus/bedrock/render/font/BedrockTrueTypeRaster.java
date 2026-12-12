@@ -35,6 +35,8 @@ public final class BedrockTrueTypeRaster implements AutoCloseable {
     private final float scale;
     private final Int2IntOpenHashMap glyphs = new Int2IntOpenHashMap();
     private final Map<Integer, Sampling[]> pages = new HashMap<>();
+    /** Glyphs rasterized when the font loads; each is handed out once, to the first bake of its codepoint. */
+    private final Map<Integer, Glyph> prepared = new HashMap<>();
     private ByteBuffer data;
     private long library;
     private FT_Face face;
@@ -82,8 +84,27 @@ public final class BedrockTrueTypeRaster implements AutoCloseable {
         return this.tables.advance(this.glyphs.get(codepoint)) * this.scale * (8F / this.height) * 1.5F;
     }
 
+    /**
+     * Rasterizes the font's first 256-codepoint page ahead of use. Native packs a whole page into its glyph cache at
+     * once; doing the same while resources load keeps the first FreeType and STB calls, and the Latin glyphs a server
+     * form or label draws first, off the client thread. A glyph that fails here fails again when it is baked.
+     */
+    public synchronized void preparePage() {
+        this.requireOpen();
+        for (int codepoint = 0; codepoint < 256; codepoint++) {
+            if (!this.glyphs.containsKey(codepoint)) continue;
+            try { this.prepared.put(codepoint, this.rasterize(codepoint)); }
+            catch (final IOException malformed) { /* bake reports it */ }
+        }
+    }
+
     public synchronized Glyph raster(final int codepoint) throws IOException {
         this.requireOpen();
+        final Glyph ready = this.prepared.remove(codepoint);
+        return ready != null ? ready : this.rasterize(codepoint);
+    }
+
+    private Glyph rasterize(final int codepoint) throws IOException {
         final int glyph = this.glyphs.get(codepoint);
         if (glyph == 0) throw new IOException("Native font does not contain this character");
         final Box box = this.tables.box(glyph);
@@ -298,6 +319,7 @@ public final class BedrockTrueTypeRaster implements AutoCloseable {
         if (this.library != 0) FreeType.FT_Done_FreeType(this.library);
         if (this.data != null) MemoryUtil.memFree(this.data);
         this.pages.clear();
+        this.prepared.clear();
     }
 
     public record Glyph(int width, int height, float left, float top, float advance, float oversample, byte[] pixels, Sampling sampling) { }

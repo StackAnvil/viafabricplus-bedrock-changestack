@@ -68,7 +68,10 @@ public final class BedrockTrueTypeFont implements GlyphProvider {
         final byte[] bytes;
         try (var input = resource.open()) { bytes = input.readNBytes(BedrockTrueTypeRaster.MAX_FONT_BYTES + 1); }
         final var raster = new BedrockTrueTypeRaster(bytes, height.get());
-        try { return new BedrockTrueTypeFont(raster, skip); }
+        try {
+            raster.preparePage();
+            return new BedrockTrueTypeFont(raster, skip);
+        }
         catch (final RuntimeException | Error failure) { raster.close(); throw failure; }
     }
 
