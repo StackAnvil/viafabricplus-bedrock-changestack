@@ -19,7 +19,7 @@ public final class BedrockCloudFog {
     }
 
     public static boolean active(final Minecraft minecraft) {
-        final Dimension dimension = BedrockLightmapExtractor.dimension(minecraft);
+        final Dimension dimension = BedrockLightmapExtractor.lightingDimension(minecraft);
         if (dimension == null) return false;
         final var camera = minecraft.gameRenderer.mainCamera();
         final boolean obscured = camera.entity() instanceof LivingEntity living

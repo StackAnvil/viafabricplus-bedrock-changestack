@@ -23,6 +23,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinBedrockEndFlashSky {
     @Inject(method = "renderEndFlash", at = @At("HEAD"), cancellable = true)
     private void noNativeFlashQuad(final RenderPass renderPass, final PoseStack poseStack, final float intensity, final float xAngle, final float yAngle, final CallbackInfo ci) {
-        if (BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == Dimension.END) ci.cancel();
+        if (BedrockLightmapExtractor.lightingDimension(Minecraft.getInstance()) == Dimension.END) ci.cancel();
     }
 }

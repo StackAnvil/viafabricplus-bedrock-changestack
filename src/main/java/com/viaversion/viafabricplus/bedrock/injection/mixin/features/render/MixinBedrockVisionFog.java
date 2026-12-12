@@ -40,7 +40,7 @@ public abstract class MixinBedrockVisionFog {
         final float darkness = original.call(environment, entity, voidDarkness, partialTick);
         if (environment instanceof BlindnessFogEnvironment && entity.hasEffect(MobEffects.NIGHT_VISION)
             && !entity.hasEffect(MobEffects.DARKNESS) && camera.getFluidInCamera() == FogType.NONE
-            && BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == Dimension.OVERWORLD) {
+            && BedrockLightmapExtractor.lightingDimension(Minecraft.getInstance()) == Dimension.OVERWORLD) {
             // Native fades night-vision strength as well as the fog RGB, using the same tick-based visibility.
             final float remaining = 1F - darkness;
             visibility.set(remaining * remaining);
@@ -66,7 +66,7 @@ public abstract class MixinBedrockVisionFog {
     @Inject(method = "computeFogColor", at = @At("TAIL"))
     private void brightenLavaFog(final Camera camera, final float partialTicks, final ClientLevel level, final int renderDistance,
                                  final float darkenWorldAmount, final Vector4f dest, final CallbackInfo ci) {
-        if (camera.getFluidInCamera() != FogType.LAVA || BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == null
+        if (camera.getFluidInCamera() != FogType.LAVA || BedrockLightmapExtractor.lightingDimension(Minecraft.getInstance()) == null
             || !(camera.entity() instanceof LivingEntity living) || !living.hasEffect(MobEffects.NIGHT_VISION)) return;
         // Java already brightened a color without a zero channel when darkness is absent.
         if (!living.hasEffect(MobEffects.DARKNESS) && dest.x != 0F && dest.y != 0F && dest.z != 0F) return;

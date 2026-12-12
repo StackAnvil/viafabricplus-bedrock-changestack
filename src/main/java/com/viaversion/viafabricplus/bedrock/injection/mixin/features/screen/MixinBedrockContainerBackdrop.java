@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen;
 
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinBedrockContainerBackdrop {
     @Inject(method = "extractTransparentBackground", at = @At("HEAD"), cancellable = true, require = 1)
     private void keepWorldUndimmed(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
-        if ((Object) this instanceof AbstractContainerScreen<?> && BedrockInputPermissions.isBedrockConnection()) ci.cancel();
+        if ((Object) this instanceof AbstractContainerScreen<?> && BedrockInputPermissions.isBedrockConnection()
+            && ViaFabricPlusBedrock.impl().settings().nativeInventoryScreens().isActive()) ci.cancel();
     }
 }

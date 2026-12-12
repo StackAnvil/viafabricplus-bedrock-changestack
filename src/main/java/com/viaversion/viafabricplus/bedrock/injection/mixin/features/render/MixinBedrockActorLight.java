@@ -26,7 +26,7 @@ public abstract class MixinBedrockActorLight<T extends Entity> {
 
     @Inject(method = "getPackedLightCoords", at = @At("HEAD"), cancellable = true)
     private void sampleNativeCells(final T entity, final float partialTicks, final CallbackInfoReturnable<Integer> cir) {
-        if (BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == null) return;
+        if (BedrockLightmapExtractor.lightingDimension(Minecraft.getInstance()) == null) return;
         // Renderer overrides such as burning entities keep their Java block and sky levels at each native cell.
         cir.setReturnValue(BedrockActorLight.packedLight(entity.getX(), entity.getZ(), entity.getBoundingBox(),
                 pos -> this.getBlockLightLevel(entity, pos), pos -> this.getSkyLightLevel(entity, pos)));

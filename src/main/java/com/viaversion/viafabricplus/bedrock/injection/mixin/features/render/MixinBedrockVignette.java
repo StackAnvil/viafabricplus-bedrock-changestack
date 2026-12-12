@@ -23,6 +23,6 @@ public abstract class MixinBedrockVignette {
 
     @Inject(method = "extractVignette", at = @At("HEAD"), cancellable = true)
     private void retainNativeEdges(final GuiGraphicsExtractor graphics, final Entity camera, final CallbackInfo ci) {
-        if (BedrockLightmapExtractor.dimension(this.minecraft) != null) ci.cancel();
+        if (BedrockLightmapExtractor.lightingDimension(this.minecraft) != null) ci.cancel();
     }
 }

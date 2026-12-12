@@ -39,7 +39,7 @@ public abstract class MixinBedrockEndFlash implements IBedrockEndFlash {
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void nativeSchedule(final long clockTime, final CallbackInfo ci) {
         final Minecraft minecraft = Minecraft.getInstance();
-        this.viaFabricPlusBedrock$native = BedrockLightmapExtractor.dimension(minecraft) == Dimension.END;
+        this.viaFabricPlusBedrock$native = BedrockLightmapExtractor.lightingDimension(minecraft) == Dimension.END;
         if (!this.viaFabricPlusBedrock$native) {
             this.viaFabricPlusBedrock$schedule = null;
             return;

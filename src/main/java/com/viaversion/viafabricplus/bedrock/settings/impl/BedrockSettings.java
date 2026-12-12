@@ -55,6 +55,7 @@ public final class BedrockSettings {
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
     private final BooleanSetting alwaysUseJavaHand;
+    private final BooleanSetting nativeLighting;
     private final BooleanSetting allowCameraShake;
     private final BooleanSetting nativeMouseSensitivity;
     private final EnumSetting<NativeUiScale> nativeUiScale;
@@ -88,6 +89,7 @@ public final class BedrockSettings {
         this.resourcePackDownloads = group.registerEnum("resource_pack_downloads", ResourcePackDownloads.ASK);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
         this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
+        this.nativeLighting = group.registerBoolean("native_lighting", true);
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
         this.nativeMouseSensitivity = group.registerBoolean("native_mouse_sensitivity", true);
         this.nativeUiScale = group.registerEnum("native_ui_scale", NativeUiScale.DEFAULT);
@@ -110,9 +112,12 @@ public final class BedrockSettings {
         // Native options.txt screen_animations, 1 in a 1.26.60.5 profile.
         this.screenAnimations = group.registerBoolean("screen_animations", true);
         // Only choices with a Java Edition counterpart belong here. Sizing, cooking control, particle,
-        // caption, text background and screen animation preferences stay independent of the presets.
+        // caption and text background preferences stay independent of the presets. Java screens do not
+        // animate, so screen animations follow the presets.
         this.feelChoices = List.of(
+            new FeelPreset.Choice(this.nativeLighting, true),
             new FeelPreset.Choice(this.nativeInventoryScreens, true),
+            new FeelPreset.Choice(this.screenAnimations, true),
             new FeelPreset.Choice(this.bedrockFonts, true),
             new FeelPreset.Choice(this.nativeNameTags, true),
             new FeelPreset.Choice(this.nativeSidebar, true),
@@ -178,6 +183,10 @@ public final class BedrockSettings {
 
     public BooleanSetting replaceDefaultPort() {
         return this.replaceDefaultPort;
+    }
+
+    public BooleanSetting nativeLighting() {
+        return this.nativeLighting;
     }
 
     public BooleanSetting alwaysUseJavaHand() {

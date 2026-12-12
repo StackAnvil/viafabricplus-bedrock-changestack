@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockLightmapWeather;
 import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
 import net.minecraft.client.Minecraft;
@@ -24,7 +25,7 @@ public final class BedrockLightmapExtractor {
     public static @Nullable BedrockLightmapParameters extract(final Minecraft minecraft, final float partialTick) {
         final var level = minecraft.level;
         final var player = minecraft.player;
-        final Dimension dimension = dimension(minecraft);
+        final Dimension dimension = lightingDimension(minecraft);
         if (dimension == null) return null;
         final boolean nether = dimension == Dimension.NETHER;
         final boolean end = dimension == Dimension.END;
@@ -44,6 +45,14 @@ public final class BedrockLightmapExtractor {
             sky.factor(), gamma, BedrockLightmapMath.darknessPulse(level.getLevelData().getGameTime(), partialTick, darkness, end),
             vision, !nether && !end && !minecraft.options.hideLightningFlash().get() && weather.viaFabricPlusBedrock$skyFlash() > 0,
             end, endFlash, BedrockFog.underwaterLightVision());
+    }
+
+    /**
+     * The dimension whose native classic lighting applies, or null when Java lighting applies. The Bedrock lighting
+     * setting turns the native lightmap, terrain and actor light, vignette and night-vision fog off together.
+     */
+    public static @Nullable Dimension lightingDimension(final Minecraft minecraft) {
+        return ViaFabricPlusBedrock.impl().settings().nativeLighting().isActive() ? dimension(minecraft) : null;
     }
 
     public static @Nullable Dimension dimension(final Minecraft minecraft) {
