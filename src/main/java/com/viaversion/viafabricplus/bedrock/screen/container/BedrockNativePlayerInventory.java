@@ -8,13 +8,18 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockInventorySounds;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
+import com.viaversion.viaversion.util.GsonUtil;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -25,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryMessage;
+import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 
 /** Direct and proxy routes use the same typed snapshots and exact installed-screen owner. */
@@ -36,6 +42,7 @@ final class BedrockNativePlayerInventory {
     private static AbstractContainerMenu retiredMenu;
     private static long retiredOpening;
     private static long retiredGeneration;
+    private static int warmedGeneration;
     private static final NativeWorkbenchWait<AbstractContainerMenu> WORKBENCH = new NativeWorkbenchWait<>(20);
 
     private BedrockNativePlayerInventory() {}
@@ -63,6 +70,41 @@ final class BedrockNativePlayerInventory {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> { if (owner == listener) clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(BedrockNativePlayerInventory::present);
+        ClientTickEvents.END_CLIENT_TICK.register(BedrockNativePlayerInventory::warm);
+    }
+
+    /**
+     * Builds and discards one empty inventory presentation behind the join loading screen. The first real open
+     * otherwise pays for loading the presentation classes and resolving the authored inventory scene while a frame
+     * waits; native Bedrock shows no stall there. The scene sends nothing to the server and never becomes current.
+     */
+    private static void warm(final Minecraft client) {
+        if (!(client.gui.screen() instanceof LevelLoadingScreen) || client.player == null || owner == null
+                || client.getConnection() != owner || !BedrockNativeContainers.enabled()) return;
+        final int generation = BedrockUiContext.generation();
+        if (generation == 0 || generation == warmedGeneration || BedrockUiContext.program(generation) == null) return;
+        warmedGeneration = generation;
+        // The screen is never installed and owns its menu only while it prepares, so no input can reach it.
+        final AtomicBoolean preparing = new AtomicBoolean(true);
+        BedrockNativeContainerScreen screen = null;
+        NativePlayerPresentation warmup = null;
+        try {
+            final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, true, "", "Recipes", "Crafting",
+                    List.of(0, 0, 0, 0), List.of(), "", -1);
+            final var message = new NativePlayerInventoryMessage(generation, client.player.inventoryMenu.containerId, 1, 0, 1,
+                    GsonUtil.getGson().toJson(state), Map.of());
+            warmup = new NativePlayerPresentation(message, Map.of(), Map.of(), System::nanoTime);
+            final var ordinary = new InventoryScreen(client.player);
+            screen = new BedrockNativeContainerScreen(owner, ordinary, client.player.getInventory(), ordinary.getTitle(), warmup,
+                    false, 1, System::nanoTime, preparing::get);
+            screen.prepare(client.font, screen.nativeViewport().width(), screen.nativeViewport().height());
+        } catch (final RuntimeException unsupported) {
+            ViaFabricPlusBedrock.impl().logger().debug("Native player inventory warm-up failed", unsupported);
+        } finally {
+            preparing.set(false);
+            if (warmup != null) warmup.retire();
+            if (screen != null) screen.discard();
+        }
     }
 
     private static void clear() {
