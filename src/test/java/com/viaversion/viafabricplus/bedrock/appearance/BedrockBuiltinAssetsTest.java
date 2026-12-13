@@ -37,12 +37,12 @@ final class BedrockBuiltinAssetsTest {
     void validatesArchiveBytesAndPreservesResourceContent() throws Exception {
         final byte[] bytes = zip("library/vanilla/pixels", new byte[] {1, 2, 3});
         final var manifest = manifest(bytes, 3);
-        final var files = BedrockBuiltinAssets.readFiles(manifest, "1.26.51", name -> new ByteArrayInputStream(bytes));
+        final var files = BedrockBuiltinAssets.readFiles(manifest, "1.26.51", name -> new ByteArrayInputStream(bytes), _ -> null);
         assertEquals(1, files.size());
         assertArrayEquals(new byte[] {1, 2, 3}, files.values().iterator().next());
         bytes[bytes.length - 1] ^= 1;
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest, "1.26.51",
-                name -> new ByteArrayInputStream(bytes)));
+                name -> new ByteArrayInputStream(bytes), _ -> null));
     }
 
     @Test
@@ -51,7 +51,7 @@ final class BedrockBuiltinAssetsTest {
         // Without its footer the ZIP entry is still readable, so only the xz check can reject it.
         final byte[] truncated = Arrays.copyOf(valid, valid.length - 12);
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest(truncated, 3), "1.26.51",
-                name -> new ByteArrayInputStream(truncated)));
+                name -> new ByteArrayInputStream(truncated), _ -> null));
     }
 
     @Test
@@ -59,17 +59,17 @@ final class BedrockBuiltinAssetsTest {
         final var manifest = manifest(zip("pixels", new byte[] {1}), 1);
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest, "1.26.60", name -> {
             throw new AssertionError("A mismatched bundle must not be loaded");
-        }));
+        }, _ -> null));
     }
 
     @Test
     void rejectsMissingArchivesAndIncorrectExpandedSizes() throws Exception {
         final byte[] bytes = zip("pixels", new byte[] {1, 2, 3});
-        assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest(bytes, 3), "1.26.51", name -> null));
+        assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest(bytes, 3), "1.26.51", name -> null, _ -> null));
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest(bytes, 2), "1.26.51",
-                name -> new ByteArrayInputStream(bytes)));
+                name -> new ByteArrayInputStream(bytes), _ -> null));
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest(bytes, 4), "1.26.51",
-                name -> new ByteArrayInputStream(bytes)));
+                name -> new ByteArrayInputStream(bytes), _ -> null));
     }
 
     @Test
@@ -83,7 +83,7 @@ final class BedrockBuiltinAssetsTest {
         manifest.addProperty("files", 2);
         manifest.addProperty("expandedBytes", 2);
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest, "1.26.51",
-                name -> new ByteArrayInputStream(bytes)));
+                name -> new ByteArrayInputStream(bytes), _ -> null));
     }
 
     @ParameterizedTest
@@ -91,7 +91,7 @@ final class BedrockBuiltinAssetsTest {
     void rejectsUnsafeResourcePaths(final String path) throws Exception {
         final byte[] bytes = zip(path, new byte[] {1});
         assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest(bytes, 1), "1.26.51",
-                name -> new ByteArrayInputStream(bytes)));
+                name -> new ByteArrayInputStream(bytes), _ -> null));
     }
 
     private static JsonObject manifest(final byte[] bytes, final int size) {
