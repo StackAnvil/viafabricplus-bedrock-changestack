@@ -220,7 +220,7 @@ public final class BedrockActorMaterialDefinitions {
     private Effective resolve(final String name, final Set<String> ancestors) {
         final Definition definition = this.definitions.get(name);
         if (definition == null || ancestors.size() >= 128 || !ancestors.add(name)) return null;
-        final Effective parent = definition.parent == null ? new Effective(null, null, "LessEqual", Set.of(), Set.of(), null, null, true)
+        final Effective parent = definition.parent == null ? new Effective(null, null, "Less", Set.of(), Set.of(), null, null, true)
             : this.resolve(definition.parent, ancestors);
         ancestors.remove(name);
         if (parent == null) return null;

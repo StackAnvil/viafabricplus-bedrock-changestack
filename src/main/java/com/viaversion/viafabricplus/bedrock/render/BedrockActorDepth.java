@@ -14,7 +14,9 @@ import java.util.Set;
 
 /** Material depth uses native near-zero depth; Java pipelines use reversed depth. */
 public record BedrockActorDepth(CompareOp comparison, boolean write) {
-    public static final BedrockActorDepth DEFAULT = new BedrockActorDepth(CompareOp.GREATER_THAN_OR_EQUAL, true);
+    // Native materials default to depthFunc Less: the 1.26.60.5 material constructor (0x144df1f90) stores 3 at +0x18a,
+    // and the comparison name table (0x1456e14c0) maps 3 to Less. Java pipelines use reversed depth.
+    public static final BedrockActorDepth DEFAULT = new BedrockActorDepth(CompareOp.GREATER_THAN, true);
     public static final BedrockActorDepth DISABLED = new BedrockActorDepth(null, false);
 
     public BedrockActorDepth {
@@ -47,6 +49,16 @@ public record BedrockActorDepth(CompareOp comparison, boolean write) {
     /** A split emission pass sees the buffer after its body has written depth. */
     public boolean repeatable() {
         return !this.write || this.comparison == CompareOp.ALWAYS_PASS || this.comparison == CompareOp.EQUAL
-                || this.comparison == CompareOp.GREATER_THAN_OR_EQUAL || this.comparison == CompareOp.LESS_THAN_OR_EQUAL;
+                || this.comparison == CompareOp.GREATER_THAN_OR_EQUAL || this.comparison == CompareOp.LESS_THAN_OR_EQUAL
+                || this.comparison == CompareOp.GREATER_THAN || this.comparison == CompareOp.LESS_THAN;
+    }
+
+    /** The comparison a later pass uses to land on the depth its body wrote; a strict test would reject that depth. */
+    public static CompareOp repeated(final CompareOp comparison) {
+        return switch (comparison) {
+            case GREATER_THAN -> CompareOp.GREATER_THAN_OR_EQUAL;
+            case LESS_THAN -> CompareOp.LESS_THAN_OR_EQUAL;
+            default -> comparison;
+        };
     }
 }

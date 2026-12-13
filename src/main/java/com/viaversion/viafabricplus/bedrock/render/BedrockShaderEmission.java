@@ -66,7 +66,8 @@ public final class BedrockShaderEmission {
                     .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER1)
                     .withCull(body.isCull()).withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
                     .withDepthStencilState(depth == null ? java.util.Optional.empty()
-                            : java.util.Optional.of(new com.mojang.renderpearl.api.pipeline.DepthStencilState(depth.depthTest(), false)));
+                            : java.util.Optional.of(new com.mojang.renderpearl.api.pipeline.DepthStencilState(
+                            depth.writeDepth() ? BedrockActorDepth.repeated(depth.depthTest()) : depth.depthTest(), false)));
         if (body.getShaderDefines().flags().contains("PLAYER_NEAR_FADE")) builder.withShaderDefine("PLAYER_NEAR_FADE");
         return BedrockShaderPipelines.register(builder.build(), RenderPipelines.EYES);
     }

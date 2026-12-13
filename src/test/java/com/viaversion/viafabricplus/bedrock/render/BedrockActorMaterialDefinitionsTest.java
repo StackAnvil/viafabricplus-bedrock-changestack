@@ -165,8 +165,12 @@ final class BedrockActorMaterialDefinitionsTest {
              "unsupported:always":{"depthFunc":"Unknown"},
              "restored:always":{"depthFunc":"LessEqual"}}
             """);
-        final var expected = materials.material("entity_alphatest").orElseThrow();
-        assertEquals(expected, materials.material("declared").orElseThrow());
+        // Native's undeclared default is the strict Less that keeps the first of two coplanar faces, such as both sides
+        // of a zero-depth sign under DisableCulling; vanilla iron_golem and villager_v2 declare LessEqual to redraw layers.
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN,
+                materials.material("entity_alphatest").orElseThrow().depth().comparison());
+        final var expected = materials.material("declared").orElseThrow();
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL, expected.depth().comparison());
         assertEquals(expected, materials.material("inherited").orElseThrow());
         assertEquals(expected, materials.material("restored").orElseThrow());
         assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.ALWAYS_PASS, materials.material("always").orElseThrow().depth().comparison());
@@ -197,7 +201,8 @@ final class BedrockActorMaterialDefinitionsTest {
         assertEquals(readOnly, materials.material("restore_test").orElseThrow());
         assertEquals(BedrockActorDepth.DISABLED, materials.material("disabled").orElseThrow().depth());
         assertEquals(readOnly.depth(), readOnly.withoutEmission().depth());
-        assertTrue(materials.material("strict").isEmpty());
+        // A strict body test still admits its split emission pass, which lands on the body's own depth.
+        assertTrue(materials.material("strict").orElseThrow().emissive());
         assertTrue(materials.material("strict_read_only").orElseThrow().emissive());
         assertTrue(materials.material("strict_opaque").orElseThrow().depth().write());
     }

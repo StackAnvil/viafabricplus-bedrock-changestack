@@ -39,7 +39,8 @@ final class BedrockShaderPipelinesTest {
                             assertEquals(expected.getVertexFormatBindings(), actor.getVertexFormatBindings());
                             assertEquals(cull, actor.isCull());
                             assertTrue(actor.getDepthStencilState().writeDepth());
-                            assertEquals(RenderPipelines.ENTITY_SOLID.getDepthStencilState().depthTest(), actor.getDepthStencilState().depthTest());
+                            // Native's undeclared depthFunc is Less, stricter than Java's entity pipelines.
+                            assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN, actor.getDepthStencilState().depthTest());
                             assertTrue(actor.getColorTargetStates().getFirst().blendFunction().isEmpty());
                             assertSame(actor, BedrockActorRenderTypes.selectPipeline(material, unlit, nether));
                         }
@@ -77,6 +78,12 @@ final class BedrockShaderPipelinesTest {
             assertSame(body, BedrockShaderEmission.bodyPipeline(emission));
             assertSame(emission, BedrockShaderEmission.emissionPipeline(body));
         }
+        // A depth-writing strict body leaves its own depth in the buffer; the additive pass must still land on it.
+        final var strict = new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, BedrockActorDepth.DEFAULT);
+        final var strictBody = BedrockActorRenderTypes.selectPipeline(strict.withoutEmission(), false, false);
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN, strictBody.getDepthStencilState().depthTest());
+        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL,
+                BedrockShaderEmission.emissionPipeline(strictBody).getDepthStencilState().depthTest());
         final var disabled = new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, BedrockActorDepth.DISABLED);
         final var body = BedrockActorRenderTypes.selectPipeline(disabled.withoutEmission(), false, false);
         assertNull(body.getDepthStencilState());
