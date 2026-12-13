@@ -110,6 +110,16 @@ final class BedrockServerEntityAnimationTest {
     }
 
     @Test
+    void cameraRotationMatchesTheDirectionToAnActorTheCameraFaces() {
+        // Camera one block east of and above the actor, looking west and 45 degrees down at it. Pack scripts such as
+        // Lifeboat's lobby signs compare these queries to detect that the camera aims at the actor.
+        final var frame = new BedrockActorFrame(0, 0, 1, 1, 0);
+        final var camera = BedrockActorFrame.cameraRotation(45F, 90F);
+        assertEquals(frame.rotationToCamera(1) + 180F, (float) camera.evaluate(List.of(1)));
+        assertEquals(-frame.rotationToCamera(0), (float) camera.evaluate(List.of(0)), 0.0001F);
+    }
+
+    @Test
     void preservesNativeCameraAxisAndUnwrappedAngles() {
         final double[][] cases = {{0,0,1,0}, {1,0,0,-90}, {-1,0,0,90}, {0,0,-1,-180}, {-1,0,-1,-225}, {0,0,0,-90}};
         for (final var row : cases) assertEquals((float) row[3], new BedrockActorFrame(0,0,row[0],row[1],row[2]).rotationToCamera(1));

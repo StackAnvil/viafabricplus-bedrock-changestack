@@ -297,6 +297,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         actorQueries.put("is_alive", state.actor.isAlive());
         actorQueries.put("is_on_ground", state.actor.onGround());
         actorQueries.put("is_in_water", state.actor.isInWater());
+        actorQueries.put("camera_rotation", BedrockActorFrame.cameraRotation(camera.xRot, camera.yRot));
         final Map<String, Object> queries = BedrockQueryLayer.owning(input.queries(), actorQueries);
         final ActorPlayback actor = state.playback;
         if (actor.modelSource != state.models) {

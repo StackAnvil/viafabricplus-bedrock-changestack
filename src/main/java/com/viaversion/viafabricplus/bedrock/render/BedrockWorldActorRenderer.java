@@ -291,15 +291,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         queries.put("is_in_lava", entity.isInLava());
         queries.put("is_in_ui", false); queries.put("is_first_person", false);
         queries.put("frame_alpha", partial);
-        // query.camera_rotation(0/1) is the camera yaw/pitch used by animation.actor.billboard for sprite actors.
         // Unit tests evaluate the query map without a game renderer, so the camera stays optional.
         final var minecraft = Minecraft.getInstance();
         final var renderer = minecraft == null ? null : minecraft.gameRenderer;
         final var camera = renderer == null ? null : renderer.mainCamera();
-        queries.put("camera_rotation", (BedrockActorAnimation.Query) arguments -> {
-            if (camera == null || arguments.size() != 1 || !(arguments.getFirst() instanceof Number axis)) return 0F;
-            return switch (axis.intValue()) { case 0 -> camera.yRot(); case 1 -> camera.xRot(); default -> 0F; };
-        });
+        queries.put("camera_rotation", camera == null ? BedrockActorFrame.cameraRotation(0F, 0F)
+                : BedrockActorFrame.cameraRotation(camera.xRot(), camera.yRot()));
         // query.is_attached_to_entity hides the fireworks rocket body. A free rocket is never attached.
         queries.put("is_attached_to_entity", false);
         // Native query.hurt_time and query.hurt_direction read the HURT and HURT_DIR actor data as floats.

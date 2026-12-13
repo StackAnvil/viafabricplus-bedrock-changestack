@@ -30,6 +30,18 @@ public record BedrockActorFrame(float seconds, float bodyYaw, double cameraOffse
         return new BedrockActorAnimation.Frame(BedrockQueryLayer.of(BedrockActorQueries.nativeState(actor), queries), Map.of());
     }
 
+    /**
+     * query.camera_rotation: axis 0 is the camera's x rotation (pitch) and axis 1 its y rotation (yaw). The 1.26.60.5
+     * query help text says "0 for x, 1 for y", and vanilla animation.actor.billboard rotates its body bone by
+     * [camera_rotation(0), camera_rotation(1), 0].
+     */
+    public static BedrockActorAnimation.Query cameraRotation(final float pitch, final float yaw) {
+        return arguments -> {
+            if (arguments.size() != 1 || !(arguments.getFirst() instanceof Number axis)) return 0F;
+            return switch (axis.intValue()) { case 0 -> pitch; case 1 -> yaw; default -> 0F; };
+        };
+    }
+
     public float rotationToCamera(final int axis) {
         if (axis < 0 || axis > 1) {
             return 0F;
