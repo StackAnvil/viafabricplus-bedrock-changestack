@@ -14,7 +14,7 @@ import java.nio.ByteOrder;
 
 /**
  * Decodes the bundled Opus sound container. The bundler re-encodes the native FSB5 banks with
- * libopus at 96 kbps after it resamples them to an Opus rate. Positions in the header already use
+ * libopus at 64 kbps after it resamples them to an Opus rate. Positions in the header already use
  * that rate. Each packet holds 20 ms.
  *
  * <p>Layout, little-endian: {@code SAOP}, version 1, channels (u8), pre-skip (u16), sample rate,
