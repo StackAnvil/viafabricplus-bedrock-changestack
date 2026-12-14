@@ -2027,7 +2027,6 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.dragInput = new DragInput(event.button(), this.menu.getCarried().copy());
                 this.isQuickCrafting = false;
                 this.quickCraftSlots.clear();
-                this.sendDragInput(-999, this.dragInput.mode() << 2);
                 this.visitDragSlot(event.x(), event.y());
                 return handled;
             }
@@ -2046,6 +2045,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final var slot = this.menu.getSlot(index);
         if (drag.slots.contains(index) || !slot.isActive() || !slot.mayPlace(drag.item)
                 || !this.menu.canDragTo(slot) || !AbstractContainerMenu.canItemQuickReplace(slot, drag.item, true)) return;
+        // The drag starts with its first destination, so a press that admits no slot stays a click.
+        if (drag.slots.isEmpty()) this.sendDragInput(-999, drag.mode() << 2);
         drag.slots.add(index);
         this.sendDragInput(index, drag.mode() << 2 | 1);
     }
@@ -2062,7 +2063,21 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (drag == null) return;
         this.dragInput = null;
         this.consumedReleases.add(drag.button);
-        if (this.current()) this.sendDragInput(-999, drag.mode() << 2 | 2);
+        if (this.current() && !drag.slots.isEmpty()) this.sendDragInput(-999, drag.mode() << 2 | 2);
+    }
+
+    /**
+     * Like vanilla, a release that admitted no destination clicks the released slot. A cursor stack pressed on a
+     * slot holding another item therefore swaps with it, as native does, instead of ending an empty drag.
+     */
+    private void releaseDragInput(final double x, final double y) {
+        final var drag = this.dragInput;
+        if (drag == null) return;
+        this.finishDragInput();
+        if (!drag.slots.isEmpty() || !this.current()) return;
+        final int index = this.geometry.hovered(x, y);
+        if (index >= 0 && index < this.menu.slots.size() && this.menu.getSlot(index).isActive())
+            this.slotClicked(this.menu.getSlot(index), index, drag.button, ContainerInput.PICKUP);
     }
 
     private static final class DragInput {
@@ -2520,7 +2535,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.dragInput != null && (this.authoredController() || this.dragInput.button == event.button())) {
             // Native keeps redistributing on pointer entry after an unhandled physical release.
             if (gestureReleaseDelivered) {
-                this.finishDragInput();
+                this.releaseDragInput(event.x(), event.y());
                 this.consumedReleases.add(event.button());
             }
             return true;

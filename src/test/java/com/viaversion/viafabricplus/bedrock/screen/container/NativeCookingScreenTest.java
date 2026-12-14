@@ -525,6 +525,33 @@ class NativeCookingScreenTest {
 
     @ParameterizedTest
     @ValueSource(ints = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT})
+    void pressingACursorStackOnAnotherItemClicksTheSlotInsteadOfEndingAnEmptyDrag(final int button) throws Exception {
+        try (final var f = new Fixture()) {
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
+            when(f.player.getInventory()).thenReturn(f.inventory);
+            f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
+            // Different components make the slot stack another item that the drag cannot admit.
+            final var other = new ItemStack(Items.IRON_INGOT, 4);
+            other.set(DataComponents.MAX_STACK_SIZE, 16);
+            f.menu.getSlot(31).set(other);
+            final var x = Slot.class.getDeclaredField("x");
+            final var y = Slot.class.getDeclaredField("y");
+            x.setAccessible(true);
+            y.setAccessible(true);
+            x.setInt(f.menu.getSlot(31), 118);
+            y.setInt(f.menu.getSlot(31), 210);
+            final var press = pointer(button, 127, 219);
+            assertTrue(f.screen.mouseClicked(press, false));
+            assertTrue(f.screen.mouseReleased(press));
+            // No drag packet: the vanilla click lets core swap the cursor with the slot.
+            verify(f.owner, never()).send(any(ServerboundContainerClickPacket.class));
+            verify(f.game.gameMode).handleContainerInput(eq(f.menu.containerId), eq(31), eq(button),
+                    eq(ContainerInput.PICKUP), eq(f.player));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT})
     void negotiatedDragVisitsDestinationsBeforeReleaseEvenAfterTheCursorEmpties(final int button) throws Exception {
         try (final var f = new Fixture()) {
             f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
