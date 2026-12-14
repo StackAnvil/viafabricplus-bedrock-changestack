@@ -5,8 +5,6 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
-import com.viaversion.viafabricplus.ViaFabricPlus;
-import com.viaversion.viaversion.api.connection.UserConnection;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -21,7 +19,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.HoveredActor;
-import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 
 /**
  * Native actor use. A native 1.26.60.5 client reports the actor under its crosshair, and the server answers with the
@@ -30,15 +27,25 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
  * wheat (text {@code action.interact.feed}), a bucket on a cow and an empty hand sent only the actor use.
  */
 public final class BedrockActorUse {
+    private static final String FISHING_TEXT = "action.interact.fishing";
     private static int reported = HoveredActor.NONE.javaEntityId();
+    // The server sends the text only when it changes, so a session starts without one.
+    private static String interactText = "";
 
     private BedrockActorUse() {}
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(HoveredActorPayload.TYPE, HoveredActorPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(InteractTextPayload.TYPE, InteractTextPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(InteractTextPayload.TYPE, (payload, context) -> interactText = payload.text());
         ClientTickEvents.END_CLIENT_TICK.register(BedrockActorUse::reportHoveredActor);
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> reported = HoveredActor.NONE.javaEntityId());
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reported = HoveredActor.NONE.javaEntityId());
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset());
+    }
+
+    private static void reset() {
+        reported = HoveredActor.NONE.javaEntityId();
+        interactText = "";
     }
 
     /** Sends the crosshair actor when it changes, as the native client does before a use. */
@@ -70,19 +77,17 @@ public final class BedrockActorUse {
     public static InteractionResult result(final Entity entity, final InteractionHand hand, final ItemStack item,
                                            final InteractionResult result) {
         return entity instanceof Interaction && result instanceof InteractionResult.Success
-            && continuesToAirUse(hand, item.isEmpty(), interactText()) ? InteractionResult.PASS : result;
+            && continuesToAirUse(hand, item.isEmpty(), BedrockInputPermissions.isBedrockConnection() ? interactText : null)
+            ? InteractionResult.PASS : result;
     }
 
+    /**
+     * The fishing rod supplies its own interact text over a mob (native 1.26.60.5 item override 0x147bb1520), so the
+     * text names no actor interaction. Native casts the rod on a tap at a cow whose text is {@value #FISHING_TEXT}.
+     */
     static boolean continuesToAirUse(final InteractionHand hand, final boolean emptyHand, final String interactText) {
-        return hand == InteractionHand.MAIN_HAND && !emptyHand && interactText != null && interactText.isEmpty();
+        return hand == InteractionHand.MAIN_HAND && !emptyHand && interactText != null
+            && (interactText.isEmpty() || FISHING_TEXT.equals(interactText));
     }
 
-    private static String interactText() {
-        if (!BedrockInputPermissions.isBedrockConnection()) {
-            return null;
-        }
-        final UserConnection connection = ViaFabricPlus.api().userConnection();
-        final EntityTracker tracker = connection == null ? null : connection.get(EntityTracker.class);
-        return tracker == null || tracker.getClientPlayer() == null ? null : tracker.getClientPlayer().interactText();
-    }
 }
