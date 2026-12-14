@@ -137,6 +137,9 @@ public final class BedrockHudOverlays {
         }
     }
 
+    /** True while a native scene replaces the matching Java HUD element, even with no visible rows. */
+    public static boolean occupies(final Kind kind) { return occupies(kind, states.get(kind)); }
+
     private static void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box) {
         final var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(box.node().string("item", "")))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown toast item"));
@@ -152,9 +155,10 @@ public final class BedrockHudOverlays {
     /**
      * An authored scoreboard_sidebar replaces the host sidebar, so it keeps that slot while its factory has no rows.
      * The Hive empties its sidebar between per-second updates and after a game; Java's title must not appear then.
+     * The native chat_panel likewise draws every chat row, so Java's chat lines stay hidden after its rows fade.
      */
     static boolean occupies(final Kind kind, final NativeHudOverlayState state) {
-        return kind == Kind.SCOREBOARD && state.scene() != null;
+        return (kind == Kind.SCOREBOARD || kind == Kind.CHAT) && state.scene() != null;
     }
 
     private static void closeResources() {

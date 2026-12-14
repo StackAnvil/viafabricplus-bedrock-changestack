@@ -41,7 +41,7 @@ final class NativeHudOverlayStateTest {
     }
 
     @Test
-    void anEmptyAuthoredSidebarKeepsReplacingTheJavaSidebarUntilCleared() {
+    void anEmptyAuthoredSidebarOrChatKeepsReplacingTheJavaElementUntilCleared() {
         // The Hive removes and re-adds its sidebar rows every second, and empties it after a game
         final var state = new NativeHudOverlayState(true);
         state.accept(new NativeHudMessage(sidebar("Warmup 00:29"), true, NativeHudMessage.ANIMATION_LIFETIME));
@@ -50,6 +50,7 @@ final class NativeHudOverlayStateTest {
         for (int tick = 0; tick < 20; tick++) state.tick();
         assertFalse(state.active());
         assertTrue(BedrockHudOverlays.occupies(NativeHudPayload.Kind.SCOREBOARD, state));
+        assertTrue(BedrockHudOverlays.occupies(NativeHudPayload.Kind.CHAT, state));
         assertFalse(BedrockHudOverlays.occupies(NativeHudPayload.Kind.TITLE, state));
         state.accept(new NativeHudMessage(sidebar("Warmup 00:28"), true, NativeHudMessage.ANIMATION_LIFETIME));
         assertTrue(state.active());

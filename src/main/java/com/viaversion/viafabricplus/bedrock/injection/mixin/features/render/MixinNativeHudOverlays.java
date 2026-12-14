@@ -35,6 +35,11 @@ public abstract class MixinNativeHudOverlays {
             if (!BedrockDeathScreenView.coversHud()) BedrockHudOverlays.draw(Kind.CHAT, graphics, delta);
         }
     }
+    // Java's chat screen still lists the lines; Hud draws them only while chat is unfocused.
+    @Inject(method = "extractChat", at = @At("HEAD"), cancellable = true, require = 1)
+    private void nativeChat(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
+        if (BedrockHudOverlays.occupies(Kind.CHAT)) ci.cancel();
+    }
     @Inject(method = "extractTitle", at = @At("HEAD"), cancellable = true)
     private void nativeTitle(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
         if (BedrockHudOverlays.draw(Kind.TITLE, graphics, delta)) ci.cancel();
