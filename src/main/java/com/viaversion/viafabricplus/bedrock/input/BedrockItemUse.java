@@ -19,6 +19,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.TrapDoorBlock;
@@ -202,6 +203,13 @@ public final class BedrockItemUse {
         }
     }
 
+    /** A held repeat cannot fire the crossbow its hold loaded; a fresh press can. */
+    public static boolean admitsUse(final boolean freshPress) {
+        final var player = Minecraft.getInstance().player;
+        return !bedrockConnection() || player == null
+            || INPUT.admitsHeldUse(freshPress, player.getMainHandItem().getItem() instanceof CrossbowItem);
+    }
+
     public static boolean repeatsFromFrames() {
         return INPUT.repeatsFromFrames();
     }
@@ -226,6 +234,8 @@ public final class BedrockItemUse {
     public static void refresh() {
         final var client = Minecraft.getInstance();
         final boolean down = client.options.keyUse.isDown();
+        final var player = client.player;
+        INPUT.observeCrossbowUse(player != null && player.isUsingItem() && player.getUseItem().getItem() instanceof CrossbowItem);
         if (!down) {
             stopItemUse(client);
         }

@@ -28,6 +28,8 @@ public final class ItemUseState {
     private long blockDelay = (long) BLOCK_DELAY_MILLIS * 1_000_000L;
     private boolean moving;
     private boolean heldRepeat;
+    private boolean loadingCrossbow;
+    private boolean loadedCrossbowHold;
 
     public boolean canAttempt(final long now) {
         return !this.airAttempted || now - this.airStartedAt > AIR_DELAY_NANOS;
@@ -182,8 +184,24 @@ public final class ItemUseState {
         return matches;
     }
 
+    /**
+     * Native needs a new press to fire a crossbow that the current hold loaded: a held 2 s use loads it and sends no
+     * further use, while held food repeats. Java ends the use when the load completes and would repeat it into a shot.
+     */
+    public void observeCrossbowUse(final boolean loading) {
+        if (this.loadingCrossbow && !loading) {
+            this.loadedCrossbowHold = true;
+        }
+        this.loadingCrossbow = loading;
+    }
+
+    public boolean admitsHeldUse(final boolean freshPress, final boolean holdingCrossbow) {
+        return freshPress || !holdingCrossbow || !this.loadedCrossbowHold;
+    }
+
     public void release() {
         this.airActive = false;
+        this.loadedCrossbowHold = false;
         this.cancelPlacement();
     }
 

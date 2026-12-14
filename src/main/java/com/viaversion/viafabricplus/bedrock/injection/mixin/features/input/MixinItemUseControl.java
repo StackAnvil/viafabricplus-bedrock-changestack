@@ -36,6 +36,13 @@ public abstract class MixinItemUseControl {
 
     @Shadow protected abstract void pick(float partialTick);
     @Shadow protected abstract void startUseItem();
+    @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
+    private void keepLoadedCrossbowUntilPress(final CallbackInfo ci) {
+        if (!BedrockItemUse.admitsUse(this.viaFabricPlusBedrock$freshPress)) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "startUseItem", at = @At("HEAD"))
     private void beginItemUse(final CallbackInfo ci) {
         BedrockItemUse.begin(this.viaFabricPlusBedrock$freshPress);

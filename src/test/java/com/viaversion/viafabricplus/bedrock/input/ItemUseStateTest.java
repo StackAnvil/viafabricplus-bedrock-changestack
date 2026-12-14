@@ -11,6 +11,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class ItemUseStateTest {
     @Test
+    void aHoldThatLoadedACrossbowNeedsANewPressToFireIt() {
+        final ItemUseState state = new ItemUseState();
+        state.observeCrossbowUse(true);
+        assertTrue(state.admitsHeldUse(false, true), "the hold admits uses while it loads");
+        state.observeCrossbowUse(false);
+        assertFalse(state.admitsHeldUse(false, true));
+        assertTrue(state.admitsHeldUse(true, true));
+        assertTrue(state.admitsHeldUse(false, false), "another held item keeps its own repeat");
+        state.release();
+        assertTrue(state.admitsHeldUse(false, true));
+    }
+
+    @Test
     void nativeReleaseSurvivesRouteRetirementAndIsConsumedOnce() {
         final var input = new ItemUseState();
         input.armRelease(0, "fixture:shooter");
