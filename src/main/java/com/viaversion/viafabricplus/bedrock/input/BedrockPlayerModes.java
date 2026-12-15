@@ -19,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
@@ -31,6 +32,18 @@ public final class BedrockPlayerModes {
     private static PlayerModeMessage latest;
 
     private BedrockPlayerModes() {}
+
+    public static boolean isImmobile(final LocalPlayer player) {
+        final var actor = BedrockActorState.state(player.getUUID());
+        return actor != null && actor.flags().contains(ActorFlags.NOAI);
+    }
+
+    /** Native keeps input and the last collision flags, but discards momentum even in midair. */
+    public static boolean holdIfImmobile(final LocalPlayer player) {
+        if (!isImmobile(player)) return false;
+        player.setDeltaMovement(Vec3.ZERO);
+        return true;
+    }
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(PlayerModePayload.TYPE, PlayerModePayload.CODEC);

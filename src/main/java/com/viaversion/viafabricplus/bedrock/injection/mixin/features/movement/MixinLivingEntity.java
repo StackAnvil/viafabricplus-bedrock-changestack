@@ -34,6 +34,7 @@ import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
 import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
+import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import com.viaversion.viafabricplus.bedrock.input.BedrockUsedItem;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGeyserPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGroundState;
@@ -210,8 +211,9 @@ public abstract class MixinLivingEntity {
     }
 
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;jumping:Z", opcode = Opcodes.GETFIELD), require = 1, allow = 1)
-    private boolean clearPhysicalJumpWhileFlying(final boolean jumping) {
-        return jumping && !((Object) this instanceof LocalPlayer player && BedrockFlightPhysics.applies(player));
+    private boolean allowPhysicalJump(final boolean jumping) {
+        return jumping && !((Object) this instanceof LocalPlayer player && (BedrockFlightPhysics.applies(player)
+                || BedrockInputPermissions.isBedrockConnection() && BedrockPlayerModes.isImmobile(player)));
     }
 
     @WrapOperation(method = "travelInAir", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;computeModifiedFriction(FF)F", ordinal = 0))

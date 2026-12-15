@@ -6,6 +6,11 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.phys.Vec3;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
@@ -24,8 +29,34 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 final class BedrockActorStateTest {
+    @Test
+    void localImmobilityStopsMotionUntilTheServerClearsItWithoutChangingContact() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final LocalPlayer player = mock(LocalPlayer.class);
+        final UUID id = UUID.randomUUID(), lifetime = UUID.randomUUID();
+        when(player.getUUID()).thenReturn(id);
+        try {
+            BedrockActorState.apply(snapshot(id, lifetime, Set.of(ActorFlags.NOAI), null), null);
+            assertTrue(BedrockPlayerModes.holdIfImmobile(player));
+            assertFalse(player.verticalCollision);
+            player.verticalCollision = true;
+            assertTrue(BedrockPlayerModes.holdIfImmobile(player));
+            assertTrue(player.verticalCollision);
+            BedrockActorState.apply(snapshot(id, lifetime, Set.of(), null), null);
+            assertFalse(BedrockPlayerModes.holdIfImmobile(player));
+            verify(player, times(2)).setDeltaMovement(Vec3.ZERO);
+        } finally {
+            BedrockActorState.clear();
+        }
+    }
+
     @Test
     void usesNativeBlockingFlagsAcrossActorReplacementAndRemoval() {
         final UUID player = UUID.randomUUID(), lifetime = UUID.randomUUID(), replacement = UUID.randomUUID();

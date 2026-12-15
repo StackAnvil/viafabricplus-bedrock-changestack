@@ -109,9 +109,11 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         this.viaFabricPlusBedrock$flightFriction = friction;
     }
 
-    @Inject(method = "travel", at = @At("HEAD"))
-    private void beginNativeFlightTravel(final Vec3 input, final CallbackInfo ci) {
+    @Inject(method = "travel", at = @At("HEAD"), cancellable = true)
+    private void beginNativeTravel(final Vec3 input, final CallbackInfo ci) {
         this.viaFabricPlusBedrock$flightMotion = null;
+        if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()
+                && BedrockPlayerModes.holdIfImmobile(player)) ci.cancel();
     }
 
     protected MixinPlayer(final EntityType<? extends LivingEntity> type, final Level level) {
