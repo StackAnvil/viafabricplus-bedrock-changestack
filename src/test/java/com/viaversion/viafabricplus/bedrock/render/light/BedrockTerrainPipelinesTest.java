@@ -1,11 +1,23 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
 import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.TerrainRenderPipelineVariant;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockTerrainPipelinesTest {
+    @Test
+    void pixelLightKeepsTheOriginalTerrainShaderForWorldAndShadowDraws() {
+        final var original = RenderPipelines.terrain(new RenderPipelines.TerrainParameters(
+                TerrainRenderPipelineVariant.CUTOUT, false, false, false, false, null, false));
+        final var lit = BedrockTerrainPipelines.variant(original);
+        assertNotSame(original, lit);
+        assertSame(original, BedrockShaderPipelines.equivalent(lit));
+    }
+
     // The varying lines of Sodium 0.9.2's chunk shader after Sodium Extra's fog transform adds locations 4 and 5.
     private static final String VERTEX = """
         layout(location = 0) out vec4 v_Color;

@@ -51,6 +51,7 @@
     "compat.iris.MixinIrisFallbackTransform",
     "compat.iris.MixinIrisAlphaUniforms",
     "compat.iris.MixinIrisAlphaSampler",
+    "compat.iris.MixinIrisWorldTextures",
     "compat.iris.MixinIrisNativeMaterialBinding",
     "compat.sodium.MixinSodiumBlockLighting",
     "compat.sodium.MixinSodiumLightData",

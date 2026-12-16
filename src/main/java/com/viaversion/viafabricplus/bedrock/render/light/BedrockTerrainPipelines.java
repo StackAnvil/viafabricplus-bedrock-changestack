@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import net.minecraft.client.renderer.pipeline.variant.TerrainRenderPipelineVariant;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.EnumMap;
@@ -128,8 +129,8 @@ public final class BedrockTerrainPipelines {
             Optional.ofNullable(pipeline.getDepthStencilState()), Optional.of(pipeline.getPolygonMode()), Optional.of(pipeline.isCull()),
             pipeline.getVertexFormatBindings().toArray(VertexFormat[]::new), Optional.of(pipeline.getPrimitiveTopology()), pipeline.pushConstantSize());
         final Identifier location = pipeline.getLocation();
-        return RenderPipeline.builder(snippet)
+        return BedrockShaderPipelines.register(RenderPipeline.builder(snippet)
             .withLocation(Identifier.fromNamespaceAndPath(NAMESPACE, "pixel_light/" + location.getNamespace() + "/" + location.getPath()))
-            .build();
+            .build(), pipeline);
     }
 }
