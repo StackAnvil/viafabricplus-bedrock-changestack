@@ -1,10 +1,12 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +20,7 @@ final class BedrockParticleRenderTypesTest {
         for (final String material : List.of("particles_opaque", "particles_alpha", "particles_blend", "particles_add")) {
             final var nativePipeline = BedrockParticleRenderTypes.pipeline(material);
             final var expected = material.equals("particles_opaque") || material.equals("particles_alpha")
-                ? RenderPipelines.OPAQUE_PARTICLE : RenderPipelines.TRANSLUCENT_PARTICLE;
+                ? RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.OPAQUE, null)) : RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.TRANSLUCENT, null));
             assertSame(expected, BedrockShaderPipelines.equivalent(nativePipeline));
             assertEquals(expected.getVertexFormatBindings(), nativePipeline.getVertexFormatBindings());
         }
@@ -48,7 +50,9 @@ final class BedrockParticleRenderTypesTest {
 
     @Test
     void retainsTheTransparencyStagesTargetsAndBindingsForBothMaterials() {
-        final var original = RenderPipelines.OIT_PARTICLE;
+        final var original = new BedrockParticleRenderTypes.Stages(RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.DEPTH_BOUNDS)),
+            RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.TRANSMITTANCE)),
+            RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.ACCUMULATE)));
         final var expected = List.of(original.depthBoundsPipeline(), original.transmittancePipeline(), original.accumulatePipeline());
         for (final String material : List.of("particles_blend", "particles_add")) {
             final var oit = BedrockParticleRenderTypes.oit(material).orElseThrow();

@@ -50,7 +50,7 @@ public final class BedrockNameTags {
         if (!name.getString().contains("\n")) return List.of(new Line(name, baseline));
         final List<MutableComponent> rows = new ArrayList<>();
         rows.add(Component.empty());
-        name.visit((style, text) -> {
+        name.visitUnbounded((style, text) -> {
             int start = 0;
             for (int end = 0; end < text.length(); end++) {
                 if (text.charAt(end) != '\n') continue;

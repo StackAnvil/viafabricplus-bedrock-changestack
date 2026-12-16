@@ -10,7 +10,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -108,7 +108,7 @@ class BedrockWaterSurfaceTest {
         try {
             final ResourceKey<Biome> desert = ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace("desert"));
             final ResourceKey<Biome> warmOcean = ResourceKey.create(Registries.BIOME, Identifier.withDefaultNamespace("warm_ocean"));
-            final BiomeResolver alongX = (quartX, quartY, quartZ) ->
+            final NoiseBiomeResolver alongX = (quartX, quartY, quartZ) ->
                 Holder.Reference.createStandAlone(null, quartX < 0 ? desert : warmOcean);
             assertEquals(0.65F, BedrockWaterSurface.vertexTransparency(alongX, -9, 62, 5), 1E-6F);
             assertEquals(0.625F, BedrockWaterSurface.vertexTransparency(alongX, -5, 62, 5), 1E-6F);
@@ -116,7 +116,7 @@ class BedrockWaterSurfaceTest {
             assertEquals(0.55F, BedrockWaterSurface.vertexTransparency(alongX, 7, 62, 5), 1E-6F);
             // The box sits on the same side of the vertex along z, so with the warm ocean at negative z the ramp is
             // still halfway at z -1.
-            final BiomeResolver alongZ = (quartX, quartY, quartZ) ->
+            final NoiseBiomeResolver alongZ = (quartX, quartY, quartZ) ->
                 Holder.Reference.createStandAlone(null, quartZ < 0 ? warmOcean : desert);
             assertEquals(0.55F, BedrockWaterSurface.vertexTransparency(alongZ, 5, 62, -9), 1E-6F);
             assertEquals(0.60F, BedrockWaterSurface.vertexTransparency(alongZ, 5, 62, -1), 1E-6F);

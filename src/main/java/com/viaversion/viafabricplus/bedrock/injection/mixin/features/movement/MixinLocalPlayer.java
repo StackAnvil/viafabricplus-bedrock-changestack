@@ -91,7 +91,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LocalPlayer.class)
 public abstract class MixinLocalPlayer extends AbstractClientPlayer implements IBedrockPlayerPosture, IBedrockRidingJump, IBedrockTeleportTravel, PhysicalStateAccess.Local {
@@ -374,8 +373,8 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         }
     }
 
-    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-    private boolean replaceJavaVerticalFlightInput(final LocalPlayer player, final Vec3 motion) {
+    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;addDeltaMovement(DDD)V"))
+    private boolean replaceJavaVerticalFlightInput(final LocalPlayer player, final double x, final double y, final double z) {
         return !BedrockFlightPhysics.applies(player);
     }
 

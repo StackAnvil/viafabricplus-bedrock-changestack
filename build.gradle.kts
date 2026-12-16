@@ -12,7 +12,7 @@ val viaFabricPlusDependency = if (stackAnvilMavenRepo.isPresent) {
     libs.viafabricplus.get().toString()
 }
 val viaBedrockDependency = if (stackAnvilMavenRepo.isPresent) {
-    "net.raphimc:ViaBedrock:0.0.32-StackAnvil"
+    "net.raphimc:ViaBedrock:0.0.33-StackAnvil"
 } else {
     libs.viabedrock.get().toString()
 }
@@ -22,6 +22,10 @@ val stackAnvilLibDataChannelVersion = providers.gradleProperty("stackanvilLibDat
 if (stackAnvilLibDataChannelVersion.isPresent) {
     configurations.configureEach {
         resolutionStrategy.eachDependency {
+            // Later transports require withDataChannelDscp, absent from the pinned native binding.
+            if (requested.group == "org.cloudburstmc.netty" && requested.name == "netty-transport-nethernet") {
+                useVersion("2.0.0.CR6-20261030.131938-23")
+            }
             if (requested.group == "dev.opencollab" && requested.name.startsWith("libdatachannel-java")) {
                 useVersion(stackAnvilLibDataChannelVersion.get())
             }
@@ -44,13 +48,14 @@ if (bedrockOreUiShaper.isPresent) {
 
 dependencies {
     compileOnly("dev.kastle.netty:netty-transport-raknet:1.7.0")
+    compileOnly("net.fabricmc.fabric-api:fabric-renderer-api-v1:14.0.1+eec4cc519c")
     // Optional integration only. EntityCulling supplies the public whitelist API.
     compileOnly("maven.modrinth:entityculling:YuGJTeFm")
     implementation(viaFabricPlusDependency)
     // Optional integration only. Iris supplies these classes when installed.
-    compileOnly("maven.modrinth:iris:vTN4NRGW")
+    compileOnly("maven.modrinth:iris:ZPKMScvh")
     compileOnly("io.github.douira:glsl-transformer:3.0.0-pre3")
-    testImplementation("maven.modrinth:iris:vTN4NRGW")
+    testImplementation("maven.modrinth:iris:ZPKMScvh")
     testImplementation("io.github.douira:glsl-transformer:3.0.0-pre3")
     testImplementation("org.lwjgl:lwjgl-egl:3.4.3")
     testImplementation("org.mockito:mockito-core:5.24.0")

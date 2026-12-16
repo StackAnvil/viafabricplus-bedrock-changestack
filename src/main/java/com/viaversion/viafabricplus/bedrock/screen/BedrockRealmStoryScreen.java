@@ -115,7 +115,7 @@ public final class BedrockRealmStoryScreen extends VFPScreen {
         this.like = Button.builder(Component.literal("Like"), _ -> this.like()).build();
         this.delete = Button.builder(Component.literal("Delete story"), _ -> this.delete()).build();
         this.report = Button.builder(Component.literal("Manage"), _ -> this.manage()).build();
-        this.delete.visible = false;
+        this.delete.setVisible(false);
         this.addFooter(this.like, this.post, this.delete, this.report);
         this.populate();
         super.init();
@@ -131,9 +131,9 @@ public final class BedrockRealmStoryScreen extends VFPScreen {
         this.like.active = connected && !this.busy;
         this.like.setMessage(Component.literal(this.liked ? "Unlike" : "Like"));
         final var profile = this.account.getXboxUserProfile().getCached();
-        this.delete.visible =
-                this.moderate || profile != null && profile.getId().equals(this.story.authorId());
-        this.delete.active = !this.busy && this.delete.visible;
+        this.delete.setVisible(
+                this.moderate || profile != null && profile.getId().equals(this.story.authorId()));
+        this.delete.active = !this.busy && this.delete.isVisible();
         this.text.active = connected && !this.busy;
     }
 
@@ -411,7 +411,7 @@ public final class BedrockRealmStoryScreen extends VFPScreen {
     }
 
     private void delete() {
-        if (!this.delete.visible || this.busy) return;
+        if (!this.delete.isVisible() || this.busy) return;
         this.minecraft.gui.setScreen(
                 new ConfirmScreen(
                         confirmed -> {

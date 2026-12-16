@@ -24,7 +24,7 @@ public final class BedrockCloudFog {
         final var camera = minecraft.gameRenderer.mainCamera();
         final boolean obscured = camera.entity() instanceof LivingEntity living
             && (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
-        return supported(dimension, minecraft.options.getCloudStatus(), camera.getFluidInCamera(),
+        return supported(dimension, minecraft.options.getCloudStatus(), camera.getFogType(),
             minecraft.level.getRainLevel(1F), minecraft.level.getThunderLevel(1F), obscured,
             minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog(), minecraft.options.getEffectiveRenderDistance());
     }

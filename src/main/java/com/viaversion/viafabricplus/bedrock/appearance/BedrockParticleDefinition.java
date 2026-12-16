@@ -75,7 +75,7 @@ final class BedrockParticleDefinition {
             final String prerelease = reader.text(), build = reader.text();
             if (major != 1
                     || minor != 26
-                    || (patch != 10 && patch != 30 && patch != 50)
+                    || (patch != 10 && patch != 30 && patch != 50 && patch != 70)
                     || !prerelease.isEmpty()
                     || !build.isEmpty())
                 throw new IOException("Unsupported compiled particle format version");

@@ -35,7 +35,7 @@ public abstract class MixinMapRenderer {
         }
     }
 
-    @WrapOperation(method = "render", at = @At(value = "INVOKE", ordinal = 1,
+    @WrapOperation(method = "submit", at = @At(value = "INVOKE", ordinal = 1,
         target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitCustomGeometry(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;Lnet/minecraft/client/renderer/SubmitNodeCollector$CustomGeometryRenderer;)V"))
     private void drawNativeDecorationIcon(final SubmitNodeCollector collector, final PoseStack poseStack, final RenderType type,
                                           final SubmitNodeCollector.CustomGeometryRenderer renderer, final Operation<Void> original,

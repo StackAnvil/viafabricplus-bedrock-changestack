@@ -194,7 +194,7 @@ public final class BedrockSoundPlayback {
     static Object playMusic(final CustomMusic.Track track, final String fallback, final Runnable ended) {
         // No server handle: server sound updates must not reach custom music.
         final PlaySound sound = new PlaySound(track.name(), new BlockPosition(0, 0, 0), track.volume(), 1,
-                track.loop() ? -1 : 0, true, null, null);
+                track.loop() ? -1 : 0, true, null, null, null, null);
         final ServerRequest request = new ServerRequest(new SoundPlaybackMessage.Play(sound, fallback, SoundSource.MUSIC.ordinal()));
         request.music = true;
         request.ended = ended;

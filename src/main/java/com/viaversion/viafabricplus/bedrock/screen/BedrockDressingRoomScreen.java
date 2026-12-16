@@ -28,7 +28,6 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicAssets;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
@@ -155,7 +154,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
             this.minecraft.getEntityModels(), () -> this.previewSkin));
         this.previewWidget.setX(split.previewX() + 4);
         this.previewWidget.setY(split.top() + 4);
-        this.previewWidget.visible = false;
+        this.previewWidget.setVisible(false);
         try {
             this.showAppearance(this.store.load(this.accountId));
             this.loadAccountCharacter();
@@ -206,10 +205,13 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
     }
 
     @Override
-    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
         final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, false, 220);
         BedrockScreenLayout.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        super.extractRenderState(graphics);
         if (this.appearance != null) {
             final Component worn = Component.translatable("bedrock_dressing_room.viafabricplus."
                 + this.appearance.selection().name().toLowerCase(Locale.ROOT));
@@ -367,7 +369,7 @@ public final class BedrockDressingRoomScreen extends VFPScreen {
         this.releasePreview();
         this.preview = BedrockPlayerSkins.preview(appearance.skinData(""));
         this.previewSkin = this.preview.skin();
-        this.previewWidget.visible = this.previewSkin != null;
+        this.previewWidget.setVisible(this.previewSkin != null);
         this.customButton.active = appearance.selection() == Selection.CUSTOM || this.store.hasCustomSkin(this.accountId);
         this.modelButton.active = appearance.selection() == Selection.CUSTOM && appearance.classicModel() == null;
         this.modelButton.setTooltip(this.modelButton.active ? null

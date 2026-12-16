@@ -101,8 +101,11 @@ public abstract class MixinBedrockCommandMinecartScreen extends AbstractCommandB
     }
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
+        super.extractRenderState(graphics);
         if (this.viaFabricPlusBedrock$tickDelay != null) {
             graphics.text(this.font, Component.translatable("command_block.viafabricplus.tick_delay"), this.width / 2 - 150, 184, 0xFFA0A0A0, false);
         }

@@ -61,7 +61,7 @@ public final class BedrockDeathScreenStages {
     public static void update(final DeathScreen screen, final boolean pending) {
         final boolean shown = buttonsShown(screen, pending);
         for (final Button button : ((DeathScreenAccess) screen).bedrockDeathButtons()) {
-            button.visible = shown;
+            button.setVisible(shown);
             button.active = shown;
         }
     }

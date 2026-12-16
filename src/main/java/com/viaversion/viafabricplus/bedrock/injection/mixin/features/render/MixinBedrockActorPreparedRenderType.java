@@ -9,7 +9,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorPreparedRenderType;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;

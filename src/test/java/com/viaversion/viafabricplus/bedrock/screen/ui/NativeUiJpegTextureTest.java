@@ -43,14 +43,14 @@ final class NativeUiJpegTextureTest {
         when(resources.getResourceOrThrow(id)).thenReturn(resource);
         when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(jpeg(0x16AB37)));
         final var prepared = NativeUiJpegTexture.decode(new ByteArrayInputStream(jpeg(0xBD3716)));
-        try (final var render = mockStatic(RenderSystem.class, RETURNS_DEEP_STUBS);
-             final var texture = new NativeUiJpegTexture(id, prepared)) {
-            try (final var initial = texture.loadContents(resources)) {
+        try (final var render = mockStatic(RenderSystem.class, RETURNS_DEEP_STUBS)) {
+            final var texture = new NativeUiJpegTexture(prepared);
+            try (final var initial = texture.prepareState(resources, id)) {
                 assertArrayEquals(prepared.getRGB(0, 0, 3, 2, null, 0, 3), initial.image().getPixels());
             }
             verifyNoInteractions(resources);
             final var replacement = ImageIO.read(new ByteArrayInputStream(jpeg(0x16AB37)));
-            try (final var reloaded = texture.loadContents(resources)) {
+            try (final var reloaded = texture.prepareState(resources, id)) {
                 assertArrayEquals(replacement.getRGB(0, 0, 3, 2, null, 0, 3), reloaded.image().getPixels());
                 assertFalse(reloaded.blur());
                 assertFalse(reloaded.clamp());

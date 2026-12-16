@@ -16,7 +16,7 @@ public abstract class MixinBedrockLightmapWeather extends Level implements IBedr
     @Shadow private int skyFlashTime;
 
     private MixinBedrockLightmapWeather() {
-        super(null, null, null, null, false, false, 0L, 0);
+        super(null, null, null, null, false, 0);
     }
 
     @Override

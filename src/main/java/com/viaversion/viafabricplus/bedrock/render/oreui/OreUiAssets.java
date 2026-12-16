@@ -62,7 +62,7 @@ public final class OreUiAssets {
     static OreUiAssets read(final byte[] archive, final JsonObject manifest) throws IOException {
         try {
             if (archive.length > MAX_BYTES || manifest.get("format").getAsInt() != 1
-                    || !manifest.get("version").getAsString().equals("1.26.60.5")
+                    || !manifest.get("version").getAsString().equals("1.26.70.3")
                     || manifest.get("size").getAsInt() != archive.length
                     || !manifest.get("sha256").getAsString().equals(hash(archive))) throw new IOException("OreUI bundle identity mismatch");
             final Map<String, byte[]> files = new LinkedHashMap<>();
@@ -83,7 +83,7 @@ public final class OreUiAssets {
             }
             final var descriptor = json(required(files, "oreui.json"));
             final String stylesheet = descriptor.get("stylesheet").getAsString();
-            if (descriptor.get("format").getAsInt() != 1 || !descriptor.get("version").getAsString().equals("1.26.60.5")
+            if (descriptor.get("format").getAsInt() != 1 || !descriptor.get("version").getAsString().equals("1.26.70.3")
                     || !stylesheet.matches("hbui/gameplay-[0-9a-f]+\\.css")) throw new IOException("Invalid OreUI descriptor");
             required(files, stylesheet); required(files, "NOTICE.txt");
             final var definitions = descriptor.getAsJsonArray("fonts");

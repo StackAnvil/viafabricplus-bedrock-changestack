@@ -8,7 +8,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockBossBarTints;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
@@ -59,9 +59,9 @@ public abstract class MixinBossHealthOverlay {
      * (color map 0x144b583f0), which are Java's white bar sprites. Keep Java's colored sprites without a native tint.
      */
     @WrapOperation(method = "extractBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/BossEvent;I[Lnet/minecraft/resources/Identifier;[Lnet/minecraft/resources/Identifier;)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIII)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIIIIII)V",
                     ordinal = 0), require = 1, allow = 1)
-    private void bedrockTintedBar(final GuiGraphicsExtractor graphics, final RenderPipeline pipeline, final Identifier sprite,
+    private void bedrockTintedBar(final GuiGraphicsExtractor graphics, final GuiPipeline pipeline, final Identifier sprite,
                                   final int textureWidth, final int textureHeight, final int u, final int v, final int x,
                                   final int y, final int width, final int height, final Operation<Void> original,
                                   @Local(argsOnly = true) final BossEvent event,

@@ -64,7 +64,7 @@ record BedrockDataDrivenStyle(
     static final int[] FIELD_SLICE = {3, 1, 1, 1};
     static final float[] FIELD_BORDER = {3F, 1F, 1F, 1F};
 
-    static final String FIELD_IMAGE = "baseTextField_neutral80", FIELD_DISABLED_IMAGE = "baseTextField_disabled",
+    static final String FIELD_IMAGE = "baseTextField_default", FIELD_DISABLED_IMAGE = "baseTextField_disabled",
         SWITCH_ON_IMAGE = "onImage", SWITCH_OFF_IMAGE = "offImage", CHEVRON_IMAGE = "chevron-down@0.5x.icon", CHECK_IMAGE = "checkWhite";
     private static final Set<String> VANILLA_PACKS = Set.of("0575c61f-a5da-4b7f-9961-ffda2908861e", "89ba4088-8cb4-41c2-82de-8d203daf4fcd");
 

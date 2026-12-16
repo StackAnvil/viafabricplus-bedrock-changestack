@@ -5,17 +5,19 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import java.util.stream.Stream;
+import net.minecraft.client.renderer.pipeline.variant.TerrainRenderPipelineVariant;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -30,8 +32,10 @@ public final class BedrockTerrainPipelines {
     private static final Logger LOGGER = LogManager.getLogger("Bedrock terrain light");
     public static final Identifier SODIUM = Identifier.fromNamespaceAndPath("sodium", "blocks/block_layer_opaque");
     public static final Identifier SODIUM_PIXEL_LIGHT = Identifier.fromNamespaceAndPath(NAMESPACE, "sodium/block_layer_opaque");
+    public static final Identifier TERRAIN = Identifier.withDefaultNamespace("core/terrain");
+    public static final Identifier PIXEL_LIGHT = Identifier.fromNamespaceAndPath(NAMESPACE, "core/bedrock_terrain");
     private static final Map<Identifier, Identifier> SHADERS = Map.of(
-        Identifier.withDefaultNamespace("core/terrain"), Identifier.fromNamespaceAndPath(NAMESPACE, "core/bedrock_terrain"),
+        TERRAIN, PIXEL_LIGHT,
         SODIUM, SODIUM_PIXEL_LIGHT);
     private static final Pattern SODIUM_VERTEX_OUT = Pattern.compile("(?m)^(\\s*layout\\s*\\(\\s*location\\s*=\\s*\\d+\\s*\\)\\s*out\\s+vec2\\s+v_TexCoord\\s*;)");
     private static final Pattern SODIUM_FRAGMENT_IN = Pattern.compile("(?m)^(\\s*layout\\s*\\(\\s*location\\s*=\\s*\\d+\\s*\\)\\s*in\\s+vec2\\s+v_TexCoord\\s*;)");
@@ -53,9 +57,20 @@ public final class BedrockTerrainPipelines {
 
     /** Vanilla section pipelines, compiled with the other required pipelines so a shader error shows on reload. */
     public static List<RenderPipeline> required() {
-        return List.of(RenderPipelines.SOLID_TERRAIN, RenderPipelines.SOLID_TERRAIN_MULTIDRAW, RenderPipelines.CUTOUT_TERRAIN,
-            RenderPipelines.CUTOUT_TERRAIN_MULTIDRAW, RenderPipelines.TRANSLUCENT_TERRAIN, RenderPipelines.TRANSLUCENT_TERRAIN_MULTIDRAW)
-            .stream().map(BedrockTerrainPipelines::variant).toList();
+        return Stream.of(TerrainRenderPipelineVariant.SOLID, TerrainRenderPipelineVariant.CUTOUT, TerrainRenderPipelineVariant.TRANSLUCENT)
+            .flatMap(layer -> Stream.of(false, true).map(multiDraw -> RenderPipelines.terrain(
+                new RenderPipelines.TerrainParameters(layer, false, false, multiDraw, false, null, false))))
+            .map(BedrockTerrainPipelines::variant).toList();
+    }
+
+    /** Keep the game's packed vertex decoder and pass its light coordinates to the fragment shader. */
+    public static String terrainVertexSource(final String source) {
+        return source.replace("#include <minecraft:sample_lightmap.glsl>", "#include <viafabricplus-bedrock:bedrock_water.glsl>")
+                .replace("uniform sampler2D Sampler2;", "")
+                .replace("void main() {", "layout(location = 5) out vec2 lightCoord;\nvoid main() {")
+                .replace(" * sample_lightmap(Sampler2, vertexData.UV2)", "")
+                .replace("vertexColor = vertexData.color;", "vertexColor = bedrock_water_color(vertexData.color, length(pos), FogRenderDistanceEnd);")
+                .replace("texCoord0 = vertexData.UV0;", "lightCoord = vec2(vertexData.UV2);\n    texCoord0 = vertexData.UV0;");
     }
 
     /**

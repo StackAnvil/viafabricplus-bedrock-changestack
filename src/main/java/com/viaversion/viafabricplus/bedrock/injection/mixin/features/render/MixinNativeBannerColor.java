@@ -22,8 +22,8 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(BannerRenderer.class)
 public abstract class MixinNativeBannerColor {
     @ModifyExpressionValue(method = "submitPatternLayer", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/item/DyeColor;getTextureDiffuseColor()I"))
-    private static int bedrockWhite(final int color, @Local(argsOnly = true) final DyeColor dye) {
+            target = "Lnet/minecraft/world/level/block/ColorCollection;pick(Lnet/minecraft/world/item/DyeColor;)Ljava/lang/Object;"))
+    private static Object bedrockWhite(final Object color, @Local(argsOnly = true) final DyeColor dye) {
         return dye == DyeColor.WHITE && NativeInventoryItemShading.active() ? 0xFFF0F0F0 : color;
     }
 }

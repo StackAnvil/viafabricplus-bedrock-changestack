@@ -108,7 +108,7 @@ abstract class BedrockRealmPanelScreen extends VFPScreen {
                     selected != null && selected.controls().size() > i
                             ? selected.controls().get(i)
                             : null;
-            this.controls[i].visible = control != null;
+            this.controls[i].setVisible(control != null);
             this.controls[i].active = control != null && control.enabled() && !this.busy;
             if (control != null) this.controls[i].setMessage(Component.literal(control.label()));
         }

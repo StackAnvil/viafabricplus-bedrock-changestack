@@ -30,11 +30,10 @@ import java.util.Optional;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
-import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Avatar;
@@ -510,7 +509,7 @@ public final class BedrockPlayerAttachables {
             nativeImage.setPixelABGR(x, y, (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF));
         }
         final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "attachables/" + TEXTURES.size());
-        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, nativeImage));
+        Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, nativeImage));
         TEXTURES.put(path, id);
         return id;
     }

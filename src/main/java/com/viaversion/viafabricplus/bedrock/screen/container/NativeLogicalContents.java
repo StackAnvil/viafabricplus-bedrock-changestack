@@ -66,7 +66,7 @@ final class NativeLogicalContents<C, M> {
     /** Server-owned display slot. Vanilla pickup and placement never apply because its Java menu slot is absent. */
     static final class LogicalSlot extends Slot {
         LogicalSlot(final Container container, final int index) {
-            super(container, index, 0, 0);
+            super(container, index, 0, 0, Slot.Section.CONTAINER);
             this.index = index;
         }
 

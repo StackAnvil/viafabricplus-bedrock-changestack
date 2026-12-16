@@ -8,7 +8,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ClientboundPackets26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
@@ -37,12 +37,12 @@ final class BedrockServerParticlesTest {
         final var position = new Position3f(-1.25F, 70.5F, 9.75F);
         final var javaParticle = new BedrockMappingData.JavaParticle(
                 new Particle(BuiltInRegistries.PARTICLE_TYPE.getId(particle)), .125F, .25F, .5F, .75F, 19);
-        final var wrapper = new PacketWrapperImpl(ClientboundPackets26_3.LEVEL_PARTICLES, null, null);
+        final var wrapper = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, null);
         PacketFactory.writeJavaLevelParticles(wrapper, position, javaParticle);
         final var buffer = Unpooled.buffer();
         try {
             wrapper.writeToBuffer(buffer);
-            assertEquals(ClientboundPackets26_3.LEVEL_PARTICLES.getId(), Types.VAR_INT.readPrimitive(buffer));
+            assertEquals(ClientboundPackets26_4.LEVEL_PARTICLES.getId(), Types.VAR_INT.readPrimitive(buffer));
             final byte[] body = new byte[buffer.readableBytes()];
             buffer.readBytes(body);
             final var effect = new SpawnParticleEffect(0, SpawnParticleEffect.WORLD, position, "test:missing", null);

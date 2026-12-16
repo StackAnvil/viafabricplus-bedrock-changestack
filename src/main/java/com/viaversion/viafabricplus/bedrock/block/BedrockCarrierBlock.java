@@ -36,7 +36,7 @@ public final class BedrockCarrierBlock extends Block {
 
     @Override
     protected FluidState getFluidState(final BlockState state) {
-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
     }
 
     /** Returns the state id that owns a state's custom visual: a waterlogged twin shares its dry slot's visual. */

@@ -8,7 +8,7 @@ package com.viaversion.viafabricplus.bedrock.render.oreui;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.GuiGraphicsExtractorAccess;
 import java.io.IOException;
@@ -22,7 +22,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
@@ -95,7 +95,7 @@ public final class OreUiGlyphs implements AutoCloseable {
             entry = this.upload(image);
             this.entries.put(key, entry);
         }
-        final var setup = TextureSetup.singleTexture(entry.page.texture.getTextureView(), sampler);
+        final var setup = TextureSetup.singleTexture(entry.page.texture.textureView(), sampler);
         ((GuiGraphicsExtractorAccess) (Object) graphics).bedrockGuiState().addGlyphToCurrentLayer(new Draw(
                 OreUiPipeline.get(text.sdf(), linearTint), setup, pose, scissor, bounds, entry, quad));
     }
@@ -130,7 +130,7 @@ public final class OreUiGlyphs implements AutoCloseable {
                     retained.put(target, (byte) value); retained.put(target + 1, (byte) 0); retained.put(target + 2, (byte) 0); retained.put(target + 3, (byte) 255);
                 }
             }
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(page.texture.getTexture(), upload, 0, 0, x, y);
+            upload.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), page.texture.getTexture(), 0, 0, x, y);
         }
         page.x += width + 2; page.rowHeight = Math.max(page.rowHeight, height + 2);
         return new Entry(page, x, y, width, height);
@@ -160,12 +160,12 @@ public final class OreUiGlyphs implements AutoCloseable {
     private static final class Page {
         private final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "oreui/atlas/" + UUID.randomUUID());
         private final int side;
-        private final DynamicTexture texture;
+        private final BedrockDynamicTexture texture;
         private int x = 1, y = 1, rowHeight;
         private Page(final int side) {
             this.side = side;
-            this.texture = new DynamicTexture(this.id::toString, new NativeImage(side, side, true));
-            try { Minecraft.getInstance().getTextureManager().register(this.id, this.texture); }
+            this.texture = new BedrockDynamicTexture(this.id::toString, new NativeImage(side, side, true));
+            try { Minecraft.getInstance().getTextureManager().registerProvider(this.id, this.texture); }
             catch (final RuntimeException | Error failure) { this.texture.close(); throw failure; }
         }
         private boolean admit(final int width, final int height) {
@@ -189,7 +189,7 @@ public final class OreUiGlyphs implements AutoCloseable {
                 if (!Float.isFinite(channel) || channel < 0 || channel > 1) throw new IOException("Invalid OreUI glyph tint");
         }
     }
-    private record Draw(RenderPipeline pipeline, TextureSetup textureSetup, Matrix3x2fc pose, ScreenRectangle scissorArea,
+    private record Draw(GuiPipeline pipeline, TextureSetup textureSetup, Matrix3x2fc pose, ScreenRectangle scissorArea,
                         ScreenRectangle bounds, Entry entry, Quad quad) implements GuiElementRenderState {
         @Override public void buildVertices(final VertexConsumer vertices) {
             this.vertex(vertices, this.quad.left, this.quad.top, this.entry.x, this.entry.y);

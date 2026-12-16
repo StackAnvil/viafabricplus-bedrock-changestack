@@ -89,17 +89,20 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
     }
 
     @Override
-    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
         final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, true, 260);
         BedrockScreenLayout.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        super.extractRenderState(graphics);
         BedrockScreenLayout.status(graphics, this.font, this.width, this.height, true, this.error != null ? this.error
             : Component.translatable("bedrock_dressing_room.viafabricplus.pack_skin_number", this.selected + 1, this.pack.skins().size()));
     }
 
     private void preview(final PlayerSkinWidget widget) {
         this.previewWidget = this.addRenderableWidget(widget);
-        this.previewWidget.visible = this.previewSkin != null;
+        this.previewWidget.setVisible(this.previewSkin != null);
     }
 
     @Override
@@ -131,7 +134,7 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
         } catch (IOException e) {
             this.error = Component.literal(e.getMessage());
         }
-        if (this.previewWidget != null) this.previewWidget.visible = this.previewSkin != null;
+        if (this.previewWidget != null) this.previewWidget.setVisible(this.previewSkin != null);
     }
 
     private void importSkin() {

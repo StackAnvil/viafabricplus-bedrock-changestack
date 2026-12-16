@@ -12,8 +12,8 @@ import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.jetbrains.annotations.Nullable;
@@ -24,12 +24,12 @@ public final class BedrockEndSkyTexture {
     private static long generation = -1;
     private static ResourceManager resources;
     private static CompletableFuture<byte[]> pending;
-    private static AbstractTexture texture;
+    private static TextureHandle texture;
 
     private BedrockEndSkyTexture() {
     }
 
-    public static @Nullable AbstractTexture get() {
+    public static @Nullable TextureHandle get() {
         return generation == BedrockServerResources.generation()
             && resources == Minecraft.getInstance().getResourceManager() ? texture : null;
     }
@@ -59,10 +59,10 @@ public final class BedrockEndSkyTexture {
                 final byte[] encoded = completed.join();
                 if (encoded != null) {
                     final NativeImage pixels = NativeImage.read(encoded);
-                    DynamicTexture loaded = null;
+                    BedrockDynamicTexture loaded = null;
                     try {
-                        loaded = new DynamicTexture(LOCATION::toString, pixels);
-                        minecraft.getTextureManager().register(LOCATION, loaded);
+                        loaded = new BedrockDynamicTexture(LOCATION::toString, pixels);
+                        minecraft.getTextureManager().registerProvider(LOCATION, loaded);
                         texture = loaded;
                     } catch (final RuntimeException failure) {
                         if (loaded == null) pixels.close();

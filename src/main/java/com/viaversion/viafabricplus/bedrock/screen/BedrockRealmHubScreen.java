@@ -322,10 +322,6 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                     });
         }
 
-        if (this.tab == Tab.WORLD && this.width >= 960) {
-            this.addRenderableOnly(
-                    (graphics, mouseX, mouseY, delta) -> this.renderRealmPreview(graphics));
-        }
         this.list =
                 this.addRenderableWidget(
                         new HubList(
@@ -358,12 +354,12 @@ public final class BedrockRealmHubScreen extends VFPScreen {
     public void tick() {
         super.tick();
         final HubEntry selected = this.selected();
-        this.primaryButton.visible =
-                this.tab != Tab.COMMUNITY || this.community != Community.ADMIN_LOG;
-        this.removeButton.visible =
+        this.primaryButton.setVisible(
+                this.tab != Tab.COMMUNITY || this.community != Community.ADMIN_LOG);
+        this.removeButton.setVisible(
                 this.tab == Tab.COMMUNITY && this.community != Community.ADMIN_LOG
                         || this.tab == Tab.WORLD
-                        || this.tab == Tab.SETTINGS && this.settingsTab == Settings.SERVER;
+                        || this.tab == Tab.SETTINGS && this.settingsTab == Settings.SERVER);
         this.removeButton.setMessage(
                 Component.literal(
                         this.tab == Tab.COMMUNITY
@@ -429,10 +425,10 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                                                                                         "state"))
                                                         ? "world:close"
                                                         : "world:open"));
-        this.secondaryButton.visible =
+        this.secondaryButton.setVisible(
                 this.tab == Tab.COMMUNITY && this.community != Community.ADMIN_LOG
                         || this.tab == Tab.WORLD && this.worldTab == World.OVERVIEW
-                        || this.tab == Tab.TIMELINE;
+                        || this.tab == Tab.TIMELINE);
         this.removeButton.active =
                 !this.busy
                         && this.world != null
@@ -2029,5 +2025,10 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                     ? value
                     : font.plainSubstrByWidth(value, Math.max(0, width - 8)) + "…";
         }
+    }
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        if (this.tab == Tab.WORLD && this.width >= 960) this.renderRealmPreview(graphics);
     }
 }

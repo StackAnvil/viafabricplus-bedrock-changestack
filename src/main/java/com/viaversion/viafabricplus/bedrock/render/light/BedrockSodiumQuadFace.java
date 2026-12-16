@@ -9,5 +9,5 @@ import net.minecraft.core.Direction;
 
 /** Sodium's quad light face, which Sodium's quad view already provides under this name. */
 public interface BedrockSodiumQuadFace {
-    Direction getLightFace();
+    Direction sodium$getLightFace();
 }

@@ -26,7 +26,6 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
@@ -66,7 +65,7 @@ public final class BedrockFluidPhysics {
         if (!fluid.is(FluidTags.WATER)) {
             return false;
         }
-        final int depth = fluid.getValue(FlowingFluid.FALLING) ? 8 : 8 - fluid.getAmount();
+        final int depth = fluid.isFalling() ? 8 : 8 - fluid.getAmount();
         return (float) breathingPoint.y < waterSurface(position.getY(), depth);
     }
 

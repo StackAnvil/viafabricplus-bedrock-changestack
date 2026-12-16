@@ -7,7 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render.light;
 
 /** The block-local vertex positions of Sodium's fluid quad, which its own quad view already provides. */
 public interface BedrockSodiumFluidQuad {
-    float getX(int index);
+    float sodium$getX(int index);
 
-    float getZ(int index);
+    float sodium$getZ(int index);
 }

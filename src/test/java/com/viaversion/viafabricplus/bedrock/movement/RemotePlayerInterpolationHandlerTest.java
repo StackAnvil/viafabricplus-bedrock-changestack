@@ -99,7 +99,7 @@ class RemotePlayerInterpolationHandlerTest {
             assertEquals(1.5D, f.position.get().x);
             assertFalse(f.handler.hasActiveInterpolation());
             verify(f.host, never()).interpolateTo(any(), anyFloat(), anyFloat(), anyBoolean());
-            verify(f.player).lerpHeadTo(0F, 0);
+            verify(f.player).lerpHeadTo(0F);
         }
     }
 

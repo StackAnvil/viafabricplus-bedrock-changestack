@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.minecraft.client.InputType;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -101,7 +102,7 @@ class NativeUiMultilineInputTest {
             assertEquals("cc\ndd", input.selectedText());
             assertTrue(input.mouseScrolled(12, 22, 0, 2));
             final var graphics = mock(GuiGraphicsExtractor.class);
-            input.extractWidgetRenderState(graphics, 0, 0, 0);
+            input.extractWidgetRenderState(graphics);
             verify(graphics).text(font, "aa", 10, 20, -1, false);
             verify(graphics).text(font, "bb", 10, 29, -1, false);
             verify(graphics, never()).text(eq(font), eq("cc"), anyInt(), anyInt(), anyInt(), anyBoolean());
@@ -123,7 +124,7 @@ class NativeUiMultilineInputTest {
                 time.when(Util::getMillis).thenReturn(1000L);
                 input.setFocused(false);
                 input.setFocused(true);
-                input.extractWidgetRenderState(graphics, 0, 0, 0);
+                input.extractWidgetRenderState(graphics);
             }
             verify(graphics).fill(16, 28, 17, 38, -1);
             verify(game.textInputManager()).setTextInputArea(16, 29, 17, 39);
@@ -131,7 +132,7 @@ class NativeUiMultilineInputTest {
             input.onClick(click(22, 20, 0), false);
             input.onClick(click(10, 29, 1), false);
             assertEquals("\n", input.selectedText());
-            input.extractWidgetRenderState(graphics, 0, 0, 0);
+            input.extractWidgetRenderState(graphics);
             verify(graphics).textHighlight(22, 20, 70, 29, true);
         });
     }
@@ -181,7 +182,7 @@ class NativeUiMultilineInputTest {
             case InputConstants.KEY_BACKSPACE -> 8;
             default -> (1 << 30) | key;
         };
-        return new KeyEvent(key, symbol, modifiers);
+        return new KeyEvent(key, symbol, modifiers, false);
     }
 
     private static MouseButtonEvent click(final double x, final double y, final int modifiers) {
@@ -197,6 +198,7 @@ class NativeUiMultilineInputTest {
             return value.substring(0, Math.min(value.length(), Math.max(0, ((int) call.getArgument(1)) / 6)));
         });
         final Minecraft game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         final var field = Minecraft.class.getField("font"); field.setAccessible(true); field.set(game, font);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);

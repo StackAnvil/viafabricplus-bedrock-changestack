@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.minecraft.client.InputType;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import static org.junit.jupiter.api.Assertions.*;
@@ -129,6 +130,7 @@ final class BedrockNativeContainerScreenTest {
         when(owner.getConnection()).thenReturn(connection);
         when(connection.isConnected()).thenReturn(true);
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         game.gameMode = mock(MultiPlayerGameMode.class);
         when(game.getConnection()).thenReturn(owner);
@@ -281,6 +283,7 @@ final class BedrockNativeContainerScreenTest {
             final var menu = ChestMenu.threeRows(7, inventory);
             player.containerMenu = menu;
             final var game = mock(Minecraft.class);
+            when(game.getLastInputType()).thenReturn(InputType.MOUSE);
             game.player = player;
             game.gameMode = mock(MultiPlayerGameMode.class);
             final var gui = mock(Gui.class);
@@ -308,7 +311,7 @@ final class BedrockNativeContainerScreenTest {
                 assertTrue(screen.mouseClicked(mouse, false));
                 assertTrue(screen.mouseDragged(mouse, 5, 5));
                 assertTrue(screen.mouseReleased(mouse));
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
                 screen.slotClicked(menu.slots.getFirst(), 0, 0, ContainerInput.PICKUP);
                 verifyNoInteractions(game.gameMode);
                 clock.set(2_200_000_000L);
@@ -335,6 +338,7 @@ final class BedrockNativeContainerScreenTest {
         final var menu = ChestMenu.threeRows(7, inventory);
         player.containerMenu = menu;
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         game.gameMode = mock(MultiPlayerGameMode.class);
         final var gui = Minecraft.class.getField("gui");
@@ -422,6 +426,7 @@ final class BedrockNativeContainerScreenTest {
         final var listener = mock(ClientPacketListener.class);
         final var ui = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(List.of()).getContainerUi();
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         player.containerMenu = menu;
         final var scene = BedrockNativeContainerScreen.class.getDeclaredField("scene");
@@ -467,6 +472,7 @@ final class BedrockNativeContainerScreenTest {
         final var listener = mock(ClientPacketListener.class);
         when(listener.getConnection()).thenReturn(connection);
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         game.gameMode = mock(MultiPlayerGameMode.class);
         when(game.getConnection()).thenReturn(listener);
@@ -539,6 +545,7 @@ final class BedrockNativeContainerScreenTest {
         final var listener = mock(ClientPacketListener.class);
         when(listener.getConnection()).thenReturn(connection);
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         game.gameMode = mock(MultiPlayerGameMode.class);
         when(game.getConnection()).thenReturn(listener);
@@ -617,7 +624,7 @@ final class BedrockNativeContainerScreenTest {
             assertTrue(screen.nativeIsHovering(menu.slots.get(4), 227.5, 107.5));
             assertNull(screen.nativeHoveredSlot(menu.slots.get(4).x, menu.slots.get(4).y));
             final var dispatch =
-                    net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class
+                    BedrockNativeContainerScreen.class
                             .getDeclaredMethod(
                                     "slotClicked",
                                     Slot.class,
@@ -658,6 +665,7 @@ final class BedrockNativeContainerScreenTest {
         final var foreign = ChestMenu.threeRows(7, inventory);
         player.containerMenu = menu;
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         final var gui = mock(Gui.class);
         final var guiField = Minecraft.class.getField("gui");
@@ -691,6 +699,7 @@ final class BedrockNativeContainerScreenTest {
         final var menu = ChestMenu.threeRows(7, inventory);
         player.containerMenu = menu;
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         final var gui = mock(net.minecraft.client.gui.Gui.class);
         final var guiField = Minecraft.class.getField("gui");
@@ -804,6 +813,7 @@ final class BedrockNativeContainerScreenTest {
             when(ordinary.getMenu()).thenReturn(menu);
             final var game = mock(Minecraft.class);
             when(game.getLastInputType()).thenReturn(InputType.MOUSE);
+            when(game.getLastInputType()).thenReturn(InputType.MOUSE);
             when(game.getNarrator()).thenReturn(mock(GameNarrator.class));
             game.player = player;
             game.gameMode = mock(MultiPlayerGameMode.class);
@@ -868,9 +878,10 @@ final class BedrockNativeContainerScreenTest {
         final var ordinary = mock(AbstractContainerScreen.class);
         when(ordinary.getMenu()).thenReturn(menu);
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         final var font = mock(Font.class, RETURNS_DEEP_STUBS);
         when(font.split(any(FormattedText.class), anyInt())).thenAnswer(call ->
-            List.of(FormattedCharSequence.forward(((FormattedText) call.getArgument(0)).getString(), Style.EMPTY)));
+            List.of(FormattedCharSequence.forward(((FormattedText) call.getArgument(0)).getString(32767), Style.EMPTY)));
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
         fontField.set(game, font);
@@ -894,7 +905,7 @@ final class BedrockNativeContainerScreenTest {
             screen.extractTooltip(graphics, 5, 6);
             verifyNoInteractions(graphics);
             draws.set(screen, NativeUiPresentation.draws(root, _ -> true));
-            final var hovered = AbstractContainerScreen.class.getDeclaredField("hoveredSlot");
+            final var hovered = BedrockNativeContainerScreen.class.getDeclaredField("hoveredSlot");
             hovered.setAccessible(true);
             hovered.set(screen, menu.getSlot(0));
             screen.extractTooltip(graphics, 5, 6);
@@ -953,6 +964,7 @@ final class BedrockNativeContainerScreenTest {
         final var listener = mock(ClientPacketListener.class);
         when(listener.getConnection()).thenReturn(connection);
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         when(game.getConnection()).thenReturn(listener);
         final var sessionField = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
@@ -1010,6 +1022,7 @@ final class BedrockNativeContainerScreenTest {
         final var inventory = new Inventory(mock(LocalPlayer.class), new EntityEquipment());
         final var listener = mock(ClientPacketListener.class);
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             for (final int size : new int[]{28, 36}) {
@@ -1051,6 +1064,7 @@ final class BedrockNativeContainerScreenTest {
         final var listener = mock(ClientPacketListener.class);
         when(listener.getConnection()).thenReturn(connection);
         final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         when(game.getConnection()).thenReturn(listener);
         final var sessionField = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");

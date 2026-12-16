@@ -42,8 +42,7 @@ public abstract class MixinBedrockNativeDeathScreen extends Screen implements Be
     }
 
     @Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
-    private void drawNativeBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a,
-                                      final CallbackInfo ci) {
+    private void drawNativeBackground(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         final var view = this.bedrockView();
         if (view == null) return;
         view.drawBackground(graphics);
@@ -51,11 +50,10 @@ public abstract class MixinBedrockNativeDeathScreen extends Screen implements Be
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
-    private void drawNativeRoute(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a,
-                                 final CallbackInfo ci) {
+    private void drawNativeRoute(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         final var view = this.bedrockView();
         if (view == null) return;
-        view.draw(graphics, mouseX, mouseY);
+        view.draw(graphics, graphics.mouseX(), graphics.mouseY());
         ci.cancel();
     }
 

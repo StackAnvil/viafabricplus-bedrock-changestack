@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.Identifier;
@@ -120,7 +120,7 @@ public final class BedrockHeldItemShading {
             pixels.setPixelABGR(x, y, (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF));
         }
         final var id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "held_item_glint/" + System.identityHashCode(icons.packs()));
-        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+        Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, pixels));
         return new Glint(material, id);
     }
 

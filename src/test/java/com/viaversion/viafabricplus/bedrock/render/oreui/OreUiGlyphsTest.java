@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.oreui;
 
+import com.mojang.renderpearl.api.GpuFormat;
+import java.nio.ByteBuffer;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -26,7 +28,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import org.joml.Matrix3x2fStack;
 import org.joml.Matrix3x2fc;
@@ -64,9 +66,9 @@ class OreUiGlyphsTest {
                     {189.265625F, 192.515625F, 192.515625F, 189.265625F}};
             for (int index = 0; index < 2; index++) {
                 final var draw = draws.getAllValues().get(index);
-                final var format = draw.pipeline().getVertexFormatBindings().getFirst();
+                final var format = draw.pipeline().pipeline().getVertexFormatBindings().getFirst();
                 try (var buffer = new ByteBufferBuilder(256)) {
-                    final var vertices = new BufferBuilder(buffer, draw.pipeline().getPrimitiveTopology(), format);
+                    final var vertices = new BufferBuilder(buffer, draw.pipeline().pipeline().getPrimitiveTopology(), format);
                     draw.buildVertices(vertices);
                     try (var mesh = vertices.buildOrThrow()) {
                         assertEquals(4, mesh.drawState().vertexCount());
@@ -192,7 +194,7 @@ class OreUiGlyphsTest {
         private final List<NativeImage> retained = new ArrayList<>();
         private final MockedStatic<RenderSystem> system = mockStatic(RenderSystem.class);
         private final MockedStatic<Minecraft> singleton = mockStatic(Minecraft.class);
-        private final MockedConstruction<DynamicTexture> textures;
+        private final MockedConstruction<BedrockDynamicTexture> textures;
 
         private Fixture() throws ReflectiveOperationException {
             this.singleton.when(Minecraft::getInstance).thenReturn(this.game);
@@ -203,19 +205,21 @@ class OreUiGlyphsTest {
             this.system.when(RenderSystem::getDevice).thenReturn(device);
             when(device.createCommandEncoder()).thenReturn(encoder);
             doAnswer(call -> {
-                final NativeImage image = call.getArgument(1);
-                final var bytes = new byte[image.getWidth() * image.getHeight() * 4];
-                image.getPixelBytes().get(0, bytes);
+                final ByteBuffer image = call.getArgument(1);
+                final var bytes = new byte[image.remaining()];
+                image.duplicate().get(0, bytes);
                 this.uploads.add(bytes);
                 this.destinations.add(List.of(call.getArgument(4), call.getArgument(5)));
                 return null;
-            }).when(encoder).writeToTexture(any(GpuTexture.class), any(NativeImage.class), eq(0), eq(0), anyInt(), anyInt());
-            this.textures = mockConstruction(DynamicTexture.class, (texture, context) -> {
+            }).when(encoder).writeToTexture(any(GpuTexture.class), any(ByteBuffer.class), eq(0), eq(0), anyInt(), anyInt(), anyInt(), anyInt());
+            this.textures = mockConstruction(BedrockDynamicTexture.class, (texture, context) -> {
                 final NativeImage pixels = (NativeImage) context.arguments().get(1);
                 this.retained.add(pixels);
                 when(texture.getPixels()).thenReturn(pixels);
-                when(texture.getTexture()).thenReturn(mock(GpuTexture.class));
-                when(texture.getTextureView()).thenReturn(mock(GpuTextureView.class));
+                final var gpu = mock(GpuTexture.class);
+                when(gpu.getFormat()).thenReturn(GpuFormat.RGBA8_UNORM);
+                when(texture.getTexture()).thenReturn(gpu);
+                when(texture.textureView()).thenReturn(mock(GpuTextureView.class));
             });
             when(this.graphics.pose()).thenReturn(this.pose);
             when(((GuiGraphicsExtractorAccess) this.graphics).bedrockGuiState()).thenReturn(this.state);

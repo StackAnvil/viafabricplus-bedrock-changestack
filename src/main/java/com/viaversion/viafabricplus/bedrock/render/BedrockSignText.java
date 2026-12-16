@@ -74,7 +74,7 @@ public final class BedrockSignText {
         for (final Component message : messages) {
             final List<Glyph> line = new ArrayList<>();
             // Each styled part starts where a formatting code stood in the Bedrock text.
-            message.visit((style, text) -> {
+            message.visitUnbounded((style, text) -> {
                 final int start = line.size();
                 StringDecomposer.iterateFormatted(text, style, (index, glyphStyle, codePoint) -> line.add(new Glyph(codePoint, glyphStyle, line.size() == start)));
                 return Optional.empty();

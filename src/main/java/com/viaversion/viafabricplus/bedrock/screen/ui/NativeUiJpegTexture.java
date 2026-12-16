@@ -12,38 +12,33 @@ import java.io.IOException;
 import java.io.InputStream;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
-import net.minecraft.client.renderer.texture.ReloadableTexture;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
 import net.minecraft.client.renderer.texture.TextureContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureLimits;
 
 /** Non-PNG resources, such as JPEG, keep their encoding in the pack and decode only when displayed. */
-final class NativeUiJpegTexture extends ReloadableTexture {
+final class NativeUiJpegTexture extends TextureProvider2d {
     private BufferedImage prepared;
 
-    NativeUiJpegTexture(final Identifier id, final BufferedImage prepared) {
-        super(id);
+    NativeUiJpegTexture(final BufferedImage prepared) {
+
         this.prepared = prepared;
     }
 
     @Override
-    public TextureContents loadContents(final ResourceManager resources) throws IOException {
+    public TextureContents prepareState(final ResourceManager resources, final Identifier id) throws IOException {
         BufferedImage image = this.prepared;
         this.prepared = null;
         if (image == null) {
-            try (final var input = resources.getResourceOrThrow(this.resourceId()).open()) {
+            try (final var input = resources.getResourceOrThrow(id).open()) {
                 image = decode(input);
             }
         }
         return new TextureContents(pixels(image), null);
     }
 
-    @Override
-    public void close() {
-        this.prepared = null;
-        super.close();
-    }
 
     static BufferedImage decode(final InputStream source) throws IOException {
         final byte[] bytes = source.readNBytes(UiTextureLimits.MAX_ENCODED_BYTES + 1);

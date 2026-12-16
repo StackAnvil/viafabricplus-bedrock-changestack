@@ -5,12 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.compat.iris;
 
-import com.mojang.renderpearl.backend.opengl.GlProgram;
+import net.irisshaders.iris.pipeline.programs.ExtendedShader;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 
 /** Programs belong to the current Iris pipeline and expire with its normal shader lifetime. */
 public interface BedrockIrisEmission {
     record Key(ShaderKey body, ShaderKey emission) {}
 
-    GlProgram bedrock$emissionProgram(ShaderKey body, ShaderKey emission);
+    ExtendedShader bedrock$emissionProgram(ShaderKey body, ShaderKey emission);
 }

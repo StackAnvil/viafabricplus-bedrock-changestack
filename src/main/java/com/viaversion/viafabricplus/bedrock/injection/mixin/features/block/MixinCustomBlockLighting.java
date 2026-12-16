@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.ARGB;
 import net.minecraft.world.level.block.state.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockLighting;
 import org.spongepowered.asm.mixin.Mixin;
@@ -52,7 +51,7 @@ public abstract class MixinCustomBlockLighting {
         BedrockTerrainLighting.prepare(level, state, pos, material, quad.direction(), quad.materialInfo().shadeDirectionOverride(),
                 (vertex, axis) -> quad.position(vertex).get(axis), (vertex, light, shade) -> {
                     instance.setLightCoords(vertex, light);
-                    instance.setColor(vertex, ARGB.gray(shade));
+                    instance.setBrightness(vertex, (short) Math.round(shade * 255F));
                 });
     }
 

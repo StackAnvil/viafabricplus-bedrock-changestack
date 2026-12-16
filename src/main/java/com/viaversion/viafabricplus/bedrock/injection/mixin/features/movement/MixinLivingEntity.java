@@ -91,19 +91,6 @@ public abstract class MixinLivingEntity {
                 ? BedrockHorseMovement.nativeShape(entity.getType(), dimensions) : dimensions;
     }
 
-    // Native applies a liquid current once per tick, before travel, from the same contact that admits wet physics.
-    // Java refreshes fluid contact again after landing and would push a player entering water one tick early.
-    @WrapOperation(method = "checkFallDamage", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;updateFluidInteraction()Z"), require = 1, allow = 1)
-    private boolean keepNativeCurrentTiming(final LivingEntity entity, final Operation<Boolean> original) {
-        if (!(entity instanceof LocalPlayer player) || !BedrockGroundState.applies(player)) {
-            return original.call(entity);
-        }
-        final Vec3 motion = entity.getDeltaMovement();
-        final boolean inFluid = original.call(entity);
-        entity.setDeltaMovement(motion);
-        return inFluid;
-    }
-
     @Shadow
     protected abstract void completeUsingItem();
 

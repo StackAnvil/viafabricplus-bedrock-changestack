@@ -7,7 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render.font;
 
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.viaversion.viafabricplus.bedrock.render.font.BedrockBitmapFont.Cell;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
@@ -44,7 +44,7 @@ final class BedrockBitmapGlyph implements BakedGlyph {
         final var source = this.glyph.createGlyph(x, y, color, shadowColor, style, boldOffset, shadowOffset);
         final var gui = style.isItalic()
                 ? this.glyph.createGlyph(x, y, color, shadowColor, style.withItalic(false), boldOffset, shadowOffset) : source;
-        final RenderPipeline pipeline = switch (this.sampling) {
+        final GuiPipeline pipeline = switch (this.sampling) {
             case POINT -> BedrockBitmapPipeline.GUI;
             // Native smooths Unicode pages only at UI scale 1.
             case UNICODE -> NativeUiViewport.current().scale() == 1 ? BedrockBitmapPipeline.GUI_SMOOTH : BedrockBitmapPipeline.GUI;
@@ -54,7 +54,7 @@ final class BedrockBitmapGlyph implements BakedGlyph {
     }
 
     private record Instance(TextRenderable.Styled source, TextRenderable.Styled gui, Cell cell, boolean italic,
-                            RenderPipeline pipeline) implements TextRenderable.Styled {
+                            GuiPipeline pipeline) implements TextRenderable.Styled {
         @Override
         public void render(final Matrix4fc pose, final VertexConsumer vertices, final int light, final boolean inverseDepth) {
             if (inverseDepth) {
@@ -66,7 +66,7 @@ final class BedrockBitmapGlyph implements BakedGlyph {
 
         @Override public RenderType renderType(final Font.DisplayMode mode) { return this.source.renderType(mode); }
         @Override public GpuTextureView textureView() { return this.source.textureView(); }
-        @Override public RenderPipeline guiPipeline() { return this.pipeline; }
+        @Override public GuiPipeline guiPipeline() { return this.pipeline; }
         @Override public Style style() { return this.source.style(); }
         @Override public float left() { return this.italic ? Math.min(this.source.left(), this.gui.left() - 1) : this.source.left(); }
         @Override public float top() { return this.source.top(); }

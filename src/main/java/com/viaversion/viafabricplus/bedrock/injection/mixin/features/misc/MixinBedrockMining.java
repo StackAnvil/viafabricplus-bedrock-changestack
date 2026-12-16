@@ -98,9 +98,9 @@ public abstract class MixinBedrockMining {
         return rate;
     }
 
-    @ModifyConstant(method = "continueDestroyBlock", constant = @Constant(floatValue = 1F, ordinal = 3), require = 1)
+    @ModifyConstant(method = "continueDestroyBlock", constant = @Constant(floatValue = 1F, ordinal = 2), require = 1)
     private float nativeBedrockCompletionThreshold(final float javaThreshold) {
-        // Java 26.3's fourth 1F is the accumulated-progress comparison, after tutorial/tick constants.
+        // The completion comparison follows the creative and tutorial progress constants.
         return BedrockInputPermissions.isBedrockConnection() ? 0.99999F : javaThreshold;
     }
 

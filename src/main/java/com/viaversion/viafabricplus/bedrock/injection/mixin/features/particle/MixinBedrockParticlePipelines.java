@@ -5,22 +5,20 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.particle;
 
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import java.util.stream.Stream;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleRenderTypes;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-import java.util.ArrayList;
-import java.util.List;
 
 @Mixin(RenderPipelines.class)
 public abstract class MixinBedrockParticlePipelines {
-    @ModifyReturnValue(method = "requiredPipelines", at = @At("RETURN"))
-    private static List<RenderPipeline> includeParticlePipelines(final List<RenderPipeline> pipelines) {
-        final var result = new ArrayList<>(pipelines);
-        result.addAll(BedrockParticleRenderTypes.PIPELINES);
-        return result;
+    @ModifyReturnValue(method = "staticPipelinesToPrecompile", at = @At("RETURN"))
+    private static Stream<PipelineCache.Key> includeParticlePipelines(final Stream<PipelineCache.Key> pipelines) {
+        return Stream.concat(pipelines, BedrockParticleRenderTypes.PIPELINES.stream().map(pipeline ->
+                new PipelineCache.Key(pipeline, BedrockParticleRenderTypes.subpass(pipeline))));
     }
 }

@@ -12,7 +12,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.Vec3;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -167,7 +167,7 @@ final class BedrockActorStateTest {
         try {
             for (final var entry : fixture.getAsJsonArray("cases")) {
                 final var row = entry.getAsJsonObject();
-                final var actor = new Entity(null, 1, 2, "minecraft:player", 3, player, EntityTypes26_3.PLAYER);
+                final var actor = new Entity(null, 1, 2, "minecraft:player", 3, player, EntityTypes26_4.PLAYER);
                 final int color = (int) row.get("argb").getAsLong(), kind = row.get("type").getAsInt();
                 final Object payload = switch (kind) {
                     case 0 -> (byte) color;

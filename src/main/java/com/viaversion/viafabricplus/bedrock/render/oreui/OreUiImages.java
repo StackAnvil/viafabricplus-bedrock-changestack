@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.oreui;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.util.HashMap;
@@ -12,8 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /** Uploads bundled OreUI theme images once and draws them as CSS border images. */
@@ -42,7 +42,7 @@ public final class OreUiImages implements AutoCloseable {
         try {
             final NativeImage pixels = NativeImage.read(this.assets.image(path));
             final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "oreui/" + UUID.randomUUID());
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+            Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, pixels));
             final Texture texture = new Texture(id, pixels.getWidth(), pixels.getHeight());
             this.textures.put(path, texture);
             return texture;
@@ -98,7 +98,7 @@ public final class OreUiImages implements AutoCloseable {
                              final int color) {
         final int left = Math.round(x0), right = Math.round(x1), top = Math.round(y0), bottom = Math.round(y1);
         if (left >= right || top >= bottom) return;
-        graphics.innerBlit(RenderPipelines.GUI_TEXTURED, texture.id, left, right, top, bottom, u0, u1, v0, v1, color);
+        graphics.innerBlit(GuiPipeline.TEXTURED, texture.id, left, right, top, bottom, u0, u1, v0, v1, color);
     }
 
     @Override

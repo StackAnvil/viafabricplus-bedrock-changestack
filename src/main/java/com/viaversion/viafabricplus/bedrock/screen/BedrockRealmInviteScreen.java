@@ -68,9 +68,11 @@ public final class BedrockRealmInviteScreen extends VFPScreen {
     }
 
     @Override
-    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX,
-                                   final int mouseY, final float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float partialTick = graphics.partialTicks();
+        super.extractRenderState(graphics);
         this.renderScreenTitle(graphics);
         graphics.centeredText(this.font, "Enter the player's exact Xbox gamertag", this.width / 2,
             this.gamertag.getY() - 18, -1);

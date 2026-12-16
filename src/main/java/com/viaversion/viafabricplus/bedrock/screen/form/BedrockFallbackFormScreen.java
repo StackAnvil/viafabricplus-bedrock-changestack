@@ -75,7 +75,10 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
     }
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor graphics, final int x, final int y, final float delta) {
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        final int x = graphics.mouseX();
+        final int y = graphics.mouseY();
+        final float delta = graphics.partialTicks();
         this.extractTransparentBackground(graphics);
         final int left = (this.width - this.panelWidth) / 2;
         graphics.centeredText(this.font, BedrockScreenLayout.ellipsize(this.font, this.title, this.width - 16), this.width / 2, 12, -1);
@@ -83,7 +86,7 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
         graphics.enableScissor(0, TOP, this.width, this.bottom() - 4);
         try {
             graphics.textWithWordWrap(this.font, this.content, left, TOP + 2 - this.scroll, this.panelWidth, 0xFFFFFFFF, false);
-            super.extractRenderState(graphics, x, y, delta);
+            super.extractRenderState(graphics);
         } finally {
             graphics.disableScissor();
         }
@@ -95,7 +98,7 @@ final class BedrockFallbackFormScreen extends Screen implements NativeUiHudPolic
             graphics.fill(barX, TOP, barX + 3, TOP + track, 0x40000000);
             graphics.fill(barX, TOP + thumb.offset(), barX + 3, TOP + thumb.offset() + thumb.length(), 0xFFC0C0C0);
         }
-        this.close.extractRenderState(graphics, x, y, delta);
+        this.close.extractRenderState(graphics);
     }
 
     /** The scroll bar thumb within its track, or null when nothing scrolls or the window leaves no room for a track. */

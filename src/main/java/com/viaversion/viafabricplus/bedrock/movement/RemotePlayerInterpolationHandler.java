@@ -84,7 +84,7 @@ public final class RemotePlayerInterpolationHandler implements InterpolationHand
         }
         this.nativeInterpolation.receive(movement);
         // Every legacy head packet for these sources precedes its paired position packet.
-        this.player.lerpHeadTo(this.player.getYHeadRot(), 0);
+        this.player.lerpHeadTo(this.player.getYHeadRot());
         if (movement.mode() == 1 || movement.mode() == 2 || movement.mode() == 3) {
             this.applyRotation(movement.rotation().x(), movement.mode() == 3 ? this.player.getYRot() : movement.rotation().y());
         }

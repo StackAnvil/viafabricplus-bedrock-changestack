@@ -57,7 +57,7 @@ public final class BedrockRealmTimelineScreen extends VFPScreen {
 
     @Override
     protected void init() {
-        this.addRenderableOnly((graphics, mouseX, mouseY, delta) -> this.renderExplanation(graphics));
+
         this.actionButton = Button.builder(Component.translatable("bedrock_realms.viafabricplus.timeline.opt_in"),
             _ -> this.optIn()).build();
         this.addFooter(this.actionButton, Button.builder(
@@ -136,4 +136,9 @@ public final class BedrockRealmTimelineScreen extends VFPScreen {
             }));
     }
 
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        this.renderExplanation(graphics);
+    }
 }

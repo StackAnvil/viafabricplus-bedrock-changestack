@@ -1,6 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisAlpha;
 import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisAlphaUniforms;
 import io.github.douira.glsl_transformer.ast.transform.JobParameters;

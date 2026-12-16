@@ -56,7 +56,7 @@ public final class BedrockServerDetailsScreen extends VFPScreen {
     protected void init() {
         this.addRenderableWidget(new DetailList(this.minecraft, this.width, this.height, LIST_TOP,
             FOOTER_HEIGHT, 64));
-        this.addRenderableOnly((graphics, mouseX, mouseY, delta) -> this.renderHeader(graphics));
+
         this.joinButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.join"), _ -> this.join()).build();
         this.addFooter(this.joinButton);
         super.init();
@@ -207,5 +207,10 @@ public final class BedrockServerDetailsScreen extends VFPScreen {
                 y += font.lineHeight + 2;
             }
         }
+    }
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        this.renderHeader(graphics);
     }
 }

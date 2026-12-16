@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 @Mixin(PictureInPictureRenderer.class)
 public abstract class MixinPictureInPictureRenderer {
     @ModifyArg(method = "blitTexture", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"), index = 11)
+            "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"), index = 11)
     private int nativePortraitOpacity(final int color, @Local(argsOnly = true) final PictureInPictureRenderState state) {
         if (!(state instanceof GuiEntityRenderState entity)) return color;
         final var context = BedrockGuiActorContext.frame(entity.renderState());

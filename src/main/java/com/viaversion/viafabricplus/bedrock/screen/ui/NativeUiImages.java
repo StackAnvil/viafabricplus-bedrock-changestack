@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -24,8 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureLimits;
@@ -106,7 +106,7 @@ public final class NativeUiImages implements AutoCloseable {
             if (error != null) { entry.failed = true; this.failed = true; this.revision++; return; }
             final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "form/" + UUID.randomUUID());
             try {
-                Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+                Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, pixels));
                 entry.image = new Image(id, pixels.getWidth(), pixels.getHeight(), null);
             } catch (final RuntimeException failure) {
                 this.remotePixels.addAndGet(-(long) pixels.getWidth() * pixels.getHeight());
@@ -193,13 +193,7 @@ public final class NativeUiImages implements AutoCloseable {
             // Native packs load images by content, so a .png path can hold JPEG bytes.
             if (!isPng(bytes)) {
                 final var decoded = NativeUiJpegTexture.decode(new ByteArrayInputStream(bytes));
-                final var textureResource = new NativeUiJpegTexture(id, decoded);
-                try {
-                    Minecraft.getInstance().getTextureManager().registerAndLoad(id, textureResource);
-                } catch (final RuntimeException | Error failure) {
-                    textureResource.close();
-                    throw failure;
-                }
+                Minecraft.getInstance().getTextureManager().registerProvider(id, new NativeUiJpegTexture(decoded));
                 image = new Image(id, decoded.getWidth(), decoded.getHeight(), resource.source());
             } else {
                 try (final NativeImage pixels = NativeImage.read(new ByteArrayInputStream(bytes))) {
@@ -250,7 +244,7 @@ public final class NativeUiImages implements AutoCloseable {
                     scaled = true;
                 }
                 final boolean reverseX = region.x0() > region.x1(), reverseY = region.y0() > region.y1();
-                graphics.innerBlit(RenderPipelines.GUI_TEXTURED, image.id, x0, x1, y0, y1,
+                graphics.innerBlit(GuiPipeline.TEXTURED, image.id, x0, x1, y0, y1,
                     (reverseX ? region.u1() : region.u0()) / image.width, (reverseX ? region.u0() : region.u1()) / image.width,
                     (reverseY ? region.v1() : region.v0()) / image.height, (reverseY ? region.v0() : region.v1()) / image.height, color);
             }

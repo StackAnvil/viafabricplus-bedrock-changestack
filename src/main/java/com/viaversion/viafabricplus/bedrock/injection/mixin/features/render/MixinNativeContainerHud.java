@@ -7,7 +7,6 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainerScreen;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -21,8 +20,8 @@ public abstract class MixinNativeContainerHud {
     @Shadow public abstract Screen screen();
 
     @WrapWithCondition(method = "extractRenderState", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/gui/Hud;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"))
-    private boolean showGameplayHud(final Hud hud, final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
+            "Lnet/minecraft/client/gui/Hud;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
+    private boolean showGameplayHud(final Hud hud, final GuiGraphicsExtractor graphics) {
         return !(this.screen() instanceof BedrockNativeContainerScreen container) || container.closing();
     }
 }

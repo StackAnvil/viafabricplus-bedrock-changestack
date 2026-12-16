@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import net.minecraft.client.InputType;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
@@ -192,6 +193,7 @@ final class BedrockActionFormTextTest {
         when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> fit(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
         when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
         final Minecraft game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
         final var field = Minecraft.class.getField("font");
         field.setAccessible(true);

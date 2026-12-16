@@ -7,7 +7,6 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -21,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Hud.class)
 public abstract class MixinBedrockContainerHud {
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 1)
-    private void hideHudUnderContainers(final GuiGraphicsExtractor graphics, final DeltaTracker delta, final CallbackInfo ci) {
+    private void hideHudUnderContainers(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> && BedrockInputPermissions.isBedrockConnection()
             && ViaFabricPlusBedrock.impl().settings().nativeInventoryScreens().isActive()) {
             ci.cancel();

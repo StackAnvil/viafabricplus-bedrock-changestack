@@ -81,7 +81,7 @@ final class BedrockDataDrivenField extends EditBox {
 
     /** The screen draws the field from its form layout. */
     @Override
-    public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {}
+    public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {}
 
     /** Draws the visible value on a 1.4rem line box starting at {@code top}, with the selection and the blinking neutral80 caret. */
     void draw(final GuiGraphicsExtractor graphics, final float left, final float top, final float width, final int color) {

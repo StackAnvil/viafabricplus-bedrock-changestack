@@ -52,7 +52,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
@@ -1593,7 +1593,7 @@ public final class BedrockPlayerSkins {
         // One bulk read avoids a temporary pixel array for every getRGB(x, y) call.
         final int[] pixels = BedrockSkinImages.abgrPixels(image);
         for (int index = 0; index < pixels.length; index++) nativeImage.setPixelABGR(index % width, index / width, pixels[index]);
-        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, nativeImage));
+        Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, nativeImage));
     }
 
     private static String geometryName(final SkinData skin) {

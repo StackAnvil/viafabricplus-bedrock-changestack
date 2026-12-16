@@ -118,7 +118,7 @@ public final class BedrockEmotePreviewScreen extends VFPScreen {
     }
 
     private void updateControls() {
-        this.widget.visible = this.preview != null;
+        this.widget.setVisible(this.preview != null);
         this.replay.active = this.preview != null && this.emote != null;
         this.stop.active = this.replay.active;
     }
@@ -131,11 +131,11 @@ public final class BedrockEmotePreviewScreen extends VFPScreen {
 
     @Override
     public void extractRenderState(
-            final @NonNull GuiGraphicsExtractor graphics,
-            final int mouseX,
-            final int mouseY,
-            final float delta) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+            final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
+        super.extractRenderState(graphics);
         if (this.failed || this.preview == null || this.emote == null) {
             graphics.centeredText(
                     this.font,

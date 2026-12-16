@@ -5,7 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import java.util.Optional;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -17,6 +22,19 @@ public final class BedrockShaderPipelines {
     private static final ThreadLocal<RenderPipeline> COMPILING = new ThreadLocal<>();
 
     private BedrockShaderPipelines() {
+    }
+
+    public static RenderPipeline entity(final EntityRenderPipelineVariant variant) {
+        return RenderPipelines.entity(new RenderPipelines.EntityParameters(variant, null));
+    }
+
+    public static RenderPipeline.Snippet entitySnippet(final EntityRenderPipelineVariant variant) {
+        final RenderPipeline original = entity(variant);
+        final var colors = original.getColorTargetStates().toArray(ColorTargetState[]::new);
+        return new RenderPipeline.Snippet(original.getShaders(), Optional.of(original.getShaderDefines()),
+            Optional.of(original.getBindGroupLayouts()), colors, colors.length, Optional.ofNullable(original.getDepthStencilState()),
+            Optional.of(original.getPolygonMode()), Optional.of(original.isCull()),
+            original.getVertexFormatBindings().toArray(VertexFormat[]::new), Optional.of(original.getPrimitiveTopology()), original.pushConstantSize());
     }
 
     public static RenderPipeline register(final RenderPipeline nativePipeline, final RenderPipeline shaderPipeline) {

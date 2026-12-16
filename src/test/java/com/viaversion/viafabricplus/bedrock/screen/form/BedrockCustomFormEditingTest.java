@@ -20,8 +20,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.server.Bootstrap;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -89,9 +87,9 @@ class BedrockCustomFormEditingTest {
             sceneField.setAccessible(true);
             final var current = (com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene.Node) sceneField.get(screen);
             assertTrue(current.children().get(1).flag("visible",false));
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_HOME,(1<<30)|InputConstants.KEY_HOME,0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_HOME,(1<<30)|InputConstants.KEY_HOME,0,false)));
             assertTrue(input.getCursorPosition() == 0);
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_END,(1<<30)|InputConstants.KEY_END,0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_END,(1<<30)|InputConstants.KEY_END,0,false)));
             assertTrue(input.getCursorPosition() == 4);
             assertTrue(!state.setText(0,"abcx"));
             final var bounds = new NativeUiLayout.Rect(0,0,120,20);

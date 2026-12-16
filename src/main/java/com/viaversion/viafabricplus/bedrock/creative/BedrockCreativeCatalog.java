@@ -66,10 +66,17 @@ public final class BedrockCreativeCatalog {
 
     public static ItemStack toNative(final Item item,
                                      final RegistryAccess registries) {
-        final var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
+        return decode(item, new RegistryFriendlyByteBuf(Unpooled.buffer(), registries));
+    }
+
+    public static ItemStack decodeFrom(final Item item, final RegistryFriendlyByteBuf source) {
+        return decode(item, new RegistryFriendlyByteBuf(Unpooled.buffer(), source.registries(), source.ids()));
+    }
+
+    private static ItemStack decode(final Item item, final RegistryFriendlyByteBuf buffer) {
         try {
             // Decode the same complete component patch used by normal inventory packets.
-            VersionedTypes.V26_3.item.write(buffer, item);
+            VersionedTypes.V26_4.item.write(buffer, item);
             final ItemStack result = ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer);
             if (buffer.isReadable()) {
                 throw new IllegalArgumentException("Trailing creative item data");

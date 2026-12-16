@@ -99,11 +99,11 @@ public final class BedrockEmoteWheelScreen extends Screen {
 
     @Override
     public void extractRenderState(
-            final @NonNull GuiGraphicsExtractor graphics,
-            final int mouseX,
-            final int mouseY,
-            final float delta) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+            final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
+        super.extractRenderState(graphics);
         graphics.centeredText(this.font, this.title, this.width / 2, 12, -1);
         final String status =
                 BedrockEmotePlayback.failed()

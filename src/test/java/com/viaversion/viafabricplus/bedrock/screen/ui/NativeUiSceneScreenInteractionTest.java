@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.minecraft.client.InputType;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -111,48 +113,48 @@ final class NativeUiSceneScreenInteractionTest {
                 assertTrue(selected.capturesInput());
                 assertFalse(selected.isFocused(), "Initial selection must still show the placeholder without a caret");
                 assertEquals(NarratableEntry.NarrationPriority.FOCUSED,
-                    assertInstanceOf(NarratableEntry.class, selected).narrationPriority());
+                    assertInstanceOf(NarratableEntry.class, selected).narrationPriority(NarrationTrigger.KEYBOARD));
                 final var graphics = mock(GuiGraphicsExtractor.class);
                 final List<Component> hints = new ArrayList<>();
                 doAnswer(call -> {
                     hints.add(call.getArgument(1));
                     return null;
                 }).when(graphics).text(eq(game.font), any(Component.class), anyInt(), anyInt(), anyInt());
-                assertInstanceOf(EditBox.class, selected).extractWidgetRenderState(graphics, -1, -1, 0);
+                assertInstanceOf(EditBox.class, selected).extractWidgetRenderState(graphics);
                 assertEquals(List.of("hint"), hints.stream().map(Component::getString).toList());
                 assertEquals(0x00FF00, hints.getFirst().getStyle().getColor().getValue());
                 hints.clear();
                 final var other = screen.children().stream().filter(child -> child != selected && child instanceof EditBox)
                     .map(EditBox.class::cast).findFirst().orElseThrow();
-                other.extractWidgetRenderState(graphics, -1, -1, 0);
+                other.extractWidgetRenderState(graphics);
                 assertEquals(List.of("hint"), hints.stream().map(Component::getString).toList());
                 assertEquals(0x7F7F7F, hints.getFirst().getStyle().getColor().getValue());
                 assertArrayEquals(new String[]{null, null}, values);
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', 0)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', 0, false)));
                 assertSame(selected, screen.getFocused());
                 assertTrue(screen.charTyped(new CharacterEvent('x')));
                 assertArrayEquals(new String[]{"x", null}, values);
                 assertTrue(selected.isFocused());
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', InputConstants.MOD_SHIFT)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', InputConstants.MOD_SHIFT, false)));
                 assertTrue(screen.charTyped(new CharacterEvent('y')));
                 assertArrayEquals(new String[]{"xy", null}, values);
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
                 assertEquals(0, controller.cancels);
                 assertSame(selected, screen.getFocused());
                 assertNotNull(selected.getCurrentFocusPath());
                 assertFalse(selected.isFocused());
                 assertTrue(selected.capturesInput());
                 assertArrayEquals(new String[]{"xy", null}, values);
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_A, 'a', InputConstants.MOD_CONTROL)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_A, 'a', InputConstants.MOD_CONTROL, false)));
                 assertTrue(screen.charTyped(new CharacterEvent('z')));
                 assertArrayEquals(new String[]{"z", null}, values);
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
                 assertEquals(0, controller.cancels);
                 assertTrue(screen.mouseClicked(event(10, 10), false));
                 assertTrue(selected.isFocused(), "Clicking the already selected editor must enter editing again");
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
                 assertEquals(0, controller.cancels);
-                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+                assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
                 assertEquals(1, controller.cancels);
             });
         }
@@ -164,18 +166,18 @@ final class NativeUiSceneScreenInteractionTest {
         withScreen(fixture.controller(), (game, screen) -> {
             screen.setInitialFocus();
             final var editor = screen.getFocused();
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
             assertTrue(editor.isFocused());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
             assertEquals(0, fixture.controller().cancels);
             assertSame(editor, screen.getFocused());
             assertFalse(editor.isFocused());
 
             assertTrue(screen.charTyped(new CharacterEvent('e')));
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
             assertFalse(editor.isFocused());
             assertArrayEquals(new String[]{"e", null}, fixture.values());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
             assertEquals(1, fixture.controller().cancels);
             assertTrue(fixture.controller().responses.isEmpty(), "Enter must change editor state without submitting the form");
         });
@@ -187,23 +189,23 @@ final class NativeUiSceneScreenInteractionTest {
         withScreen(fixture.controller(), (game, screen) -> {
             screen.setInitialFocus();
             final var first = screen.getFocused();
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertNotSame(first, screen.getFocused());
             assertNotNull(screen.getFocused().getCurrentFocusPath());
             assertFalse(screen.getFocused().isFocused(), "Keyboard selection must not begin editing");
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0, false)));
             assertSame(first, screen.getFocused());
             assertFalse(first.isFocused());
             assertTrue(screen.charTyped(new CharacterEvent('a')));
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertSame(first, screen.getFocused());
             assertTrue(screen.charTyped(new CharacterEvent('b')));
             assertArrayEquals(new String[]{"ab", ""}, fixture.values());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0, false)));
             assertSame(first, screen.getFocused());
 
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertNotSame(first, screen.getFocused());
             assertTrue(screen.charTyped(new CharacterEvent('c')));
             assertArrayEquals(new String[]{"ab", "c"}, fixture.values());
@@ -401,13 +403,13 @@ final class NativeUiSceneScreenInteractionTest {
         withScreen(controller, (game, screen) -> {
             final var first = screen.getChildAt(10, 10).orElseThrow();
             final var last = screen.getChildAt(10, 70).orElseThrow();
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertSame(first, screen.getFocused());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertSame(last, screen.getFocused());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_UP, 0, 0, false)));
             assertSame(last, screen.getFocused());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertSame(first, screen.getFocused());
             assertTrue(controller.responses.isEmpty());
             assertEquals(0, controller.refreshes);
@@ -448,7 +450,7 @@ final class NativeUiSceneScreenInteractionTest {
             assertTrue(screen.mouseClicked(event(10, 10), false));
             assertEquals(1, controller.refreshes);
             assertSame(left, screen.getFocused());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0, false)));
             assertSame(rightBottom, screen.getFocused());
             assertEquals(1, controller.responses.size());
         });
@@ -552,9 +554,9 @@ final class NativeUiSceneScreenInteractionTest {
         withScreen(controller, (game, screen) -> {
             final var first = screen.getChildAt(10, 10).orElseThrow();
             screen.setFocused(first);
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertNotSame(first, screen.getFocused());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             final var last = screen.getFocused();
             assertNotSame(first, last);
             assertSame(last, screen.getChildAt(10, 30).orElseThrow());
@@ -564,7 +566,7 @@ final class NativeUiSceneScreenInteractionTest {
                 assertTrue(screen.charTyped(new CharacterEvent('x')));
                 verify(controller.values).setText(2, "x");
             } else assertTrue(last.isFocused());
-            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
             assertSame(last, screen.getFocused());
             assertTrue(controller.responses.isEmpty());
         });
@@ -609,7 +611,7 @@ final class NativeUiSceneScreenInteractionTest {
         withScreen(controller, (game, screen) -> {
             screen.setFocused(screen.getChildAt(10, 10).orElseThrow());
             // Selecting the partly hidden second toggle scrolls it into view and reflows its hover branch.
-            assertTrue(assertDoesNotThrow(() -> screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0))));
+            assertTrue(assertDoesNotThrow(() -> screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false))));
             assertEquals(1, controller.failures.size());
             assertTrue(controller.failures.getFirst().getMessage().contains("unsupported_widget"));
             assertTrue(controller.responses.isEmpty());
@@ -779,6 +781,7 @@ final class NativeUiSceneScreenInteractionTest {
             return (boolean) call.getArgument(2) ? value.substring(value.length() - length) : value.substring(0, length);
         });
         final Minecraft game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
         final var field = Minecraft.class.getField("font");
         field.setAccessible(true);

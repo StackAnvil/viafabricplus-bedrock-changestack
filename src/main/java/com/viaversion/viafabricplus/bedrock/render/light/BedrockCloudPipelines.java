@@ -6,14 +6,14 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 public final class BedrockCloudPipelines {
@@ -28,9 +28,8 @@ public final class BedrockCloudPipelines {
     }
 
     private static Map<RenderPipeline, RenderPipeline> variants() {
-        final List<RenderPipeline> originals = List.of(RenderPipelines.CLOUDS,
-            RenderPipelines.OIT_CLOUDS.depthBoundsPipeline(), RenderPipelines.OIT_CLOUDS.transmittancePipeline(),
-            RenderPipelines.OIT_CLOUDS.accumulatePipeline());
+        final List<RenderPipeline> originals = List.of(RenderPipelines.clouds(new RenderPipelines.CloudParameters(false)),
+            RenderPipelines.clouds(new RenderPipelines.CloudParameters(true)));
         final Map<RenderPipeline, RenderPipeline> variants = new LinkedHashMap<>();
         for (final RenderPipeline original : originals) variants.put(original, copy(original));
         return Map.copyOf(variants);
@@ -49,6 +48,6 @@ public final class BedrockCloudPipelines {
             .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_clouds"))
             .build();
         // Iris uses the forward cloud pass while shader packs are active.
-        return original == RenderPipelines.CLOUDS ? BedrockShaderPipelines.register(pipeline, original) : pipeline;
+        return BedrockShaderPipelines.register(pipeline, original);
     }
 }

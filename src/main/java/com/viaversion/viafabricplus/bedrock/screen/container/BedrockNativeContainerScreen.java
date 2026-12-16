@@ -5,6 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.minecraft.client.renderer.blockentity.BannerRenderer;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
@@ -83,7 +86,6 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.core.Holder;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.item.DyeColor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.tags.BannerPatternTags;
 import net.minecraft.world.level.block.entity.BannerPattern;
@@ -349,7 +351,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final List<String> runes = new ArrayList<>();
         for (int index = 0; index < ContainerUi.Kind.ENCHANT_OPTIONS; index++) {
             final int cost = enchanting.costs[index];
-            runes.add(cost == 0 ? "" : EnchantmentNames.getInstance().getRandomName(this.font, 86 - this.font.width(Integer.toString(cost))).getString());
+            runes.add(cost == 0 ? "" : EnchantmentNames.getInstance().getRandomName(this.font, 86 - this.font.width(Integer.toString(cost))).getString(256));
         }
         return runes;
     }
@@ -442,14 +444,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             // The banner texture is 64 by 64 texels, and its front face spans texels 1 to 21 across and 1 to 41 down.
             graphics.pose().translate(bounds.x(), bounds.y());
             graphics.pose().scale(bounds.width() / 20F, bounds.height() / 40F);
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, graphics.getSprite(Sheets.BANNER_BASE), -1, -1, 64, 64,
-                    base.getTextureDiffuseColor());
+            graphics.blitSprite(GuiPipeline.TEXTURED, graphics.getSprite(Sheets.BANNER_BASE), -1, -1, 64, 64,
+                    BannerRenderer.DYED_PATTERN_COLOR.pick(base));
             for (final var layer : layers.layers()) {
                 final var flat = optionCell ? this.images.optionalImage(JsonUiProgram.textureId(
                         "textures/entity/banner/banner_" + layer.pattern().value().assetId().getPath())) : null;
-                if (flat != null) graphics.innerBlit(RenderPipelines.GUI_TEXTURED, flat.id(), -1, 63, -1, 63, 0F, 1F, 0F, 1F, LOOM_OPTION_WHITE);
-                else graphics.blitSprite(RenderPipelines.GUI_TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
-                        -1, -1, 64, 64, layer.color().getTextureDiffuseColor());
+                if (flat != null) graphics.innerBlit(GuiPipeline.TEXTURED, flat.id(), -1, 63, -1, 63, 0F, 1F, 0F, 1F, LOOM_OPTION_WHITE);
+                else graphics.blitSprite(GuiPipeline.TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
+                        -1, -1, 64, 64, BannerRenderer.DYED_PATTERN_COLOR.pick(layer.color()));
             }
         } finally {
             graphics.pose().popMatrix();
@@ -469,7 +471,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void selectStone(final int index) {
-        if (!(this.menu instanceof StonecutterMenu stonecutter) || index < 0 || index >= stonecutter.getNumberOfVisibleRecipes()) return;
+        if (!(this.menu instanceof StonecutterMenu stonecutter) || index < 0 || index >= stonecutter.getVisibleRecipes().size()) return;
         if (stonecutter.clickMenuButton(this.minecraft.player, index))
             this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, index);
         this.refreshSafely();
@@ -650,7 +652,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean focused = this.search != null && this.getFocused() == this.search;
         try {
             super.repositionElements();
-            if (focused && this.searchInput && this.search.visible && this.search.active && this.current() && !this.closing())
+            if (focused && this.searchInput && this.search.isVisible() && this.search.active && this.current() && !this.closing())
                 this.focusSearch();
         } catch (final RuntimeException unsupported) {
             this.fallback(unsupported);
@@ -666,12 +668,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private boolean searchHovered() {
-        return this.search != null && this.search.visible && this.search.active && this.searchBox != null
+        return this.search != null && this.search.isVisible() && this.search.active && this.searchBox != null
                 && this.nativeInput.hovered(this.searchBox.node(), NativeUiInput.symbol("button.search_bar_hovered"));
     }
 
     private void synchronizeSearchInput() {
-        final boolean active = this.current() && !this.closing() && this.search != null && this.search.visible && this.search.active
+        final boolean active = this.current() && !this.closing() && this.search != null && this.search.isVisible() && this.search.active
                 && (this.searchInput || this.searchHovered());
         // Widget focus callbacks can release SDL input while native text admission remains active.
         if (!active && !this.searchTextInput) return;
@@ -1104,15 +1106,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     @Override
-    public void extractCarriedItem(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+    public void extractCarriedItem(final GuiGraphicsExtractor graphics) {
         if (this.helpView) return;
         if (this.cookingHold.previewsCursor()) {
             final var item = this.cookingHold.cursor(this.menu.getCarried());
             if (!item.isEmpty()) {
+                final int mouseX = graphics.mouseX();
+                final int mouseY = graphics.mouseY();
                 graphics.item(item, mouseX - 8, mouseY - 8);
                 graphics.itemDecorations(this.font, item, mouseX - 8, mouseY - 8, null);
             }
-        } else super.extractCarriedItem(graphics, mouseX, mouseY);
+        } else super.extractCarriedItem(graphics);
     }
 
     private static NativePlayerInventoryAction.Kind playerMode(final NativeCookingAction.Mode mode) {
@@ -1178,7 +1182,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final int maximum = Math.round(draw.box().node().number("max_length", 0));
             if (maximum <= 0 || maximum > 8192) throw new IllegalArgumentException("Invalid native search editor length");
             this.search.setMaxLength(maximum);
-            this.search.visible = draw.box().visibleBounds().width() > 0 && draw.box().visibleBounds().height() > 0;
+            this.search.setVisible(draw.box().visibleBounds().width() > 0 && draw.box().visibleBounds().height() > 0);
             this.search.active = draw.enabled();
             this.search.setEditable(draw.enabled());
             this.search.setAlpha(draw.alpha());
@@ -1188,8 +1192,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 finally { this.synchronizingSearch = false; }
             }
         }
-        if (this.search != null && this.searchBox == null) this.search.visible = false;
-        if (this.searchInput && (!this.search.visible || !this.search.active)) this.releaseSearch();
+        if (this.search != null && this.searchBox == null) this.search.setVisible(false);
+        if (this.searchInput && (!this.search.isVisible() || !this.search.active)) this.releaseSearch();
         this.synchronizeSearchInput();
     }
 
@@ -1456,7 +1460,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     @Override
-    public void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractContents(final GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
         if (!this.current() || this.geometry == null) return;
         this.pointerX = mouseX;
         this.pointerY = mouseY;
@@ -1535,10 +1542,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     else {
                         this.renderer.draw(graphics, draw, this.lifecycle.animations());
                         if (this.search != null && this.searchBox != null && box.node() == this.searchBox.node())
-                            this.search.extractRenderState(graphics, mouseX, mouseY, delta);
+                            this.search.extractRenderState(graphics);
                     }
                 } finally { graphics.disableScissor(); }
             }
+            this.extractTooltip(graphics, mouseX, mouseY);
         } catch (final RuntimeException error) { this.fallback(error); }
     }
 
@@ -1637,7 +1645,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
             graphics.pose().translate(-slot.x, -slot.y);
             NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
-                    () -> super.extractSlot(graphics, slot, mouseX, mouseY));
+                    () -> this.widget(slot).extractRenderState(graphics));
         } finally { graphics.pose().popMatrix(); this.drawingSlot = null; }
     }
 
@@ -1646,8 +1654,26 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.drawingSlot != null) this.previews.put(this.sceneIndex(this.drawingSlot), new Preview(stack.copy(), count));
     }
 
+    private final Map<Slot, SlotWidget> nativeWidgets = new IdentityHashMap<>();
+    private Slot hoveredSlot;
+
+    SlotWidget widget(final Slot slot) {
+        return slot == null ? null : this.nativeWidgets.computeIfAbsent(slot, key ->
+            new SlotWidget(key, this.minecraft, key.x - 1, key.y - 1, this.width, SlotWidget.defaultTooltip(this.minecraft)));
+    }
+
     @Override
-    protected void extractTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+    protected void updateSlotWidgets() {
+        this.nativeWidgets.clear();
+        this.setSlotWidgets(this.menu.slots.stream().map(this::widget).toList());
+    }
+
+    @Override
+    protected SlotWidget getHoveredSlot() {
+        return this.widget(this.nativeHoveredSlot(this.pointerX, this.pointerY));
+    }
+
+    void extractTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
         final var ghost = this.hoveredSlot == null || this.hoveredSlot.hasItem() ? null : this.craftingPreview.get(this.hoveredSlot.index);
         if (ghost != null && !this.isQuickCrafting && !this.closing()) {
             NativeInventoryItemPresentation.requireTooltip(ghost);
@@ -1669,7 +1695,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             if (!lines.isEmpty()) graphics.setComponentTooltipForNextFrame(this.font, lines, mouseX, mouseY);
         }
         else if (this.hoveredSlot == null || !ownsHoverText(this.scene, this.sceneIndex(this.hoveredSlot)))
-            super.extractTooltip(graphics, mouseX, mouseY);
+            if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) graphics.setTooltipForNextFrame(this.font, this.hoveredSlot.getItem(), mouseX, mouseY);
     }
 
     /** The stonecutter recipe option under the pointer; like a slot, it falls back to the Java item tooltip. */
@@ -1694,7 +1720,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     private ItemStack craftingGhost(final Slot slot) {
         final var ghost = this.craftingPreview.get(slot.index);
-        return ghost != null && !slot.hasItem() && !(this.isQuickCrafting && this.quickCraftSlots.contains(slot))
+        return ghost != null && !slot.hasItem() && !(this.isQuickCrafting && this.quickCraftSlots.contains(this.widget(slot)))
                 ? ghost : ItemStack.EMPTY;
     }
 
@@ -1808,7 +1834,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     @Override
-    protected void slotClicked(final Slot slot, final int index, final int button, final ContainerInput input) {
+    protected void slotClicked(final SlotWidget widget, final int index, final int button, final ContainerInput input) {
+        this.slotClicked(widget == null ? null : widget.slot(), index, button, input);
+    }
+
+    void slotClicked(final Slot slot, final int index, final int button, final ContainerInput input) {
         if (this.closing()) return;
         if (!this.current()) return;
         if (this.actionScope.subset() || this.logical != null) return;
@@ -1831,7 +1861,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             }
             return;
         }
-        super.slotClicked(slot, index, button, input);
+        super.slotClicked(this.widget(slot), index, button, input);
         this.refreshSafely();
     }
 
@@ -1840,12 +1870,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private record SelectedPreview(int slot, ItemStack stack, Boolean showTags, ContainerUi.SelectedItem bindings) {}
 
     @Override
-    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractBackground(final GuiGraphicsExtractor graphics) {
         // The resource-pack scene owns its background, including any world overlay.
     }
 
     @Override
-    protected boolean hasClickedOutside(final double x, final double y, final int left, final int top) {
+    protected boolean hasClickedOutside(final double x, final double y) {
         return this.root == null || !this.root.bounds().contains(x, y);
     }
 
@@ -1862,6 +1892,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     @Override
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
+        this.pointerX = event.x();
+        this.pointerY = event.y();
         if (this.closing()) return true;
         if (!this.current()) return false;
         this.consumedReleases.remove(event.button());
@@ -1878,7 +1910,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean clearSearch = this.presentation instanceof NativeCookingPresentation
                 && this.geometry.clearsSearch(event.x(), event.y(), source(event.button()));
         final boolean editorInput = clearSearch && !this.waitingForPreference() && this.capturedButtons.isEmpty();
-        if (!clearSearch && this.search != null && this.search.visible && this.searchBox != null
+        if (!clearSearch && this.search != null && this.search.isVisible() && this.searchBox != null
                 && this.searchBox.visibleBounds().contains(event.x(), event.y()) && this.search.mouseClicked(event, doubleClick)) {
             this.focusSearch();
             return true;
@@ -2297,7 +2329,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             if (button < 0) continue;
             if (input.transition() && available && this.current() && !this.closing() && this.componentEnabled() && this.nativeInput.enabled(event.node())
                     && !this.actionScope.subset() && !this.menu.getCarried().isEmpty())
-                this.slotClicked(null, -999, button, ContainerInput.PICKUP);
+                this.slotClicked((Slot) null, -999, button, ContainerInput.PICKUP);
             handled = true;
         }
         return handled;
@@ -2480,6 +2512,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     @Override
     public boolean mouseDragged(final MouseButtonEvent event, final double dx, final double dy) {
+        this.pointerX = event.x();
+        this.pointerY = event.y();
         if (this.closing()) return true;
         if (this.authoredController()) this.mouseMoved(event.x(), event.y());
         if (this.dragInput != null) {
@@ -2498,6 +2532,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     @Override
     public boolean mouseReleased(final MouseButtonEvent event) {
+        this.pointerX = event.x();
+        this.pointerY = event.y();
         if (this.closing()) return true;
         boolean gestureReleaseDelivered = !this.authoredController();
         final boolean touch = this.inputMode() == 2;
@@ -2725,7 +2761,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     // drop_all, including when the pointed slot contains another item.
                     if (!this.menu.getCarried().isEmpty()) {
                         if (button.target() == NativeUiInput.symbol("button.drop_one"))
-                            this.slotClicked(null, -999, 1, ContainerInput.PICKUP);
+                            this.slotClicked((Slot) null, -999, 1, ContainerInput.PICKUP);
                     } else if (node.has("inventory_slot")) {
                         this.playerSlotAction(node.get("inventory_slot").getAsInt(), button.target());
                     }

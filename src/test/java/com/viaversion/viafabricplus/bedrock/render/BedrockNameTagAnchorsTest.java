@@ -7,7 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
@@ -132,7 +132,7 @@ final class BedrockNameTagAnchorsTest {
                     default -> null;
                 });
         final Entity actor = new Entity(this.user, 1, 1, "minecraft:armor_stand", 10,
-                UUID.randomUUID(), EntityTypes26_3.INTERACTION);
+                UUID.randomUUID(), EntityTypes26_4.INTERACTION);
 
         void height(final float height) {
             this.actor.entityData().put(ActorDataIds.RESERVED_054,

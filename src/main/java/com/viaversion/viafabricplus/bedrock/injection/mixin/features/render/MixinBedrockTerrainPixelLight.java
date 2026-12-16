@@ -6,7 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockTerrainPipelines;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import org.spongepowered.asm.mixin.Mixin;

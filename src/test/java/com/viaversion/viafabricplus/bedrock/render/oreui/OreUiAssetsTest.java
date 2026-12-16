@@ -25,7 +25,7 @@ class OreUiAssetsTest {
     private static final String IMAGE = "hbui/assets/animation-ab.gif";
     private static Map<String, byte[]> files() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("oreui.json", ("{\"format\":1,\"version\":\"1.26.60.5\",\"stylesheet\":\"hbui/gameplay-ab.css\","
+        files.put("oreui.json", ("{\"format\":1,\"version\":\"1.26.70.3\",\"stylesheet\":\"hbui/gameplay-ab.css\","
                 + "\"fonts\":[{\"family\":\"Fixture\",\"file\":\"hbui/fonts/minimal.ttf\",\"weight\":400,\"style\":\"normal\",\"sdf\":\"default\"}],"
                 + "\"images\":[\"" + IMAGE + "\"]}").getBytes(StandardCharsets.UTF_8));
         files.put("NOTICE.txt", new byte[]{1}); files.put("hbui/gameplay-ab.css", new byte[]{1});
@@ -38,7 +38,7 @@ class OreUiAssetsTest {
             for (final var file : files.entrySet()) { zip.putNextEntry(new ZipEntry(file.getKey())); zip.write(file.getValue()); zip.closeEntry(); }
         }
         final byte[] bytes = output.toByteArray();
-        final var manifest = new JsonObject(); manifest.addProperty("format", 1); manifest.addProperty("version", "1.26.60.5");
+        final var manifest = new JsonObject(); manifest.addProperty("format", 1); manifest.addProperty("version", "1.26.70.3");
         manifest.addProperty("size", bytes.length); manifest.addProperty("sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
         return OreUiAssets.read(bytes, manifest);
     }

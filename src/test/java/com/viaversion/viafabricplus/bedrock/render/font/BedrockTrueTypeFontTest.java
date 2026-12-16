@@ -5,11 +5,11 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.font;
 
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.blaze3d.font.GlyphBitmap;
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.font.UnbakedGlyph;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
@@ -92,6 +92,7 @@ class BedrockTrueTypeFontTest {
         try (var font = new BedrockTrueTypeFont(new BedrockTrueTypeRaster(fixture(), 32), "");
              var system = mockStatic(RenderSystem.class)) {
             final var texture = mock(GpuTexture.class);
+            when(texture.getFormat()).thenReturn(GpuFormat.R8_UNORM);
             when(texture.getWidth(0)).thenReturn(20);
             when(texture.getHeight(0)).thenReturn(20);
             final var device = mock(GpuDevice.class);
@@ -101,13 +102,13 @@ class BedrockTrueTypeFontTest {
             final var uploads = new ArrayList<byte[]>();
             final var dimensions = new ArrayList<List<Integer>>();
             doAnswer(call -> {
-                final NativeImage image = call.getArgument(1);
-                final byte[] pixels = new byte[image.getWidth() * image.getHeight()];
-                image.getPixelBytes().get(pixels);
+                final ByteBuffer image = call.getArgument(1);
+                final byte[] pixels = new byte[image.remaining()];
+                image.duplicate().get(pixels);
                 uploads.add(pixels);
-                dimensions.add(List.of(image.getWidth(), image.getHeight()));
+                dimensions.add(List.of(call.getArgument(6), call.getArgument(7)));
                 return null;
-            }).when(encoder).writeToTexture(same(texture), any(NativeImage.class), eq(0), eq(0), anyInt(), anyInt());
+            }).when(encoder).writeToTexture(same(texture), any(ByteBuffer.class), eq(0), eq(0), anyInt(), anyInt(), anyInt(), anyInt());
             final var stitcher = mock(UnbakedGlyph.Stitcher.class);
             when(stitcher.stitch(any(), any())).thenAnswer(call -> {
                 final GlyphBitmap bitmap = call.getArgument(1);

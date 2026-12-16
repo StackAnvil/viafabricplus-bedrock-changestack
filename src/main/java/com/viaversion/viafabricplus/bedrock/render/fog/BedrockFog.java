@@ -59,7 +59,7 @@ public final class BedrockFog {
             final ClientLevel level = client.level;
             if (level != null && dimension != null && owner != null && owner == client.getConnection()) {
                 final Camera camera = client.gameRenderer.mainCamera();
-                final FogType fluid = camera.getFluidInCamera();
+                final FogType fluid = camera.getFogType();
                 // The client read light 0 inside lava, where Java reports the lava's own emission.
                 final int light = fluid == FogType.LAVA ? 0 : level.getRawBrightness(camera.blockPosition(), level.getSkyDarken());
                 SUBMERGED.tick(fluid == FogType.WATER || fluid == FogType.LAVA || fluid == FogType.POWDER_SNOW,
@@ -101,7 +101,7 @@ public final class BedrockFog {
      */
     public static @Nullable Vector3f frameColor(final Camera camera, final ClientLevel level, final int renderChunks) {
         final Dimension dimension = BedrockLightmapExtractor.dimension(Minecraft.getInstance());
-        final FogType fluid = camera.getFluidInCamera();
+        final FogType fluid = camera.getFogType();
         final boolean spectator = camera.entity() instanceof Player player && player.isSpectator();
         final boolean fireResistant = camera.entity() instanceof LivingEntity living && living.hasEffect(MobEffects.FIRE_RESISTANCE);
         final String medium = owner != null && owner == Minecraft.getInstance().getConnection()
@@ -163,14 +163,14 @@ public final class BedrockFog {
         final float tint = cutoff(direction, 0.35F) * clear * sunrise.alpha();
         final float shade = cutoff(direction, 0.9F) * clear * 0.2F;
         color.set(
-                Mth.clamp(Mth.lerp(tint, color.x, sunrise.red()) - shade, 0F, 1F),
-                Mth.clamp(Mth.lerp(tint, color.y, sunrise.green()) - shade, 0F, 1F),
-                Mth.clamp(Mth.lerp(tint, color.z, sunrise.blue()) - shade, 0F, 1F)
+                Math.clamp(Mth.lerp(tint, color.x, sunrise.red()) - shade, 0F, 1F),
+                Math.clamp(Mth.lerp(tint, color.y, sunrise.green()) - shade, 0F, 1F),
+                Math.clamp(Mth.lerp(tint, color.z, sunrise.blue()) - shade, 0F, 1F)
         );
     }
 
     private static float cutoff(final float direction, final float threshold) {
-        return (Mth.clamp(direction, threshold, 1F) - threshold) / (1F - threshold);
+        return (Math.clamp(direction, threshold, 1F) - threshold) / (1F - threshold);
     }
 
     /**
@@ -184,7 +184,7 @@ public final class BedrockFog {
 
     /** Whether the latest frame rendered native water fog instead of Java's water vision ramp. */
     public static boolean nativeWater(final Camera camera) {
-        return frame != null && camera.getFluidInCamera() == FogType.WATER;
+        return frame != null && camera.getFogType() == FogType.WATER;
     }
 
     private static FogSetting modulate(final FogSetting setting, final @Nullable Dimension dimension, final String medium,
@@ -223,7 +223,7 @@ public final class BedrockFog {
      * medium 1 with it.
      */
     static float weatherWeight(final float previous, final float rain, final int wetSamples) {
-        final float target = Mth.clamp(0.1F * rain * wetSamples, 0F, 1F);
+        final float target = Math.clamp(0.1F * rain * wetSamples, 0F, 1F);
         return 0.99F * previous + 0.01F * target;
     }
 
@@ -307,7 +307,7 @@ public final class BedrockFog {
     public static Vector3f color(final Vector3f rgb, final @Nullable Dimension dimension, final long time) {
         if (dimension == Dimension.OVERWORLD) {
             final float angle = BedrockLightmapMath.overworldAngle(time, 0F);
-            final float daylight = Mth.clamp((float) Math.cos(angle * ((float) Math.PI * 2F)) * 2F + 0.5F, 0F, 1F);
+            final float daylight = Math.clamp((float) Math.cos(angle * ((float) Math.PI * 2F)) * 2F + 0.5F, 0F, 1F);
             rgb.mul(daylight * 0.94F + 0.06F, daylight * 0.94F + 0.06F, daylight * 0.91F + 0.09F);
         }
         return rgb;
@@ -359,13 +359,13 @@ public final class BedrockFog {
      * alternate fog registry 0x152946200 in 0x145372970. The classic renderer modeled here takes the shorter distance.
      */
     static float submergedDistance(final float distance) {
-        return distance - (Mth.clamp(distance * 0.5F, 48F, 160F) - 36F);
+        return distance - (Math.clamp(distance * 0.5F, 48F, 160F) - 36F);
     }
 
     /** Native final fog keeps the end within 0..distance and starts at least 4 to 96 blocks before it. */
     private static Range cap(final float start, final float end, final float distance) {
-        final float startLimit = distance - Mth.clamp((distance - 40F) * 0.5F, 4F, 96F);
-        return new Range(Math.min(start, startLimit), Mth.clamp(end, 0F, distance));
+        final float startLimit = distance - Math.clamp((distance - 40F) * 0.5F, 4F, 96F);
+        return new Range(Math.min(start, startLimit), Math.clamp(end, 0F, distance));
     }
 
     record Range(float start, float end) {

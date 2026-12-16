@@ -26,7 +26,7 @@ public abstract class MixinSodiumTerrainQuadSplit {
 
     @Inject(method = "bufferQuad", at = @At("HEAD"))
     private void nativeSplitFace(@Coerce final Object quad, final float[] brightness, @Coerce final Object material, final CallbackInfo ci) {
-        bedrock$splitFace = BedrockTerrainLight.active() ? ((BedrockSodiumQuadFace) quad).getLightFace() : null;
+        bedrock$splitFace = BedrockTerrainLight.active() ? ((BedrockSodiumQuadFace) quad).sodium$getLightFace() : null;
     }
 
     @ModifyArg(method = "bufferQuad", at = @At(value = "INVOKE",

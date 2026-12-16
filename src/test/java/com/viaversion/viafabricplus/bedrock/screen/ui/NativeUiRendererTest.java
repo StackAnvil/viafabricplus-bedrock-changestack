@@ -17,7 +17,6 @@ import org.joml.Matrix3x2fStack;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Font;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.FormattedCharSequence;
@@ -37,7 +36,7 @@ final class NativeUiRendererTest {
     @Test
     void measuresStyledParagraphsAndEmptyLinesInsteadOfLiteralEscapeSequences() {
         final var font = mock(Font.class, RETURNS_DEEP_STUBS);
-        when(font.width(any(FormattedText.class))).thenAnswer(call -> (int) Math.ceil(((FormattedText) call.getArgument(0)).getString().length() * 6.5F));
+        when(font.width(any(FormattedText.class))).thenAnswer(call -> (int) Math.ceil(((FormattedText) call.getArgument(0)).getString(32767).length() * 6.5F));
         when(font.getSplitter()).thenReturn(new StringSplitter((codePoint, style) -> 6.5F));
         final var renderer = new NativeUiRenderer(font, mock(NativeUiImages.class));
         final String first = UUID.randomUUID().toString().substring(0, 35), second = UUID.randomUUID().toString().substring(0, 10);

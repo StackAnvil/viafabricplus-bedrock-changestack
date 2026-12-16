@@ -10,9 +10,10 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.creative;
 
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.world.item.BedrockCreativeTab;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.CreativeModeTab;
@@ -41,7 +42,7 @@ public abstract class MixinCreativeModeTabs {
     private static CreativeCatalog viaFabricPlusBedrock$catalog;
 
     @Inject(method = "bootstrap", at = @At("RETURN"))
-    private static void registerBedrockTab(final Registry<CreativeModeTab> registry, final CallbackInfoReturnable<CreativeModeTab> cir) {
+    private static void registerBedrockTab(final WritableRegistry<CreativeModeTab> registry, final CallbackInfo ci) {
         BedrockCreativeTab.register(registry);
     }
 

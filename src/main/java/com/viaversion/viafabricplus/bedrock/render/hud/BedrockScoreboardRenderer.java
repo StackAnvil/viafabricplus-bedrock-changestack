@@ -5,12 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.hud;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.numbers.StyledFormat;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerScoreEntry;
@@ -57,7 +57,7 @@ public final class BedrockScoreboardRenderer {
             final var background = image.background();
             final int color = Math.round(background.alpha() * 255F) << 24 | 0xFFFFFF;
             for (final var quad : slices(layout, background)) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, background.texture(), quad.left, quad.top, quad.u, quad.v,
+                graphics.blit(GuiPipeline.TEXTURED, background.texture(), quad.left, quad.top, quad.u, quad.v,
                     quad.right - quad.left, quad.bottom - quad.top, quad.sourceWidth, quad.sourceHeight,
                     background.baseWidth(), background.baseHeight(), color);
             }

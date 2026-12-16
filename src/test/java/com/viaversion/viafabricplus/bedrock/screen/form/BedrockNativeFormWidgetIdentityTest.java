@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import net.minecraft.client.InputType;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -55,6 +56,7 @@ class BedrockNativeFormWidgetIdentityTest {
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         final Minecraft game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
@@ -94,6 +96,7 @@ class BedrockNativeFormWidgetIdentityTest {
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         final Minecraft game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
@@ -129,6 +132,7 @@ class BedrockNativeFormWidgetIdentityTest {
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         final Minecraft game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);

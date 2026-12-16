@@ -82,13 +82,13 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
     }
 
     @Override
-    public void renderRightHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
+    public void submitRightHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
                                 final Identifier skinTexture, final boolean hasSleeve) {
         this.submitHand(poseStack, collector, packedLight, skinTexture, true, hasSleeve);
     }
 
     @Override
-    public void renderLeftHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
+    public void submitLeftHand(final PoseStack poseStack, final SubmitNodeCollector collector, final int packedLight,
                                final Identifier skinTexture, final boolean hasSleeve) {
         this.submitHand(poseStack, collector, packedLight, skinTexture, false, hasSleeve);
     }

@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.replay.FluidPhysicsState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
@@ -44,11 +45,12 @@ public abstract class MixinEntityFluidInteraction_CurrentAccumulator implements 
 
     @Override
     public FluidPhysicsState.Current captureFluidCurrent() {
-        return new FluidPhysicsState.Current(this.height, this.accumulatedCurrent, this.currentCount, this.bedrockCurrent.snapshot());
+        return new FluidPhysicsState.Current(this.height, this.accumulatedCurrent, this.currentCount, this.bedrockCurrent.snapshot(), this.nativeStrength);
     }
 
     @Override
     public void restoreFluidCurrent(final FluidPhysicsState.Current state) {
+        this.nativeStrength = state.strength();
         this.height = state.height();
         this.accumulatedCurrent = state.current();
         this.currentCount = state.count();
@@ -72,17 +74,19 @@ public abstract class MixinEntityFluidInteraction_CurrentAccumulator implements 
         }
     }
 
-    @Inject(method = "applyTo", at = @At("HEAD"), cancellable = true)
-    private void applyBedrockCurrent(final Entity entity, final double strength, final CallbackInfo ci) {
-        if (BedrockInputPermissions.isBedrockConnection()) {
-            final Vec3 motion = entity.getDeltaMovement();
-            final Position3f enteringMotion = new Position3f((float) motion.x, (float) motion.y, (float) motion.z);
-            final Position3f result = this.bedrockCurrent.apply(enteringMotion, (float) strength);
-            if (result != enteringMotion) {
-                entity.setDeltaMovement(result.x(), result.y(), result.z());
-            }
-            ci.cancel();
-        }
+    @Unique private float nativeStrength;
+
+    @Override
+    public void setNativeStrength(final float strength) {
+        this.nativeStrength = strength;
     }
 
+    @Inject(method = "getImpulse", at = @At("HEAD"), cancellable = true)
+    private void getBedrockImpulse(final Entity entity, final double strength, final CallbackInfoReturnable<Vec3> ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
+        final Vec3 motion = entity.getDeltaMovement();
+        final Position3f entering = new Position3f((float) motion.x, (float) motion.y, (float) motion.z);
+        final Position3f result = this.bedrockCurrent.apply(entering, this.nativeStrength);
+        ci.setReturnValue(result == entering ? Vec3.ZERO : new Vec3(result.x(), result.y(), result.z()).subtract(motion));
+    }
 }

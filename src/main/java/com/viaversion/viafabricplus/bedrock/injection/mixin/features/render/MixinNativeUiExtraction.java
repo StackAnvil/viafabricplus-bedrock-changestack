@@ -25,11 +25,10 @@ public abstract class MixinNativeUiExtraction {
     @Shadow @Final private GuiRenderState guiRenderState;
 
     @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE", target =
-        "Lnet/minecraft/client/gui/screens/Screen;extractRenderStateWithTooltipAndSubtitles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V"))
-    private void nativeExtraction(final Screen screen, final GuiGraphicsExtractor graphics, final int x, final int y,
-                                  final float delta, final Operation<Void> original) {
+        "Lnet/minecraft/client/gui/screens/Screen;extractRenderStateWithTooltipAndSubtitles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
+    private void nativeExtraction(final Screen screen, final GuiGraphicsExtractor graphics, final Operation<Void> original) {
         if (!(screen instanceof NativeUiScreen nativeScreen)) {
-            original.call(screen, graphics, x, y, delta);
+            original.call(screen, graphics);
             return;
         }
         final var viewport = nativeScreen.nativeViewport();
@@ -37,7 +36,6 @@ public abstract class MixinNativeUiExtraction {
         // Preserve host pointer precision until conversion to native units.
         final int nativeX = (int) viewport.pointerX(this.minecraft.mouseHandler.getScaledXPos(window));
         final int nativeY = (int) viewport.pointerY(this.minecraft.mouseHandler.getScaledYPos(window));
-        original.call(screen, new NativeUiGraphics(this.minecraft, this.guiRenderState, graphics, viewport, nativeX, nativeY),
-            nativeX, nativeY, delta);
+        original.call(screen, new NativeUiGraphics(this.minecraft, this.guiRenderState, graphics, viewport, nativeX, nativeY));
     }
 }

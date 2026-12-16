@@ -56,8 +56,6 @@ public abstract class MixinEntityPhysicsState implements PhysicalStateAccess.Bas
     @Shadow private boolean noPhysics;
     @Shadow private int tickCount;
     @Shadow private int remainingFireTicks;
-    @Shadow private boolean wasTouchingWater;
-    @Shadow private boolean wasEyeInWater;
     @Shadow private boolean firstTick;
     @Shadow private int boardingCooldown;
     @Shadow private long pistonDeltasGameTime;
@@ -134,8 +132,6 @@ public abstract class MixinEntityPhysicsState implements PhysicalStateAccess.Bas
         state.snapshotLate(Field.NO_PHYSICS, this.noPhysics, value -> this.noPhysics = value);
         state.snapshotLate(Field.TICK_COUNT, this.tickCount, value -> this.tickCount = value);
         state.capture(Field.REMAINING_FIRE_TICKS, this.remainingFireTicks, value -> this.remainingFireTicks = value);
-        state.snapshotLate(Field.WAS_TOUCHING_WATER, this.wasTouchingWater, value -> this.wasTouchingWater = value);
-        state.snapshotLate(Field.WAS_EYE_IN_WATER, this.wasEyeInWater, value -> this.wasEyeInWater = value);
         state.snapshotLate(Field.FIRST_TICK, this.firstTick, value -> this.firstTick = value);
         state.snapshotLate(Field.BOARDING_COOLDOWN, this.boardingCooldown, value -> this.boardingCooldown = value);
         state.snapshotLate(Field.PISTON_DELTAS_GAME_TIME, this.pistonDeltasGameTime, value -> this.pistonDeltasGameTime = value);
@@ -197,6 +193,6 @@ public abstract class MixinEntityPhysicsState implements PhysicalStateAccess.Bas
     }
 
     private enum Field {
-        INVULNERABLE_TIME, AIR, FROZEN, MOVEMENT_TRACE, FINAL_MOVEMENTS, VISITED_BLOCKS, VEHICLE, PASSENGERS, POSITION, MOTION, Y_ROT, X_ROT, ON_GROUND, NO_GRAVITY, POSE, SHIFT, SPRINT, SWIMMING, FALL_FLYING, PISTON_X, PISTON_Y, PISTON_Z, XO, YO, ZO, X_OLD, Y_OLD, Z_OLD, Y_ROT_O, X_ROT_O, HORIZONTAL_COLLISION, VERTICAL_COLLISION, VERTICAL_COLLISION_BELOW, MINOR_HORIZONTAL_COLLISION, STUCK_SPEED_MULTIPLIER, MOVE_DIST, FLY_DIST, FALL_DISTANCE, NEXT_STEP, NO_PHYSICS, TICK_COUNT, REMAINING_FIRE_TICKS, WAS_TOUCHING_WATER, WAS_EYE_IN_WATER, FIRST_TICK, BOARDING_COOLDOWN, PISTON_DELTAS_GAME_TIME, DIMENSIONS, EYE_HEIGHT, IS_IN_POWDER_SNOW, WAS_IN_POWDER_SNOW, MAIN_SUPPORTING_BLOCK_POS, ON_GROUND_NO_BLOCKS, LAST_KNOWN_SPEED, LAST_KNOWN_POSITION, IN_BLOCK_STATE, BOX
+        INVULNERABLE_TIME, AIR, FROZEN, MOVEMENT_TRACE, FINAL_MOVEMENTS, VISITED_BLOCKS, VEHICLE, PASSENGERS, POSITION, MOTION, Y_ROT, X_ROT, ON_GROUND, NO_GRAVITY, POSE, SHIFT, SPRINT, SWIMMING, FALL_FLYING, PISTON_X, PISTON_Y, PISTON_Z, XO, YO, ZO, X_OLD, Y_OLD, Z_OLD, Y_ROT_O, X_ROT_O, HORIZONTAL_COLLISION, VERTICAL_COLLISION, VERTICAL_COLLISION_BELOW, MINOR_HORIZONTAL_COLLISION, STUCK_SPEED_MULTIPLIER, MOVE_DIST, FLY_DIST, FALL_DISTANCE, NEXT_STEP, NO_PHYSICS, TICK_COUNT, REMAINING_FIRE_TICKS, FIRST_TICK, BOARDING_COOLDOWN, PISTON_DELTAS_GAME_TIME, DIMENSIONS, EYE_HEIGHT, IS_IN_POWDER_SNOW, WAS_IN_POWDER_SNOW, MAIN_SUPPORTING_BLOCK_POS, ON_GROUND_NO_BLOCKS, LAST_KNOWN_SPEED, LAST_KNOWN_POSITION, IN_BLOCK_STATE, BOX
     }
 }

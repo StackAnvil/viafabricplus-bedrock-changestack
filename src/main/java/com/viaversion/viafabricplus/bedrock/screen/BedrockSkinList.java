@@ -76,8 +76,7 @@ final class BedrockSkinList extends ObjectSelectionList<BedrockSkinList.Row> {
         }
 
         @Override
-        public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY,
-                                   final boolean hovered, final float delta) {
+        public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             final var font = BedrockSkinList.this.minecraft.font;
             final int left = BedrockSkinList.this.getRowLeft() + 4;
             final int width = BedrockSkinList.this.getRowWidth() - 8;

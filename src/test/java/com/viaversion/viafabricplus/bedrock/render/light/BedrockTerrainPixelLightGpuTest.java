@@ -194,7 +194,7 @@ final class BedrockTerrainPixelLightGpuTest {
     }
 
     private static int program() {
-        final int vertex = shader(GL_VERTEX_SHADER, expand(resource("/assets/viafabricplus-bedrock/shaders/core/bedrock_terrain.vsh")));
+        final int vertex = shader(GL_VERTEX_SHADER, expand(resource("/assets/viafabricplus-bedrock/shaders/core/terrain_fixture.vsh")));
         final int fragment = shader(GL_FRAGMENT_SHADER, expand(resource("/assets/viafabricplus-bedrock/shaders/core/bedrock_terrain.fsh")));
         final int program = glCreateProgram();
         try {

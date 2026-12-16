@@ -6,7 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_3;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
@@ -29,7 +29,7 @@ final class BedrockRidingAnchorsTest {
     void rotatesBoatSeatsInTheNativeHullFrame() {
         final Fixture fixture = new Fixture();
         final BoatEntity boat = new BoatEntity(fixture.user, 3, 3, "minecraft:boat", 30,
-                UUID.randomUUID(), EntityTypes26_3.OAK_BOAT);
+                UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
         fixture.tracker.addEntity(boat, false);
         fixture.passenger.setMountEntityRuntimeId(boat.runtimeId());
         fixture.seat(new Position3f(0F, 1.245F, -0.6F));
@@ -118,8 +118,8 @@ final class BedrockRidingAnchorsTest {
                     default -> null;
                 });
         final EntityTracker tracker = new EntityTracker(this.user);
-        final Entity vehicle = new Entity(this.user, 1, 1, "minecraft:pig", 10, UUID.randomUUID(), EntityTypes26_3.PIG);
-        final Entity passenger = new Entity(this.user, 2, 2, "minecraft:player", 20, UUID.randomUUID(), EntityTypes26_3.PLAYER) {
+        final Entity vehicle = new Entity(this.user, 1, 1, "minecraft:pig", 10, UUID.randomUUID(), EntityTypes26_4.PIG);
+        final Entity passenger = new Entity(this.user, 2, 2, "minecraft:player", 20, UUID.randomUUID(), EntityTypes26_4.PLAYER) {
             @Override public float eyeOffset() { return 1.62F; }
         };
 

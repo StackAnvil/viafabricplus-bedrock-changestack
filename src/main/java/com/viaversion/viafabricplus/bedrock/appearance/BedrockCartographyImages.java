@@ -5,12 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackSource;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CartographyUiResourceRewriter;
@@ -57,7 +57,7 @@ public final class BedrockCartographyImages implements AutoCloseable {
                     }
                     final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock",
                         "cartography/" + UUID.randomUUID() + '/' + entry.getKey());
-                    Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+                    Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, pixels));
                     this.images.put(entry.getKey(), new Image(id, pixels.getWidth(), pixels.getHeight()));
                 } catch (final Exception ignored) {
                     // A missing image does not change the server's recipe or result.
@@ -72,13 +72,13 @@ public final class BedrockCartographyImages implements AutoCloseable {
         final Identifier server = Identifier.fromNamespaceAndPath("viabedrock", "textures/cartography/" + name + ".png");
         final var resource = minecraft.getResourceManager().getResource(server);
         if (resource.isPresent() && resource.get().source().location().source() == PackSource.SERVER) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, server, x, y, 0, 0, width, height,
+            graphics.blit(GuiPipeline.TEXTURED, server, x, y, 0, 0, width, height,
                 width, height, width, height);
             return true;
         }
         final Image image = this.images.get(name);
         if (image == null) return false;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, image.id, x, y, 0, 0, width, height,
+        graphics.blit(GuiPipeline.TEXTURED, image.id, x, y, 0, 0, width, height,
             image.width, image.height, image.width, image.height);
         return true;
     }

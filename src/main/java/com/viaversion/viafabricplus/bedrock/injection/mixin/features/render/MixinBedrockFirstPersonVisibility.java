@@ -59,7 +59,7 @@ public abstract class MixinBedrockFirstPersonVisibility {
         if (BedrockPlayerSkins.firstPersonItemSubmitted(hand)) callback.cancel();
     }
 
-    @Inject(method = "renderPlayerHand", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "submitPlayerHand", at = @At("HEAD"), cancellable = true)
     private void nativeHand(final CallbackInfo callback) {
         if (BedrockPlayerSkins.firstPersonActorSubmitted()) callback.cancel();
     }

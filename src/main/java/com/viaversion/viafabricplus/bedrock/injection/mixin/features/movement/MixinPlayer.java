@@ -36,7 +36,6 @@ import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.util.Mth;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import net.raphimc.viabedrock.api.model.FlightMovement;
@@ -172,8 +171,8 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         }
     }
 
-    @WrapWithCondition(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V", ordinal = 0))
-    private boolean preventSwimmingMotionWhenJumping(final Player instance, final Vec3 movement) {
+    @WrapWithCondition(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;addDeltaMovement(DDD)V", ordinal = 0))
+    private boolean preventSwimmingMotionWhenJumping(final Player instance, final double x, final double y, final double z) {
         return !BedrockInputPermissions.isBedrockConnection() || !BedrockFlightPhysics.isJumping(instance);
     }
 
@@ -215,7 +214,7 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         return true;
     }
 
-    @Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V", ordinal = 1))
+    @Redirect(method = "travel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V", ordinal = 0))
     private void finishNativeFlightMovement(final Player instance, final Vec3 movement) {
         if (instance instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)
                 && this.viaFabricPlusBedrock$flightMotion != null && this.viaFabricPlusBedrock$flightInputPrepared) {
@@ -253,8 +252,8 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         if (player.isSpectator() || this.isPassenger()) this.setOnGround(false);
         this.updateIsUnderwater();
         super.tick();
-        final double x = Mth.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
-        final double z = Mth.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
+        final double x = Math.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
+        final double z = Math.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
         if (x != this.getX() || z != this.getZ()) this.setPos(x, this.getY(), z);
         this.updatePlayerPose();
     }

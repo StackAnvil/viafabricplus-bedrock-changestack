@@ -23,7 +23,7 @@ class BedrockActorDepthGpuTest {
         EglTestContext.run(() -> {
             final int framebuffer = glGenFramebuffers(), color = glGenTextures(), depth = glGenTextures();
             final int source = glGenTextures(), vao = glGenVertexArrays(), dynamic = glGenBuffers(), fog = glGenBuffers();
-            final var programs = new HashMap<com.mojang.renderpearl.api.pipeline.RenderPipeline, Integer>();
+            final var programs = new HashMap<com.mojang.blaze3d.pipeline.RenderPipeline, Integer>();
             try (var stack = MemoryStack.stackPush()) {
                 glBindVertexArray(vao);
                 glBindTexture(GL_TEXTURE_2D, color);

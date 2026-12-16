@@ -73,9 +73,11 @@ public final class BedrockRealmInfoScreen extends VFPScreen {
     }
 
     @Override
-    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX,
-                                   final int mouseY, final float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float partialTick = graphics.partialTicks();
+        super.extractRenderState(graphics);
         this.renderScreenTitle(graphics);
         final int left = this.name.getX();
         graphics.text(this.font, "Realm name", left, this.name.getY() - 12, -1);

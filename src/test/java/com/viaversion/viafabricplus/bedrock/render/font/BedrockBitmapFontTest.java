@@ -18,7 +18,7 @@ import java.util.function.IntBinaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.font.FontOption;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
@@ -183,7 +183,7 @@ final class BedrockBitmapFontTest {
              final var singleton = mockStatic(Minecraft.class);
              final var renderSystem = mockStatic(RenderSystem.class);
              final var renderTypes = mockStatic(GlyphRenderTypes.class);
-             final var textures = mockConstruction(DynamicTexture.class)) {
+             final var textures = mockConstruction(BedrockDynamicTexture.class)) {
             decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
             singleton.when(Minecraft::getInstance).thenReturn(game);
             renderSystem.when(RenderSystem::isOnRenderThread).thenReturn(true);
@@ -195,7 +195,7 @@ final class BedrockBitmapFontTest {
             assertNotNull(font.getGlyph(67).bake(stitcher));
             verifyNoInteractions(stitcher);
             assertEquals(1, textures.constructed().size());
-            verify(manager).register(any(), same(textures.constructed().getFirst()));
+            verify(manager).registerProvider(any(), same(textures.constructed().getFirst()));
             renderSystem.when(RenderSystem::isOnRenderThread).thenReturn(false);
             font.close();
             font.close();

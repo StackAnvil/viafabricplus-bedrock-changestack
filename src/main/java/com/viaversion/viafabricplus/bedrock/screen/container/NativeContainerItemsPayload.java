@@ -24,7 +24,7 @@ public record NativeContainerItemsPayload(NativeContainerItems message, List<Ite
                 final var message = NativeContainerItems.TYPE.read(buffer);
                 final List<ItemStack> stacks = new ArrayList<>(message.entries().size());
                 for (final var entry : message.entries())
-                    stacks.add(entry.item() == null ? ItemStack.EMPTY : BedrockCreativeCatalog.toNative(entry.item(), buffer.registryAccess()));
+                    stacks.add(entry.item() == null ? ItemStack.EMPTY : BedrockCreativeCatalog.decodeFrom(entry.item(), buffer));
                 return new NativeContainerItemsPayload(message, stacks);
             });
 

@@ -78,7 +78,7 @@ final class BedrockActorMaterialsGpuTest {
         final int vao = glGenVertexArrays(), framebuffer = glGenFramebuffers();
         final int color = glGenTextures(), depth = glGenTextures(), source = glGenTextures(), secondary = glGenTextures();
         final int fog = glGenBuffers(), dynamic = glGenBuffers(), tint = glGenBuffers();
-        final var programs = new HashMap<com.mojang.renderpearl.api.pipeline.RenderPipeline, Integer>();
+        final var programs = new HashMap<com.mojang.blaze3d.pipeline.RenderPipeline, Integer>();
         try {
             glBindVertexArray(vao);
             glBindTexture(GL_TEXTURE_2D, color);
@@ -194,7 +194,7 @@ final class BedrockActorMaterialsGpuTest {
         glUniform4f(glGetUniformLocation(program, name), value[0], value[1], value[2], value[3]);
     }
 
-    static int program(final com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline) {
+    static int program(final com.mojang.blaze3d.pipeline.RenderPipeline pipeline) {
         final String vertex = """
                 #version 330
                 #extension GL_ARB_separate_shader_objects : require

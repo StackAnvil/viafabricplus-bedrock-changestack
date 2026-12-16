@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.io.IOException;
@@ -14,8 +15,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureSources;
@@ -81,7 +81,7 @@ final class LocatorBarImages {
         try {
             final NativeImage pixels = NativeImage.read(bytes);
             final Identifier texture = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "locator_builtin/" + id.getPath());
-            Minecraft.getInstance().getTextureManager().register(texture, new DynamicTexture(texture::toString, pixels));
+            Minecraft.getInstance().getTextureManager().registerProvider(texture, new BedrockDynamicTexture(texture::toString, pixels));
             final var image = new Image(texture, pixels.getWidth(), pixels.getHeight(), BUILTIN);
             this.builtinImages.put(id, image);
             return image;
@@ -165,7 +165,7 @@ final class LocatorBarImages {
             try {
                 graphics.pose().translate(x, y);
                 graphics.pose().scale(width / sourceWidth, height / sourceHeight);
-                graphics.blit(RenderPipelines.GUI_TEXTURED, this.id, 0, 0, u, v,
+                graphics.blit(GuiPipeline.TEXTURED, this.id, 0, 0, u, v,
                         (int) sourceWidth, (int) sourceHeight, (int) sourceWidth, (int) sourceHeight,
                         this.width, this.height, color);
             } finally {

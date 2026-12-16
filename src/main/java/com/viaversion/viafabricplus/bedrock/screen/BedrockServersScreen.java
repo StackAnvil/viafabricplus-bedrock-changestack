@@ -6,6 +6,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.servers.BedrockServerCatalog;
 import com.viaversion.viafabricplus.bedrock.servers.BedrockServerCatalog.Server;
@@ -22,7 +23,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -121,7 +121,7 @@ public final class BedrockServersScreen extends VFPScreen {
         this.list = this.addRenderableWidget(new ServerList(this.minecraft, this.width, this.height, LIST_TOP,
             FOOTER_HEIGHT, this.font.lineHeight * 2 + 16));
         this.list.updateSizeAndPosition(this.listWidth(), this.height - LIST_TOP - FOOTER_HEIGHT, this.listLeft(), LIST_TOP);
-        this.addRenderableOnly((graphics, mouseX, mouseY, delta) -> this.renderDetails(graphics));
+
         this.joinButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.join"), _ -> this.joinOrSignIn()).build();
         this.detailsButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.details"), _ -> this.details()).build();
         this.refreshButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.refresh"), _ -> this.refresh()).build();
@@ -339,7 +339,7 @@ public final class BedrockServersScreen extends VFPScreen {
     private static void drawPing(final GuiGraphicsExtractor graphics, final Status status, final int x, final int y) {
         final long latency = status.latencyMillis();
         final int bars = latency < 0 ? 0 : latency < 150 ? 5 : latency < 300 ? 4 : latency < 600 ? 3 : latency < 1000 ? 2 : 1;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, bars == 0 ? PING_UNKNOWN : PING[bars - 1], x, y, PING_WIDTH, 8);
+        graphics.blitSprite(GuiPipeline.TEXTURED, bars == 0 ? PING_UNKNOWN : PING[bars - 1], x, y, PING_WIDTH, 8);
     }
 
     private static final Identifier PING_UNKNOWN = Identifier.withDefaultNamespace("icon/ping_unknown");
@@ -431,5 +431,10 @@ public final class BedrockServersScreen extends VFPScreen {
             graphics.text(font, font.plainSubstrByWidth(subtitle, Math.max(0, entryWidth - textX - SLOT_MARGIN)),
                 textX, SLOT_MARGIN + font.lineHeight + 5, SECONDARY);
         }
+    }
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        this.renderDetails(graphics);
     }
 }

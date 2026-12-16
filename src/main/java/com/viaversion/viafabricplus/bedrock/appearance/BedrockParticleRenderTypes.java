@@ -5,15 +5,18 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.resources.Identifier;
 
 import java.util.List;
@@ -27,6 +30,13 @@ public final class BedrockParticleRenderTypes {
             BLEND.forward, BLEND.oit.depthBoundsPipeline(), BLEND.oit.transmittancePipeline(), BLEND.oit.accumulatePipeline(),
             ADD.forward, ADD.oit.depthBoundsPipeline(), ADD.oit.transmittancePipeline(), ADD.oit.accumulatePipeline());
 
+    public static RenderPassLayout.Subpass subpass(final RenderPipeline pipeline) {
+        if (pipeline == BLEND.oit.depthBoundsPipeline || pipeline == ADD.oit.depthBoundsPipeline) return RenderPassLayouts.OIT_DEPTH_BOUNDS_SUBPASS;
+        if (pipeline == BLEND.oit.transmittancePipeline || pipeline == ADD.oit.transmittancePipeline) return RenderPassLayouts.OIT_TRANSMITTANCE_SUBPASS;
+        if (pipeline == BLEND.oit.accumulatePipeline || pipeline == ADD.oit.accumulatePipeline) return RenderPassLayouts.OIT_ACCUMULATE_SUBPASS;
+        return RenderPassLayouts.COLOR_DEPTH.subpass(0);
+    }
+
     private BedrockParticleRenderTypes() {}
 
     static RenderPipeline pipeline(final String material) {
@@ -39,7 +49,7 @@ public final class BedrockParticleRenderTypes {
         };
     }
 
-    static Optional<OitPipelineSet> oit(final String material) {
+    static Optional<Stages> oit(final String material) {
         return switch (material) {
             case "particles_blend" -> Optional.of(BLEND.oit);
             case "particles_add" -> Optional.of(ADD.oit);
@@ -48,21 +58,22 @@ public final class BedrockParticleRenderTypes {
     }
 
     private static RenderPipeline solid(final boolean alphaTest) {
-        final var builder = copy(RenderPipelines.OPAQUE_PARTICLE, alphaTest ? "alpha" : "opaque")
-                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.DEFAULT.format(), ColorTargetState.WRITE_COLOR))
+        final var builder = copy(vanilla(ParticleRenderPipelineVariant.OPAQUE, null), alphaTest ? "alpha" : "opaque")
+                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_COLOR))
                 .withCull(true);
         if (alphaTest) builder.withShaderDefine("ALPHA_TEST");
-        return BedrockShaderPipelines.register(builder.build(), RenderPipelines.OPAQUE_PARTICLE);
+        return BedrockShaderPipelines.register(builder.build(), vanilla(ParticleRenderPipelineVariant.OPAQUE, null));
     }
 
     private static Translucent translucent(final boolean additive) {
         final String name = additive ? "add" : "blend";
         final var blend = additive ? new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE)
                 : new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA);
-        final var forward = BedrockShaderPipelines.register(transparent(RenderPipelines.TRANSLUCENT_PARTICLE, name, additive)
-                .withColorTargetState(new ColorTargetState(blend)).build(), RenderPipelines.TRANSLUCENT_PARTICLE);
-        final var original = RenderPipelines.OIT_PARTICLE;
-        final var oit = new OitPipelineSet(
+        final var forward = BedrockShaderPipelines.register(transparent(vanilla(ParticleRenderPipelineVariant.TRANSLUCENT, null), name, additive)
+                .withColorTargetState(new ColorTargetState(blend)).build(), vanilla(ParticleRenderPipelineVariant.TRANSLUCENT, null));
+        final var original = new Stages(vanilla(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.DEPTH_BOUNDS),
+                vanilla(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.TRANSMITTANCE), vanilla(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.ACCUMULATE));
+        final var oit = new Stages(
                 transparent(original.depthBoundsPipeline(), name + "_depth", additive).build(),
                 transparent(original.transmittancePipeline(), name + "_transmittance", additive).build(),
                 transparent(original.accumulatePipeline(), name + "_accumulate", additive).build());
@@ -89,5 +100,19 @@ public final class BedrockParticleRenderTypes {
                 .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_particle"));
     }
 
-    private record Translucent(RenderPipeline forward, OitPipelineSet oit) {}
+    private static RenderPipeline vanilla(final ParticleRenderPipelineVariant variant, final OitStage stage) {
+        return RenderPipelines.particle(new RenderPipelines.ParticleParameters(variant, stage));
+    }
+
+    record Stages(RenderPipeline depthBoundsPipeline, RenderPipeline transmittancePipeline, RenderPipeline accumulatePipeline) {
+        RenderPipeline get(final OitStage stage) {
+            return switch (stage) {
+                case DEPTH_BOUNDS -> this.depthBoundsPipeline;
+                case TRANSMITTANCE -> this.transmittancePipeline;
+                case ACCUMULATE -> this.accumulatePipeline;
+            };
+        }
+    }
+
+    private record Translucent(RenderPipeline forward, Stages oit) {}
 }

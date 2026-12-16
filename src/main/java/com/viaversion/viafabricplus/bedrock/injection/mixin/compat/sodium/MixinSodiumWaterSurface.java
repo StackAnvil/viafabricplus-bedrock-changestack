@@ -64,9 +64,9 @@ public abstract class MixinSodiumWaterSurface {
         final ClientLevel biomes = Minecraft.getInstance().level;
         final float share = direction.getAxis().isHorizontal() ? BedrockWaterSurface.SIDE_TRANSPARENCY : 1F;
         for (int i = 0; i < 4; i++) {
-            final int cornerX = Math.round(vertices.getX(i));
-            final int cornerZ = Math.round(vertices.getZ(i));
-            final float transparency = share * BedrockWaterSurface.vertexTransparency(biomes, position.getX() + cornerX, position.getY(), position.getZ() + cornerZ);
+            final int cornerX = Math.round(vertices.sodium$getX(i));
+            final int cornerZ = Math.round(vertices.sodium$getZ(i));
+            final float transparency = share * BedrockWaterSurface.vertexTransparency(biomes == null ? null : biomes::getUncachedBiome, position.getX() + cornerX, position.getY(), position.getZ() + cornerZ);
             this.quadColors[i] = BedrockWaterSurface.color(this.quadColors[i], still, transparency);
         }
         if (direction != Direction.UP) {
@@ -81,8 +81,8 @@ public abstract class MixinSodiumWaterSurface {
         }
         // Native top faces take the averaged light of the cells above and no corner shading.
         for (int i = 0; i < 4; i++) {
-            light[i] = BedrockWaterSurface.topVertexLight(level, position.getX() + Math.round(vertices.getX(i)), position.getY() + 1,
-                position.getZ() + Math.round(vertices.getZ(i)));
+            light[i] = BedrockWaterSurface.topVertexLight(level, position.getX() + Math.round(vertices.sodium$getX(i)), position.getY() + 1,
+                position.getZ() + Math.round(vertices.sodium$getZ(i)));
             this.brightness[i] = faceBrightness;
         }
     }

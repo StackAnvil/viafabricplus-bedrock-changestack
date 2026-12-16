@@ -5,13 +5,13 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
-import net.minecraft.client.renderer.RenderPipelines;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -327,7 +327,7 @@ final class BedrockActorMaterialDefinitionsTest {
 
         final var slime = materials.material("slime_outer").orElseThrow();
         assertTrue(slime.blend()); assertFalse(slime.alphaTest()); assertTrue(slime.cull()); assertTrue(slime.depth().write());
-        assertSame(RenderPipelines.ENTITY_TRANSLUCENT_CULL,
+        assertSame(BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT_CULL),
                 BedrockShaderPipelines.equivalent(BedrockActorRenderTypes.selectPipeline(slime, false, false)));
         assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(BedrockActorRenderTypes.selectPipeline(slime, false, false))));
 
@@ -336,7 +336,7 @@ final class BedrockActorMaterialDefinitionsTest {
         final var warden = materials.material("warden_layer", tint).orElseThrow();
         assertTrue(warden.blend()); assertTrue(warden.colorMask()); assertTrue(warden.alphaTest()); assertFalse(warden.cull());
         assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.EQUAL, warden.depth().comparison());
-        assertSame(RenderPipelines.ENTITY_TRANSLUCENT,
+        assertSame(BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT),
                 BedrockShaderPipelines.equivalent(BedrockActorRenderTypes.selectPipeline(warden, false, false)));
     }
 

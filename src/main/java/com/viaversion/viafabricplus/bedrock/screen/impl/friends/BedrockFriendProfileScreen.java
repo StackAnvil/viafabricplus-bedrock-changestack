@@ -118,9 +118,11 @@ public final class BedrockFriendProfileScreen extends VFPScreen {
     }
 
     @Override
-    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY,
-                                   final float delta) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
+        super.extractRenderState(graphics);
         final int center = this.width / 2;
         BedrockPlayerImages.draw(graphics, this.user.xuid(), center - 16, 52, 32);
         int y = 91;

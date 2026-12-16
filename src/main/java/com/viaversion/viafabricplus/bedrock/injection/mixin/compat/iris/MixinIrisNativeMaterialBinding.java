@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.iris;
 
+import it.unimi.dsi.fastutil.ints.Int2ReferenceMap;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.backend.opengl.GlProgram;
 import com.mojang.renderpearl.backend.opengl.Uniform;
@@ -22,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = GlProgram.class, priority = 900, remap = false)
 public abstract class MixinIrisNativeMaterialBinding {
     @Shadow @Final
-    private List<Uniform> uniforms;
+    private Int2ReferenceMap<Uniform> uniforms;
 
     @Unique private int bedrock$glintBinding = -1;
 
@@ -31,13 +32,13 @@ public abstract class MixinIrisNativeMaterialBinding {
                               final CallbackInfo ci) {
         for (int index = 0; index < descriptions.size(); index++) {
             final Integer unit = BedrockIrisSamplers.EXTERNAL.get(descriptions.get(index).name());
-            if (unit != null) this.uniforms.set(index, new Uniform.Sampler(unit));
+            if (unit != null) this.uniforms.put(index, new Uniform.Sampler(unit));
             if (descriptions.get(index).name().equals(BedrockIrisGlint.UNIFORM)) {
                 if (this.bedrock$glintBinding == -1) {
                     this.bedrock$glintBinding = BedrockIrisGlint.bindUniform(((GlProgram) (Object) this).getProgramId());
                     if (this.bedrock$glintBinding < 0) this.bedrock$glintBinding = -2;
                 }
-                if (this.bedrock$glintBinding >= 0) this.uniforms.set(index, new Uniform.Ubo(this.bedrock$glintBinding));
+                if (this.bedrock$glintBinding >= 0) this.uniforms.put(index, new Uniform.Ubo(this.bedrock$glintBinding));
             }
         }
     }

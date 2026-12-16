@@ -190,8 +190,7 @@ class NativeUiMultilineInput extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY,
-                                            final float delta) {
+    protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
         graphics.enableScissor(this.getX(), this.getY(), this.getRight(), this.getBottom());
         try {
             final int color = Math.round(this.alpha * (this.textColor >>> 24)) << 24 | this.textColor & 0xFFFFFF;

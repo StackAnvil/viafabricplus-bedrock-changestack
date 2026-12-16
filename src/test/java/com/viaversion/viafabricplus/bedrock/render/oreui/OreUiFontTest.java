@@ -42,7 +42,7 @@ class OreUiFontTest {
 
     private static OreUiAssets assets(final String fixture, final String fallback) throws Exception {
         final var files = new LinkedHashMap<String, byte[]>();
-        files.put("oreui.json", ("{\"format\":1,\"version\":\"1.26.60.5\",\"stylesheet\":\"hbui/gameplay-0000.css\",\"fonts\":["
+        files.put("oreui.json", ("{\"format\":1,\"version\":\"1.26.70.3\",\"stylesheet\":\"hbui/gameplay-0000.css\",\"fonts\":["
                 + "{\"family\":\"Fixture\",\"file\":\"hbui/fonts/minimal.ttf\",\"weight\":400,\"style\":\"normal\",\"sdf\":\"default\"},"
                 + "{\"family\":\"Fixture\",\"file\":\"hbui/fonts/minimal.ttf\",\"weight\":700,\"style\":\"normal\",\"sdf\":\"off\"}"
                 + (fallback == null ? "" : ",{\"family\":\"Fallback\",\"file\":\"hbui/fonts/fallback.ttf\",\"weight\":400,\"style\":\"normal\",\"sdf\":\"default\"}") + "]}"
@@ -59,7 +59,7 @@ class OreUiFontTest {
         }
         final byte[] bytes = output.toByteArray();
         final String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        return OreUiAssets.read(bytes, JsonParser.parseString("{\"format\":1,\"version\":\"1.26.60.5\",\"size\":" + bytes.length
+        return OreUiAssets.read(bytes, JsonParser.parseString("{\"format\":1,\"version\":\"1.26.70.3\",\"size\":" + bytes.length
                 + ",\"sha256\":\"" + hash + "\"}").getAsJsonObject());
     }
 

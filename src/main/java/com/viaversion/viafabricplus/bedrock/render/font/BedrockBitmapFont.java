@@ -30,7 +30,7 @@ import net.minecraft.client.gui.font.FontOption;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.gui.font.glyphs.BakedSheetGlyph;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
@@ -50,7 +50,7 @@ public final class BedrockBitmapFont implements GlyphProvider {
     private final Identifier textureId;
     private final Int2ObjectMap<UnbakedGlyph> glyphs = new Int2ObjectOpenHashMap<>();
     private final IntSet supportedGlyphs = IntSets.unmodifiable(this.glyphs.keySet());
-    private DynamicTexture texture;
+    private BedrockDynamicTexture texture;
     private TextureManager textureManager;
     private GlyphRenderTypes renderTypes;
     private boolean closed;
@@ -310,10 +310,10 @@ public final class BedrockBitmapFont implements GlyphProvider {
         RenderSystem.assertOnRenderThread();
         if (this.texture == null) {
             final TextureManager manager = Minecraft.getInstance().getTextureManager();
-            final DynamicTexture texture = new DynamicTexture(this.textureId::toString, this.image);
+            final BedrockDynamicTexture texture = new BedrockDynamicTexture(this.textureId::toString, this.image);
             boolean registered = false;
             try {
-                manager.register(this.textureId, texture);
+                manager.registerProvider(this.textureId, texture);
                 registered = true;
                 this.renderTypes = GlyphRenderTypes.createForColorTexture(this.textureId);
             } catch (final RuntimeException error) {
@@ -325,7 +325,7 @@ public final class BedrockBitmapFont implements GlyphProvider {
             this.textureManager = manager;
             this.texture = texture;
         }
-        return new BedrockBitmapGlyph(new BakedSheetGlyph(info, this.renderTypes, this.texture.getTextureView(),
+        return new BedrockBitmapGlyph(new BakedSheetGlyph(info, this.renderTypes, this.texture.textureView(),
                 cell.u0(), cell.u1(), cell.v0(), cell.v1(), cell.left(), cell.right(), cell.top(), cell.bottom()), cell, this.sampling);
     }
 

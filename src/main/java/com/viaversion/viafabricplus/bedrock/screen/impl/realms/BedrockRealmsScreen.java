@@ -119,7 +119,7 @@ public final class BedrockRealmsScreen extends VFPScreen {
 
         this.list = this.addRenderableWidget(new SlotList(this, this.minecraft, this.width, this.height, CONTENT_TOP, FOOTER_HEIGHT,
             (this.font.lineHeight + 2) * 3 /* name, version and motd */));
-        this.addRenderableOnly((graphics, mouseX, mouseY, delta) -> this.renderRealmDetails(graphics));
+
 
         this.joinButton = Button.builder(Component.translatable("bedrock_realms.viafabricplus.join"), _ -> this.join()).build();
         this.joinButton.active = false;
@@ -596,4 +596,9 @@ public final class BedrockRealmsScreen extends VFPScreen {
 
     }
 
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        this.renderRealmDetails(graphics);
+    }
 }

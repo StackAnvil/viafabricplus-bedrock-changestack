@@ -41,7 +41,9 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockMovementPosition;
 import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.Level;
@@ -93,7 +95,7 @@ public abstract class MixinEntity {
         return aboveCutoff || (Object) this instanceof AbstractHorse horse && BedrockHorseMovement.applies(horse) && movementLength > 0D;
     }
 
-    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", ordinal = 1), require = 1, allow = 1)
+    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", ordinal = 0), require = 1, allow = 1)
     private Vec3 advanceNativeBounds(final Vec3 position, final Vec3 resolved, final Operation<Vec3> original,
                                      @Share("nativeMovedBox") final LocalRef<AABB> bounds) {
         if ((Object) this instanceof LocalPlayer player && BedrockMovementPosition.applies(player)) {
@@ -174,11 +176,11 @@ public abstract class MixinEntity {
                 ? BedrockFluidPhysics.bubbleColumnY(motionY, descending, surface) : vanillaY;
     }
 
-    @WrapOperation(method = "updateSwimming", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isUnderWater()Z"), require = 1, allow = 1)
-    private boolean useCurrentNativeSwimmingHead(final Entity entity, final Operation<Boolean> original) {
+    @WrapOperation(method = "updateSwimming", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z"), require = 1, allow = 1)
+    private boolean useCurrentNativeSwimmingHead(final Entity entity, final TagKey<Fluid> tag, final Operation<Boolean> original) {
         // The native trigger sees this frame's breathing point before travel. Java's cached eye flag is one move old.
         return entity instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection()
-                ? BedrockFluidPhysics.isHeadInWater(entity.level(), entity.getEyePosition()) : original.call(entity);
+                ? BedrockFluidPhysics.isHeadInWater(entity.level(), entity.getEyePosition()) : original.call(entity, tag);
     }
 
     @ModifyReturnValue(method = "isInLava", at = @At("RETURN"), require = 1)

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.awt.image.BufferedImage;
@@ -17,7 +18,6 @@ import java.util.Optional;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
@@ -56,7 +56,7 @@ final class NativeUiImagesTest {
             final var bounds = new NativeUiLayout.Rect(0, 0, 640, 360);
             final var box = new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(2, 2), bounds, 0, List.of());
             images.draw(graphics, box, 0xFFFFFFFF, animations);
-            verify(graphics).innerBlit(RenderPipelines.GUI_TEXTURED, id, 2, 1278, 2, 718,
+            verify(graphics).innerBlit(GuiPipeline.TEXTURED, id, 2, 1278, 2, 718,
                 .5F, .5F, .5F, .5F, 0xFFFFFFFF);
 
             clearInvocations(graphics);
@@ -84,7 +84,7 @@ final class NativeUiImagesTest {
             final var bounds = new NativeUiLayout.Rect(294.5F, 113, 51, 51);
             images.draw(graphics, new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(2, 2), bounds, 0, List.of()),
                 0xFFFFFFFF, new NativeUiAnimations());
-            verify(graphics).innerBlit(RenderPipelines.GUI_TEXTURED, id, 589, 691, 226, 328, 0, 1, 0, 1, 0xFFFFFFFF);
+            verify(graphics).innerBlit(GuiPipeline.TEXTURED, id, 589, 691, 226, 328, 0, 1, 0, 1, 0xFFFFFFFF);
             assertEquals(1F, pose.m00());
         }
     }

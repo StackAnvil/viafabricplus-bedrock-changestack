@@ -95,8 +95,7 @@ public abstract class MixinBedrockRespawnScreen extends Screen {
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void renderProgress(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a,
-                                final CallbackInfo ci) {
+    private void renderProgress(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         final var screen = (DeathScreen) (Object) this;
         if (!BedrockInputPermissions.isBedrockConnection() || !BedrockDeathScreenUpdates.loading(screen)) return;
         graphics.centeredText(this.font, LoadingDotsText.get(Util.getMillis()), this.width / 2, this.height - 64, 0xFF808080);

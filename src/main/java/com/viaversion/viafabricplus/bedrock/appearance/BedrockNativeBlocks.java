@@ -91,8 +91,8 @@ public final class BedrockNativeBlocks {
         final var state = Block.BLOCK_STATE_REGISTRY.byId(javaId);
         if (state == null) return null;
         final var fluid = state.getFluidState();
-        return fluid.getType() == Fluids.WATER || fluid.getType() == Fluids.FLOWING_WATER
-                || fluid.getType() == Fluids.LAVA || fluid.getType() == Fluids.FLOWING_LAVA ? fluid : null;
+        return fluid.getType() == Fluids.WATER
+                || fluid.getType() == Fluids.LAVA ? fluid : null;
     }
 
     static BedrockParticleBlocks.World world() {

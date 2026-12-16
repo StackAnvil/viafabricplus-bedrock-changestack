@@ -10,6 +10,7 @@
 
 package com.viaversion.viafabricplus.bedrock.visual;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.awt.Graphics2D;
@@ -38,8 +39,7 @@ import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -233,7 +233,7 @@ public final class BedrockImageCache {
         if (image != null) {
             final Placement placement = place(image.width(), image.height(), width, height, contain);
             if (placement != null) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, image.id(), x + placement.x(), y + placement.y(),
+                graphics.blit(GuiPipeline.TEXTURED, image.id(), x + placement.x(), y + placement.y(),
                     placement.u(), placement.v(), placement.width(), placement.height(),
                     placement.sourceWidth(), placement.sourceHeight(), image.width(), image.height());
             }
@@ -278,7 +278,7 @@ public final class BedrockImageCache {
                 }
                 final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock",
                     "image/" + UUID.randomUUID());
-                Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> key, pixels));
+                Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(() -> key, pixels));
                 IMAGES.put(key, new Image(id, pixels.getWidth(), pixels.getHeight()));
                 if (IMAGES.size() > MAX_IMAGES) {
                     final Iterator<Image> oldest = IMAGES.values().iterator();

@@ -36,6 +36,7 @@ public final class PhysicalStateAccess {
         void restoreFluidTracker(FluidPhysicsState.Tracker state);
     }
     public interface FluidAccumulator {
+        void setNativeStrength(float strength);
         FluidPhysicsState.Current captureFluidCurrent();
         void restoreFluidCurrent(FluidPhysicsState.Current state);
     }

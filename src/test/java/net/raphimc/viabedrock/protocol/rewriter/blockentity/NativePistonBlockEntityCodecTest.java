@@ -70,7 +70,7 @@ class NativePistonBlockEntityCodecTest {
                         final var piston = new BedrockMovingPistonBlockEntity(BlockPos.ZERO, state);
                         final var problems = new ProblemReporter.Collector();
                         piston.loadCustomOnly(TagValueInput.create(problems, registries, tag));
-                        assertTrue(problems.isEmpty(), problems.getReport());
+                        assertTrue(!problems.hasAnyProblems(), problems.getReport());
                         assertSame(expected[index], piston.getMovedState());
                         assertSame(facing, piston.getDirection());
                         assertEquals(extending, piston.isExtending());

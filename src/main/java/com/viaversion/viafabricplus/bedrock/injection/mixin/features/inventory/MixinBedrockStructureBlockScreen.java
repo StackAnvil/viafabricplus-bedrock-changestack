@@ -144,24 +144,23 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
 
     @Unique
     private static void show(final AbstractWidget widget, final boolean visible) {
-        widget.visible = visible;
+        widget.setVisible(visible);
         widget.active = visible;
     }
 
     @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/gui/screens/inventory/StructureBlockEditScreen;STRICT_LABEL:Lnet/minecraft/network/chat/Component;"))
     private Component labelWaterlog(final Component strict) {
-        return this.viaFabricPlusBedrock$waterlogButton != null && this.viaFabricPlusBedrock$waterlogButton.visible
+        return this.viaFabricPlusBedrock$waterlogButton != null && this.viaFabricPlusBedrock$waterlogButton.isVisible()
                 ? Component.translatable("structure_block.viafabricplus.waterlog_blocks") : strict;
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void labelNativeSettings(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta,
-                                     final CallbackInfo ci) {
-        if (this.viaFabricPlusBedrock$removeBlocksButton == null || !this.viaFabricPlusBedrock$removeBlocksButton.visible) return;
+    private void labelNativeSettings(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (this.viaFabricPlusBedrock$removeBlocksButton == null || !this.viaFabricPlusBedrock$removeBlocksButton.isVisible()) return;
         graphics.text(this.font, Component.translatable("structure_block.viafabricplus.remove_blocks"),
                 this.viaFabricPlusBedrock$removeBlocksButton.getX() + 1, LABEL_Y, LABEL_COLOR);
-        final boolean save = this.viaFabricPlusBedrock$redstoneButton.visible;
+        final boolean save = this.viaFabricPlusBedrock$redstoneButton.isVisible();
         graphics.text(this.font, Component.translatable(save ? "structure_block.viafabricplus.redstone_save_mode"
                         : "structure_block.viafabricplus.animation_mode"),
                 (save ? this.viaFabricPlusBedrock$redstoneButton : this.viaFabricPlusBedrock$animationButton).getX() + 1, LABEL_Y, LABEL_COLOR);

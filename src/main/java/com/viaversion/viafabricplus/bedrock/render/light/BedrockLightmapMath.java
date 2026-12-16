@@ -30,7 +30,7 @@ public final class BedrockLightmapMath {
 
     private static BedrockLightmapParameters.Levels netherLevels() {
         final float[] levels = BRIGHTNESS.clone();
-        for (int index = 0; index < levels.length; index++) levels[index] = Mth.clamp(levels[index] + 0.1F, 0F, 1F);
+        for (int index = 0; index < levels.length; index++) levels[index] = Math.clamp(levels[index] + 0.1F, 0F, 1F);
         return new BedrockLightmapParameters.Levels(levels);
     }
 
@@ -52,7 +52,7 @@ public final class BedrockLightmapMath {
     }
 
     public static float skyFactor(final float angle, final float rain, final float thunder) {
-        final float daylight = 1F - Mth.clamp(1F - ((float) Math.cos(angle * ((float) Math.PI * 2F)) * 2F + 0.2F), 0F, 1F);
+        final float daylight = 1F - Math.clamp(1F - ((float) Math.cos(angle * ((float) Math.PI * 2F)) * 2F + 0.2F), 0F, 1F);
         return 0.2F + 0.8F * (daylight * (1F - 0.3125F * thunder) * (1F - 0.3125F * rain));
     }
 

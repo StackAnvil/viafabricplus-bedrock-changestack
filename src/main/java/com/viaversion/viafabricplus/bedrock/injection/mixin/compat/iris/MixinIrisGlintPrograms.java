@@ -5,8 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.iris;
 
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.backend.opengl.GlProgram;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.irisshaders.iris.pipeline.programs.ExtendedShader;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisGlint;
 import com.viaversion.viafabricplus.bedrock.render.compat.iris.BedrockIrisGlintPrograms;
@@ -33,8 +33,8 @@ import org.spongepowered.asm.mixin.Unique;
 @Mixin(targets = "net.irisshaders.iris.pipeline.IrisRenderingPipeline", remap = false)
 public abstract class MixinIrisGlintPrograms implements BedrockIrisGlintPrograms {
     @Shadow @Final private ProgramFallbackResolver resolver;
-    @Shadow @Final private Set<GlProgram> loadedShaders;
-    @Unique private final Map<BedrockIrisGlintPrograms.Key, GlProgram> bedrock$glintPrograms = new HashMap<>();
+    @Shadow @Final private Set<ExtendedShader> loadedShaders;
+    @Unique private final Map<BedrockIrisGlintPrograms.Key, ExtendedShader> bedrock$glintPrograms = new HashMap<>();
     @Unique private final Set<BedrockIrisGlintPrograms.Key> bedrock$unsupportedGlint = new HashSet<>();
 
     @Shadow
@@ -43,10 +43,10 @@ public abstract class MixinIrisGlintPrograms implements BedrockIrisGlintPrograms
             boolean glint, boolean text, boolean fullbright, Patch patch) throws IOException;
 
     @Override
-    public GlProgram bedrock$glintProgram(final ShaderKey body, final BedrockIrisGlint.Lighting lighting) {
+    public ExtendedShader bedrock$glintProgram(final ShaderKey body, final BedrockIrisGlint.Lighting lighting) {
         final var selection = new BedrockIrisGlintPrograms.Key(body, lighting);
         if (this.bedrock$unsupportedGlint.contains(selection)) return null;
-        final GlProgram cached = this.bedrock$glintPrograms.get(selection);
+        final ExtendedShader cached = this.bedrock$glintPrograms.get(selection);
         if (cached != null) return cached;
         final var original = this.resolver.resolveNullable(body.getProgram());
         if (original == null) {
@@ -62,7 +62,7 @@ public abstract class MixinIrisGlintPrograms implements BedrockIrisGlintPrograms
                     BedrockIrisGlint.specialize(original.getTessEvalSource().orElse(null), lighting),
                     BedrockIrisGlint.specialize(original.getFragmentSource().orElse(null), lighting),
                     original.getDirectives(), original.getParent());
-            final GlProgram program = this.createShader(name, body, source, body.getProgram(), body.getAlphaTest(),
+            final ExtendedShader program = this.createShader(name, body, source, body.getProgram(), body.getAlphaTest(),
                     body.getVertexFormat(), body.getFogMode(), body.isIntensity(), body.shouldIgnoreLightmap(),
                     true, body.isText(), false, body.patch).shader().get();
             this.loadedShaders.add(program);

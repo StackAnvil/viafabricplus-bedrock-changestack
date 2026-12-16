@@ -18,7 +18,7 @@ import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.cuboid.ItemTransform;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
@@ -183,7 +183,7 @@ public final class NativeInventoryIconMipmap {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) image.setPixel(x, y, pixels[y * width + x]);
         }
-        textureManager.register(id, new DynamicTexture(id::toString, image));
+        textureManager.registerProvider(id, new BedrockDynamicTexture(id::toString, image));
         TEXTURES.put(id, new MipTexture(sprite, true));
         return id;
     }

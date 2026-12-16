@@ -5,10 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorRenderType;
-import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockDynamicTexture;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.util.HashMap;
@@ -22,12 +22,11 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.RenderPipelines;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /** Retains the native inverse-alpha mask when a shader pack replaces the actor shader. */
@@ -61,7 +60,7 @@ public final class BedrockShaderEmission {
 
     private static RenderPipeline createEmissionPipeline(final RenderPipeline body) {
         final var depth = body.getDepthStencilState();
-        final var builder = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET, RenderPipelines.EYES_SNIPPET)
+        final var builder = RenderPipeline.builder(BedrockShaderPipelines.entitySnippet(EntityRenderPipelineVariant.EYES))
                     .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", body.getLocation().getPath() + "_emission"))
                     .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER1)
                     .withCull(body.isCull()).withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
@@ -69,7 +68,7 @@ public final class BedrockShaderEmission {
                             : java.util.Optional.of(new com.mojang.renderpearl.api.pipeline.DepthStencilState(
                             depth.writeDepth() ? BedrockActorDepth.repeated(depth.depthTest()) : depth.depthTest(), false)));
         if (body.getShaderDefines().flags().contains("PLAYER_NEAR_FADE")) builder.withShaderDefine("PLAYER_NEAR_FADE");
-        return BedrockShaderPipelines.register(builder.build(), RenderPipelines.EYES);
+        return BedrockShaderPipelines.register(builder.build(), BedrockShaderPipelines.entity(EntityRenderPipelineVariant.EYES));
     }
 
     /** The additive draw must use the same pack vertex stages as its depth-writing body. */
@@ -93,7 +92,7 @@ public final class BedrockShaderEmission {
             return textures.passes.computeIfAbsent(material, key -> {
                 final RenderType body = BedrockActorRenderTypes.create(List.of(textures.litId), key.material().withoutEmission(), key.unlit(), key.multiplier(), key.uv(), key.nether());
                 final RenderType lit = key.playerFade() ? BedrockActorRenderTypes.forPlayer(body) : body;
-                final RenderType emission = RenderType.create("bedrock_emission", RenderSetup.builder(emissionPipeline(lit.pipeline()))
+                final RenderType emission = RenderType.create("bedrock_emission", RenderSetup.builder(stage -> emissionPipeline(lit.nonOitPipeline))
                         .withTexture("Sampler0", textures.emissionId).useLightmap().useOverlay().createRenderSetup());
                 // Radiance bypasses the native lighting multiplier but shares its texture coordinates.
                 ((IBedrockActorRenderType) emission).bedrock$uvTransform(key.uv());
@@ -109,14 +108,14 @@ public final class BedrockShaderEmission {
     private static Textures textures(final Identifier id) throws IOException {
         final var minecraft = Minecraft.getInstance();
         final var manager = minecraft.getTextureManager();
-        final AbstractTexture source = manager.getTexture(id);
-        final long generation = source instanceof IBedrockDynamicTexture dynamic ? dynamic.bedrock$uploadGeneration() : 0;
+        final TextureHandle source = manager.getTexture(id);
+        final long generation = source instanceof BedrockDynamicTexture dynamic ? dynamic.uploadGeneration() : 0;
         Textures cached = TEXTURES.get(id);
         if (cached != null && cached.source == source && cached.generation == generation) return cached;
         NativeImage image = null;
-        final boolean borrowed = source instanceof DynamicTexture;
+        final boolean borrowed = source instanceof BedrockDynamicTexture;
         try {
-            if (source instanceof DynamicTexture dynamic) image = dynamic.getPixels();
+            if (source instanceof BedrockDynamicTexture dynamic) image = dynamic.getPixels();
             else try (final var input = minecraft.getResourceManager().getResourceOrThrow(id).open()) {
                 image = NativeImage.read(input);
             }
@@ -129,8 +128,8 @@ public final class BedrockShaderEmission {
                         Identifier.fromNamespaceAndPath("viafabricplus-bedrock", path + "/emission"));
                 if (TEXTURES.containsKey(id)) RETIRED.add(TEXTURES.get(id));
                 TEXTURES.put(id, cached);
-                manager.register(cached.litId, cached.lit);
-                manager.register(cached.emissionId, cached.emission);
+                manager.registerProvider(cached.litId, cached.lit);
+                manager.registerProvider(cached.emissionId, cached.emission);
             }
             for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
                 final int pixel = image.getPixel(x, y);
@@ -185,11 +184,11 @@ public final class BedrockShaderEmission {
                             BedrockActorUvTransform uv, boolean nether, boolean playerFade) {}
 
     private static final class Textures {
-        private AbstractTexture source;
+        private TextureHandle source;
         private long generation;
         private final int width, height;
         private final Identifier litId, emissionId;
-        private final DynamicTexture lit, emission;
+        private final BedrockDynamicTexture lit, emission;
         private final Map<EmissionKey, List<Pass>> passes = new java.util.LinkedHashMap<>(16, .75F, true) {
             @Override
             protected boolean removeEldestEntry(final Map.Entry<EmissionKey, List<Pass>> eldest) {
@@ -197,15 +196,15 @@ public final class BedrockShaderEmission {
             }
         };
 
-        private Textures(final AbstractTexture source, final int width, final int height,
+        private Textures(final TextureHandle source, final int width, final int height,
                          final Identifier litId, final Identifier emissionId) {
             this.source = source;
             this.width = width;
             this.height = height;
             this.litId = litId;
             this.emissionId = emissionId;
-            this.lit = new DynamicTexture("Bedrock lit surface", width, height, false);
-            this.emission = new DynamicTexture("Bedrock emitted radiance", width, height, false);
+            this.lit = new BedrockDynamicTexture("Bedrock lit surface", width, height, false);
+            this.emission = new BedrockDynamicTexture("Bedrock emitted radiance", width, height, false);
         }
 
         private void release(final net.minecraft.client.renderer.texture.TextureManager manager) {

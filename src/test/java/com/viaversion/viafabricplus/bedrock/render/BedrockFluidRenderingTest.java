@@ -25,7 +25,7 @@ final class BedrockFluidRenderingTest {
         final var nativeView = (IBedrockNativeFluidView) world;
         final var origin = new BlockPos(-17, -1, -33);
         final var water = Fluids.WATER.defaultFluidState();
-        final var lava = Fluids.FLOWING_LAVA.defaultFluidState();
+        final var lava = Fluids.LAVA.getFlowing(3);
         final var dry = Fluids.EMPTY.defaultFluidState();
         when(nativeView.bedrock$fluidState(origin.getX(), origin.getY(), origin.getZ())).thenReturn(water);
         when(nativeView.bedrock$fluidState(origin.getX(), origin.getY() + 1, origin.getZ())).thenReturn(lava);

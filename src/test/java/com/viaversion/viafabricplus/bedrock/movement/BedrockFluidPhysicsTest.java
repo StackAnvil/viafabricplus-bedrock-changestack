@@ -27,7 +27,6 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
@@ -174,7 +173,7 @@ class BedrockFluidPhysicsTest {
         final FluidState dry = mock(FluidState.class);
         final FluidState water = mock(FluidState.class);
         when(water.is(FluidTags.WATER)).thenReturn(true);
-        when(water.getValue(FlowingFluid.FALLING)).thenReturn(false);
+        when(water.isFalling()).thenReturn(false);
         when(water.getAmount()).thenReturn(8);
         when(level.getFluidState(any(BlockPos.class))).thenAnswer(invocation -> {
             final BlockPos position = invocation.getArgument(0);

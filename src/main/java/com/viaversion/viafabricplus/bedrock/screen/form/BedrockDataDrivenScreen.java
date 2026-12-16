@@ -207,10 +207,12 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     /** The OreUI route draws only its layout color over the level, without Java's menu blur. */
     @Override
-    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {}
+    public void extractBackground(final GuiGraphicsExtractor graphics) {}
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
         this.viewport = NativeUiViewport.current();
         this.uiWidth = this.viewport.width();
         this.uiHeight = pageHeight(Minecraft.getInstance().getWindow().getHeight(), this.viewport.scale());

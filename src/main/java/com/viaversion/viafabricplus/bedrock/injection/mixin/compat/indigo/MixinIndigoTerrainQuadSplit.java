@@ -5,82 +5,36 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.indigo;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockTerrainLight;
-import net.minecraft.core.Direction;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableQuadView;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Emits Indigo's terrain quads in the native triangle split by reading each emitted vertex from its rotated index. */
 @Pseudo
-@Mixin(targets = "net.fabricmc.fabric.impl.client.indigo.renderer.mesh.QuadViewImpl", remap = false)
+@Mixin(targets = "net.fabricmc.fabric.impl.client.indigo.renderer.render.TerrainAltModelBlockRendererImpl", remap = false)
 public abstract class MixinIndigoTerrainQuadSplit {
-    @Unique
-    private static final String BUFFER = "buffer(ILcom/mojang/blaze3d/vertex/VertexConsumer;)V";
-    @Unique
-    private Direction bedrock$splitFace;
+    @Shadow @Final private QuadInstance quadInstance;
 
-    @Shadow
-    public abstract Direction lightFace();
-
-    @Inject(method = BUFFER, at = @At("HEAD"))
-    private void nativeSplitFace(final int flags, final VertexConsumer consumer, final CallbackInfo ci) {
-        bedrock$splitFace = BedrockTerrainLight.active() ? this.lightFace() : null;
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;x(I)F"), index = 0)
-    private int nativeXVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;y(I)F"), index = 0)
-    private int nativeYVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;z(I)F"), index = 0)
-    private int nativeZVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;color(I)I"), index = 0)
-    private int nativeColorVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;u(I)F"), index = 0)
-    private int nativeUVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;v(I)F"), index = 0)
-    private int nativeVVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;lightmap(I)I"), index = 0)
-    private int nativeLightVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;hasNormal(I)Z"), index = 0)
-    private int nativeHasNormalVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @ModifyArg(method = BUFFER, at = @At(value = "INVOKE", target = "Lnet/fabricmc/fabric/impl/client/indigo/renderer/mesh/QuadViewImpl;copyNormal(ILorg/joml/Vector3f;)Lorg/joml/Vector3f;"), index = 0)
-    private int nativeNormalVertex(final int vertex) {
-        return bedrock$vertex(vertex);
-    }
-
-    @Unique
-    private int bedrock$vertex(final int vertex) {
-        return bedrock$splitFace == null ? vertex : BedrockTerrainLight.quadVertex(bedrock$splitFace, vertex);
+    // Indigo writes the quad and its brightness separately. Rotate both after ambient occlusion is calculated.
+    @Inject(method = "transform", at = @At("RETURN"))
+    private void nativeSplitFace(final MutableQuadView quad, final CallbackInfoReturnable<Boolean> cir) {
+        if (!cir.getReturnValueZ() || !BedrockTerrainLight.active() || BedrockTerrainLight.quadVertex(quad.lightFace(), 0) == 0) return;
+        final float x = quad.x(0), y = quad.y(0), z = quad.z(0), u = quad.u(0), v = quad.v(0);
+        final int light = quad.lightmap(0), color = quad.color(0);
+        final short brightness = this.quadInstance.getBrightness(0);
+        for (int i = 0; i < 3; i++) {
+            final int next = i + 1;
+            quad.pos(i, quad.x(next), quad.y(next), quad.z(next)).uv(i, quad.u(next), quad.v(next))
+                    .lightmap(i, quad.lightmap(next)).color(i, quad.color(next));
+            this.quadInstance.setBrightness(i, this.quadInstance.getBrightness(next));
+        }
+        quad.pos(3, x, y, z).uv(3, u, v).lightmap(3, light).color(3, color);
+        this.quadInstance.setBrightness(3, brightness);
     }
 }

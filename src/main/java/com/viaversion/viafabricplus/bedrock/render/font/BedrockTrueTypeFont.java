@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.font;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.font.GlyphBitmap;
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.font.GlyphProvider;
@@ -13,10 +14,10 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.serialization.Codec;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
@@ -27,7 +28,6 @@ import java.util.Optional;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
@@ -128,7 +128,7 @@ public final class BedrockTrueTypeFont implements GlyphProvider {
                 for (int row = 0; row < this.glyph.height(); row++) {
                     pixels.position(row * width).put(this.glyph.pixels(), row * this.glyph.width(), this.glyph.width());
                 }
-                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, image, 0, 0, x, y);
+                image.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), texture, 0, 0, x, y);
             }
         }
     }
@@ -190,7 +190,7 @@ public final class BedrockTrueTypeFont implements GlyphProvider {
         }
         @Override public RenderType renderType(final Font.DisplayMode mode) { return this.source.renderType(mode); }
         @Override public GpuTextureView textureView() { return this.source.textureView(); }
-        @Override public RenderPipeline guiPipeline() { return Pipeline.GUI; }
+        @Override public GuiPipeline guiPipeline() { return Pipeline.GUI; }
         @Override public Style style() { return this.source.style(); }
         // Bounds cover both native GUI shear and the retained Java world-text geometry.
         @Override public float left() { return this.italic ? Math.min(this.source.left(), this.gui.left() - 1.5F) : this.source.left(); }
@@ -200,9 +200,9 @@ public final class BedrockTrueTypeFont implements GlyphProvider {
     }
 
     private static final class Pipeline {
-        static final RenderPipeline GUI = create();
+        static final GuiPipeline GUI = GuiPipeline.of(Pipeline::create);
         private static RenderPipeline create() {
-            final var original = RenderPipelines.GUI_TEXT;
+            final var original = GuiPipeline.TEXT.pipeline();
             final var colors = original.getColorTargetStates().toArray(ColorTargetState[]::new);
             final var snippet = new RenderPipeline.Snippet(original.getShaders(), Optional.of(original.getShaderDefines()),
                     Optional.of(original.getBindGroupLayouts()), colors, colors.length, Optional.ofNullable(original.getDepthStencilState()),

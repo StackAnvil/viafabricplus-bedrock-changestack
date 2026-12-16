@@ -93,11 +93,11 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
 
     @Override
     public void extractRenderState(
-            final @NonNull GuiGraphicsExtractor graphics,
-            final int mouseX,
-            final int mouseY,
-            final float delta) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+            final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
+        super.extractRenderState(graphics);
         BedrockScreenLayout.status(graphics, this.font, this.width, this.height, true, this.status);
     }
 
@@ -276,11 +276,7 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
 
         @Override
         public void extractContent(
-                final GuiGraphicsExtractor graphics,
-                final int mouseX,
-                final int mouseY,
-                final boolean hovered,
-                final float delta) {
+                final GuiGraphicsExtractor graphics, final boolean hovered) {
             final int left = BedrockOwnedSkinPacksScreen.this.packs.getRowLeft() + 4;
             final int width = BedrockOwnedSkinPacksScreen.this.packs.getRowWidth() - 8;
             graphics.text(

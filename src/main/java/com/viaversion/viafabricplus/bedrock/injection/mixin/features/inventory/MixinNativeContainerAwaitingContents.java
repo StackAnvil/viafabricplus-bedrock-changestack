@@ -16,8 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Screen.class)
 public abstract class MixinNativeContainerAwaitingContents {
     @Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At("HEAD"), cancellable = true)
-    private void hideOrdinaryMenuWhileNativeAwaitsContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY,
-                                                          final float delta, final CallbackInfo ci) {
+    private void hideOrdinaryMenuWhileNativeAwaitsContents(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (BedrockNativeContainers.awaitingContents((Screen) (Object) this)) ci.cancel();
     }
 }

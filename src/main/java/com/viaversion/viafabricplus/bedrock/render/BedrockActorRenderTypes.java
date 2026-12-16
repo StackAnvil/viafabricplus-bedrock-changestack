@@ -5,11 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorRenderType;
@@ -20,7 +21,6 @@ import java.util.function.Supplier;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -83,21 +83,21 @@ public final class BedrockActorRenderTypes {
     }
 
     private static RenderPipeline pipeline(final PipelineKey key, final boolean additive) {
-        final var builder = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
+        final var builder = RenderPipeline.builder(BedrockShaderPipelines.entitySnippet(EntityRenderPipelineVariant.SOLID))
             .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_" + key.alphaTest + "_" + key.cull + "_" + key.unlit + "_" + key.emissive + "_" + key.nether + (key.gui ? "_gui" : "") + (key.playerFade ? "_player_fade" : "") + (key.pattern ? "_pattern" : "") + (key.masked ? "_masked" : "") + (key.colorMask ? "_tint" : "") + (key.blend ? "_blend" : "") + (key.multitexture ? "_multitexture" : "") + (key.secondTexture ? "_second_texture" : "") + (key.multiplicativeTint ? "_multiplicative_tint" : "") + (key.alphaWrite ? "" : "_no_alpha") + (key.glint == GlintLighting.NONE ? "" : key.glint == GlintLighting.LIGHTMAP ? "_glint_lightmap" : "_glint") + (key.depth.equals(BedrockActorDepth.DEFAULT) ? "" : "_depth_" + key.depth.suffix())))
             .withVertexShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
             .withColorTargetState(new ColorTargetState(key.blend ? java.util.Optional.of(BlendFunction.TRANSLUCENT)
                     : ColorTargetState.DEFAULT.blendFunction(),
-                ColorTargetState.DEFAULT.format(), key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR))
+                key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR))
             .withCull(key.cull)
             .withDepthStencilState(key.depth.state());
         if (additive) builder.withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_additive_"
                 + key.alphaTest + "_" + key.cull + "_" + key.unlit + "_" + key.emissive + "_" + key.nether + (key.playerFade ? "_player_fade" : "")
                 + (key.alphaWrite ? "" : "_no_alpha") + (key.depth.equals(BedrockActorDepth.DEFAULT) ? "" : "_depth_" + key.depth.suffix())))
             .withColorTargetState(new ColorTargetState(java.util.Optional.of(new BlendFunction(BlendFactor.ONE, BlendFactor.ONE)),
-                ColorTargetState.DEFAULT.format(), key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR));
+                key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR));
         if (key.gui) builder.withShaderDefine("GUI_PORTRAIT").withColorTargetState(new ColorTargetState(
                 new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA,
                         BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA)));
@@ -129,12 +129,12 @@ public final class BedrockActorRenderTypes {
         if (key.unlit) builder.withShaderDefine("IGNORE_LIGHTING");
         if (key.nether) builder.withShaderDefine("NETHER_LIGHTING");
         if (key.emissive) builder.withShaderDefine("USE_EMISSIVE");
-        final var shaderPipeline = key.blend ? (key.cull ? RenderPipelines.ENTITY_TRANSLUCENT_CULL : RenderPipelines.ENTITY_TRANSLUCENT)
-            : key.gui ? (key.alphaTest ? RenderPipelines.ENTITY_TRANSLUCENT : RenderPipelines.ENTITY_SOLID)
-            : key.emissive || additive ? RenderPipelines.EYES
-            : !key.alphaTest ? RenderPipelines.ENTITY_SOLID
-            : key.unlit ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
-            : key.cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
+        final var shaderPipeline = key.blend ? (key.cull ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT_CULL) : BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT))
+            : key.gui ? (key.alphaTest ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT) : BedrockShaderPipelines.entity(EntityRenderPipelineVariant.SOLID))
+            : key.emissive || additive ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.EYES)
+            : !key.alphaTest ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.SOLID)
+            : key.unlit ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT)
+            : key.cull ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT_CULL) : BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT);
         return BedrockShaderPipelines.register(builder.build(), shaderPipeline,
                 key.blend && !key.alphaTest ? Float.NaN : !key.alphaTest ? BedrockShaderAlpha.OPAQUE_REFERENCE : !key.emissive ? key.colorMask ? 0F : 0.5F : Float.NaN);
     }
@@ -228,7 +228,7 @@ public final class BedrockActorRenderTypes {
         if (material.colorMask() && tint == null) throw new IllegalArgumentException("Native tint input is unavailable");
         final var pipeline = glint == null ? selectPipeline(material, ignoreLighting, netherLighting, playerFade)
                 : selectGlintPipeline(material, ignoreLighting, netherLighting, lighting, playerFade);
-        final var setup = textures(RenderSetup.builder(pipeline), textures, material);
+        final var setup = textures(RenderSetup.builder(stage -> pipeline), textures, material);
         if (material.blend()) setup.sortOnUpload();
         if (glint != null) {
             if (textures.size() < 2) throw new IllegalArgumentException("Missing native glint sampler binding");
@@ -275,7 +275,7 @@ public final class BedrockActorRenderTypes {
         final var pipeline = glint == null ? selectGuiPipeline(material, ignoreLighting)
                 : MATERIAL_PIPELINES.computeIfAbsent(new PipelineKey(material.alphaTest(), material.cull(), ignoreLighting,
                     false, false, true, false, false, GlintLighting.EXPLICIT, material.depth(), true, false, material.pattern(), false), BedrockActorRenderTypes::pipeline);
-        final var setup = textures(RenderSetup.builder(pipeline), textures, material);
+        final var setup = textures(RenderSetup.builder(stage -> pipeline), textures, material);
         if (glint != null) setup.withTexture("BedrockGlintTexture", textures.get(1), () -> repeatedSampler(textures.get(1)));
         final var type = RenderType.create("bedrock_gui_actor", setup.useLightmap().useOverlay().createRenderSetup());
         ((IBedrockActorRenderType) type).bedrock$glint(glint);
@@ -319,7 +319,7 @@ public final class BedrockActorRenderTypes {
     }
 
     private static com.mojang.renderpearl.api.textures.GpuSampler repeatedSampler(final Identifier texture) {
-        final var original = Minecraft.getInstance().getTextureManager().getTexture(texture).getSampler();
+        final var original = Minecraft.getInstance().getTextureManager().getTexture(texture).sampler();
         return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getSampler(
                 com.mojang.renderpearl.api.textures.AddressMode.REPEAT,
                 com.mojang.renderpearl.api.textures.AddressMode.REPEAT,
@@ -347,7 +347,7 @@ public final class BedrockActorRenderTypes {
     }
 
     private static com.mojang.renderpearl.api.textures.GpuSampler clampedSampler(final Identifier texture) {
-        final var original = Minecraft.getInstance().getTextureManager().getTexture(texture).getSampler();
+        final var original = Minecraft.getInstance().getTextureManager().getTexture(texture).sampler();
         return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getSampler(
                 com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE,
                 com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE,

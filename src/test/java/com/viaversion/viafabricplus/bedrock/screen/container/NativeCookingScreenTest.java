@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.minecraft.client.InputType;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
@@ -160,7 +161,7 @@ class NativeCookingScreenTest {
             assertEquals(2, sources.mode());
             assertEquals(selected, f.recipeSelected());
             // This fixture's global mapping keeps the pointer stationary while delivering a reset press.
-            final var right = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0);
+            final var right = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0, false);
             assertTrue(f.screen.keyPressed(right));
             f.screen.containerTick();
             assertEquals(selected ? 0 : 2, sources.mode());
@@ -324,8 +325,8 @@ class NativeCookingScreenTest {
             final var recipe = draws.stream().filter(draw -> draw.box().node().properties().has("recipe_actions"))
                     .findFirst().orElseThrow().box().bounds();
             f.screen.mouseMoved(recipe.x() + recipe.width() / 2, recipe.y() + recipe.height() / 2);
-            final var drop = new KeyEvent(InputConstants.KEY_Q, 0, 0);
-            final var dropAll = new KeyEvent(InputConstants.KEY_Q, 0, InputConstants.MOD_CONTROL);
+            final var drop = new KeyEvent(InputConstants.KEY_Q, 0, 0, false);
+            final var dropAll = new KeyEvent(InputConstants.KEY_Q, 0, InputConstants.MOD_CONTROL, false);
             assertTrue(f.screen.keyPressed(drop));
             assertTrue(f.screen.keyReleased(drop));
             assertTrue(f.screen.keyPressed(dropAll));
@@ -400,7 +401,7 @@ class NativeCookingScreenTest {
             f.screen.mouseMoved(600, 250);
             assertNull(input.focusedForDrawing());
             assertEquals(30, input.focused().properties().get("help_topic").getAsInt());
-            final var down = new KeyEvent(InputConstants.KEY_DOWN, 0, 0);
+            final var down = new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false);
             assertTrue(f.screen.keyPressed(down));
             assertTrue(f.screen.keyReleased(down));
             assertEquals(31, input.focusedForDrawing().properties().get("help_topic").getAsInt());
@@ -408,7 +409,7 @@ class NativeCookingScreenTest {
             final var backBox = helpDraws.stream().filter(draw -> draw.box().node().flag("help_close", false)).findFirst().orElseThrow().box().bounds();
             final var back = pointer(MOUSE_BUTTON_LEFT, backBox.x() + backBox.width() / 2, backBox.y() + backBox.height() / 2);
             f.screen.mouseMoved(back.x(), back.y());
-            final var confirm = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            final var confirm = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             assertTrue(f.screen.keyPressed(confirm));
             assertTrue(f.screen.keyReleased(confirm));
             f.screen.containerTick();
@@ -420,7 +421,7 @@ class NativeCookingScreenTest {
             f.screen.containerTick();
             assertTrue(f.presentation.help().active());
             assertTrue(f.screen.mouseReleased(help));
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
             assertFalse(f.presentation.help().active());
             assertEquals(9, f.menu.getCarried().getCount());
             verify(f.player, never()).closeContainer();
@@ -663,9 +664,9 @@ class NativeCookingScreenTest {
             doAnswer(_ -> { f.menu.setCarried(slot.getItem().copy()); slot.set(ItemStack.EMPTY); return null; })
                     .when(f.game.gameMode).handleContainerInput(f.menu.containerId, 30, 0, ContainerInput.PICKUP, f.player);
             f.screen.mouseMoved(109, 219);
-            assertFalse(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, 0, 0)));
+            assertFalse(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, 0, 0, false)));
             verifyNoInteractions(f.game.gameMode);
-            final var enter = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            final var enter = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             assertTrue(f.screen.keyPressed(enter));
             assertEquals(9, f.menu.getCarried().getCount());
             assertTrue(f.controller.accept(f.owner, f.menu, 5, returnSlotMessage(3), _ -> new ItemStack(Items.IRON_INGOT)));
@@ -753,7 +754,9 @@ class NativeCookingScreenTest {
             assertEquals(1, held.size());
             assertEquals(NativeCookingHoldAction.Phase.START, held.getFirst().phase());
             final var hiddenCursor = mock(GuiGraphicsExtractor.class);
-            f.screen.extractCarriedItem(hiddenCursor, 109, 219);
+            when(hiddenCursor.mouseX()).thenReturn(109);
+            when(hiddenCursor.mouseY()).thenReturn(219);
+            f.screen.extractCarriedItem(hiddenCursor);
             verifyNoInteractions(hiddenCursor);
             assertEquals(9, f.menu.getCarried().getCount());
             assertFalse(slot.hasItem());
@@ -769,7 +772,9 @@ class NativeCookingScreenTest {
             assertEquals(9, slot.getItem().getCount());
             assertTrue(f.menu.getCarried().isEmpty());
             final var preview = mock(GuiGraphicsExtractor.class);
-            f.screen.extractCarriedItem(preview, 630, 300);
+            when(preview.mouseX()).thenReturn(630);
+            when(preview.mouseY()).thenReturn(300);
+            f.screen.extractCarriedItem(preview);
             verify(preview).item(argThat(item -> item.getCount() == 3), eq(622), eq(292));
             assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 630, 300)));
             assertEquals(2, held.size());
@@ -840,8 +845,8 @@ class NativeCookingScreenTest {
             f.screen.mouseMoved(click.x(), click.y());
             assertTrue(f.screen.mouseClicked(click, false));
             assertTrue(f.screen.mouseReleased(click));
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
-            f.screen.keyReleased(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
+            f.screen.keyReleased(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false));
             assertSame(f.screen, f.displayed.get());
             assertSame(carried, f.menu.getCarried());
             assertEquals(9, f.menu.getCarried().getCount());
@@ -878,7 +883,7 @@ class NativeCookingScreenTest {
             f.screen.containerTick();
             assertSame(f.screen, f.displayed.get());
             assertFalse(persistentTextVisibleAfterFrame(f.screen));
-            final var key = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0);
+            final var key = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0, false);
             f.screen.keyPressed(key);
             f.screen.containerTick();
             assertTrue(persistentTextVisibleAfterFrame(f.screen));
@@ -960,7 +965,9 @@ class NativeCookingScreenTest {
                 .when(logger).warn(anyString(), any(Throwable.class));
         // The native scissor extension is installed by client mixins, outside this unit fixture.
         try (final var scissor = mockStatic(NativeUiScissor.class)) {
-            screen.extractContents(graphics, 0, 0, 0);
+            when(graphics.mouseX()).thenReturn(0);
+            when(graphics.mouseY()).thenReturn(0);
+            screen.extractContents(graphics);
         }
         final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
         field.setAccessible(true);
@@ -1037,7 +1044,7 @@ class NativeCookingScreenTest {
                 f.navigation(2, 1, 4, 2, false, host, "button.layout_increment");
                 assertSame(f.screen, f.displayed.get(), host.toString());
                 f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 3));
-                final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+                final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
                 if (host == NavigationHost.BUTTON) {
                     assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, 310, 10), false));
                     assertTrue(f.screen.mouseReleased(pointer(MOUSE_BUTTON_LEFT, 310, 10)));
@@ -1078,8 +1085,8 @@ class NativeCookingScreenTest {
             f.enablePreferences();
             f.navigation(2, -1, 4, 2, true, NavigationHost.SCREEN, "button.layout_decrement");
             assertSame(f.screen, f.displayed.get());
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
-            assertTrue(f.screen.keyReleased(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
+            assertTrue(f.screen.keyReleased(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
             assertTrue(f.preferences.isEmpty());
             assertTrue(f.sent.isEmpty());
             assertSame(f.screen, f.displayed.get());
@@ -1091,7 +1098,7 @@ class NativeCookingScreenTest {
     void authoredScreenHostOwnsItsGlobalNavigationAcrossAModelRefresh() throws Exception {
         try (final var f = new Fixture()) {
             f.enablePreferences();
-            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             f.navigation(2, 1, 4, 2, false, NavigationHost.SCREEN);
             assertTrue(f.screen.keyPressed(key));
             assertTrue(f.screen.keyPressed(key));
@@ -1186,7 +1193,7 @@ class NativeCookingScreenTest {
     void focusedViewTabGroupsTransferFocusAndRetainHeldInputAcrossTheMatchingModel() throws Exception {
         try (final var f = new Fixture()) {
             f.enablePreferences();
-            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             f.navigation(2, 1, 2, 2, false, NavigationHost.FOCUSED_VIEW_TABS);
             assertSame(f.screen, f.displayed.get());
             final var field = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
@@ -1212,7 +1219,7 @@ class NativeCookingScreenTest {
     void viewTabGroupsPublishAuthoredSelectionAndKeepHeldInputAcrossTheMatchingModel() throws Exception {
         try (final var f = new Fixture()) {
             f.enablePreferences();
-            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             f.navigation(2, 1, 2, 2, false, NavigationHost.VIEW_TABS);
             assertSame(f.screen, f.displayed.get());
             assertTrue(f.screen.keyPressed(key));
@@ -1234,7 +1241,7 @@ class NativeCookingScreenTest {
     void globalScopeTabNavigationPreservesKeyboardOwnershipAcrossTheMatchingModel() throws Exception {
         try (final var f = new Fixture()) {
             f.enablePreferences();
-            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             f.navigation(2, 1, 4, 2, false, NavigationHost.GLOBAL_PANEL);
             assertSame(f.screen, f.displayed.get());
             assertTrue(f.screen.keyPressed(key));
@@ -1254,7 +1261,7 @@ class NativeCookingScreenTest {
     void globalPanelTabNavigationUsesKeyboardPhasesAndNativeLayoutRules() throws Exception {
         try (final var f = new Fixture()) {
             f.enablePreferences();
-            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             f.navigation(2, 1, 4, 1, false, NavigationHost.PANEL);
             assertTrue(f.screen.keyPressed(key));
             assertTrue(f.screen.keyReleased(key));
@@ -1405,8 +1412,8 @@ class NativeCookingScreenTest {
             assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
             f.screen.containerTick();
             assertSame(f.screen, f.displayed.get());
-            assertFalse(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0)));
-            assertFalse(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)));
+            assertFalse(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0, false)));
+            assertFalse(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
             assertTrue(f.preferences.isEmpty());
             assertTrue(f.sent.isEmpty());
             verifyNoInteractions(f.game.gameMode);
@@ -1418,8 +1425,8 @@ class NativeCookingScreenTest {
         try (final var f = new Fixture()) {
             f.enablePreferences();
             f.preferences(2, Kind.FILTER, 4, false, 2);
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0)));
-            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_RIGHT, 0, 0, false)));
+            final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             assertTrue(f.screen.keyPressed(key));
             assertEquals(List.of(new FurnaceOptions(1, 4, true, 2)), f.preferences);
             assertTrue(f.screen.keyPressed(key));
@@ -1804,14 +1811,14 @@ class NativeCookingScreenTest {
             f.screen.mouseMoved(editor.getX() + 2, editor.getY() + 2);
             assertNull(f.screen.getFocused(), "Hover alone does not select the editor");
             verify(f.game).onTextInputFocusChange(f.screen, true);
-            final var inventory = new KeyEvent(InputConstants.KEY_E, 0, 0);
+            final var inventory = new KeyEvent(InputConstants.KEY_E, 0, 0, false);
             assertTrue(f.screen.keyPressed(inventory));
             assertFalse(f.screen.closing());
             assertTrue(f.screen.charTyped(new CharacterEvent('e')));
             assertEquals("e", f.presentation.query());
             assertSame(editor, f.screen.getFocused());
             f.screen.mouseMoved(630, 300);
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
             assertNull(f.screen.getFocused());
             assertFalse(f.screen.closing());
             assertTrue(f.screen.keyPressed(inventory));
@@ -1835,7 +1842,7 @@ class NativeCookingScreenTest {
             assertNull(f.screen.getFocused());
             assertFalse(f.screen.charTyped(new CharacterEvent('e')));
             assertEquals("", f.presentation.query());
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_E, 0, 0)));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_E, 0, 0, false)));
             verify(f.player).closeContainer();
             assertTrue(f.sent.isEmpty());
             verifyNoInteractions(f.game.gameMode);
@@ -1852,7 +1859,7 @@ class NativeCookingScreenTest {
                 else f.screen.mouseMoved(630, 300);
                 final var held = new ItemStack(Items.IRON_INGOT, 9);
                 f.menu.setCarried(held);
-                assertTrue(f.screen.keyPressed(new KeyEvent(key, 0, 0)));
+                assertTrue(f.screen.keyPressed(new KeyEvent(key, 0, 0, false)));
                 verify(f.player).closeContainer();
                 assertSame(held, f.menu.getCarried());
                 assertTrue(f.sent.isEmpty());
@@ -1882,7 +1889,7 @@ class NativeCookingScreenTest {
             assertFalse(f.presentation.flushQuery(queries::add));
             assertEquals(List.of("iron"), queries.stream().map(NativeCookingQuery::text).toList());
             f.screen.containerTick();
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
             assertNull(f.screen.getFocused());
             final var afterEscape = f.clearDraws().getFirst().box().visibleBounds();
             assertTrue(f.screen.mouseClicked(pointer(MOUSE_BUTTON_LEFT, afterEscape.x() + 2, afterEscape.y() + 2), false));
@@ -1947,7 +1954,7 @@ class NativeCookingScreenTest {
             assertNull(f.screen.getFocused());
             final var click = pointer(MOUSE_BUTTON_LEFT, editor.getX() + 2, editor.getY() + 2);
             assertTrue(f.screen.mouseClicked(click, false));
-            assertSame(editor, f.screen.getFocused(), "Editor bounds " + editor.getX() + "," + editor.getY() + " " + editor.getWidth() + "x" + editor.getHeight() + "; visible=" + editor.visible + "; active=" + editor.active);
+            assertSame(editor, f.screen.getFocused(), "Editor bounds " + editor.getX() + "," + editor.getY() + " " + editor.getWidth() + "x" + editor.getHeight() + "; visible=" + editor.isVisible() + "; active=" + editor.active);
             assertTrue(f.screen.charTyped(new CharacterEvent('i')));
             assertTrue(f.screen.charTyped(new CharacterEvent('r')));
             final var queries = new ArrayList<NativeCookingQuery>();
@@ -1960,7 +1967,7 @@ class NativeCookingScreenTest {
             assertEquals("iron", f.presentation.query());
             assertEquals(1, f.screen.children().stream().filter(child -> child == editor).count());
             assertEquals(List.of("ir"), queries.stream().map(NativeCookingQuery::text).toList());
-            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)));
+            assertTrue(f.screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
             assertNull(f.screen.getFocused());
             assertFalse(f.screen.closing());
             f.presentation.searchCapability(false);
@@ -2118,7 +2125,7 @@ class NativeCookingScreenTest {
             assertTrue(f.controller.accept(f.owner, f.menu, 5, authored, _ -> new ItemStack(Items.IRON_INGOT)));
             f.menu.getSlot(31).set(new ItemStack(Items.IRON_INGOT, 9));
             final var font = mock(Font.class);
-            when(font.width(any(FormattedText.class))).thenAnswer(call -> ((FormattedText) call.getArgument(0)).getString().length() * 6);
+            when(font.width(any(FormattedText.class))).thenAnswer(call -> ((FormattedText) call.getArgument(0)).getString(32767).length() * 6);
             when(font.getSplitter()).thenReturn(new StringSplitter((codePoint, style) -> 6));
             f.screen.prepare(font, 640, 320);
             final var source = pointer(initialButton, 127, 219);
@@ -2320,6 +2327,7 @@ class NativeCookingScreenTest {
 
         Fixture(final NativeCookingControlStyle controlStyle) throws Exception {
             this.singleton = mockStatic(Minecraft.class);
+            when(this.game.getLastInputType()).thenReturn(InputType.MOUSE);
             this.networking = mockStatic(ClientPlayNetworking.class);
             this.entrypoint = mockStatic(ViaFabricPlusBedrock.class);
             try {
@@ -2341,6 +2349,14 @@ class NativeCookingScreenTest {
                 final var pick = net.minecraft.client.Options.class.getDeclaredField("keyPickItem");
                 pick.setAccessible(true);
                 pick.set(options, mock(net.minecraft.client.KeyMapping.class));
+                for (final var name : List.of("keySwapOffhand", "keyQuickActions")) {
+                    final var field = Options.class.getDeclaredField(name);
+                    field.setAccessible(true);
+                    field.set(options, mock(KeyMapping.class));
+                }
+                final var keys = Options.class.getDeclaredField("keyHotbarSlots");
+                keys.setAccessible(true);
+                keys.set(options, java.util.stream.Stream.generate(() -> mock(KeyMapping.class)).limit(9).toArray(KeyMapping[]::new));
                 final var dropKey = mock(KeyMapping.class);
                 when(dropKey.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_Q);
                 final var dropField = Options.class.getDeclaredField("keyDrop");

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCartographyImages;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyNameSynchronization;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockSlotPosition;
@@ -102,8 +103,11 @@ public final class BedrockCartographyScreen extends AbstractContainerScreen<Cart
     }
 
     @Override
-    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
-        super.extractBackground(graphics, mouseX, mouseY, delta);
+    public void extractBackground(final GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
+        super.extractBackground(graphics);
         final int x = this.leftPos, y = this.topPos;
         graphics.fill(x, y, x + this.imageWidth, y + this.imageHeight, 0xFF373737);
         graphics.fill(x + 1, y + 1, x + 175, y + 219, 0xFFFFFFFF);
@@ -136,7 +140,7 @@ public final class BedrockCartographyScreen extends AbstractContainerScreen<Cart
     }
 
     @Override
-    protected void extractLabels(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+    protected void extractLabels(final GuiGraphicsExtractor graphics) {
         graphics.text(this.font, this.title, (this.imageWidth - this.font.width(this.title)) / 2, 6, TEXT_COLOR, false);
         graphics.text(this.font, Component.translatable("cartography.viafabricplus.map_name"), 6, 20, TEXT_COLOR, false);
         graphics.text(this.font, this.playerInventoryTitle, 6, this.inventoryLabelY, TEXT_COLOR, false);
@@ -157,7 +161,7 @@ public final class BedrockCartographyScreen extends AbstractContainerScreen<Cart
     }
 
     @Override
-    protected void slotClicked(final Slot slot, final int id, final int button, final ContainerInput action) {
+    protected void slotClicked(final SlotWidget slot, final int id, final int button, final ContainerInput action) {
         super.slotClicked(slot, id, id == 2 && action == ContainerInput.QUICK_MOVE ? 0 : button, action);
     }
 

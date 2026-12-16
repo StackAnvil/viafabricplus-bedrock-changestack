@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -94,7 +95,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     @Override
-    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractBackground(final GuiGraphicsExtractor graphics) {
         // The resource-pack scene owns its background, including any world overlay.
     }
 
@@ -145,7 +146,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         });
         this.synchronize(this.draws(-1, -1));
         this.controller.validateResponseControls(this.actions.values().stream()
-            .filter(action -> action.visible && action.eligible).map(action -> action.node).toList());
+            .filter(action -> action.isVisible() && action.eligible).map(action -> action.node).toList());
     }
 
     private static void controls(final NativeUiLayout.Box box, final String parent, final int occurrence,
@@ -223,7 +224,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
         try {
             this.refreshPending |= this.controller.refreshRequested();
             this.refreshPendingScene();
@@ -251,7 +255,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
                         || node.string("renderer", "").equals(NativeUiActorPortraits.PLAYER_RENDERER)))
                         this.renderer().portrait(graphics, box, mouseX, mouseY, delta, draw.alpha());
                     final Action action = this.actions.get(node);
-                    if (action != null) action.extractRenderState(graphics, mouseX, mouseY, delta);
+                    if (action != null) action.extractRenderState(graphics);
                 } finally {
                     graphics.disableScissor();
                 }
@@ -282,12 +286,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     private void synchronize(final List<NativeUiPresentation.Draw> draws) {
         this.eligibleInputs.clear();
-        for (final Action action : this.actions.values()) action.visible = false;
-        for (final NativeInput input : this.inputs.values()) input.widget().visible = false;
+        for (final Action action : this.actions.values()) action.setVisible(false);
+        for (final NativeInput input : this.inputs.values()) input.widget().setVisible(false);
         for (final NativeUiPresentation.Draw draw : draws) {
             final Action action = this.actions.get(draw.box().node());
             if (action != null) {
-                action.visible = true;
+                action.setVisible(true);
                 action.eligible = draw.enabled() && draw.box().bounds().width() > 0 && draw.box().bounds().height() > 0;
                 action.active = action.eligible && draw.alpha() > 0;
                 action.setAlpha(draw.alpha());
@@ -296,7 +300,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             if (input != null) {
                 if (draw.enabled() && draw.box().bounds().width() > 0 && draw.box().bounds().height() > 0)
                     this.eligibleInputs.add(draw.box().node());
-                input.widget().visible = draw.box().visibleBounds().width() > 0 && draw.box().visibleBounds().height() > 0;
+                input.widget().setVisible(draw.box().visibleBounds().width() > 0 && draw.box().visibleBounds().height() > 0);
                 input.widget().active = draw.enabled() && draw.alpha() > 0;
                 input.setEditable(input.widget().active);
                 input.widget().setAlpha(draw.alpha());
@@ -500,7 +504,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     private boolean focusable(final NativeUiScene.Node node) {
         final Action action = this.actions.get(node);
-        if (action != null) return action.visible && action.eligible;
+        if (action != null) return action.isVisible() && action.eligible;
         final NativeInput input = this.inputs.get(node);
         return input != null && this.eligibleInputs.contains(node);
     }
@@ -618,7 +622,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         }
         if (!box.node().scroll() || NativeUiScroll.maximum(box) == 0) return null;
         if (focused != null) return find(box, focused) != null ? box : null;
-        return this.actions.values().stream().anyMatch(action -> action.visible && action.active && find(box, action.node) != null) ? box : null;
+        return this.actions.values().stream().anyMatch(action -> action.isVisible() && action.active && find(box, action.node) != null) ? box : null;
     }
 
     private boolean reveal(final NativeUiLayout.Box box, final NativeUiScene.Node focused) {
@@ -794,7 +798,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         void extract(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
             NativeUiScissor.enable(graphics, this.clip);
             try {
-                this.input.widget().extractRenderState(graphics, mouseX, mouseY, delta);
+                this.input.widget().extractRenderState(graphics);
             } finally {
                 graphics.disableScissor();
             }
@@ -874,9 +878,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         public AbstractWidget widget() { return this; }
 
         @Override
-        public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+        public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+            final int mouseX = graphics.mouseX();
+            final int mouseY = graphics.mouseY();
+            final float delta = graphics.partialTicks();
             this.setHint(this.active && (super.isFocused() || this.isMouseOver(mouseX, mouseY)) ? this.hoverHint : this.normalHint);
-            super.extractWidgetRenderState(graphics, mouseX, mouseY, delta);
+            super.extractWidgetRenderState(graphics);
         }
 
         /** Native editors initialize their value when they gain focus, even before any typing. */
@@ -901,8 +908,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         public boolean capturesInput() { return this.active && super.isFocused(); }
 
         @Override
-        public NarratableEntry.NarrationPriority narrationPriority() {
-            return super.isFocused() ? NarratableEntry.NarrationPriority.FOCUSED : super.narrationPriority();
+        public NarratableEntry.NarrationPriority narrationPriority(final NarrationTrigger trigger) {
+            return super.isFocused() ? NarratableEntry.NarrationPriority.FOCUSED : super.narrationPriority(trigger);
         }
 
         @Override
@@ -1017,7 +1024,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         }
 
         @Override
-        protected void extractContents(final GuiGraphicsExtractor graphics, final int x, final int y, final float delta) {
+        protected void extractContents(final GuiGraphicsExtractor graphics) {
             // Native button controls are hit targets. Their authored state children
             // provide visuals; a control without visual children stays transparent.
         }

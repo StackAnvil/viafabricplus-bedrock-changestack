@@ -9,7 +9,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 
@@ -203,8 +203,8 @@ final class BedrockSkinAnimation {
         if (next == this.currentFrame) {
             return;
         }
-        final DynamicTexture texture =
-                (DynamicTexture) Minecraft.getInstance().getTextureManager().getTexture(textureId);
+        final BedrockDynamicTexture texture =
+                (BedrockDynamicTexture) Minecraft.getInstance().getTextureManager().getTexture(textureId);
         final NativeImage pixels = texture.getPixels();
         final BufferedImage frame = this.frame(next);
         for (int y = 0; y < this.height; y++) {

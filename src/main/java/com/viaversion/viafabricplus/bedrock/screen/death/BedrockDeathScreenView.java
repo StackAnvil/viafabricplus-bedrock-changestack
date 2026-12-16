@@ -5,9 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.death;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.DeathScreenAccess;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.GuiGraphicsExtractorAccess;
@@ -31,9 +31,8 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import org.joml.Matrix3x2f;
@@ -325,7 +324,7 @@ public final class BedrockDeathScreenView implements AutoCloseable {
                         pixels.setPixel(x, y, argb[y * this.spinner.width() + x]);
                     }
                     final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "oreui/death/" + UUID.randomUUID());
-                    Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+                    Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, pixels));
                     this.frames.add(id);
                 }
             }
@@ -437,7 +436,7 @@ public final class BedrockDeathScreenView implements AutoCloseable {
             return Math.round(alpha * opacity * 255) << 24 | Math.round(red) << 16 | Math.round(other) << 8 | Math.round(other);
         }
 
-        @Override public RenderPipeline pipeline() { return RenderPipelines.GUI; }
+        @Override public GuiPipeline pipeline() { return GuiPipeline.DEFAULT; }
         @Override public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
         @Override public ScreenRectangle scissorArea() { return null; }
         @Override public ScreenRectangle bounds() { return new ScreenRectangle(0, 0, this.width, this.height).transformMaxBounds(this.pose); }

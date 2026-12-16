@@ -91,7 +91,7 @@ public final class NativeUiText {
         final List<Component> lines = new ArrayList<>();
         final MutableComponent[] current = {Component.empty()};
         final boolean[] carriageReturn = {false};
-        text.visit((style, value) -> {
+        text.visitUnbounded((style, value) -> {
             final StringBuilder run = new StringBuilder();
             for (int i = 0; i < value.length(); i++) {
                 final char character = value.charAt(i);

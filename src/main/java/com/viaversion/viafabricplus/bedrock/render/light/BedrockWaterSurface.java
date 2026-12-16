@@ -15,7 +15,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LightEngine;
 import org.jetbrains.annotations.Nullable;
@@ -78,7 +78,7 @@ public final class BedrockWaterSurface {
      * The native transparency at a water vertex: the mean {@code surface_opacity} of the 16 by 16 columns from
      * {@code x - 7} to {@code x + 8} and {@code z - 7} to {@code z + 8}, read from the biome cells at the vertex height.
      */
-    public static float vertexTransparency(final @Nullable BiomeResolver biomes, final int x, final int y, final int z) {
+    public static float vertexTransparency(final @Nullable NoiseBiomeResolver biomes, final int x, final int y, final int z) {
         final Map<ResourceKey<Biome>, Float> transparency = biomeTransparency;
         if (biomes == null || transparency.isEmpty()) return SURFACE_TRANSPARENCY;
         final Cache cache = CACHE.get();
@@ -161,10 +161,10 @@ public final class BedrockWaterSurface {
 
     private static final class Cache {
         private final Long2FloatOpenHashMap values = new Long2FloatOpenHashMap();
-        private @Nullable BiomeResolver biomes;
+        private @Nullable NoiseBiomeResolver biomes;
         private @Nullable Map<ResourceKey<Biome>, Float> transparency;
 
-        void reset(final BiomeResolver biomes, final Map<ResourceKey<Biome>, Float> transparency) {
+        void reset(final NoiseBiomeResolver biomes, final Map<ResourceKey<Biome>, Float> transparency) {
             if (this.biomes != biomes || this.transparency != transparency || this.values.size() > CACHE_LIMIT) {
                 this.values.clear();
                 this.biomes = biomes;

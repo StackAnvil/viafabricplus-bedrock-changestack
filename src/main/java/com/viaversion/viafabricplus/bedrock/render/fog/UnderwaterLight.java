@@ -6,7 +6,6 @@
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.LightLayer;
 import org.joml.Vector3f;
@@ -55,7 +54,7 @@ final class UnderwaterLight {
     Vector3f brighten(final Vector3f color) {
         final float brightest = Math.max(Math.max(Math.max(color.y, color.x), color.z), 1F / 255F);
         final float gain = (1F / brightest - 1F) * this.vision * 0.55F + 1F;
-        return color.set(Mth.clamp(color.x * gain, 0F, 1F), Mth.clamp(color.y * gain, 0F, 1F),
-            Mth.clamp(color.z * gain, 0F, 1F));
+        return color.set(Math.clamp(color.x * gain, 0F, 1F), Math.clamp(color.y * gain, 0F, 1F),
+            Math.clamp(color.z * gain, 0F, 1F));
     }
 }

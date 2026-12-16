@@ -80,7 +80,7 @@ public abstract class MixinBedrockCameraFov {
     }
 
     @WrapOperation(method = "tickFov", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/util/Mth;clamp(FFF)F"))
+            target = "Ljava/lang/Math;clamp(FFF)F"))
     private float retainNativeModifierHistory(final float value, final float minimum, final float maximum,
                                               final Operation<Float> original) {
         return BedrockInputPermissions.isBedrockConnection() ? value : original.call(value, minimum, maximum);

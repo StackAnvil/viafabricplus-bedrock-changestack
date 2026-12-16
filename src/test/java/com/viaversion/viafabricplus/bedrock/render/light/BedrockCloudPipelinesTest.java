@@ -1,10 +1,10 @@
 package com.viaversion.viafabricplus.bedrock.render.light;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import java.util.HashSet;
 import java.util.stream.Stream;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -18,7 +18,7 @@ class BedrockCloudPipelinesTest {
     void preservesRenderStateAndLeavesUnsupportedContextUnchanged(final RenderPipeline original) {
         final RenderPipeline nativePipeline = BedrockCloudPipelines.select(original, true);
         assertNotSame(original, nativePipeline);
-        assertSame(original == RenderPipelines.CLOUDS ? original : nativePipeline, BedrockShaderPipelines.equivalent(nativePipeline));
+        assertSame(original, BedrockShaderPipelines.equivalent(nativePipeline));
         assertSame(original, BedrockCloudPipelines.select(original, false));
         assertEquals(original.getShaderDefines(), nativePipeline.getShaderDefines());
         // The public builder stores layouts as a set; shader bindings are resolved by uniform name.
@@ -30,12 +30,11 @@ class BedrockCloudPipelinesTest {
         assertEquals(original.getVertexFormatBindings(), nativePipeline.getVertexFormatBindings());
         assertEquals(original.getPrimitiveTopology(), nativePipeline.getPrimitiveTopology());
         assertEquals(original.pushConstantSize(), nativePipeline.pushConstantSize());
-        assertSame(RenderPipelines.FLAT_CLOUDS, BedrockCloudPipelines.select(RenderPipelines.FLAT_CLOUDS, true));
-        assertEquals(4, BedrockCloudPipelines.PIPELINES.size());
+        assertSame(RenderPipelines.LEASH, BedrockCloudPipelines.select(RenderPipelines.LEASH, true));
+        assertEquals(2, BedrockCloudPipelines.PIPELINES.size());
     }
 
     private static Stream<RenderPipeline> cloudPipelines() {
-        return Stream.of(RenderPipelines.CLOUDS, RenderPipelines.OIT_CLOUDS.depthBoundsPipeline(),
-            RenderPipelines.OIT_CLOUDS.transmittancePipeline(), RenderPipelines.OIT_CLOUDS.accumulatePipeline());
+        return Stream.of(false, true).map(cull -> RenderPipelines.clouds(new RenderPipelines.CloudParameters(cull)));
     }
 }

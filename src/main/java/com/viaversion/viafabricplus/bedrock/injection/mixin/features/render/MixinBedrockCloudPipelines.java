@@ -5,22 +5,25 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import net.minecraft.client.renderer.RenderPassLayouts;
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import java.util.stream.Stream;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockCloudPipelines;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.ArrayList;
-import java.util.List;
 
 @Mixin(RenderPipelines.class)
 public abstract class MixinBedrockCloudPipelines {
-    @ModifyReturnValue(method = "requiredPipelines", at = @At("RETURN"))
-    private static List<RenderPipeline> includeNativeClouds(final List<RenderPipeline> pipelines) {
-        final var result = new ArrayList<>(pipelines);
+    @ModifyReturnValue(method = "staticPipelinesToPrecompile", at = @At("RETURN"))
+    private static Stream<PipelineCache.Key> includeNativeClouds(final Stream<PipelineCache.Key> pipelines) {
+        final var result = new ArrayList<RenderPipeline>();
         result.addAll(BedrockCloudPipelines.PIPELINES);
-        return result;
+        return Stream.concat(pipelines, result.stream().map(pipeline ->
+                new PipelineCache.Key(pipeline, RenderPassLayouts.COLOR_DEPTH.subpass(0))));
     }
 }

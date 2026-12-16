@@ -5,12 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.compat.iris;
 
-import com.mojang.renderpearl.backend.opengl.GlProgram;
+import net.irisshaders.iris.pipeline.programs.ExtendedShader;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 
 /** Native specializations share the active Iris pipeline's normal program lifetime. */
 public interface BedrockIrisGlintPrograms {
     record Key(ShaderKey body, BedrockIrisGlint.Lighting lighting) {}
 
-    GlProgram bedrock$glintProgram(ShaderKey body, BedrockIrisGlint.Lighting lighting);
+    ExtendedShader bedrock$glintProgram(ShaderKey body, BedrockIrisGlint.Lighting lighting);
 }

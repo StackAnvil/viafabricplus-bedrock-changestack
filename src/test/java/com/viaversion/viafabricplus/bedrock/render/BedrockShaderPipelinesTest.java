@@ -1,8 +1,8 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
@@ -28,10 +28,10 @@ final class BedrockShaderPipelinesTest {
                         for (final boolean nether : new boolean[] {false, true}) {
                             final var material = new BedrockActorMaterialDefinitions.Material(alphaTest, cull, emissive, false, false, false, BedrockActorDepth.DEFAULT);
                             final var actor = BedrockActorRenderTypes.selectPipeline(material, unlit, nether);
-                            final var expected = emissive ? RenderPipelines.EYES
-                                : !alphaTest ? RenderPipelines.ENTITY_SOLID
-                                : unlit ? RenderPipelines.ENTITY_CUTOUT_Z_OFFSET
-                                : cull ? RenderPipelines.ENTITY_CUTOUT_CULL : RenderPipelines.ENTITY_CUTOUT;
+                            final var expected = emissive ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.EYES)
+                                : !alphaTest ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.SOLID)
+                                : unlit ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT)
+                                : cull ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT_CULL) : BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT);
                             assertSame(expected, BedrockShaderPipelines.equivalent(actor));
                             if (!alphaTest) assertEquals(BedrockShaderAlpha.OPAQUE_REFERENCE, BedrockShaderPipelines.alphaReference(actor));
                             else if (emissive) assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(actor)));
@@ -53,7 +53,7 @@ final class BedrockShaderPipelinesTest {
                 final var material = new BedrockActorMaterialDefinitions.Material(alphaTest, cull, false, false,
                         false, false, BedrockActorDepth.DEFAULT, false, true, false, false, true, true);
                 final var actor = BedrockActorRenderTypes.selectPipeline(material, false, false);
-                assertSame(cull ? RenderPipelines.ENTITY_TRANSLUCENT_CULL : RenderPipelines.ENTITY_TRANSLUCENT,
+                assertSame(cull ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT_CULL) : BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT),
                         BedrockShaderPipelines.equivalent(actor));
                 assertEquals(BlendFunction.TRANSLUCENT,
                         actor.getColorTargetStates().getFirst().blendFunction().orElseThrow());
@@ -74,7 +74,7 @@ final class BedrockShaderPipelinesTest {
             assertEquals(depth.state().orElseThrow(), body.getDepthStencilState());
             assertEquals(body.getDepthStencilState().depthTest(), emission.getDepthStencilState().depthTest());
             assertFalse(emission.getDepthStencilState().writeDepth());
-            assertSame(RenderPipelines.EYES, BedrockShaderPipelines.equivalent(emission));
+            assertSame(BedrockShaderPipelines.entity(EntityRenderPipelineVariant.EYES), BedrockShaderPipelines.equivalent(emission));
             assertSame(body, BedrockShaderEmission.bodyPipeline(emission));
             assertSame(emission, BedrockShaderEmission.emissionPipeline(body));
         }
@@ -101,7 +101,7 @@ final class BedrockShaderPipelinesTest {
                             final var material = new BedrockActorMaterialDefinitions.Material(alphaTest, cull, emissive, false, false, false, depth);
                             final var gui = BedrockActorRenderTypes.selectGuiPipeline(material, unlit);
                             final var world = BedrockActorRenderTypes.selectPipeline(material, unlit, false);
-                            assertSame(alphaTest ? RenderPipelines.ENTITY_TRANSLUCENT : RenderPipelines.ENTITY_SOLID,
+                            assertSame(alphaTest ? BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT) : BedrockShaderPipelines.entity(EntityRenderPipelineVariant.SOLID),
                                     BedrockShaderPipelines.equivalent(gui));
                             assertEquals(cull, gui.isCull());
                             assertEquals(depth.state().orElse(null), gui.getDepthStencilState());
@@ -158,12 +158,12 @@ final class BedrockShaderPipelinesTest {
 
     @Test
     void leavesUnregisteredPipelinesAndSeparatelyBuiltPipelinesUnchanged() {
-        assertSame(RenderPipelines.ENTITY_CUTOUT, BedrockShaderPipelines.equivalent(RenderPipelines.ENTITY_CUTOUT));
-        final var custom = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
+        assertSame(BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT), BedrockShaderPipelines.equivalent(BedrockShaderPipelines.entity(EntityRenderPipelineVariant.CUTOUT)));
+        final var custom = RenderPipeline.builder(BedrockShaderPipelines.entitySnippet(EntityRenderPipelineVariant.SOLID))
             .withLocation(Identifier.fromNamespaceAndPath("test", "shader_equivalent")).build();
         assertSame(custom, BedrockShaderPipelines.equivalent(custom));
         assertTrue(Float.isNaN(BedrockShaderPipelines.alphaReference(custom)));
-        assertSame(custom, BedrockShaderPipelines.register(custom, RenderPipelines.EYES));
-        assertSame(RenderPipelines.EYES, BedrockShaderPipelines.equivalent(custom));
+        assertSame(custom, BedrockShaderPipelines.register(custom, BedrockShaderPipelines.entity(EntityRenderPipelineVariant.EYES)));
+        assertSame(BedrockShaderPipelines.entity(EntityRenderPipelineVariant.EYES), BedrockShaderPipelines.equivalent(custom));
     }
 }

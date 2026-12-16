@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import net.minecraft.client.InputType;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -152,6 +153,7 @@ final class BedrockCustomFormInteractionTest {
         final Font font = mock(Font.class);
         when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
         final Minecraft game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         when(game.getSoundManager()).thenReturn(mock(SoundManager.class));
         final var field = Minecraft.class.getField("font");
         field.setAccessible(true);

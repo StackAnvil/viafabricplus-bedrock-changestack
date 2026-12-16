@@ -5,13 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import net.minecraft.client.renderer.SkyRenderer;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import java.util.Optional;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 public final class BedrockEndSkyPipeline {
@@ -21,7 +22,7 @@ public final class BedrockEndSkyPipeline {
     }
 
     private static RenderPipeline create() {
-        final RenderPipeline original = RenderPipelines.END_SKY;
+        final RenderPipeline original = RenderPipelines.sky(new RenderPipelines.SkyParameters(SkyRenderer.SkyElement.END_SKY));
         final ColorTargetState[] colors = original.getColorTargetStates().toArray(ColorTargetState[]::new);
         final var snippet = new RenderPipeline.Snippet(original.getShaders(), Optional.of(original.getShaderDefines()),
             Optional.of(original.getBindGroupLayouts()), colors, colors.length, Optional.ofNullable(original.getDepthStencilState()),

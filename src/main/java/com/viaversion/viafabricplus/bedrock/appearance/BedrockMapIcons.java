@@ -8,7 +8,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.model.MapDecorationsMessage;
 
@@ -105,7 +105,7 @@ public final class BedrockMapIcons {
                     final NativeImage pixels = NativeImage.read(entry.getValue());
                     final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock",
                         "map_icons/" + UUID.randomUUID() + '/' + entry.getKey());
-                    Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
+                    Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(id::toString, pixels));
                     TEXTURES.put(entry.getKey(), id);
                 } catch (final Exception ignored) {
                     // That icon keeps its Java sprite.

@@ -21,16 +21,19 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
+import net.minecraft.core.Holder;
+import java.util.List;
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityFluidInteraction;
 import net.minecraft.world.level.Level;
@@ -51,19 +54,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EntityFluidInteraction.class)
 public abstract class MixinEntityFluidInteraction {
 
-    @Shadow @Final private Reference2ObjectMap<TagKey<Fluid>, EntityFluidInteraction.CurrentAccumulator> currentAccumulators;
-
-    @ModifyVariable(method = "applyCurrentTo", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private double bedrockCurrentStrength(final double strength, @Local(argsOnly = true) final TagKey<Fluid> tag) {
-        if (BedrockInputPermissions.isBedrockConnection()) {
-            if (tag == FluidTags.WATER) {
-                return FluidCurrent.WATER_STRENGTH;
-            } else if (tag == FluidTags.LAVA) {
-                return FluidCurrent.LAVA_STRENGTH;
-            }
-        }
-        return strength;
-    }
+    @Shadow @Final private List<EntityFluidInteraction.Tracker> fluidTrackers;
+    @Shadow protected abstract EntityFluidInteraction.Tracker getOrCreateTrackerFor(Holder<Fluid> type);
 
     @Definition(id = "fluidTop", local = @Local(type = double.class, name = "fluidTop"))
     @Definition(id = "box", local = @Local(type = AABB.class, name = "box"))
@@ -96,11 +88,16 @@ public abstract class MixinEntityFluidInteraction {
                 || (waterBox = entity.getFluidInteractionBox()) == null) {
             return;
         }
-        this.currentAccumulators.values().forEach(EntityFluidInteraction.CurrentAccumulator::reset);
+        for (final var tracker : this.fluidTrackers) {
+            if (tracker.getCurrentAccumulator() != null) tracker.getCurrentAccumulator().reset();
+        }
         final Level level = entity.level();
         final BedrockFluidPhysics.CurrentContact contact = BedrockFluidPhysics.currentContact(level, entity.getBoundingBox(), waterBox);
-        final EntityFluidInteraction.CurrentAccumulator current = contact != null ? this.currentAccumulators.get(contact.fluid()) : null;
-        if (current != null) {
+        if (contact != null) {
+            final var type = level.getFluidState(contact.cells().iterator().next()).typeHolder();
+            final var current = this.getOrCreateTrackerFor(type).getOrCreateCurrentAccumulator();
+            ((PhysicalStateAccess.FluidAccumulator) current).setNativeStrength(contact.fluid() == FluidTags.LAVA
+                    ? FluidCurrent.LAVA_STRENGTH : FluidCurrent.WATER_STRENGTH);
             for (final BlockPos position : contact.cells()) {
                 current.accumulate(level.getFluidState(position).getFlow(level, position));
             }
@@ -111,6 +108,16 @@ public abstract class MixinEntityFluidInteraction {
     @ModifyConstant(method = "update", constant = @Constant(doubleValue = 0.4))
     private double dontScaleCurrent(final double constant) {
         if (BedrockInputPermissions.isBedrockConnection()) {
+            return -1;
+        } else {
+            return constant;
+        }
+    }
+
+    // Dropping the threshold skips the boost small currents would get
+    @ModifyConstant(method = "applyCurrentsTo", constant = @Constant(doubleValue = 0.0045000000000000005, ordinal = 0))
+    private double dontScaleSmallValues(final double constant) {
+        if (ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
             return -1;
         } else {
             return constant;

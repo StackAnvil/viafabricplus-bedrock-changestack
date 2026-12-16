@@ -9,7 +9,6 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
-import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -693,7 +692,7 @@ final class BedrockResourceLibraryTest {
     void rejectsConflictingEqualVersionsAndGatesDefinitionsAboveTheTarget() throws Exception {
         final var files = new LinkedHashMap<String, byte[]>();
         put(files, "vanilla", "entity/current.json", entityVersion("1.20.0", 3));
-        put(files, "vanilla", "entity/future.json", entityVersion("1.26.70", 9));
+        put(files, "vanilla", "entity/future.json", entityVersion("1.26.80", 9));
         final var builtin = BedrockResourceLibrary.read(files);
         final var futureTop = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
                 "manifest.json", "{\"header\":{\"min_engine_version\":[99,0,0]}}".getBytes(StandardCharsets.UTF_8))));

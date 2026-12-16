@@ -15,14 +15,19 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Builds the per-fragment Sodium chunk shader from the loaded Sodium source. */
+/** Builds the per-fragment terrain shaders from the loaded Java and Sodium sources. */
 @Mixin(ShaderManager.Configs.class)
 public abstract class MixinSodiumTerrainShaderSource {
     @Shadow public abstract @Nullable String getShader(Identifier id, ShaderType type);
 
     @ModifyReturnValue(method = "getShader", at = @At("RETURN"))
     private @Nullable String nativePixelLight(final @Nullable String source, final Identifier id, final ShaderType type) {
-        if (source != null || !BedrockTerrainPipelines.SODIUM_PIXEL_LIGHT.equals(id)) return source;
+        if (source != null) return source;
+        if (type == ShaderType.VERTEX && BedrockTerrainPipelines.PIXEL_LIGHT.equals(id)) {
+            final String terrain = this.getShader(BedrockTerrainPipelines.TERRAIN, type);
+            return terrain == null ? null : BedrockTerrainPipelines.terrainVertexSource(terrain);
+        }
+        if (!BedrockTerrainPipelines.SODIUM_PIXEL_LIGHT.equals(id)) return null;
         final String sodium = this.getShader(BedrockTerrainPipelines.SODIUM, type);
         return sodium == null ? null : BedrockTerrainPipelines.sodiumSource(sodium, type);
     }

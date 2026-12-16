@@ -248,15 +248,15 @@ class BedrockDeathScreenUpdatesTest {
         }
         assertTrue(BedrockDeathScreenStages.messageShown(screen, false));
         for (int tick = BedrockDeathScreenStages.MESSAGE_TICKS; tick < BedrockDeathScreenStages.BUTTON_TICKS; tick++) {
-            assertFalse(screen.exitButtons().getFirst().visible, "Tick " + tick);
+            assertFalse(screen.exitButtons().getFirst().isVisible(), "Tick " + tick);
             screen.tickStage(false);
         }
         assertEquals(List.of("deathScreen.respawn", "menu.game"), screen.labels());
-        assertTrue(screen.exitButtons().stream().allMatch(button -> button.visible && button.active));
+        assertTrue(screen.exitButtons().stream().allMatch(button -> button.isVisible() && button.active));
 
         // Java restarts delayTicker in init after a resize or when the game menu returns to the screen.
         screen.rebuild((int) screen.field("delayTicker"), false);
-        assertTrue(screen.exitButtons().stream().allMatch(button -> button.visible && button.active));
+        assertTrue(screen.exitButtons().stream().allMatch(button -> button.isVisible() && button.active));
     }
 
     @Test
@@ -283,7 +283,7 @@ class BedrockDeathScreenUpdatesTest {
         assertTrue(BedrockDeathScreenUpdates.respawning(screen));
         screen.tickStage(true);
         assertFalse(BedrockDeathScreenStages.messageShown(screen, true));
-        assertTrue(screen.exitButtons().stream().noneMatch(button -> button.visible || button.active));
+        assertTrue(screen.exitButtons().stream().noneMatch(button -> button.isVisible() || button.active));
         assertFalse(BedrockDeathScreenUpdates.loading(screen));
         fixture.tick(500, screen);
         assertTrue(BedrockDeathScreenUpdates.loading(screen));

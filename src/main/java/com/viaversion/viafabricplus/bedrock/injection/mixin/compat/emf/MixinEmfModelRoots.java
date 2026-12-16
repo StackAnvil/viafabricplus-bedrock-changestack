@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 
 @Pseudo
-@Mixin(targets = "traben.entity_model_features.EMFManager", remap = false)
+@Mixin(targets = "traben.entity_model_features.models.EMFModelHandler", remap = false)
 public abstract class MixinEmfModelRoots {
     @WrapMethod(method = "injectIntoModelRootGetter")
     private ModelPart bedrock$retainLayerRoot(final ModelLayerLocation layer, final ModelPart root,

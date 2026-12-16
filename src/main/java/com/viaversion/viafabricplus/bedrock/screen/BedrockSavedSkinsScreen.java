@@ -80,12 +80,15 @@ public final class BedrockSavedSkinsScreen extends VFPScreen {
     }
 
     @Override
-    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float delta) {
+    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        final float delta = graphics.partialTicks();
         final BedrockScreenLayout.Split split = BedrockScreenLayout.split(this.width, this.height, true, 260);
         if (!this.skins.isEmpty()) {
             BedrockScreenLayout.panel(graphics, split.previewX(), split.top(), split.previewWidth(), split.height());
         }
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        super.extractRenderState(graphics);
         if (this.skins.isEmpty()) {
             final int width = Math.min(260, this.width - 32);
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_saved_skins.viafabricplus.empty"),
@@ -134,8 +137,8 @@ public final class BedrockSavedSkinsScreen extends VFPScreen {
                 this.error = Component.literal(e.getMessage());
             }
         }
-        this.previewWidget.visible = this.previewSkin != null;
-        this.list.visible = !this.skins.isEmpty();
+        this.previewWidget.setVisible(this.previewSkin != null);
+        this.list.setVisible(!this.skins.isEmpty());
         this.use.active = this.previewSkin != null && this.currentAccount();
         this.remove.active = !this.skins.isEmpty() && this.currentAccount();
     }

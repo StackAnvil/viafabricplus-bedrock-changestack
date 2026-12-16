@@ -13,7 +13,6 @@ import static org.mockito.Mockito.*;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.render.MixinNativeHudOverlays;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -92,7 +91,7 @@ final class BedrockNativeFormsTest {
         field.set(game, gui);
         final var hud = new MixinNativeHudOverlays() {};
         final var extract = MixinNativeHudOverlays.class.getDeclaredMethod("underlyingHud",
-                GuiGraphicsExtractor.class, DeltaTracker.class, CallbackInfo.class);
+                GuiGraphicsExtractor.class, CallbackInfo.class);
         extract.setAccessible(true);
         try (final var singleton = mockStatic(Minecraft.class)) {
             singleton.when(Minecraft::getInstance).thenReturn(game);
@@ -111,7 +110,7 @@ final class BedrockNativeFormsTest {
                 final var authored = new NativeUiSceneScreen(controller);
                 when(gui.screen()).thenReturn(authored);
                 final var authoredRender = new CallbackInfo("extractRenderState", true);
-                extract.invoke(hud, null, null, authoredRender);
+                extract.invoke(hud, null, authoredRender);
                 assertEquals(!renderBelow, authoredRender.isCancelled());
                 // Even a rejected renderer keeps the same screen policy in its usable fallback.
                 payload.getAsJsonObject("root").addProperty("type", "unsupported_control");
@@ -119,12 +118,12 @@ final class BedrockNativeFormsTest {
                 final var fallback = new BedrockFallbackFormScreen(null, 7, BedrockFormScene.fallback(payload.toString()));
                 when(gui.screen()).thenReturn(fallback);
                 final var fallbackRender = new CallbackInfo("extractRenderState", true);
-                extract.invoke(hud, null, null, fallbackRender);
+                extract.invoke(hud, null, fallbackRender);
                 assertEquals(!renderBelow, fallbackRender.isCancelled());
             }
             when(gui.screen()).thenReturn(mock(Screen.class));
             final var ordinaryRender = new CallbackInfo("extractRenderState", true);
-            extract.invoke(hud, null, null, ordinaryRender);
+            extract.invoke(hud, null, ordinaryRender);
             assertFalse(ordinaryRender.isCancelled());
         }
     }

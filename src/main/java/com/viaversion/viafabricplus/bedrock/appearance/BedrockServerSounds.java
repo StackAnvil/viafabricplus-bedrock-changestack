@@ -8,7 +8,6 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -52,9 +51,10 @@ final class BedrockServerSounds {
         final var category = play.category() >= 0 && play.category() < categories.length ? categories[play.category()] : SoundSource.MASTER;
         final var request = new SimpleSoundInstance(Identifier.parse(play.fallback()), category, 1, 1, RandomSource.create(),
                 false, 0, SoundInstance.Attenuation.LINEAR, 0, 0, 0, false);
-        final var definition = request.getOrResolve(minecraft.getSoundManager());
+        if (!request.resolveAndSelectSound(minecraft.getSoundManager())) return null;
+        final var definition = request.getSoundEvent();
         final var sound = request.getSound();
-        if (definition == null || sound == SoundManager.EMPTY_SOUND || sound == SoundManager.INTENTIONALLY_EMPTY_SOUND) return null;
+        if (sound == null) return null;
         final byte[] bytes;
         try (var input = minecraft.getResourceManager().getResourceOrThrow(sound.getPath()).open()) {
             bytes = input.readNBytes(BedrockBuiltinAssets.MAX_FILE_BYTES + 1);

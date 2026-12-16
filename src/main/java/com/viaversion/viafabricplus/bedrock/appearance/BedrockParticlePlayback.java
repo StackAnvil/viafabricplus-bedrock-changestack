@@ -19,7 +19,7 @@ import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.ParticleGroupRenderState;
 import net.minecraft.client.renderer.state.level.ParticlesRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
@@ -226,9 +226,11 @@ public final class BedrockParticlePlayback {
                 final Identifier texture = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "particles/" + textureSequence++);
                 try {
                     register(texture, image);
-                    final var setup = RenderSetup.builder(BedrockParticleRenderTypes.pipeline(effect.material))
+                    final var oit = BedrockParticleRenderTypes.oit(effect.material);
+                    final var setup = RenderSetup.builder(stage -> stage == null || oit.isEmpty()
+                        ? BedrockParticleRenderTypes.pipeline(effect.material) : oit.get().get(stage))
                             .withTexture("Sampler0", texture).useLightmap();
-                    BedrockParticleRenderTypes.oit(effect.material).ifPresent(oit -> setup.sortOnUpload().setOitPipelines(oit));
+                    if (oit.isPresent()) setup.sortOnUpload();
                     final var type = MixinBedrockParticleRenderType.viaFabricPlusBedrock$create("bedrock_particle", setup.createRenderSetup());
                     result.complete(new Loaded(effect, Optional.of(new Rendering(texture, type, reserved))));
                 } catch (RuntimeException invalid) {
@@ -353,7 +355,7 @@ public final class BedrockParticlePlayback {
                 final int argb = image.getRGB(x, y);
                 pixels.setPixelABGR(x, y, (argb & 0xFF00FF00) | (argb & 255) << 16 | (argb >>> 16 & 255));
             }
-            Minecraft.getInstance().getTextureManager().register(texture, new DynamicTexture(texture::toString, pixels));
+            Minecraft.getInstance().getTextureManager().registerProvider(texture, new BedrockDynamicTexture(texture::toString, pixels));
         } catch (RuntimeException invalid) { pixels.close(); throw invalid; }
     }
 

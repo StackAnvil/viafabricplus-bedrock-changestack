@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(PlayerTabOverlay.class)
 public abstract class MixinPlayerTabOverlay {
-    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE",
+    @ModifyExpressionValue(method = "extractContents", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;onlineMode()Z"), require = 1, allow = 1)
     private boolean nativePlayerHeads(final boolean onlineMode) {
         // Native skins arrive over the connection, without a Mojang online-mode profile lookup.

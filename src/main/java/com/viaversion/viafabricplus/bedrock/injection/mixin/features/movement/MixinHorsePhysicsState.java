@@ -34,7 +34,6 @@ public abstract class MixinHorsePhysicsState implements PhysicalStateAccess.Hors
     @Shadow private int mouthCounter;
     @Shadow private int standCounter;
     @Shadow private int tailCounter;
-    @Shadow private int sprintCounter;
     @Shadow private float playerJumpPendingScale;
     @Shadow private boolean allowStandSliding;
     @Shadow private float eatAnim;
@@ -84,7 +83,6 @@ public abstract class MixinHorsePhysicsState implements PhysicalStateAccess.Hors
         state.capture(Field.MOUTH_COUNTER, this.mouthCounter, value -> this.mouthCounter = value);
         state.capture(Field.STAND_COUNTER, this.standCounter, value -> this.standCounter = value);
         state.capture(Field.TAIL_COUNTER, this.tailCounter, value -> this.tailCounter = value);
-        state.capture(Field.SPRINT_COUNTER, this.sprintCounter, value -> this.sprintCounter = value);
         state.capture(Field.PLAYER_JUMP_PENDING_SCALE, this.playerJumpPendingScale, value -> this.playerJumpPendingScale = value);
         state.capture(Field.ALLOW_STAND_SLIDING, this.allowStandSliding, value -> this.allowStandSliding = value);
         state.capture(Field.EAT_ANIM, this.eatAnim, value -> this.eatAnim = value);
@@ -97,6 +95,6 @@ public abstract class MixinHorsePhysicsState implements PhysicalStateAccess.Hors
 
     private enum Field {
         FLAGS,
-        EATING_COUNTER, MOUTH_COUNTER, STAND_COUNTER, TAIL_COUNTER, SPRINT_COUNTER, PLAYER_JUMP_PENDING_SCALE, ALLOW_STAND_SLIDING, EAT_ANIM, EAT_ANIM_O, STAND_ANIM, STAND_ANIM_O, MOUTH_ANIM, MOUTH_ANIM_O
+        EATING_COUNTER, MOUTH_COUNTER, STAND_COUNTER, TAIL_COUNTER, PLAYER_JUMP_PENDING_SCALE, ALLOW_STAND_SLIDING, EAT_ANIM, EAT_ANIM_O, STAND_ANIM, STAND_ANIM_O, MOUTH_ANIM, MOUTH_ANIM_O
     }
 }

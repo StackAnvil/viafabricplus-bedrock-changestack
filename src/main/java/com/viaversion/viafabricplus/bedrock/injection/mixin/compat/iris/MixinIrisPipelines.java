@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.iris;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
