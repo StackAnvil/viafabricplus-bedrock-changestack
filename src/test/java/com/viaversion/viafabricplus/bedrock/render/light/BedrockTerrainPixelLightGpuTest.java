@@ -35,11 +35,11 @@ final class BedrockTerrainPixelLightGpuTest {
             for (int sky = 0; sky < 16; sky++) for (int block = 13; block < 16; block++) light.put((sky * 16 + block) * 4, (byte) -1);
             final int left = LightCoordsUtil.pack(12, 0);
             final int right = LightCoordsUtil.pack(13, 0);
-            final ByteBuffer quad = stack.calloc(4 * VERTEX);
+            final ByteBuffer quad = section(stack, 1);
             for (final float[] corner : new float[][] {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
                 vertex(quad, corner[0], corner[1], 0, 1, corner[0] < 0 ? left : right);
             }
-            final ByteBuffer pixels = draw(WIDTH, 1, quad.flip(), 2000, identity(stack.callocFloat(16)), (byte) -1, light);
+            final ByteBuffer pixels = draw(WIDTH, 1, quad.rewind(), 2000, identity(stack.callocFloat(16)), (byte) -1, light);
             // Light coordinates round to a sixteenth of a texel, up to 8 of 255 here. A per-vertex sample would
             // still be about 60 darker at pixel 10, where the per-pixel sample has reached full brightness.
             for (int x = 0; x < WIDTH; x++) {
@@ -67,18 +67,18 @@ final class BedrockTerrainPixelLightGpuTest {
                 ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, false, BedrockWaterSurface.SURFACE_TRANSPARENCY)) / 255F,
                 1F};
             final int columns = 32;
-            final ByteBuffer quads = stack.calloc(alphas.length * columns * 6 * VERTEX);
+            final ByteBuffer quads = section(stack, alphas.length * columns);
             for (int row = 0; row < alphas.length; row++) {
                 for (int column = 0; column < columns; column++) {
                     // Rows are 0.01 blocks deep, so the camera distance is the x coordinate.
-                    for (final int[] corner : new int[][] {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}) {
+                    for (final int[] corner : new int[][] {{0, 0}, {1, 0}, {1, 1}, {0, 1}}) {
                         vertex(quads, (column + corner[0]) * 4, 0, (row + corner[1]) * .01F, alphas[row], full);
                     }
                 }
             }
             // Maps x 0..128 and z 0..0.03 to the target.
             final FloatBuffer modelView = stack.callocFloat(16).put(0, 1 / 64F).put(9, 2 / .03F).put(12, -1).put(13, -1).put(15, 1);
-            final ByteBuffer pixels = draw(columns, alphas.length, quads.flip(), 128, modelView, (byte) 180, light);
+            final ByteBuffer pixels = draw(columns, alphas.length, quads.rewind(), 128, modelView, (byte) 180, light);
             for (int column = 0; column < columns; column++) {
                 final float distance = column * 4 + 2;
                 final float fade = Math.min(distance / 58F, 1F);
@@ -91,21 +91,40 @@ final class BedrockTerrainPixelLightGpuTest {
         }
     }
 
-    private static final int VERTEX = 30;
+    private static final int FACE_BYTES = 32;
+    private static final int VERTEX_BYTES = 32;
+    private static final int QUAD_BYTES = FACE_BYTES + 4 * VERTEX_BYTES;
 
-    private static void vertex(final ByteBuffer buffer, final float x, final float y, final float z, final float alpha, final int light) {
-        buffer.putFloat(x).putFloat(y).putFloat(z).putFloat(1).putFloat(1).putFloat(1).putFloat(alpha)
-            .put((byte) light).put((byte) (light >>> 16));
+    private static ByteBuffer section(final MemoryStack stack, final int faces) {
+        return stack.calloc(faces * QUAD_BYTES).position(faces * FACE_BYTES);
     }
 
-    /** Draws triangles or a fan of 4 vertices through the terrain shaders and reads back the RGBA pixels. */
+    /** Section faces precede baked geometry. The low color byte carries alpha, followed by red, green and blue. */
+    private static void vertex(final ByteBuffer buffer, final float x, final float y, final float z, final float alpha, final int light) {
+        final int geometryStart = buffer.capacity() / QUAD_BYTES * FACE_BYTES;
+        final int index = (buffer.position() - geometryStart) / VERTEX_BYTES;
+        final int face = index / 4 * FACE_BYTES;
+        final int corner = index % 4;
+        if (corner == 0) {
+            buffer.putInt(face, 0x070707); // Origin after unpackPosition subtracts seven from each channel.
+            buffer.putInt(face + 4, 0xFFFFFF00 | Math.round(alpha * 255));
+            buffer.putInt(face + 8, -1);
+            buffer.putInt(face + 20, index / 4);
+        }
+        buffer.put(face + 12 + corner * 2, (byte) light);
+        buffer.put(face + 13 + corner * 2, (byte) (light >>> 16));
+        buffer.putFloat(x).putFloat(y).putFloat(z).putFloat(.5F).putFloat(.5F);
+        buffer.position(buffer.position() + VERTEX_BYTES - 5 * Float.BYTES);
+    }
+
+    /** Draws the packed section through the game's terrain decoder and reads back the RGBA pixels. */
     private static ByteBuffer draw(final int width, final int height, final ByteBuffer vertices, final float renderDistance,
                                    final FloatBuffer modelView, final byte atlasAlpha, final ByteBuffer lightImage) {
         final ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4);
         EglTestContext.run(() -> {
             final int program = program();
             final int vao = glGenVertexArrays(), buffer = glGenBuffers(), framebuffer = glGenFramebuffers();
-            final int target = glGenTextures(), atlas = glGenTextures(), lightmap = glGenTextures();
+            final int terrain = glGenTextures(), target = glGenTextures(), atlas = glGenTextures(), lightmap = glGenTextures();
             final int[] blocks = new int[5];
             glGenBuffers(blocks);
             try (final var stack = MemoryStack.stackPush()) {
@@ -120,7 +139,10 @@ final class BedrockTerrainPixelLightGpuTest {
                 glBufferSubData(GL_UNIFORM_BUFFER, 0, modelView);
                 glBufferSubData(GL_UNIFORM_BUFFER, 64, stack.ints(1, 1));
                 bind(program, "TerrainUniform", blocks[3], 3);
-                block(program, "ChunkSection", blocks[4], 4, stack.floats(0, 0, 0, 1));
+                final int faces = vertices.remaining() / QUAD_BYTES;
+                final FloatBuffer section = stack.callocFloat(8);
+                section.put(3, 1).put(5, Float.intBitsToFloat(faces * FACE_BYTES / 16));
+                block(program, "ChunkSection", blocks[4], 4, section);
 
                 image(atlas, 1, 1, stack.bytes((byte) -1, (byte) -1, (byte) -1, atlasAlpha), GL_NEAREST);
                 glUniform1i(glGetUniformLocation(program, "Sampler0"), 0);
@@ -129,16 +151,12 @@ final class BedrockTerrainPixelLightGpuTest {
                 glUniform1i(glGetUniformLocation(program, "Sampler2"), 1);
 
                 glBindVertexArray(vao);
-                glBindBuffer(GL_ARRAY_BUFFER, buffer);
-                glBufferData(GL_ARRAY_BUFFER, vertices, GL_STATIC_DRAW);
-                glEnableVertexAttribArray(0);
-                glVertexAttribPointer(0, 3, GL_FLOAT, false, VERTEX, 0);
-                glEnableVertexAttribArray(1);
-                glVertexAttribPointer(1, 4, GL_FLOAT, false, VERTEX, 12);
-                glVertexAttrib2f(2, .5F, .5F);
-                glEnableVertexAttribArray(3);
-                // Java 26.4 terrain decodes both light bytes as normalized RG8.
-                glVertexAttribPointer(3, 2, GL_UNSIGNED_BYTE, true, VERTEX, 28);
+                glActiveTexture(GL_TEXTURE3);
+                glBindBuffer(GL_TEXTURE_BUFFER, buffer);
+                glBufferData(GL_TEXTURE_BUFFER, vertices, GL_STATIC_DRAW);
+                glBindTexture(GL_TEXTURE_BUFFER, terrain);
+                glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, buffer);
+                glUniform1i(glGetUniformLocation(program, "TerrainVertexBuffer"), 3);
 
                 glActiveTexture(GL_TEXTURE2);
                 image(target, width, height, null, GL_NEAREST);
@@ -148,8 +166,7 @@ final class BedrockTerrainPixelLightGpuTest {
                 glViewport(0, 0, width, height);
                 glDisable(GL_CULL_FACE);
                 glDisable(GL_DEPTH_TEST);
-                final int count = vertices.limit() / VERTEX;
-                glDrawArrays(count == 4 ? GL_TRIANGLE_FAN : GL_TRIANGLES, 0, count);
+                for (int face = 0; face < faces; face++) glDrawArrays(GL_TRIANGLE_FAN, face * 4, 4);
                 glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
             } finally {
                 glUseProgram(0);
@@ -157,6 +174,7 @@ final class BedrockTerrainPixelLightGpuTest {
                 glBindVertexArray(0);
                 glDeleteBuffers(blocks);
                 glDeleteBuffers(buffer);
+                glDeleteTextures(terrain);
                 glDeleteTextures(target);
                 glDeleteTextures(atlas);
                 glDeleteTextures(lightmap);
@@ -195,7 +213,16 @@ final class BedrockTerrainPixelLightGpuTest {
     }
 
     private static int program() {
-        final int vertex = shader(GL_VERTEX_SHADER, expand(resource("/assets/viafabricplus-bedrock/shaders/core/terrain_fixture.vsh")));
+        // Supply the game pipeline defines and avoid the reserved OpenGL qualifier packed.
+        final String source = BedrockTerrainPipelines.terrainVertexSource(resource("/assets/minecraft/shaders/core/terrain.vsh"));
+        final int vertex = shader(GL_VERTEX_SHADER, expand(source.replace("#version 330", """
+            #version 330
+            #define gl_VertexIndex gl_VertexID
+            #define packed packedValue
+            #define PER_FACE_INCREMENT 2
+            #define PER_BAKED_FACE_INCREMENT 8
+            #define PER_BAKED_FACE_VERTEX_INCREMENT 2
+            """)));
         final int fragment = shader(GL_FRAGMENT_SHADER, expand(resource("/assets/viafabricplus-bedrock/shaders/core/bedrock_terrain.fsh")));
         final int program = glCreateProgram();
         try {
