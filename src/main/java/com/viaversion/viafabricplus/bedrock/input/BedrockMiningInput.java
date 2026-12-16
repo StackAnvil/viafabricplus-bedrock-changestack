@@ -26,6 +26,10 @@ public final class BedrockMiningInput {
         }
     }
 
+    public static void sendInstantBreak() {
+        ClientPlayNetworking.send(new PlayerMiningInputPayload(new PlayerMiningInput(true, true)));
+    }
+
     private static boolean supported() {
         return BedrockInputPermissions.isBedrockConnection() && Minecraft.getInstance().getConnection() != null
                 && ClientPlayNetworking.canSend(PlayerMiningInputPayload.TYPE);

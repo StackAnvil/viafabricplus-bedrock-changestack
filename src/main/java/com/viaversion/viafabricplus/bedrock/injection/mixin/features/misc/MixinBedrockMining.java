@@ -62,6 +62,17 @@ public abstract class MixinBedrockMining {
         }
     }
 
+    @WrapOperation(method = "lambda$startDestroyBlock$1", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;destroyBlock(Lnet/minecraft/core/BlockPos;)Z"), require = 1)
+    private boolean captureSurvivalBreak(final MultiPlayerGameMode mode, final BlockPos position, final Operation<Boolean> original) {
+        final boolean broken = original.call(mode, position);
+        // Tell ViaBedrock before Start so it can confirm air before acknowledging Java's prediction.
+        if (broken && BedrockMiningInput.applies()) {
+            BedrockMiningInput.sendInstantBreak();
+        }
+        return broken;
+    }
+
     @Inject(method = "tick", at = @At("TAIL"), require = 1)
     private void advanceBedrockMiningPause(final CallbackInfo ci) {
         if (this.viaFabricPlusBedrock$miningPause > 0) this.viaFabricPlusBedrock$miningPause--;
