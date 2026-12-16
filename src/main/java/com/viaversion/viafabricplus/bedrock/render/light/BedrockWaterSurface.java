@@ -7,6 +7,8 @@ package com.viaversion.viafabricplus.bedrock.render.light;
 
 import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
@@ -159,7 +161,44 @@ public final class BedrockWaterSurface {
         return ARGB.color(encoded << 1 | (still ? 0 : 1), ARGB.scaleRGB(color, still ? STILL_GREY : FLOWING_GREY));
     }
 
+    /** The section buffer stores one block byte and one sky byte per vertex. */
+    public static long cornerLight(final int corner, final int light) {
+        return ((light & 255L) | (light >>> 8 & 0xFF00L)) << (corner * 16);
+    }
+
+    /** The fluid API exposes only a scalar light. Scope the four samples to the synchronous section write. */
+    public static FluidRenderer.Output litOutput(final FluidRenderer.Output output, final long corners) {
+        return (layer, x, y, z, quad, color, brightness, light) -> {
+            final Cache cache = CACHE.get();
+            final BakedQuad previous = cache.quad;
+            final long previousLight = cache.corners;
+            cache.quad = quad;
+            cache.corners = corners;
+            try {
+                output.put(layer, x, y, z, quad, color, brightness, light);
+            } finally {
+                cache.quad = previous;
+                cache.corners = previousLight;
+            }
+        };
+    }
+
+    public static long sectionLight(final BakedQuad quad, final long fallback) {
+        final Cache cache = CACHE.get();
+        if (cache.quad != quad) return fallback;
+        // The underside uses a different winding. Follow the emitted vertices on both sides.
+        long result = 0;
+        for (int i = 0; i < 4; i++) {
+            final var vertex = quad.position(i);
+            final int corner = Math.round(vertex.x()) + 2 * Math.round(vertex.z());
+            result |= (cache.corners >>> (corner * 16) & 0xFFFFL) << (i * 16);
+        }
+        return result;
+    }
+
     private static final class Cache {
+        private @Nullable BakedQuad quad;
+        private long corners;
         private final Long2FloatOpenHashMap values = new Long2FloatOpenHashMap();
         private @Nullable NoiseBiomeResolver biomes;
         private @Nullable Map<ResourceKey<Biome>, Float> transparency;

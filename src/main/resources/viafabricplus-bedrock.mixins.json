@@ -177,6 +177,7 @@
     "features.render.MixinBedrockLightmapPipelines",
     "features.render.MixinBedrockTerrainVertexLight",
     "features.render.MixinBedrockWaterSurface",
+    "features.render.MixinWaterSectionBuffer",
     "compat.sodium.MixinSodiumFluidQuad",
     "compat.sodium.MixinSodiumWaterSurface",
     "compat.indigo.MixinIndigoTerrainVertexLight",

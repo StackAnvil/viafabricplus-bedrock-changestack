@@ -34,15 +34,17 @@ public abstract class MixinBedrockWaterSurface {
         final boolean side = face.getAxis().isHorizontal();
         final Vec3 flow = top ? fluid.getFlow(level, position) : Vec3.ZERO;
         final boolean still = !side && flow.x == 0.0 && flow.z == 0.0;
-        // The fluid output accepts one tint, brightness and light value per quad.
+        // Keep a scalar fallback for renderers that consume the fluid output directly.
         float transparency = 0;
         int block = 0, sky = 0;
+        long corners = 0;
         for (int i = 0; i < 4; i++) {
             final int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 1 : i & 1;
             final int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 1 : i >> 1;
             transparency += bedrock$transparency(position, x, z, side ? BedrockWaterSurface.SIDE_TRANSPARENCY : 1F);
             if (top) {
                 final int light = BedrockWaterSurface.topVertexLight(level, position.getX() + x, position.getY() + 1, position.getZ() + z);
+                corners |= BedrockWaterSurface.cornerLight(i, light);
                 block += LightCoordsUtil.block(light);
                 sky += LightCoordsUtil.sky(light);
             }
@@ -50,6 +52,9 @@ public abstract class MixinBedrockWaterSurface {
         args.set(17, BedrockWaterSurface.color(args.get(17), still, transparency * 0.25F));
         if (top) {
             args.set(19, LightCoordsUtil.pack(block + 2 >> 2, sky + 2 >> 2));
+            if (corners != (corners & 0xFFFFL) * 0x0001000100010001L) {
+                args.set(1, BedrockWaterSurface.litOutput(args.get(1), corners));
+            }
             args.set(21, BedrockWaterSurface.drawsTopUnderside(level.getBlockState(position.above())));
         } else {
             args.set(18, Math.round(255F * (side ? BedrockWaterSurface.SIDE_SHADE : BedrockWaterSurface.BOTTOM_SHADE)));

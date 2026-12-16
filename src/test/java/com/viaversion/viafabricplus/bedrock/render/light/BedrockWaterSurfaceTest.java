@@ -2,6 +2,9 @@ package com.viaversion.viafabricplus.bedrock.render.light;
 
 import java.util.Map;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -14,6 +17,7 @@ import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +42,27 @@ class BedrockWaterSurfaceTest {
         final BlockState[] states = new BlockState[4];
         for (int i = 0; i < 4; i++) states[i] = blocks[i].defaultBlockState();
         return states;
+    }
+
+    @Test
+    void waterLightFollowsEachCornerAcrossBothWindingsAndIsScopedToTheEmittedQuad() {
+        final var nw = new Vector3f(0, 0.9F, 0);
+        final var ne = new Vector3f(1, 0.8F, 0);
+        final var sw = new Vector3f(0, 0.7F, 1);
+        final var se = new Vector3f(1, 0.6F, 1);
+        final var top = new BakedQuad(nw, sw, se, ne, 0, 0, 0, 0, Direction.UP, null);
+        final var underside = new BakedQuad(ne, se, sw, nw, 0, 0, 0, 0, Direction.DOWN, null);
+        final long corners = BedrockWaterSurface.cornerLight(0, LightCoordsUtil.pack(1, 5))
+                | BedrockWaterSurface.cornerLight(1, LightCoordsUtil.pack(2, 6))
+                | BedrockWaterSurface.cornerLight(2, LightCoordsUtil.pack(3, 7))
+                | BedrockWaterSurface.cornerLight(3, LightCoordsUtil.pack(4, 8));
+        final var output = BedrockWaterSurface.litOutput((layer, x, y, z, quad, color, brightness, light) -> {
+            assertEquals(quad == top ? 0x6020804070305010L : 0x5010703080406020L, BedrockWaterSurface.sectionLight(quad, 0));
+            assertEquals(42L, BedrockWaterSurface.sectionLight(quad == top ? underside : top, 42L));
+        }, corners);
+        output.put(ChunkSectionLayer.TRANSLUCENT, 0, 0, 0, top, -1, 255, 0);
+        output.put(ChunkSectionLayer.TRANSLUCENT, 0, 0, 0, underside, -1, 255, 0);
+        assertEquals(42L, BedrockWaterSurface.sectionLight(underside, 42L));
     }
 
     @Test
