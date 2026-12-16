@@ -542,12 +542,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             for (final HumanoidArm arm : ARMS) {
                 final ItemStack stack = arm == living.getMainArm() ? living.getMainHandItem() : living.getOffhandItem();
                 if (stack.isEmpty()) continue;
-                final Matrix4f matrix = this.armMatrix(actor, arm);
+                final Matrix4f matrix = heldItemPose(this.boneMatrices(actor), arm, living.isBaby());
                 if (matrix == null) continue;
                 final var item = new ItemStackRenderState();
                 Minecraft.getInstance().getItemModelResolver().updateForLiving(item, stack,
                         arm == HumanoidArm.LEFT ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, living);
-                held.add(new HeldItem(item, matrix, arm == HumanoidArm.LEFT, living.isBaby()));
+                held.add(new HeldItem(item, matrix));
             }
         }
         state.held = List.copyOf(held);
@@ -592,13 +592,18 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         return Map.copyOf(bones);
     }
 
-    /** The posed native arm bone in model pixels, or null when no drawn geometry has it. */
-    private Matrix4f armMatrix(final Actor actor, final HumanoidArm arm) {
-        final Map<String, Matrix4f> bones = this.boneMatrices(actor);
-        // Geometries name arm bones in different cases, such as rightArm and rightarm. Villager-like
-        // models carry one held_item anchor instead of separate arms.
-        final Matrix4f humanoid = bones.get(arm == HumanoidArm.RIGHT ? "rightarm" : "leftarm");
-        return humanoid != null ? humanoid : bones.get("held_item");
+    static Matrix4f heldItemPose(final Map<String, Matrix4f> bones, final HumanoidArm arm, final boolean baby) {
+        final boolean left = arm == HumanoidArm.LEFT;
+        final Matrix4f humanoid = bones.get(left ? "leftarm" : "rightarm");
+        final Matrix4f anchor = humanoid == null ? bones.get(left ? "leftitem" : "rightitem") : null;
+        final Matrix4f bone = anchor != null ? anchor : humanoid != null ? humanoid : bones.get("held_item");
+        if (bone == null) return null;
+        final Matrix4f pose = new Matrix4f(bone);
+        pose.m30(pose.m30() / 16F).m31(pose.m31() / 16F).m32(pose.m32() / 16F);
+        // Allay item bones already include the hand pivot and tilt.
+        if (anchor != null) return pose.rotateY(Mth.PI).scale(.7F);
+        return pose.rotateX(-Mth.HALF_PI).rotateY(Mth.PI)
+                .translate((left ? -1F : 1F) / 16F, (baby ? 1F : 2F) / 16F, (baby ? -4.5F : -10F) / 16F);
     }
 
     private void texture(final ResourcePackStorage packs, final BedrockWorldActorAppearance.Draw draw) {
@@ -940,13 +945,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             }
             for (final HeldItem held : state.held) {
                 poses.pushPose();
-                // Match the player's native hand: the arm bone in blocks, then Java's hand layer rotations and offset.
-                final Matrix4f arm = new Matrix4f(held.arm());
-                arm.m30(arm.m30() / 16F).m31(arm.m31() / 16F).m32(arm.m32() / 16F);
-                poses.mulPose(arm);
-                poses.rotateDegrees(Axis.XP, -90F);
-                poses.rotateDegrees(Axis.YP, 180F);
-                poses.translate((held.left() ? -1F : 1F) / 16F, (held.baby() ? 1F : 2F) / 16F, (held.baby() ? -4.5F : -10F) / 16F);
+                poses.mulPose(held.pose());
                 // The native held item renderer (0x14531cb28) lights the item with its holder's actor light.
                 held.item().submit(poses, nodes, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
                 poses.popPose();
@@ -1000,5 +999,5 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private record WornArmor(EquipmentSlot slot, ItemStack stack) {}
     private record Rope(RenderType type, float[] points, int count) {}
     private record ItemMesh(Model<EntityRenderState> model, RenderType type) {}
-    private record HeldItem(ItemStackRenderState item, Matrix4f arm, boolean left, boolean baby) {}
+    private record HeldItem(ItemStackRenderState item, Matrix4f pose) {}
 }

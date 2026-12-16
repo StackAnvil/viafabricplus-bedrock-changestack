@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 
+import net.minecraft.world.entity.HumanoidArm;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,24 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 final class BedrockAnimatedModelTest {
+    @Test
+    void allayHoldsItsItemAtTheTiltedItemBoneWithoutAnExtraArmOffset() {
+        final var geometry = BedrockGeometryModel.fromJson("""
+                {"minecraft:geometry":[{"description":{"identifier":"geometry.allay","texture_width":32,"texture_height":32},
+                  "bones":[{"name":"body","pivot":[0,5,0]},
+                    {"name":"rightItem","parent":"body","pivot":[0,0,-2],"rotation":[-80,0,0]},
+                    {"name":"right_arm","parent":"body","pivot":[-1.75,4.5,0]}]}]}
+                """).getFirst();
+        final var model = BedrockGeometry.actorModel(geometry);
+        final var anchor = model.boneMatrix("rightItem");
+        final var bones = Map.of("rightitem", anchor, "right_arm", model.boneMatrix("right_arm"));
+        final var pose = BedrockWorldActorRenderer.heldItemPose(bones, HumanoidArm.RIGHT, false);
+        assertNotNull(pose);
+        assertEquals(0F, pose.getTranslation(new Vector3f()).distance(anchor.getTranslation(new Vector3f()).div(16F)), 1E-5F);
+        assertEquals(0F, pose.transformDirection(new Vector3f(0, 1, 0)).distance(anchor.transformDirection(new Vector3f(0, .7F, 0))), 1E-5F);
+        assertNull(BedrockWorldActorRenderer.heldItemPose(bones, HumanoidArm.LEFT, false));
+    }
+
     @Test
     void retainsTheAuthoredLocalOriginWhenReparentingAnExplicitBinding() {
         final var geometry = BedrockGeometryModel.fromJson("""
