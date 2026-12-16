@@ -689,6 +689,18 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void conflictingDefinitionsDoNotHideOtherActorsInTheSamePack() throws Exception {
+        final var files = new LinkedHashMap<String, byte[]>();
+        put(files, "vanilla", "entity/a.json", entityVersion(null, 1));
+        put(files, "vanilla", "entity/b.json", entityVersion(null, 2));
+        put(files, "vanilla", "entity/c.json", entityVersion(null, 3).replace("test:versioned", "test:other"));
+        final var library = BedrockResourceLibrary.read(files);
+        assertThrows(IOException.class, () -> library.entity("test:versioned"));
+        assertEquals(3, library.entity("test:other").getAsJsonObject("description")
+                .getAsJsonObject("scripts").get("scale").getAsInt());
+    }
+
+    @Test
     void rejectsConflictingEqualVersionsAndGatesDefinitionsAboveTheTarget() throws Exception {
         final var files = new LinkedHashMap<String, byte[]>();
         put(files, "vanilla", "entity/current.json", entityVersion("1.20.0", 3));

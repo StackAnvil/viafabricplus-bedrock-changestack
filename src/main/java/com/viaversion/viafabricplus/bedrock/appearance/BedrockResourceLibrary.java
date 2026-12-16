@@ -48,6 +48,8 @@ final class BedrockResourceLibrary {
     private final List<Pack> packs;
     private final BedrockResourceLibrary inherited;
     private final Map<DefinitionKey, Map<String, Definition>> definitions = new java.util.HashMap<>();
+    private Map<String, List<EntityLayer>> entitySources;
+    private int[] entityVersion;
     private final Map<String, JsonObject> entities = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<byte[], JsonObject> documents = new java.util.IdentityHashMap<>();
     private List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> resourcePacks;
@@ -520,7 +522,12 @@ final class BedrockResourceLibrary {
         }
     }
 
-    private int[] entityEngineVersion() throws IOException {
+    private synchronized int[] entityEngineVersion() throws IOException {
+        if (this.entityVersion == null) this.entityVersion = this.readEntityEngineVersion();
+        return this.entityVersion;
+    }
+
+    private int[] readEntityEngineVersion() throws IOException {
         final int[] target = engineVersion(new JsonPrimitive(ProtocolConstants.BEDROCK_VERSION_NAME));
         for (final Pack pack : this.packs.reversed()) {
             final byte[] manifest = pack.files.get("manifest.json");
@@ -547,9 +554,31 @@ final class BedrockResourceLibrary {
         return version;
     }
 
+    // Keep the original bytes, not a second parsed copy of every entity in the pack stack.
+    // Versions compete inside one pack, then the winning descriptions inherit across packs in order.
+    private synchronized List<EntityLayer> entitySources(final String identifier) throws IOException {
+        if (this.entitySources == null) {
+            final Map<String, List<EntityLayer>> sources = new LinkedHashMap<>();
+            for (final Pack pack : this.packs) {
+                final Map<String, List<byte[]>> local = new LinkedHashMap<>();
+                for (final var entry : pack.files.entrySet()) {
+                    if (!entry.getKey().startsWith("entity/") || !entry.getKey().endsWith(".json")) continue;
+                    final JsonObject entity = json(entry.getValue()).getAsJsonObject("minecraft:client_entity");
+                    if (entity == null) continue;
+                    final String id = entity.getAsJsonObject("description").get("identifier").getAsString();
+                    local.computeIfAbsent(id, _ -> new ArrayList<>()).add(entry.getValue());
+                }
+                local.forEach((id, files) -> sources.computeIfAbsent(id, _ -> new ArrayList<>())
+                        .add(new EntityLayer(pack.name, files)));
+            }
+            this.entitySources = sources;
+        }
+        return this.entitySources.getOrDefault(identifier, List.of());
+    }
+
+    private record EntityLayer(String name, List<byte[]> files) {}
+
     JsonObject entity(final String identifier) throws IOException {
-        // Resolution parses every entity file in every pack. Renderer rebuilds ask again on the render thread,
-        // so each identifier is resolved once and callers get their own copy.
         final JsonObject cached = this.entities.get(identifier);
         if (cached != null) return cached.deepCopy();
         final JsonObject resolved = this.resolveEntity(identifier);
@@ -561,20 +590,12 @@ final class BedrockResourceLibrary {
         try {
             JsonObject resolved = null;
             final int[] engineVersion = this.entityEngineVersion();
-            for (final Pack pack : this.packs) {
+            for (final EntityLayer pack : this.entitySources(identifier)) {
                 JsonObject local = null;
                 int[] localVersion = null;
                 boolean conflictingVersion = false;
-                for (final var entry : pack.files.entrySet()) {
-                    if (!entry.getKey().startsWith("entity/") || !entry.getKey().endsWith(".json"))
-                        continue;
-                    final JsonObject entity =
-                            json(entry.getValue()).getAsJsonObject("minecraft:client_entity");
-                    if (entity == null
-                            || !identifier.equals(
-                                    entity.getAsJsonObject("description")
-                                            .get("identifier")
-                                            .getAsString())) continue;
+                for (final byte[] file : pack.files) {
+                    final JsonObject entity = json(file).getAsJsonObject("minecraft:client_entity");
                     final int[] version = engineVersion(entity.getAsJsonObject("description").get("min_engine_version"));
                     if (Arrays.compare(version, engineVersion) > 0) continue;
                     final int comparison = localVersion == null ? 1 : Arrays.compare(version, localVersion);
