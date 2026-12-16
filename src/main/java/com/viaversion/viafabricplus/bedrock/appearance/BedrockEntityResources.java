@@ -72,6 +72,8 @@ public final class BedrockEntityResources {
                 .forEach(entry -> textures.add(entry.getValue().getAsString()));
         final var hardcoded = BedrockHardcodedActor.of(identifier);
         if (hardcoded != null) textures.addAll(hardcoded.textures());
+        // A pack can contain thousands of files. Build the extension boundary once per texture.
+        final String[] texturePrefixes = textures.stream().map(texture -> texture + ".").toArray(String[]::new);
         final var layers = dependencies.layers();
         final List<NativeActorLibrary.Layer> selected = new ArrayList<>();
         for (final var layer : layers) {
@@ -83,7 +85,7 @@ public final class BedrockEntityResources {
                     files.put(path, entry.getValue());
                 if (path.equals("manifest.json") || path.startsWith("materials/") || path.startsWith("animations/")
                         || path.startsWith("animation_controllers/") || path.startsWith("render_controllers/")
-                        || textures.stream().anyMatch(texture -> path.startsWith(texture + "."))) files.put(path, entry.getValue());
+                        || matchesTexture(path, texturePrefixes)) files.put(path, entry.getValue());
             }
             selected.add(new NativeActorLibrary.Layer(layer.server(), files));
         }
@@ -111,6 +113,13 @@ public final class BedrockEntityResources {
         selected.add(new NativeActorLibrary.Layer(false, Map.of(
                 "manifest.json", bytes(manifest), "entity/resolved.json", bytes(definition), "models/entity/resolved.json", bytes(model))));
         return new Definition(ResourcePackStorage.nativeActors(selected, library.baseGameVersion()), library, identifier);
+    }
+
+    private static boolean matchesTexture(final String path, final String[] prefixes) {
+        for (final String prefix : prefixes) {
+            if (path.startsWith(prefix)) return true;
+        }
+        return false;
     }
 
     /** Actor-local geometry storage paired with the complete shared animation and effect library. */

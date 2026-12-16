@@ -38,6 +38,7 @@ final class BedrockEntityResourcesTest {
         final var lower = layer(Map.of("textures/entity/endercrystal/endercrystal.png", new byte[]{3}));
         final var higher = layer(Map.of(
                 "textures/entity/endercrystal/endercrystal.png", new byte[]{9},
+                "textures/entity/endercrystal/endercrystal_alt.png", new byte[]{8},
                 "render_controllers/crystal.json", bytes("""
                  {"render_controllers":{"controller.render.ender_crystal":{
                    "geometry":"Geometry.default","materials":[{"*":"Material.default"}],"textures":["Texture.beam"]}}}
@@ -50,6 +51,7 @@ final class BedrockEntityResourcesTest {
         assertEquals(1, controller.textureExpressions().size());
         final var first = packs.getPackStackTopToBottom().stream().filter(pack -> pack.content().contains("textures/entity/endercrystal/endercrystal.png")).findFirst().orElseThrow();
         assertArrayEquals(new byte[]{9}, first.content().get("textures/entity/endercrystal/endercrystal.png"));
+        assertFalse(first.content().contains("textures/entity/endercrystal/endercrystal_alt.png"));
     }
     @Test
     void keepsCompleteEffectDependenciesOutsideFilteredActorGeometry() throws Exception {
