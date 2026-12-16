@@ -407,6 +407,32 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void invalidServerSoundMasksTheLowerEventWithoutChangingTheParentLibrary() throws Exception {
+        final String path = "sounds/sound_definitions.json";
+        final var lower = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(path, """
+                {"shared":{"sounds":["sounds/base"]},"other":{"category":"ui"}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var higher = BedrockResourceLibrary.withServerPacks(lower, List.of(Map.of(path, """
+                {"sound_definitions":{"shared":{"sounds":["%s"]}}}
+                """.formatted("x".repeat(513)).getBytes(StandardCharsets.UTF_8))));
+        assertNull(higher.soundDefinition("shared"));
+        assertNotNull(lower.soundDefinition("shared"));
+        assertEquals("ui", higher.soundDefinition("other").category());
+    }
+
+    @Test
+    void inheritedInvalidSoundStillCountsTowardTheCatalogLimit() throws Exception {
+        final String path = "sounds/sound_definitions.json";
+        final var lower = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(path, """
+                {"invalid":{"sounds":["%s"]}}
+                """.formatted("x".repeat(513)).getBytes(StandardCharsets.UTF_8))));
+        final JsonObject additions = new JsonObject();
+        for (int i = 0; i < 4096; i++) additions.add("event" + i, new JsonObject());
+        final var pack = Map.of(path, additions.toString().getBytes(StandardCharsets.UTF_8));
+        assertThrows(IOException.class, () -> BedrockResourceLibrary.withServerPacks(lower, List.of(pack)));
+    }
+
+    @Test
     void mergesSoundCatalogEntriesAndResolvesOpaqueResourcesByPackOrder() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         put(
