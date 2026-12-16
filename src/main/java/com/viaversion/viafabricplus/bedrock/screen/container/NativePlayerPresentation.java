@@ -298,7 +298,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
                     cell.quantity(), cell.disabled(), cell.needsTable(), cell.groupName(), values);
         }).toList();
         final var state = new PlayerInventoryUi.State(source.workbench(), source.creative(), source.inventoryLayout(), source.craftingLayout(), source.leftTab(), source.rightTab(),
-                source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, "", PlayerInventoryUi.DRAWN_SELECTION);
+                source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, "", PlayerInventoryUi.DRAWN_SELECTION, source.armorHidden());
         final Map<Integer, ItemStack> ghosts = new HashMap<>();
         final var displayedSlots = slots.stream().map(slot -> {
             final var ghost = this.craftingPreview.get(slot.javaSlot());

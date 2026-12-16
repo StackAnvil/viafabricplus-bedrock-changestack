@@ -1220,7 +1220,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 final var change = event.change();
                 final String group = event.node().string("toggle_name", "");
                 if (change.group() != NativeUiInput.symbol(group)) throw new IllegalArgumentException("Mismatched player preference group");
-                if (player.idle()) {
+                if ("toggle.hideArmor".equals(group)) {
+                    // The server can decline the request. Keep the eye on the last published state until it replies.
+                    this.nativeInput.restoreToggleBindings();
+                    if (state.armorHidden() != null && change.checked() != state.armorHidden() && player.idle()) {
+                        BedrockNativePlayerInventory.action(this.owner, this.menu, -1, NativePlayerInventoryAction.Kind.TOGGLE_ARMOR);
+                    }
+                } else if (player.idle()) {
                     switch (group) {
                         case "navigation_tab" -> options = new InventoryOptions(change.index(), options.rightTab(), options.filtering(), options.inventoryLayout(), options.craftingLayout());
                         case "toggle.enableFiltering" -> options = new InventoryOptions(options.leftTab(), options.rightTab(), change.checked(), options.inventoryLayout(), options.craftingLayout());
