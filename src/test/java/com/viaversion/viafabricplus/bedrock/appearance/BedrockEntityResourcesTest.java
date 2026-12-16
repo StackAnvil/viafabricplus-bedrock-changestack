@@ -8,12 +8,39 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockEntityResourcesTest {
+    @Test
+    void keepsConditionalAndSharedControllerFilesAndSkipsUnrelatedActors() throws Exception {
+        final var pack = layer(Map.of(
+                "entity/test.json", bytes("""
+                        {"format_version":"1.10.0","minecraft:client_entity":{"description":{
+                          "identifier":"test:actor","render_controllers":["controller.render.base",
+                            {"controller.render.extra":"query.is_baby"}]}}}
+                        """),
+                "render_controllers/base.json", bytes("""
+                        {"render_controllers":{"controller.render.base":{"textures":["Texture.default"]}}}
+                        """),
+                "render_controllers/shared.json", bytes("""
+                        {"render_controllers":{"controller.render.other":{},
+                          "controller.render.extra":{"textures":["Texture.baby"]}}}
+                        """),
+                "render_controllers/unrelated.json", bytes("""
+                        {"render_controllers":{"controller.render.unrelated":{}}}
+                        """)));
+        final var definition = BedrockEntityResources.merge(BedrockResourceLibrary.empty(BaseGameVersion.CURRENT),
+                List.of(pack), "test:actor");
+        final var controllers = definition.packs().getRenderControllers();
+        assertEquals(List.of("Texture.default"), controllers.get("controller.render.base").textureExpressions());
+        assertEquals(List.of("Texture.baby"), controllers.get("controller.render.extra").textureExpressions());
+        assertNull(controllers.get("controller.render.unrelated"));
+    }
+
     @Test
     void mergesAnimationOnlyOverridesAndKeepsNativePlayerControllersAndServerProvenance() throws Exception {
         Assumptions.assumeTrue(getClass().getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);

@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -31,6 +32,8 @@ public final class BedrockEntityResources {
     // parsing them again for each type dominated actor loading on servers with hundreds of entity files.
     private static final Map<byte[], String> ENTITY_IDENTIFIERS = Collections.synchronizedMap(new IdentityHashMap<>());
 
+    private static final Map<byte[], Set<String>> CONTROLLER_NAMES = Collections.synchronizedMap(new IdentityHashMap<>());
+
     private BedrockEntityResources() {}
 
     public static synchronized Definition get(final ResourcePackStorage accepted, final String identifier) {
@@ -39,6 +42,7 @@ public final class BedrockEntityResources {
             ACTORS.values().forEach(result -> result.cancel(false));
             ACTORS.clear();
             ENTITY_IDENTIFIERS.clear();
+            CONTROLLER_NAMES.clear();
             source = accepted;
         }
         final var result = ACTORS.computeIfAbsent(identifier, _ -> BedrockActorDependencies.get(accepted).thenApplyAsync(dependencies -> {
@@ -67,6 +71,11 @@ public final class BedrockEntityResources {
         final var entity = library.entity(identifier);
         if (entity == null) return null;
         final var description = entity.getAsJsonObject("description");
+        final Set<String> controllers = new HashSet<>();
+        if (description.has("render_controllers")) for (final var reference : description.getAsJsonArray("render_controllers")) {
+            if (reference.isJsonObject()) controllers.addAll(reference.getAsJsonObject().keySet());
+            else controllers.add(reference.getAsString());
+        }
         final Set<String> textures = new HashSet<>();
         if (description.has("textures")) description.getAsJsonObject("textures").entrySet()
                 .forEach(entry -> textures.add(entry.getValue().getAsString()));
@@ -84,7 +93,10 @@ public final class BedrockEntityResources {
                         && identifier.equals(ENTITY_IDENTIFIERS.computeIfAbsent(entry.getValue(), BedrockEntityResources::entityIdentifier)))
                     files.put(path, entry.getValue());
                 if (path.equals("manifest.json") || path.startsWith("materials/") || path.startsWith("animations/")
-                        || path.startsWith("animation_controllers/") || path.startsWith("render_controllers/")
+                        || path.startsWith("animation_controllers/")
+                        // Player skins inspect every server controller file to detect overrides.
+                        || (path.startsWith("render_controllers/")
+                            && (identifier.equals("minecraft:player") || usesController(entry.getValue(), controllers)))
                         || matchesTexture(path, texturePrefixes)) files.put(path, entry.getValue());
             }
             selected.add(new NativeActorLibrary.Layer(layer.server(), files));
@@ -113,6 +125,18 @@ public final class BedrockEntityResources {
         selected.add(new NativeActorLibrary.Layer(false, Map.of(
                 "manifest.json", bytes(manifest), "entity/resolved.json", bytes(definition), "models/entity/resolved.json", bytes(model))));
         return new Definition(ResourcePackStorage.nativeActors(selected, library.baseGameVersion()), library, identifier);
+    }
+
+    private static boolean usesController(final byte[] bytes, final Set<String> controllers) {
+        final var names = CONTROLLER_NAMES.computeIfAbsent(bytes, data -> {
+            try {
+                final var root = JsonParser.parseString(new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
+                return root.has("render_controllers") ? Set.copyOf(root.getAsJsonObject("render_controllers").keySet()) : Set.of();
+            } catch (RuntimeException invalid) {
+                return null; // Let ViaBedrock handle invalid documents.
+            }
+        });
+        return names == null || !Collections.disjoint(names, controllers);
     }
 
     private static boolean matchesTexture(final String path, final String[] prefixes) {
@@ -155,7 +179,7 @@ public final class BedrockEntityResources {
     }
 
     private static String entityIdentifier(final byte[] bytes) {
-        final var nativeEntity = com.google.gson.JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
+        final var nativeEntity = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
                 .getAsJsonObject().getAsJsonObject("minecraft:client_entity");
         return nativeEntity == null ? "" : nativeEntity.getAsJsonObject("description").get("identifier").getAsString();
     }
@@ -167,6 +191,7 @@ public final class BedrockEntityResources {
         ACTORS.values().forEach(result -> result.cancel(false));
         ACTORS.clear();
         ENTITY_IDENTIFIERS.clear();
+        CONTROLLER_NAMES.clear();
         BedrockActorDependencies.clear();
     }
 }
