@@ -117,7 +117,7 @@ final class BedrockSkinImages {
     /** Converts pixels to NativeImage ABGR order with one bulk sRGB read, the same values as per-pixel getRGB. */
     static int[] abgrPixels(final BufferedImage image) {
         final int width = image.getWidth();
-        final int[] pixels = image.getRGB(0, 0, width, image.getHeight(), null, 0, width);
+        final int[] pixels = readPixels(image, 0, image.getHeight(), null);
         for (int index = 0; index < pixels.length; index++) {
             final int argb = pixels[index];
             pixels[index] = (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
@@ -152,13 +152,20 @@ final class BedrockSkinImages {
         return Objects.equals(first, second);
     }
 
+    private static int[] readPixels(final BufferedImage image, final int y, final int height, final int[] target) {
+        // Bedrock decodes straight ARGB. Raster reads also respect subimage offsets and scanline strides.
+        if (image.getType() == BufferedImage.TYPE_INT_ARGB)
+            return (int[]) image.getRaster().getDataElements(0, y, image.getWidth(), height, target);
+        return image.getRGB(0, y, image.getWidth(), height, target, 0, image.getWidth());
+    }
+
     private static boolean samePixels(final BufferedImage first, final BufferedImage second) {
         if (first.getWidth() != second.getWidth() || first.getHeight() != second.getHeight()) return false;
         final int width = first.getWidth();
         final int[] firstRow = new int[width], secondRow = new int[width];
         for (int y = 0; y < first.getHeight(); y++) {
-            first.getRGB(0, y, width, 1, firstRow, 0, width);
-            second.getRGB(0, y, width, 1, secondRow, 0, width);
+            readPixels(first, y, 1, firstRow);
+            readPixels(second, y, 1, secondRow);
             if (!Arrays.equals(firstRow, secondRow)) return false;
         }
         return true;

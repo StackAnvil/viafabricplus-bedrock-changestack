@@ -95,6 +95,20 @@ class BedrockSkinImagesTest {
     }
 
     @Test
+    void croppedSkinsCompareAndUploadOnlyTheVisiblePixelsAcrossLayouts() {
+        final BufferedImage atlas = new BufferedImage(6, 5, BufferedImage.TYPE_INT_ARGB);
+        final BufferedImage crop = atlas.getSubimage(2, 1, 2, 2);
+        final BufferedImage copy = new BufferedImage(2, 2, BufferedImage.TYPE_4BYTE_ABGR);
+        atlas.setRGB(0, 0, 0xFFFFFFFF);
+        atlas.setRGB(3, 2, 0x80123456);
+        copy.setRGB(1, 1, 0x80123456);
+        assertTrue(BedrockSkinImages.sameSkin(crop, copy));
+        assertArrayEquals(new int[]{0, 0, 0, 0x80563412}, BedrockSkinImages.abgrPixels(crop));
+        atlas.setRGB(3, 2, 0x81123456);
+        assertFalse(BedrockSkinImages.sameSkin(crop, copy));
+    }
+
+    @Test
     void repeatedSkinTransportsMatchByPixelsAndEveryOtherSkinValue() {
         final SkinData skin = skin(0xFF336699, 0x80FFFFFF, 2F, "{}");
         assertTrue(BedrockSkinImages.sameSkin(skin, skin(0xFF336699, 0x80FFFFFF, 2F, "{}")),
