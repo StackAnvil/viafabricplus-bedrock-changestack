@@ -65,6 +65,20 @@ final class BedrockResourceLibrary {
     private final Map<String, BedrockLevelSounds.Configured> levelSounds;
     private com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions materials;
 
+    // Actors share the indexes for this exact pack stack and base version, but keep their own playback state.
+    private BedrockActorAnimation.ServerResources animationResources;
+    private BedrockActorAnimation.RenderControllers renderControllers;
+
+    synchronized BedrockActorAnimation.ServerResources animationResources() throws IOException {
+        if (this.animationResources == null) this.animationResources = BedrockActorAnimation.loadAnimations(this);
+        return this.animationResources;
+    }
+
+    synchronized BedrockActorAnimation.RenderControllers renderControllers() throws IOException {
+        if (this.renderControllers == null) this.renderControllers = BedrockActorAnimation.RenderControllers.load(this);
+        return this.renderControllers;
+    }
+
     private BedrockResourceLibrary(final List<Pack> packs) throws IOException {
         this(packs, null);
     }

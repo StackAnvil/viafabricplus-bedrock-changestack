@@ -37,7 +37,7 @@ public final class BedrockActorAnimation {
     private static final Map<ResourcePackStorage, ServerResources> SERVER_RESOURCES = new WeakHashMap<>();
     private static final Map<ResourcePackStorage, Map<String, JsonObject>> ATTACHABLE_DESCRIPTIONS = new WeakHashMap<>();
 
-    private record ServerResources(Map<String, JsonObject> animations,
+    record ServerResources(Map<String, JsonObject> animations,
                                    Map<String, ControllerResource> controllers,
                                    BedrockResourceLibrary effects) {
     }
@@ -48,7 +48,7 @@ public final class BedrockActorAnimation {
             if (cached != null) return cached;
         }
         final BedrockResourceLibrary builtin = BedrockBuiltinAssets.load().library().forVersion(packs.getBaseGameVersion());
-        final ServerResources inherited = resources(builtin);
+        final ServerResources inherited = builtin.animationResources();
         final Map<String, JsonObject> animations = new LinkedHashMap<>(inherited.animations());
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>(inherited.controllers());
         // Accepted files keep their established override order, including repeated identifiers in one pack.
@@ -76,7 +76,7 @@ public final class BedrockActorAnimation {
         }
     }
 
-    private static ServerResources resources(final BedrockResourceLibrary library) throws IOException {
+    static ServerResources loadAnimations(final BedrockResourceLibrary library) throws IOException {
         final Map<String, JsonObject> animations = new LinkedHashMap<>();
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
         library.definitions("animations", "animations")
@@ -88,11 +88,26 @@ public final class BedrockActorAnimation {
         return new ServerResources(Map.copyOf(animations), Map.copyOf(controllers), library);
     }
 
+    record RenderControllers(Map<String, JsonObject> definitions, Map<String, BedrockControllerColor> colors) {
+        static final RenderControllers EMPTY = new RenderControllers(Map.of(), Map.of());
+
+        static RenderControllers load(final BedrockResourceLibrary library) throws IOException {
+            final Map<String, JsonObject> definitions = new LinkedHashMap<>();
+            final Map<String, BedrockControllerColor> colors = new LinkedHashMap<>();
+            library.definitions("render_controllers", "render_controllers").forEach((name, resource) -> {
+                final JsonObject definition = resource.value();
+                definitions.put(name, definition);
+                if (definition.get("color") instanceof JsonObject color) colors.put(name, BedrockControllerColor.read(color));
+            });
+            return new RenderControllers(Map.copyOf(definitions), Map.copyOf(colors));
+        }
+    }
+
     /** Resolve the shared server graph before the first custom entity is drawn. */
     public static void prepareServerEntities(final ResourcePackStorage packs) throws IOException {
         for (final var pack : packs.getPackStackBottomToTop()) {
             if (packs.isServerPack(pack) && !pack.content().getFilesDeep("entity/", ".json").isEmpty()) {
-                serverResources(packs).effects().definitions("render_controllers", "render_controllers");
+                serverResources(packs).effects().renderControllers();
                 return;
             }
         }
@@ -217,16 +232,9 @@ public final class BedrockActorAnimation {
         this.boneBounds = boneBounds(entity, resources);
         this.animationDefinitions = Map.copyOf(animationDefinitions);
         this.controllerDefinitions = Map.copyOf(controllerDefinitions);
-        final Map<String, JsonObject> renderControllers = new LinkedHashMap<>();
-        if (resources != null)
-            resources.definitions("render_controllers", "render_controllers")
-                    .forEach((name, definition) -> renderControllers.put(name, definition.value()));
-        this.visibility = BedrockActorVisibility.read(entity, renderControllers);
-        final Map<String, BedrockControllerColor> colors = new LinkedHashMap<>();
-        renderControllers.forEach((name, definition) -> {
-            if (definition.get("color") instanceof JsonObject color) colors.put(name, BedrockControllerColor.read(color));
-        });
-        this.controllerColors = Map.copyOf(colors);
+        final RenderControllers render = resources == null ? RenderControllers.EMPTY : resources.renderControllers();
+        this.visibility = BedrockActorVisibility.read(entity, render.definitions());
+        this.controllerColors = render.colors();
         final Map<String, String> soundAliases = new LinkedHashMap<>();
         final JsonObject sounds = entity.getAsJsonObject("sound_effects");
         if (sounds != null) {
@@ -324,7 +332,7 @@ public final class BedrockActorAnimation {
 
     static BedrockActorAnimation read(final JsonObject entity, final Map<String, String> overrides,
                                      final BedrockResourceLibrary library) throws IOException {
-        final ServerResources resources = resources(library);
+        final ServerResources resources = library.animationResources();
         return new BedrockActorAnimation(entity, overrides, resources.animations(), resources.controllers(), library);
     }
 

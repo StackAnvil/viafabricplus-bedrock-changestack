@@ -19,6 +19,32 @@ import java.util.Map;
 final class BedrockResourceLibraryTest {
 
     @Test
+    void serverOverridesStayLocalWhenActorsReuseTheBaseLibrary() throws Exception {
+        final JsonObject entity = JsonParser.parseString("""
+                {"animations":{"pose":"animation.pose"},"scripts":{"animate":["pose"]}}
+                """).getAsJsonObject();
+        final var base = BedrockResourceLibrary.withServerPacks(null, List.of(actorPack(1)));
+        final var server = BedrockResourceLibrary.withServerPacks(base, List.of(actorPack(0)));
+        for (final var library : List.of(base, server, base)) {
+            final int expected = library == base ? 1 : 0;
+            final var actor = BedrockActorAnimation.read(entity, Map.of(), library);
+            final var pose = actor.playback().sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+            assertEquals(expected, pose.get("head").position().x());
+            assertEquals(Integer.toString(expected), actor.controllerColors().get("controller.render.test").red());
+        }
+    }
+
+    private static Map<String, byte[]> actorPack(final int value) {
+        return Map.of(
+                "animations/pose.json", """
+                        {"animations":{"animation.pose":{"loop":true,"bones":{"head":{"position":[%d,0,0]}}}}}
+                        """.formatted(value).getBytes(StandardCharsets.UTF_8),
+                "render_controllers/test.json", """
+                        {"render_controllers":{"controller.render.test":{"color":{"red":%d}}}}
+                        """.formatted(value).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
     void decodesAndEmitsParticlesUsingPackRelativeTexturePaths() throws Exception {
         final var source = new java.awt.image.BufferedImage(2, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         source.setRGB(0, 0, 0xFFFF8000);
