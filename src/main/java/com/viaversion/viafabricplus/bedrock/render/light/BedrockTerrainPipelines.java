@@ -70,7 +70,7 @@ public final class BedrockTerrainPipelines {
                 .replace("void main() {", "layout(location = 5) out vec2 lightCoord;\nvoid main() {")
                 .replace(" * sample_lightmap(Sampler2, vertexData.UV2)", "")
                 .replace("vertexColor = vertexData.color;", "vertexColor = bedrock_water_color(vertexData.color, length(pos), FogRenderDistanceEnd);")
-                .replace("texCoord0 = vertexData.UV0;", "lightCoord = vec2(vertexData.UV2);\n    texCoord0 = vertexData.UV0;");
+                .replace("texCoord0 = vertexData.UV0;", "lightCoord = vertexData.UV2;\n    texCoord0 = vertexData.UV0;");
     }
 
     /**

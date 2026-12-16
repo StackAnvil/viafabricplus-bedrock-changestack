@@ -59,7 +59,7 @@ public final class BedrockTerrainLight {
     }
 
     /**
-     * Moves Java light coordinates (16 per level) to where Java's sampler, uv / 256 + 1 / 32, reads the native
+     * Moves packed light coordinates (16 per level) to where Sodium's sampler, (uv + 8) / 256, reads the native
      * coordinate level / 15. Levels 0 and 15 land on the edge texels, like native clamp-to-edge sampling.
      */
     public static int sampleCoords(final int lightCoords) {

@@ -33,8 +33,8 @@ final class BedrockTerrainPixelLightGpuTest {
             // Red steps from 0 to 255 between block texels 12 and 13 of the image.
             final ByteBuffer light = stack.calloc(16 * 16 * 4);
             for (int sky = 0; sky < 16; sky++) for (int block = 13; block < 16; block++) light.put((sky * 16 + block) * 4, (byte) -1);
-            final int left = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(12, 0));
-            final int right = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(13, 0));
+            final int left = LightCoordsUtil.pack(12, 0);
+            final int right = LightCoordsUtil.pack(13, 0);
             final ByteBuffer quad = stack.calloc(4 * VERTEX);
             for (final float[] corner : new float[][] {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
                 vertex(quad, corner[0], corner[1], 0, 1, corner[0] < 0 ? left : right);
@@ -61,7 +61,7 @@ final class BedrockTerrainPixelLightGpuTest {
         try (final var stack = MemoryStack.stackPush()) {
             final ByteBuffer light = stack.calloc(16 * 16 * 4);
             for (int i = 0; i < light.capacity(); i++) light.put(i, (byte) -1);
-            final int full = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(15, 15));
+            final int full = LightCoordsUtil.pack(15, 15);
             final float[] alphas = {
                 ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, true, BedrockWaterSurface.SURFACE_TRANSPARENCY)) / 255F,
                 ARGB.alpha(BedrockWaterSurface.color(0xFF44AFF5, false, BedrockWaterSurface.SURFACE_TRANSPARENCY)) / 255F,
@@ -91,11 +91,11 @@ final class BedrockTerrainPixelLightGpuTest {
         }
     }
 
-    private static final int VERTEX = 32;
+    private static final int VERTEX = 30;
 
     private static void vertex(final ByteBuffer buffer, final float x, final float y, final float z, final float alpha, final int light) {
         buffer.putFloat(x).putFloat(y).putFloat(z).putFloat(1).putFloat(1).putFloat(1).putFloat(alpha)
-            .putShort((short) (light & 0xFFFF)).putShort((short) (light >>> 16));
+            .put((byte) light).put((byte) (light >>> 16));
     }
 
     /** Draws triangles or a fan of 4 vertices through the terrain shaders and reads back the RGBA pixels. */
@@ -137,7 +137,8 @@ final class BedrockTerrainPixelLightGpuTest {
                 glVertexAttribPointer(1, 4, GL_FLOAT, false, VERTEX, 12);
                 glVertexAttrib2f(2, .5F, .5F);
                 glEnableVertexAttribArray(3);
-                glVertexAttribIPointer(3, 2, GL_SHORT, VERTEX, 28);
+                // Java 26.4 terrain decodes both light bytes as normalized RG8.
+                glVertexAttribPointer(3, 2, GL_UNSIGNED_BYTE, true, VERTEX, 28);
 
                 glActiveTexture(GL_TEXTURE2);
                 image(target, width, height, null, GL_NEAREST);

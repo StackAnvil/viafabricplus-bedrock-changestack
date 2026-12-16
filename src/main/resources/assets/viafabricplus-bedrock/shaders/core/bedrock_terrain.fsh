@@ -2,7 +2,9 @@
 #extension GL_ARB_separate_shader_objects : require
 
 // Java's core/terrain fragment shader, except that it samples the light image per fragment, like native classic
-// terrain, with the coordinate that Java's sample_lightmap would read at a vertex.
+// terrain, using the interpolated block and sky levels.
+
+#include <viafabricplus-bedrock:bedrock_terrain_light.glsl>
 
 #include <minecraft:fog.glsl>
 #include <minecraft:globals.glsl>
@@ -42,7 +44,7 @@ vec4 calculateFinalColor(vec4 color) {
 void main() {
     vec4 light = vec4(1.0);
     #ifndef OIT_ALPHA_ONLY
-    light = texture(Sampler2, clamp(lightCoord / 256.0 + 0.5 / 16.0, vec2(0.5 / 16.0), vec2(15.5 / 16.0)));
+    light = bedrock_terrain_light(Sampler2, lightCoord);
     #endif
     vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize)) * vertexColor * light;
     #ifndef OIT_ALPHA_ONLY

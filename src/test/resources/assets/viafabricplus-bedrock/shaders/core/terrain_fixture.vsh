@@ -16,7 +16,7 @@
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec4 Color;
 layout(location = 2) in vec2 UV0;
-layout(location = 3) in ivec2 UV2;
+layout(location = 3) in vec2 UV2;
 #ifdef MULTIDRAW_TERRAIN
 layout(location = 4) in ivec3 ChunkPosition;
 layout(location = 5) in float ChunkVisibility;
@@ -36,7 +36,7 @@ void main() {
     sphericalVertexDistance = fog_spherical_distance(pos);
     cylindricalVertexDistance = fog_cylindrical_distance(pos);
     vertexColor = bedrock_water_color(Color, length(pos), FogRenderDistanceEnd);
-    lightCoord = vec2(UV2);
+    lightCoord = UV2;
     texCoord0 = UV0;
 
     const float chunkFullyVisibleRange = 16.0;

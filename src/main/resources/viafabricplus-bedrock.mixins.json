@@ -185,7 +185,6 @@
     "compat.indigo.MixinIndigoTerrainQuadSplit",
     "compat.sodium.MixinSodiumQuadFace",
     "compat.sodium.MixinSodiumTerrainQuadSplit",
-    "features.render.MixinBedrockTerrainLightCoords",
     "compat.sodium.MixinSodiumTerrainLightCoords",
     "features.render.MixinBedrockTerrainPixelLight",
     "compat.sodium.MixinSodiumTerrainPixelLight",

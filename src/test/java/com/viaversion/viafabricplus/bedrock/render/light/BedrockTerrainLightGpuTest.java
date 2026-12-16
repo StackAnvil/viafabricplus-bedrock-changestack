@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.opengl.GL33C.*;
 
 /**
- * Samples the classic Overworld light image through vanilla sample_lightmap, as Java terrain does, at the coordinates
+ * Samples the classic Overworld light image through the terrain shader helper at the normalized coordinates
  * that section meshes carry in Bedrock sessions. The expected bytes are light-image values that paired 1.26.60.5 Fancy
  * frames give for white concrete on uniform block light without sky light: frame pixel divided by the full-light pixel.
  */
@@ -56,8 +56,8 @@ final class BedrockTerrainLightGpuTest {
                 glBindTexture(GL_TEXTURE_2D, lightmap);
                 glUniform1i(glGetUniformLocation(sampler, "Sampler2"), 0);
                 for (int i = 0; i < NATIVE.length; i++) {
-                    final int coords = BedrockTerrainLight.sampleCoords(LightCoordsUtil.pack(NATIVE[i][0], 0));
-                    glUniform2i(glGetUniformLocation(sampler, "Coords[" + i + "]"), coords & 0xFFFF, coords >>> 16);
+                    final int coords = LightCoordsUtil.pack(NATIVE[i][0], 0);
+                    glUniform2f(glGetUniformLocation(sampler, "Coords[" + i + "]"), (coords & 0xFF) / 255F, (coords >>> 16) / 255F);
                 }
                 glDrawArrays(GL_TRIANGLES, 0, 3);
                 final ByteBuffer pixels = stack.malloc(NATIVE.length * 4);
@@ -87,15 +87,15 @@ final class BedrockTerrainLightGpuTest {
         return """
             #version 330
             #extension GL_ARB_separate_shader_objects : require
-            """ + resource("/assets/minecraft/shaders/include/sample_lightmap.glsl") + """
+            """ + resource("/assets/viafabricplus-bedrock/shaders/include/bedrock_terrain_light.glsl") + """
 
             uniform sampler2D Sampler2;
-            uniform ivec2 Coords[%d];
+            uniform vec2 Coords[%d];
             layout(location = 0) in vec2 texCoord;
             layout(location = 0) out vec4 fragColor;
 
             void main() {
-                fragColor = vec4(sample_lightmap(Sampler2, Coords[int(gl_FragCoord.x)]).rgb, 1.0);
+                fragColor = vec4(bedrock_terrain_light(Sampler2, Coords[int(gl_FragCoord.x)]).rgb, 1.0);
             }
             """.formatted(NATIVE.length);
     }
