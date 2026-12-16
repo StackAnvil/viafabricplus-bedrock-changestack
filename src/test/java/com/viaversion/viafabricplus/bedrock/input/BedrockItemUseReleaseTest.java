@@ -41,6 +41,7 @@ final class BedrockItemUseReleaseTest {
     void mouseUpReleasesNativeShooterOnceWithoutAJavaUseCycle() throws Exception {
         final var game = mock(Minecraft.class);
         final var player = mock(LocalPlayer.class);
+        when(player.getOffhandItem()).thenReturn(ItemStack.EMPTY);
         final var mode = mock(MultiPlayerGameMode.class);
         final var inventory = mock(Inventory.class);
         Minecraft.class.getField("player").set(game, player);

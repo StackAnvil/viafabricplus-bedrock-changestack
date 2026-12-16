@@ -74,6 +74,33 @@ final class ItemUseStateTest {
     }
 
     @Test
+    void unusedMainHandPassesTheHoldToOffhandFoodUntilRelease() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND));
+        input.airResult(false, true, false, true);
+        assertTrue(input.admitOffhandFood(1_000_000_000L, false));
+        assertFalse(input.frameReady(1_100_000_000L));
+        assertTrue(input.frameReady(2_600_000_000L));
+        assertTrue(input.admitAirUse(2_600_000_000L, InteractionHand.MAIN_HAND));
+        input.airResult(false, true, false, true);
+        assertTrue(input.admitOffhandFood(2_600_000_000L, false));
+
+        input.release();
+        assertTrue(input.admitAirUse(3_000_000_000L, InteractionHand.MAIN_HAND));
+        input.airResult(true, true, false, true);
+        assertFalse(input.admitOffhandFood(3_000_000_000L, false));
+    }
+
+    @Test
+    void emptyMainHandRepeatsOnlyTheOffhandFoodAfterItsDeadline() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitOffhandFood(1_000_000_000L, true));
+        assertFalse(input.admitOffhandFood(1_010_000_000L, true));
+        assertFalse(input.admitAirUse(2_600_000_000L, InteractionHand.OFF_HAND));
+        assertTrue(input.admitOffhandFood(2_600_000_000L, true));
+    }
+
+    @Test
     void projectileHoldKeepsAirRoutingAfterSwitchingToAnOrdinaryBlock() {
         final var input = new ItemUseState();
         assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND));

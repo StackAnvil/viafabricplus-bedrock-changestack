@@ -20,6 +20,7 @@ public final class ItemUseState {
     private int releaseSlot = -1;
     private String releaseDefinition;
     private boolean airActive;
+    private boolean offhandFood;
     private boolean airAttempted;
     private long airStartedAt;
     private boolean blockActive;
@@ -52,9 +53,26 @@ public final class ItemUseState {
         return true;
     }
 
+    public boolean admitOffhandFood(final long now, final boolean emptyMainHand) {
+        if (emptyMainHand && !this.blockActive && (!this.airActive || this.offhandFood) && this.canAttempt(now)) {
+            this.recordAirUse(now);
+            this.offhandFood = true;
+            this.airActive = true;
+            return true;
+        }
+        return !emptyMainHand && this.offhandFood;
+    }
+
     public void airResult(final boolean activeUse, final boolean retainedItem, final boolean retainsAirUse) {
+        this.airResult(activeUse, retainedItem, retainsAirUse, false);
+    }
+
+    public void airResult(final boolean activeUse, final boolean retainedItem, final boolean retainsAirUse, final boolean canEatFromOffhand) {
         if (!this.airActive) {
             this.airActive = activeUse || retainedItem && retainsAirUse;
+            // An ordinary item such as a stick passes use to food in the other hand.
+            this.offhandFood = !this.airActive && canEatFromOffhand;
+            this.airActive |= this.offhandFood;
             this.blockActive = !this.airActive;
         }
     }
@@ -201,6 +219,7 @@ public final class ItemUseState {
 
     public void release() {
         this.airActive = false;
+        this.offhandFood = false;
         this.loadedCrossbowHold = false;
         this.cancelPlacement();
     }

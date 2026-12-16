@@ -41,6 +41,7 @@ final class BedrockItemUseFluidPickupTest {
     void aHeldUseWaitsTheBuildDelayAfterABucketPicksUpWater() throws Exception {
         final var game = mock(Minecraft.class);
         final var player = mock(LocalPlayer.class);
+        when(player.getOffhandItem()).thenReturn(ItemStack.EMPTY);
         Minecraft.class.getField("player").set(game, player);
         Minecraft.class.getField("gameMode").set(game, mock(MultiPlayerGameMode.class));
         when(game.getConnection()).thenReturn(mock(ClientPacketListener.class));

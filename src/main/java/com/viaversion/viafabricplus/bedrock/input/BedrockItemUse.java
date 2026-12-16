@@ -83,6 +83,9 @@ public final class BedrockItemUse {
         if (predicate == null) {
             return INPUT.admitLegacyAirUse(System.nanoTime(), hand, item.has(DataComponents.FOOD), held && item.getItem() instanceof BlockItem, canConsume);
         }
+        if (hand == InteractionHand.OFF_HAND && item.has(DataComponents.FOOD) && canConsume) {
+            return INPUT.admitOffhandFood(System.nanoTime(), Minecraft.getInstance().player.getMainHandItem().isEmpty());
+        }
         final boolean admitted = INPUT.admitAirUse(System.nanoTime(), hand);
         if (admitted && hand == InteractionHand.MAIN_HAND) {
             pendingAirPredicate = predicate;
@@ -120,7 +123,10 @@ public final class BedrockItemUse {
         }
         pendingReleaseDefinition = null;
         if (hand == InteractionHand.MAIN_HAND && pendingAirPredicate != null && bedrockConnection()) {
-            INPUT.airResult(Minecraft.getInstance().player.isUsingItem() || pendingFoodUse, pendingAirItem, pendingAirPredicate);
+            final ItemStack other = player.getOffhandItem();
+            final var consumable = other.get(DataComponents.CONSUMABLE);
+            final boolean canEat = other.has(DataComponents.FOOD) && consumable != null && consumable.canConsume(player, other);
+            INPUT.airResult(player.isUsingItem() || pendingFoodUse, pendingAirItem, pendingAirPredicate, canEat);
         }
         pendingAirPredicate = null;
         predictedItem = ItemStack.EMPTY;
