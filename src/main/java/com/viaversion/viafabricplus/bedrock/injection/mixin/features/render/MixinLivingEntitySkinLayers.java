@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -44,6 +45,8 @@ public abstract class MixinLivingEntitySkinLayers {
             final Operation<Void> original) {
         int itemLight = light;
         if (state instanceof AvatarRenderState avatar) {
+            if (layer instanceof HumanoidArmorLayer<?, ?, ?>
+                    && ((BedrockPlayerAttachables.State) avatar).bedrockArmorHidden()) return;
             final var flags = BedrockPlayerSkins.options(avatar.skin).rendering();
             final boolean attachables = flags.getOrDefault("enable_attachables", true);
             if ((layer instanceof HumanoidArmorLayer<?, ?, ?> || layer instanceof WingsLayer<?, ?>)

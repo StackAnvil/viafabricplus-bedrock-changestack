@@ -203,6 +203,7 @@
     "features.render.MixinBedrockRidingPosition",
     "features.render.MixinEntityRenderDispatcher",
     "features.render.MixinMinecraftSkinLifecycle",
+    "features.render.MixinArmorDamage",
     "features.render.MixinLivingEntitySkinLayers",
     "features.render.MixinLivingEntityRenderer",
     "features.render.MixinLivingEntityBodyRotation",

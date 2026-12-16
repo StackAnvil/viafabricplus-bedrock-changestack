@@ -25,6 +25,16 @@ import org.junit.jupiter.api.Test;
 
 final class BedrockEquippedAttachableTest {
     @Test
+    void hiddenArmorKeepsWingsHeadsPumpkinsAndHeldItemsVisible() {
+        assertTrue(BedrockPlayerAttachables.hiddenEquipment(true, "minecraft:iron_chestplate", EquipmentSlot.CHEST));
+        assertFalse(BedrockPlayerAttachables.hiddenEquipment(true, "minecraft:elytra", EquipmentSlot.CHEST));
+        assertFalse(BedrockPlayerAttachables.hiddenEquipment(true, "minecraft:iron_helmet", EquipmentSlot.MAINHAND));
+        for (final String item : List.of("minecraft:zombie_head", "minecraft:skeleton_skull", "minecraft:carved_pumpkin")) {
+            assertFalse(BedrockPlayerAttachables.hiddenEquipment(true, item, EquipmentSlot.HEAD));
+        }
+    }
+
+    @Test
     void reservesTheBannerAtlasForVisiblePatternsOrBaseColor() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();

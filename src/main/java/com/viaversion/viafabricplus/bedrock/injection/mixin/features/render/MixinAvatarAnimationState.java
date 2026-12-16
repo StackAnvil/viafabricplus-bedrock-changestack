@@ -20,6 +20,15 @@ import java.util.Map;
 
 @Mixin(AvatarRenderState.class)
 public abstract class MixinAvatarAnimationState implements BedrockPlayerAnimationState, BedrockPlayerAttachables.State {
+    @Unique private boolean bedrock$armorHidden;
+
+    @Override
+    public boolean bedrockArmorHidden() { return this.bedrock$armorHidden; }
+
+    @Override
+    public void bedrockArmorHidden(final boolean hidden) { this.bedrock$armorHidden = hidden; }
+
+
     @Unique private BedrockActorAnimation.Visibility bedrock$bodyVisibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
 
     @Override

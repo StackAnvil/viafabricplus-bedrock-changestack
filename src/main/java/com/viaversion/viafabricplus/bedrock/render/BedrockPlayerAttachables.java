@@ -41,6 +41,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.joml.Matrix4f;
@@ -362,11 +363,25 @@ public final class BedrockPlayerAttachables {
         } catch (IOException invalid) { throw new IllegalArgumentException("Invalid native binding", invalid); }
     }
 
+    public static boolean armorHidden(final Avatar entity) {
+        final var actor = BedrockActorState.state(entity.getUUID());
+        return actor != null && actor.flags().contains(ActorFlags.HIDE_ARMOR)
+                && entity instanceof DamageState damage && entity.tickCount >= damage.bedrockArmorRevealUntil();
+    }
+
+    static boolean hiddenEquipment(final boolean armor, final String identifier, final EquipmentSlot slot) {
+        if (!armor || slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) return false;
+        return !"minecraft:elytra".equals(identifier) && !"minecraft:carved_pumpkin".equals(identifier)
+                && (identifier == null || !identifier.endsWith("_head") && !identifier.endsWith("_skull"));
+    }
+
     private static boolean admits(final Avatar entity, final EquipmentSlot slot, final ItemStack stack, final boolean firstPerson,
                                   final Map<String, Boolean> rendering) {
         final var item = BedrockItemMetadata.get(stack == null ? null : stack.get(DataComponents.CUSTOM_DATA));
         final List<String> tags = item.animation().tags();
-        return admits(slot, armor(item.identifier(), tags, item.animation().wearableArmor()), tags.contains(TRANSPARENT_TAG), firstPerson, entity.isSpectator(), rendering);
+        final boolean armor = armor(item.identifier(), tags, item.animation().wearableArmor());
+        if (hiddenEquipment(armor, item.identifier(), slot) && armorHidden(entity)) return false;
+        return admits(slot, armor, tags.contains(TRANSPARENT_TAG), firstPerson, entity.isSpectator(), rendering);
     }
 
     /**
@@ -557,7 +572,14 @@ public final class BedrockPlayerAttachables {
         BedrockShieldPatterns.clear();
     }
 
+    public interface DamageState {
+        int bedrockArmorRevealUntil();
+    }
+
     public interface State {
+        boolean bedrockArmorHidden();
+        void bedrockArmorHidden(boolean hidden);
+
         List<Surface> bedrockAttachables();
         void bedrockAttachables(List<Surface> surfaces);
     }

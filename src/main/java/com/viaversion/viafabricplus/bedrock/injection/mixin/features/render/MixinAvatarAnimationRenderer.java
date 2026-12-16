@@ -48,6 +48,7 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
         // Client skin mods can override getSkin() after this add-on. Restore the installed Bedrock skin by UUID
         // so the renderer, first-person hand and texture lookups all read the same identity.
         state.skin = BedrockPlayerSkins.skin(entity.getUUID(), state.skin);
+        ((BedrockPlayerAttachables.State) state).bedrockArmorHidden(BedrockPlayerAttachables.armorHidden(entity));
         BedrockPlayerSkins.extractPitch(entity, state, partialTick);
         BedrockGuiActorContext.extracted(state);
         // The pose and every attachable read the same actor queries, so extract them once per avatar frame.
