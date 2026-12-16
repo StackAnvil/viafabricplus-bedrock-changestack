@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEquipmentResources;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -32,7 +33,17 @@ public final class BedrockActorResources {
      */
     public static void prepare(final ResourceManager resources) {
         clear();
-        preparing = CompletableFuture.supplyAsync(() -> read(resources), Util.backgroundExecutor());
+        preparing = CompletableFuture.supplyAsync(() -> {
+            final ResourcePackStorage accepted = read(resources);
+            if (accepted != null) {
+                try {
+                    BedrockActorAnimation.prepareServerEntities(accepted);
+                } catch (IOException | RuntimeException invalid) {
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not prepare server entity animations", invalid);
+                }
+            }
+            return accepted;
+        }, Util.backgroundExecutor());
     }
 
     /** Called on the Minecraft thread. Reading accepted assets never initiates account sign-in. */

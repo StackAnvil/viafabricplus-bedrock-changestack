@@ -88,6 +88,16 @@ public final class BedrockActorAnimation {
         return new ServerResources(Map.copyOf(animations), Map.copyOf(controllers), library);
     }
 
+    /** Resolve the shared server graph before the first custom entity is drawn. */
+    public static void prepareServerEntities(final ResourcePackStorage packs) throws IOException {
+        for (final var pack : packs.getPackStackBottomToTop()) {
+            if (packs.isServerPack(pack) && !pack.content().getFilesDeep("entity/", ".json").isEmpty()) {
+                serverResources(packs).effects().definitions("render_controllers", "render_controllers");
+                return;
+            }
+        }
+    }
+
     public static BedrockActorAnimation serverPlayer(final ResourcePackStorage packs) throws IOException {
         return serverEntity(packs, "minecraft:player");
     }

@@ -151,7 +151,7 @@ final class BedrockServerEntityAnimationTest {
     }
 
     @Test
-    void sharesResourceParsingAcrossActorsAndReplacesItWithThePackLifetime() throws Exception {
+    void preparedAnimationsServeTheFirstActorAndExpireWithThePack() throws Exception {
         final var content = new CountingContent();
         content.putString("manifest.json", content().getString("manifest.json"));
         for (final String identifier : List.of("fixture:actor", "fixture:other")) {
@@ -167,9 +167,10 @@ final class BedrockServerEntityAnimationTest {
         content.putString("animations/actor.json", animation.formatted(1));
         final var packs = stack(content);
         content.animationReads = 0;
-        final var first = BedrockActorAnimation.serverEntity(packs, "fixture:actor").playback();
+        BedrockActorAnimation.prepareServerEntities(packs);
         final int firstReads = content.animationReads;
         assertTrue(firstReads > 0);
+        final var first = BedrockActorAnimation.serverEntity(packs, "fixture:actor").playback();
         final var second = BedrockActorAnimation.serverEntity(packs, "fixture:other").playback();
         assertEquals(firstReads, content.animationReads);
         assertEquals(1F, first.sample(0, input(0, 0)).get("root").rotation().x());
