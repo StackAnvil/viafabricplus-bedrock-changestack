@@ -35,17 +35,11 @@ public final class BedrockServersScreen extends VFPScreen {
 
     public static final Component TITLE = Component.translatable("screen.viafabricplus.bedrock_servers");
 
-    private static final int TABS_TOP = BedrockScreenLayout.TOP_BAR + 2;
-    private static final int LIST_TOP = TABS_TOP + BedrockScreenLayout.ROW + 4;
+    private static final int LIST_TOP = BedrockScreenLayout.TOP_BAR + 4;
     private static final int ROW_WIDTH = 360;
     private static final int DETAILS_MIN_WIDTH = 150;
     private static final int SECONDARY = BedrockScreenLayout.MUTED;
 
-    private enum Tab {
-        FEATURED, CREATOR
-    }
-
-    private Tab tab = Tab.FEATURED;
     private List<Server> servers = List.of();
     private final BedrockServerPings pings = new BedrockServerPings(BedrockServerStatus::ping,
         task -> Minecraft.getInstance().execute(task));
@@ -110,14 +104,6 @@ public final class BedrockServersScreen extends VFPScreen {
 
     @Override
     protected void init() {
-        final Button[] tabs = new Button[Tab.values().length];
-        for (final Tab choice : Tab.values()) {
-            tabs[choice.ordinal()] = this.addRenderableWidget(BedrockScreenLayout.selectable(Button.builder(
-                Component.translatable("bedrock_servers.viafabricplus.tab." + choice.name().toLowerCase()),
-                _ -> this.show(choice)).build(), () -> this.tab == choice));
-        }
-        final int tabsWidth = Math.min(240, this.blockWidth());
-        BedrockScreenLayout.row((this.width - tabsWidth) / 2, TABS_TOP, tabsWidth, tabs);
         this.list = this.addRenderableWidget(new ServerList(this.minecraft, this.width, this.height, LIST_TOP,
             FOOTER_HEIGHT, this.font.lineHeight * 2 + 16));
         this.list.updateSizeAndPosition(this.listWidth(), this.height - LIST_TOP - FOOTER_HEIGHT, this.listLeft(), LIST_TOP);
@@ -160,13 +146,6 @@ public final class BedrockServersScreen extends VFPScreen {
                 this.lastStatusRefresh = now;
                 this.pings.ping(this.servers);
             }
-        }
-    }
-
-    private void show(final Tab choice) {
-        if (this.tab != choice) {
-            this.tab = choice;
-            this.rebuildWidgets();
         }
     }
 
@@ -358,15 +337,13 @@ public final class BedrockServersScreen extends VFPScreen {
         private ServerList(final Minecraft minecraft, final int width, final int height, final int top,
                            final int bottom, final int entryHeight) {
             super(minecraft, width, height, top, bottom, entryHeight);
-            final List<Server> visible = BedrockServersScreen.this.servers.stream()
-                .filter(server -> server.featured() == (BedrockServersScreen.this.tab == Tab.FEATURED)).toList();
-            if (visible.isEmpty()) {
+            if (BedrockServersScreen.this.servers.isEmpty()) {
                 final String key = ViaFabricPlusBedrock.impl().account().get() == null ? "sign_in"
                     : BedrockServersScreen.this.loading ? "loading"
                     : BedrockServersScreen.this.failed ? "failed" : "empty";
                 this.addEntry(new VFPTextEntry(Component.translatable("bedrock_servers.viafabricplus." + key)));
             } else {
-                visible.forEach(server -> this.addEntry(new ServerEntry(this, server)));
+                BedrockServersScreen.this.servers.forEach(server -> this.addEntry(new ServerEntry(this, server)));
             }
         }
 

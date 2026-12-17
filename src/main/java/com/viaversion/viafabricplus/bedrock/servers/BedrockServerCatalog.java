@@ -17,7 +17,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -199,19 +198,14 @@ public final class BedrockServerCatalog {
                     }
                 }
             }
-            final boolean featured = properties.has("rank") && properties.get("rank").isJsonPrimitive()
-                && properties.get("rank").getAsJsonPrimitive().isNumber();
-            final int rank = featured ? properties.get("rank").getAsInt() : 0;
             final String experienceId = string(properties, "experienceId");
             servers.add(new Server(id, experienceId.isBlank() ? id : experienceId,
                 name, localized(object(source, "Description")), string(properties, "creatorName"),
                 string(properties, "url"), number(properties, "port", ProtocolConstants.BEDROCK_DEFAULT_PORT),
-                featured, rank, string(properties, "newsTitle"), string(properties, "news"),
+                string(properties, "newsTitle"), string(properties, "news"),
                 images.getOrDefault("icon", images.getOrDefault("thumbnail", "")),
                 images.getOrDefault("banner", ""), List.copyOf(activities)));
         }
-        servers.sort(Comparator.comparing(Server::featured).reversed()
-            .thenComparing(Comparator.comparingInt(Server::rank).reversed()));
         return List.copyOf(servers);
     }
 
@@ -251,7 +245,7 @@ public final class BedrockServerCatalog {
     }
 
     public record Server(String id, String experienceId, String name, String description, String creator, String host, int port,
-                         boolean featured, int rank, String newsTitle, String news, String icon, String banner,
+                         String newsTitle, String news, String icon, String banner,
                          List<Activity> activities) {
 
         public boolean hasAddress() {

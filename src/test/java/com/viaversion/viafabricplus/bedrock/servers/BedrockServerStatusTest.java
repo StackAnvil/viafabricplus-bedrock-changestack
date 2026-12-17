@@ -26,7 +26,7 @@ final class BedrockServerStatusTest {
         http.start();
         try {
             final var server = new BedrockServerCatalog.Server("local", "local", "Local", "", "", "127.0.0.1",
-                http.getAddress().getPort(), false, 0, "", "", "", "", List.of());
+                http.getAddress().getPort(), "", "", "", "", List.of());
             final var status = BedrockServerStatus.ping(server).get(5, TimeUnit.SECONDS);
             assertNotNull(status);
             assertEquals(2, status.players());

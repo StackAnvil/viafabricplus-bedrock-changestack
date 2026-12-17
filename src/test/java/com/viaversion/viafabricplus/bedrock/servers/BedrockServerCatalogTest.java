@@ -13,6 +13,24 @@ import static org.junit.jupiter.api.Assertions.*;
 class BedrockServerCatalogTest {
 
     @Test
+    void keepsHostedAndDirectExperiencesTogetherInCatalogOrderRegardlessOfLegacyRank() throws Exception {
+        final var response = JsonParser.parseString("""
+            {"data":{"Items":[
+              {"Id":"hosted","Title":{"NEUTRAL":"Hosted"},"DisplayProperties":{"url":"","experienceId":"world"}},
+              {"Id":"direct","Title":{"NEUTRAL":"Direct"},"DisplayProperties":{"url":"example.test","port":19132}},
+              {"Id":"legacy","Title":{"NEUTRAL":"Legacy"},"DisplayProperties":{"rank":3}}
+            ]}}
+            """).getAsJsonObject();
+
+        final var servers = BedrockServerCatalog.parse(response);
+        assertEquals(3, servers.size());
+        assertEquals("world", servers.getFirst().experienceId());
+        assertFalse(servers.getFirst().hasAddress());
+        assertEquals("example.test:19132", servers.get(1).address());
+        assertEquals("legacy", servers.getLast().experienceId());
+    }
+
+    @Test
     void creatorNetherNetJoinsKeepTheNetworkIdWithoutAnIpAddressOrPort() throws Exception {
         final var response = JsonParser.parseString("""
             {"result":{"networkProtocol":"NetherNet_JsonRpc","netherNetId":"12345678-1234-1234-1234-123456789abc",

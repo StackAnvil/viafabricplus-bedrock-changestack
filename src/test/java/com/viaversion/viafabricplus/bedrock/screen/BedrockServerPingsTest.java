@@ -25,7 +25,7 @@ final class BedrockServerPingsTest {
             return reply;
         }, Runnable::run);
         final var catalog = List.of(new Server("hive", "hive", "The Hive", "", "", "geo.hivebedrock.network", 19132,
-            true, 0, "", "", "", "", List.of()));
+            "", "", "", "", List.of()));
 
         pings.ping(catalog);
         pings.ping(catalog);
