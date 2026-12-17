@@ -47,26 +47,21 @@ if (bedrockOreUiShaper.isPresent) {
 }
 
 dependencies {
-    compileOnly("dev.kastle.netty:netty-transport-raknet:1.7.0")
-    compileOnly("net.fabricmc.fabric-api:fabric-renderer-api-v1:14.0.1+eec4cc519c")
-    // Optional integration only. EntityCulling supplies the public whitelist API.
-    compileOnly("maven.modrinth:entityculling:YuGJTeFm")
-    implementation(viaFabricPlusDependency)
-    // Optional integration only. Iris supplies these classes when installed.
-    compileOnly("maven.modrinth:iris:ZPKMScvh")
-    compileOnly("io.github.douira:glsl-transformer:3.0.0-pre3")
-    testImplementation("maven.modrinth:iris:ZPKMScvh")
     testImplementation("io.github.douira:glsl-transformer:3.0.0-pre3")
+    testImplementation("maven.modrinth:iris:ZPKMScvh")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
     testImplementation("org.lwjgl:lwjgl-egl:3.4.3")
     testImplementation("org.mockito:mockito-core:5.24.0")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
 
-    jarInJar("org.redlance.mochafloats:runtime:6.1.0") {
-        exclude(group = "io.netty")
-    }
-    // Reads the bundled resource archives, which are stored ZIPs inside xz streams.
-    jarInJar("org.tukaani:xz:1.12")
-    // Decodes the bundled sound banks, which the bundler stores as Opus.
-    jarInJar("io.github.jaredmdobson:concentus:1.0.2")
+tasks.test {
+    useJUnitPlatform()
+    maxHeapSize = "2G"
+}
+
+dependencies {
+    implementation(viaFabricPlusDependency)
 
     jarInJar(viaBedrockDependency) {
         exclude(group = "com.mojang", module = "brigadier")
@@ -76,6 +71,22 @@ dependencies {
     jarInJar(libs.minecraftauth) {
         exclude(group = "com.google.code.gson", module = "gson")
     }
+
+    compileOnly("dev.kastle.netty:netty-transport-raknet:1.7.0")
+    compileOnly("net.fabricmc.fabric-api:fabric-renderer-api-v1:14.0.1+eec4cc519c")
+    // Optional integration only. EntityCulling supplies the public whitelist API.
+    compileOnly("maven.modrinth:entityculling:YuGJTeFm")
+    // Optional integration only. Iris supplies these classes when installed.
+    compileOnly("maven.modrinth:iris:ZPKMScvh")
+    compileOnly("io.github.douira:glsl-transformer:3.0.0-pre3")
+    jarInJar("org.redlance.mochafloats:runtime:6.1.0") {
+        exclude(group = "io.netty")
+    }
+    // Reads the bundled resource archives, which are stored ZIPs inside xz streams.
+    jarInJar("org.tukaani:xz:1.12")
+    // Decodes the bundled sound banks, which the bundler stores as Opus.
+    jarInJar("io.github.jaredmdobson:concentus:1.0.2")
+
     jarInJar(libs.netty.transport.nethernet) {
         exclude(group = "io.netty")
         exclude(group = "org.bouncycastle")
@@ -89,14 +100,6 @@ dependencies {
     jarInJar("com.fasterxml.jackson.core:jackson-annotations:2.22")
     jarInJar("com.fasterxml.jackson.core:jackson-core:2.22.3")
     jarInJar("com.fasterxml.jackson.core:jackson-databind:2.22.3")
-
-    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
-
-tasks.test {
-    useJUnitPlatform()
-    maxHeapSize = "2G"
 }
 
 val bundledBedrockAssets = providers.gradleProperty("bedrockBuiltinAssets")
