@@ -25,6 +25,11 @@ import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPoseTimeline;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 import net.raphimc.viabedrock.api.model.CameraPositionState.Mode;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -151,6 +156,29 @@ public final class BedrockCameraPosition {
             case THIRD_PERSON, FREE, BOOM -> CameraType.THIRD_PERSON_BACK;
             case THIRD_PERSON_FRONT -> CameraType.THIRD_PERSON_FRONT;
         };
+    }
+
+    public record SleepingView(Vec3 position, float pitch) {
+    }
+
+    public static SleepingView sleepingView(final Minecraft client, final float partialTick) {
+        final var player = client.player;
+        if (player == null || !player.isSleeping() || client.getCameraEntity() != player
+                || !client.options.getCameraType().isFirstPerson() || !BedrockInputPermissions.isBedrockConnection()) {
+            return null;
+        }
+        final var head = player.getSleepingPos().orElse(null);
+        final var direction = player.getBedOrientation();
+        if (head == null || direction == null) return null;
+        return sleepingView(head, direction, player.getSleepTimer() + partialTick);
+    }
+
+    static SleepingView sleepingView(final BlockPos head, final Direction direction, final float ticks) {
+        // Approximate the 1.26.70.3 entry motion measured against two marked walls.
+        final float progress = Mth.smoothstep(Math.clamp(ticks / Player.SLEEP_DURATION, 0F, 1F));
+        final Vec3 position = Vec3.atBottomCenterOf(head).add(0, 1.2625 + .3 * progress, 0)
+                .relative(direction, .04 + .76 * progress);
+        return new SleepingView(position, -40F * (1F - progress));
     }
 
     public static CameraPose frame(final CameraPose normal) {

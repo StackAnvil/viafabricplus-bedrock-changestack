@@ -11,6 +11,7 @@ import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 
 import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 
@@ -42,12 +43,19 @@ public abstract class MixinBedrockCameraShake {
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void applyServerShake(final float partialTick, final CallbackInfo ci) {
-        if ((Object) this != Minecraft.getInstance().gameRenderer.mainCamera()) return;
+        final Minecraft client = Minecraft.getInstance();
+        if ((Object) this != client.gameRenderer.mainCamera()) return;
+        final var sleeping = BedrockCameraPosition.sleepingView(client, partialTick);
+        if (sleeping != null) {
+            this.setPosition(sleeping.position());
+            this.setRotation(this.yRot, sleeping.pitch());
+        }
+        final CameraType type = client.options.getCameraType();
         final CameraPose normal = CameraPose.fromDegrees(new CameraPose.Vector((float) this.position.x,
                 (float) this.position.y, (float) this.position.z), this.xRot, this.yRot,
-                this.fov, net.minecraft.client.Minecraft.getInstance().options.getCameraType() == net.minecraft.client.CameraType.FIRST_PERSON
+                this.fov, type == CameraType.FIRST_PERSON
                         ? CameraPositionState.Mode.FIRST_PERSON.ordinal()
-                        : net.minecraft.client.Minecraft.getInstance().options.getCameraType() == net.minecraft.client.CameraType.THIRD_PERSON_FRONT
+                        : type == CameraType.THIRD_PERSON_FRONT
                                 ? CameraPositionState.Mode.THIRD_PERSON_FRONT.ordinal() : CameraPositionState.Mode.THIRD_PERSON.ordinal());
         final CameraPose pose = BedrockCameraPosition.frame(normal);
         if (pose != null) {

@@ -7,6 +7,8 @@ package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.raphimc.viabedrock.api.model.CameraEase;
 import net.raphimc.viabedrock.api.model.CameraPose;
@@ -34,6 +36,23 @@ final class BedrockCameraPositionTest {
     @AfterEach
     void clear() {
         BedrockCameraPosition.clear();
+    }
+
+    @Test
+    void sleepingCameraStartsLookingUpAndSettlesBehindThePillow() {
+        final var head = new BlockPos(16, 180, 13);
+        final var entry = BedrockCameraPosition.sleepingView(head, Direction.SOUTH, 0);
+        assertEquals(-40F, entry.pitch(), 1F);
+        assertEquals(181.26, entry.position().y, .03);
+        final var entering = BedrockCameraPosition.sleepingView(head, Direction.SOUTH, 30);
+        assertEquals(-34F, entering.pitch(), 2F);
+        final var settled = BedrockCameraPosition.sleepingView(head, Direction.SOUTH, 125);
+        assertEquals(0F, settled.pitch(), .01F);
+        assertEquals(181.56, settled.position().y, .01);
+        assertEquals(14.30, settled.position().z, .02);
+        final var west = BedrockCameraPosition.sleepingView(head, Direction.WEST, 100);
+        assertEquals(15.70, west.position().x, .02);
+        assertEquals(13.50, west.position().z, .01);
     }
 
     @Test
