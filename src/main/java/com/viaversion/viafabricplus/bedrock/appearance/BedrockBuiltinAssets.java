@@ -13,7 +13,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -274,7 +276,7 @@ final class BedrockBuiltinAssets {
     static String hash(final byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+        } catch (NoSuchAlgorithmException impossible) {
             throw new AssertionError(impossible);
         }
     }
@@ -345,9 +347,9 @@ final class BedrockBuiltinAssets {
         final String[] parts = version.split("\\.");
         if (parts.length != 4
                 || !BedrockResourceLibrary.packName(
-                        "vanilla_" + String.join(".", java.util.Arrays.copyOf(parts, 3))))
+                        "vanilla_" + String.join(".", Arrays.copyOf(parts, 3))))
             throw new IOException("Invalid persona package version");
-        final String latest = "vanilla_" + String.join(".", java.util.Arrays.copyOf(parts, 3));
+        final String latest = "vanilla_" + String.join(".", Arrays.copyOf(parts, 3));
         if (!library.packNames().containsAll(List.of("vanilla", "vanilla_base", latest)))
             throw new IOException("The cache is missing the versioned vanilla resource stack");
         for (final String pack : library.packNames()) {
@@ -396,7 +398,7 @@ final class BedrockBuiltinAssets {
                         entry ->
                                 entry.getValue().length > 0
                                         && entry.getKey().startsWith("library/vanilla/" + directory)
-                                        && java.util.Arrays.stream(extensions)
+                                        && Arrays.stream(extensions)
                                                 .anyMatch(entry.getKey()::endsWith));
     }
 
@@ -406,7 +408,7 @@ final class BedrockBuiltinAssets {
                 || name.contains("\\")
                 || name.contains(":")
                 || name.contains("\0")
-                || java.util.Arrays.stream(name.split("/", -1))
+                || Arrays.stream(name.split("/", -1))
                         .anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals("..")))
             throw new IOException("Invalid persona asset path");
     }

@@ -5,13 +5,18 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 
 /** Render-controller part visibility evaluated in the animated actor's variable scope. */
 final class BedrockActorVisibility {
@@ -46,7 +51,7 @@ final class BedrockActorVisibility {
                 final List<Rule> rules = new ArrayList<>();
                 final var visibility = definition.getAsJsonArray("part_visibility");
                 if (visibility != null) {
-                    final com.google.gson.JsonArray normalized = new com.google.gson.JsonArray();
+                    final JsonArray normalized = new JsonArray();
                     int count = 0;
                     for (final var group : visibility) {
                         final JsonObject values = new JsonObject();
@@ -57,22 +62,22 @@ final class BedrockActorVisibility {
                             if (!value.isJsonNull() && !value.isJsonPrimitive())
                                 throw new IOException("Invalid actor part visibility expression");
                             values.add(entry.getKey(), value.isJsonNull()
-                                    ? new com.google.gson.JsonPrimitive(1)
+                                    ? new JsonPrimitive(1)
                                     : value.getAsJsonPrimitive().isBoolean()
-                                            ? new com.google.gson.JsonPrimitive(value.getAsBoolean() ? 1 : 0)
+                                            ? new JsonPrimitive(value.getAsBoolean() ? 1 : 0)
                                             : value);
                         }
                         normalized.add(values);
                     }
-                    final var declarations = org.cube.converter.parser.bedrock.controller.BedrockControllerParser.partVisibility(
+                    final var declarations = BedrockControllerParser.partVisibility(
                             GsonTrees.toViaVersion(normalized));
                     for (final var declaration : declarations) {
                         rules.add(new Rule(BedrockBonePattern.wildcard(declaration.pattern()),
-                                expression(new com.google.gson.JsonPrimitive(declaration.expression()))));
+                                expression(new JsonPrimitive(declaration.expression()))));
                     }
                 }
                 // A controller can pick its geometry from an array, as in "array.geometries[q.property('x')]".
-                final Map<String, List<BedrockMolang.Program>> geometryArrays = new java.util.LinkedHashMap<>();
+                final Map<String, List<BedrockMolang.Program>> geometryArrays = new LinkedHashMap<>();
                 final JsonObject arrays = definition.has("arrays") && definition.get("arrays").isJsonObject()
                         ? definition.getAsJsonObject("arrays") : null;
                 if (arrays != null && arrays.has("geometries") && arrays.get("geometries").isJsonObject()) {
@@ -92,7 +97,7 @@ final class BedrockActorVisibility {
                 if (controllers.size() > 256) throw new IOException("Too many actor render controllers");
             }
         }
-        final Map<String, String> geometries = new java.util.LinkedHashMap<>();
+        final Map<String, String> geometries = new LinkedHashMap<>();
         if (entity.has("geometry"))
             entity.getAsJsonObject("geometry").entrySet()
                     .forEach(entry -> geometries.put(entry.getKey(), entry.getValue().getAsString()));
@@ -102,7 +107,7 @@ final class BedrockActorVisibility {
     private static BedrockMolang.Program expression(final JsonElement value) throws IOException {
         return BedrockMolang.Program.parse(value != null && value.isJsonPrimitive()
                 && value.getAsJsonPrimitive().isBoolean()
-                ? new com.google.gson.JsonPrimitive(value.getAsBoolean() ? 1 : 0) : value, 1);
+                ? new JsonPrimitive(value.getAsBoolean() ? 1 : 0) : value, 1);
     }
 
     BedrockActorAnimation.Visibility sample(final BedrockMolang molang) {
@@ -113,7 +118,7 @@ final class BedrockActorVisibility {
         for (final Controller controller : this.controllers) {
             if (molang.evaluate(controller.condition, 0) == 0) continue;
             if (!controller.geometryArrays.isEmpty()) {
-                final Map<String, String[]> arrays = new java.util.HashMap<>();
+                final Map<String, String[]> arrays = new HashMap<>();
                 controller.geometryArrays.forEach((name, values) -> arrays.put(name,
                         values.stream().map(value -> molang.value(value).getAsString()).toArray(String[]::new)));
                 molang.binding("array", arrays);

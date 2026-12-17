@@ -5,18 +5,24 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorRenderType;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -27,6 +33,7 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import net.minecraft.client.renderer.texture.TextureHandle;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 
 /** Retains the native inverse-alpha mask when a shader pack replaces the actor shader. */
@@ -37,13 +44,13 @@ public final class BedrockShaderEmission {
     private static final Map<RenderType, EmissionKey> MATERIALS = new WeakHashMap<>();
     private static final Map<Identifier, Textures> TEXTURES = new HashMap<>();
     private static final Set<Identifier> FAILED = new HashSet<>();
-    private static final List<Textures> RETIRED = new java.util.ArrayList<>();
+    private static final List<Textures> RETIRED = new ArrayList<>();
     private static long nextTexture;
 
     private BedrockShaderEmission() {}
 
     private static Map<RenderPipeline, RenderPipeline> emissionPipelines() {
-        final Map<RenderPipeline, RenderPipeline> result = new java.util.concurrent.ConcurrentHashMap<>();
+        final Map<RenderPipeline, RenderPipeline> result = new ConcurrentHashMap<>();
         for (final var body : BedrockActorRenderTypes.PIPELINES) {
             final var flags = body.getShaderDefines().flags();
             if (flags.contains("USE_EMISSIVE") || flags.contains("GUI_PORTRAIT") || flags.contains("MASKED_MULTITEXTURE")
@@ -62,10 +69,10 @@ public final class BedrockShaderEmission {
         final var depth = body.getDepthStencilState();
         final var builder = RenderPipeline.builder(BedrockShaderPipelines.entitySnippet(EntityRenderPipelineVariant.EYES))
                     .withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", body.getLocation().getPath() + "_emission"))
-                    .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER1)
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
                     .withCull(body.isCull()).withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
-                    .withDepthStencilState(depth == null ? java.util.Optional.empty()
-                            : java.util.Optional.of(new com.mojang.renderpearl.api.pipeline.DepthStencilState(
+                    .withDepthStencilState(depth == null ? Optional.empty()
+                            : Optional.of(new DepthStencilState(
                             depth.writeDepth() ? BedrockActorDepth.repeated(depth.depthTest()) : depth.depthTest(), false)));
         if (body.getShaderDefines().flags().contains("PLAYER_NEAR_FADE")) builder.withShaderDefine("PLAYER_NEAR_FADE");
         return BedrockShaderPipelines.register(builder.build(), BedrockShaderPipelines.entity(EntityRenderPipelineVariant.EYES));
@@ -95,7 +102,7 @@ public final class BedrockShaderEmission {
                 final RenderType emission = RenderType.create("bedrock_emission", RenderSetup.builder(stage -> emissionPipeline(lit.nonOitPipeline))
                         .withTexture("Sampler0", textures.emissionId).useLightmap().useOverlay().createRenderSetup());
                 // Radiance bypasses the native lighting multiplier but shares its texture coordinates.
-                ((IBedrockActorRenderType) emission).bedrock$uvTransform(key.uv());
+                ((IBedrockActorRenderType) emission).viaFabricPlusBedrock$uvTransform(key.uv());
                 return List.of(new Pass(lit, false), new Pass(emission, true));
             });
         } catch (IOException | RuntimeException invalid) {
@@ -189,7 +196,7 @@ public final class BedrockShaderEmission {
         private final int width, height;
         private final Identifier litId, emissionId;
         private final BedrockDynamicTexture lit, emission;
-        private final Map<EmissionKey, List<Pass>> passes = new java.util.LinkedHashMap<>(16, .75F, true) {
+        private final Map<EmissionKey, List<Pass>> passes = new LinkedHashMap<>(16, .75F, true) {
             @Override
             protected boolean removeEldestEntry(final Map.Entry<EmissionKey, List<Pass>> eldest) {
                 return this.size() > 256;
@@ -207,7 +214,7 @@ public final class BedrockShaderEmission {
             this.emission = new BedrockDynamicTexture("Bedrock emitted radiance", width, height, false);
         }
 
-        private void release(final net.minecraft.client.renderer.texture.TextureManager manager) {
+        private void release(final TextureManager manager) {
             manager.release(this.litId);
             manager.release(this.emissionId);
         }

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
@@ -14,6 +15,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
@@ -29,6 +31,7 @@ import java.util.IdentityHashMap;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** A menu model retaining the authored hierarchy, including root and waist pivots. */
 public final class BedrockAnimatedModel {
@@ -38,7 +41,7 @@ public final class BedrockAnimatedModel {
     private final Map<ModelPart, String> names = new HashMap<>();
     private List<ModelPart> allParts;
     private Map<ModelPart, List<ModelPart>> surfaces;
-    private com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility appliedVisibility;
+    private BedrockActorAnimation.Visibility appliedVisibility;
     private List<BedrockPlayerControllers.Visibility> appliedRules;
     private final Map<ModelPart, ModelPart> parents = new HashMap<>();
     private final Set<ModelPart> entityRelative = new HashSet<>();
@@ -83,16 +86,16 @@ public final class BedrockAnimatedModel {
         return BedrockModelLocators.transform(this.global(bone, new HashMap<>()), locator);
     }
 
-    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position, final float yaw) {
+    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final Vec3 position, final float yaw) {
         return this.worldLocator(locator, position, yaw, 1F);
     }
 
-    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position,
+    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final Vec3 position,
                           final float yaw, final float scale) {
         return this.worldLocator(locator, position, yaw, scale, new BedrockBoneAnimation.Vector(1, 1, 1));
     }
 
-    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final net.minecraft.world.phys.Vec3 position,
+    Matrix4f worldLocator(final BedrockModelLocators.Locator locator, final Vec3 position,
                           final float yaw, final float scale, final BedrockBoneAnimation.Vector scriptScale) {
         final Matrix4f local = this.locatorTransform(locator);
         if (local == null) return null;
@@ -126,7 +129,7 @@ public final class BedrockAnimatedModel {
                 });
     }
 
-    void visibility(final com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Visibility visibility) {
+    void visibility(final BedrockActorAnimation.Visibility visibility) {
         // Part visibility usually repeats from frame to frame, and matching every bone against every rule is not free.
         if (visibility.equals(this.appliedVisibility)) return;
         this.appliedVisibility = visibility;
@@ -321,7 +324,7 @@ public final class BedrockAnimatedModel {
     }
 
     // Animation channels name the same bones on every frame.
-    private static final Map<String, String> NORMALIZED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, String> NORMALIZED = new ConcurrentHashMap<>();
 
     private static String normalize(final String name) {
         final String cached = NORMALIZED.get(name);

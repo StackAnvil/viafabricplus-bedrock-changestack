@@ -18,13 +18,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Cat.class)
 public abstract class MixinBedrockCatAnimation implements IBedrockCatAnimation {
     @Unique
-    private final BedrockCatAnimation bedrock$catAnimation = new BedrockCatAnimation();
+    private final BedrockCatAnimation viaFabricPlusBedrock$catAnimation = new BedrockCatAnimation();
 
     @Override
-    public BedrockCatAnimation bedrock$catAnimation() { return this.bedrock$catAnimation; }
+    public BedrockCatAnimation viaFabricPlusBedrock$catAnimation() { return this.viaFabricPlusBedrock$catAnimation; }
 
     @Inject(method = "tick", at = @At("TAIL"))
-    private void bedrock$tickNativeVariables(final CallbackInfo ci) {
-        this.bedrock$catAnimation.tick(BedrockActorState.state(((Cat) (Object) this).getUUID()));
+    private void viaFabricPlusBedrock$tickNativeVariables(final CallbackInfo ci) {
+        this.viaFabricPlusBedrock$catAnimation.tick(BedrockActorState.state(((Cat) (Object) this).getUUID()));
     }
 }

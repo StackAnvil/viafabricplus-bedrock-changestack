@@ -12,8 +12,10 @@ import java.io.IOException;
 import java.util.Arrays;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageTypeSpecifier;
 import javax.imageio.metadata.IIOMetadataNode;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,7 +31,7 @@ class OreUiAnimationTest {
             for (int i = 0; i < pixels.length; i++) {
                 final var image = new BufferedImage(2, 1, BufferedImage.TYPE_BYTE_INDEXED, colors);
                 image.getRaster().setSamples(0, 0, 2, 1, 0, pixels[i]);
-                final var metadata = writer.getDefaultImageMetadata(javax.imageio.ImageTypeSpecifier.createFromRenderedImage(image), null);
+                final var metadata = writer.getDefaultImageMetadata(ImageTypeSpecifier.createFromRenderedImage(image), null);
                 final var tree = (IIOMetadataNode) metadata.getAsTree("javax_imageio_gif_image_1.0");
                 final var control = (IIOMetadataNode) tree.getElementsByTagName("GraphicControlExtension").item(0);
                 control.setAttribute("disposalMethod", disposal[i]); control.setAttribute("delayTime", Integer.toString((i + 1) * 10));
@@ -64,7 +66,7 @@ class OreUiAnimationTest {
     @Test void decodesTheAcquiredNativeSpinnerWithoutReplacingItsFramesOrDurations() throws Exception {
         final var assets = OreUiAssets.bundled();
         final String path = "hbui/assets/animation-074ed0ba8c16bb30e36c.gif";
-        org.junit.jupiter.api.Assumptions.assumeTrue(assets.images().contains(path), "Regenerated native OreUI images are required");
+        Assumptions.assumeTrue(assets.images().contains(path), "Regenerated native OreUI images are required");
         final var animation = OreUiAnimation.decode(assets.image(path));
         assertEquals(28, animation.width()); assertEquals(28, animation.height());
         assertEquals(10, animation.frames().size()); assertEquals(1000, animation.durationMillis());

@@ -16,6 +16,7 @@ import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -294,7 +295,7 @@ final class VehiclePredictionSessionTest {
             this.session.accept(this.listener, this.context);
         }
 
-        net.raphimc.viabedrock.api.model.VehiclePrediction sample(final long frame) {
+        VehiclePrediction sample(final long frame) {
             return this.session.sample(this.listener, this.player, this.actor, frame);
         }
     }

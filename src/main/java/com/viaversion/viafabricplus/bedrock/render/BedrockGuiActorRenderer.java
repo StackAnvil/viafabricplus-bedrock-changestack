@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -37,7 +39,7 @@ public final class BedrockGuiActorRenderer extends EntityRenderer<Entity, Bedroc
     private final Map<ModelKey, Model<EntityRenderState>> models = new HashMap<>();
     private final Map<String, Identifier> textures = new HashMap<>();
     private Object generation;
-    private final String textureRoot = "gui_actors/" + java.util.UUID.randomUUID() + "/";
+    private final String textureRoot = "gui_actors/" + UUID.randomUUID() + "/";
 
     public BedrockGuiActorRenderer(final EntityRendererProvider.Context context) { super(context); }
     @Override public State createRenderState() { return new State(); }
@@ -70,7 +72,7 @@ public final class BedrockGuiActorRenderer extends EntityRenderer<Entity, Bedroc
             final var geometry = appearance.model(surface.geometry());
             for (final var group : BedrockGeometry.partitionMaterials(geometry, Map.of(), surface.materials()).entrySet()) {
                 final Set<String> bones = group.getValue().stream().filter(surface::visible)
-                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                        .collect(Collectors.toUnmodifiableSet());
                 final var key = new ModelKey(surface.geometry(), bones);
                 activeModels.add(key);
                 final var model = this.models.computeIfAbsent(key, _ -> BedrockGeometry.entityModel(geometry, bones));

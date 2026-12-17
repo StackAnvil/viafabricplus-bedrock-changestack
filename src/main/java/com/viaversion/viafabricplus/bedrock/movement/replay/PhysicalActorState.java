@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.protocol.model.Position2f;
@@ -29,7 +30,7 @@ import java.util.UUID;
 public record PhysicalActorState(Entity actor, ClientLevel level, int id, UUID uuid, UUID nativeLifetime, NativeActorMessage.Snapshot metadata, boolean physical, CorrectionValues correction, PlayerModeMessage.State mode, PhysicalState state) {
     public static PhysicalActorState capture(final Entity actor) {
         final var builder = PhysicalState.builder(actor);
-        com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects.capturePhysicalValues(actor.getId(), builder);
+        BedrockMovementEffects.capturePhysicalValues(actor.getId(), builder);
         ((PhysicalStateAccess.Base) actor).captureBasePhysics(builder);
         if (actor instanceof LivingEntity) ((PhysicalStateAccess.Living) actor).captureLivingPhysics(builder);
         if (actor instanceof AgeableMob) ((PhysicalStateAccess.Age) actor).captureAgePhysics(builder);

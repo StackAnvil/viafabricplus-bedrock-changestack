@@ -38,7 +38,7 @@ public abstract class MixinSodiumWaterSurface {
     @Shadow @Final private int[] quadColors;
     @Shadow @Final private float[] brightness;
     /** Whether the top face that updateQuad prepared last may draw its underside. */
-    @Unique private boolean bedrock$topUnderside = true;
+    @Unique private boolean viaFabricPlusBedrock$topUnderside = true;
 
     // Sodium converts the colors to ABGR before this point; the change scales all three color channels alike and
     // replaces only the alpha byte, which is the top byte in both layouts.
@@ -49,7 +49,7 @@ public abstract class MixinSodiumWaterSurface {
                                     final CallbackInfo ci, final int normal, @Coerce final Object lightData) {
         final boolean nativeWater = BedrockTerrainLight.active() && fluid.is(FluidTags.WATER);
         if (direction == Direction.UP) {
-            this.bedrock$topUnderside = !nativeWater || BedrockWaterSurface.drawsTopUnderside(level.getBlockState(position.above()));
+            this.viaFabricPlusBedrock$topUnderside = !nativeWater || BedrockWaterSurface.drawsTopUnderside(level.getBlockState(position.above()));
         }
         if (!nativeWater) return;
         final boolean still;
@@ -104,7 +104,7 @@ public abstract class MixinSodiumWaterSurface {
     private void nativeTopUnderside(@Coerce final Object renderer, @Coerce final Object builder, @Coerce final Object collector,
                                     @Coerce final Object material, final BlockPos offset, @Coerce final Object quad,
                                     @Coerce final Object facing, final boolean flip, final Operation<Void> original) {
-        if (this.bedrock$topUnderside) {
+        if (this.viaFabricPlusBedrock$topUnderside) {
             original.call(renderer, builder, collector, material, offset, quad, facing, flip);
         }
     }

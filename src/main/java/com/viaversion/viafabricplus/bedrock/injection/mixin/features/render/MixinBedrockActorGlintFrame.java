@@ -20,7 +20,7 @@ public abstract class MixinBedrockActorGlintFrame {
     @Shadow @Final private Minecraft minecraft;
 
     @WrapMethod(method = "extract")
-    private void bedrock$glintFrame(final DeltaTracker delta, final boolean renderLevel, final Operation<Void> original) {
+    private void viaFabricPlusBedrock$glintFrame(final DeltaTracker delta, final boolean renderLevel, final Operation<Void> original) {
         BedrockActorGlintFrames.begin(this.minecraft.options.glintSpeed().get().floatValue(),
                 this.minecraft.options.glintStrength().get().floatValue());
         try {

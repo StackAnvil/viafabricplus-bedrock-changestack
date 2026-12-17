@@ -225,7 +225,7 @@ final class BedrockPlayerModelTest {
         attached.pose(Map.of());
         attached.bind(BedrockAnimatedModel.deformations(owner));
         final var actual = attached.locatorTransform(new BedrockModelLocators.Locator("body", 0, 0, 0, 0, 0, 0, false));
-        final var expected = new org.joml.Matrix4f().translate(owner.body.x, owner.body.y, owner.body.z)
+        final var expected = new Matrix4f().translate(owner.body.x, owner.body.y, owner.body.z)
                 .rotateZYX(owner.body.zRot, owner.body.yRot, owner.body.xRot).scale(owner.body.xScale, owner.body.yScale, owner.body.zScale);
         assertTrue(expected.equals(actual, .0001F));
     }
@@ -245,7 +245,7 @@ final class BedrockPlayerModelTest {
             """).getAsJsonObject()).playback().sample(0, Map.of());
         owner.setupAnim(state);
         final var resting = BedrockAnimatedModel.deformations(owner);
-        for (final var deformation : resting.values()) assertTrue(new org.joml.Matrix4f().equals(deformation, .0001F));
+        for (final var deformation : resting.values()) assertTrue(new Matrix4f().equals(deformation, .0001F));
 
         final var bindModel = BedrockGeometry.animatedModel(geometry, Map.of());
         final var bindBody = bindModel.locatorTransform(new BedrockModelLocators.Locator("body", 0, 0, 0, 0, 0, 0, false));
@@ -253,9 +253,9 @@ final class BedrockPlayerModelTest {
             {"bones":{"root":{"position":[0,3,0]},"body":{"rotation":[10,20,0]}}}
             """).getAsJsonObject()).playback().sample(0, Map.of());
         owner.setupAnim(state);
-        final var currentBody = new org.joml.Matrix4f().translate(owner.body.x, owner.body.y, owner.body.z)
+        final var currentBody = new Matrix4f().translate(owner.body.x, owner.body.y, owner.body.z)
                 .rotateZYX(owner.body.zRot, owner.body.yRot, owner.body.xRot).scale(owner.body.xScale, owner.body.yScale, owner.body.zScale);
-        assertTrue(currentBody.mul(new org.joml.Matrix4f(bindBody).invert())
+        assertTrue(currentBody.mul(new Matrix4f(bindBody).invert())
                 .equals(BedrockAnimatedModel.deformations(owner).get("body"), .0001F));
 
         state.pose = Map.of();

@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.movement;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -21,7 +22,7 @@ public final class BedrockFlightPhysics {
 
     public static boolean applies(final LocalPlayer player) {
         return BedrockInputPermissions.isBedrockConnection() && player.getAbilities().flying
-                && com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player && !player.isPassenger()
+                && PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == player && !player.isPassenger()
                 && BedrockMovementEffects.flightContext(player.getId()) != null;
     }
 

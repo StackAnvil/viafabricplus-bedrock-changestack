@@ -15,6 +15,7 @@ import net.irisshaders.iris.pipeline.transform.parameter.VanillaParameters;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.FloatBuffer;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -233,7 +234,7 @@ final class BedrockPlayerFadeGpuTest {
 
     private static String expand(final String source) {
         final var matcher = Pattern.compile("#include <([^:>]+):([^>]+)>").matcher(source);
-        return matcher.replaceAll(match -> java.util.regex.Matcher.quoteReplacement(expand(read("/assets/" + match.group(1) + "/shaders/include/" + match.group(2)))));
+        return matcher.replaceAll(match -> Matcher.quoteReplacement(expand(read("/assets/" + match.group(1) + "/shaders/include/" + match.group(2)))));
     }
 
     private static String resource(final String path) { return read("/assets/viafabricplus-bedrock/shaders/" + path); }

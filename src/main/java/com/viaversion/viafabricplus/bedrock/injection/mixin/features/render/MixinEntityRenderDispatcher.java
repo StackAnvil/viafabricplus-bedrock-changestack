@@ -50,20 +50,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRenderer {
 
     @Unique
-    private BedrockEntityRenderer stackanvil$bedrockRenderer;
+    private BedrockEntityRenderer viaFabricPlusBedrock$bedrockRenderer;
 
-    @Unique private BedrockWorldActorRenderer stackanvil$worldActorRenderer;
+    @Unique private BedrockWorldActorRenderer viaFabricPlusBedrock$worldActorRenderer;
 
-    @Unique private BedrockWorldActorRenderer.Culling stackanvil$culling;
+    @Unique private BedrockWorldActorRenderer.Culling viaFabricPlusBedrock$culling;
 
     @Unique
-    private BedrockGuiActorRenderer stackanvil$guiActorRenderer;
+    private BedrockGuiActorRenderer viaFabricPlusBedrock$guiActorRenderer;
 
     @Override
-    public BedrockGuiActorRenderer stackanvil$guiActorRenderer() {
-        if (this.stackanvil$guiActorRenderer == null)
+    public BedrockGuiActorRenderer viaFabricPlusBedrock$guiActorRenderer() {
+        if (this.viaFabricPlusBedrock$guiActorRenderer == null)
             throw new IllegalStateException("Native GUI actor renderer is not initialized");
-        return this.stackanvil$guiActorRenderer;
+        return this.viaFabricPlusBedrock$guiActorRenderer;
     }
 
     @WrapOperation(method = "onResourceManagerReload", at = @At(value = "INVOKE",
@@ -73,11 +73,11 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
         final Operation<Map<EntityType<?>, EntityRenderer<?, ?>>> original
     ) {
         final Map<EntityType<?>, EntityRenderer<?, ?>> renderers = original.call(context);
-        this.stackanvil$bedrockRenderer = new BedrockEntityRenderer(context);
-        if (this.stackanvil$worldActorRenderer != null) this.stackanvil$worldActorRenderer.clear();
-        this.stackanvil$worldActorRenderer = new BedrockWorldActorRenderer(context);
-        if (this.stackanvil$guiActorRenderer != null) this.stackanvil$guiActorRenderer.clear();
-        this.stackanvil$guiActorRenderer = new BedrockGuiActorRenderer(context);
+        this.viaFabricPlusBedrock$bedrockRenderer = new BedrockEntityRenderer(context);
+        if (this.viaFabricPlusBedrock$worldActorRenderer != null) this.viaFabricPlusBedrock$worldActorRenderer.clear();
+        this.viaFabricPlusBedrock$worldActorRenderer = new BedrockWorldActorRenderer(context);
+        if (this.viaFabricPlusBedrock$guiActorRenderer != null) this.viaFabricPlusBedrock$guiActorRenderer.clear();
+        this.viaFabricPlusBedrock$guiActorRenderer = new BedrockGuiActorRenderer(context);
         BedrockPlayerSkins.rendererContext(context);
         return renderers;
     }
@@ -85,9 +85,9 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     @SuppressWarnings("unchecked")
     @Inject(method = "getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("HEAD"), cancellable = true)
     private <T extends Entity> void bedrockPlayerRenderer(final T entity, final CallbackInfoReturnable<EntityRenderer<? super T, ?>> cir) {
-        if (entity instanceof Interaction interaction && this.stackanvil$bedrockRenderer != null
+        if (entity instanceof Interaction interaction && this.viaFabricPlusBedrock$bedrockRenderer != null
             && CustomEntityRenderStore.get(interaction.getUUID()) != null) {
-            cir.setReturnValue((EntityRenderer<? super T, ?>) this.stackanvil$bedrockRenderer);
+            cir.setReturnValue((EntityRenderer<? super T, ?>) this.viaFabricPlusBedrock$bedrockRenderer);
             return;
         }
         if (entity instanceof AbstractClientPlayer player) {
@@ -102,35 +102,35 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     @WrapMethod(method = "shouldRender")
     private boolean nativeWorldActorCulling(final Entity entity, final Frustum frustum, final double x, final double y, final double z,
                                             final float partialTicks, final Operation<Boolean> original) {
-        final var previous = this.stackanvil$culling;
-        this.stackanvil$culling = new BedrockWorldActorRenderer.Culling(frustum, x, y, z, partialTicks);
+        final var previous = this.viaFabricPlusBedrock$culling;
+        this.viaFabricPlusBedrock$culling = new BedrockWorldActorRenderer.Culling(frustum, x, y, z, partialTicks);
         try {
             return original.call(entity, frustum, x, y, z, partialTicks);
         } finally {
-            this.stackanvil$culling = previous;
+            this.viaFabricPlusBedrock$culling = previous;
         }
     }
 
     @SuppressWarnings("unchecked")
     @Inject(method = "getRenderer(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("RETURN"), cancellable = true)
     private <T extends Entity> void nativeWorldActor(final T entity, final CallbackInfoReturnable<EntityRenderer<? super T, ?>> callback) {
-        if (this.stackanvil$worldActorRenderer != null && this.stackanvil$worldActorRenderer.prepare(entity, (EntityRenderer<Entity, ?>) callback.getReturnValue(), this.stackanvil$culling))
-            callback.setReturnValue((EntityRenderer<? super T, ?>) this.stackanvil$worldActorRenderer);
+        if (this.viaFabricPlusBedrock$worldActorRenderer != null && this.viaFabricPlusBedrock$worldActorRenderer.prepare(entity, (EntityRenderer<Entity, ?>) callback.getReturnValue(), this.viaFabricPlusBedrock$culling))
+            callback.setReturnValue((EntityRenderer<? super T, ?>) this.viaFabricPlusBedrock$worldActorRenderer);
     }
 
     @SuppressWarnings("unchecked")
     @Inject(method = "getRenderer(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;)Lnet/minecraft/client/renderer/entity/EntityRenderer;", at = @At("HEAD"), cancellable = true)
     private <S extends EntityRenderState> void bedrockEntityRenderState(final S state, final CallbackInfoReturnable<EntityRenderer<?, ? super S>> cir) {
-        if (state instanceof BedrockWorldActorRenderer.State && this.stackanvil$worldActorRenderer != null) {
-            cir.setReturnValue((EntityRenderer<?, ? super S>) this.stackanvil$worldActorRenderer);
+        if (state instanceof BedrockWorldActorRenderer.State && this.viaFabricPlusBedrock$worldActorRenderer != null) {
+            cir.setReturnValue((EntityRenderer<?, ? super S>) this.viaFabricPlusBedrock$worldActorRenderer);
             return;
         }
-        if (state instanceof BedrockGuiActorRenderer.State && this.stackanvil$guiActorRenderer != null) {
-            cir.setReturnValue((EntityRenderer<?, ? super S>) this.stackanvil$guiActorRenderer);
+        if (state instanceof BedrockGuiActorRenderer.State && this.viaFabricPlusBedrock$guiActorRenderer != null) {
+            cir.setReturnValue((EntityRenderer<?, ? super S>) this.viaFabricPlusBedrock$guiActorRenderer);
             return;
         }
-        if (state instanceof BedrockEntityRenderer.State && this.stackanvil$bedrockRenderer != null) {
-            cir.setReturnValue(this.stackanvil$bedrockRenderer);
+        if (state instanceof BedrockEntityRenderer.State && this.viaFabricPlusBedrock$bedrockRenderer != null) {
+            cir.setReturnValue(this.viaFabricPlusBedrock$bedrockRenderer);
         }
     }
 

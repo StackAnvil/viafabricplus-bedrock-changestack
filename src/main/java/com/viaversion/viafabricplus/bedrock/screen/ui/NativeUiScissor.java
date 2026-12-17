@@ -55,7 +55,7 @@ public final class NativeUiScissor {
     }
 
     public static NativeUiScissor from(final ScreenRectangle rectangle) {
-        return rectangle == null ? null : ((IBedrockGuiScissor) (Object) rectangle).stackanvil$scissor();
+        return rectangle == null ? null : ((IBedrockGuiScissor) (Object) rectangle).viaFabricPlusBedrock$scissor();
     }
 
     /** The supplied rectangle is in absolute native layout units, before the Java pose scale. */
@@ -74,7 +74,7 @@ public final class NativeUiScissor {
         }
         clip = clip.intersect(new NativeUiScissor(new NativeUiLayout.Rect(0, 0, window.getWidth(), window.getHeight())));
         final var rectangle = clip.guiBounds(javaScale);
-        ((IBedrockGuiScissor) (Object) rectangle).stackanvil$scissor(clip);
+        ((IBedrockGuiScissor) (Object) rectangle).viaFabricPlusBedrock$scissor(clip);
         // push() intersects integer GUI bounds. That can discard pixels before the native clip
         // reaches the render pass, and its shared empty rectangle cannot carry per-draw state.
         stack.stack.addLast(rectangle);

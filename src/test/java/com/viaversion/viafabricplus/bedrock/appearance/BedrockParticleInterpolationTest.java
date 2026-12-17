@@ -9,6 +9,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -78,7 +79,7 @@ final class BedrockParticleInterpolationTest {
         components.add("minecraft:particle_appearance_tinting", json("{\"color\":[\"v.particle_age\",0,0,1]}"));
         final var emitter = emitter(components);
         final var interpolation = new BedrockParticleInterpolation(2);
-        final List<List<BedrockParticleEffect.Visual>> visuals = new java.util.ArrayList<>();
+        final List<List<BedrockParticleEffect.Visual>> visuals = new ArrayList<>();
         for (int index = 0; index < 4; index++) {
             final var update = interpolation.update(30_000_000);
             if (update.isPresent()) emitter.advance(update.getAsLong(), 100, null, (x, y, z) -> List.of());

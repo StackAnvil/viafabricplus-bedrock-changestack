@@ -33,6 +33,7 @@ import org.lwjgl.openal.AL11;
 import javax.sound.sampled.AudioFormat;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
@@ -280,7 +281,7 @@ public final class BedrockSoundPlayback {
     private static final class ServerRequest {
         private final SoundPlaybackMessage.Play play;
         private final BedrockSoundEnvelope envelope;
-        private final java.util.ArrayDeque<SoundUpdate.Event> commands = new java.util.ArrayDeque<>();
+        private final ArrayDeque<SoundUpdate.Event> commands = new ArrayDeque<>();
         private volatile boolean cancelled, paused, music;
         private volatile Runnable ended;
         private volatile long stopAt;

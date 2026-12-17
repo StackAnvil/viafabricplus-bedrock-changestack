@@ -8,8 +8,13 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 
 
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 import org.joml.Matrix4f;
@@ -19,14 +24,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class BedrockActorUvAnimationTest {
-    private static com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.Playback frame(
+    private static BedrockActorAnimation.Playback frame(
             final float time, final float yaw, final double x, final double y, final double z) throws Exception {
-        final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
-        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"fixture\",\"uuid\":\"" + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"fixture\",\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
         content.putString("entity/actor.json", "{\"minecraft:client_entity\":{\"description\":{\"identifier\":\"fixture:actor\"}}}");
-        final var packs = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(
-                java.util.List.of(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content)));
-        final var playback = com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation.serverEntity(packs, "fixture:actor").playback();
+        final var packs = new ResourcePackStorage(
+                List.of(new ResourcePack(content)));
+        final var playback = BedrockActorAnimation.serverEntity(packs, "fixture:actor").playback();
         playback.sample(time, new BedrockActorFrame(time, yaw, x, y, z).input(null));
         return playback;
     }
@@ -38,7 +43,7 @@ final class BedrockActorUvAnimationTest {
               "offset":["(-query.rotation_to_camera(1) + 180) / 360 + query.life_time * 0.125",
                         "query.rotation_to_camera(0) / 180"],"scale":[-2,0.5]}}}}
             """).getFirst();
-        final var snapshot = new CustomEntity.EvaluatedModel("actor", "geometry", java.util.List.of("texture"), Map.of(), false, 1F, controller.uvAnimation());
+        final var snapshot = new CustomEntity.EvaluatedModel("actor", "geometry", List.of("texture"), Map.of(), false, 1F, controller.uvAnimation());
         final var animation = BedrockActorUvAnimation.compile(snapshot.uvAnimation());
         final var first = animation.evaluate(frame(2F, 0F, 0D, 1D, 1D));
         assertEquals(0.75F, first.offsetU());

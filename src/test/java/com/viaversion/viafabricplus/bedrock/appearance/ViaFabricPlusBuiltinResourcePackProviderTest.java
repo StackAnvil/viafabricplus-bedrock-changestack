@@ -1,20 +1,27 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -81,18 +88,18 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
     @Test
     void resolvesActualBundledNativeMaterialFamilies() throws Exception {
         final ResourcePackStorage stack;
-        try (final var viaBedrock = org.mockito.Mockito.mockStatic(net.raphimc.viabedrock.ViaBedrock.class)) {
-            final var platform = org.mockito.Mockito.mock(net.raphimc.viabedrock.platform.ViaBedrockPlatform.class);
-            org.mockito.Mockito.when(platform.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
-            viaBedrock.when(net.raphimc.viabedrock.ViaBedrock::getPlatform).thenReturn(platform);
+        try (final var viaBedrock = Mockito.mockStatic(ViaBedrock.class)) {
+            final var platform = Mockito.mock(ViaBedrockPlatform.class);
+            Mockito.when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            viaBedrock.when(ViaBedrock::getPlatform).thenReturn(platform);
             stack = new ResourcePackStorage(List.of(), new ViaFabricPlusBuiltinResourcePackProvider().load(null, BaseGameVersion.CURRENT));
         }
         assertNotNull(stack.getModels().getEntityModel("geometry.shield"));
-        final var materials = com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.load(stack);
+        final var materials = BedrockActorMaterialDefinitions.load(stack);
         for (final String family : List.of("entity", "entity_nocull", "entity_emissive", "entity_alphatest", "entity_alphatest_one_sided",
                 "entity_emissive_alpha", "entity_emissive_alpha_one_sided")) {
             final var material = materials.material(family).orElseThrow();
-            assertEquals(!java.util.Set.of("entity_nocull", "entity_alphatest", "entity_emissive_alpha").contains(family), material.cull());
+            assertEquals(!Set.of("entity_nocull", "entity_alphatest", "entity_emissive_alpha").contains(family), material.cull());
             assertEquals(family.contains("alpha"), material.alphaTest());
             assertEquals(family.startsWith("entity_emissive"), material.emissive());
         }
@@ -165,7 +172,7 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
     @Test
     void deliversBundledActorDependenciesAndMaterialInheritance() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
-        final byte[] definition = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        final byte[] definition = "{}".getBytes(StandardCharsets.UTF_8);
         for (final String folder : List.of("models", "animations", "animation_controllers", "render_controllers"))
             files.put("library/vanilla/" + folder + "/native.json", definition);
         files.put("library/vanilla/materials/entity.material", definition);

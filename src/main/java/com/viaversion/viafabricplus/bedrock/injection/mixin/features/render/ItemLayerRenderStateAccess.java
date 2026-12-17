@@ -15,11 +15,11 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(ItemStackRenderState.LayerRenderState.class)
 public interface ItemLayerRenderStateAccess {
     @Accessor("itemTransform")
-    ItemTransform stackanvil$itemTransform();
+    ItemTransform viaFabricPlusBedrock$itemTransform();
 
     @Accessor("quads")
-    ItemQuads stackanvil$quads();
+    ItemQuads viaFabricPlusBedrock$quads();
 
     @Accessor("localTransform")
-    Matrix4f stackanvil$localTransform();
+    Matrix4f viaFabricPlusBedrock$localTransform();
 }

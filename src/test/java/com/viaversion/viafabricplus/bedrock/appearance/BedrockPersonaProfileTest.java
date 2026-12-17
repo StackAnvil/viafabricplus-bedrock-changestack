@@ -2,8 +2,10 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -62,8 +64,8 @@ final class BedrockPersonaProfileTest {
         for (final String type : List.of("persona_high_pants", "persona_facial_hair", "persona_hand",
             "persona_face_accessory", "persona_arms", "persona_legs")) {
             final var slot = starterSlot(BedrockCharacterProfiles.Starter.STEVE);
-            final var item = new BedrockCharacterProfiles.WardrobeItem(java.util.UUID.randomUUID().toString(), "",
-                type, "", java.util.UUID.randomUUID().toString(), true, -1, false);
+            final var item = new BedrockCharacterProfiles.WardrobeItem(UUID.randomUUID().toString(), "",
+                type, "", UUID.randomUUID().toString(), true, -1, false);
             slot.profile().getAsJsonObject("personaCollection").getAsJsonArray("universalApp")
                 .add(BedrockCharacterProfiles.catalogRecipe(item));
             final var profile = BedrockPersonaProfile.from(slot, List.of(item));
@@ -79,10 +81,10 @@ final class BedrockPersonaProfileTest {
         final var entries = slot.profile().getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
         final var unknown = JsonParser.parseString("{\"id\":\"11111111-1111-4111-8111-111111111111\"}");
         entries.add(unknown);
-        assertThrows(java.io.IOException.class, () -> BedrockPersonaProfile.from(slot, List.of()));
+        assertThrows(IOException.class, () -> BedrockPersonaProfile.from(slot, List.of()));
         entries.remove(entries.size() - 1);
         entries.get(3).getAsJsonObject().getAsJsonArray("col").remove(0);
-        assertThrows(java.io.IOException.class, () -> BedrockPersonaProfile.from(slot, List.of()));
+        assertThrows(IOException.class, () -> BedrockPersonaProfile.from(slot, List.of()));
     }
 
     static BedrockCharacterProfiles.Slot starterSlot(final BedrockCharacterProfiles.Starter starter) throws Exception {

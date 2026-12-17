@@ -1,9 +1,15 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -11,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockShaderPipelinesTest {
     @Test
     void requiresExplicitFrameOwnershipForGlintInsteadOfCreatingABaseOnlyPipeline() {
-        final var definitions = BedrockActorMaterialDefinitions.read(java.util.List.of());
+        final var definitions = BedrockActorMaterialDefinitions.read(List.of());
         final var material = definitions.heldItemMaterial("entity_alphatest_glint").orElseThrow();
         assertThrows(IllegalArgumentException.class, () -> BedrockActorRenderTypes.selectPipeline(material, false, false));
         assertThrows(IllegalArgumentException.class, () -> BedrockActorRenderTypes.selectGuiPipeline(material, false));
@@ -40,7 +46,7 @@ final class BedrockShaderPipelinesTest {
                             assertEquals(cull, actor.isCull());
                             assertTrue(actor.getDepthStencilState().writeDepth());
                             // Native's undeclared depthFunc is Less, stricter than Java's entity pipelines.
-                            assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN, actor.getDepthStencilState().depthTest());
+                            assertEquals(CompareOp.GREATER_THAN, actor.getDepthStencilState().depthTest());
                             assertTrue(actor.getColorTargetStates().getFirst().blendFunction().isEmpty());
                             assertSame(actor, BedrockActorRenderTypes.selectPipeline(material, unlit, nether));
                         }
@@ -66,8 +72,8 @@ final class BedrockShaderPipelinesTest {
 
     @Test
     void keepsDynamicEmissionDepthStateAndShaderFamilyPairedWithItsBody() {
-        for (String function : java.util.List.of("Always", "Equal", "LessEqual", "GreaterEqual", "Less", "NotEqual")) {
-            final var depth = BedrockActorDepth.read(function, java.util.Set.of("DisableDepthWrite")).orElseThrow();
+        for (String function : List.of("Always", "Equal", "LessEqual", "GreaterEqual", "Less", "NotEqual")) {
+            final var depth = BedrockActorDepth.read(function, Set.of("DisableDepthWrite")).orElseThrow();
             final var material = new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, depth);
             final var body = BedrockActorRenderTypes.selectPipeline(material.withoutEmission(), false, false);
             final var emission = BedrockShaderEmission.emissionPipeline(body);
@@ -81,8 +87,8 @@ final class BedrockShaderPipelinesTest {
         // A depth-writing strict body leaves its own depth in the buffer; the additive pass must still land on it.
         final var strict = new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, BedrockActorDepth.DEFAULT);
         final var strictBody = BedrockActorRenderTypes.selectPipeline(strict.withoutEmission(), false, false);
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN, strictBody.getDepthStencilState().depthTest());
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL,
+        assertEquals(CompareOp.GREATER_THAN, strictBody.getDepthStencilState().depthTest());
+        assertEquals(CompareOp.GREATER_THAN_OR_EQUAL,
                 BedrockShaderEmission.emissionPipeline(strictBody).getDepthStencilState().depthTest());
         final var disabled = new BedrockActorMaterialDefinitions.Material(true, false, true, false, false, false, BedrockActorDepth.DISABLED);
         final var body = BedrockActorRenderTypes.selectPipeline(disabled.withoutEmission(), false, false);
@@ -96,8 +102,8 @@ final class BedrockShaderPipelinesTest {
             for (final boolean cull : new boolean[] {false, true})
                 for (final boolean unlit : new boolean[] {false, true})
                     for (final boolean emissive : new boolean[] {false, true})
-                        for (final var depth : java.util.List.of(BedrockActorDepth.DEFAULT, BedrockActorDepth.DISABLED,
-                                BedrockActorDepth.read("Equal", java.util.Set.of("DisableDepthWrite")).orElseThrow())) {
+                        for (final var depth : List.of(BedrockActorDepth.DEFAULT, BedrockActorDepth.DISABLED,
+                                BedrockActorDepth.read("Equal", Set.of("DisableDepthWrite")).orElseThrow())) {
                             final var material = new BedrockActorMaterialDefinitions.Material(alphaTest, cull, emissive, false, false, false, depth);
                             final var gui = BedrockActorRenderTypes.selectGuiPipeline(material, unlit);
                             final var world = BedrockActorRenderTypes.selectPipeline(material, unlit, false);
@@ -115,15 +121,15 @@ final class BedrockShaderPipelinesTest {
 
     @Test
     void bypassesWorldLightWithoutChangingOrdinaryActorLight() {
-        for (final int light : new int[] {0, 0x80, 0x900050, net.minecraft.util.LightCoordsUtil.FULL_BRIGHT}) {
+        for (final int light : new int[] {0, 0x80, 0x900050, LightCoordsUtil.FULL_BRIGHT}) {
             assertEquals(light, BedrockActorRenderTypes.lightCoords(light, false));
-            assertEquals(net.minecraft.util.LightCoordsUtil.FULL_BRIGHT, BedrockActorRenderTypes.lightCoords(light, true));
+            assertEquals(LightCoordsUtil.FULL_BRIGHT, BedrockActorRenderTypes.lightCoords(light, true));
         }
     }
 
     @Test
     void associatesEveryWorldEmissionPipelineWithItsExactBody() {
-        final var bodies = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<RenderPipeline, Boolean>());
+        final var bodies = Collections.newSetFromMap(new IdentityHashMap<RenderPipeline, Boolean>());
         for (final var emission : BedrockShaderEmission.PIPELINES) {
             final var body = BedrockShaderEmission.bodyPipeline(emission);
             assertNotNull(body);

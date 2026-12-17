@@ -4,6 +4,9 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import java.util.List;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -137,9 +140,9 @@ final class NativeUiActorPortraitsTest {
         assertFalse(control.contains(48, 2));
         assertTrue(viewport.contains(48, 2));
         assertFalse(viewport.contains(48, -1));
-        final var scissor = new net.minecraft.client.gui.navigation.ScreenRectangle(0, 1, 96, 94);
-        final var pip = new net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState(
-                new net.minecraft.client.renderer.entity.state.AvatarRenderState(), new Vector3f(), new Quaternionf(), null,
+        final var scissor = new ScreenRectangle(0, 1, 96, 94);
+        final var pip = new GuiEntityRenderState(
+                new AvatarRenderState(), new Vector3f(), new Quaternionf(), null,
                 (int) viewport.x(), (int) viewport.y(), (int) (viewport.x() + viewport.width()),
                 (int) (viewport.y() + viewport.height()), control.width(), scissor);
         assertEquals(scissor, pip.bounds());

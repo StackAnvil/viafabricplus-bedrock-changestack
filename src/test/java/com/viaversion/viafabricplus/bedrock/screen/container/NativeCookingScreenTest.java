@@ -18,11 +18,14 @@ import static org.mockito.Mockito.*;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
 import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeCookingControlStyle;
 import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
 import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeCookingPreferenceControl.Kind;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
+import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -55,6 +58,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import org.apache.logging.log4j.Logger;
 import org.joml.Matrix3x2fStack;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -69,12 +74,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.world.entity.EntityEquipment;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeAccess;
 import net.raphimc.viabedrock.api.model.NativeCookingAction;
 import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
@@ -959,7 +966,7 @@ class NativeCookingScreenTest {
     private static boolean persistentTextVisibleAfterFrame(final BedrockNativeContainerScreen screen) throws Exception {
         final var graphics = mock(GuiGraphicsExtractor.class, withSettings().extraInterfaces(IBedrockGuiItemStyle.class));
         when(graphics.pose()).thenReturn(new Matrix3x2fStack(8));
-        when(((IBedrockGuiItemStyle) graphics).stackanvil$itemStyle()).thenReturn(NativeInventoryItemStyle.NORMAL);
+        when(((IBedrockGuiItemStyle) graphics).viaFabricPlusBedrock$itemStyle()).thenReturn(NativeInventoryItemStyle.NORMAL);
         final var logger = ViaFabricPlusBedrock.impl().logger();
         doAnswer(call -> { throw new AssertionError("Unexpected frame fallback", (Throwable) call.getArgument(1)); })
                 .when(logger).warn(anyString(), any(Throwable.class));
@@ -2016,11 +2023,11 @@ class NativeCookingScreenTest {
         try (final var f = new Fixture();
                 final var viewport =
                         mockStatic(
-                                com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport
+                                NativeUiViewport
                                         .class)) {
-            viewport.when(com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport::current)
+            viewport.when(NativeUiViewport::current)
                     .thenReturn(
-                            new com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport(
+                            new NativeUiViewport(
                                     640, 320, 1, 1));
             final var font = Minecraft.class.getField("font");
             font.setAccessible(true);
@@ -2197,7 +2204,7 @@ class NativeCookingScreenTest {
         final List<FurnaceOptions> preferences = new ArrayList<>();
         final AtomicLong clock = new AtomicLong();
         final NativeCookingPresentationController<
-                        ClientPacketListener, net.minecraft.world.inventory.AbstractContainerMenu>
+                        ClientPacketListener, AbstractContainerMenu>
                 controller;
         final NativeCookingPresentation presentation;
         final BedrockNativeContainerScreen screen;
@@ -2238,8 +2245,8 @@ class NativeCookingScreenTest {
             when(graphics.pose()).thenReturn(pose);
             final var style = (IBedrockGuiItemStyle) graphics;
             final var styles = new AtomicReference<>(NativeInventoryItemStyle.NORMAL);
-            when(style.stackanvil$itemStyle()).thenAnswer(_ -> styles.get());
-            doAnswer(call -> { styles.set(call.getArgument(0)); return null; }).when(style).stackanvil$itemStyle(any(NativeInventoryItemStyle.class));
+            when(style.viaFabricPlusBedrock$itemStyle()).thenAnswer(_ -> styles.get());
+            doAnswer(call -> { styles.set(call.getArgument(0)); return null; }).when(style).viaFabricPlusBedrock$itemStyle(any(NativeInventoryItemStyle.class));
             doAnswer(call -> {
                 final ItemStack stack = call.getArgument(0);
                 assertEquals(count, stack.getCount());
@@ -2316,10 +2323,10 @@ class NativeCookingScreenTest {
 
         private static LocalPlayer player() {
             final var player = mock(LocalPlayer.class);
-            final var level = mock(net.minecraft.client.multiplayer.ClientLevel.class);
+            final var level = mock(ClientLevel.class);
             when(player.level()).thenReturn(level);
             when(level.recipeAccess())
-                    .thenReturn(mock(net.minecraft.world.item.crafting.RecipeAccess.class));
+                    .thenReturn(mock(RecipeAccess.class));
             return player;
         }
 
@@ -2342,13 +2349,13 @@ class NativeCookingScreenTest {
                 this.game.player = this.player;
                 this.game.gameMode = mock(MultiPlayerGameMode.class);
                 when(this.owner.decoratedHashOpsGenenerator()).thenReturn(mock(HashedPatchMap.HashGenerator.class));
-                final var options = mock(net.minecraft.client.Options.class);
+                final var options = mock(Options.class);
                 final var optionsField = Minecraft.class.getDeclaredField("options");
                 optionsField.setAccessible(true);
                 optionsField.set(this.game, options);
-                final var pick = net.minecraft.client.Options.class.getDeclaredField("keyPickItem");
+                final var pick = Options.class.getDeclaredField("keyPickItem");
                 pick.setAccessible(true);
-                pick.set(options, mock(net.minecraft.client.KeyMapping.class));
+                pick.set(options, mock(KeyMapping.class));
                 for (final var name : List.of("keySwapOffhand", "keyQuickActions")) {
                     final var field = Options.class.getDeclaredField(name);
                     field.setAccessible(true);
@@ -2356,7 +2363,7 @@ class NativeCookingScreenTest {
                 }
                 final var keys = Options.class.getDeclaredField("keyHotbarSlots");
                 keys.setAccessible(true);
-                keys.set(options, java.util.stream.Stream.generate(() -> mock(KeyMapping.class)).limit(9).toArray(KeyMapping[]::new));
+                keys.set(options, Stream.generate(() -> mock(KeyMapping.class)).limit(9).toArray(KeyMapping[]::new));
                 final var dropKey = mock(KeyMapping.class);
                 when(dropKey.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_Q);
                 final var dropField = Options.class.getDeclaredField("keyDrop");
@@ -2389,10 +2396,10 @@ class NativeCookingScreenTest {
                         .when(gui)
                         .setScreen(any());
                 final var implementation = mock(ViaFabricPlusBedrock.class);
-                final var settings = mock(com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings.class);
+                final var settings = mock(BedrockSettings.class);
                 @SuppressWarnings("unchecked")
-                final com.viaversion.viafabricplus.api.settings.base.EnumSetting<com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale> uiScale =
-                        mock(com.viaversion.viafabricplus.api.settings.base.EnumSetting.class);
+                final EnumSetting<NativeUiScale> uiScale =
+                        mock(EnumSetting.class);
                 when(implementation.settings()).thenReturn(settings);
                 when(settings.nativeInventoryScreens()).thenReturn(this.nativeInventoryScreens);
                 @SuppressWarnings("unchecked")
@@ -2401,9 +2408,9 @@ class NativeCookingScreenTest {
                 when(controls.value()).thenReturn(controlStyle);
                 when(this.nativeInventoryScreens.isActive()).thenReturn(true);
                 when(settings.nativeUiScale()).thenReturn(uiScale);
-                when(uiScale.value()).thenReturn(com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale.DEFAULT);
+                when(uiScale.value()).thenReturn(NativeUiScale.DEFAULT);
                 when(implementation.logger())
-                        .thenReturn(mock(org.apache.logging.log4j.Logger.class));
+                        .thenReturn(mock(Logger.class));
                 this.entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);
                 final var presentations =
                         BedrockNativeCooking.class.getDeclaredField("PRESENTATIONS");
@@ -2411,7 +2418,7 @@ class NativeCookingScreenTest {
                 this.controller =
                         (NativeCookingPresentationController<
                                         ClientPacketListener,
-                                        net.minecraft.world.inventory.AbstractContainerMenu>)
+                                        AbstractContainerMenu>)
                                 presentations.get(null);
                 this.controller.begin(this.owner);
                 assertTrue(
@@ -2507,7 +2514,7 @@ class NativeCookingScreenTest {
                     exported.getAsJsonObject("definitions")
                             .getAsJsonObject("furnace.furnace_panel")
                             .getAsJsonObject("value");
-            final var mappings = new com.viaversion.viaversion.libs.gson.JsonArray();
+            final var mappings = new JsonArray();
             for (final String direction : List.of("up", "down", "left", "right")) {
                 final var mapping = new JsonObject();
                 mapping.addProperty("from_button_id", "button.menu_" + direction);
@@ -2553,7 +2560,7 @@ class NativeCookingScreenTest {
                 final var opposite = other.getAsJsonObject("preference");
                 opposite.addProperty("toggle_group_forced_index", 2);
                 opposite.getAsJsonArray("offset")
-                        .set(0, new com.viaversion.viaversion.libs.gson.JsonPrimitive(340));
+                        .set(0, new JsonPrimitive(340));
                 opposite.getAsJsonArray("bindings")
                         .get(0)
                         .getAsJsonObject()
@@ -2668,7 +2675,7 @@ class NativeCookingScreenTest {
                     final var binding = new JsonObject();
                     binding.addProperty("binding_name", "#is_left_tab_" + List.of("food", "items", "blocks").get(index - 1));
                     binding.addProperty("binding_name_override", "#toggle_state");
-                    final var bindings = new com.viaversion.viaversion.libs.gson.JsonArray();
+                    final var bindings = new JsonArray();
                     bindings.add(binding);
                     toggle.add("bindings", bindings);
                     final var wrapped = new JsonObject();

@@ -5,6 +5,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.blockentity;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viafabricplus.bedrock.block.BedrockMovingPistonBlockEntity;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
@@ -23,6 +24,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.StairsShape;
 import net.minecraft.world.level.storage.TagValueInput;
+import net.raphimc.viabedrock.api.model.BlockState;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -43,21 +45,21 @@ class NativePistonBlockEntityCodecTest {
     void translatedCarriedStatesDecodeWithTheirPropertiesAndMotion() throws Exception {
         final var registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         final BlockGetter level = mock(BlockGetter.class);
-        final var carried = new net.raphimc.viabedrock.api.model.BlockState[]{
-                net.raphimc.viabedrock.api.model.BlockState.fromString("minecraft:stone"),
-                net.raphimc.viabedrock.api.model.BlockState.fromString("minecraft:oak_stairs[facing=west,half=top,shape=inner_right,waterlogged=true]")};
+        final var carried = new BlockState[]{
+                BlockState.fromString("minecraft:stone"),
+                BlockState.fromString("minecraft:oak_stairs[facing=west,half=top,shape=inner_right,waterlogged=true]")};
         final var expected = new net.minecraft.world.level.block.state.BlockState[]{
                 Blocks.STONE.defaultBlockState(),
                 Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST)
                         .setValue(BlockStateProperties.HALF, Half.TOP).setValue(BlockStateProperties.STAIRS_SHAPE, StairsShape.INNER_RIGHT)
                         .setValue(BlockStateProperties.WATERLOGGED, true)};
         for (final Direction facing : Direction.values()) {
-            final var base = net.raphimc.viabedrock.api.model.BlockState.fromString(
+            final var base = BlockState.fromString(
                     "minecraft:sticky_piston[extended=false,facing=" + facing.name().toLowerCase(Locale.ROOT) + "]");
             for (final boolean extending : new boolean[]{false, true}) {
-                final var moving = new com.viaversion.nbt.tag.CompoundTag();
+                final var moving = new CompoundTag();
                 moving.putByte("expanding", (byte) (extending ? 1 : 0));
-                final var arm = new com.viaversion.nbt.tag.CompoundTag();
+                final var arm = new CompoundTag();
                 arm.putByte("State", (byte) (extending ? 1 : 3));
                 arm.putFloat("Progress", extending ? 0.25F : 0.75F);
                 for (int index = 0; index < carried.length; index++) {

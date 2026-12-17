@@ -16,23 +16,23 @@ import org.spongepowered.asm.mixin.Unique;
 @Mixin(GlRenderPipeline.class)
 public abstract class MixinNativeShaderBinding implements IBedrockShaderPipeline {
     @Unique
-    private float bedrock$alphaReference = Float.NaN;
+    private float viaFabricPlusBedrock$alphaReference = Float.NaN;
 
     @Unique
-    private boolean bedrock$masked;
+    private boolean viaFabricPlusBedrock$masked;
 
     @Unique
-    private boolean bedrock$playerFade;
+    private boolean viaFabricPlusBedrock$playerFade;
 
     @Override
-    public void bedrock$material(final float reference, final boolean masked, final boolean playerFade) {
-        this.bedrock$alphaReference = reference;
-        this.bedrock$masked = masked;
-        this.bedrock$playerFade = playerFade;
+    public void viaFabricPlusBedrock$material(final float reference, final boolean masked, final boolean playerFade) {
+        this.viaFabricPlusBedrock$alphaReference = reference;
+        this.viaFabricPlusBedrock$masked = masked;
+        this.viaFabricPlusBedrock$playerFade = playerFade;
     }
 
     @WrapMethod(method = "bind")
-    private void bedrock$material(final Operation<Void> original) {
-        BedrockShaderAlpha.bind(this.bedrock$alphaReference, this.bedrock$masked, this.bedrock$playerFade, () -> original.call());
+    private void viaFabricPlusBedrock$material(final Operation<Void> original) {
+        BedrockShaderAlpha.bind(this.viaFabricPlusBedrock$alphaReference, this.viaFabricPlusBedrock$masked, this.viaFabricPlusBedrock$playerFade, () -> original.call());
     }
 }

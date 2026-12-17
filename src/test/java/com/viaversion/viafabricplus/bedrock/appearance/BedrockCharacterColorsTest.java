@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 
 final class BedrockCharacterColorsTest {
     @Test
@@ -27,9 +28,9 @@ final class BedrockCharacterColorsTest {
             for (int index = 0; index < palette.size(); index++) {
                 final var color = palette.get(index);
                 assertEquals(index, target.paletteIndex(color));
-                assertEquals(index, target.paletteIndex(color.toUpperCase(java.util.Locale.ROOT)));
+                assertEquals(index, target.paletteIndex(color.toUpperCase(Locale.ROOT)));
                 assertEquals(index, target.paletteIndex("#" + color.substring(3)));
-                assertEquals(index, target.paletteIndex("#" + color.substring(3).toUpperCase(java.util.Locale.ROOT)));
+                assertEquals(index, target.paletteIndex("#" + color.substring(3).toUpperCase(Locale.ROOT)));
                 assertEquals(-1, target.paletteIndex("#00" + color.substring(3)));
             }
         }

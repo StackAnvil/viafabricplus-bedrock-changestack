@@ -9,6 +9,6 @@ import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventoryItem
 
 /** Each extracted item retains its own appearance independently of the cached model texture. */
 public interface IBedrockGuiItemStyle {
-    NativeInventoryItemStyle stackanvil$itemStyle();
-    void stackanvil$itemStyle(NativeInventoryItemStyle style);
+    NativeInventoryItemStyle viaFabricPlusBedrock$itemStyle();
+    void viaFabricPlusBedrock$itemStyle(NativeInventoryItemStyle style);
 }

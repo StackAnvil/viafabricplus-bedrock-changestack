@@ -25,7 +25,9 @@ public final class BedrockAcceptedResources {
 
     private static final BedrockAcceptedArchiveCache ARCHIVES = new BedrockAcceptedArchiveCache(
             BedrockResourcePackPayloads::decode, 128L << 20, 4, 96 << 20);
-    private static Snapshot snapshot;
+    // A worker captures its generation before scheduling. Late reads can only populate that generation.
+    private static volatile BedrockAcceptedResources current = new BedrockAcceptedResources();
+    private volatile Snapshot snapshot;
 
     private BedrockAcceptedResources() {}
 
@@ -34,29 +36,41 @@ public final class BedrockAcceptedResources {
         return archive(resources).map(NativeActorLibrary.Archive::layers).orElse(List.of());
     }
 
-    public static synchronized Optional<NativeActorLibrary.Archive> archive(final ResourceManager resources) throws IOException {
-        if (snapshot == null || snapshot.resources != resources) {
-            try {
-                final Source source = source(resources);
-                snapshot = source == null ? new Snapshot(resources, null, null, null) : decode(resources, source);
-            } catch (IOException | RuntimeException invalid) {
-                snapshot = new Snapshot(resources, null, null, new IOException("Could not read accepted native resources", invalid));
-            }
+    static BedrockAcceptedResources current() {
+        return current;
+    }
+
+    public static Optional<NativeActorLibrary.Archive> archive(final ResourceManager resources) throws IOException {
+        return current.resolve(resources);
+    }
+
+    Optional<NativeActorLibrary.Archive> resolve(final ResourceManager resources) throws IOException {
+        final Snapshot cached = this.snapshot;
+        if (cached != null && cached.resources == resources) return cached.result();
+        Snapshot result;
+        try {
+            final Source source = source(resources);
+            result = source == null ? new Snapshot(resources, null, null, null) : decode(resources, source, cached);
+        } catch (IOException | RuntimeException invalid) {
+            result = new Snapshot(resources, null, null, new IOException("Could not read accepted native resources", invalid));
         }
-        return snapshot.result();
+        this.snapshot = result;
+        return result.result();
     }
 
     /** Reuses the archive decoded for the same source pack instance, which belongs to one resource generation. */
-    public static synchronized Optional<NativeActorLibrary.Archive> archive(final Source source) throws IOException {
-        if (snapshot == null || snapshot.pack != source.pack()) {
-            snapshot = decode(null, source);
-        }
-        return snapshot.result();
+    public static Optional<NativeActorLibrary.Archive> archive(final Source source) throws IOException {
+        final var generation = current;
+        final Snapshot cached = generation.snapshot;
+        if (cached != null && cached.pack == source.pack()) return cached.result();
+        final Snapshot result = decode(null, source, cached);
+        generation.snapshot = result;
+        return result.result();
     }
 
-    private static Snapshot decode(final ResourceManager resources, final Source source) {
-        if (snapshot != null && snapshot.pack == source.pack()) {
-            return new Snapshot(resources, source.pack(), snapshot.archive, snapshot.error);
+    private static Snapshot decode(final ResourceManager resources, final Source source, final Snapshot cached) {
+        if (cached != null && cached.pack == source.pack()) {
+            return new Snapshot(resources, source.pack(), cached.archive, cached.error);
         }
         try {
             final var sources = BedrockResourcePackPayloads.prepare(source.index(), sha -> {
@@ -98,8 +112,8 @@ public final class BedrockAcceptedResources {
         }
     }
 
-    public static synchronized void clear() {
-        snapshot = null;
+    public static void clear() {
+        current = new BedrockAcceptedResources();
     }
 
     /** A server pack and the accepted-source index from its pack.mcmeta. */

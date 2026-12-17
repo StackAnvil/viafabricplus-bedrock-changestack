@@ -8,7 +8,10 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /** Native mapping factory fields, event phases, pointer scopes and double-press state. */
@@ -80,7 +83,7 @@ public record NativeUiInput(Options options, List<Mapping> mappings, List<HoverB
     public static final class State {
         private final NativeUiInput definition;
         private final int[] phases;
-        private final java.util.Map<Integer, PressHistory> presses = new java.util.HashMap<>();
+        private final Map<Integer, PressHistory> presses = new HashMap<>();
 
         public State(final NativeUiInput definition) {
             this.definition = definition;
@@ -90,7 +93,7 @@ public record NativeUiInput(Options options, List<Mapping> mappings, List<HoverB
         public int phase(final int index) { return this.phases[index]; }
 
         /** Visibility callbacks and input-order removal preserve double-press history. */
-        public void invalidateMappings() { java.util.Arrays.fill(this.phases, 2); }
+        public void invalidateMappings() { Arrays.fill(this.phases, 2); }
 
         /** Dispatches an Input component without sibling event handlers. */
         public Dispatch dispatch(final int source, final int phase, final Context context) {

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import com.viaversion.viafabricplus.bedrock.render.hud.BedrockScoreboardImages;
 import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
@@ -18,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinBedrockRenderingConnection {
     @Inject(method = "onDisconnect", at = @At("HEAD"))
     private void clearNativeMetadata(final DisconnectionDetails details, final CallbackInfo ci) {
-        com.viaversion.viafabricplus.bedrock.inventory.BedrockCartographyContext.clear();
+        BedrockCartographyContext.clear();
         BedrockRenderingMetadata.clear();
         BedrockScoreboardImages.clear();
     }

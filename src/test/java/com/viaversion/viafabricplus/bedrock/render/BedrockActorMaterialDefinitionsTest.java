@@ -6,6 +6,9 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -49,12 +52,12 @@ final class BedrockActorMaterialDefinitionsTest {
         assertTrue(additive.additive()); assertTrue(additive.emissive()); assertFalse(additive.cull());
         final var blend = BedrockActorRenderTypes.selectPipeline(additive, true, false)
                 .getColorTargetStates().getFirst().blendFunction().orElseThrow();
-        assertEquals(new com.mojang.renderpearl.api.pipeline.BlendFunction(
-                com.mojang.renderpearl.api.pipeline.BlendFactor.ONE, com.mojang.renderpearl.api.pipeline.BlendFactor.ONE), blend);
+        assertEquals(new BlendFunction(
+                BlendFactor.ONE, BlendFactor.ONE), blend);
         assertFalse(materials.material("entity_emissive").orElseThrow().additive());
         final var faded = materials.material("faded").orElseThrow();
         assertTrue(faded.blend()); assertFalse(faded.additive()); assertTrue(faded.overlay());
-        assertEquals(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT,
+        assertEquals(BlendFunction.TRANSLUCENT,
                 BedrockActorRenderTypes.selectPipeline(faded, false, false).getColorTargetStates().getFirst().blendFunction().orElseThrow());
         assertTrue(materials.material("half_faded").isEmpty());
     }
@@ -107,7 +110,7 @@ final class BedrockActorMaterialDefinitionsTest {
         assertTrue(materials.material("enchanted").isEmpty());
         final var oneSided = materials.heldItemMaterial("one_sided").orElseThrow();
         assertTrue(oneSided.cull());
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN, oneSided.depth().comparison());
+        assertEquals(CompareOp.GREATER_THAN, oneSided.depth().comparison());
         assertFalse(materials.material("plain").orElseThrow().glint());
         assertEquals(1, materials.material("plain").orElseThrow().textureCount());
         assertTrue(materials.heldItemMaterial("masked").isEmpty());
@@ -167,13 +170,13 @@ final class BedrockActorMaterialDefinitionsTest {
             """);
         // Native's undeclared default is the strict Less that keeps the first of two coplanar faces, such as both sides
         // of a zero-depth sign under DisableCulling; vanilla iron_golem and villager_v2 declare LessEqual to redraw layers.
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN,
+        assertEquals(CompareOp.GREATER_THAN,
                 materials.material("entity_alphatest").orElseThrow().depth().comparison());
         final var expected = materials.material("declared").orElseThrow();
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL, expected.depth().comparison());
+        assertEquals(CompareOp.GREATER_THAN_OR_EQUAL, expected.depth().comparison());
         assertEquals(expected, materials.material("inherited").orElseThrow());
         assertEquals(expected, materials.material("restored").orElseThrow());
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.ALWAYS_PASS, materials.material("always").orElseThrow().depth().comparison());
+        assertEquals(CompareOp.ALWAYS_PASS, materials.material("always").orElseThrow().depth().comparison());
         assertTrue(materials.material("unsupported").isEmpty());
         for (final String value : List.of("null", "true", "4", "[\"LessEqual\"]", "{}", "\"lessEqual\"")) {
             final var malformed = read("{\"invalid:entity_alphatest\":{\"depthFunc\":" + value + "}}");
@@ -194,7 +197,7 @@ final class BedrockActorMaterialDefinitionsTest {
              "strict_opaque:strict":{"-defines":["USE_EMISSIVE"]}}
             """);
         final var equal = materials.material("equal").orElseThrow();
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.EQUAL, equal.depth().comparison());
+        assertEquals(CompareOp.EQUAL, equal.depth().comparison());
         assertEquals(equal, materials.material("restore_write").orElseThrow());
         final var readOnly = materials.material("read_only").orElseThrow();
         assertFalse(readOnly.depth().write());
@@ -321,7 +324,7 @@ final class BedrockActorMaterialDefinitionsTest {
         final var breeze = materials.material("breeze_wind").orElseThrow();
         assertTrue(breeze.blend()); assertTrue(breeze.alphaTest());
         assertFalse(breeze.overlay()); assertFalse(breeze.cull()); assertFalse(breeze.depth().write());
-        assertEquals(com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT,
+        assertEquals(BlendFunction.TRANSLUCENT,
                 BedrockActorRenderTypes.selectPipeline(breeze, false, false).getColorTargetStates().getFirst().blendFunction().orElseThrow());
         assertEquals(0.5F, BedrockShaderPipelines.alphaReference(BedrockActorRenderTypes.selectPipeline(breeze, false, false)));
 
@@ -335,7 +338,7 @@ final class BedrockActorMaterialDefinitionsTest {
         assertTrue(materials.material("warden_layer").isEmpty());
         final var warden = materials.material("warden_layer", tint).orElseThrow();
         assertTrue(warden.blend()); assertTrue(warden.colorMask()); assertTrue(warden.alphaTest()); assertFalse(warden.cull());
-        assertEquals(com.mojang.renderpearl.api.pipeline.CompareOp.EQUAL, warden.depth().comparison());
+        assertEquals(CompareOp.EQUAL, warden.depth().comparison());
         assertSame(BedrockShaderPipelines.entity(EntityRenderPipelineVariant.TRANSLUCENT),
                 BedrockShaderPipelines.equivalent(BedrockActorRenderTypes.selectPipeline(warden, false, false)));
     }

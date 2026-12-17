@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
@@ -123,7 +124,7 @@ final class BedrockServerActorResourcesTest {
 
     @SafeVarargs
     private static ResourcePackStorage stack(final Map<String, byte[]>... contents) throws Exception {
-        final var layers = new java.util.ArrayList<NativeActorLibrary.Layer>();
+        final var layers = new ArrayList<NativeActorLibrary.Layer>();
         for (int index = 0; index < contents.length; index++) {
             final var files = new HashMap<>(contents[index]);
             files.put("manifest.json", bytes("""

@@ -6,15 +6,29 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import javax.imageio.ImageIO;
+import net.minecraft.world.phys.Vec3;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
 
 final class BedrockResourceLibraryTest {
 
@@ -46,32 +60,32 @@ final class BedrockResourceLibraryTest {
 
     @Test
     void decodesAndEmitsParticlesUsingPackRelativeTexturePaths() throws Exception {
-        final var source = new java.awt.image.BufferedImage(2, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        final var source = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
         source.setRGB(0, 0, 0xFFFF8000);
         source.setRGB(1, 0, 0x800080FF);
-        final var encoded = new java.io.ByteArrayOutputStream();
-        assertTrue(javax.imageio.ImageIO.write(source, "png", encoded));
+        final var encoded = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(source, "png", encoded));
         for (final String path : List.of("font/glyph_E1", "custom/atlas", "atlas")) {
             final var document = BedrockParticleEffectTest.burst();
             final var parameters = document.getAsJsonObject("particle_effect").getAsJsonObject("description")
                     .getAsJsonObject("basic_render_parameters");
             parameters.addProperty("texture", path);
-            final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+            final var content = new InMemoryContent();
             content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
-                    + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+                    + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
             content.putString("particles/probe.json", document.toString());
             content.put(path + ".png", encoded.toByteArray());
-            final var pack = new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content);
-            final var layers = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.resources(List.of(pack), ignored -> true);
+            final var pack = new ResourcePack(content);
+            final var layers = NativeActorLibrary.resources(List.of(pack), ignored -> true);
             final var resources = BedrockResourceLibrary.withServerPacks(null, layers.stream()
-                    .map(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer::resources).toList());
+                    .map(NativeActorLibrary.Layer::resources).toList());
             final var effect = BedrockParticleEffect.read(resources.particle("test:burst"));
             final var image = BedrockParticleTexture.read(effect, resources).orElseThrow();
             assertEquals(2, image.getWidth());
             assertEquals(1, image.getHeight());
             assertEquals(source.getRGB(0, 0), image.getRGB(0, 0));
             assertEquals(source.getRGB(1, 0), image.getRGB(1, 0));
-            final var emitter = effect.emitter(new BedrockMolang(), new java.util.Random(1), net.minecraft.world.phys.Vec3.ZERO);
+            final var emitter = effect.emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
             emitter.advance(0, 10, null, (x, y, z) -> List.of());
             assertEquals(2, BedrockParticleEffectTest.sample(emitter).size());
             parameters.addProperty("texture", "../" + path);
@@ -211,8 +225,8 @@ final class BedrockResourceLibraryTest {
     @Test
     void actorLibrariesShareBundledCaptionTablesAndOverlayOnlyServerLocales() throws Exception {
         final var builtin = BedrockResourceLibrary.read(Map.of(
-                "library/vanilla/texts/de_DE.lang", "caption=localized\n".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                "library/vanilla/texts/en_US.lang", "caption=english\nfallback=base\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                "library/vanilla/texts/de_DE.lang", "caption=localized\n".getBytes(StandardCharsets.UTF_8),
+                "library/vanilla/texts/en_US.lang", "caption=english\nfallback=base\n".getBytes(StandardCharsets.UTF_8)));
         final var captions = BedrockResourceLibrary.class.getDeclaredField("translations");
         captions.setAccessible(true);
         for (int actor = 0; actor < 32; actor++) {
@@ -221,7 +235,7 @@ final class BedrockResourceLibraryTest {
             assertSame(captions.get(builtin), captions.get(selected));
         }
         final var server = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
-                "texts/en_US.lang", "caption=server\nfallback=server\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                "texts/en_US.lang", "caption=server\nfallback=server\n".getBytes(StandardCharsets.UTF_8))));
         assertEquals("localized", server.translate("caption", "de_de"));
         assertEquals("server", server.translate("caption", "unknown"));
         assertEquals("server", server.translate("fallback", "de_de"));
@@ -229,15 +243,15 @@ final class BedrockResourceLibraryTest {
 
     @Test
     void selectsTheHighestTexturePackBeforeSelectingAnImageFormat() throws Exception {
-        final var png = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        final var png = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         png.setRGB(0, 0, 0xFFFF0000);
-        final var bytes = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(png, "png", bytes);
+        final var bytes = new ByteArrayOutputStream();
+        ImageIO.write(png, "png", bytes);
         final var files = Map.of("library/vanilla/textures/entity/probe.png", bytes.toByteArray());
         final var lower = BedrockResourceLibrary.read(files);
         assertEquals(0xFFFF0000, lower.image("textures/entity/probe").getRGB(0, 0));
 
-        final var tga = java.nio.ByteBuffer.allocate(22).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        final var tga = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN);
         tga.put(2, (byte) 2);
         tga.putShort(12, (short) 1).putShort(14, (short) 1);
         tga.put(16, (byte) 32).put(17, (byte) 0x28);
@@ -254,11 +268,11 @@ final class BedrockResourceLibraryTest {
 
     @Test
     void resolvesServerParticlesTexturesAndLevelSoundsAcrossPackOverrides() throws Exception {
-        final java.util.List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> packs = new java.util.ArrayList<>();
+        final List<ResourcePack> packs = new ArrayList<>();
         for (int index = 0; index < 2; index++) {
-            final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+            final var content = new InMemoryContent();
             content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
-                    + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+                    + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
             final var definition = BedrockParticleEffectTest.burst();
             final var parameters = definition.getAsJsonObject("particle_effect").getAsJsonObject("description").getAsJsonObject("basic_render_parameters");
             parameters.addProperty("texture", "textures/particles/shared");
@@ -277,23 +291,23 @@ final class BedrockResourceLibraryTest {
             content.putString("sounds.json", root.toString());
             if (index == 0) {
                 content.putString("sounds/sound_definitions.json", "{\"test:level\":{\"sounds\":[\"sounds/test\"]}}");
-                final var wave = java.nio.ByteBuffer.allocate(48).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                final var wave = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
                 wave.putInt(0x46464952).putInt(40).putInt(0x45564157);
                 wave.putInt(0x20746d66).putInt(16).putShort((short) 1).putShort((short) 1);
                 wave.putInt(48000).putInt(96000).putShort((short) 2).putShort((short) 16);
                 wave.putInt(0x61746164).putInt(4).putShort((short) 200).putShort((short) -400);
                 content.put("sounds/test.wav", wave.array());
             }
-            packs.add(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content));
+            packs.add(new ResourcePack(content));
         }
-        final var library = BedrockResourceLibrary.serverActors(null, new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(packs.reversed()));
+        final var library = BedrockResourceLibrary.serverActors(null, new ResourcePackStorage(packs.reversed()));
         final var effect = BedrockParticleEffect.read(library.particle("test:burst"));
-        final var emitter = effect.emitter(new BedrockMolang(), new java.util.Random(1), net.minecraft.world.phys.Vec3.ZERO);
+        final var emitter = effect.emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
         assertArrayEquals(new byte[] {1}, library.particleTexture("textures/particles/shared"));
         assertArrayEquals(new byte[] {42}, library.particleTexture("textures/unrelated"));
-        final var random = new java.util.Random(1);
+        final var random = new Random(1);
         final var request = library.levelSound("block.click", random);
         assertNotNull(request);
         final var sound = library.soundEvent(request.name(), random::nextInt, request.volume(), request.pitch(), false);
@@ -305,9 +319,9 @@ final class BedrockResourceLibraryTest {
 
     @Test
     void retainsEffectsWithPackRelativeOrMissingParticleTextures() throws Exception {
-        final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+        final var content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
-                + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
+                + UUID.randomUUID() + "\",\"version\":[1,0,0]}}");
         final var visible = BedrockParticleEffectTest.burst();
         content.putString("particles/visible.json", visible.toString());
         content.put("textures/particles/test.png", new byte[] {17, 42});
@@ -316,13 +330,13 @@ final class BedrockResourceLibraryTest {
         description.addProperty("identifier", "test:untextured");
         description.getAsJsonObject("basic_render_parameters").addProperty("texture", "_");
         content.putString("particles/untextured.json", untextured.toString());
-        final var stack = new net.raphimc.viabedrock.protocol.storage.ResourcePackStorage(
-                List.of(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content)));
+        final var stack = new ResourcePackStorage(
+                List.of(new ResourcePack(content)));
         final var library = BedrockResourceLibrary.serverActors(null, stack);
         assertArrayEquals(new byte[] {17, 42}, library.particleTexture("textures/particles/test"));
         assertNull(library.particleTexture("_"));
         final var emitter = BedrockParticleEffect.read(library.particle("test:burst"))
-                .emitter(new BedrockMolang(), new java.util.Random(1), net.minecraft.world.phys.Vec3.ZERO);
+                .emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
         assertThrows(IOException.class, () -> library.particleTexture("../particle"));
@@ -385,7 +399,7 @@ final class BedrockResourceLibraryTest {
         assertEquals(10, pose.get("head").position().x());
         assertEquals(3, pose.get("body").position().y());
         final var geometry =
-                org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(
+                BedrockGeometryModel.fromJson(
                                 BedrockClassicModel.read("{}", "geometry.test", library::model)
                                         .geometry())
                         .getFirst();
@@ -697,7 +711,7 @@ final class BedrockResourceLibraryTest {
         final var overlay = new JsonObject();
         overlay.addProperty("identifier", "minecraft:player");
         final var scripts = new JsonObject();
-        scripts.add("animate", new com.google.gson.JsonArray());
+        scripts.add("animate", new JsonArray());
         overlay.add("scripts", scripts);
         final var entity = new JsonObject();
         entity.add("description", overlay);

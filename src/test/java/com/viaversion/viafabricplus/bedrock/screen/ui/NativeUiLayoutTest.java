@@ -2,8 +2,11 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -701,9 +704,9 @@ final class NativeUiLayoutTest {
         root.add("offset", pair(1000000, 0));
         assertEquals(32767, layout(scene(root), 320, 200).bounds().x());
         final var props = node("grid", 100, 100);
-        final var child = new NativeUiScene.Node("child", "panel", new JsonObject(), java.util.List.of(), Integer.MIN_VALUE);
+        final var child = new NativeUiScene.Node("child", "panel", new JsonObject(), List.of(), Integer.MIN_VALUE);
         final var direct = new NativeUiScene.Node("grid", "grid", props,
-                java.util.Collections.nCopies(8193, child), Integer.MIN_VALUE);
+                Collections.nCopies(8193, child), Integer.MIN_VALUE);
         assertThrows(IllegalArgumentException.class, () -> new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0))
                 .layout(direct, 320, 200, Map.of()));
     }
@@ -789,7 +792,7 @@ final class NativeUiLayoutTest {
         assertEquals(0, box.children().getFirst().children().getFirst().bounds().height());
         assertEquals(box.bounds().y(), box.children().get(1).bounds().y(), .001F);
         final var draws = NativeUiPresentation.draws(box, _ -> true);
-        assertEquals(java.util.List.of(7), draws.stream().filter(draw -> draw.box().node().interactive())
+        assertEquals(List.of(7), draws.stream().filter(draw -> draw.box().node().interactive())
             .map(draw -> draw.box().node().action()).toList());
         assertFalse(draws.stream().anyMatch(draw -> draw.box().node() == box.children().getFirst().node()));
     }
@@ -864,8 +867,8 @@ final class NativeUiLayoutTest {
         final var box = layout(scene(slider), 320, 200);
         final var normal = NativeUiPresentation.draws(box, _ -> false);
         final var hover = NativeUiPresentation.draws(box, _ -> true);
-        assertEquals(java.util.List.of(box, box.children().get(0), box.children().get(2)), normal.stream().map(NativeUiPresentation.Draw::box).toList());
-        assertEquals(java.util.List.of(box, box.children().get(1), box.children().get(3)), hover.stream().map(NativeUiPresentation.Draw::box).toList());
+        assertEquals(List.of(box, box.children().get(0), box.children().get(2)), normal.stream().map(NativeUiPresentation.Draw::box).toList());
+        assertEquals(List.of(box, box.children().get(1), box.children().get(3)), hover.stream().map(NativeUiPresentation.Draw::box).toList());
     }
 
     @Test
@@ -887,7 +890,7 @@ final class NativeUiLayoutTest {
         assertEquals(49, box.children().get(4).bounds().width(), .001F);
         final var actions = NativeUiPresentation.draws(box, _ -> false).stream()
             .filter(draw -> draw.box().node().interactive()).map(draw -> draw.box().node().action()).toList();
-        assertEquals(java.util.List.of(0, 2, 3, 4, 5), actions);
+        assertEquals(List.of(0, 2, 3, 4, 5), actions);
     }
 
     @Test
@@ -1212,7 +1215,7 @@ final class NativeUiLayoutTest {
     }
 
     private static NativeUiScene scene(final JsonObject root) {
-        return NativeUiScene.parse(json(root).toString(), java.util.Set.of("hover_text_renderer"));
+        return NativeUiScene.parse(json(root).toString(), Set.of("hover_text_renderer"));
     }
 
     private static JsonObject json(final JsonObject root) {

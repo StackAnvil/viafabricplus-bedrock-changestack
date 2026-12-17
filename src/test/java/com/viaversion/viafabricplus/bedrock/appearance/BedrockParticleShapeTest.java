@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.random.RandomGenerator;
 
@@ -119,8 +120,8 @@ final class BedrockParticleShapeTest {
             @Override public float nextFloat() { return .75F; }
         };
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), random, Vec3.ZERO);
-        emitter.advance(100_000_000, 2, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(10, 20, 30, 12, 24, 36), java.util.Map.of()), (x, y, z) -> List.of());
-        emitter.advance(100_000_000, 1, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(-10, -20, -30, -6, -12, -18), java.util.Map.of()), (x, y, z) -> List.of());
+        emitter.advance(100_000_000, 2, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(10, 20, 30, 12, 24, 36), Map.of()), (x, y, z) -> List.of());
+        emitter.advance(100_000_000, 1, new BedrockParticleAttachment(Vec3.ZERO, 180, null, new AABB(-10, -20, -30, -6, -12, -18), Map.of()), (x, y, z) -> List.of());
         assertEquals(new Vector3f(.5F, 3, 1.5F), BedrockParticleEffectTest.sample(emitter).get(0).position());
         assertEquals(new Vector3f(1, 6, 3), BedrockParticleEffectTest.sample(emitter).get(1).position());
     }

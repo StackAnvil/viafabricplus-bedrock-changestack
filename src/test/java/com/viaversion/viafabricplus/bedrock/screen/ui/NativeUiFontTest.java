@@ -3,6 +3,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -162,7 +163,7 @@ final class NativeUiFontTest {
         final JsonObject scene = new JsonObject();
         scene.addProperty("format", 1);
         scene.add("root", root);
-        return new NativeUiLayout(METRICS).layout(NativeUiScene.parse(scene.toString(), java.util.Set.of()).root(), 200, 500, Map.of());
+        return new NativeUiLayout(METRICS).layout(NativeUiScene.parse(scene.toString(), Set.of()).root(), 200, 500, Map.of());
     }
 
     private static JsonObject node(final String type, final Object width, final Object height) {

@@ -17,6 +17,7 @@ import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
@@ -114,8 +115,8 @@ final class BedrockFirstPersonInputTest {
                 "leftarm":{"position":["query.get_equipped_item_name('off_hand',1)=='shield'?6:0",0,0]}}}}
                 """);
         final var playback = BedrockBoneAnimation.parse(animations.getAsJsonObject("animation.pose")).playback();
-        final var renderedMain = java.util.List.of(bow, crossbow, BedrockItemAnimation.Item.EMPTY);
-        final var renderedOff = java.util.List.of(BedrockItemAnimation.Item.EMPTY, shield, shield);
+        final var renderedMain = List.of(bow, crossbow, BedrockItemAnimation.Item.EMPTY);
+        final var renderedOff = List.of(BedrockItemAnimation.Item.EMPTY, shield, shield);
         for (int frame = 0; frame < renderedMain.size(); frame++) {
             final var items = new BedrockItemAnimation(crossbow, shield, renderedMain.get(frame), renderedOff.get(frame), 12);
             final var hands = BedrockFirstPersonInput.bind(actor, items, .1F, .9F, .8F, .2F, .5F);

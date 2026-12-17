@@ -14,6 +14,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.BiPredicate;
@@ -58,7 +59,7 @@ public final class NativeUiAnimations {
             final var node = replacement.getValue();
             final Entry previous = this.entries.get(replacement.getKey());
             final Entry entry;
-            if (previous != null && java.util.Objects.equals(previous.node.get("animation_program"), node.get("animation_program"))) {
+            if (previous != null && Objects.equals(previous.node.get("animation_program"), node.get("animation_program"))) {
                 previous.advance(now);
                 previous.node = node;
                 previous.bindAseprite();

@@ -107,7 +107,7 @@ final class BedrockPlayerRenderer extends AvatarRenderer<AbstractClientPlayer> {
 
     private RenderType nativeMaterial(final Identifier texture) {
         final var key = new MaterialKey(texture, BedrockActorRenderTypes.usesNetherLighting());
-        return this.nativeMaterials.computeIfAbsent(key, material -> BedrockActorRenderTypes.create(java.util.List.of(material.texture()), BedrockActorMaterialDefinitions.Material.CUTOUT, false, 1F, BedrockActorUvTransform.IDENTITY, material.netherLighting()));
+        return this.nativeMaterials.computeIfAbsent(key, material -> BedrockActorRenderTypes.create(List.of(material.texture()), BedrockActorMaterialDefinitions.Material.CUTOUT, false, 1F, BedrockActorUvTransform.IDENTITY, material.netherLighting()));
     }
 
     private record MaterialKey(Identifier texture, boolean netherLighting) {

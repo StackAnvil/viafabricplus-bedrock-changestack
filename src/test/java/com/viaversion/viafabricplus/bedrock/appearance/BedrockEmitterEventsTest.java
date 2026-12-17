@@ -70,7 +70,7 @@ final class BedrockEmitterEventsTest {
                 observed.add(((Number) arguments.getFirst()).intValue());
                 return 0;
             }), 0, 0, 0);
-            final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+            final List<BedrockParticleEvents.Action> emitterActions = new ArrayList<>();
             emitter.dispatcher(emitterActions::add);
             for (final var update : row.getAsJsonArray("steps")) {
                 updates++;
@@ -78,7 +78,7 @@ final class BedrockEmitterEventsTest {
                 observed.clear();
                 final var translation = vector(expected, "translation");
                 emitter.advance(expected.get("nanos").getAsLong(), 0, expected.get("actor").getAsBoolean()
-                        ? new BedrockParticleAttachment(new Vec3(translation.x, translation.y, translation.z), 180, null, new AABB(0, 0, 0, 1, 2, 1), java.util.Map.of()) : null,
+                        ? new BedrockParticleAttachment(new Vec3(translation.x, translation.y, translation.z), 180, null, new AABB(0, 0, 0, 1, 2, 1), Map.of()) : null,
                         (x, y, z) -> List.of());
                 final List<Integer> order = new ArrayList<>();
                 final List<JsonObject> requests = new ArrayList<>();

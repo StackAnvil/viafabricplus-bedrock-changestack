@@ -22,6 +22,7 @@ import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Native actor inputs received on the current Minecraft connection's client thread. */
 public final class BedrockActorState {
@@ -75,7 +76,7 @@ public final class BedrockActorState {
         accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
     }
 
-    private static void accept(final Connection connection, final java.util.function.Consumer<UUID> update) {
+    private static void accept(final Connection connection, final Consumer<UUID> update) {
         final long receivedGeneration = generation;
         Minecraft.getInstance().execute(() -> {
             final var listener = Minecraft.getInstance().getConnection();

@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -66,7 +67,7 @@ final class BedrockPersonaLayer extends RenderLayer<AvatarRenderState, PlayerMod
 
     private RenderType nativeMaterial() {
         final boolean netherLighting = BedrockActorRenderTypes.usesNetherLighting();
-        return this.nativeMaterials.computeIfAbsent(netherLighting, _ -> BedrockActorRenderTypes.create(java.util.List.of(this.surfaceTexture), BedrockActorMaterialDefinitions.Material.CUTOUT, false, 1F, BedrockActorUvTransform.IDENTITY, netherLighting));
+        return this.nativeMaterials.computeIfAbsent(netherLighting, _ -> BedrockActorRenderTypes.create(List.of(this.surfaceTexture), BedrockActorMaterialDefinitions.Material.CUTOUT, false, 1F, BedrockActorUvTransform.IDENTITY, netherLighting));
     }
 
 }

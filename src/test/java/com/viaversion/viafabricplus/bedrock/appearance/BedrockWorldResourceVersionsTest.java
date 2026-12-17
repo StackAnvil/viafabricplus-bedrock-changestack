@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
@@ -71,7 +72,7 @@ class BedrockWorldResourceVersionsTest {
                 """).getAsJsonObject();
         definitions.getAsJsonObject("sound_definitions").getAsJsonObject("fixture.versioned")
                 .getAsJsonArray("sounds").get(0).getAsJsonObject().addProperty("volume", value);
-        final var position = new com.google.gson.JsonArray(); position.add(value); position.add(0); position.add(0);
+        final var position = new JsonArray(); position.add(value); position.add(0); position.add(0);
         final var head = new JsonObject(); head.add("position", position);
         final var bones = new JsonObject(); bones.add("head", head);
         final var animation = new JsonObject(); animation.addProperty("loop", true); animation.add("bones", bones);

@@ -52,15 +52,15 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
         BedrockBoatInput.beforeTick((AbstractBoat) (Object) this);
     }
 
-    @Unique private float stackanvil$javaSlip;
+    @Unique private float viaFabricPlusBedrock$javaSlip;
     /** The native slip for this tick, 1 without ground contact, or NaN while Java boat physics apply. */
-    @Unique private float stackanvil$landSlip = Float.NaN;
-    @Unique private boolean stackanvil$airborne;
+    @Unique private float viaFabricPlusBedrock$landSlip = Float.NaN;
+    @Unique private boolean viaFabricPlusBedrock$airborne;
 
     @ModifyExpressionValue(method = "floatBoat", at = @At(value = "FIELD",
             target = "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;landFriction:F", ordinal = 0))
     private float rememberJavaSlip(final float slip) {
-        this.stackanvil$javaSlip = slip;
+        this.viaFabricPlusBedrock$javaSlip = slip;
         return slip;
     }
 
@@ -71,63 +71,63 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
         final boolean land = this.status == AbstractBoat.Status.ON_LAND;
         final boolean water = this.status == AbstractBoat.Status.IN_WATER;
         if (!land && !water && this.status != AbstractBoat.Status.IN_AIR || !BedrockBoatInput.nativeLandPhysics(boat)) {
-            this.stackanvil$landSlip = Float.NaN;
+            this.viaFabricPlusBedrock$landSlip = Float.NaN;
             return;
         }
-        this.stackanvil$airborne = !water && !boat.onGround();
+        this.viaFabricPlusBedrock$airborne = !water && !boat.onGround();
         if (water) {
-            this.stackanvil$landSlip = BedrockBoatInput.NATIVE_WATER_SLIP;
+            this.viaFabricPlusBedrock$landSlip = BedrockBoatInput.NATIVE_WATER_SLIP;
         } else {
-            this.stackanvil$landSlip = this.stackanvil$airborne ? 1F : BedrockBoatInput.nativeSlip(boat.level().getBlockState(BedrockBoatInput.below(boat)));
+            this.viaFabricPlusBedrock$landSlip = this.viaFabricPlusBedrock$airborne ? 1F : BedrockBoatInput.nativeSlip(boat.level().getBlockState(BedrockBoatInput.below(boat)));
         }
-        final float friction = BedrockBoatInput.nativeFriction(land ? this.stackanvil$javaSlip : BedrockBoatInput.JAVA_AIR_FRICTION, this.stackanvil$landSlip);
+        final float friction = BedrockBoatInput.nativeFriction(land ? this.viaFabricPlusBedrock$javaSlip : BedrockBoatInput.JAVA_AIR_FRICTION, this.viaFabricPlusBedrock$landSlip);
         final var motion = boat.getDeltaMovement();
         // Java's buoyancy keeps the vertical motion on water.
         boat.setDeltaMovement(motion.x * friction, water ? motion.y : BedrockBoatInput.nativeFall(motion.y), motion.z * friction);
         this.deltaRotation *= friction;
     }
 
-    @Unique private int stackanvil$strokeTick = -1;
+    @Unique private int viaFabricPlusBedrock$strokeTick = -1;
 
     @Inject(method = "controlBoat", at = @At("HEAD"))
     private void countNativeStrokes(final CallbackInfo ci) {
-        this.stackanvil$strokeTick = this.inputUp || this.inputLeft != this.inputRight ? this.stackanvil$strokeTick + 1 : -1;
+        this.viaFabricPlusBedrock$strokeTick = this.inputUp || this.inputLeft != this.inputRight ? this.viaFabricPlusBedrock$strokeTick + 1 : -1;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.04F))
     private float nativeLandForwardForce(final float force) {
-        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landForwardForce(this.stackanvil$landSlip, this.stackanvil$tick(),
-                this.inputLeft != this.inputRight && this.stackanvil$slow()) : force;
+        return this.viaFabricPlusBedrock$nativeLand() ? this.viaFabricPlusBedrock$airborne ? 0F : BedrockBoatInput.landForwardForce(this.viaFabricPlusBedrock$landSlip, this.viaFabricPlusBedrock$tick(),
+                this.inputLeft != this.inputRight && this.viaFabricPlusBedrock$slow()) : force;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.005F, ordinal = 0))
     private float nativeLandTurnForce(final float force) {
-        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landTurnForce(this.stackanvil$landSlip, this.stackanvil$tick(), this.stackanvil$slow()) : force;
+        return this.viaFabricPlusBedrock$nativeLand() ? this.viaFabricPlusBedrock$airborne ? 0F : BedrockBoatInput.landTurnForce(this.viaFabricPlusBedrock$landSlip, this.viaFabricPlusBedrock$tick(), this.viaFabricPlusBedrock$slow()) : force;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 0.005F, ordinal = 1))
     private float nativeLandReverseForce(final float force) {
-        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landReverseForce(this.stackanvil$landSlip) : force;
+        return this.viaFabricPlusBedrock$nativeLand() ? this.viaFabricPlusBedrock$airborne ? 0F : BedrockBoatInput.landReverseForce(this.viaFabricPlusBedrock$landSlip) : force;
     }
 
     @ModifyConstant(method = "controlBoat", constant = @Constant(floatValue = 1.0F))
     private float nativeLandTurnRate(final float rate) {
-        return this.stackanvil$nativeLand() ? this.stackanvil$airborne ? 0F : BedrockBoatInput.landTurnRate(this.stackanvil$landSlip, this.stackanvil$tick(), this.stackanvil$slow()) : rate;
+        return this.viaFabricPlusBedrock$nativeLand() ? this.viaFabricPlusBedrock$airborne ? 0F : BedrockBoatInput.landTurnRate(this.viaFabricPlusBedrock$landSlip, this.viaFabricPlusBedrock$tick(), this.viaFabricPlusBedrock$slow()) : rate;
     }
 
     @Unique
-    private int stackanvil$tick() {
-        return Math.max(this.stackanvil$strokeTick, 0);
+    private int viaFabricPlusBedrock$tick() {
+        return Math.max(this.viaFabricPlusBedrock$strokeTick, 0);
     }
 
     @Unique
-    private boolean stackanvil$slow() {
-        return BedrockBoatInput.slow(((AbstractBoat) (Object) this).getDeltaMovement().horizontalDistance(), this.stackanvil$landSlip);
+    private boolean viaFabricPlusBedrock$slow() {
+        return BedrockBoatInput.slow(((AbstractBoat) (Object) this).getDeltaMovement().horizontalDistance(), this.viaFabricPlusBedrock$landSlip);
     }
 
     @Unique
-    private boolean stackanvil$nativeLand() {
-        return !Float.isNaN(this.stackanvil$landSlip) && BedrockBoatInput.nativeLandPhysics((AbstractBoat) (Object) this);
+    private boolean viaFabricPlusBedrock$nativeLand() {
+        return !Float.isNaN(this.viaFabricPlusBedrock$landSlip) && BedrockBoatInput.nativeLandPhysics((AbstractBoat) (Object) this);
     }
 
     @ModifyArg(method = "getPassengerAttachmentPoint", at = @At(value = "INVOKE",
@@ -161,9 +161,9 @@ public abstract class MixinBoatPhysicsState implements PhysicalStateAccess.Boat 
         state.capture(Field.BUBBLE_MULTIPLIER, this.bubbleMultiplier, value -> this.bubbleMultiplier = value);
         state.capture(Field.BUBBLE_ANGLE, this.bubbleAngle, value -> this.bubbleAngle = value);
         state.capture(Field.BUBBLE_ANGLE_O, this.bubbleAngleO, value -> this.bubbleAngleO = value);
-        state.capture(Field.STROKE_TICK, this.stackanvil$strokeTick, value -> this.stackanvil$strokeTick = value);
-        state.capture(Field.LAND_SLIP, this.stackanvil$landSlip, value -> this.stackanvil$landSlip = value);
-        state.capture(Field.AIRBORNE, this.stackanvil$airborne, value -> this.stackanvil$airborne = value);
+        state.capture(Field.STROKE_TICK, this.viaFabricPlusBedrock$strokeTick, value -> this.viaFabricPlusBedrock$strokeTick = value);
+        state.capture(Field.LAND_SLIP, this.viaFabricPlusBedrock$landSlip, value -> this.viaFabricPlusBedrock$landSlip = value);
+        state.capture(Field.AIRBORNE, this.viaFabricPlusBedrock$airborne, value -> this.viaFabricPlusBedrock$airborne = value);
     }
 
     @Override

@@ -12,6 +12,8 @@ import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Swept sphere bounds and axis response used by Bedrock 1.26.51 particles. */
 record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float restitution,
@@ -67,8 +69,8 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
     /** Positions are relative to the supplied world origin. Returns whether any pass made contact. */
     boolean collide(final Vector3f previous, final Vector3f position, final Vector3f velocity,
                     final long nanos, final BedrockMolang environment, final Vec3 origin, final Terrain terrain,
-                    final long lifetime, final java.util.function.Function<Vector3f, Vector3f> eventVelocity,
-                    final java.util.function.Consumer<Contact> sink) {
+                    final long lifetime, final Function<Vector3f, Vector3f> eventVelocity,
+                    final Consumer<Contact> sink) {
         if (environment.evaluate(this.enabled, 1) == 0) return false;
         final Vector3f translation = new Vector3f((float) origin.x, (float) origin.y, (float) origin.z);
         final Vector3f start = new Vector3f(previous).add(translation);

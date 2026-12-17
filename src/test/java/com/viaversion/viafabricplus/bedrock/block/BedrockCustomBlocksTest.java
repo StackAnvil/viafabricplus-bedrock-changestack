@@ -10,6 +10,7 @@ import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,7 +74,7 @@ class BedrockCustomBlocksTest {
         assertTrue(Shapes.equal(visual.selection(pos), visual.camera(pos)));
         assertTrue(visual.occlusion().isEmpty());
         final var remote = CustomBlockProperties.decode(CustomBlockProperties.encode(List.of(new CustomBlockVisual("test:block", 1,
-            "texture", "{}", "opaque", List.of(bounds), List.of(bounds), false, 0, 0, java.util.Map.of(), java.util.Map.of(), offset)))).get(1);
+            "texture", "{}", "opaque", List.of(bounds), List.of(bounds), false, 0, 0, Map.of(), Map.of(), offset)))).get(1);
         assertTrue(Shapes.equal(visual.collision(pos), BedrockCustomBlocks.visual(remote).collision(pos)));
         assertEquals(visual.offset(pos), BedrockCustomBlocks.visual(remote).offset(pos));
     }
@@ -92,7 +93,7 @@ class BedrockCustomBlocksTest {
         assertTrue(Shapes.equal(Shapes.box(0.5, 0, 0, 1, 1, 0.5), visual.camera(far)));
 
         final var remote = CustomBlockProperties.decode(CustomBlockProperties.encode(List.of(new CustomBlockVisual("test:block", 1,
-            "texture", "{}", "opaque", boxes, boxes, false, 0, 0, java.util.Map.of(), java.util.Map.of(), CustomBlockOffset.NONE)))).get(1);
+            "texture", "{}", "opaque", boxes, boxes, false, 0, 0, Map.of(), Map.of(), CustomBlockOffset.NONE)))).get(1);
         assertTrue(BedrockCustomBlocks.visual(remote).collision(far).isEmpty());
         assertTrue(Shapes.equal(visual.camera(far), BedrockCustomBlocks.visual(remote).camera(far)));
     }

@@ -6,10 +6,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import javax.imageio.ImageIO;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -54,8 +58,8 @@ final class BedrockPersonaFaceTest {
             final JsonArray sources = new JsonArray();
             sources.add(source);
             metadata.add("texture_sources", sources);
-            final var png = new java.io.ByteArrayOutputStream();
-            javax.imageio.ImageIO.write(image, "png", png);
+            final var png = new ByteArrayOutputStream();
+            ImageIO.write(image, "png", png);
             packs.put(
                     id,
                     new BedrockMarketplaceAssets.Pack(
@@ -63,7 +67,7 @@ final class BedrockPersonaFaceTest {
                             Map.of(
                                     "piece.meta.json",
                                     metadata.toString()
-                                            .getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                            .getBytes(StandardCharsets.UTF_8),
                                     "source.png",
                                     png.toByteArray())));
         }
@@ -82,13 +86,13 @@ final class BedrockPersonaFaceTest {
                                         """
                                         {"piece_type":"persona_body","geometry_sources":[{"geometry":"geometry.head","is_face":true}]}
                                         """
-                                                .getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                                .getBytes(StandardCharsets.UTF_8),
                                 "body.geometry.json",
                                         """
                                         {"geometry.head":{"bones":[{"name":"head","parent":"body","rotation":null,"cubes":[{"origin":[-4,24,-4],"size":[8,8,8],"uv":[0,0],"rotation":null}]}]}}
                                         """
                                                 .getBytes(
-                                                        java.nio.charset.StandardCharsets.UTF_8))));
+                                                        StandardCharsets.UTF_8))));
         final var preview =
                 new BedrockPersonaModel.Converted(
                         skin,
@@ -101,7 +105,7 @@ final class BedrockPersonaFaceTest {
         final var assembled = BedrockPersonaFace.assemble(preview, starter, packs);
         assertDoesNotThrow(
                 () ->
-                        org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(
+                        BedrockGeometryModel.fromJson(
                                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(
                                                 assembled.geometry())
                                         .getAsJsonObject()));
@@ -218,7 +222,7 @@ final class BedrockPersonaFaceTest {
         final var assembled = BedrockPersonaAssembler.assemble(preview, slot, packs);
         assertDoesNotThrow(
                 () ->
-                        org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(
+                        BedrockGeometryModel.fromJson(
                                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(
                                                 assembled.geometry())
                                         .getAsJsonObject()));

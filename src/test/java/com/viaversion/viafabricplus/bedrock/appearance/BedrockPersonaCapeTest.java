@@ -8,8 +8,11 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGeometry;
 
+import io.netty.buffer.Unpooled;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.RandomSource;
+import net.raphimc.viabedrock.protocol.types.model.SkinType;
+import net.raphimc.viabedrock.protocol.types.primitive.ImageType;
 
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Vector3f;
@@ -261,17 +264,17 @@ final class BedrockPersonaCapeTest {
             store.importPersona(
                     "123", assembled, "cape-fixture", slot.arm(), slot.skinColor(), handles);
             final var saved = store.load("123").skinData("{}");
-            final var buffer = io.netty.buffer.Unpooled.buffer();
+            final var buffer = Unpooled.buffer();
             try {
-                final var type = new net.raphimc.viabedrock.protocol.types.model.SkinType();
+                final var type = new SkinType();
                 type.write(buffer, saved);
                 final var decoded = type.read(buffer);
                 assertEquals(assembled.geometry(), decoded.geometryData());
                 assertEquals(assembled.animations().size(), decoded.animations().size());
                 assertArrayEquals(
-                        net.raphimc.viabedrock.protocol.types.primitive.ImageType.getImageData(
+                        ImageType.getImageData(
                                 assembled.atlas()),
-                        net.raphimc.viabedrock.protocol.types.primitive.ImageType.getImageData(
+                        ImageType.getImageData(
                                 decoded.skinData()));
             } finally {
                 buffer.release();

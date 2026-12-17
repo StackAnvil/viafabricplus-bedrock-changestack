@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,7 @@ final class NativeUiButtonTest {
     @Test
     void deferredReferencesUseThePressStateAfterEarlierVisibilityCallbacks() {
         final var root = button(true);
-        final var changed = new java.util.ArrayList<NativeUiScene.Node>();
+        final var changed = new ArrayList<NativeUiScene.Node>();
         final var state = new NativeUiButton.State(NativeUiButton.parse(root.properties()), (node, visible) -> {
             node.properties().addProperty("visible", visible);
             changed.add(node);

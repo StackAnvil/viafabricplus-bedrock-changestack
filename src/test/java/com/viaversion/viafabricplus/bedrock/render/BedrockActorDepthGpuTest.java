@@ -5,7 +5,9 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.backend.opengl.GlConst;
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.HashMap;
 import java.util.List;
@@ -23,7 +25,7 @@ class BedrockActorDepthGpuTest {
         EglTestContext.run(() -> {
             final int framebuffer = glGenFramebuffers(), color = glGenTextures(), depth = glGenTextures();
             final int source = glGenTextures(), vao = glGenVertexArrays(), dynamic = glGenBuffers(), fog = glGenBuffers();
-            final var programs = new HashMap<com.mojang.blaze3d.pipeline.RenderPipeline, Integer>();
+            final var programs = new HashMap<RenderPipeline, Integer>();
             try (var stack = MemoryStack.stackPush()) {
                 glBindVertexArray(vao);
                 glBindTexture(GL_TEXTURE_2D, color);
@@ -45,7 +47,7 @@ class BedrockActorDepthGpuTest {
                                 for (float nativeDepth : new float[]{.25F, .5F, .75F}) {
                                     final var definition = new JsonObject();
                                     definition.addProperty("depthFunc", function);
-                                    final var states = new com.viaversion.viaversion.libs.gson.JsonArray();
+                                    final var states = new JsonArray();
                                     if (!write) states.add("DisableDepthWrite");
                                     if (!test) states.add("DisableDepthTest");
                                     definition.add("+states", states);

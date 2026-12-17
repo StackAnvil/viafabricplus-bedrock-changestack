@@ -2,7 +2,9 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -91,7 +93,7 @@ final class NativeUiPartialLayoutTest {
 
     /** Each box's geometry in tree order; nodes compare by identity through their position in the list. */
     private static List<String> geometry(final NativeUiLayout.Box box) {
-        final List<String> result = new java.util.ArrayList<>();
+        final List<String> result = new ArrayList<>();
         geometry(box, "", result);
         return result;
     }
@@ -135,7 +137,7 @@ final class NativeUiPartialLayoutTest {
     }
 
     private static String round(final float value) {
-        return String.format(java.util.Locale.ROOT, "%.3f", value);
+        return String.format(Locale.ROOT, "%.3f", value);
     }
 
     private static void animate(final JsonObject node, final JsonObject track) {

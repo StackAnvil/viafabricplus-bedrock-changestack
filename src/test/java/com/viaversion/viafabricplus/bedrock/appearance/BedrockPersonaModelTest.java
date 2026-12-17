@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +41,7 @@ final class BedrockPersonaModelTest {
     @Test
     void rejectsTruncatedModel() throws Exception {
         final byte[] glb = model();
-        assertThrows(IOException.class, () -> BedrockPersonaModel.convert(java.util.Arrays.copyOf(glb, glb.length - 1)));
+        assertThrows(IOException.class, () -> BedrockPersonaModel.convert(Arrays.copyOf(glb, glb.length - 1)));
     }
 
     private static byte[] model() throws IOException {

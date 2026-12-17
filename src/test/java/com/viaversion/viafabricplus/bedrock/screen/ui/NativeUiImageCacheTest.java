@@ -9,6 +9,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,7 +17,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
@@ -89,7 +92,7 @@ final class NativeUiImageCacheTest {
         server.createContext("/large", exchange -> {
             exchange.sendResponseHeaders(200, NativeUiImageCache.MAX_BYTES + 1L);
             try (final var output = exchange.getResponseBody()) { output.write(new byte[NativeUiImageCache.MAX_BYTES + 1]); }
-            catch (final java.io.IOException cancelled) { /* The bounded subscriber cancels the oversized stream. */ }
+            catch (final IOException cancelled) { /* The bounded subscriber cancels the oversized stream. */ }
         });
         server.start();
         try (final var executor = Executors.newFixedThreadPool(2)) {
@@ -116,10 +119,10 @@ final class NativeUiImageCacheTest {
         for (final String url : new String[] {"http://example.invalid/picture", "file:///picture", "https://user:pass@example.invalid/picture", "https://example.invalid/picture#fragment", "https:/picture"})
             assertFalse(NativeUiImageCache.https(URI.create(url)));
         final var busy = new NativeUiImageCache(this.cache, "test", http(),
-            task -> { throw new java.util.concurrent.RejectedExecutionException(); });
+            task -> { throw new RejectedExecutionException(); });
         assertTrue(busy.load("https://example.invalid/image").isCompletedExceptionally());
-        assertThrows(java.io.IOException.class, () -> NativeUiImageCache.decode(new byte[] {0}));
-        assertThrows(java.io.IOException.class, () -> NativeUiImageCache.decode(png(16385, 1)));
+        assertThrows(IOException.class, () -> NativeUiImageCache.decode(new byte[] {0}));
+        assertThrows(IOException.class, () -> NativeUiImageCache.decode(png(16385, 1)));
         try (final var executor = Executors.newSingleThreadExecutor()) {
             final var production = new NativeUiImageCache(this.cache, "test", http(), executor);
             assertTrue(production.load("http://127.0.0.1/image").isCompletedExceptionally());
@@ -135,7 +138,7 @@ final class NativeUiImageCacheTest {
         assertEquals(1280, ImageIO.read(new ByteArrayInputStream(preview.bytes())).getWidth());
     }
 
-    private NativeUiImageCache fixture(final java.util.concurrent.Executor executor) {
+    private NativeUiImageCache fixture(final Executor executor) {
         return new NativeUiImageCache(this.cache, "test", http(), executor,
             uri -> "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()) && uri.getUserInfo() == null);
     }

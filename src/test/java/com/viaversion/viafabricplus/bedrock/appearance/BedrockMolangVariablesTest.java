@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.model.MolangVariables;
@@ -17,7 +18,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class BedrockMolangVariablesTest {
-    private static JsonObject entry(final String name, final com.google.gson.JsonElement value, final boolean members) {
+    private static JsonObject entry(final String name, final JsonElement value, final boolean members) {
         final JsonObject typed = new JsonObject();
         typed.addProperty("type", members ? "member_array" : "float");
         typed.add("value", value);

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import org.cube.converter.data.bedrock.BedrockEntityData;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,7 +24,7 @@ final class BedrockActorRenderSelectionTest {
                 List.of(new BedrockEntityData.RenderController("controller.render.actor", "")),
                 Map.of("base", "entity_alphatest", "glow", "entity_emissive_alpha"), Map.of(),
                 Map.of("default", "textures/custom"), Map.of("default", "geometry.custom"));
-        final var controller = org.cube.converter.parser.bedrock.controller.BedrockControllerParser.parse("""
+        final var controller = BedrockControllerParser.parse("""
                 {"render_controllers":{"controller.render.actor":{
                     "geometry":"Geometry.default","textures":["Texture.default"],
                     "materials":[

@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
@@ -56,7 +57,7 @@ final class BedrockModelLocatorsTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
     void matchesNativeLocatorCompositionAndScaleSuppression() throws Exception {
-        final var fixture = com.google.gson.JsonParser.parseString(Files.readString(Path.of(
+        final var fixture = JsonParser.parseString(Files.readString(Path.of(
                 System.getenv("STACKANVIL_PARTICLE_REFERENCE"), "native-locator-transform-result.json"))).getAsJsonObject();
         final var cases = fixture.getAsJsonArray("cases");
         for (final var row : cases) {

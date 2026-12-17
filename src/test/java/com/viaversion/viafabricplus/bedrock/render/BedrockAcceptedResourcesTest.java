@@ -13,7 +13,6 @@ import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
@@ -27,11 +26,15 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Proxy;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -40,6 +43,41 @@ class BedrockAcceptedResourcesTest {
     @AfterEach
     void clear() {
         BedrockAcceptedResources.clear();
+    }
+
+    @Test
+    void renderingAndClearingDoNotWaitForAnActorArchiveRead() throws Exception {
+        final var started = new CountDownLatch(1);
+        final var resume = new CountDownLatch(1);
+        final var manager = (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(),
+                new Class<?>[]{ResourceManager.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("listPacks")) throw new AssertionError(method);
+                    started.countDown();
+                    resume.await();
+                    return Stream.empty();
+                });
+        try {
+            BedrockActorResources.prepare(manager);
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+                assertNull(BedrockActorResources.get());
+                BedrockActorResources.clear();
+            });
+        } finally {
+            resume.countDown();
+            BedrockActorResources.clear();
+        }
+    }
+
+    @Test
+    void lateActorReadsCannotPopulateTheReloadedManager() throws Exception {
+        final var content = archive((byte) 1);
+        final var manager = resources(List.of(resource(PackSource.SERVER, content, new AtomicInteger())));
+        final var stale = BedrockAcceptedResources.current();
+        BedrockAcceptedResources.clear();
+        stale.resolve(manager);
+        content.set(archive((byte) 2).get());
+        assertArrayEquals(new byte[]{2}, BedrockAcceptedResources.layers(manager).getLast().resources().get("textures/shared.png"));
     }
 
     @Test

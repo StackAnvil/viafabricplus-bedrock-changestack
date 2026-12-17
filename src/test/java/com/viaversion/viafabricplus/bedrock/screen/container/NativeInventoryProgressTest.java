@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.List;
@@ -53,13 +54,13 @@ final class NativeInventoryProgressTest {
         plain.node().properties().getAsJsonObject("property_bag").addProperty("round_value", true);
         assertEquals(13, NativeInventoryProgress.quads(plain, 1, 1).getLast().bounds().width());
         final var storage = bar(false, true, true, 10);
-        storage.node().properties().add("primary_color", com.google.gson.JsonParser.parseString("[.2,.4,.6,.1]"));
+        storage.node().properties().add("primary_color", JsonParser.parseString("[.2,.4,.6,.1]"));
         final var primary = NativeInventoryProgress.quads(storage, .7F, 1).getLast();
         assertEquals(13, primary.bounds().width());
         assertEquals(.2F, primary.color().red());
         assertEquals(.6F, primary.color().blue());
         assertEquals(.7F, primary.color().alpha());
-        storage.node().properties().add("full_storage_color", com.google.gson.JsonParser.parseString("[.9,.8,.3,.2]"));
+        storage.node().properties().add("full_storage_color", JsonParser.parseString("[.9,.8,.3,.2]"));
         final var full = NativeInventoryProgress.quads(storage, .7F, 1).getLast().color();
         assertEquals(.9F, full.red());
         assertEquals(.7F, full.alpha());

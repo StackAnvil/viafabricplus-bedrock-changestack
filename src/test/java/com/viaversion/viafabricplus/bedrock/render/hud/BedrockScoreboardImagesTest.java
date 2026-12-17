@@ -4,6 +4,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
@@ -184,7 +185,7 @@ class BedrockScoreboardImagesTest {
         return metadata;
     }
 
-    private static net.minecraft.network.chat.MutableComponent title() {
+    private static MutableComponent title() {
         return Component.literal(Character.toString(0xE000)).withStyle(style -> style.withFont(new FontDescription.Resource(FONT)));
     }
 

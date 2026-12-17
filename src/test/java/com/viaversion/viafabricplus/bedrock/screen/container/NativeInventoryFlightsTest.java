@@ -8,7 +8,11 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.PatchedDataComponentMap;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.Test;
@@ -57,14 +61,14 @@ final class NativeInventoryFlightsTest {
     }
 
     private static ItemStack stack(final int count) { return stack(Items.COBBLESTONE, count); }
-    private static ItemStack stack(final net.minecraft.world.item.Item item, final int count) {
+    private static ItemStack stack(final Item item, final int count) {
         // Local actual ItemStack fixture: no datapack default-components bootstrap or global registry mutation.
         try {
-            final var constructor = ItemStack.class.getDeclaredConstructor(net.minecraft.core.Holder.class, int.class,
-                net.minecraft.core.component.PatchedDataComponentMap.class);
+            final var constructor = ItemStack.class.getDeclaredConstructor(Holder.class, int.class,
+                PatchedDataComponentMap.class);
             constructor.setAccessible(true);
             return constructor.newInstance(item.builtInRegistryHolder(), count,
-                new net.minecraft.core.component.PatchedDataComponentMap(net.minecraft.core.component.DataComponentMap.EMPTY));
+                new PatchedDataComponentMap(DataComponentMap.EMPTY));
         } catch (final ReflectiveOperationException error) { throw new AssertionError(error); }
     }
 }

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.EnumMap;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
@@ -30,7 +31,7 @@ final class NativeCookingPresentationController<C, M> {
 
     NativeCookingPresentationController() { this(System::nanoTime); }
 
-    NativeCookingPresentationController(final LongSupplier clock) { this.clock = java.util.Objects.requireNonNull(clock); }
+    NativeCookingPresentationController(final LongSupplier clock) { this.clock = Objects.requireNonNull(clock); }
 
     void begin(final C owner) {
         if (owner == null) throw new IllegalArgumentException("Cooking play session is required");

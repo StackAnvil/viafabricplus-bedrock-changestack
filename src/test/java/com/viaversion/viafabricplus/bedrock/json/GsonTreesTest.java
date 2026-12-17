@@ -1,6 +1,7 @@
 package com.viaversion.viafabricplus.bedrock.json;
 
 import com.google.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,10 +25,10 @@ final class GsonTreesTest {
     @Test
     void rejectsNestingThatGsonWouldNotParse() {
         final String deep = "[".repeat(GsonTrees.MAX_DEPTH + 1) + "]".repeat(GsonTrees.MAX_DEPTH + 1);
-        final var lenient = new com.viaversion.viaversion.libs.gson.JsonArray();
+        final var lenient = new JsonArray();
         var current = lenient;
         for (int depth = 0; depth < GsonTrees.MAX_DEPTH; depth++) {
-            final var child = new com.viaversion.viaversion.libs.gson.JsonArray();
+            final var child = new JsonArray();
             current.add(child);
             current = child;
         }

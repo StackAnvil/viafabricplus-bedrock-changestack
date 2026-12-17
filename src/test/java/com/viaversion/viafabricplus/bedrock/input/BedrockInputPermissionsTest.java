@@ -1,6 +1,7 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import net.minecraft.world.entity.player.Input;
+import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ class BedrockInputPermissionsTest {
         BedrockInputPermissions.accept(new PlayerInputPermissions(MOVEMENT.mask()));
         final var raw = BedrockInputPermissions.sample(held);
         assertEquals(1 | 8 | 16 | 32, raw.flags());
-        assertEquals(net.raphimc.viabedrock.api.model.PlayerInput.NONE,
+        assertEquals(PlayerInput.NONE,
             BedrockInputPermissions.sample(BedrockInputPermissions.filter(held, false)));
         final var tracker = new RawInputTracker();
         assertTrue(tracker.changed(raw));
@@ -29,7 +30,7 @@ class BedrockInputPermissionsTest {
         assertFalse(tracker.changed(raw));
         tracker.clear();
         assertTrue(tracker.changed(raw));
-        assertTrue(tracker.changed(net.raphimc.viabedrock.api.model.PlayerInput.NONE));
+        assertTrue(tracker.changed(PlayerInput.NONE));
     }
 
     @Test

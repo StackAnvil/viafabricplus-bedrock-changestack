@@ -26,9 +26,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -59,10 +61,10 @@ class BedrockServerResourcesTest {
 
     @Test
     void refreshesTheWorldVersionWithoutLeakingThePreviousVanillaResources() throws Exception {
-        final var raw = BedrockResourceLibrary.read(java.util.Map.of(
+        final var raw = BedrockResourceLibrary.read(Map.of(
                 "library/vanilla/textures/versioned.png", new byte[]{1},
                 "library/vanilla_1.26.60/textures/versioned.png", new byte[]{9}));
-        final var builtin = new BedrockBuiltinAssets.Contents("1.26.60.5", java.util.Map.of(), java.util.Map.of(), raw);
+        final var builtin = new BedrockBuiltinAssets.Contents("1.26.60.5", Map.of(), Map.of(), raw);
         final var bytes = new AtomicReference<>(archive((byte) 7, BaseGameVersion.CURRENT));
         final var manager = resources(bytes);
         final var latest = BedrockServerResources.library(manager, builtin);
@@ -88,7 +90,7 @@ class BedrockServerResourcesTest {
     @Test
     void refusesToGuessLatestResourcesWhenTheWorldContextIsAbsent() {
         final var manager = (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
-                (proxy, method, arguments) -> method.getName().equals("listPacks") ? java.util.stream.Stream.empty() : null);
+                (proxy, method, arguments) -> method.getName().equals("listPacks") ? Stream.empty() : null);
         assertThrows(IOException.class, () -> BedrockServerResources.library(manager, null));
     }
 
@@ -118,6 +120,6 @@ class BedrockServerResourcesTest {
             return data == null ? null : (IoSupplier<InputStream>) () -> new ByteArrayInputStream(data);
         });
         return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
-                (proxy, method, arguments) -> method.getName().equals("listPacks") ? java.util.stream.Stream.of(pack) : null);
+                (proxy, method, arguments) -> method.getName().equals("listPacks") ? Stream.of(pack) : null);
     }
 }

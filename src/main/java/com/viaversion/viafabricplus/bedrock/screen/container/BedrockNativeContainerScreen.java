@@ -31,6 +31,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScreen;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -42,7 +43,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
+import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
+import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -205,7 +209,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     boolean presents(final NativeInventoryPresentation candidate) { return this.presentation == candidate; }
     AbstractContainerScreen<?> original() { return this.ordinary; }
 
-    private static final List<String> CRAFTER_SLOT_BUTTONS = java.util.stream.IntStream.range(0, 9)
+    private static final List<String> CRAFTER_SLOT_BUTTONS = IntStream.range(0, 9)
             .mapToObj(slot -> "disabled_button" + slot).toList();
 
     private boolean crafter() {
@@ -605,7 +609,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 }) : null;
     }
 
-    boolean updateData(final ClientPacketListener owner, final net.raphimc.viabedrock.api.model.NativeContainerData update) {
+    boolean updateData(final ClientPacketListener owner, final NativeContainerData update) {
         if (owner == this.owner && this.current() && update.menuId() == this.menu.containerId
                 && update.sequence() == this.sequence && this.presentation instanceof NativeContainerPresentation container
                 && update.kind() == container.kind()) {
@@ -1339,7 +1343,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     void activationResult(
             final ClientPacketListener owner,
-            final net.raphimc.viabedrock.api.model.NativeContainerStatus status) {
+            final NativeContainerStatus status) {
         if (owner != this.owner
                 || !this.current()
                 || !this.activationPending
@@ -2775,7 +2779,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 handled = true;
             } else if (node.has("recipe_id")) {
                 final int recipe = node.get("recipe_id").getAsInt();
-                final var mode = java.util.Arrays.stream(NativeCookingAction.Mode.values())
+                final var mode = Arrays.stream(NativeCookingAction.Mode.values())
                     .filter(candidate -> NativeUiInput.symbol(candidate.button()) == button.target()).findFirst().orElse(null);
                 if (mode == null && button.transition() && this.presentation instanceof NativePlayerPresentation && NativeContainerGeometry.RECIPE_AUXILIARY_ACTIONS.stream()
                         .anyMatch(action -> NativeUiInput.symbol(action) == button.target())) {

@@ -1,5 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.world.phys.Vec3;
@@ -75,7 +76,7 @@ final class BedrockParticleCollisionEventsTest {
             final var event = new JsonObject(); event.addProperty("event", "impact"); event.addProperty("min_speed", speed);
             final var value = new JsonObject(); value.add("events", event);
             assertEquals(Math.max(2, speed), BedrockParticleCollision.read(value).events().getFirst().minimumSpeed());
-            final var events = new com.google.gson.JsonArray(); events.add(event); events.add(event);
+            final var events = new JsonArray(); events.add(event); events.add(event);
             value.add("events", events);
             assertEquals(2, BedrockParticleCollision.read(value).events().size());
         }
@@ -95,7 +96,7 @@ final class BedrockParticleCollisionEventsTest {
                 {"impact":{"particle_effect":{"effect":"test:impact","type":"particle_with_velocity"}}}
                 """));
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(4), new Vec3(10, 0, 0));
-        final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+        final List<BedrockParticleEvents.Action> emitterActions = new ArrayList<>();
         emitter.dispatcher(emitterActions::add);
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> x == 11 && y == 0 && z == 0
                 ? List.of(new BedrockParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
@@ -117,7 +118,7 @@ final class BedrockParticleCollisionEventsTest {
         final Path root = Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"), "decoded-particles");
         final var drip = BedrockParticleEffect.read(JsonParser.parseString(Files.readString(root.resolve("water_drip.json"))).getAsJsonObject())
                 .emitter(new BedrockMolang(), new Random(4), Vec3.ZERO);
-        final List<BedrockParticleEvents.Action> dripActions = new java.util.ArrayList<>();
+        final List<BedrockParticleEvents.Action> dripActions = new ArrayList<>();
         drip.dispatcher(dripActions::add);
         assertTrue(drip.emit(new Vector3f(.5F, .2F, .5F), new Vector3f(0, -3, 0), 100));
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> x == 0 && y == -1 && z == 0

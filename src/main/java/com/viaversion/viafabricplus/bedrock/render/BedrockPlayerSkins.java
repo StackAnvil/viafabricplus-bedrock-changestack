@@ -23,6 +23,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicModel;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeSkinAssembler;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
@@ -57,6 +62,8 @@ import net.minecraft.core.ClientAsset;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.PlayerModelType;
@@ -69,6 +76,7 @@ import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -76,6 +84,8 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -506,8 +516,8 @@ public final class BedrockPlayerSkins {
                 if (texture == null) { unresolvedCostume(appearance, "texture", surface.textures().getFirst()); return false; }
                 draws.add(new CostumeSurface(model,
                         !group.getKey().contains("alphablend") && !group.getKey().contains("transfluent")
-                                ? net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture)
-                                : net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(texture), false, false, visibility));
+                                ? RenderTypes.entityCutout(texture)
+                                : RenderTypes.entityTranslucent(texture), false, false, visibility));
                 continue;
             }
             final var bindings = costumeTextures(appearance, surface, material);
@@ -523,8 +533,8 @@ public final class BedrockPlayerSkins {
     }
 
     /** Equipment follows the primary rendered costume, using the same owner order as the hand view. */
-    static net.minecraft.client.model.player.PlayerModel equipmentOwner(final AvatarRenderState state,
-            final net.minecraft.client.model.player.PlayerModel fallback) {
+    static PlayerModel equipmentOwner(final AvatarRenderState state,
+            final PlayerModel fallback) {
         final var surfaces = costumes(state);
         if (surfaces.isEmpty()) return fallback;
         final var surface = surfaces.getFirst();
@@ -537,7 +547,7 @@ public final class BedrockPlayerSkins {
         if (appearance.unresolvedCostumes.add(kind + ':' + name)) LOGGER.warn("Unresolved server player costume {}: {}", kind, name);
     }
 
-    private static net.minecraft.client.renderer.rendertype.RenderType costumeRenderType(final Appearance appearance,
+    private static RenderType costumeRenderType(final Appearance appearance,
             final CostumeKey key, final List<Identifier> textures, final SurfaceMaterial shading) {
         final boolean nether = BedrockActorRenderTypes.usesNetherLighting();
         var cached = appearance.costumeMaterials.get(key);
@@ -602,11 +612,11 @@ public final class BedrockPlayerSkins {
     }
 
     record CostumeSurface(BedrockPlayerCostumeModel model,
-                          net.minecraft.client.renderer.rendertype.RenderType renderType, boolean ignoreLighting, boolean replacesBody, BedrockActorAnimation.Visibility visibility) {}
+                          RenderType renderType, boolean ignoreLighting, boolean replacesBody, BedrockActorAnimation.Visibility visibility) {}
     private record CostumeModelKey(String geometry, Set<String> bones) {}
     private record CostumeKey(String controller, CostumeModelKey model) {}
     private record CostumeRenderType(List<Identifier> textures, SurfaceMaterial material, boolean nether,
-                                     net.minecraft.client.renderer.rendertype.RenderType renderType) {}
+                                     RenderType renderType) {}
 
     private static Geometry geometry(final Appearance appearance, final boolean animated) {
         if (appearance == null) return null;
@@ -982,7 +992,7 @@ public final class BedrockPlayerSkins {
                 nativeDrawing ? draws : List.of(),
                 attachables,
                 nativeDrawing ? BedrockFirstPersonActor.root(BedrockFirstPersonActor.PLAYER_RENDER_HEIGHT, player.getScale() / 16F,
-                        new org.joml.Vector3f(scale.x(), scale.y(), scale.z()), false,
+                        new Vector3f(scale.x(), scale.y(), scale.z()), false,
                         BedrockFirstPersonActor.global(player.deathTime, partialTick,
                                 nativeState == null ? "" : nativeState.name(), player.getBbHeight())) : null);
     }
@@ -1054,7 +1064,7 @@ public final class BedrockPlayerSkins {
     private record HandSelection(List<FirstPersonSurface> surfaces, BedrockActorAnimation.Visibility visibility) {}
 
     /** Submits the actor once before Java's per-hand item transforms. */
-    public static void submitFirstPersonActor(final PoseStack poses, final net.minecraft.client.renderer.SubmitNodeCollector collector,
+    public static void submitFirstPersonActor(final PoseStack poses, final SubmitNodeCollector collector,
                                               final int packedLight) {
         final var frame = firstPersonFrame;
         if (frame == null || frame.surfaces.isEmpty()) return;
@@ -1065,22 +1075,22 @@ public final class BedrockPlayerSkins {
                 final var surface = frame.surfaces.get(index);
                 collector.order(index == 0 ? 0 : 1).submitModelPart(surface.model.model().root(), poses, surface.material(),
                         BedrockActorRenderTypes.lightCoords(packedLight, surface.material.ignoreLighting()),
-                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, null);
+                        OverlayTexture.NO_OVERLAY, null);
             }
             final var owner = frame.surfaces.getFirst().model;
             for (final var surface : frame.attachables)
                 collector.order(1).submitModel(surface.model(), new BedrockPlayerAttachables.Draw(owner.deformations(),
                         owner.boneMatrices(), surface.bindings(), surface.selection(), surface.pose()), poses,
                         surface.renderType(), BedrockActorRenderTypes.lightCoords(packedLight, surface.selection().ignoreLighting()),
-                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
+                        OverlayTexture.NO_OVERLAY, 0);
         } finally {
             poses.popPose();
         }
     }
 
-    public static boolean firstPersonItemSubmitted(final net.minecraft.world.InteractionHand hand) {
+    public static boolean firstPersonItemSubmitted(final InteractionHand hand) {
         if (firstPersonFrame == null || firstPersonFrame.surfaces.isEmpty()) return false;
-        final EquipmentSlot slot = hand == net.minecraft.world.InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+        final EquipmentSlot slot = hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
         return firstPersonFrame.attachables.stream().anyMatch(surface -> surface.slot() == slot);
     }
 
@@ -1117,7 +1127,7 @@ public final class BedrockPlayerSkins {
     public record FirstPersonProjection(float nearPlane, float fieldOfView) {}
 
     /** Uses native hand updates only for the matching, loaded actor appearance. */
-    public static boolean hasNativeFirstPersonAppearance(final net.minecraft.client.player.LocalPlayer player) {
+    public static boolean hasNativeFirstPersonAppearance(final LocalPlayer player) {
         if (BedrockFirstPersonItemRendering.usesJavaRenderer(player.getMainHandItem(), player.getOffhandItem(), player.getUseItem())) return false;
         return firstPersonAppearance(player.getUUID()) != null;
     }
@@ -1146,7 +1156,7 @@ public final class BedrockPlayerSkins {
     private static final class FirstPersonSurface {
         private final BedrockAnimatedModel model;
         private final List<Identifier> textures;
-        private final Map<Boolean, net.minecraft.client.renderer.rendertype.RenderType> materials = new HashMap<>();
+        private final Map<Boolean, RenderType> materials = new HashMap<>();
         private SurfaceMaterial material = SurfaceMaterial.DEFAULT;
 
         private FirstPersonSurface(final BedrockAnimatedModel model, final List<Identifier> textures) {
@@ -1159,7 +1169,7 @@ public final class BedrockPlayerSkins {
             this.material = material;
         }
 
-        private net.minecraft.client.renderer.rendertype.RenderType material() {
+        private RenderType material() {
             return this.materials.computeIfAbsent(BedrockActorRenderTypes.usesNetherLighting(), nether ->
                     BedrockActorRenderTypes.create(this.textures, this.material.material(), this.material.ignoreLighting(), this.material.multiplier(), this.material.uv(), nether));
         }
@@ -1172,7 +1182,7 @@ public final class BedrockPlayerSkins {
 
     private record FirstPersonFrame(Identifier texture, BedrockActorAnimation.Visibility visibility,
                                     BedrockFirstPersonCamera.Rotation camera, List<FirstPersonSurface> surfaces,
-                                    List<BedrockPlayerAttachables.Surface> attachables, org.joml.Matrix4f root) {}
+                                    List<BedrockPlayerAttachables.Surface> attachables, Matrix4f root) {}
 
     /**
      * Without a Bedrock appearance the owner keeps the default humanoid model. Native geometry queries then read the
@@ -1325,7 +1335,7 @@ public final class BedrockPlayerSkins {
         final var registryOwner = BedrockActorState.lifetime(entity.getUUID());
         for (final var particle : particles) {
             if (particle.attached()) {
-                particle.play(net.minecraft.world.phys.Vec3.ZERO,
+                particle.play(Vec3.ZERO,
                         () -> Minecraft.getInstance().level != world || entity.isRemoved() && registryOwner == null
                                 || registryOwner != null && !registryOwner.equals(BedrockActorState.lifetime(entity.getUUID()))
                                 ? null : particleAttachment(appearance, geometry, entity, particle.locator()));
@@ -1339,19 +1349,19 @@ public final class BedrockPlayerSkins {
     private static BedrockParticleAttachment particleAttachment(
             final Appearance appearance, final Geometry geometry, final Avatar entity, final String name) {
         final float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        final float yaw = net.minecraft.util.Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+        final float yaw = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
         final var position = entity.getPosition(partialTick);
         final var locator = geometry == null ? null : geometry.locators().get(name);
         final var world = locator == null || appearance.soundModel == null ? null
                 : appearance.soundModel.worldLocator(locator, position, yaw);
         if (entity.isRemoved())
-            return BedrockParticleAttachment.registry(new net.minecraft.world.phys.Vec3(entity.xo, entity.yo, entity.zo),
+            return BedrockParticleAttachment.registry(new Vec3(entity.xo, entity.yo, entity.zo),
                     entity.position(), entity.yBodyRotO, entity.yBodyRot, partialTick, world);
         return new BedrockParticleAttachment(position, yaw, world, entity.getBoundingBox(),
                 BedrockActorQueries.sample(entity, BedrockActorState.state(entity.getUUID()), appearance.particleQueries));
     }
 
-    private static net.minecraft.world.phys.Vec3 effectPosition(
+    private static Vec3 effectPosition(
             final Appearance appearance, final Geometry geometry, final Avatar entity, final float bodyRot,
             final String name) {
         var position = entity.position();
@@ -1901,7 +1911,7 @@ public final class BedrockPlayerSkins {
         private final Map<CostumeModelKey, BedrockPlayerCostumeModel> costumeModels = new HashMap<>();
         private final Map<CostumeKey, CostumeRenderType> costumeMaterials = new HashMap<>();
         private final Map<String, Identifier> costumeTextures = new HashMap<>();
-        private final java.util.Set<String> unresolvedCostumes = new java.util.HashSet<>();
+        private final Set<String> unresolvedCostumes = new HashSet<>();
 
         private void releaseServerTextures() {
             costumeTextures.values().forEach(Minecraft.getInstance().getTextureManager()::release);

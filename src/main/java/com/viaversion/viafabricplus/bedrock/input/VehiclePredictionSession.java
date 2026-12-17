@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import java.util.Objects;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -44,7 +45,7 @@ final class VehiclePredictionSession {
     boolean accept(final ClientPacketListener listener, final VehiclePredictionContext value) {
         if (this.owner == listener && (this.context == null || value.epoch() > this.context.epoch()
                 || value.equals(this.context))) {
-            final boolean changed = !java.util.Objects.equals(this.context == null ? null : this.context.vehicle(), value.vehicle());
+            final boolean changed = !Objects.equals(this.context == null ? null : this.context.vehicle(), value.vehicle());
             this.context = value;
             return changed;
         }

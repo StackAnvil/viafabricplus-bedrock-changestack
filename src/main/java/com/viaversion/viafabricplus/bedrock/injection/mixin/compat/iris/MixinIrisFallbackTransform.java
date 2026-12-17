@@ -20,18 +20,18 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(targets = "net.irisshaders.iris.pipeline.fallback.ShaderSynthesizer", remap = false)
 public abstract class MixinIrisFallbackTransform {
     @ModifyReturnValue(method = "vsh", at = @At("RETURN"))
-    private static String bedrock$vertex(final String source, @Local(argsOnly = true) final ShaderAttributeInputs inputs) {
+    private static String viaFabricPlusBedrock$vertex(final String source, @Local(argsOnly = true) final ShaderAttributeInputs inputs) {
         return inputs.hasTex() ? BedrockIrisAlpha.fallback(source, true) : source;
     }
 
     @ModifyReturnValue(method = "fsh", at = @At("RETURN"))
-    private static String bedrock$fragment(final String source, @Local(argsOnly = true) final ShaderAttributeInputs inputs) {
+    private static String viaFabricPlusBedrock$fragment(final String source, @Local(argsOnly = true) final ShaderAttributeInputs inputs) {
         return inputs.hasTex() ? BedrockIrisAlpha.fallback(source, false) : source;
     }
 
     @WrapOperation(method = "fsh", at = @At(value = "INVOKE",
         target = "Lnet/irisshaders/iris/gl/blending/AlphaTest;toExpression(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"))
-    private static String bedrock$javaAlpha(final AlphaTest test, final String alpha, final String reference,
+    private static String viaFabricPlusBedrock$javaAlpha(final AlphaTest test, final String alpha, final String reference,
                                            final String indent, final Operation<String> original,
                                            @Local(argsOnly = true) final ShaderAttributeInputs inputs) {
         final String expression = original.call(test, alpha, reference, indent);

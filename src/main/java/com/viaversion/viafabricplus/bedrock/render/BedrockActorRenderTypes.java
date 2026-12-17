@@ -6,17 +6,23 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockActorRenderType;
 import com.google.common.base.Suppliers;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -24,22 +30,23 @@ import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.Level;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
 public final class BedrockActorRenderTypes {
-    private static final java.util.Map<PipelineKey, RenderPipeline> MATERIAL_PIPELINES = pipelines();
+    private static final Map<PipelineKey, RenderPipeline> MATERIAL_PIPELINES = pipelines();
     public static final List<RenderPipeline> PIPELINES = List.copyOf(MATERIAL_PIPELINES.values());
-    private static final java.util.Map<PipelineKey, RenderPipeline> ADDITIVE_PIPELINES = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<RenderType, java.util.function.Supplier<RenderType>> GUI_TYPES = new java.util.WeakHashMap<>();
+    private static final Map<PipelineKey, RenderPipeline> ADDITIVE_PIPELINES = new ConcurrentHashMap<>();
+    private static final Map<RenderType, Supplier<RenderType>> GUI_TYPES = new WeakHashMap<>();
 
     private static final Map<RenderType, Supplier<RenderType>> PLAYER_TYPES = new WeakHashMap<>();
 
     private BedrockActorRenderTypes() {}
 
-    private static java.util.Map<PipelineKey, RenderPipeline> pipelines() {
-        final var result = new java.util.concurrent.ConcurrentHashMap<PipelineKey, RenderPipeline>();
+    private static Map<PipelineKey, RenderPipeline> pipelines() {
+        final var result = new ConcurrentHashMap<PipelineKey, RenderPipeline>();
         for (final boolean alphaTest : new boolean[] {false, true})
             for (final boolean cull : new boolean[] {false, true})
                 for (final boolean unlit : new boolean[] {false, true})
@@ -88,7 +95,7 @@ public final class BedrockActorRenderTypes {
             .withVertexShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withFragmentShader(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "core/bedrock_actor"))
             .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-            .withColorTargetState(new ColorTargetState(key.blend ? java.util.Optional.of(BlendFunction.TRANSLUCENT)
+            .withColorTargetState(new ColorTargetState(key.blend ? Optional.of(BlendFunction.TRANSLUCENT)
                     : ColorTargetState.DEFAULT.blendFunction(),
                 key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR))
             .withCull(key.cull)
@@ -96,7 +103,7 @@ public final class BedrockActorRenderTypes {
         if (additive) builder.withLocation(Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "pipeline/actor_additive_"
                 + key.alphaTest + "_" + key.cull + "_" + key.unlit + "_" + key.emissive + "_" + key.nether + (key.playerFade ? "_player_fade" : "")
                 + (key.alphaWrite ? "" : "_no_alpha") + (key.depth.equals(BedrockActorDepth.DEFAULT) ? "" : "_depth_" + key.depth.suffix())))
-            .withColorTargetState(new ColorTargetState(java.util.Optional.of(new BlendFunction(BlendFactor.ONE, BlendFactor.ONE)),
+            .withColorTargetState(new ColorTargetState(Optional.of(new BlendFunction(BlendFactor.ONE, BlendFactor.ONE)),
                 key.alphaWrite ? ColorTargetState.WRITE_ALL : ColorTargetState.WRITE_COLOR));
         if (key.gui) builder.withShaderDefine("GUI_PORTRAIT").withColorTargetState(new ColorTargetState(
                 new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA,
@@ -140,7 +147,7 @@ public final class BedrockActorRenderTypes {
     }
 
     public static int lightCoords(final int light, final boolean ignoreLighting) {
-        return ignoreLighting ? net.minecraft.util.LightCoordsUtil.FULL_BRIGHT : light;
+        return ignoreLighting ? LightCoordsUtil.FULL_BRIGHT : light;
     }
 
     public static boolean usesNetherLighting() {
@@ -167,7 +174,7 @@ public final class BedrockActorRenderTypes {
     public static RenderType createGlint(final List<Identifier> textures, final BedrockActorMaterialDefinitions.Material material,
             final boolean ignoreLighting, final float multiplier, final BedrockActorGlint glint, final boolean netherLighting) {
         return create(textures, material, ignoreLighting, multiplier, BedrockActorUvTransform.IDENTITY, netherLighting,
-                java.util.Objects.requireNonNull(glint), GlintLighting.EXPLICIT, null);
+                Objects.requireNonNull(glint), GlintLighting.EXPLICIT, null);
     }
 
     /** Uses one captured clock/options frame and each submitted vertex's own lightmap input. */
@@ -183,7 +190,7 @@ public final class BedrockActorRenderTypes {
             final boolean ignoreLighting, final float multiplier, final BedrockActorGlintFrames.Frame frame,
             final float scaleU, final float scaleV, final boolean netherLighting, final BedrockActorUvTransform glintUv) {
         return create(textures, material, ignoreLighting, multiplier, glintUv, netherLighting,
-                java.util.Objects.requireNonNull(frame).sample(netherLighting, scaleU, scaleV), GlintLighting.LIGHTMAP, null);
+                Objects.requireNonNull(frame).sample(netherLighting, scaleU, scaleV), GlintLighting.LIGHTMAP, null);
     }
 
     /** Native patterns keep their ordered atlas inputs and the held item's extraction clock. */
@@ -191,10 +198,10 @@ public final class BedrockActorRenderTypes {
             final boolean ignoreLighting, final float multiplier, final BedrockActorUvTransform uv,
             final boolean netherLighting, final BedrockActorPattern pattern, final BedrockActorGlintFrames.Frame frame) {
         if (!material.pattern()) throw new IllegalArgumentException("Expected a native pattern material");
-        final var glint = material.glint() ? java.util.Objects.requireNonNull(frame).sample(netherLighting, .5F, .5F) : null;
+        final var glint = material.glint() ? Objects.requireNonNull(frame).sample(netherLighting, .5F, .5F) : null;
         return create(textures, material, ignoreLighting, multiplier, uv, netherLighting, glint,
                 glint == null ? GlintLighting.NONE : GlintLighting.LIGHTMAP, null, false,
-                java.util.Objects.requireNonNull(pattern));
+                Objects.requireNonNull(pattern));
     }
 
     private static RenderType create(final List<Identifier> textures, final BedrockActorMaterialDefinitions.Material material,
@@ -235,15 +242,15 @@ public final class BedrockActorRenderTypes {
             setup.withTexture("BedrockGlintTexture", textures.get(1), () -> repeatedSampler(textures.get(1)));
         }
         final RenderType type = RenderType.create("bedrock_actor", setup.useLightmap().useOverlay().createRenderSetup());
-        ((IBedrockActorRenderType) type).bedrock$lightColorMultiplier(multiplier);
-        ((IBedrockActorRenderType) type).bedrock$uvTransform(uv);
-        ((IBedrockActorRenderType) type).bedrock$glint(glint);
-        ((IBedrockActorRenderType) type).bedrock$pattern(pattern);
-        ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() || material.secondTexture() ? tint : null);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$lightColorMultiplier(multiplier);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$uvTransform(uv);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$glint(glint);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$pattern(pattern);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$tint(material.colorMask() || material.secondTexture() ? tint : null);
         // An additive draw adds its own radiance, so it has no separate emission pass.
         if (material.emissive() && !material.additive()) BedrockShaderEmission.register(type, textures.getFirst(), material, ignoreLighting, multiplier, uv, netherLighting, playerFade);
         final var bindings = List.copyOf(textures);
-        GUI_TYPES.put(type, com.google.common.base.Suppliers.memoize(() -> createGui(bindings, material, ignoreLighting, multiplier, uv, glint, tint, pattern)));
+        GUI_TYPES.put(type, Suppliers.memoize(() -> createGui(bindings, material, ignoreLighting, multiplier, uv, glint, tint, pattern)));
         if (!playerFade) {
             PLAYER_TYPES.put(type, Suppliers.memoize(() -> create(bindings, material, ignoreLighting,
                     multiplier, uv, netherLighting, glint, lighting, tint, true, pattern)));
@@ -278,11 +285,11 @@ public final class BedrockActorRenderTypes {
         final var setup = textures(RenderSetup.builder(stage -> pipeline), textures, material);
         if (glint != null) setup.withTexture("BedrockGlintTexture", textures.get(1), () -> repeatedSampler(textures.get(1)));
         final var type = RenderType.create("bedrock_gui_actor", setup.useLightmap().useOverlay().createRenderSetup());
-        ((IBedrockActorRenderType) type).bedrock$glint(glint);
-        ((IBedrockActorRenderType) type).bedrock$pattern(pattern);
-        ((IBedrockActorRenderType) type).bedrock$tint(material.colorMask() || material.secondTexture() ? tint : null);
-        ((IBedrockActorRenderType) type).bedrock$lightColorMultiplier(multiplier);
-        ((IBedrockActorRenderType) type).bedrock$uvTransform(uv);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$glint(glint);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$pattern(pattern);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$tint(material.colorMask() || material.secondTexture() ? tint : null);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$lightColorMultiplier(multiplier);
+        ((IBedrockActorRenderType) type).viaFabricPlusBedrock$uvTransform(uv);
         return type;
     }
 
@@ -318,11 +325,11 @@ public final class BedrockActorRenderTypes {
                 false, netherLighting && !ignoreLighting, false, false, false, lighting, material.depth(), material.alphaWrite(), playerFade, material.pattern(), false), BedrockActorRenderTypes::pipeline);
     }
 
-    private static com.mojang.renderpearl.api.textures.GpuSampler repeatedSampler(final Identifier texture) {
+    private static GpuSampler repeatedSampler(final Identifier texture) {
         final var original = Minecraft.getInstance().getTextureManager().getTexture(texture).sampler();
-        return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getSampler(
-                com.mojang.renderpearl.api.textures.AddressMode.REPEAT,
-                com.mojang.renderpearl.api.textures.AddressMode.REPEAT,
+        return RenderSystem.getSamplerCache().getSampler(
+                AddressMode.REPEAT,
+                AddressMode.REPEAT,
                 original.getMinFilter(), original.getMagFilter(), original.getMaxLod().isEmpty());
     }
 
@@ -346,11 +353,11 @@ public final class BedrockActorRenderTypes {
         return setup;
     }
 
-    private static com.mojang.renderpearl.api.textures.GpuSampler clampedSampler(final Identifier texture) {
+    private static GpuSampler clampedSampler(final Identifier texture) {
         final var original = Minecraft.getInstance().getTextureManager().getTexture(texture).sampler();
-        return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getSampler(
-                com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE,
-                com.mojang.renderpearl.api.textures.AddressMode.CLAMP_TO_EDGE,
+        return RenderSystem.getSamplerCache().getSampler(
+                AddressMode.CLAMP_TO_EDGE,
+                AddressMode.CLAMP_TO_EDGE,
                 original.getMinFilter(), original.getMagFilter(), original.getMaxLod().isEmpty());
     }
 

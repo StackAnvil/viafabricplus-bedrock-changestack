@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.common.base.Ascii;
 import com.google.common.collect.MapMaker;
@@ -15,6 +16,7 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +28,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Pattern;
+import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
@@ -414,7 +421,7 @@ public final class BedrockActorAnimation {
         public String event() { return this.event; }
         public String locator() { return this.locator; }
 
-        public void play(final net.minecraft.world.phys.Vec3 position) {
+        public void play(final Vec3 position) {
             if (resources != null) BedrockSoundPlayback.play(resources, this.event, position);
         }
     }
@@ -432,8 +439,8 @@ public final class BedrockActorAnimation {
         public String event() { return this.event; }
         public String locator() { return this.declaration.locator(); }
         public boolean attached() { return this.declaration.attached(); }
-        public void play(final net.minecraft.world.phys.Vec3 position,
-                         final java.util.function.Supplier<BedrockParticleAttachment> attachment) {
+        public void play(final Vec3 position,
+                         final Supplier<BedrockParticleAttachment> attachment) {
             if (resources != null) BedrockParticlePlayback.play(resources, this.event, this.environment,
                     this.declaration.initialization(), position, attachment);
         }
@@ -443,7 +450,7 @@ public final class BedrockActorAnimation {
         private final BedrockBonePattern pattern;
         private final boolean visible;
 
-        public PartVisibility(final java.util.regex.Pattern pattern, final boolean visible) {
+        public PartVisibility(final Pattern pattern, final boolean visible) {
             this(new BedrockBonePattern(pattern), visible);
         }
 
@@ -452,7 +459,7 @@ public final class BedrockActorAnimation {
             this.visible = visible;
         }
 
-        public java.util.regex.Pattern pattern() {
+        public Pattern pattern() {
             return this.pattern.exact();
         }
 
@@ -655,8 +662,8 @@ public final class BedrockActorAnimation {
         }
 
         private void invalidCommand(final String animation, final IOException invalid) {
-            java.util.logging.Logger.getLogger(BedrockActorAnimation.class.getName()).log(
-                    java.util.logging.Level.WARNING, "Invalid server actor animation " + animation, invalid);
+            Logger.getLogger(BedrockActorAnimation.class.getName()).log(
+                    Level.WARNING, "Invalid server actor animation " + animation, invalid);
         }
 
         private record CommandState(String name, NativeAnimationControllers.State definition, Reference animation) {}
@@ -667,7 +674,7 @@ public final class BedrockActorAnimation {
             try {
                 BedrockMolang.Program program = this.expressions.get(source);
                 if (program == null) {
-                    program = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive(source), fallback);
+                    program = BedrockMolang.Program.parse(new JsonPrimitive(source), fallback);
                     this.expressions.put(source, program);
                 }
                 return this.molang.evaluate(program, fallback);
@@ -993,10 +1000,10 @@ public final class BedrockActorAnimation {
                         BedrockMolang.Program condition;
                         try {
                             condition = BedrockMolang.Program.parse(
-                                    new com.google.gson.JsonPrimitive(transition.expression()), 0);
+                                    new JsonPrimitive(transition.expression()), 0);
                         } catch (IOException invalid) {
-                            java.util.logging.Logger.getLogger(BedrockActorAnimation.class.getName()).log(
-                                    java.util.logging.Level.WARNING, "Invalid server actor stop expression", invalid);
+                            Logger.getLogger(BedrockActorAnimation.class.getName()).log(
+                                    Level.WARNING, "Invalid server actor stop expression", invalid);
                             condition = BedrockMolang.Program.parse(null, 0);
                         }
                         transitions.add(new Transition(transition.target(), condition, transition.expression()));
@@ -1145,7 +1152,7 @@ public final class BedrockActorAnimation {
                                     throw new IOException("Invalid actor variable curve");
                                 curve.add(new Point(input, output));
                             }
-                        curve.sort(java.util.Comparator.comparingDouble(Point::input));
+                        curve.sort(Comparator.comparingDouble(Point::input));
                         for (int index = 1; index < curve.size(); index++)
                             if (curve.get(index).input == curve.get(index - 1).input)
                                 throw new IOException("Duplicate actor variable curve point");
@@ -1164,7 +1171,7 @@ public final class BedrockActorAnimation {
                                 programs(state.get("on_exit")),
                                 BedrockAnimationSound.entries(state.get("sound_effects")),
                                 BedrockAnimationParticle.entries(state.get("particle_effects")),
-                                java.util.Collections.unmodifiableMap(variables),
+                                Collections.unmodifiableMap(variables),
                                 blend(state.get("blend_transition")),
                                 state.has("blend_via_shortest_path")
                                         && state.get("blend_via_shortest_path").getAsBoolean()));

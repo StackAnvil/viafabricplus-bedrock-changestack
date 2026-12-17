@@ -7,8 +7,10 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
+import com.viaversion.viafabricplus.bedrock.render.compat.entityculling.BedrockEntityCulling;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -25,7 +27,7 @@ public final class BedrockActorOcclusion {
     public static void register() {
         if (!FabricLoader.getInstance().isModLoaded("entityculling")) return;
         ClientLifecycleEvents.CLIENT_STARTED.register(client ->
-                com.viaversion.viafabricplus.bedrock.render.compat.entityculling.BedrockEntityCulling.register());
+                BedrockEntityCulling.register());
         ClientTickEvents.END_CLIENT_TICK.register(BedrockActorOcclusion::tick);
     }
 
@@ -45,12 +47,12 @@ public final class BedrockActorOcclusion {
         }
         visible = Set.copyOf(next);
         // A definition can finish loading after the worker has already marked its entity as culled.
-        next.forEach(com.viaversion.viafabricplus.bedrock.render.compat.entityculling.BedrockEntityCulling::show);
+        next.forEach(BedrockEntityCulling::show);
     }
 
     /** Inspect all declared alternatives without advancing animation or emitting effects. */
     public static boolean ignoresOcclusion(final Collection<String> names, final BedrockActorMaterialDefinitions definitions) {
-        return names.stream().map(definitions::material).flatMap(java.util.Optional::stream)
+        return names.stream().map(definitions::material).flatMap(Optional::stream)
                 .anyMatch(material -> ignoresOcclusion(material.depth()));
     }
 

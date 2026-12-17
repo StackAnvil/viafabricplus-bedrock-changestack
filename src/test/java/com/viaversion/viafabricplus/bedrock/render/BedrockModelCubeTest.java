@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.Direction;
@@ -39,7 +41,7 @@ final class BedrockModelCubeTest {
             assertEquals(42, (int) call.getArgument(7));
             return null;
         }).when(consumer).addVertex(anyFloat(), anyFloat(), anyFloat(), anyInt(), anyFloat(), anyFloat(), anyInt(), anyInt(), anyFloat(), anyFloat(), anyFloat());
-        new ModelPart(java.util.List.of(cube), java.util.Map.of()).render(poses, consumer, 42, 23, 0x12345678);
+        new ModelPart(List.of(cube), Map.of()).render(poses, consumer, 42, 23, 0x12345678);
         assertEquals(4, emitted.size());
         assertArrayEquals(new float[] {4, 2, 7, .2F, .3F, 0, -1, 0}, emitted.getFirst(), .00001F);
         assertArrayEquals(new float[] {6, 2, 10, .4F, .5F, 0, -1, 0}, emitted.get(2), .00001F);
@@ -54,7 +56,7 @@ final class BedrockModelCubeTest {
 
     private static int drawnVertices(final ModelPart.Cube cube) {
         final var consumer = mock(VertexConsumer.class);
-        new ModelPart(java.util.List.of(cube), java.util.Map.of()).render(new PoseStack(), consumer, 0, 0, -1);
+        new ModelPart(List.of(cube), Map.of()).render(new PoseStack(), consumer, 0, 0, -1);
         return mockingDetails(consumer).getInvocations().size();
     }
 }

@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.settings.base;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -40,7 +41,7 @@ class ParticleViewDistanceSettingTest {
         final var json = new JsonObject();
         setting.write(json);
         final String key = json.keySet().iterator().next();
-        for (final var invalid : new com.google.gson.JsonElement[]{JsonNull.INSTANCE, new JsonObject(), new JsonArray(), new JsonPrimitive(true)}) {
+        for (final var invalid : new JsonElement[]{JsonNull.INSTANCE, new JsonObject(), new JsonArray(), new JsonPrimitive(true)}) {
             json.add(key, invalid);
             setting.read(json);
             assertEquals(0.5F, setting.value());

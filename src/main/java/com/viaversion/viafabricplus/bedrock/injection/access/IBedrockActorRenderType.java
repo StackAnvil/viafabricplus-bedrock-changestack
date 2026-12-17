@@ -11,13 +11,13 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorUvTransform;
 
 public interface IBedrockActorRenderType {
-    void bedrock$lightColorMultiplier(float multiplier);
+    void viaFabricPlusBedrock$lightColorMultiplier(float multiplier);
 
-    void bedrock$uvTransform(BedrockActorUvTransform transform);
+    void viaFabricPlusBedrock$uvTransform(BedrockActorUvTransform transform);
 
-    void bedrock$glint(BedrockActorGlint glint);
+    void viaFabricPlusBedrock$glint(BedrockActorGlint glint);
 
-    void bedrock$tint(BedrockActorTint tint);
+    void viaFabricPlusBedrock$tint(BedrockActorTint tint);
 
-    void bedrock$pattern(BedrockActorPattern pattern);
+    void viaFabricPlusBedrock$pattern(BedrockActorPattern pattern);
 }

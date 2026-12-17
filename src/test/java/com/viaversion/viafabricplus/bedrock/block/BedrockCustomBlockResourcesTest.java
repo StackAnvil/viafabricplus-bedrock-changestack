@@ -1,7 +1,9 @@
 package com.viaversion.viafabricplus.bedrock.block;
 
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.PackSource;
@@ -37,7 +39,7 @@ class BedrockCustomBlockResourcesTest {
         listener.apply(listener.prepare(resources, null), resources, null);
         assertEquals(Map.of(42, CustomBlockProperties.of(visual)), BedrockCustomBlockResources.current());
         final var loaded = BedrockCustomBlocks.visual(BedrockCustomBlockResources.current().get(42));
-        assertEquals(0.5, loaded.collision().max(net.minecraft.core.Direction.Axis.Y));
+        assertEquals(0.5, loaded.collision().max(Direction.Axis.Y));
         assertEquals(3, loaded.definition().lightDampening());
     }
 
@@ -86,6 +88,6 @@ class BedrockCustomBlockResourcesTest {
 
     private static ResourceManager resources(final List<Resource> stack) {
         return (ResourceManager) Proxy.newProxyInstance(ResourceManager.class.getClassLoader(), new Class[]{ResourceManager.class},
-                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? ((net.minecraft.resources.Identifier) arguments[0]).getPath().equals("custom_blocks.json") ? stack : List.of() : null);
+                (proxy, method, arguments) -> method.getName().equals("getResourceStack") ? ((Identifier) arguments[0]).getPath().equals("custom_blocks.json") ? stack : List.of() : null);
     }
 }

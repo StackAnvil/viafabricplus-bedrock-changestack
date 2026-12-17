@@ -5,9 +5,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.cube.converter.data.bedrock.BedrockEntityData;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.junit.jupiter.api.Test;
@@ -120,7 +123,7 @@ class BedrockPlayerControllersTest {
         final var controller = new BedrockRenderController("test:c",
                 List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
                 "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of());
-        final var color = BedrockControllerColor.read(com.google.gson.JsonParser.parseString(
+        final var color = BedrockControllerColor.read(JsonParser.parseString(
                 "{\"a\":\"0.7\",\"r\":\"this\"}").getAsJsonObject());
         final var selection = new BedrockPlayerControllers(entity, Map.of("test:c", controller),
                 Map.of(), Map.of("test:c", color)).select(0, Map.of(), Map.of(), Map.of());
@@ -129,7 +132,7 @@ class BedrockPlayerControllersTest {
                 .select(0, Map.of(), Map.of(), Map.of()).surfaces().getFirst().color());
     }
 
-    private static final class CountingControllers extends java.util.HashMap<String, BedrockRenderController> {
+    private static final class CountingControllers extends HashMap<String, BedrockRenderController> {
         private int scans;
         private int lookups;
 
@@ -140,7 +143,7 @@ class BedrockPlayerControllersTest {
         }
 
         @Override
-        public java.util.Set<Map.Entry<String, BedrockRenderController>> entrySet() {
+        public Set<Map.Entry<String, BedrockRenderController>> entrySet() {
             this.scans++;
             return super.entrySet();
         }

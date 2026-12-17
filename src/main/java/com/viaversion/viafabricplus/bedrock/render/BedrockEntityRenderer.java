@@ -26,6 +26,9 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import net.minecraft.world.phys.Vec3;
@@ -58,6 +61,7 @@ import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import org.joml.Matrix4f;
 
 /** Renders ViaBedrock custom actors while leaving ordinary interactions invisible. */
 public final class BedrockEntityRenderer extends EntityRenderer<Interaction, EntityRenderState> {
@@ -163,7 +167,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             final NativeActorMessage.Snapshot snapshot = BedrockActorState.state(entity.getUUID());
             final UUID lifetime = snapshot == null ? null : snapshot.lifetime();
             ActorPlayback playback = this.actors.get(entity);
-            if (playback == null || playback.graph != graph || !java.util.Objects.equals(playback.lifetime, lifetime)) {
+            if (playback == null || playback.graph != graph || !Objects.equals(playback.lifetime, lifetime)) {
                 playback = new ActorPlayback(graph, graph.playback(), lifetime);
                 this.actors.put(entity, playback);
             }
@@ -261,7 +265,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                     if (entity == null || entity.isRemoved() || this.currentPacks != resourceGeneration
                             || CustomEntityRenderStore.get(entity.getUUID()) == null
                             || this.actors.get(entity) != actor
-                            || !java.util.Objects.equals(actor.lifetime, BedrockActorState.lifetime(entity.getUUID()))) return null;
+                            || !Objects.equals(actor.lifetime, BedrockActorState.lifetime(entity.getUUID()))) return null;
                     final var matrix = this.effectLocator(actor, locator, entity.position(), entity.getYRot());
                     return new BedrockParticleAttachment(entity.position(), entity.getYRot(), matrix, entity.getBoundingBox(),
                             BedrockActorQueries.sample(entity, BedrockActorState.state(entity.getUUID()), actor.queries));
@@ -318,7 +322,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
      */
     public static void sampleTogether(final List<EntityRenderState> states, final CameraRenderState camera) {
         final List<Sample> samples = new ArrayList<>();
-        final Set<ActorPlayback> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final Set<ActorPlayback> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final EntityRenderState renderState : states) {
             if (!(renderState instanceof State state) || state.playback == null) continue;
             state.sample = null;
@@ -366,7 +370,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         }
     }
 
-    private org.joml.Matrix4f effectLocator(final ActorPlayback actor, final String locator, final Vec3 position, final float yaw) {
+    private Matrix4f effectLocator(final ActorPlayback actor, final String locator, final Vec3 position, final float yaw) {
         if (locator == null || locator.isBlank()) return null;
         for (final String name : actor.models) {
             final var declaration = this.effectLocators.get(name, locator);

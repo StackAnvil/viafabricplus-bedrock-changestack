@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "net.irisshaders.iris.uniforms.CommonUniforms", remap = false)
 public abstract class MixinIrisAlphaUniforms {
     @Inject(method = "addDrawUniforms", at = @At("RETURN"))
-    private static void bedrock$register(final DrawUniforms uniforms, final CallbackInfo ci) {
+    private static void viaFabricPlusBedrock$register(final DrawUniforms uniforms, final CallbackInfo ci) {
         uniforms.externallyManagedUniform(BedrockIrisAlpha.ENABLED, UniformType.INT);
         uniforms.externallyManagedUniform(BedrockIrisAlpha.REFERENCE, UniformType.FLOAT);
     }

@@ -23,6 +23,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.server.Bootstrap;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -146,7 +147,7 @@ final class BedrockCustomFormInteractionTest {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final var core = com.viaversion.viaversion.libs.gson.JsonParser.parseString(program.toString()).getAsJsonObject();
-        final var resolver = new net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi(UiProgramFixtures.program(core));
+        final var resolver = new ServerFormUi(UiProgramFixtures.program(core));
         final var source = resolver.resolve(core.getAsJsonObject("form"));
         assertNotNull(source);
         final var state = new BedrockCustomFormState(resolver, core.getAsJsonObject("form"), source);

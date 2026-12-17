@@ -67,17 +67,17 @@ public abstract class MixinEntity {
     @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/EntityType;getDimensions()Lnet/minecraft/world/entity/EntityDimensions;"))
     private EntityDimensions createNativeBoatShape(final EntityDimensions dimensions, @Local(argsOnly = true) final Level level) {
-        return this.stackanvil$nativeShape(dimensions, level);
+        return this.viaFabricPlusBedrock$nativeShape(dimensions, level);
     }
 
     @ModifyExpressionValue(method = "getDimensions", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/EntityType;getDimensions()Lnet/minecraft/world/entity/EntityDimensions;"))
     private EntityDimensions keepNativeBoatShape(final EntityDimensions dimensions) {
-        return this.stackanvil$nativeShape(dimensions, ((Entity) (Object) this).level());
+        return this.viaFabricPlusBedrock$nativeShape(dimensions, ((Entity) (Object) this).level());
     }
 
     @Unique
-    private EntityDimensions stackanvil$nativeShape(final EntityDimensions dimensions, final Level level) {
+    private EntityDimensions viaFabricPlusBedrock$nativeShape(final EntityDimensions dimensions, final Level level) {
         if (level == null || !level.isClientSide() || !BedrockInputPermissions.isBedrockConnection()) return dimensions;
         return (Object) this instanceof AbstractBoat ? BedrockBoatInput.nativeShape(dimensions)
                 : BedrockHorseMovement.nativeShape(((Entity) (Object) this).getType(), dimensions);
@@ -136,23 +136,23 @@ public abstract class MixinEntity {
     @ModifyExpressionValue(method = "restituteMovementAfterCollisions", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;getEffectiveGravity()D", ordinal = 0), require = 1, allow = 1)
     private double useNativeBounceSpeed(final double gravity) {
-        return this.stackanvil$nativeBounce() ? Math.nextDown((double) BedrockAirMovement.BOUNCE_SPEED) : gravity;
+        return this.viaFabricPlusBedrock$nativeBounce() ? Math.nextDown((double) BedrockAirMovement.BOUNCE_SPEED) : gravity;
     }
 
     @ModifyExpressionValue(method = "restituteMovementAfterCollisions", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;getEffectiveGravity()D", ordinal = 1), require = 1, allow = 1)
     private double reflectNativeFallSpeedWithoutGravity(final double gravity) {
-        return this.stackanvil$nativeBounce() ? 0D : gravity;
+        return this.viaFabricPlusBedrock$nativeBounce() ? 0D : gravity;
     }
 
     @ModifyExpressionValue(method = "restituteMovementAfterCollisions", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/util/Mth;lerp(DDD)D"), require = 1, allow = 1)
     private double reflectNativeFallSpeedWithoutDrag(final double drag) {
-        return this.stackanvil$nativeBounce() ? 1D : drag;
+        return this.viaFabricPlusBedrock$nativeBounce() ? 1D : drag;
     }
 
     @Unique
-    private boolean stackanvil$nativeBounce() {
+    private boolean viaFabricPlusBedrock$nativeBounce() {
         return (Object) this instanceof LocalPlayer player && BedrockAirMovement.applies(player);
     }
 

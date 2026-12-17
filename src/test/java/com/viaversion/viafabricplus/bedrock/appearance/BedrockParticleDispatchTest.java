@@ -7,10 +7,12 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,7 +32,7 @@ final class BedrockParticleDispatchTest {
             final var row = entry.getAsJsonObject();
             final List<Integer> actual = new ArrayList<>();
             final var childEnvironment = new BedrockMolang();
-            final var initialized = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("v.initialized"), 0);
+            final var initialized = BedrockMolang.Program.parse(new JsonPrimitive("v.initialized"), 0);
             final var source = new BedrockMolang();
             source.variable("source", 99);
             final List<Integer> expected = new ArrayList<>();
@@ -70,7 +72,7 @@ final class BedrockParticleDispatchTest {
                     child.queryContext(bound, Vec3.ZERO);
                     child.initialize(request.spawn().initialization());
                     if (childEnvironment.evaluate(initialized, 0) != 0) actual.add(1);
-                } catch (java.io.IOException invalid) { throw new AssertionError(invalid); }
+                } catch (IOException invalid) { throw new AssertionError(invalid); }
             });
             parent.advance(0, 0, attachment, (x, y, z) -> List.of());
             assertEquals(expected, actual, row.toString());

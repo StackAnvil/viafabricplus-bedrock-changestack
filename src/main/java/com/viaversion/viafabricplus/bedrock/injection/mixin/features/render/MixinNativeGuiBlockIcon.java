@@ -30,7 +30,7 @@ public abstract class MixinNativeGuiBlockIcon {
             target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState$LayerRenderState;setQuads(Lnet/minecraft/client/resources/model/geometry/ItemQuads;)V"))
     private void turnNativeTop(final ItemStackRenderState.LayerRenderState layer, final ItemQuads quads, final Operation<Void> original,
                                @Local(argsOnly = true) final ItemStack stack, @Local(argsOnly = true) final ItemDisplayContext context) {
-        final var transform = ((ItemLayerRenderStateAccess) (Object) layer).stackanvil$itemTransform();
+        final var transform = ((ItemLayerRenderStateAccess) (Object) layer).viaFabricPlusBedrock$itemTransform();
         if (context != ItemDisplayContext.GUI || transform == null || !NativeInventoryItemShading.active()) {
             original.call(layer, quads);
             return;
@@ -40,7 +40,7 @@ public abstract class MixinNativeGuiBlockIcon {
         final ItemQuads nativeQuads = NativeInventoryBlockIcon.quads(stack.getItem(), transform.rotation(), quads);
         // Mipmapped faces use their own textures, which the glint render types cannot sample.
         final ItemQuads drawn = stack.hasFoil() ? nativeQuads : NativeInventoryIconMipmap.quads(transform,
-                ((ItemLayerRenderStateAccess) (Object) layer).stackanvil$localTransform(), NativeUiViewport.current().scale(), nativeQuads);
+                ((ItemLayerRenderStateAccess) (Object) layer).viaFabricPlusBedrock$localTransform(), NativeUiViewport.current().scale(), nativeQuads);
         NativeInventoryBlockIcon.keepBlockShading(nativeQuads, drawn);
         original.call(layer, drawn);
     }

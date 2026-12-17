@@ -41,7 +41,7 @@ public abstract class MixinBedrockWaterSurface {
         for (int i = 0; i < 4; i++) {
             final int x = face == Direction.WEST ? 0 : face == Direction.EAST ? 1 : i & 1;
             final int z = face == Direction.NORTH ? 0 : face == Direction.SOUTH ? 1 : i >> 1;
-            transparency += bedrock$transparency(position, x, z, side ? BedrockWaterSurface.SIDE_TRANSPARENCY : 1F);
+            transparency += viaFabricPlusBedrock$transparency(position, x, z, side ? BedrockWaterSurface.SIDE_TRANSPARENCY : 1F);
             if (top) {
                 final int light = BedrockWaterSurface.topVertexLight(level, position.getX() + x, position.getY() + 1, position.getZ() + z);
                 corners |= BedrockWaterSurface.cornerLight(i, light);
@@ -62,7 +62,7 @@ public abstract class MixinBedrockWaterSurface {
         }
     }
 
-    private static float bedrock$transparency(final BlockPos position, final int cornerX, final int cornerZ, final float share) {
+    private static float viaFabricPlusBedrock$transparency(final BlockPos position, final int cornerX, final int cornerZ, final float share) {
         final ClientLevel biomes = Minecraft.getInstance().level;
         return share * BedrockWaterSurface.vertexTransparency(biomes == null ? null : biomes::getUncachedBiome, position.getX() + cornerX, position.getY(), position.getZ() + cornerZ);
     }

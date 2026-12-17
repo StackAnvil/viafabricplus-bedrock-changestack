@@ -12,5 +12,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(ItemStackRenderState.class)
 public interface ItemStackRenderStateAccess {
     @Accessor("layers")
-    ItemStackRenderState.LayerRenderState[] stackanvil$layers();
+    ItemStackRenderState.LayerRenderState[] viaFabricPlusBedrock$layers();
 }

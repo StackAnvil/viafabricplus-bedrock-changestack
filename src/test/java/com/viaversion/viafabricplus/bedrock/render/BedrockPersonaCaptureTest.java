@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +47,7 @@ final class BedrockPersonaCaptureTest {
             assertEquals(first.getWidth(), last.getWidth());
             assertEquals(first.getHeight(), last.getHeight());
             if (surface.animation().frames() > 1) {
-                assertFalse(java.util.Arrays.equals(first.getRGB(0, 0, first.getWidth(), first.getHeight(), null, 0, first.getWidth()),
+                assertFalse(Arrays.equals(first.getRGB(0, 0, first.getWidth(), first.getHeight(), null, 0, first.getWidth()),
                     last.getRGB(0, 0, last.getWidth(), last.getHeight(), null, 0, last.getWidth())));
             }
         }

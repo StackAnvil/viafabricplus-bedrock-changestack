@@ -16,8 +16,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -73,11 +75,11 @@ final class BedrockParticleBlocksTest {
         components.add("minecraft:particle_lifetime_events", JsonParser.parseString("{\"expiration_event\":\"expired\"}"));
         definition.add("events", JsonParser.parseString("{\"expired\":{\"particle_effect\":{\"effect\":\"test:child\",\"type\":\"particle\"}}}"));
         final var effect = BedrockParticleEffect.read(document);
-        assertThrows(IllegalArgumentException.class, () -> effect.emitter(new BedrockMolang(), new java.util.Random(4), Vec3.ZERO));
-        final var emitter = effect.emitter(new BedrockMolang(), new java.util.Random(4),
+        assertThrows(IllegalArgumentException.class, () -> effect.emitter(new BedrockMolang(), new Random(4), Vec3.ZERO));
+        final var emitter = effect.emitter(new BedrockMolang(), new Random(4),
                 BedrockParticleAttachment.Matrix.translation(new Vec3(10, 0, 0)),
                 (x, y, z) -> x < 11 ? "minecraft:air" : "minecraft:stone");
-        final List<BedrockParticleEvents.Action> emitterActions = new java.util.ArrayList<>();
+        final List<BedrockParticleEvents.Action> emitterActions = new ArrayList<>();
         emitter.dispatcher(emitterActions::add);
         emitter.advance(0, 2, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
@@ -123,7 +125,7 @@ final class BedrockParticleBlocksTest {
                             new MolangVariables.Member("y", new MolangVariables.Scalar(0.1F)),
                             new MolangVariables.Member("z", new MolangVariables.Scalar(0.1F))))))));
             final int[] queries = {0};
-            final var emitter = effect.emitter(environment, new java.util.Random(2193),
+            final var emitter = effect.emitter(environment, new Random(2193),
                     BedrockParticleAttachment.Matrix.translation(new Vec3(origin.x, origin.y, origin.z)), (x, y, z) -> {
                         queries[0]++;
                         final var cell = row.getAsJsonArray("cell");

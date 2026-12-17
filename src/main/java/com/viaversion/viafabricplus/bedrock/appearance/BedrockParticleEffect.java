@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.redlance.mocha.parser.ParseException;
 
@@ -15,8 +16,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.random.RandomGenerator;
 
@@ -132,7 +135,7 @@ final class BedrockParticleEffect {
 
     Set<String> childEffects() { return this.events.effects(); }
 
-    Emitter emitter(final BedrockMolang environment, final RandomGenerator random, final net.minecraft.world.phys.Vec3 origin) {
+    Emitter emitter(final BedrockMolang environment, final RandomGenerator random, final Vec3 origin) {
         return this.emitter(environment, random, BedrockParticleAttachment.Matrix.translation(origin));
     }
 
@@ -165,7 +168,7 @@ final class BedrockParticleEffect {
         private final List<String> eventLogs = new ArrayList<>();
         private final int[] eventBudget = {1024};
         private final BedrockParticleLifetime.Clock clock;
-        private final net.minecraft.world.phys.Vec3 baseOrigin;
+        private final Vec3 baseOrigin;
         private final BedrockParticleAttachment.Matrix baseMatrix;
         private final Vector3f currentOrigin = new Vector3f(), previousOrigin = new Vector3f(), inheritedVelocity = new Vector3f();
         private BedrockParticleAttachment.Matrix renderMatrix;
@@ -177,7 +180,7 @@ final class BedrockParticleEffect {
                         final BedrockParticleBlocks.World world, final Map<String, Object> countQueries) {
             this.world = world;
             this.countQueries = Map.copyOf(countQueries);
-            environment.resetQueries(BedrockParticleQueries.sample(null, new Vector3f(), net.minecraft.world.phys.Vec3.ZERO));
+            environment.resetQueries(BedrockParticleQueries.sample(null, new Vector3f(), Vec3.ZERO));
             this.environment = environment;
             this.random = random;
             this.baseOrigin = transform.origin();
@@ -198,8 +201,8 @@ final class BedrockParticleEffect {
         boolean alive() { return !this.clock.expired() || !this.particles.isEmpty(); }
         void expire() { this.clock.expire(() -> this.emitterEvent(emitterEvents.lifetime().expiration())); }
         int size() { return this.particles.size(); }
-        void dispatcher(final Consumer<BedrockParticleEvents.Action> dispatcher) { this.dispatcher = java.util.Objects.requireNonNull(dispatcher); }
-        net.minecraft.world.phys.Vec3 baseOrigin() { return this.baseOrigin; }
+        void dispatcher(final Consumer<BedrockParticleEvents.Action> dispatcher) { this.dispatcher = Objects.requireNonNull(dispatcher); }
+        Vec3 baseOrigin() { return this.baseOrigin; }
 
         void advance(final long nanos, final int available, final BedrockParticleAttachment attachment,
                      final BedrockParticleCollision.Terrain terrain) {
@@ -253,8 +256,8 @@ final class BedrockParticleEffect {
             this.firstUpdate = false;
             this.renderMatrix = attachment != null && (space.position() || space.rotation())
                     ? attachment.matrix(space.position(), space.rotation()).multiply(this.baseMatrix) : this.baseMatrix;
-            final var collisionOrigin = this.absolute ? net.minecraft.world.phys.Vec3.ZERO
-                    : new net.minecraft.world.phys.Vec3(this.currentOrigin.x, this.currentOrigin.y, this.currentOrigin.z);
+            final var collisionOrigin = this.absolute ? Vec3.ZERO
+                    : new Vec3(this.currentOrigin.x, this.currentOrigin.y, this.currentOrigin.z);
             if (frame.first()) this.emitterEvent(emitterEvents.lifetime().creation());
             if (frame.emitting() && !this.clock.expired()) {
                 emitterEvents.lifetime().advance(frame.previous(), frame.current(), this::emitterEvent);
@@ -289,7 +292,7 @@ final class BedrockParticleEffect {
             if (this.contextValid) this.environment.evaluate(expression, 0);
         }
 
-        void queryContext(final BedrockParticleAttachment attachment, final net.minecraft.world.phys.Vec3 camera) {
+        void queryContext(final BedrockParticleAttachment attachment, final Vec3 camera) {
             this.contextValid = attachment == null ? !this.hadAttachment : attachment.hasActor();
             this.environment.queries(BedrockQueryLayer.of(BedrockParticleQueries.sample(attachment, this.previousOrigin, camera), this.countQueries));
         }
@@ -344,7 +347,7 @@ final class BedrockParticleEffect {
 
         private void emitterEvent(final List<String> names) {
             this.event(names, this.environment,
-                    BedrockParticleAttachment.Matrix.translation(new net.minecraft.world.phys.Vec3(this.currentOrigin.x, this.currentOrigin.y, this.currentOrigin.z)),
+                    BedrockParticleAttachment.Matrix.translation(new Vec3(this.currentOrigin.x, this.currentOrigin.y, this.currentOrigin.z)),
                     this.inheritedVelocity);
         }
 
@@ -357,7 +360,7 @@ final class BedrockParticleEffect {
         private void event(final List<String> names, final Particle particle) {
             final var point = this.eventPoint(particle.position, particle.velocity);
             this.event(names, particle.environment,
-                    BedrockParticleAttachment.Matrix.translation(new net.minecraft.world.phys.Vec3(point.position().x, point.position().y, point.position().z)),
+                    BedrockParticleAttachment.Matrix.translation(new Vec3(point.position().x, point.position().y, point.position().z)),
                     point.velocity());
         }
 
@@ -448,11 +451,11 @@ final class BedrockParticleEffect {
             }
         }
 
-        private boolean advance(final long nanos, final net.minecraft.world.phys.Vec3 collisionOrigin, final BedrockParticleCollision.Terrain terrain,
-                                final BedrockParticleBlocks.World world, final net.minecraft.world.phys.Vec3 blockOrigin,
-                                final java.util.function.Consumer<List<String>> event,
-                                final java.util.function.Function<Vector3f, Vector3f> eventVelocity,
-                                final java.util.function.Consumer<BedrockParticleCollision.Contact> contactEvent) {
+        private boolean advance(final long nanos, final Vec3 collisionOrigin, final BedrockParticleCollision.Terrain terrain,
+                                final BedrockParticleBlocks.World world, final Vec3 blockOrigin,
+                                final Consumer<List<String>> event,
+                                final Function<Vector3f, Vector3f> eventVelocity,
+                                final Consumer<BedrockParticleCollision.Contact> contactEvent) {
             final float seconds = (float) nanos / 1_000_000_000F;
             final long previousAge = this.age;
             this.delta = seconds;

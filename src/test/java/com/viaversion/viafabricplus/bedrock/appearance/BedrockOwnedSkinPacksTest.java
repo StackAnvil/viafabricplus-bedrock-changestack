@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -24,7 +26,7 @@ final class BedrockOwnedSkinPacksTest {
     void keepsOnlyOwnedSkinPacksAndDeduplicatesRepeatedProducts() throws Exception {
         final String product = UUID.randomUUID().toString(), pack = UUID.randomUUID().toString();
         final JsonObject owned = item(product, pack, "Purchased", "skinpack");
-        final var rows = new com.google.gson.JsonArray();
+        final var rows = new JsonArray();
         rows.add(owned);
         rows.add(owned.deepCopy());
         rows.add(
@@ -98,7 +100,7 @@ final class BedrockOwnedSkinPacksTest {
                                                                 .getAsJsonObject("result")
                                                                 .get("receipt")
                                                                 .getAsString()),
-                                        java.nio.charset.StandardCharsets.UTF_8))
+                                        StandardCharsets.UTF_8))
                         .getAsJsonObject();
         final var keys = BedrockMarketplaceAssets.receiptKeys(receipt);
         final var items =
@@ -173,7 +175,7 @@ final class BedrockOwnedSkinPacksTest {
         identity.addProperty("type", type);
         identity.addProperty("uuid", pack);
         identity.addProperty("version", "1.0.0");
-        final var identities = new com.google.gson.JsonArray();
+        final var identities = new JsonArray();
         identities.add(identity);
         result.add("packIdentity", identities);
         return result;

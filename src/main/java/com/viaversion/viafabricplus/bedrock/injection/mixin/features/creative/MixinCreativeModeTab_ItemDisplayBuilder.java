@@ -16,6 +16,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BedrockCreativeTab;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -56,7 +57,7 @@ public abstract class MixinCreativeModeTab_ItemDisplayBuilder {
         }
         ci.cancel();
         final String identifier = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        final Integer javaId = net.raphimc.viabedrock.protocol.BedrockProtocol.MAPPINGS.getJavaItems().get(identifier);
+        final Integer javaId = BedrockProtocol.MAPPINGS.getJavaItems().get(identifier);
         if (javaId == null) {
             return;
         }

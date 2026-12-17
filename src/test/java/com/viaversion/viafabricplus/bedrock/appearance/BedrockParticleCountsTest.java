@@ -13,6 +13,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -191,13 +192,13 @@ final class BedrockParticleCountsTest {
         return JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"), filename))).getAsJsonObject();
     }
 
-    private static BedrockMolang.Program program(final String expression) throws java.io.IOException {
+    private static BedrockMolang.Program program(final String expression) throws IOException {
         return BedrockMolang.Program.parse(new JsonPrimitive(expression), 0);
     }
 
     private static float evaluate(final BedrockMolang environment, final String expression) {
         try { return environment.evaluate(program(expression), 0); }
-        catch (java.io.IOException invalid) { throw new AssertionError(invalid); }
+        catch (IOException invalid) { throw new AssertionError(invalid); }
     }
 
     private static final class Node {

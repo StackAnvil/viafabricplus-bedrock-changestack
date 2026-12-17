@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -59,7 +60,7 @@ final class BedrockPersonaTint {
         } else if ("persona_skin".equals(type)) {
             selected = new int[4];
             if (allowsOverride(metadata))
-                java.util.Arrays.fill(selected, parseColor(slot.skinColor()));
+                Arrays.fill(selected, parseColor(slot.skinColor()));
         } else {
             final JsonElement tint = metadata.get("tint_color");
             selected = tint == null || tint.isJsonNull() ? authored.clone() : channels(tint);
@@ -108,7 +109,7 @@ final class BedrockPersonaTint {
         final int[] result = new int[4];
         if (value == null || value.isJsonNull()) return result;
         if (value.isJsonPrimitive()) {
-            java.util.Arrays.fill(result, parseColor(value.getAsString()));
+            Arrays.fill(result, parseColor(value.getAsString()));
         } else {
             final String[] names = {"r_color", "g_color", "b_color", "a_color"};
             final JsonObject object = value.getAsJsonObject();

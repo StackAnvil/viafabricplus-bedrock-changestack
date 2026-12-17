@@ -14,20 +14,27 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import javax.imageio.ImageIO;
 
@@ -80,7 +87,7 @@ public final class NativeUiImageCache {
                     final Path file = this.directory.resolve(hash(uri.toString()) + ".png");
                     if (Files.isRegularFile(file)) {
                         try {
-                            if (Files.size(file) <= MAX_BYTES && Files.getLastModifiedTime(file).toInstant().plus(AGE).isAfter(java.time.Instant.now()))
+                            if (Files.size(file) <= MAX_BYTES && Files.getLastModifiedTime(file).toInstant().plus(AGE).isAfter(Instant.now()))
                                 try (final var input = Files.newInputStream(file)) { return decode(input.readNBytes(MAX_BYTES + 1)); }
                         } catch (final IOException | RuntimeException invalid) {
                             // Replace an incomplete or corrupt entry with a fresh bounded download.
@@ -90,10 +97,10 @@ public final class NativeUiImageCache {
                     this.store(file, data.bytes);
                     return data;
                 } catch (final Exception error) {
-                    throw new java.util.concurrent.CompletionException(error);
+                    throw new CompletionException(error);
                 }
             }, this.executor);
-        } catch (final java.util.concurrent.RejectedExecutionException busy) {
+        } catch (final RejectedExecutionException busy) {
             return CompletableFuture.failedFuture(new IOException("Menu image queue is full", busy));
         }
         this.pending.put(uri, result);
@@ -109,7 +116,7 @@ public final class NativeUiImageCache {
     private byte[] download(final URI uri, final int redirects, final long deadline) throws Exception {
         if (!this.allowed.test(uri)) throw new IOException("Unsupported image redirect");
         final long remaining = deadline - System.nanoTime();
-        if (remaining <= 0) throw new java.util.concurrent.TimeoutException("Menu image request timed out");
+        if (remaining <= 0) throw new TimeoutException("Menu image request timed out");
         final var request = HttpRequest.newBuilder(uri).timeout(Duration.ofNanos(Math.min(remaining, TimeUnit.SECONDS.toNanos(15))))
             .header("Accept", "image/png,image/jpeg").GET().build();
         final var responseFuture = this.http.sendAsync(request, info -> new LimitedBody());
@@ -169,7 +176,7 @@ public final class NativeUiImageCache {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             try (final var paths = Files.list(this.directory)) {
                 final var entries = paths.filter(path -> path.getFileName().toString().matches("[0-9a-f]{64}\\.png"))
-                    .sorted(java.util.Comparator.comparingLong(NativeUiImageCache::modified).reversed()).toList();
+                    .sorted(Comparator.comparingLong(NativeUiImageCache::modified).reversed()).toList();
                 long total = 0;
                 for (int i = 0; i < entries.size(); i++) {
                     total += Files.size(entries.get(i));
@@ -204,8 +211,8 @@ public final class NativeUiImageCache {
     }
 
     private static String hash(final String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
-        catch (final java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
+        catch (final NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
 
     public record Data(byte[] bytes, int width, int height) {}

@@ -25,7 +25,7 @@ public abstract class MixinNativeGuiOversizedItem {
     private void styleOversizedItem(final GuiRenderState gui, final BlitRenderState blit, final Operation<Void> original,
                                    @Local(argsOnly = true) final PictureInPictureRenderState picture) {
         original.call(gui, picture instanceof OversizedItemRenderState oversized
-                ? NativeInventoryItemStyle.apply(blit, ((IBedrockGuiItemStyle) (Object) oversized.guiItemRenderState()).stackanvil$itemStyle())
+                ? NativeInventoryItemStyle.apply(blit, ((IBedrockGuiItemStyle) (Object) oversized.guiItemRenderState()).viaFabricPlusBedrock$itemStyle())
                 : blit);
     }
 }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -134,7 +135,7 @@ final class BedrockEmotesTest {
     @Test
     void selectsTheFirstSourceWithoutFallingBackToLaterDeclarations() throws Exception {
         final var metadata =
-                com.google.gson.JsonParser.parseString(
+                JsonParser.parseString(
                                 """
                                 {"piece_type":"persona_emote","animation_sources":[
                                   {"name":"animation.first","animationFile":"first.animation.json"},

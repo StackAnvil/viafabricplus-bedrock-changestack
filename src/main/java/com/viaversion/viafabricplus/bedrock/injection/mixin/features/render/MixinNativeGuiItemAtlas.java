@@ -50,6 +50,6 @@ public abstract class MixinNativeGuiItemAtlas {
             "Lnet/minecraft/client/renderer/state/gui/GuiRenderState;addBlitToCurrentLayer(Lnet/minecraft/client/renderer/state/gui/BlitRenderState;)V"))
     private void styleItem(final GuiRenderState gui, final BlitRenderState blit, final Operation<Void> original,
                           @Local(argsOnly = true) final GuiItemRenderState item) {
-        original.call(gui, NativeInventoryItemStyle.apply(blit, ((IBedrockGuiItemStyle) (Object) item).stackanvil$itemStyle()));
+        original.call(gui, NativeInventoryItemStyle.apply(blit, ((IBedrockGuiItemStyle) (Object) item).viaFabricPlusBedrock$itemStyle()));
     }
 }

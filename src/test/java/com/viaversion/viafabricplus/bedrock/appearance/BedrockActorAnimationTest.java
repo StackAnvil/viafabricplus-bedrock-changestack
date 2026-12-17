@@ -11,6 +11,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -503,7 +504,7 @@ final class BedrockActorAnimationTest {
                                 BedrockResourceLibrary.read(files),
                                 new BedrockClassicOptions(Map.of("bob", ""), Map.of()))
                         .playback();
-        final Map<String, Object> queries = new java.util.HashMap<>();
+        final Map<String, Object> queries = new HashMap<>();
         queries.put("is_alive", true);
         queries.put("is_using_item", false);
         final Map<String, Float> variables =
@@ -535,7 +536,7 @@ final class BedrockActorAnimationTest {
             for (final int elapsed : new int[] {0, 4, 8, 11, 16}) {
                 final int remaining = item.maxUseTicks() - elapsed;
                 final Map<String, Object> queries =
-                        new java.util.HashMap<>(
+                        new HashMap<>(
                                 new BedrockItemAnimation(
                                                 item,
                                                 BedrockItemAnimation.Item.EMPTY,
@@ -545,7 +546,7 @@ final class BedrockActorAnimationTest {
                                         .queries());
                 queries.put("is_alive", true);
                 final Map<String, Float> variables =
-                        new java.util.HashMap<>(
+                        new HashMap<>(
                                 new BedrockItemAnimation.Use(
                                                 item,
                                                 item,
@@ -574,7 +575,7 @@ final class BedrockActorAnimationTest {
                 }
             }
             final Map<String, Object> queries =
-                    new java.util.HashMap<>(
+                    new HashMap<>(
                             new BedrockItemAnimation(
                                             item,
                                             BedrockItemAnimation.Item.EMPTY,
@@ -584,7 +585,7 @@ final class BedrockActorAnimationTest {
                                     .queries());
             queries.put("is_alive", true);
             final Map<String, Float> variables =
-                    new java.util.HashMap<>(
+                    new HashMap<>(
                             new BedrockItemAnimation.Use(
                                             BedrockItemAnimation.Item.EMPTY,
                                             BedrockItemAnimation.Item.EMPTY,
@@ -616,7 +617,7 @@ final class BedrockActorAnimationTest {
                 Map.of("gliding_speed_value", 1F, "is_holding_right", 1F);
         final var crossbow = new BedrockItemAnimation.Item("crossbow", 25, false, ItemAnimationData.EMPTY);
         final var charged = new BedrockItemAnimation.Item("crossbow", 25, true, ItemAnimationData.EMPTY);
-        final Map<String, Object> queries = new java.util.HashMap<>();
+        final Map<String, Object> queries = new HashMap<>();
         queries.put("is_alive", true);
         queries.putAll(
                 new BedrockItemAnimation(
@@ -694,7 +695,7 @@ final class BedrockActorAnimationTest {
         assertEquals(-126, riding.get("rightarm").rotation().x());
 
         for (final String flag :
-                java.util.List.of(
+                List.of(
                         "animationArmsDown",
                         "animationArmsOutFront",
                         "animationInvertedCrouch",

@@ -7,10 +7,12 @@ import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -75,7 +77,7 @@ final class BedrockParticleCollisionTest {
             final var environment = new BedrockMolang();
             environment.variable("contact", enabled ? 1 : 0);
             final var origin = new Vec3(10, 0, 0);
-            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new java.util.Random(1), origin);
+            final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), origin);
             final BedrockParticleCollision.Terrain terrain = (x, y, z) -> {
                 assertTrue(enabled);
                 return x == 11 && y == 0 && z == 0 ? List.of(new BedrockParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
@@ -108,10 +110,10 @@ final class BedrockParticleCollisionTest {
         value.add("events", JsonParser.parseString("[{\"event\":\"impact\"}]"));
         assertEquals(2, BedrockParticleCollision.read(value).events().getFirst().minimumSpeed());
         value.add("events", JsonParser.parseString("[{\"min_speed\":2}]"));
-        assertThrows(java.io.IOException.class, () -> BedrockParticleCollision.read(value));
+        assertThrows(IOException.class, () -> BedrockParticleCollision.read(value));
         value.remove("events");
         value.addProperty("expire_on_contact", 1);
-        assertThrows(java.io.IOException.class, () -> BedrockParticleCollision.read(value));
+        assertThrows(IOException.class, () -> BedrockParticleCollision.read(value));
     }
 
     private static float number(final JsonObject value, final String name, final float fallback) {

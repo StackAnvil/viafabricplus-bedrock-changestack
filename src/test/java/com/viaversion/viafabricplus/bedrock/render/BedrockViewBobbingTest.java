@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,7 +76,7 @@ final class BedrockViewBobbingTest {
         }
     }
 
-    private static com.google.gson.JsonObject fixture() throws Exception {
+    private static JsonObject fixture() throws Exception {
         return JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_WALK_BOB")))).getAsJsonObject();
     }
 

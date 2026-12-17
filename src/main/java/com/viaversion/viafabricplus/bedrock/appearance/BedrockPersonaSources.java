@@ -11,6 +11,7 @@ import com.google.gson.JsonParser;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -201,7 +202,7 @@ final class BedrockPersonaSources {
                     written++;
                 }
             }
-        } catch (java.nio.BufferUnderflowException truncated) {
+        } catch (BufferUnderflowException truncated) {
             throw new IOException("A persona texture map is truncated", truncated);
         }
         return image;

@@ -31,62 +31,62 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(RenderType.class)
 public abstract class MixinBedrockActorRenderType implements IBedrockActorRenderType {
     @Unique
-    private float bedrock$multiplier = 1F;
+    private float viaFabricPlusBedrock$multiplier = 1F;
 
     @Unique
-    private BedrockActorUvTransform bedrock$uv = BedrockActorUvTransform.IDENTITY;
+    private BedrockActorUvTransform viaFabricPlusBedrock$uv = BedrockActorUvTransform.IDENTITY;
 
     @Unique
-    private BedrockActorGlint bedrock$glint;
+    private BedrockActorGlint viaFabricPlusBedrock$glint;
 
     @Unique
-    private BedrockActorTint bedrock$tint;
+    private BedrockActorTint viaFabricPlusBedrock$tint;
 
     @Unique
-    private BedrockActorPattern bedrock$pattern;
+    private BedrockActorPattern viaFabricPlusBedrock$pattern;
 
     @Override
-    public void bedrock$pattern(final BedrockActorPattern pattern) { this.bedrock$pattern = pattern; }
+    public void viaFabricPlusBedrock$pattern(final BedrockActorPattern pattern) { this.viaFabricPlusBedrock$pattern = pattern; }
 
     @Override
-    public void bedrock$tint(final BedrockActorTint tint) { this.bedrock$tint = tint; }
+    public void viaFabricPlusBedrock$tint(final BedrockActorTint tint) { this.viaFabricPlusBedrock$tint = tint; }
 
     @Override
-    public void bedrock$glint(final BedrockActorGlint glint) {
-        this.bedrock$glint = glint;
+    public void viaFabricPlusBedrock$glint(final BedrockActorGlint glint) {
+        this.viaFabricPlusBedrock$glint = glint;
     }
 
     @Inject(method = "prepare", at = @At("RETURN"))
-    private void bedrock$prepareMaterialUniforms(final CallbackInfoReturnable<PreparedRenderType> cir) {
-        if (this.bedrock$pattern != null) {
-            final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).bedrock$writePattern(this.bedrock$pattern);
-            ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).bedrock$pattern(slice, this.bedrock$pattern);
+    private void viaFabricPlusBedrock$prepareMaterialUniforms(final CallbackInfoReturnable<PreparedRenderType> cir) {
+        if (this.viaFabricPlusBedrock$pattern != null) {
+            final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).viaFabricPlusBedrock$writePattern(this.viaFabricPlusBedrock$pattern);
+            ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).viaFabricPlusBedrock$pattern(slice, this.viaFabricPlusBedrock$pattern);
         }
-        if (this.bedrock$tint != null) {
-            final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).bedrock$writeTint(this.bedrock$tint);
-            ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).bedrock$tint(slice, this.bedrock$tint);
+        if (this.viaFabricPlusBedrock$tint != null) {
+            final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).viaFabricPlusBedrock$writeTint(this.viaFabricPlusBedrock$tint);
+            ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).viaFabricPlusBedrock$tint(slice, this.viaFabricPlusBedrock$tint);
         }
-        if (this.bedrock$glint != null) {
-            final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).bedrock$writeGlint(this.bedrock$glint);
-            ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).bedrock$glint(slice);
+        if (this.viaFabricPlusBedrock$glint != null) {
+            final var slice = ((IBedrockActorDynamicData) RenderSystem.getDynamicUniforms()).viaFabricPlusBedrock$writeGlint(this.viaFabricPlusBedrock$glint);
+            ((IBedrockActorPreparedRenderType) (Object) cir.getReturnValue()).viaFabricPlusBedrock$glint(slice);
         }
     }
 
     @Override
-    public void bedrock$uvTransform(final BedrockActorUvTransform transform) {
-        this.bedrock$uv = transform;
+    public void viaFabricPlusBedrock$uvTransform(final BedrockActorUvTransform transform) {
+        this.viaFabricPlusBedrock$uv = transform;
     }
 
     @Override
-    public void bedrock$lightColorMultiplier(final float multiplier) {
-        this.bedrock$multiplier = multiplier;
+    public void viaFabricPlusBedrock$lightColorMultiplier(final float multiplier) {
+        this.viaFabricPlusBedrock$multiplier = multiplier;
     }
 
     @WrapOperation(method = "writeDynamicTransforms", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/DynamicGpuData;writeTransform(Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"))
     private GpuBufferSlice actorMultiplier(final DynamicGpuData data, final Matrix4f modelView, final Matrix4f texture, final Operation<GpuBufferSlice> original) {
-        if (this.bedrock$multiplier == 1F && this.bedrock$uv.equals(BedrockActorUvTransform.IDENTITY)) {
+        if (this.viaFabricPlusBedrock$multiplier == 1F && this.viaFabricPlusBedrock$uv.equals(BedrockActorUvTransform.IDENTITY)) {
             return original.call(data, modelView, texture);
         }
-        return data.writeTransform(modelView, new Vector4f(this.bedrock$multiplier, this.bedrock$multiplier, this.bedrock$multiplier, 1F), new Vector3f(), this.bedrock$uv.apply(texture));
+        return data.writeTransform(modelView, new Vector4f(this.viaFabricPlusBedrock$multiplier, this.viaFabricPlusBedrock$multiplier, this.viaFabricPlusBedrock$multiplier, 1F), new Vector3f(), this.viaFabricPlusBedrock$uv.apply(texture));
     }
 }

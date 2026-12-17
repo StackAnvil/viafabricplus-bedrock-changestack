@@ -19,17 +19,22 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockWorldActorAppearan
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockCatAnimation;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.HashSet;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -81,6 +86,7 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -101,7 +107,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     private final Map<TextureKey, Identifier> textures = new HashMap<>();
     private final Map<ResourcePackStorage, BedrockModelLocatorIndex> locators = new HashMap<>();
     private final Map<GeometryKey, BedrockAnimatedModel> effectModels = new HashMap<>();
-    private final Map<MaterialKey, RenderType> renderTypes = new java.util.LinkedHashMap<>(16, .75F, true) {
+    private final Map<MaterialKey, RenderType> renderTypes = new LinkedHashMap<>(16, .75F, true) {
         @Override protected boolean removeEldestEntry(final Map.Entry<MaterialKey, RenderType> entry) { return this.size() > 256; }
     };
     private ResourcePackStorage accepted;
@@ -362,7 +368,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         return deathTicks <= 0 ? 0F : (deathTicks - 1 + partial) / 28F;
     }
 
-    private void effects(final Entity entity, final Actor actor, final net.minecraft.world.phys.Vec3 origin) {
+    private void effects(final Entity entity, final Actor actor, final Vec3 origin) {
         for (final var sound : actor.frame.sounds()) sound.play(this.effectPosition(actor, sound.locator(), origin));
         final var owner = new WeakReference<>(entity);
         final ResourcePackStorage generation = this.accepted;
@@ -373,7 +379,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                 continue;
             }
             // A bound emitter's locator already contains its world translation.
-            particle.play(net.minecraft.world.phys.Vec3.ZERO, () -> {
+            particle.play(Vec3.ZERO, () -> {
                 final Entity current = owner.get();
                 if (current == null || current.isRemoved() || current.level() != Minecraft.getInstance().level
                         || !actor.active || actor.failed || actor.frame == null || BedrockActorResources.get() != generation || this.actors.get(current) != actor
@@ -385,14 +391,14 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         }
     }
 
-    private net.minecraft.world.phys.Vec3 effectPosition(final Actor actor, final String locator,
-                                                        final net.minecraft.world.phys.Vec3 origin) {
+    private Vec3 effectPosition(final Actor actor, final String locator,
+                                                        final Vec3 origin) {
         final var matrix = this.effectLocator(actor, locator, origin);
-        return matrix == null ? origin : new net.minecraft.world.phys.Vec3(matrix.m30(), matrix.m31(), matrix.m32());
+        return matrix == null ? origin : new Vec3(matrix.m30(), matrix.m31(), matrix.m32());
     }
 
-    private org.joml.Matrix4f effectLocator(final Actor actor, final String locator,
-                                          final net.minecraft.world.phys.Vec3 origin) {
+    private Matrix4f effectLocator(final Actor actor, final String locator,
+                                          final Vec3 origin) {
         if (locator == null || locator.isBlank()) return null;
         final var index = this.locators.computeIfAbsent(actor.packs, packs -> new BedrockModelLocatorIndex(() -> {
             final List<BedrockModelLocatorIndex.Document> documents = new ArrayList<>();
@@ -436,7 +442,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             return Map.of("DecorTextureIndex", (float) BedrockActorQueries.llamaDecorIndex(decor));
         }
         if (entity instanceof Cat cat) {
-            final var animation = ((IBedrockCatAnimation) cat).bedrock$catAnimation();
+            final var animation = ((IBedrockCatAnimation) cat).viaFabricPlusBedrock$catAnimation();
             if (snapshot == null) return animation.variables(null, partial, false);
             final var bounds = BedrockCatAnimation.playerSearchBounds(
                     new Position3f((float) cat.getX(), (float) cat.getY(), (float) cat.getZ()),
@@ -510,7 +516,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final List<Draw> draws = new ArrayList<>();
         for (final var draw : actor.frame.draws()) {
             final var surface = draw.surface();
-            final Set<String> bones = draw.bones().stream().filter(surface::visible).collect(java.util.stream.Collectors.toSet());
+            final Set<String> bones = draw.bones().stream().filter(surface::visible).collect(Collectors.toSet());
             final var model = this.models.computeIfAbsent(new ModelKey(actor.packs, surface.geometry(), bones),
                     _ -> BedrockGeometry.entityModel(draw.geometry(), bones));
             final var uv = surface.uv();
@@ -587,7 +593,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             final var model = this.effectModels.computeIfAbsent(new GeometryKey(actor.packs, draw.surface().geometry()),
                     _ -> BedrockGeometry.actorModel(draw.geometry()));
             model.pose(actor.frame.pose());
-            model.boneMatrices().forEach((name, matrix) -> bones.putIfAbsent(name.toLowerCase(java.util.Locale.ROOT), matrix));
+            model.boneMatrices().forEach((name, matrix) -> bones.putIfAbsent(name.toLowerCase(Locale.ROOT), matrix));
         }
         return Map.copyOf(bones);
     }
@@ -629,7 +635,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
     /** Native flat dropped items span 0.5 block per 16 texels under their 0.3 transform. */
     private static final float FLAT_ITEM_MESH_SCALE = .5F / .3F;
     static {
-        final var random = new java.util.Random(0x5eed);
+        final var random = new Random(0x5eed);
         for (int index = 0; index < ITEM_COPY_OFFSETS.length; index++) ITEM_COPY_OFFSETS[index] = random.nextFloat() * 2F - 1F;
     }
 
@@ -705,7 +711,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         return new ItemMesh(model, type);
     }
 
-    private Identifier registeredTexture(final TextureKey key, final java.awt.image.BufferedImage image) {
+    private Identifier registeredTexture(final TextureKey key, final BufferedImage image) {
         return this.textures.computeIfAbsent(key, _ -> {
             final var pixels = new NativeImage(image.getWidth(), image.getHeight(), false);
             for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {

@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -138,6 +139,6 @@ final class BedrockParticleRatesTest {
     private static JsonObject json(final String text) { return JsonParser.parseString(text).getAsJsonObject(); }
 
     private static float value(final BedrockMolang environment, final String name) throws Exception {
-        return environment.evaluate(BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("v." + name), -1), -1);
+        return environment.evaluate(BedrockMolang.Program.parse(new JsonPrimitive("v." + name), -1), -1);
     }
 }

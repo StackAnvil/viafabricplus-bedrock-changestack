@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 @Mixin(targets = "traben.entity_model_features.models.EMFModelHandler", remap = false)
 public abstract class MixinEmfModelRoots {
     @WrapMethod(method = "injectIntoModelRootGetter")
-    private ModelPart bedrock$retainLayerRoot(final ModelLayerLocation layer, final ModelPart root,
+    private ModelPart viaFabricPlusBedrock$retainLayerRoot(final ModelLayerLocation layer, final ModelPart root,
                                               final Operation<ModelPart> original) {
         return BedrockPlayerLayerModels.transformExternal(layer, () -> original.call(layer, root));
     }

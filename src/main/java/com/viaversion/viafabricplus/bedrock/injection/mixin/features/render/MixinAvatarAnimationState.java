@@ -20,39 +20,39 @@ import java.util.Map;
 
 @Mixin(AvatarRenderState.class)
 public abstract class MixinAvatarAnimationState implements BedrockPlayerAnimationState, BedrockPlayerAttachables.State {
-    @Unique private boolean bedrock$armorHidden;
+    @Unique private boolean viaFabricPlusBedrock$armorHidden;
 
     @Override
-    public boolean bedrockArmorHidden() { return this.bedrock$armorHidden; }
+    public boolean bedrockArmorHidden() { return this.viaFabricPlusBedrock$armorHidden; }
 
     @Override
-    public void bedrockArmorHidden(final boolean hidden) { this.bedrock$armorHidden = hidden; }
+    public void bedrockArmorHidden(final boolean hidden) { this.viaFabricPlusBedrock$armorHidden = hidden; }
 
 
-    @Unique private BedrockActorAnimation.Visibility bedrock$bodyVisibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
-
-    @Override
-    public BedrockActorAnimation.Visibility bedrockBodyVisibility() { return this.bedrock$bodyVisibility; }
+    @Unique private BedrockActorAnimation.Visibility viaFabricPlusBedrock$bodyVisibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
 
     @Override
-    public void bedrockBodyVisibility(final BedrockActorAnimation.Visibility visibility) { this.bedrock$bodyVisibility = visibility; }
-
-    @Unique private List<BedrockPlayerAttachables.Surface> bedrock$attachables = List.of();
+    public BedrockActorAnimation.Visibility bedrockBodyVisibility() { return this.viaFabricPlusBedrock$bodyVisibility; }
 
     @Override
-    public List<BedrockPlayerAttachables.Surface> bedrockAttachables() { return this.bedrock$attachables; }
+    public void bedrockBodyVisibility(final BedrockActorAnimation.Visibility visibility) { this.viaFabricPlusBedrock$bodyVisibility = visibility; }
+
+    @Unique private List<BedrockPlayerAttachables.Surface> viaFabricPlusBedrock$attachables = List.of();
 
     @Override
-    public void bedrockAttachables(final List<BedrockPlayerAttachables.Surface> surfaces) { this.bedrock$attachables = surfaces; }
-    @Unique private Map<String, BedrockBoneAnimation.Transform> bedrock$animationPose = Map.of();
+    public List<BedrockPlayerAttachables.Surface> bedrockAttachables() { return this.viaFabricPlusBedrock$attachables; }
+
+    @Override
+    public void bedrockAttachables(final List<BedrockPlayerAttachables.Surface> surfaces) { this.viaFabricPlusBedrock$attachables = surfaces; }
+    @Unique private Map<String, BedrockBoneAnimation.Transform> viaFabricPlusBedrock$animationPose = Map.of();
 
     @Override
     public Map<String, BedrockBoneAnimation.Transform> bedrockAnimationPose() {
-        return this.bedrock$animationPose;
+        return this.viaFabricPlusBedrock$animationPose;
     }
 
     @Override
     public void bedrockAnimationPose(final Map<String, BedrockBoneAnimation.Transform> pose) {
-        this.bedrock$animationPose = pose;
+        this.viaFabricPlusBedrock$animationPose = pose;
     }
 }

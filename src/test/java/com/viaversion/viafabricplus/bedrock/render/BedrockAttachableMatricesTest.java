@@ -12,7 +12,9 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import java.util.Map;
 import net.minecraft.client.model.geom.ModelPart;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -96,7 +98,7 @@ final class BedrockAttachableMatricesTest {
                                    final Matrix4f expected, final boolean checkNormal) {
         final var poses = new PoseStack();
         poses.translate(2, 3, 4);
-        poses.rotate(new org.joml.Quaternionf().rotationY(.4F));
+        poses.rotate(new Quaternionf().rotationY(.4F));
         final var base = new Matrix4f(poses.last().pose());
         BedrockModelTransforms.visit(model.model().root(), poses, () -> {
             apply(model.model().root(), poses);
@@ -110,7 +112,7 @@ final class BedrockAttachableMatricesTest {
                     .distance(poses.last().pose().transformPosition(new Vector3f(.2F, .3F, .4F))), .000001F);
             if (checkNormal) {
                 final var normal = new Vector3f(.2F, .7F, .3F).normalize();
-                final var expectedNormal = combined.normal(new org.joml.Matrix3f()).transform(new Vector3f(normal)).normalize();
+                final var expectedNormal = combined.normal(new Matrix3f()).transform(new Vector3f(normal)).normalize();
                 assertEquals(0, expectedNormal.distance(poses.last().normal().transform(normal).normalize()), .000001F);
             }
         });

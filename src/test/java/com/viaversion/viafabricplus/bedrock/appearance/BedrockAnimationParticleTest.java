@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,7 @@ final class BedrockAnimationParticleTest {
             final var events = new JsonObject(); events.add(Float.toString(time), new JsonObject());
             assertThrows(IOException.class, () -> BedrockAnimationParticle.timeline(events));
         }
-        final var entries = new com.google.gson.JsonArray();
+        final var entries = new JsonArray();
         for (int index = 0; index < 4097; index++) entries.add(new JsonObject());
         assertThrows(IOException.class, () -> BedrockAnimationParticle.entries(entries));
     }

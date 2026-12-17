@@ -13,6 +13,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudFactoryUi;
@@ -97,7 +98,7 @@ final class LocatorBarGeometry {
         final float[] sides = new float[4];
         if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
             final float side = element.getAsFloat();
-            java.util.Arrays.fill(sides, side);
+            Arrays.fill(sides, side);
         } else if (element.isJsonArray() && element.getAsJsonArray().size() == 4) {
             for (int index = 0; index < 4; index++) sides[index] = element.getAsJsonArray().get(index).getAsFloat();
         } else {
@@ -114,7 +115,7 @@ final class LocatorBarGeometry {
         final float[] size = new float[2];
         if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
             final float value = element.getAsFloat();
-            java.util.Arrays.fill(size, value);
+            Arrays.fill(size, value);
         } else if (element.isJsonArray() && element.getAsJsonArray().size() == 2) {
             for (int index = 0; index < 2; index++) size[index] = element.getAsJsonArray().get(index).getAsFloat();
         } else {

@@ -8,5 +8,5 @@ package com.viaversion.viafabricplus.bedrock.injection.access;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCatAnimation;
 
 public interface IBedrockCatAnimation {
-    BedrockCatAnimation bedrock$catAnimation();
+    BedrockCatAnimation viaFabricPlusBedrock$catAnimation();
 }

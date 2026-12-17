@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 
 final class BedrockClassicOptionsTest {
@@ -43,7 +45,7 @@ final class BedrockClassicOptionsTest {
                                 """)
                         .getAsJsonObject();
         models.getAsJsonObject("geometry.selected:geometry.parent")
-                .add("bones", new com.google.gson.JsonArray());
+                .add("bones", new JsonArray());
         models.add("geometry.parent", JsonParser.parseString("{\"bones\":[]}").getAsJsonObject());
         final var model = BedrockClassicModel.read(models.toString(), "geometry.selected");
         final var merged = BedrockClassicOptions.read(skin, model);
@@ -87,7 +89,7 @@ final class BedrockClassicOptionsTest {
             final var options =
                     BedrockClassicOptions.read(
                             new JsonObject(), model(row.getAsJsonObject("flags")));
-            final var expected = new java.util.HashMap<String, String>();
+            final var expected = new HashMap<String, String>();
             row.getAsJsonObject("animations")
                     .entrySet()
                     .forEach(entry -> expected.put(entry.getKey(), entry.getValue().getAsString()));
@@ -97,7 +99,7 @@ final class BedrockClassicOptionsTest {
             final var row = value.getAsJsonObject();
             final var skin = new JsonObject();
             skin.add("animations", row.get("skin_animations"));
-            final var expected = new java.util.HashMap<String, String>();
+            final var expected = new HashMap<String, String>();
             row.getAsJsonObject("animations")
                     .entrySet()
                     .forEach(entry -> expected.put(entry.getKey(), entry.getValue().getAsString()));
@@ -124,7 +126,7 @@ final class BedrockClassicOptionsTest {
             final var row = value.getAsJsonObject();
             final var skin = new JsonObject();
             skin.add("animations", row.get("skin_animations"));
-            final var expected = new java.util.HashMap<String, String>();
+            final var expected = new HashMap<String, String>();
             row.getAsJsonObject("animations")
                     .entrySet()
                     .forEach(entry -> expected.put(entry.getKey(), entry.getValue().getAsString()));

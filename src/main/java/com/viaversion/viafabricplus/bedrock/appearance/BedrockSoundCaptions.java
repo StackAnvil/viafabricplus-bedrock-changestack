@@ -7,15 +7,19 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.mojang.blaze3d.audio.ListenerTransform;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.SoundCaptions;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -77,7 +81,7 @@ public final class BedrockSoundCaptions {
 
     @FunctionalInterface
     private interface CaptionLookup {
-        BedrockServerSounds.Caption caption(String locale) throws java.io.IOException;
+        BedrockServerSounds.Caption caption(String locale) throws IOException;
     }
 
     private static Position3f position(final Vec3 position) {
@@ -111,7 +115,7 @@ public final class BedrockSoundCaptions {
             height += rowHeight;
         }
         final boolean bottom = settings.captionPosition().value()
-                == com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition.BOTTOM_RIGHT;
+                == CaptionPosition.BOTTOM_RIGHT;
         final int top = bottom ? graphics.guiHeight() - Math.min(height, maxHeight) - 50 : 50;
         graphics.enableScissor(left, top, left + width, top + maxHeight);
         int y = top;
@@ -138,5 +142,5 @@ public final class BedrockSoundCaptions {
         graphics.disableScissor();
     }
 
-    private record Row(SoundCaptions.Caption caption, java.util.List<net.minecraft.util.FormattedCharSequence> lines, int height) {}
+    private record Row(SoundCaptions.Caption caption, List<FormattedCharSequence> lines, int height) {}
 }

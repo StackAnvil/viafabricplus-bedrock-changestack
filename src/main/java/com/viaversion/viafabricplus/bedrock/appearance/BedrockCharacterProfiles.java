@@ -31,8 +31,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+import net.raphimc.viabedrock.protocol.model.SkinData;
 
 /** Reads the five Character Creator recipes saved to a Bedrock account. */
 public final class BedrockCharacterProfiles {
@@ -1194,7 +1196,7 @@ public final class BedrockCharacterProfiles {
                 }
                 if (active.classic()) {
                     final var candidates = active.pieceIds().stream().map(CLASSIC_ID::matcher)
-                        .filter(java.util.regex.Matcher::matches).toList();
+                        .filter(Matcher::matches).toList();
                     if (candidates.size() != 1) throw new IOException("This classic selection has no downloadable skin-pack reference");
                     final var reference = candidates.getFirst();
                     final BedrockClassicSkinPack pack;
@@ -1524,7 +1526,7 @@ public final class BedrockCharacterProfiles {
 
     public sealed interface PreparedCharacter permits PreparedPersonaCharacter, PreparedClassicCharacter {
         Slot slot();
-        net.raphimc.viabedrock.protocol.model.SkinData skinData() throws IOException;
+        SkinData skinData() throws IOException;
         BedrockAppearanceStore.Appearance importInto(BedrockAppearanceStore store, String accountId) throws IOException;
     }
 
@@ -1536,7 +1538,7 @@ public final class BedrockCharacterProfiles {
         }
 
         @Override
-        public net.raphimc.viabedrock.protocol.model.SkinData skinData() {
+        public SkinData skinData() {
             final var persona = new BedrockAppearanceStore.Persona(this.model.geometry(), this.model.resourcePatch(),
                 this.slot.profileHash(), this.slot.arm(), this.slot.skinColor(), this.profile, this.model.animations());
             return new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.PERSONA,
@@ -1552,7 +1554,7 @@ public final class BedrockCharacterProfiles {
         }
 
         @Override
-        public net.raphimc.viabedrock.protocol.model.SkinData skinData() throws IOException {
+        public SkinData skinData() throws IOException {
             return new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.CUSTOM,
                 this.slot.classicSlim(), this.pack.image(this.skin), this.pack.cape(this.skin), this.skin.skinId(),
                 this.skin.cape() == null ? "" : this.skin.recipeId(), this.skin.model(), this.skin.options(), null).skinData("");

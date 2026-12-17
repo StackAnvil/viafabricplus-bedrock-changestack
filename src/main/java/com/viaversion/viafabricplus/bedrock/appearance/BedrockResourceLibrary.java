@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
 import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -13,30 +14,46 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.SoundTranslations;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import java.awt.image.BufferedImage;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.io.IOException;
+import java.lang.ref.SoftReference;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntUnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.random.RandomGenerator;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Vanilla resources in pack order, with identifier overrides and per-resource format versions. */
 final class BedrockResourceLibrary {
     /** Actor references inherit the verified native library before accepted pack overrides. */
     static BedrockResourceLibrary serverActors(final BedrockResourceLibrary builtin,
-            final net.raphimc.viabedrock.protocol.storage.ResourcePackStorage stack) throws IOException {
-        return withServerPacks(builtin == null ? null : builtin.forVersion(stack.getBaseGameVersion()), net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary
+            final ResourcePackStorage stack) throws IOException {
+        return withServerPacks(builtin == null ? null : builtin.forVersion(stack.getBaseGameVersion()), NativeActorLibrary
                 .resources(stack.getPackStackBottomToTop(), stack::isServerPack).stream()
-                .map(net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer::resources).toList());
+                .map(NativeActorLibrary.Layer::resources).toList());
     }
 
     private static final int MAX_VERSION_VIEWS = 4;
@@ -49,21 +66,21 @@ final class BedrockResourceLibrary {
     private final Map<BaseGameVersion, BedrockResourceLibrary> versions = new LinkedHashMap<>(MAX_VERSION_VIEWS, .75F, true);
     private final List<Pack> packs;
     private final BedrockResourceLibrary inherited;
-    private final Map<DefinitionKey, Map<String, Definition>> definitions = new java.util.HashMap<>();
+    private final Map<DefinitionKey, Map<String, Definition>> definitions = new HashMap<>();
     private Map<String, List<EntityLayer>> entitySources;
     private int[] entityVersion;
-    private final Map<String, JsonObject> entities = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<byte[], JsonObject> documents = new java.util.IdentityHashMap<>();
-    private List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> resourcePacks;
-    private List<net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer> actorLayers;
+    private final Map<String, JsonObject> entities = new ConcurrentHashMap<>();
+    private final Map<byte[], JsonObject> documents = new IdentityHashMap<>();
+    private List<ResourcePack> resourcePacks;
+    private List<NativeActorLibrary.Layer> actorLayers;
     // Model identifiers index their source bytes, and only models an actor reads stay parsed. Keeping every parsed
     // geometry held about 300 MB per library on Mineville, whose packs ship 48 MB of model JSON.
     private final Map<String, List<ModelSource>> models;
-    private final Map<String, JsonObject> parsedModels = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, JsonObject> parsedModels = new ConcurrentHashMap<>();
     private final SoundCatalog sounds;
-    private final net.raphimc.viabedrock.api.resourcepack.SoundTranslations translations;
+    private final SoundTranslations translations;
     private final Map<String, BedrockLevelSounds.Configured> levelSounds;
-    private com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions materials;
+    private BedrockActorMaterialDefinitions materials;
 
     // Actors share the indexes for this exact pack stack and base version, but keep their own playback state.
     private BedrockActorAnimation.ServerResources animationResources;
@@ -138,7 +155,7 @@ final class BedrockResourceLibrary {
         this.sounds = this.readSounds(added);
         final var languagePacks = added.stream().map(Pack::files).toList();
         this.translations = builtin == null
-                ? new net.raphimc.viabedrock.api.resourcepack.SoundTranslations(languagePacks)
+                ? new SoundTranslations(languagePacks)
                 : builtin.translations.withOverrides(languagePacks);
         final Map<String, BedrockLevelSounds.Configured> levelSounds = new LinkedHashMap<>();
         if (builtin != null) levelSounds.putAll(builtin.levelSounds);
@@ -167,7 +184,7 @@ final class BedrockResourceLibrary {
             for (final String name : grouped.keySet().stream().sorted(PACK_ORDER).toList()) {
                 if (!packs.isEmpty() && PACK_ORDER.compare(packs.getLast().name, name) == 0)
                     throw new IOException("Ambiguous vanilla overlay version");
-                packs.add(new Pack(name, java.util.Collections.unmodifiableMap(grouped.get(name))));
+                packs.add(new Pack(name, Collections.unmodifiableMap(grouped.get(name))));
             }
             return new BedrockResourceLibrary(packs);
         } catch (RuntimeException invalid) {
@@ -255,11 +272,11 @@ final class BedrockResourceLibrary {
     }
 
     /** Native visual and actor dependencies in pack order, below core metadata and server overrides. */
-    synchronized List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> resourcePacks() {
+    synchronized List<ResourcePack> resourcePacks() {
         if (this.resourcePacks != null) return this.resourcePacks;
-        final List<net.raphimc.viabedrock.api.resourcepack.ResourcePack> result = new ArrayList<>();
+        final List<ResourcePack> result = new ArrayList<>();
         for (final Pack pack : this.packs) {
-            final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+            final var content = new InMemoryContent();
             for (final var entry : pack.files.entrySet()) {
                 final String path = entry.getKey();
                 if (path.equals("textures/item_texture.json") || path.equals("textures/terrain_texture.json")
@@ -270,7 +287,7 @@ final class BedrockResourceLibrary {
                         || path.startsWith("font/") && (path.endsWith(".ttf") || path.endsWith(".png") || path.endsWith(".json"))
                         || path.startsWith("textures/")
                         && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
-                            || path.endsWith(".json") && java.util.stream.Stream.of("png", "jpg", "tga")
+                            || path.endsWith(".json") && Stream.of("png", "jpg", "tga")
                                 .anyMatch(extension -> pack.files.containsKey(path.substring(0, path.length() - 4) + extension))))
                     content.put(path, entry.getValue());
             }
@@ -278,7 +295,7 @@ final class BedrockResourceLibrary {
             final JsonObject manifest = new JsonObject(), header = new JsonObject();
             manifest.addProperty("format_version", 2);
             header.addProperty("name", "Licensed Bedrock resources: " + pack.name);
-            header.addProperty("uuid", java.util.UUID.nameUUIDFromBytes(
+            header.addProperty("uuid", UUID.nameUUIDFromBytes(
                     ("viafabricplus-bedrock/builtin-images/" + pack.name).getBytes(StandardCharsets.UTF_8)).toString());
             final JsonArray version = new JsonArray();
             version.add(1);
@@ -295,15 +312,15 @@ final class BedrockResourceLibrary {
             }
             manifest.add("header", header);
             content.putString("manifest.json", manifest.toString());
-            result.add(new net.raphimc.viabedrock.api.resourcepack.ResourcePack(content));
+            result.add(new ResourcePack(content));
         }
         this.resourcePacks = List.copyOf(result);
         return this.resourcePacks;
     }
 
     /** Select the immutable bundled actor payload once, sharing bytes with the licensed library. */
-    synchronized List<net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary.Layer> actorLayers() throws IOException {
-        if (this.actorLayers == null) this.actorLayers = net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary
+    synchronized List<NativeActorLibrary.Layer> actorLayers() throws IOException {
+        if (this.actorLayers == null) this.actorLayers = NativeActorLibrary
                 .resources(this.resourcePacks(), _ -> false);
         return this.actorLayers;
     }
@@ -318,10 +335,10 @@ final class BedrockResourceLibrary {
     }
 
     /** Resolve a short texture name within the highest matching pack before considering its format. */
-    java.awt.image.BufferedImage image(final String path) throws IOException {
+    BufferedImage image(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
         for (int index = this.packs.size() - 1; index >= 0; index--) {
-            final var content = new net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent();
+            final var content = new InMemoryContent();
             final var files = this.packs.get(index).files;
             if (files.containsKey(path)) content.put(path, files.get(path));
             for (final String extension : List.of(".png", ".jpg", ".tga")) {
@@ -340,7 +357,7 @@ final class BedrockResourceLibrary {
         throw new IOException("Missing native actor texture " + path);
     }
 
-    com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions materials() throws IOException {
+    BedrockActorMaterialDefinitions materials() throws IOException {
         if (this.materials != null) return this.materials;
         final List<com.viaversion.viaversion.libs.gson.JsonObject> documents = new ArrayList<>();
         for (final Pack pack : this.packs) {
@@ -348,10 +365,10 @@ final class BedrockResourceLibrary {
                 if (!entry.getKey().startsWith("materials/") || !entry.getKey().endsWith(".material")) continue;
                 final var document = com.viaversion.viaversion.libs.gson.JsonParser.parseString(
                     new String(entry.getValue(), StandardCharsets.UTF_8)).getAsJsonObject();
-                documents.add(packName(pack.name) ? com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.nativeDefinitions(document) : document);
+                documents.add(packName(pack.name) ? BedrockActorMaterialDefinitions.nativeDefinitions(document) : document);
             }
         }
-        this.materials = com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.read(documents);
+        this.materials = BedrockActorMaterialDefinitions.read(documents);
         return this.materials;
     }
 
@@ -407,7 +424,7 @@ final class BedrockResourceLibrary {
     String translate(final String key, final String locale) { return this.translations.translate(key, locale); }
 
     BedrockBuiltinAssets.Contents.ResolvedSound soundEvent(
-            final String name, final java.util.function.IntUnaryOperator random,
+            final String name, final IntUnaryOperator random,
             final float volume, final float pitch, final boolean forceNonpositional) throws IOException {
         final BedrockSoundEvent event = this.sounds.events().get(name);
         if (event == null) return null;
@@ -418,7 +435,7 @@ final class BedrockResourceLibrary {
     }
 
     LevelSound levelSound(
-            final String name, final java.util.random.RandomGenerator random) {
+            final String name, final RandomGenerator random) {
         final String canonical = BedrockLevelSounds.name(name);
         if (canonical == null) return null;
         final BedrockLevelSounds.Configured configured = this.levelSounds.get(canonical);
@@ -447,8 +464,8 @@ final class BedrockResourceLibrary {
     // Merged geometry files hold many models, so the latest few parsed files are kept while actors resolve theirs.
     // Soft references let a full heap drop them, since one merged file can parse to hundreds of megabytes.
     private static final int PARSED_MODEL_FILES = 4;
-    private static final Map<byte[], java.lang.ref.SoftReference<JsonObject>> PARSED_FILES = new java.util.IdentityHashMap<>();
-    private static final java.util.ArrayDeque<byte[]> PARSED_ORDER = new java.util.ArrayDeque<>();
+    private static final Map<byte[], SoftReference<JsonObject>> PARSED_FILES = new IdentityHashMap<>();
+    private static final ArrayDeque<byte[]> PARSED_ORDER = new ArrayDeque<>();
 
     private static JsonObject parsedDocument(final byte[] bytes) throws IOException {
         synchronized (PARSED_FILES) {
@@ -460,7 +477,7 @@ final class BedrockResourceLibrary {
                 if (PARSED_ORDER.size() == PARSED_MODEL_FILES) PARSED_FILES.remove(PARSED_ORDER.removeFirst());
                 PARSED_ORDER.addLast(bytes);
             }
-            PARSED_FILES.put(bytes, new java.lang.ref.SoftReference<>(document));
+            PARSED_FILES.put(bytes, new SoftReference<>(document));
             return document;
         }
     }
@@ -487,7 +504,7 @@ final class BedrockResourceLibrary {
     synchronized JsonObject document(final String path, final byte[] bytes) throws IOException {
         for (final Pack pack : this.packs) {
             final byte[] nativeBytes = pack.files.get(path);
-            if (nativeBytes != null && java.util.Arrays.equals(nativeBytes, bytes)) {
+            if (nativeBytes != null && Arrays.equals(nativeBytes, bytes)) {
                 final var cached = this.documents.get(nativeBytes);
                 if (cached != null) return cached;
                 final var document = json(nativeBytes);

@@ -11,9 +11,9 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
 
 public interface IBedrockActorDynamicData {
-    GpuBufferSlice bedrock$writeGlint(BedrockActorGlint glint);
+    GpuBufferSlice viaFabricPlusBedrock$writeGlint(BedrockActorGlint glint);
 
-    GpuBufferSlice bedrock$writeTint(BedrockActorTint tint);
+    GpuBufferSlice viaFabricPlusBedrock$writeTint(BedrockActorTint tint);
 
-    GpuBufferSlice bedrock$writePattern(BedrockActorPattern pattern);
+    GpuBufferSlice viaFabricPlusBedrock$writePattern(BedrockActorPattern pattern);
 }

@@ -8,9 +8,11 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern;
 
 
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
@@ -42,8 +44,8 @@ final class BedrockMaterialGeometryTest {
         selected.pose(pose);
         assertTrue(complete.drawingMatrices().get(allBody.getChild("detail"))
                 .equals(selected.drawingMatrices().get(selectedBody.getChild("detail")), .00001F));
-        selected.visibility(new BedrockActorAnimation.Visibility(true, java.util.List.of(java.util.List.of(
-                new BedrockActorAnimation.PartVisibility(com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern.wildcard("body"), false)))));
+        selected.visibility(new BedrockActorAnimation.Visibility(true, List.of(List.of(
+                new BedrockActorAnimation.PartVisibility(BedrockBonePattern.wildcard("body"), false)))));
         assertTrue(selectedBody.getChild("detail").getChild("mesh").visible);
     }
 
@@ -54,7 +56,7 @@ final class BedrockMaterialGeometryTest {
         final var selected = (BedrockPlayerModel) BedrockGeometry.playerModel(geometry, false, meshes(), Set.of("detail"));
         assertFalse(selected.body.hasChild("cube_0"));
         final var state = new AvatarRenderState();
-        final var visibility = new BedrockActorAnimation.Visibility(true, java.util.List.of());
+        final var visibility = new BedrockActorAnimation.Visibility(true, List.of());
         complete.setupAnim(state, visibility);
         selected.setupAnim(state, visibility);
         final var selectedBody = body(selected.root().getChild("animated"));
@@ -78,7 +80,7 @@ final class BedrockMaterialGeometryTest {
                 """).getFirst();
     }
 
-    private static Map<String, com.viaversion.viaversion.libs.gson.JsonObject> meshes() {
+    private static Map<String, JsonObject> meshes() {
         return Map.of("detail", JsonParser.parseString("""
                 {"positions":[[0,0,0],[1,0,0],[0,1,0]],"normals":[[0,0,1]],
                  "uvs":[[0,0],[1,0],[0,1]],"polys":[[[0,0,0],[1,0,1],[2,0,2]]]}

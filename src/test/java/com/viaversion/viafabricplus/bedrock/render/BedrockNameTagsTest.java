@@ -11,6 +11,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -128,7 +129,7 @@ final class BedrockNameTagsTest {
     @Test
     void multiLineNamesShareOneBackgroundAsWideAsTheWidestLine() {
         // CubeCraft's Discord NPC: "Discord" over the wider "Click to join.", one native box behind both rows.
-        final var pose = new org.joml.Matrix4f();
+        final var pose = new Matrix4f();
         final var box = BedrockNameTags.sharedBackground(List.of(
                 new BedrockNameTags.Part(pose, -21, 0, 42, 0x40000000, Font.DisplayMode.NORMAL, 0),
                 new BedrockNameTags.Part(pose, -35, 10, 70, 0x40000000, Font.DisplayMode.NORMAL, 0)));

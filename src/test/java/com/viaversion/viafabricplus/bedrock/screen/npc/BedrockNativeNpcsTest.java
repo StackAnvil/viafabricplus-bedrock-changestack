@@ -21,12 +21,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.server.Bootstrap;
 import net.raphimc.viabedrock.api.model.NativeNpcDialogueMessage;
+import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -99,10 +102,10 @@ final class BedrockNativeNpcsTest {
             final var screen = (NativeUiSceneScreen) harness.screen.get();
             screen.onClose();
             screen.onClose();
-            final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            final var response = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
             verify(harness.owner).send(response.capture());
             assertEquals("viabedrock:npc/1", response.getValue().id().toString());
-            assertTrue(((net.minecraft.nbt.CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
+            assertTrue(((CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
             assertNull(harness.screen.get());
         }
     }
@@ -118,10 +121,10 @@ final class BedrockNativeNpcsTest {
             harness.run();
             assertNull(harness.screen.get());
             first.onClose();
-            final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            final var response = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
             verify(harness.owner).send(response.capture());
             assertEquals(invalid.responseIdentifier(), response.getValue().id().toString());
-            assertTrue(((net.minecraft.nbt.CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
+            assertTrue(((CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
             BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(3, 255), false);
             harness.run();
             final var next = harness.screen.get();
@@ -145,7 +148,7 @@ final class BedrockNativeNpcsTest {
             harness.run();
             assertSame(unrelated, harness.screen.get());
             first.onClose();
-            final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            final var response = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
             verify(harness.owner).send(response.capture());
             assertEquals(BedrockNpcConversationTest.message(2).responseIdentifier(), response.getValue().id().toString());
 
@@ -170,9 +173,9 @@ final class BedrockNativeNpcsTest {
             BedrockNativeNpcs.accept(harness.listener, BedrockNpcConversationTest.message(1, 177), false);
             harness.run();
             assertSame(unrelated, harness.screen.get());
-            final var response = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            final var response = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
             verify(harness.owner).send(response.capture());
-            assertTrue(((net.minecraft.nbt.CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
+            assertTrue(((CompoundTag) response.getValue().payload().orElseThrow()).getBooleanOr("exit", false));
             BedrockNativeNpcs.disconnected(harness.listener);
             assertSame(unrelated, harness.screen.get());
             verify(harness.owner).send(any());
@@ -198,10 +201,10 @@ final class BedrockNativeNpcsTest {
             controller.refresh();
             assertEquals(NativeUiController.Activation.CLOSE, controller.dismiss());
             controller.dismiss();
-            final var packets = org.mockito.ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            final var packets = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
             verify(harness.owner, times(4)).send(packets.capture());
             final var responses = packets.getAllValues().stream()
-                    .map(packet -> (net.minecraft.nbt.CompoundTag) packet.payload().orElseThrow()).toList();
+                    .map(packet -> (CompoundTag) packet.payload().orElseThrow()).toList();
             assertEquals(5, responses.get(0).getIntOr("edit_type", -1));
             assertEquals("first\nsecond", responses.get(0).getStringOr("data", ""));
             final var actions = JsonParser.parseString(responses.get(1).getStringOr("data", "")).getAsJsonArray();
@@ -296,7 +299,7 @@ final class BedrockNativeNpcsTest {
             singleton.when(Minecraft::getInstance).thenReturn(game);
             addon = mockStatic(ViaFabricPlusBedrock.class);
             final var implementation = mock(ViaFabricPlusBedrock.class);
-            when(implementation.logger()).thenReturn(mock(org.apache.logging.log4j.Logger.class));
+            when(implementation.logger()).thenReturn(mock(Logger.class));
             addon.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);
         }
 

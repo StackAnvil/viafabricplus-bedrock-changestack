@@ -15,6 +15,6 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class MixinNativeUiScissorArea implements IBedrockGuiScissor {
     @Unique private NativeUiScissor nativeScissor;
 
-    @Override public NativeUiScissor stackanvil$scissor() { return this.nativeScissor; }
-    @Override public void stackanvil$scissor(final NativeUiScissor scissor) { this.nativeScissor = scissor; }
+    @Override public NativeUiScissor viaFabricPlusBedrock$scissor() { return this.nativeScissor; }
+    @Override public void viaFabricPlusBedrock$scissor(final NativeUiScissor scissor) { this.nativeScissor = scissor; }
 }

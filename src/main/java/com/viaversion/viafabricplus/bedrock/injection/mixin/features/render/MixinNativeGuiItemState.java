@@ -15,6 +15,6 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class MixinNativeGuiItemState implements IBedrockGuiItemStyle {
     @Unique private NativeInventoryItemStyle nativeItemStyle = NativeInventoryItemStyle.NORMAL;
 
-    @Override public NativeInventoryItemStyle stackanvil$itemStyle() { return this.nativeItemStyle; }
-    @Override public void stackanvil$itemStyle(final NativeInventoryItemStyle style) { this.nativeItemStyle = style; }
+    @Override public NativeInventoryItemStyle viaFabricPlusBedrock$itemStyle() { return this.nativeItemStyle; }
+    @Override public void viaFabricPlusBedrock$itemStyle(final NativeInventoryItemStyle style) { this.nativeItemStyle = style; }
 }

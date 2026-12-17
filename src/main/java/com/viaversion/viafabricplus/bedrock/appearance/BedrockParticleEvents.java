@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -81,7 +83,7 @@ final class BedrockParticleEvents {
             final String effect = particle.get("effect").getAsString();
             if (!effect.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || effect.length() > 256) throw new IOException("Invalid child particle effect");
             final Kind kind;
-            try { kind = Kind.valueOf(particle.get("type").getAsString().toUpperCase(java.util.Locale.ROOT)); }
+            try { kind = Kind.valueOf(particle.get("type").getAsString().toUpperCase(Locale.ROOT)); }
             catch (IllegalArgumentException invalid) { throw new IOException("Invalid child particle emission type", invalid); }
             spawn = new Spawn(effect, kind, BedrockParticleEffect.program(particle, "pre_effect_expression", 0));
         }
@@ -99,7 +101,7 @@ final class BedrockParticleEvents {
     void run(final List<String> names, final BedrockMolang environment, final RandomGenerator random,
              final Vector3f position, final Vector3f velocity, final Consumer<Action> sink, final Consumer<String> log) {
         this.run(names, environment, random,
-                BedrockParticleAttachment.Matrix.translation(new net.minecraft.world.phys.Vec3(position.x, position.y, position.z)),
+                BedrockParticleAttachment.Matrix.translation(new Vec3(position.x, position.y, position.z)),
                 velocity, sink, log, new int[] {MAX_NODES});
     }
 
@@ -125,7 +127,7 @@ final class BedrockParticleEvents {
         Request { velocity = new Vector3f(velocity); }
         public Vector3f position() { return this.transform.position(new Vector3f()); }
 
-        BedrockParticleAttachment.Matrix emitterTransform(final BedrockParticleAttachment attachment, final net.minecraft.world.phys.Vec3 parentOrigin) {
+        BedrockParticleAttachment.Matrix emitterTransform(final BedrockParticleAttachment attachment, final Vec3 parentOrigin) {
             if (this.spawn.kind.manual()) return BedrockParticleAttachment.Matrix.IDENTITY;
             if (this.spawn.kind != Kind.EMITTER_BOUND || attachment == null) return this.transform;
             return attachment.hasActor() ? BedrockParticleAttachment.Matrix.IDENTITY

@@ -23,7 +23,7 @@ public final class BedrockFluidRendering {
     public static FluidState fluid(final BlockGetter level, final int x, final int y, final int z, final FluidState fallback) {
         final FluidState nativeFluid;
         if (level instanceof IBedrockNativeFluidView view) {
-            nativeFluid = view.bedrock$fluidState(x, y, z);
+            nativeFluid = view.viaFabricPlusBedrock$fluidState(x, y, z);
         } else if (level instanceof Level world) {
             nativeFluid = BedrockNativeBlocks.fluidState(world, x, y, z);
         } else {

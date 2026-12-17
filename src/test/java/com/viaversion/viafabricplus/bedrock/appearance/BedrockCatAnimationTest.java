@@ -9,11 +9,15 @@ import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.raphimc.viabedrock.api.model.CollisionContact;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -59,11 +63,11 @@ final class BedrockCatAnimationTest {
     void usesScaledPhysicalDimensionsAndRejectsRetiredBounds() {
         final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "minecraft:cat", "", .4F, Set.of(), 0, 0, null, Map.of());
-        final var point = new net.raphimc.viabedrock.protocol.model.Position3f(-1.5F, 5F, 7.5F);
-        final var bounds = new net.raphimc.viabedrock.api.model.NativeActorBoundsMessage(state.uuid(), state.lifetime(), false, 5F, 2.5F);
+        final var point = new Position3f(-1.5F, 5F, 7.5F);
+        final var bounds = new NativeActorBoundsMessage(state.uuid(), state.lifetime(), false, 5F, 2.5F);
         final var box = BedrockCatAnimation.playerSearchBounds(point, state, bounds);
-        assertEquals(new net.raphimc.viabedrock.api.model.CollisionContact.Box(-4.5F, 3, 4.5F, 1.5F, 8, 10.5F), box);
-        final var retired = new net.raphimc.viabedrock.api.model.NativeActorBoundsMessage(state.uuid(), UUID.randomUUID(), false, 1F, 1F);
+        assertEquals(new CollisionContact.Box(-4.5F, 3, 4.5F, 1.5F, 8, 10.5F), box);
+        final var retired = new NativeActorBoundsMessage(state.uuid(), UUID.randomUUID(), false, 1F, 1F);
         assertThrows(IllegalArgumentException.class, () -> BedrockCatAnimation.playerSearchBounds(point, state, retired));
         assertThrows(IllegalArgumentException.class, () -> BedrockCatAnimation.playerSearchBounds(point, state, null));
     }
@@ -77,7 +81,7 @@ final class BedrockCatAnimationTest {
             final var row = value.getAsJsonObject();
             final var flags = EnumSet.noneOf(ActorFlags.class);
             for (final var flag : Set.of(ActorFlags.SNEAKING, ActorFlags.SPRINTING, ActorFlags.SITTING, ActorFlags.RESTING))
-                if (row.get(flag.name().toLowerCase(java.util.Locale.ROOT)).getAsBoolean()) flags.add(flag);
+                if (row.get(flag.name().toLowerCase(Locale.ROOT)).getAsBoolean()) flags.add(flag);
             flags.add(ActorFlags.BREATHING);
             assertEquals(row.get("expected").getAsFloat(), BedrockCatAnimation.state(flags));
             states++;

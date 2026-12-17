@@ -7,6 +7,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,7 +60,7 @@ final class BedrockActorQueriesTest {
         final var expression = BedrockMolang.Program.parse(JsonParser.parseString("\"q.has_head_gear ? 7 : 3\""), 0);
         Map<String, Object> captured = Map.of("geometry_scale", 2F);
         Map<String, Object> helmet = null;
-        for (final ItemStack head : java.util.List.of(ItemStack.EMPTY, new ItemStack(Items.DIAMOND_HELMET),
+        for (final ItemStack head : List.of(ItemStack.EMPTY, new ItemStack(Items.DIAMOND_HELMET),
                 new ItemStack(Items.CARVED_PUMPKIN), ItemStack.EMPTY)) {
             when(actor.getItemBySlot(EquipmentSlot.HEAD)).thenReturn(head);
             captured = BedrockActorQueries.sample(actor, state(Set.of()), captured);
@@ -84,7 +86,7 @@ final class BedrockActorQueriesTest {
         final var vehicle = mock(Entity.class);
         final UUID vehicleId = UUID.randomUUID();
         when(vehicle.getUUID()).thenReturn(vehicleId);
-        final var known = new java.util.HashMap<UUID, NativeActorMessage.Snapshot>();
+        final var known = new HashMap<UUID, NativeActorMessage.Snapshot>();
         final var environment = new BedrockMolang();
         final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
                 "\"q.is_riding_any_entity_of_type('minecraft:horse','test:boat') ? 9 : 4\""), 0);
@@ -92,7 +94,7 @@ final class BedrockActorQueriesTest {
         Map<String, Object> mounted = null;
         try (final var states = mockStatic(BedrockActorState.class)) {
             states.when(() -> BedrockActorState.state(vehicleId)).thenAnswer(_ -> known.get(vehicleId));
-            for (final String identifier : java.util.List.of("", "minecraft:boat", "minecraft:horse", "test:boat")) {
+            for (final String identifier : List.of("", "minecraft:boat", "minecraft:horse", "test:boat")) {
                 when(actor.getVehicle()).thenReturn(identifier.isEmpty() ? null : vehicle);
                 final var source = state(Set.of());
                 known.put(vehicleId, new NativeActorMessage.Snapshot(vehicleId, UUID.randomUUID(), false, 1,
@@ -129,7 +131,7 @@ final class BedrockActorQueriesTest {
         final var expression = BedrockMolang.Program.parse(JsonParser.parseString("\"q.skin_id + 10 * q.trade_tier\""), 0);
         Map<String, Object> captured = Map.of("geometry_scale", 2F);
         Map<String, Object> first = null;
-        for (final var metadata : java.util.List.of(Map.of(ActorDataIds.SKIN_ID, 2, ActorDataIds.TRADE_TIER, 3),
+        for (final var metadata : List.of(Map.of(ActorDataIds.SKIN_ID, 2, ActorDataIds.TRADE_TIER, 3),
                 Map.of(ActorDataIds.SKIN_ID, -1), Map.<ActorDataIds, Integer>of())) {
             final var current = new NativeActorMessage.Snapshot(legacy.uuid(), legacy.lifetime(), false, legacy.runtimeId(),
                     legacy.identifier(), legacy.name(), 1F, Set.of(), 0, 0, null, Map.of(), -7L, 0L, metadata);
@@ -142,7 +144,7 @@ final class BedrockActorQueriesTest {
         }
         environment.queries(first);
         assertEquals(32, environment.evaluate(expression, 0));
-        for (final var retired : java.util.Arrays.asList(legacy, null)) {
+        for (final var retired : Arrays.asList(legacy, null)) {
             final var unavailable = BedrockActorQueries.sample(carrier, retired, first);
             assertFalse(unavailable.containsKey("skin_id"));
             assertFalse(unavailable.containsKey("trade_tier"));

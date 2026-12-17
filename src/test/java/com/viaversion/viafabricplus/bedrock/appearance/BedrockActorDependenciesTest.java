@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +88,7 @@ final class BedrockActorDependenciesTest {
                 + version + "\",\"scripts\":{\"scale\":" + scale + "}}}}";
     }
 
-    private static int scale(final com.google.gson.JsonObject entity) {
+    private static int scale(final JsonObject entity) {
         return entity.getAsJsonObject("description").getAsJsonObject("scripts").get("scale").getAsInt();
     }
 

@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -36,7 +37,7 @@ class BedrockBucketInteractionTest {
 
     @Test
     void findsTheSourceFaceForBothLiquids() {
-        for (final var block : new net.minecraft.world.level.block.Block[]{Blocks.WATER, Blocks.LAVA}) {
+        for (final var block : new Block[]{Blocks.WATER, Blocks.LAVA}) {
             final var hit = BedrockBucketInteraction.sourceHit(level(Map.of(BlockPos.ZERO, block.defaultBlockState())),
                     new Vec3(0.5, 2, 0.5), new Vec3(0.5, -1, 0.5), CollisionContext.empty());
             assertNotNull(hit);

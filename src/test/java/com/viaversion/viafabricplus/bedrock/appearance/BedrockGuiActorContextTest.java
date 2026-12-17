@@ -1,12 +1,15 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -69,7 +72,7 @@ final class BedrockGuiActorContextTest {
     @Test
     void correctsPipUniformDepthScaleWithoutChangingWorldOrOrdinaryGuiTransforms() {
         for (final int guiScale : new int[] {1, 2, 3}) {
-            final var pose = new com.mojang.blaze3d.vertex.PoseStack();
+            final var pose = new PoseStack();
             pose.translate(40 * guiScale, 65 * guiScale, 0);
             pose.scale(60 * guiScale, 60 * guiScale, -60 * guiScale);
             pose.pushPose();
@@ -94,7 +97,7 @@ final class BedrockGuiActorContextTest {
         gui.requireSupportedEffects();
         final var sound = graph.soundCue(new BedrockAnimationSound(0, "click", "head"));
         gui.sound(sound);
-        assertEquals(java.util.List.of(sound), gui.sounds());
+        assertEquals(List.of(sound), gui.sounds());
         assertThrows(IllegalArgumentException.class, gui::requireSupportedEffects);
         gui.camera(0, 0);
         gui.requireSupportedEffects();
@@ -104,8 +107,8 @@ final class BedrockGuiActorContextTest {
     void retiresExtractedFramesAndEquipmentResourcesWithoutTouchingAnotherPerspective() {
         final var context = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID());
         final var other = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID());
-        final var frame = new net.minecraft.client.renderer.entity.state.AvatarRenderState();
-        final var otherFrame = new net.minecraft.client.renderer.entity.state.AvatarRenderState();
+        final var frame = new AvatarRenderState();
+        final var otherFrame = new AvatarRenderState();
         context.scoped(() -> { BedrockGuiActorContext.extracted(frame); return null; });
         other.scoped(() -> { BedrockGuiActorContext.extracted(otherFrame); return null; });
         final Object key = new Object();

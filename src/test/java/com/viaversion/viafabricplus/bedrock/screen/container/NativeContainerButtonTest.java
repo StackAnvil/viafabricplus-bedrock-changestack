@@ -7,9 +7,11 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -225,7 +227,7 @@ final class NativeContainerButtonTest {
             owner.properties().addProperty("hover_control", "default");
             owner.properties().addProperty("pressed_control", "default");
         }
-        final var children = new java.util.ArrayList<>(owner.children());
+        final var children = new ArrayList<>(owner.children());
         final var original = children.getFirst();
         original.properties().addProperty("layer", childFirst ? 1 : -1);
         final var childMapping = mapping.deepCopy();
@@ -248,7 +250,7 @@ final class NativeContainerButtonTest {
 
     private static NativeUiScene.Node button(final boolean consume, final boolean select) {
         final var properties = properties(0, 20);
-        properties.getAsJsonArray("size").set(0, new com.google.gson.JsonPrimitive("100%c"));
+        properties.getAsJsonArray("size").set(0, new JsonPrimitive("100%c"));
         properties.addProperty("consume_event", consume);
         final var mapping = new JsonObject();
         mapping.addProperty("from_button_id", "button.menu_ok");
@@ -258,7 +260,7 @@ final class NativeContainerButtonTest {
         final var mappings = new JsonArray();
         mappings.add(mapping);
         properties.add("button_mappings", mappings);
-        final List<NativeUiScene.Node> children = new java.util.ArrayList<>();
+        final List<NativeUiScene.Node> children = new ArrayList<>();
         for (final String role : List.of("default", "hover", "pressed", "locked")) {
             final var child = new NativeUiScene.Node(role, "panel", properties((children.size() + 1) * 10, 20), List.of(), Integer.MIN_VALUE);
             children.add(child);

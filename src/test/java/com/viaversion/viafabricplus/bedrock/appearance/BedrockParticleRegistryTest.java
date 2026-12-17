@@ -17,8 +17,10 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -67,7 +69,7 @@ final class BedrockParticleRegistryTest {
                 emitter.queryContext(attachment, Vec3.ZERO);
                 final int population = step.get("population").getAsInt();
                 assertEquals(population, emitter.size(), step.toString());
-                final boolean visible = java.util.stream.StreamSupport.stream(gates.spliterator(), false)
+                final boolean visible = StreamSupport.stream(gates.spliterator(), false)
                         .map(element -> element.getAsJsonObject())
                         .filter(gate -> gate.get("enabled").getAsBoolean() && gate.get("local_position").getAsBoolean() == local
                                 && gate.get("context_valid").getAsBoolean() == valid)
@@ -85,7 +87,7 @@ final class BedrockParticleRegistryTest {
         final var initialization = BedrockMolang.Program.parse(JsonParser.parseString("\"v.initialized=1;v.camera=q.distance_from_camera;\""), 0);
         for (final var entry : fixture("native-child-actor-context-result.json").getAsJsonArray("cases")) {
             final var row = entry.getAsJsonObject();
-            final var kind = BedrockParticleEvents.Kind.valueOf(row.get("kind").getAsString().toUpperCase(java.util.Locale.ROOT));
+            final var kind = BedrockParticleEvents.Kind.valueOf(row.get("kind").getAsString().toUpperCase(Locale.ROOT));
             final var parentOrigin = vector(row.getAsJsonArray("parent_base_origin"));
             final var parent = switch (row.get("binding").getAsString()) {
                 case "none" -> null;
@@ -105,7 +107,7 @@ final class BedrockParticleRegistryTest {
             final var emitter = BedrockParticleEffect.read(BedrockParticleEffectTest.burst()).emitter(environment, new Random(1), transform);
             emitter.queryContext(bound, new Vec3(1, 2, 3));
             emitter.initialize(initialization);
-            final var nativeInitialization = java.util.stream.StreamSupport.stream(row.getAsJsonArray("trace").spliterator(), false)
+            final var nativeInitialization = StreamSupport.stream(row.getAsJsonArray("trace").spliterator(), false)
                     .map(element -> element.getAsJsonObject()).filter(event -> event.has("child_initialization")).findFirst();
             assertEquals(nativeInitialization.isPresent() ? 1 : 0,
                     environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.initialized\""), 0), 0));

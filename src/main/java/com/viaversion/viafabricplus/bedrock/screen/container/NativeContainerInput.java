@@ -23,6 +23,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -47,7 +48,7 @@ final class NativeContainerInput {
     private long toggleRevision;
 
     NativeContainerInput(final Consumer<NativeUiScene.Node> revealFocus) {
-        this.revealFocus = java.util.Objects.requireNonNull(revealFocus);
+        this.revealFocus = Objects.requireNonNull(revealFocus);
     }
 
     static int cursorDropButton(final int target) {
@@ -133,8 +134,8 @@ final class NativeContainerInput {
             final var button = node.type().equals("button") ? NativeUiButton.parse(node.properties()) : null;
             final var previous = this.entries.get(key);
             final Entry entry;
-            if (previous != null && previous.definition.equals(input) && java.util.Objects.equals(previous.toggleDefinition, toggle)
-                    && java.util.Objects.equals(previous.buttonDefinition, button)) {
+            if (previous != null && previous.definition.equals(input) && Objects.equals(previous.toggleDefinition, toggle)
+                    && Objects.equals(previous.buttonDefinition, button)) {
                 entry = previous;
                 replacements.put(previous.node, node);
                 entry.node = node;

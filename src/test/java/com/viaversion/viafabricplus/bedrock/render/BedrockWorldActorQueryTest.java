@@ -5,25 +5,36 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.WalkAnimationState;
+import net.minecraft.world.entity.animal.feline.Cat;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockCatAnimation;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockCatAnimation;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Shulker;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -42,26 +53,26 @@ final class BedrockWorldActorQueryTest {
 
     @Test
     void capturesCatVariablesFromNativeFlagsAndSleepingPlayersWithinNativeBounds() {
-        final var cat = mock(net.minecraft.world.entity.animal.feline.Cat.class,
-                withSettings().extraInterfaces(com.viaversion.viafabricplus.bedrock.injection.access.IBedrockCatAnimation.class));
-        final var level = mock(net.minecraft.world.level.Level.class);
-        final var player = mock(net.minecraft.world.entity.player.Player.class);
-        final var bounds = new net.minecraft.world.phys.AABB(-2, 5, 7, -1, 6, 8);
-        final var animation = new com.viaversion.viafabricplus.bedrock.appearance.BedrockCatAnimation();
-        when(((com.viaversion.viafabricplus.bedrock.injection.access.IBedrockCatAnimation) cat).bedrock$catAnimation()).thenReturn(animation);
+        final var cat = mock(Cat.class,
+                withSettings().extraInterfaces(IBedrockCatAnimation.class));
+        final var level = mock(Level.class);
+        final var player = mock(Player.class);
+        final var bounds = new AABB(-2, 5, 7, -1, 6, 8);
+        final var animation = new BedrockCatAnimation();
+        when(((IBedrockCatAnimation) cat).viaFabricPlusBedrock$catAnimation()).thenReturn(animation);
         when(cat.level()).thenReturn(level);
         when(cat.getBoundingBox()).thenThrow(new AssertionError("Picking dimensions must not supply cat variables"));
         when(cat.getX()).thenReturn(-1.5D);
         when(cat.getY()).thenReturn(5D);
         when(cat.getZ()).thenReturn(7.5D);
-        when(level.getEntitiesOfClass(net.minecraft.world.entity.player.Player.class, bounds.inflate(2))).thenReturn(List.of(player));
+        when(level.getEntitiesOfClass(Player.class, bounds.inflate(2))).thenReturn(List.of(player));
         when(player.isSleeping()).thenReturn(true);
         final var state = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
-                "minecraft:cat", "", 1F, java.util.Set.of(ActorFlags.RESTING), 0, 0, null, Map.of());
+                "minecraft:cat", "", 1F, Set.of(ActorFlags.RESTING), 0, 0, null, Map.of());
         when(cat.getUUID()).thenReturn(state.uuid());
         animation.tick(state);
         try (final var actors = mockStatic(BedrockActorState.class)) {
-            actors.when(() -> BedrockActorState.bounds(state.uuid())).thenReturn(new net.raphimc.viabedrock.api.model.NativeActorBoundsMessage(
+            actors.when(() -> BedrockActorState.bounds(state.uuid())).thenReturn(new NativeActorBoundsMessage(
                     state.uuid(), state.lifetime(), false, 1F, 1F));
             final var variables = BedrockWorldActorRenderer.actorVariables(cat, state, .5F);
             assertEquals(4F, variables.get("state"));
@@ -134,16 +145,16 @@ final class BedrockWorldActorQueryTest {
 
     @Test
     void feedsNativeCreeperSwellFromTheInterpolatedJavaSwell() throws Exception {
-        final var creeper = mock(net.minecraft.world.entity.monster.Creeper.class);
-        final var walk = net.minecraft.world.entity.LivingEntity.class.getDeclaredField("walkAnimation");
+        final var creeper = mock(Creeper.class);
+        final var walk = LivingEntity.class.getDeclaredField("walkAnimation");
         walk.setAccessible(true);
-        walk.set(creeper, new net.minecraft.world.entity.WalkAnimationState());
+        walk.set(creeper, new WalkAnimationState());
         when(creeper.getDeltaMovement()).thenReturn(Vec3.ZERO);
-        when(creeper.getItemBySlot(any())).thenReturn(net.minecraft.world.item.ItemStack.EMPTY);
+        when(creeper.getItemBySlot(any())).thenReturn(ItemStack.EMPTY);
         when(creeper.getSwelling(.25F)).thenReturn(.5F);
-        final var queries = BedrockWorldActorRenderer.actorQueries(creeper, actor(java.util.Set.of(ActorFlags.IGNITED)), .25F, 0, Map.of());
+        final var queries = BedrockWorldActorRenderer.actorQueries(creeper, actor(Set.of(ActorFlags.IGNITED)), .25F, 0, Map.of());
         assertEquals(.5F, queries.get("swell_amount"));
-        assertFalse(BedrockWorldActorRenderer.actorQueries(mock(Entity.class, RETURNS_DEEP_STUBS), actor(java.util.Set.of()), .25F, 0, Map.of())
+        assertFalse(BedrockWorldActorRenderer.actorQueries(mock(Entity.class, RETURNS_DEEP_STUBS), actor(Set.of()), .25F, 0, Map.of())
                 .containsKey("swell_amount"));
     }
 
@@ -163,7 +174,7 @@ final class BedrockWorldActorQueryTest {
         assertEquals(1F, BedrockWorldActorRenderer.witherSwell(28, 1F));
     }
 
-    private static NativeActorMessage.Snapshot actor(final java.util.Set<ActorFlags> flags) {
+    private static NativeActorMessage.Snapshot actor(final Set<ActorFlags> flags) {
         return new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "minecraft:camel", "", 1, flags, 0, 0, null, Map.of());
     }
@@ -194,7 +205,7 @@ final class BedrockWorldActorQueryTest {
     void bindsArmorStandPoseAndHurtTimeFromNativeMetadata() {
         final var stand = mock(ArmorStand.class);
         final var posed = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
-                "minecraft:armor_stand", "", 1, java.util.Set.of(), 0, 0, null, Map.of(), null, null,
+                "minecraft:armor_stand", "", 1, Set.of(), 0, 0, null, Map.of(), null, null,
                 Map.of(ActorDataIds.POSE_INDEX, 6, ActorDataIds.HURT, 7), null);
         final var variables = BedrockWorldActorRenderer.actorVariables(stand, posed, 0);
         assertEquals(6F, variables.get("armor_stand.pose_index"));
@@ -209,14 +220,14 @@ final class BedrockWorldActorQueryTest {
         final var entity = mock(Entity.class);
         when(entity.getDeltaMovement()).thenReturn(Vec3.ZERO);
         final var hurt = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
-                "minecraft:minecart", "", 1, java.util.Set.of(), 0, 0, null, Map.of(), null, null,
+                "minecraft:minecart", "", 1, Set.of(), 0, 0, null, Map.of(), null, null,
                 Map.of(ActorDataIds.HURT, 9, ActorDataIds.HURT_DIR, -1), null);
         final var queries = BedrockWorldActorRenderer.actorQueries(entity, hurt, .375F, 0, Map.of());
         assertEquals(.375F, queries.get("frame_alpha"));
         assertEquals(9F, queries.get("hurt_time"));
         assertEquals(-1F, queries.get("hurt_direction"));
         // Snapshots from older revisions carry no integer metadata, and native reads absent data as zero.
-        final var unhurt = BedrockWorldActorRenderer.actorQueries(entity, actor(java.util.Set.of()), 0, 0, Map.of());
+        final var unhurt = BedrockWorldActorRenderer.actorQueries(entity, actor(Set.of()), 0, 0, Map.of());
         assertEquals(0F, unhurt.get("hurt_time"));
         assertEquals(0F, unhurt.get("hurt_direction"));
     }

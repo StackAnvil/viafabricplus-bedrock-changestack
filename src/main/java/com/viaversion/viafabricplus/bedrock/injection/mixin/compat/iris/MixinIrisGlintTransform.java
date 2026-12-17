@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "net.irisshaders.iris.pipeline.transform.transformer.GlintTransformer", remap = false)
 public abstract class MixinIrisGlintTransform {
     @Inject(method = "transform", at = @At("RETURN"))
-    private static void bedrock$glint(final ASTParser parser, final TranslationUnit tree, final Root root,
+    private static void viaFabricPlusBedrock$glint(final ASTParser parser, final TranslationUnit tree, final Root root,
                                      final Parameters parameters, final CallbackInfo ci) {
         BedrockIrisGlint.transform(parser, tree, parameters);
     }

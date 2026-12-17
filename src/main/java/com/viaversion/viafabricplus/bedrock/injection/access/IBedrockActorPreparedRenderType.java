@@ -10,9 +10,9 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
 
 public interface IBedrockActorPreparedRenderType {
-    void bedrock$glint(GpuBufferSlice slice);
+    void viaFabricPlusBedrock$glint(GpuBufferSlice slice);
 
-    void bedrock$tint(GpuBufferSlice slice, BedrockActorTint tint);
+    void viaFabricPlusBedrock$tint(GpuBufferSlice slice, BedrockActorTint tint);
 
-    void bedrock$pattern(GpuBufferSlice slice, BedrockActorPattern pattern);
+    void viaFabricPlusBedrock$pattern(GpuBufferSlice slice, BedrockActorPattern pattern);
 }

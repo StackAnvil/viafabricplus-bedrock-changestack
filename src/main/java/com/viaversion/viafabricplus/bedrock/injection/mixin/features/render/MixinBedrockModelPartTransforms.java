@@ -16,16 +16,16 @@ import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(ModelPart.class)
 public abstract class MixinBedrockModelPartTransforms implements BedrockModelTransforms.Bound {
-    @Unique private volatile Object stackanvil$transformBinding;
+    @Unique private volatile Object viaFabricPlusBedrock$transformBinding;
 
     @Override
-    public Object stackanvil$transformBinding() {
-        return this.stackanvil$transformBinding;
+    public Object viaFabricPlusBedrock$transformBinding() {
+        return this.viaFabricPlusBedrock$transformBinding;
     }
 
     @Override
-    public void stackanvil$transformBinding(final Object binding) {
-        this.stackanvil$transformBinding = binding;
+    public void viaFabricPlusBedrock$transformBinding(final Object binding) {
+        this.viaFabricPlusBedrock$transformBinding = binding;
     }
 
     @WrapMethod(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V")

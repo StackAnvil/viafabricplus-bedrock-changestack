@@ -28,6 +28,7 @@ import com.microsoft.signalr.HubConnectionBuilder;
 import com.microsoft.signalr.messagepack.MessagePackHubProtocol;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
+import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -43,6 +44,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.playfab.model.PlayFabEntityToken;
 import org.jetbrains.annotations.Nullable;
@@ -174,9 +177,9 @@ public final class BedrockPartyInvites {
             }
             INVITES.removeIf(existing -> existing.partyId().equals(lobbyId));
             INVITES.add(new Invite(lobbyId, connectionString));
-            net.minecraft.client.Minecraft.getInstance().execute(() ->
-                com.viaversion.viafabricplus.screen.base.VFPScreen.showToast(
-                    net.minecraft.network.chat.Component.translatable("bedrock_party.viafabricplus.new_invite")));
+            Minecraft.getInstance().execute(() ->
+                VFPScreen.showToast(
+                    Component.translatable("bedrock_party.viafabricplus.new_invite")));
         } catch (RuntimeException exception) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not read Bedrock party invitation", exception);
         }

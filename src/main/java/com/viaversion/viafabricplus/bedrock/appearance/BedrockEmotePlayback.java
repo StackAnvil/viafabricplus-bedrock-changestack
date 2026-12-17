@@ -23,18 +23,24 @@ import net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.api.model.EmoteAction;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 
+import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 /** Minecraft-thread emote state. Downloads use native catalog and receipt data. */
 public final class BedrockEmotePlayback {
@@ -66,7 +72,7 @@ public final class BedrockEmotePlayback {
     private static boolean sentLocalEmote;
     private static boolean policyReceived;
     private static boolean worldEmoteChatMuted = true;
-    private static final java.util.ArrayDeque<Pending> PENDING = new java.util.ArrayDeque<>();
+    private static final ArrayDeque<Pending> PENDING = new ArrayDeque<>();
 
     private BedrockEmotePlayback() {}
 
@@ -281,7 +287,7 @@ public final class BedrockEmotePlayback {
             final var entries = ASSETS.entrySet().iterator();
             while (entries.hasNext()) {
                 final var entry = entries.next();
-                if (entry.getValue().isDone() && java.util.stream.IntStream.range(0, 4)
+                if (entry.getValue().isDone() && IntStream.range(0, 4)
                         .noneMatch(index -> entry.getKey().equals(wheelId(index)))) {
                     entries.remove();
                     break;
@@ -309,12 +315,12 @@ public final class BedrockEmotePlayback {
     private static void advertise() {
         if (!enabled()) return;
         final UUID[] ids =
-                java.util.stream.IntStream.range(0, 4)
+                IntStream.range(0, 4)
                         .filter(BedrockEmotePlayback::ready)
                         .mapToObj(BedrockEmotePlayback::wheelId)
                         .distinct()
                         .toArray(UUID[]::new);
-        if (java.util.Arrays.equals(lastAdvertised, ids)
+        if (Arrays.equals(lastAdvertised, ids)
                 || lastAdvertised == null && ids.length == 0) return;
         ClientPlayNetworking.send(new NativeEmoteActionPayload(new EmoteAction.Available(List.of(ids))));
         lastAdvertised = ids;
@@ -327,7 +333,7 @@ public final class BedrockEmotePlayback {
 
     public static List<String> wheelNames() {
         final String language = Minecraft.getInstance().options.languageCode;
-        return java.util.stream.IntStream.range(0, 4).mapToObj(slot -> {
+        return IntStream.range(0, 4).mapToObj(slot -> {
             if (!names.get(slot).isBlank()) return names.get(slot);
             final var future = ASSETS.get(wheelId(slot));
             final var emote = future == null || future.isCompletedExceptionally() ? null : future.getNow(null);
@@ -336,7 +342,7 @@ public final class BedrockEmotePlayback {
     }
 
     public static boolean loading() {
-        return loading || java.util.stream.IntStream.range(0, 4).anyMatch(slot -> {
+        return loading || IntStream.range(0, 4).anyMatch(slot -> {
             final UUID id = wheelId(slot);
             final var future = ASSETS.get(id);
             return id != null && (future == null || !future.isDone());
@@ -430,7 +436,7 @@ public final class BedrockEmotePlayback {
                                                     if (request != generation
                                                             || pending.owner() != networkConnection
                                                             || pending.user() != null && pending.user() != connection
-                                                            || !java.util.Objects.equals(
+                                                            || !Objects.equals(
                                                                     REQUESTS.get(pending.player()),
                                                                     pending.received())) return;
                                                     REQUESTS.remove(pending.player());
@@ -513,10 +519,10 @@ public final class BedrockEmotePlayback {
     }
 
     public static Map<String, BedrockBoneAnimation.Transform> sample(
-            final UUID player, final net.minecraft.world.phys.Vec3 position,
+            final UUID player, final Vec3 position,
             final Map<String, ?> queries, final boolean eventsEnabled,
-            final java.util.function.Consumer<BedrockAnimationSound> sounds,
-            final java.util.function.Consumer<BedrockAnimationParticle.Cue> particles) {
+            final Consumer<BedrockAnimationSound> sounds,
+            final Consumer<BedrockAnimationParticle.Cue> particles) {
         Playing playing = PLAYING.get(player);
         final long now = System.nanoTime();
         if (playing == null) return Map.of();
@@ -547,8 +553,8 @@ public final class BedrockEmotePlayback {
         private BedrockBoneAnimation.Playback animation;
 
         public Map<String, BedrockBoneAnimation.Transform> sample(final UUID player, final Map<String, ?> queries,
-                final java.util.function.Consumer<BedrockAnimationSound> sounds,
-                final java.util.function.Consumer<BedrockAnimationParticle.Cue> particles) {
+                final Consumer<BedrockAnimationSound> sounds,
+                final Consumer<BedrockAnimationParticle.Cue> particles) {
             final Playing current = PLAYING.get(player);
             final long now = System.nanoTime();
             if (current == null || current.expired(now)) { this.source = null; this.animation = null; return Map.of(); }
@@ -571,7 +577,7 @@ public final class BedrockEmotePlayback {
             BedrockBoneAnimation.Playback animation,
             long started,
             float duration,
-            net.minecraft.world.phys.Vec3 origin) {
+            Vec3 origin) {
         boolean expired(final long now) {
             return this.animation.stopped()
                     || (now - this.started) / 1_000_000_000D >= this.duration;

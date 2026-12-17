@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.util.Fnv1;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.HashMap;
 import java.util.List;
@@ -77,7 +80,7 @@ final class BedrockParticleChildrenTest {
                 assertNull(children.acquire(name.getAsString(), _ -> true, () -> null).child());
             // Successful retries run in a different order without changing the original cache traversal.
             final var retry = new ArrayList<>(registered.keySet());
-            java.util.Collections.sort(retry, java.util.Comparator.reverseOrder());
+            Collections.sort(retry, Comparator.reverseOrder());
             for (final String key : retry)
                 assertTrue(children.acquire(key, registered::containsValue, () -> registered.get(key)).created());
             final var actual = new ArrayList<Integer>();
@@ -273,12 +276,12 @@ final class BedrockParticleChildrenTest {
     private static JsonObject fixture() throws Exception {
         return JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_PARTICLE_CHILD_LIFETIMES")))).getAsJsonObject();
     }
-    private static BedrockMolang.Program program(final String expression) throws java.io.IOException {
+    private static BedrockMolang.Program program(final String expression) throws IOException {
         return BedrockMolang.Program.parse(new JsonPrimitive(expression), 0);
     }
     private static float value(final BedrockMolang environment, final String expression) {
         try { return environment.evaluate(program(expression), 0); }
-        catch (java.io.IOException invalid) { throw new AssertionError(invalid); }
+        catch (IOException invalid) { throw new AssertionError(invalid); }
     }
     private static final class Child {
         private final BedrockMolang environment = new BedrockMolang();

@@ -10,12 +10,14 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 
 import net.minecraft.client.Minecraft;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.awt.image.BufferedImage;
+import java.util.Objects;
 import java.util.function.DoubleSupplier;
 import java.util.random.RandomGenerator;
 
@@ -46,7 +48,7 @@ final class BedrockSkinAnimation {
             final SkinData.AnimationData animation,
             final BedrockGeometryModel model,
             final DoubleSupplier random) {
-        this.random = java.util.Objects.requireNonNull(random);
+        this.random = Objects.requireNonNull(random);
         this.image = animation.image();
         this.width = (int) model.getTextureSize().getX();
         this.height = (int) model.getTextureSize().getY();
@@ -121,16 +123,16 @@ final class BedrockSkinAnimation {
                 if (normalized) {
                     uv.set(
                             0,
-                            new com.viaversion.viaversion.libs.gson.JsonPrimitive(
+                            new JsonPrimitive(
                                     uv.get(0).getAsFloat() * width / frameWidth));
                     uv.set(
                             1,
-                            new com.viaversion.viaversion.libs.gson.JsonPrimitive(
+                            new JsonPrimitive(
                                     1F - (1F - uv.get(1).getAsFloat()) * height / frameHeight));
                 } else {
                     uv.set(
                             1,
-                            new com.viaversion.viaversion.libs.gson.JsonPrimitive(
+                            new JsonPrimitive(
                                     uv.get(1).getAsFloat() - height + frameHeight));
                 }
             }

@@ -4,14 +4,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import javax.imageio.ImageIO;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -234,7 +242,7 @@ final class BedrockParticleEffectTest {
         assertFalse(effect.renderable());
         assertTrue(BedrockParticleTexture.read(effect, BedrockResourceLibrary.read(Map.of())).isEmpty());
         assertEquals(1, effect.childEffects().size());
-        final var actions = new java.util.ArrayList<BedrockParticleEvents.Action>();
+        final var actions = new ArrayList<BedrockParticleEvents.Action>();
         final var transform = BedrockParticleAttachment.Matrix.translation(new Vec3(2, 3, 4));
         final var emitter = effect.emitter(new BedrockMolang(), new Random(1), transform, (x, y, z) -> "minecraft:stone");
         emitter.dispatcher(actions::add);
@@ -396,7 +404,7 @@ final class BedrockParticleEffectTest {
     void recoversRejectedCustomExpressionsWithoutDiscardingTheirNeighborsOrEmitter() throws Exception {
         for (final String expression : List.of("(", "1+", "1;2", ";", "t.a=t.b=3;return t.a;")) {
             final var direction = json("{\"mode\":\"custom\",\"custom_direction\":[2,0,4]}");
-            direction.getAsJsonArray("custom_direction").set(1, new com.google.gson.JsonPrimitive(expression));
+            direction.getAsJsonArray("custom_direction").set(1, new JsonPrimitive(expression));
             final var document = burst();
             components(document).getAsJsonObject("minecraft:particle_appearance_billboard").add("direction", direction);
             final var effect = BedrockParticleEffect.read(document);
@@ -414,7 +422,7 @@ final class BedrockParticleEffectTest {
         for (final String expression : List.of("0+".repeat(3000) + "0", "(".repeat(70) + "1" + ")".repeat(70),
                 "1+".repeat(1000) + "1")) {
             final var direction = json("{\"mode\":\"custom\",\"custom_direction\":[2,0,4]}");
-            direction.getAsJsonArray("custom_direction").set(1, new com.google.gson.JsonPrimitive(expression));
+            direction.getAsJsonArray("custom_direction").set(1, new JsonPrimitive(expression));
             assertThrows(IOException.class, () -> BedrockParticleEffect.Direction.read(direction));
         }
     }
@@ -473,24 +481,24 @@ final class BedrockParticleEffectTest {
 
     @Test
     void decodesTheSameParticlePixelsFromPngAndTga() throws Exception {
-        final var image = new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        final var image = new BufferedImage(3, 2, BufferedImage.TYPE_INT_ARGB);
         final byte[] tga = new byte[18 + 3 * 2 * 4];
         tga[2] = 2; tga[12] = 3; tga[14] = 2; tga[16] = 32; tga[17] = 0x28;
-        final var pixels = java.nio.ByteBuffer.wrap(tga).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        final var pixels = ByteBuffer.wrap(tga).order(ByteOrder.LITTLE_ENDIAN);
         pixels.position(18);
         for (int y = 0; y < 2; y++) for (int x = 0; x < 3; x++) {
             final int color = (127 + y * 127) << 24 | x * 100 << 16 | y * 120 << 8 | 99;
             image.setRGB(x, y, color); pixels.putInt(color);
         }
-        final var png = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(image, "png", png);
+        final var png = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", png);
         for (final byte[] bytes : List.of(tga, png.toByteArray())) {
             final var decoded = BedrockParticleTexture.read(bytes);
             assertEquals(image.getWidth(), decoded.getWidth());
             assertEquals(image.getHeight(), decoded.getHeight());
             for (int y = 0; y < 2; y++) for (int x = 0; x < 3; x++) assertEquals(image.getRGB(x, y), decoded.getRGB(x, y));
         }
-        assertThrows(IOException.class, () -> BedrockParticleTexture.read(java.util.Arrays.copyOf(tga, tga.length - 1)));
+        assertThrows(IOException.class, () -> BedrockParticleTexture.read(Arrays.copyOf(tga, tga.length - 1)));
     }
 
     @Test
@@ -528,15 +536,15 @@ final class BedrockParticleEffectTest {
         final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
         final var first = new Vec3(1, 2, 3);
         final var second = new Vec3(4, 5, 6);
-        emitter.advance(100_000_000, 1, new BedrockParticleAttachment(first, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
+        emitter.advance(100_000_000, 1, new BedrockParticleAttachment(first, 180, null, null, Map.of()), (x, y, z) -> List.of());
         assertEquals(new Vector3f((float) first.x, (float) first.y, (float) first.z), BedrockParticleEffectTest.sample(emitter).getFirst().position());
-        emitter.advance(50_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
+        emitter.advance(50_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, Map.of()), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
-        emitter.advance(50_000_000, 1, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
+        emitter.advance(50_000_000, 1, new BedrockParticleAttachment(second, 180, null, null, Map.of()), (x, y, z) -> List.of());
         assertEquals(1, emitter.size());
         assertEquals(new Vector3f((float) second.x, (float) second.y, (float) second.z), BedrockParticleEffectTest.sample(emitter).getFirst().position());
         for (int index = 0; index < 3; index++)
-            emitter.advance(100_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, java.util.Map.of()), (x, y, z) -> List.of());
+            emitter.advance(100_000_000, 0, new BedrockParticleAttachment(second, 180, null, null, Map.of()), (x, y, z) -> List.of());
         assertEquals(0, emitter.size());
         assertFalse(emitter.alive());
     }

@@ -10,18 +10,31 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.function.Function;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.BlastFurnaceMenu;
+import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.HopperMenu;
+import net.minecraft.world.inventory.SmokerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeAccess;
 import net.raphimc.viabedrock.api.model.NativeCookingMessage;
 import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.model.NativeCookingQuery;
 import net.raphimc.viabedrock.api.model.NativeCookingQueryResult;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.model.NativeCookingAction;
 import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import static com.viaversion.viafabricplus.bedrock.screen.container.NativeCookingPresentationTest.message;
 import static org.junit.jupiter.api.Assertions.*;
@@ -178,7 +191,7 @@ class NativeCookingPresentationControllerTest {
         final var menu = new Object();
         final var otherMenu = new Object();
         final var decoded = new AtomicInteger();
-        final java.util.function.Function<com.viaversion.viaversion.api.minecraft.item.Item, ItemStack> decoder =
+        final Function<Item, ItemStack> decoder =
                 item -> { decoded.incrementAndGet(); return new ItemStack(Items.IRON_INGOT, item.amount()); };
         final var first = message(CookingUi.Family.FURNACE, 1);
         controller.begin(owner);
@@ -238,19 +251,19 @@ class NativeCookingPresentationControllerTest {
 
     @Test
     void exactCookingFamiliesMatchActualJavaMenus() {
-        final var player = org.mockito.Mockito.mock(net.minecraft.client.player.LocalPlayer.class);
-        final var inventory = new net.minecraft.world.entity.player.Inventory(player, new net.minecraft.world.entity.EntityEquipment());
-        final var level = org.mockito.Mockito.mock(net.minecraft.client.multiplayer.ClientLevel.class);
-        org.mockito.Mockito.when(player.level()).thenReturn(level);
-        org.mockito.Mockito.when(level.recipeAccess()).thenReturn(org.mockito.Mockito.mock(net.minecraft.world.item.crafting.RecipeAccess.class));
+        final var player = Mockito.mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var level = Mockito.mock(ClientLevel.class);
+        Mockito.when(player.level()).thenReturn(level);
+        Mockito.when(level.recipeAccess()).thenReturn(Mockito.mock(RecipeAccess.class));
         for (final var family : CookingUi.Family.values()) {
-            final net.minecraft.world.inventory.AbstractContainerMenu menu = switch (family) {
-                case FURNACE -> new net.minecraft.world.inventory.FurnaceMenu(5, inventory);
-                case BLAST_FURNACE -> new net.minecraft.world.inventory.BlastFurnaceMenu(5, inventory);
-                case SMOKER -> new net.minecraft.world.inventory.SmokerMenu(5, inventory);
+            final AbstractContainerMenu menu = switch (family) {
+                case FURNACE -> new FurnaceMenu(5, inventory);
+                case BLAST_FURNACE -> new BlastFurnaceMenu(5, inventory);
+                case SMOKER -> new SmokerMenu(5, inventory);
             };
             for (final var candidate : CookingUi.Family.values()) assertEquals(family == candidate, BedrockNativeCooking.matches(menu, candidate));
-            assertFalse(BedrockNativeCooking.matches(new net.minecraft.world.inventory.HopperMenu(5, inventory), family));
+            assertFalse(BedrockNativeCooking.matches(new HopperMenu(5, inventory), family));
         }
     }
 

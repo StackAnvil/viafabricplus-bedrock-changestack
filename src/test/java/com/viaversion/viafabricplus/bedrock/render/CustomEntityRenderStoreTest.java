@@ -7,6 +7,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import org.junit.jupiter.api.Test;
@@ -21,9 +22,9 @@ final class CustomEntityRenderStoreTest {
     void retainsOrderedSamplerBindingsWhenOnlyTheSecondaryTextureChanges() {
         final UUID uuid = UUID.randomUUID();
         final var textures = new ArrayList<>(List.of("textures/body", "textures/mask"));
-        final var first = new CustomEntity.EvaluatedModel("body", "geometry.body", textures, java.util.Map.of(), false, 1F, null);
+        final var first = new CustomEntity.EvaluatedModel("body", "geometry.body", textures, Map.of(), false, 1F, null);
         final var second = new CustomEntity.EvaluatedModel("body", "geometry.body", List.of("textures/body", "textures/other"),
-                java.util.Map.of(), false, 1F, null);
+                Map.of(), false, 1F, null);
         try {
             CustomEntityRenderStore.apply(new NativeCustomEntityMessage.Snapshot(uuid, "test:actor", 1F, List.of(first)));
             final var before = CustomEntityRenderStore.get(uuid);
@@ -61,7 +62,7 @@ final class CustomEntityRenderStoreTest {
     void clearsSelectionsRemovesActorsAndSeparatesReusedIdentities() {
         final UUID first = UUID.randomUUID();
         final UUID second = UUID.randomUUID();
-        final var model = new CustomEntity.EvaluatedModel("body", "geometry.body", List.of("textures/body"), java.util.Map.of(), false, 1F, null);
+        final var model = new CustomEntity.EvaluatedModel("body", "geometry.body", List.of("textures/body"), Map.of(), false, 1F, null);
         try {
             CustomEntityRenderStore.apply(new NativeCustomEntityMessage.Snapshot(first, "test:actor", 2F, List.of(model)));
             CustomEntityRenderStore.apply(new NativeCustomEntityMessage.Snapshot(second, "test:actor", 3F, List.of(model)));

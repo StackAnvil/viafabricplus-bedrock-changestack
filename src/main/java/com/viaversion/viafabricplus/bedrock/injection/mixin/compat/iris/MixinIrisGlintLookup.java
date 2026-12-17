@@ -23,11 +23,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "net.irisshaders.iris.pipeline.programs.ShaderMap", remap = false)
 public abstract class MixinIrisGlintLookup {
     @Inject(method = "getShader", at = @At("HEAD"), cancellable = true)
-    private void bedrock$nativeGlint(final ShaderKey key, final CallbackInfoReturnable<ExtendedShader> callback) {
+    private void viaFabricPlusBedrock$nativeGlint(final ShaderKey key, final CallbackInfoReturnable<ExtendedShader> callback) {
         final var pipeline = BedrockShaderPipelines.compiling();
         if (pipeline == null || !pipeline.getShaderDefines().flags().contains("GLINT")
                 || ShadowRenderingState.areShadowsCurrentlyBeingRendered()
                 || !(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline world)) return;
-        callback.setReturnValue(((BedrockIrisGlintPrograms) world).bedrock$glintProgram(key, BedrockIrisGlint.lighting(pipeline)));
+        callback.setReturnValue(((BedrockIrisGlintPrograms) world).viaFabricPlusBedrock$glintProgram(key, BedrockIrisGlint.lighting(pipeline)));
     }
 }

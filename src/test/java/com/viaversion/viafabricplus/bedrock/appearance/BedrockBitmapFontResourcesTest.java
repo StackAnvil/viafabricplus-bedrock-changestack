@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -61,7 +62,7 @@ final class BedrockBitmapFontResourcesTest {
         return result.getFirst();
     }
 
-    private static com.viaversion.viaversion.libs.gson.JsonObject firstProvider(final Content content) {
+    private static JsonObject firstProvider(final Content content) {
         return content.getJson("assets/minecraft/font/default.json").getAsJsonArray("providers").get(0).getAsJsonObject();
     }
 }

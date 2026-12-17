@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(targets = "net.irisshaders.iris.shaderpack.programs.ProgramSource", remap = false)
 public interface IrisProgramSourceConstructor {
     @Invoker("<init>")
-    static ProgramSource bedrock$create(final String name, final String vertex, final String geometry,
+    static ProgramSource viaFabricPlusBedrock$create(final String name, final String vertex, final String geometry,
                                        final String tessControl, final String tessEval, final String fragment,
                                        final ProgramDirectives directives, final ProgramSet parent) {
         throw new AssertionError();

@@ -32,6 +32,7 @@ import net.minecraft.client.gui.screens.Screen;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.server.Bootstrap;
@@ -220,7 +221,7 @@ final class BedrockNativeFormsTest {
             BedrockNativeForms.respond(newSession, 7, 1);
             final var response = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
             verify(newSession).send(response.capture());
-            assertEquals(1, ((net.minecraft.nbt.CompoundTag)
+            assertEquals(1, ((CompoundTag)
                     response.getValue().payload().orElseThrow()).getIntOr("button_id", -1));
         }
     }

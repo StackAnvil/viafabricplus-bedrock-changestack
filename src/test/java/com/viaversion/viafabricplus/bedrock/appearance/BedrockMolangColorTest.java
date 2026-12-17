@@ -12,6 +12,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -104,7 +105,7 @@ final class BedrockMolangColorTest {
         assertEquals(0, evaluate(missing, "q.spellcolor.r+q.spellcolor.g+q.spellcolor.b+q.spellcolor.a"));
     }
 
-    private static float evaluate(final BedrockMolang environment, final String expression) throws java.io.IOException {
+    private static float evaluate(final BedrockMolang environment, final String expression) throws IOException {
         return environment.evaluate(BedrockMolang.Program.parse(new JsonPrimitive(expression), 0), 0);
     }
 }

@@ -24,12 +24,12 @@ public abstract class MixinNativeRegionFluid implements IBedrockNativeFluidView 
 
     @Inject(method = "getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;", at = @At("HEAD"), cancellable = true)
     private void nativeFluid(final BlockPos position, final CallbackInfoReturnable<FluidState> cir) {
-        final var fluid = this.bedrock$fluidState(position.getX(), position.getY(), position.getZ());
+        final var fluid = this.viaFabricPlusBedrock$fluidState(position.getX(), position.getY(), position.getZ());
         if (fluid != null) cir.setReturnValue(fluid);
     }
 
     @Override
-    public FluidState bedrock$fluidState(final int x, final int y, final int z) {
+    public FluidState viaFabricPlusBedrock$fluidState(final int x, final int y, final int z) {
         return BedrockNativeBlocks.fluidState(this.level, x, y, z);
     }
 }

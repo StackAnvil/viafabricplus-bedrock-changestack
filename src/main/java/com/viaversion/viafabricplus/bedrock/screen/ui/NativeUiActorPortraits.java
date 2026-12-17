@@ -11,12 +11,18 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockGuiActorAppearance
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.Entity;
+import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import org.joml.Quaternionf;
@@ -29,7 +35,7 @@ public final class NativeUiActorPortraits {
     public static final String ACTOR_RENDERER = "actor_portrait_renderer";
     public static final String PLAYER_RENDERER = "live_player_renderer";
     private final Map<String, BedrockGuiActorContext> contexts = new HashMap<>();
-    private final Map<NativeUiScene.Node, String> paths = new java.util.IdentityHashMap<>();
+    private final Map<NativeUiScene.Node, String> paths = new IdentityHashMap<>();
     private Object level;
 
     public void clear() {
@@ -42,7 +48,7 @@ public final class NativeUiActorPortraits {
     public void prepare(final NativeUiScene.Node root) {
         this.paths.clear();
         this.path(root, "");
-        final var retained = new java.util.HashSet<>(this.paths.values());
+        final var retained = new HashSet<>(this.paths.values());
         this.contexts.entrySet().removeIf(entry -> {
             if (retained.contains(entry.getKey())) return false;
             entry.getValue().close();
@@ -204,7 +210,7 @@ public final class NativeUiActorPortraits {
     }
 
     private void actor(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
-                       final net.minecraft.world.entity.Entity entity,
+                       final Entity entity,
                        final NativeActorMessage.Snapshot snapshot,
                        final BedrockGuiActorContext context, final float opacity) {
         final var viewport = viewport(box.clip(), graphics.guiWidth(), graphics.guiHeight());
@@ -224,29 +230,29 @@ public final class NativeUiActorPortraits {
         final float automaticRotation = properties.has("rotate_mode") && properties.get("rotate_mode").getAsString().equals("auto")
             ? context.seconds() * 30F : 0;
         final var camera = NativeUiActorCamera.resolve(box.bounds(), viewport, box.layer(),
-            net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
-            net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.height(), snapshot.scale()),
-            net.raphimc.viabedrock.api.model.NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
+            NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
+            NativeActorBoundsMessage.scaledDimension(nativeBounds.height(), snapshot.scale()),
+            NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
             NativeUiViewport.current().scale(), properties, offsets, automaticRotation);
         context.camera(0, 0);
         try {
             final var resources = BedrockGuiActorAppearance.resources();
             final var appearance = context.resource(resources, snapshot.identifier(), () -> {
                 try { return BedrockGuiActorAppearance.load(resources, snapshot.identifier()); }
-                catch (final java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+                catch (final IOException error) { throw new UncheckedIOException(error); }
             });
             final int variant = portrait.get("variant").getAsBigDecimal().intValueExact();
             final var state = context.scoped(() -> {
                 try {
                     final var frame = appearance.sample(context.seconds(), snapshot, variant, 0, 0);
-                    return ((IBedrockGuiActorRenderer) client.getEntityRenderDispatcher()).stackanvil$guiActorRenderer()
+                    return ((IBedrockGuiActorRenderer) client.getEntityRenderDispatcher()).viaFabricPlusBedrock$guiActorRenderer()
                         .extract(appearance, frame, camera.modelTransform(), opacity);
-                } catch (final java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+                } catch (final IOException error) { throw new UncheckedIOException(error); }
             });
             graphics.entity(state, camera.scale(), camera.translation(), new Quaternionf(), null,
                 (int) viewport.x(), (int) viewport.y(), (int) (viewport.x() + viewport.width()),
                 (int) (viewport.y() + viewport.height()));
-        } catch (final java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
+        } catch (final IOException error) { throw new UncheckedIOException(error); }
     }
 
     private void retire(final String key) {

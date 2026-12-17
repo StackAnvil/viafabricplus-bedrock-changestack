@@ -35,7 +35,7 @@ final class BedrockAcceptedArchiveCache {
         this.maxEncodedBytes = maxEncodedBytes;
     }
 
-    synchronized NativeActorLibrary.Archive decode(final BedrockResourcePackPayloads.Sources sources) throws IOException {
+    NativeActorLibrary.Archive decode(final BedrockResourcePackPayloads.Sources sources) throws IOException {
         final BaseGameVersion version;
         try {
             version = BaseGameVersion.parse(sources.baseGameVersion());
@@ -48,13 +48,17 @@ final class BedrockAcceptedArchiveCache {
 
     private NativeActorLibrary.Archive load(final String key, final Loader loader, final boolean cacheable) throws IOException {
         if (!cacheable) return loader.load();
-        final Entry cached = this.entries.get(key);
-        if (cached != null) {
-            return cached.archive;
+        synchronized (this.entries) {
+            final Entry cached = this.entries.get(key);
+            if (cached != null) return cached.archive;
         }
         final NativeActorLibrary.Archive archive = loader.load();
         final long weight = weight(archive);
-        if (weight <= this.budget) {
+        if (weight > this.budget) return archive;
+        synchronized (this.entries) {
+            // Another consumer can finish decoding the same pack while we are outside the lock.
+            final Entry cached = this.entries.get(key);
+            if (cached != null) return cached.archive;
             this.entries.put(key, new Entry(archive, weight));
             this.retained += weight;
             final var eldest = this.entries.values().iterator();

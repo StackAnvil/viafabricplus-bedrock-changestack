@@ -10,5 +10,5 @@ import org.jetbrains.annotations.Nullable;
 
 /** Position-aware native fluid input for chunk render views. Null preserves the Java fallback. */
 public interface IBedrockNativeFluidView {
-    @Nullable FluidState bedrock$fluidState(int x, int y, int z);
+    @Nullable FluidState viaFabricPlusBedrock$fluidState(int x, int y, int z);
 }

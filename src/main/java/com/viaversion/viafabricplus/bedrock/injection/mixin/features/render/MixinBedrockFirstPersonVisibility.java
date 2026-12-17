@@ -15,6 +15,8 @@ import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -53,8 +55,8 @@ public abstract class MixinBedrockFirstPersonVisibility {
 
     @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
     private void nativeItem(final PlayerRenderState player, final FirstPersonHandsAndItemsRenderState items,
-                            final float partialTick, final float pitch, final net.minecraft.world.InteractionHand hand,
-                            final float swing, final net.minecraft.world.item.ItemStack stack, final float height,
+                            final float partialTick, final float pitch, final InteractionHand hand,
+                            final float swing, final ItemStack stack, final float height,
                             final PoseStack poses, final SubmitNodeCollector collector, final int light, final CallbackInfo callback) {
         if (BedrockPlayerSkins.firstPersonItemSubmitted(hand)) callback.cancel();
     }

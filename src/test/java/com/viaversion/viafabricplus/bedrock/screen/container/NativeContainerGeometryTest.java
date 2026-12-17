@@ -10,11 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,7 +56,7 @@ final class NativeContainerGeometryTest {
 
     @Test
     void indexedCommandButtonsReportTheirCollectionCell() {
-        final List<NativeUiPresentation.Draw> draws = new java.util.ArrayList<>();
+        final List<NativeUiPresentation.Draw> draws = new ArrayList<>();
         for (int index = 0; index < 2; index++) {
             final var properties = JsonParser.parseString("""
                     {"collection":"stones","collection_index":%d,"button_mappings":[
@@ -221,7 +223,7 @@ final class NativeContainerGeometryTest {
     }
 
     private static NativeUiPresentation.Draw preference() {
-        final var properties = com.google.gson.JsonParser.parseString("""
+        final var properties = JsonParser.parseString("""
                 {"toggle_name":"navigation_tab","toggle_group_forced_index":2,"toggle_state":false,
                  "button_mappings":[{"from_button_id":"button.menu_select","to_button_id":"button.menu_select","mapping_type":"pressed"}]}
                 """).getAsJsonObject();
@@ -236,7 +238,7 @@ final class NativeContainerGeometryTest {
         final var slot = draw(0, true, 1, 0, 0, 18, new NativeUiLayout.Rect(0, 0, 100, 100), 1);
         final var props = slot.box().node().properties();
         props.addProperty("inventory_command", "close");
-        props.add("button_mappings", com.google.gson.JsonParser.parseString("""
+        props.add("button_mappings", JsonParser.parseString("""
             [{"from_button_id":"button.menu_cancel","to_button_id":"button.try_menu_exit","mapping_type":"pressed"},
              {"from_button_id":"button.menu_select","to_button_id":"button.take_all_place_all","mapping_type":"pressed"}]
             """));
@@ -253,7 +255,7 @@ final class NativeContainerGeometryTest {
         final var slot = draw(0, true, 1, 0, 0, 18, new NativeUiLayout.Rect(0, 0, 100, 100), 1);
         final var properties = new JsonObject();
         properties.addProperty("inventory_command", "close");
-        properties.add("button_mappings", com.google.gson.JsonParser.parseString("""
+        properties.add("button_mappings", JsonParser.parseString("""
             [{"from_button_id":"button.menu_select","to_button_id":"button.menu_exit","mapping_type":"pressed"},
              {"from_button_id":"button.menu_secondary_select","to_button_id":"button.menu_exit","mapping_type":"pressed","ignored":true}]
             """));
@@ -328,19 +330,19 @@ final class NativeContainerGeometryTest {
         props.addProperty("inventory_slot", 0);
         final var button = new NativeUiScene.Node("button", "button", props, List.of(), Integer.MIN_VALUE);
         final var ownerProps = new JsonObject();
-        ownerProps.add("size", com.google.gson.JsonParser.parseString("[18,18]"));
+        ownerProps.add("size", JsonParser.parseString("[18,18]"));
         final var owner = new NativeUiScene.Node("cell", "input_panel", ownerProps, List.of(button), Integer.MIN_VALUE);
         final var solver = new NativeUiLayout(_ -> new NativeUiLayout.Size(200, 20));
-        final var box = solver.layout(owner, 18, 18, java.util.Map.of());
+        final var box = solver.layout(owner, 18, 18, Map.of());
         assertEquals(18, box.children().getFirst().bounds().width());
         assertEquals(18, box.children().getFirst().bounds().height());
-        props.add("size", com.google.gson.JsonParser.parseString("[12,16]"));
-        final var explicit = solver.layout(owner, 18, 18, java.util.Map.of());
+        props.add("size", JsonParser.parseString("[12,16]"));
+        final var explicit = solver.layout(owner, 18, 18, Map.of());
         assertEquals(12, explicit.children().getFirst().bounds().width());
         assertEquals(16, explicit.children().getFirst().bounds().height());
         props.remove("inventory_actions");
         props.remove("size");
-        final var ordinary = solver.layout(owner, 18, 18, java.util.Map.of());
+        final var ordinary = solver.layout(owner, 18, 18, Map.of());
         assertEquals(18, ordinary.children().getFirst().bounds().width());
         assertEquals(18, ordinary.children().getFirst().bounds().height());
     }
@@ -352,7 +354,7 @@ final class NativeContainerGeometryTest {
         props.addProperty("inventory_slot", 0);
         props.addProperty("anchor_from", "top_left");
         props.addProperty("anchor_to", "top_left");
-        final var track = com.google.gson.JsonParser.parseString("""
+        final var track = JsonParser.parseString("""
             {"anim_type":"size","from":[0,0],"to":[40,20],"duration":1,"play_event":"screen.entrance_push"}
             """).getAsJsonObject();
         final var program = new JsonObject();
@@ -364,16 +366,16 @@ final class NativeContainerGeometryTest {
         program.add("tracks", tracks);
         props.add("animation_program", program);
         final var scene = new NativeUiScene.Node("slot", "button", props, List.of(), Integer.MIN_VALUE);
-        final var lifecycle = new com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle(scene);
+        final var lifecycle = new NativeUiAnimationLifecycle(scene);
         final var animations = lifecycle.animations();
         animations.event(scene, "screen.entrance_push", 0);
         final var solver = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0), animations);
-        final var initial = solver.layout(scene, 100, 100, java.util.Map.of());
+        final var initial = solver.layout(scene, 100, 100, Map.of());
         final var empty = new NativeContainerGeometry(NativeUiPresentation.draws(initial, _ -> false, node -> animations.opacityAt(node, 0)), 1);
         assertDoesNotThrow(() -> empty.requireComplete(1));
         assertEquals(-1, empty.hovered(0, 0));
         lifecycle.advance(500_000_000);
-        final var expanded = solver.layout(scene, 100, 100, java.util.Map.of());
+        final var expanded = solver.layout(scene, 100, 100, Map.of());
         final var geometry = new NativeContainerGeometry(NativeUiPresentation.draws(expanded, _ -> false, node -> animations.opacityAt(node, 500_000_000)), 1);
         assertEquals(0, geometry.hovered(19, 9));
         assertEquals(-1, geometry.hovered(21, 9));
@@ -417,7 +419,7 @@ final class NativeContainerGeometryTest {
                 case 0 -> props.addProperty("inventory_slot", 0);
                 case 1 -> { mapping.addProperty("consume_event", false); props.getAsJsonArray("button_mappings").set(0, mapping.deepCopy()); }
                 case 2 -> { mapping.addProperty("mapping_type", "global"); props.getAsJsonArray("button_mappings").set(0, mapping.deepCopy()); }
-                case 3 -> props.getAsJsonArray("button_mappings").add(com.google.gson.JsonParser.parseString("""
+                case 3 -> props.getAsJsonArray("button_mappings").add(JsonParser.parseString("""
                     {"from_button_id":"button.menu_select","to_button_id":"button.drop_one","mapping_type":"pressed"}
                     """));
                 case 4 -> { mapping.addProperty("from_button_id", "button.menu_secondary_select");
@@ -448,7 +450,7 @@ final class NativeContainerGeometryTest {
         final var props = new JsonObject();
         props.addProperty("recipe_id", id);
         props.addProperty("collection", "recipe_book");
-        final var mappings = com.google.gson.JsonParser.parseString("""
+        final var mappings = JsonParser.parseString("""
             [{"from_button_id":"button.menu_select","to_button_id":"button.recipe_select","mapping_type":"pressed"},
              {"from_button_id":"button.menu_secondary_select","to_button_id":"button.recipe_secondary","mapping_type":"pressed"}]
             """).getAsJsonArray();

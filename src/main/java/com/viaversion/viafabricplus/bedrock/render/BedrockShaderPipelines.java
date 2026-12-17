@@ -14,6 +14,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** Shader-pack equivalents for native pipelines, independent of an installed shader mod. */
 public final class BedrockShaderPipelines {
@@ -47,7 +48,7 @@ public final class BedrockShaderPipelines {
     }
 
     /** Scope nested program lookups to their actual native pipeline, including cached Iris overrides. */
-    public static <T> T compiling(final RenderPipeline pipeline, final java.util.function.Supplier<T> action) {
+    public static <T> T compiling(final RenderPipeline pipeline, final Supplier<T> action) {
         final RenderPipeline previous = COMPILING.get();
         COMPILING.set(pipeline);
         try { return action.get(); }

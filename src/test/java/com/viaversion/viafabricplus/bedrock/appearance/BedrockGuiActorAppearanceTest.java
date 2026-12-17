@@ -7,7 +7,9 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -64,7 +66,7 @@ final class BedrockGuiActorAppearanceTest {
     void resolvesEveryLicensedNpcVariantWithItsNativeGeometryTextureAndMaterial() throws Exception {
         final var library = BedrockBuiltinAssets.load().library();
         final var appearance = BedrockGuiActorAppearance.load(library, "minecraft:npc");
-        final var selected = new java.util.HashSet<String>();
+        final var selected = new HashSet<String>();
         try (final var context = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID())) {
             for (int variant = 0; variant < 60; variant++) {
                 final var frame = sample(context, appearance, variant / 60F, variant);
@@ -84,7 +86,7 @@ final class BedrockGuiActorAppearanceTest {
         context.camera(12, -8);
         return context.scoped(() -> {
             try { return appearance.sample(seconds, null, variant, 12, -8); }
-            catch (final IOException error) { throw new java.io.UncheckedIOException(error); }
+            catch (final IOException error) { throw new UncheckedIOException(error); }
         });
     }
 

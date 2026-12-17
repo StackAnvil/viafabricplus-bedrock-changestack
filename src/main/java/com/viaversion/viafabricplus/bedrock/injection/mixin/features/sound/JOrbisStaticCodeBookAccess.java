@@ -11,14 +11,14 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(targets = "com.jcraft.jorbis.StaticCodeBook", remap = false)
 public interface JOrbisStaticCodeBookAccess {
     @Accessor("entries")
-    int bedrock$entries();
+    int viaFabricPlusBedrock$entries();
 
     @Accessor("entries")
-    void bedrock$setEntries(int entries);
+    void viaFabricPlusBedrock$setEntries(int entries);
 
     @Accessor("maptype")
-    int bedrock$mapType();
+    int viaFabricPlusBedrock$mapType();
 
     @Accessor("lengthlist")
-    void bedrock$setLengthList(int[] lengths);
+    void viaFabricPlusBedrock$setLengthList(int[] lengths);
 }

@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.util.RandomSource;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -102,7 +103,7 @@ final class BedrockExplicitBindingsTest {
     private static void assertVertices(final BedrockAnimatedModel model, final List<ModelPart> path,
                                        final ModelPart bone, final Matrix4f expectedBone) {
         final var cubePart = bone.getChild("cube_0");
-        final var cube = cubePart.getRandomCube(net.minecraft.util.RandomSource.create());
+        final var cube = cubePart.getRandomCube(RandomSource.create());
         final var expected = new Matrix4f(expectedBone).m30(expectedBone.m30() / 16F)
                 .m31(expectedBone.m31() / 16F).m32(expectedBone.m32() / 16F)
                 .translate(cubePart.x / 16F, cubePart.y / 16F, cubePart.z / 16F)

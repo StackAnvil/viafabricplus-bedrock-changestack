@@ -5,14 +5,18 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Appearance;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Persona;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 import io.netty.buffer.Unpooled;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.model.SkinType;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,7 +33,7 @@ final class BedrockSkinChangeTest {
         final BufferedImage capeImage = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
         skinImage.setRGB(1, 2, 0xFF1A2B3C);
         capeImage.setRGB(3, 4, 0xFF4D5E6F);
-        final Appearance appearance = new Appearance(Selection.CUSTOM, true, skinImage, capeImage, "skin", "cape", null, new BedrockClassicOptions(java.util.Map.of("move.arms", "animation.player.move.arms.zombie"), java.util.Map.of("hide_armor", true)), null);
+        final Appearance appearance = new Appearance(Selection.CUSTOM, true, skinImage, capeImage, "skin", "cape", null, new BedrockClassicOptions(Map.of("move.arms", "animation.player.move.arms.zombie"), Map.of("hide_armor", true)), null);
 
         final var skin = appearance.skinData("{}");
         final var bytes = Unpooled.buffer();
@@ -42,7 +46,7 @@ final class BedrockSkinChangeTest {
             assertTrue(decoded.capeOnClassic());
             assertFalse(decoded.persona());
             assertTrue(decoded.animations().isEmpty());
-            assertEquals(appearance.classicOptions(), BedrockClassicOptions.read(com.google.gson.JsonParser.parseString(decoded.skinResourcePatch()).getAsJsonObject()));
+            assertEquals(appearance.classicOptions(), BedrockClassicOptions.read(JsonParser.parseString(decoded.skinResourcePatch()).getAsJsonObject()));
             assertEquals(0, bytes.readableBytes());
         } finally {
             bytes.release();
@@ -66,10 +70,10 @@ final class BedrockSkinChangeTest {
         atlas.setRGB(2, 3, 0xFF356789);
         final Persona persona = new Persona("{\"minecraft:geometry\":[]}",
             "{\"geometry\":{\"default\":\"geometry.test\"}}", "profile-hash", "slim", "#ff2474a8", new BedrockPersonaProfile(List.of(
-                new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceData("piece", "Hair", UUID.randomUUID().toString(), true, "")),
-                List.of(new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceTintData("Hair",
+                new SkinData.PersonaPieceData("piece", "Hair", UUID.randomUUID().toString(), true, "")),
+                List.of(new SkinData.PersonaPieceTintData("Hair",
                     List.of("#ff112233", "#0", "#0", "#0")))), List.of(
-                    new net.raphimc.viabedrock.protocol.model.SkinData.AnimationData(
+                    new SkinData.AnimationData(
                         new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB), 1, 2, 1)));
         final Appearance appearance = new Appearance(Selection.PERSONA, true, atlas, null, "account-skin", "", null, BedrockClassicOptions.EMPTY, persona);
 
@@ -102,7 +106,7 @@ final class BedrockSkinChangeTest {
         final String geometry = BedrockVanillaSkins.geometry().toString();
         for (final String identifier : List.of("geometry.humanoid.custom", "geometry.humanoid.customSlim")) {
             final var model = BedrockClassicModel.read(geometry, identifier);
-            final var decoded = org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(model.geometry()).getFirst();
+            final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
             assertFalse(decoded.getParents().isEmpty());
         }
     }

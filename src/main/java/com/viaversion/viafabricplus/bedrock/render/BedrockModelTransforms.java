@@ -21,16 +21,16 @@ public final class BedrockModelTransforms {
      * binding instead of being looked up in a shared synchronized weak map.
      */
     public interface Bound {
-        Object stackanvil$transformBinding();
+        Object viaFabricPlusBedrock$transformBinding();
 
-        void stackanvil$transformBinding(Object binding);
+        void viaFabricPlusBedrock$transformBinding(Object binding);
     }
 
     /** Parts created without the client mixins, such as in tests. */
     private static final Map<ModelPart, Binding> UNBOUND = Collections.synchronizedMap(new WeakHashMap<>());
 
     private static void bind(final ModelPart part, final Binding binding) {
-        if ((Object) part instanceof Bound bound) bound.stackanvil$transformBinding(binding);
+        if ((Object) part instanceof Bound bound) bound.viaFabricPlusBedrock$transformBinding(binding);
         else UNBOUND.put(part, binding);
     }
     private static final ThreadLocal<Frame> FRAME = new ThreadLocal<>();
@@ -81,7 +81,7 @@ public final class BedrockModelTransforms {
     }
 
     private static Binding binding(final ModelPart part) {
-        return (Object) part instanceof Bound bound ? (Binding) bound.stackanvil$transformBinding() : UNBOUND.get(part);
+        return (Object) part instanceof Bound bound ? (Binding) bound.viaFabricPlusBedrock$transformBinding() : UNBOUND.get(part);
     }
 
     private record Binding(WeakReference<BedrockAnimatedModel> owner, boolean root) {

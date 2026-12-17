@@ -4,10 +4,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.lwjgl.system.MemoryStack;
@@ -76,8 +81,8 @@ final class BedrockActorGlintGpuTest {
                         glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, 44, GL_STREAM_READ);
                         glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, output);
                         final var result = stack.mallocFloat(11);
-                        final var shades = new java.util.HashSet<Float>();
-                        final var lights = new java.util.HashSet<Float>();
+                        final var shades = new HashSet<Float>();
+                        final var lights = new HashSet<Float>();
                         glEnable(GL_RASTERIZER_DISCARD);
                         for (final int[] uv : new int[][] {{0, 0}, {8, 8}, {16, 24}, {31, 55}, {120, 200}, {240, 240}, {-8, 8}, {248, 256}}) {
                             glVertexAttribI2i(4, uv[0], uv[1]);
@@ -261,7 +266,7 @@ final class BedrockActorGlintGpuTest {
     }
 
     private static void texture(final int program, final String name, final int texture, final int unit,
-                                final java.nio.FloatBuffer pixels, final int width) {
+                                final FloatBuffer pixels, final int width) {
         glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, texture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
@@ -294,9 +299,9 @@ final class BedrockActorGlintGpuTest {
     }
 
     private static String expand(final String source) {
-        final var pattern = java.util.regex.Pattern.compile("#include <([^:>]+):([^>]+)>");
+        final var pattern = Pattern.compile("#include <([^:>]+):([^>]+)>");
         final var matcher = pattern.matcher(source);
-        return matcher.replaceAll(match -> java.util.regex.Matcher.quoteReplacement(expand(resource(
+        return matcher.replaceAll(match -> Matcher.quoteReplacement(expand(resource(
                 "/assets/" + match.group(1) + "/shaders/include/" + match.group(2)))));
     }
 
@@ -304,7 +309,7 @@ final class BedrockActorGlintGpuTest {
         try (final var input = BedrockActorGlintGpuTest.class.getResourceAsStream(path)) {
             assertNotNull(input, path);
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException error) { throw new java.io.UncheckedIOException(error); }
+        } catch (IOException error) { throw new UncheckedIOException(error); }
     }
 
     private static int program(final String vertex, final String fragment, final String... outputs) {

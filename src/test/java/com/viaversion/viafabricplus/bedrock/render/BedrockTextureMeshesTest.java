@@ -5,9 +5,13 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 import java.util.Map;
+import net.minecraft.util.RandomSource;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -34,11 +38,11 @@ final class BedrockTextureMeshesTest {
         final var part = BedrockGeometry.animatedModel(model, Map.of()).model().root()
                 .getChild("rightitem").getChild("cube_0");
         assertFalse(part.isEmpty());
-        final var renderedCube = part.getRandomCube(net.minecraft.util.RandomSource.create(0));
+        final var renderedCube = part.getRandomCube(RandomSource.create(0));
         assertEquals(6, renderedCube.polygons.length);
         assertEquals((float) Math.toRadians(90), part.xRot, 0.00001F);
         assertEquals((float) Math.toRadians(-49), part.zRot, 0.00001F);
-        assertTrue(java.util.Arrays.stream(renderedCube.polygons)
+        assertTrue(Arrays.stream(renderedCube.polygons)
                 .allMatch(face -> face.vertices().length == 4));
         assertTrue(source.getAsJsonArray("bones").get(0).getAsJsonObject().has("texture_meshes"));
     }
@@ -75,12 +79,12 @@ final class BedrockTextureMeshesTest {
                 new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)));
     }
 
-    private static org.cube.converter.model.impl.bedrock.BedrockGeometryModel materialize(
-            final com.viaversion.viaversion.libs.gson.JsonObject source, final BufferedImage image) {
+    private static BedrockGeometryModel materialize(
+            final JsonObject source, final BufferedImage image) {
         return BedrockTextureMeshes.materialize(source, image, "textures/items/test", Map.of("default", "textures/items/test"));
     }
 
-    private static com.viaversion.viaversion.libs.gson.JsonObject geometry(final String mesh) {
+    private static JsonObject geometry(final String mesh) {
         return JsonParser.parseString("{\"description\":{\"identifier\":\"geometry.sprite\",\"texture_width\":16,\"texture_height\":16},"
                 + "\"bones\":[{\"name\":\"rightitem\",\"texture_meshes\":[" + mesh + "]}]}").getAsJsonObject();
     }

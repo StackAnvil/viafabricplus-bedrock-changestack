@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
 /** Image-component RGBA, kept unclamped during native animation interpolation. */
@@ -33,7 +34,7 @@ record NativeUiColor(float red, float green, float blue, float alpha) {
         return new NativeUiColor(channel(channels, 0), channel(channels, 1), channel(channels, 2), channel(channels, 3));
     }
 
-    private static float channel(final com.google.gson.JsonArray values, final int index) {
+    private static float channel(final JsonArray values, final int index) {
         if (index >= values.size() || values.get(index).isJsonNull()) return 1;
         final float channel = values.get(index).getAsFloat();
         if (!Float.isFinite(channel)) throw new IllegalArgumentException("Non-finite native UI color");

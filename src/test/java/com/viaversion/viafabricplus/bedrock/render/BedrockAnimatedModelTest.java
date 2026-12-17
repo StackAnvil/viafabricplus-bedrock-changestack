@@ -9,6 +9,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 
 import net.minecraft.world.entity.HumanoidArm;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -44,7 +45,7 @@ final class BedrockAnimatedModelTest {
               "bones":[{"name":"item","pivot":[0,0,0],"cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]}]}
             """).getFirst();
         final var item = BedrockGeometry.animatedModel(geometry, Map.of());
-        final var owner = new org.joml.Matrix4f().translation(5, 9, 1).rotateZ((float) Math.PI / 2);
+        final var owner = new Matrix4f().translation(5, 9, 1).rotateZ((float) Math.PI / 2);
         item.pose(Map.of());
         item.bind(Map.of(), Map.of("rightitem", owner), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "rightItem")));
         final var matrix = item.drawingMatrices().get(item.model().root().getChild("item"));
@@ -56,7 +57,7 @@ final class BedrockAnimatedModelTest {
         assertEquals(0, direction.x, .00001F);
         assertEquals(1, direction.y, .00001F);
         item.pose(Map.of());
-        item.bind(Map.of(), Map.of("leftitem", new org.joml.Matrix4f().translation(-5,9,1)), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "leftItem")));
+        item.bind(Map.of(), Map.of("leftitem", new Matrix4f().translation(-5,9,1)), new BedrockAttachableBindings.Resolved(Set.of("item"), Map.of("item", "leftItem")));
         assertEquals(-5F / 16F, item.drawingMatrices().get(item.model().root().getChild("item")).m30(), .00001F);
     }
 

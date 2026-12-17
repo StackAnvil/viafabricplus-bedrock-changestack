@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
@@ -49,7 +50,7 @@ final class BedrockPlayerCommandResourcesTest {
                 "animations/player.json", """
                         {"animations":{"animation.pose":{"loop":true,"bones":{"arm":{"rotation":[17,0,0]}}}}}
                         """.getBytes(StandardCharsets.UTF_8));
-        final Map<String, byte[]> builtinFiles = new java.util.LinkedHashMap<>();
+        final Map<String, byte[]> builtinFiles = new LinkedHashMap<>();
         files.forEach((path, bytes) -> builtinFiles.put("library/vanilla/" + path, bytes));
         return BedrockEntityResources.merge(BedrockResourceLibrary.read(builtinFiles),
                 server ? List.of(new NativeActorLibrary.Layer(true, files)) : List.of(), "minecraft:player");

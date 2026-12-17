@@ -8,5 +8,5 @@ package com.viaversion.viafabricplus.bedrock.injection.access;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorRenderer;
 
 public interface IBedrockGuiActorRenderer {
-    BedrockGuiActorRenderer stackanvil$guiActorRenderer();
+    BedrockGuiActorRenderer viaFabricPlusBedrock$guiActorRenderer();
 }

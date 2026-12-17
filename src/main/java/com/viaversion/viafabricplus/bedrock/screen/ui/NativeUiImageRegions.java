@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonElement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -68,7 +69,7 @@ public final class NativeUiImageRegions {
         final float[] sides = new float[4];
         if (slice.isJsonArray() && slice.getAsJsonArray().size() == 4) {
             for (int i = 0; i < 4; i++) sides[i] = slice.getAsJsonArray().get(i).getAsFloat();
-        } else if (slice.isJsonPrimitive() && slice.getAsJsonPrimitive().isNumber()) java.util.Arrays.fill(sides, slice.getAsFloat());
+        } else if (slice.isJsonPrimitive() && slice.getAsJsonPrimitive().isNumber()) Arrays.fill(sides, slice.getAsFloat());
         for (final float side : sides) if (!Float.isFinite(side) || side < 0 || side > 16384)
             throw new IllegalArgumentException("Invalid native UI nine-slice");
         if (width == 0) { sides[0] = 0; sides[2] = 0; }

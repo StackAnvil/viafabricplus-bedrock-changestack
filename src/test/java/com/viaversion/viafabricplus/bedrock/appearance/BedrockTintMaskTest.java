@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 final class BedrockTintMaskTest {
@@ -28,7 +29,7 @@ final class BedrockTintMaskTest {
                 }
             assertThrows(
                     IOException.class,
-                    () -> BedrockPersonaSources.tga(java.util.Arrays.copyOf(bytes.array(), 25)));
+                    () -> BedrockPersonaSources.tga(Arrays.copyOf(bytes.array(), 25)));
         }
     }
 
@@ -53,7 +54,7 @@ final class BedrockTintMaskTest {
                 IOException.class,
                 () ->
                         BedrockPersonaSources.tga(
-                                java.util.Arrays.copyOf(bytes.array(), bytes.capacity() - 1)));
+                                Arrays.copyOf(bytes.array(), bytes.capacity() - 1)));
         bytes.put(27, (byte) 0x82);
         assertThrows(IOException.class, () -> BedrockPersonaSources.tga(bytes.array()));
     }

@@ -1,8 +1,12 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import java.io.IOException;
+import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,13 +44,13 @@ final class BedrockActorMaterialsGpuTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_MASKED_MATERIALS", matches = ".+")
     void retainsGuiCoverageWithoutReusingTextureAlphaAsOpacity() throws IOException {
-        final var cases = new com.google.gson.JsonArray();
+        final var cases = new JsonArray();
         for (final String variable : new String[] {"STACKANVIL_NATIVE_ACTOR_MATERIALS", "STACKANVIL_NATIVE_MASKED_MATERIALS"}) {
             final var controls = JsonParser.parseString(Files.readString(Path.of(System.getenv(variable))))
                     .getAsJsonObject().getAsJsonArray("cases");
             for (final var element : controls) for (final float opacity : new float[] {0F, .25F, 1F}) {
                 final var control = element.getAsJsonObject().deepCopy();
-                control.getAsJsonArray("vertex").set(3, new com.google.gson.JsonPrimitive(opacity));
+                control.getAsJsonArray("vertex").set(3, new JsonPrimitive(opacity));
                 cases.add(control);
             }
         }
@@ -60,7 +64,7 @@ final class BedrockActorMaterialsGpuTest {
                 Path.of(System.getenv("STACKANVIL_NATIVE_TINT_MATERIALS")))).getAsJsonObject();
         final var cases = reference.getAsJsonArray("cases");
         assertEquals(1344, cases.size());
-        final var writes = new com.google.gson.JsonArray();
+        final var writes = new JsonArray();
         for (final var sample : cases) {
             writes.add(sample);
             final var noAlpha = sample.getAsJsonObject().deepCopy();
@@ -70,15 +74,15 @@ final class BedrockActorMaterialsGpuTest {
         EglTestContext.run(() -> verify(writes));
     }
 
-    private static void verify(final com.google.gson.JsonArray cases) {
+    private static void verify(final JsonArray cases) {
         verify(cases, false);
     }
 
-    private static void verify(final com.google.gson.JsonArray cases, final boolean gui) {
+    private static void verify(final JsonArray cases, final boolean gui) {
         final int vao = glGenVertexArrays(), framebuffer = glGenFramebuffers();
         final int color = glGenTextures(), depth = glGenTextures(), source = glGenTextures(), secondary = glGenTextures();
         final int fog = glGenBuffers(), dynamic = glGenBuffers(), tint = glGenBuffers();
-        final var programs = new HashMap<com.mojang.blaze3d.pipeline.RenderPipeline, Integer>();
+        final var programs = new HashMap<RenderPipeline, Integer>();
         try {
             glBindVertexArray(vao);
             glBindTexture(GL_TEXTURE_2D, color);
@@ -176,7 +180,7 @@ final class BedrockActorMaterialsGpuTest {
     }
 
     private static void buffer(final int program, final String name, final int buffer, final int binding,
-                               final java.nio.FloatBuffer bytes) {
+                               final FloatBuffer bytes) {
         glBindBuffer(GL_UNIFORM_BUFFER, buffer);
         glBufferData(GL_UNIFORM_BUFFER, bytes, GL_STATIC_DRAW);
         glBindBufferBase(GL_UNIFORM_BUFFER, binding, buffer);
@@ -194,7 +198,7 @@ final class BedrockActorMaterialsGpuTest {
         glUniform4f(glGetUniformLocation(program, name), value[0], value[1], value[2], value[3]);
     }
 
-    static int program(final com.mojang.blaze3d.pipeline.RenderPipeline pipeline) {
+    static int program(final RenderPipeline pipeline) {
         final String vertex = """
                 #version 330
                 #extension GL_ARB_separate_shader_objects : require

@@ -25,6 +25,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockMarketplaceTransac
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -1389,7 +1390,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                 .select(BedrockAppearanceStore.accountId(account), Selection.STEVE);
             this.characterSelected = false;
             this.prepareCharacter(account);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             this.saving = false;
             this.modelFailed = true;
             ViaFabricPlusBedrock.impl().logger().warn("Could not retire the previous account character", e);
@@ -1428,7 +1429,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                             }
                         }));
                     }
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     this.modelFailed = true;
                     ViaFabricPlusBedrock.impl().logger().warn("Could not save the account character", e);
                 } catch (RuntimeException e) {
@@ -1502,7 +1503,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
                             .select(BedrockAppearanceStore.accountId(account), Selection.STEVE);
                         this.modelFailed = true;
                     }
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     this.characterSelected = false;
                     ViaFabricPlusBedrock.impl().logger().warn("Could not load selected Bedrock character model", e);
                 }

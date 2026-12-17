@@ -26,49 +26,49 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(PreparedRenderType.class)
 public abstract class MixinBedrockActorPreparedRenderType implements IBedrockActorPreparedRenderType {
     @Unique
-    private GpuBufferSlice bedrock$glint;
+    private GpuBufferSlice viaFabricPlusBedrock$glint;
 
     @Unique
-    private GpuBufferSlice bedrock$tint;
+    private GpuBufferSlice viaFabricPlusBedrock$tint;
 
     @Unique
-    private BedrockActorTint bedrock$sampledTint;
+    private BedrockActorTint viaFabricPlusBedrock$sampledTint;
 
     @Unique
-    private GpuBufferSlice bedrock$pattern;
+    private GpuBufferSlice viaFabricPlusBedrock$pattern;
 
     @Unique
-    private BedrockActorPattern bedrock$sampledPattern;
+    private BedrockActorPattern viaFabricPlusBedrock$sampledPattern;
 
     @Override
-    public void bedrock$pattern(final GpuBufferSlice slice, final BedrockActorPattern pattern) {
-        this.bedrock$pattern = slice;
-        this.bedrock$sampledPattern = pattern;
+    public void viaFabricPlusBedrock$pattern(final GpuBufferSlice slice, final BedrockActorPattern pattern) {
+        this.viaFabricPlusBedrock$pattern = slice;
+        this.viaFabricPlusBedrock$sampledPattern = pattern;
     }
 
     @Override
-    public void bedrock$tint(final GpuBufferSlice slice, final BedrockActorTint tint) {
-        this.bedrock$tint = slice;
-        this.bedrock$sampledTint = tint;
+    public void viaFabricPlusBedrock$tint(final GpuBufferSlice slice, final BedrockActorTint tint) {
+        this.viaFabricPlusBedrock$tint = slice;
+        this.viaFabricPlusBedrock$sampledTint = tint;
     }
 
     @WrapMethod(method = "draw")
-    private void bedrock$scopeTint(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
+    private void viaFabricPlusBedrock$scopeTint(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
                                   final RenderPipeline pipeline, final Operation<Void> original) {
-        BedrockShaderPattern.bind(this.bedrock$sampledPattern,
-                () -> BedrockShaderTint.bind(this.bedrock$sampledTint, () -> original.call(info, pass, pipeline)));
+        BedrockShaderPattern.bind(this.viaFabricPlusBedrock$sampledPattern,
+                () -> BedrockShaderTint.bind(this.viaFabricPlusBedrock$sampledTint, () -> original.call(info, pass, pipeline)));
     }
 
     @Override
-    public void bedrock$glint(final GpuBufferSlice slice) {
-        this.bedrock$glint = slice;
+    public void viaFabricPlusBedrock$glint(final GpuBufferSlice slice) {
+        this.viaFabricPlusBedrock$glint = slice;
     }
 
     @Inject(method = "draw", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;bindDefaultUniforms(Lcom/mojang/renderpearl/api/commands/RenderPass;)V", shift = At.Shift.AFTER))
-    private void bedrock$bindMaterialUniforms(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
+    private void viaFabricPlusBedrock$bindMaterialUniforms(final StagedVertexBuffer.ExecuteInfo info, final RenderPass pass,
                                   final RenderPipeline pipeline, final CallbackInfo ci) {
-        if (this.bedrock$glint != null) pass.setUniform("BedrockGlintInfo", this.bedrock$glint);
-        if (this.bedrock$tint != null) pass.setUniform("BedrockTintInfo", this.bedrock$tint);
-        if (this.bedrock$pattern != null) pass.setUniform("BedrockPatternInfo", this.bedrock$pattern);
+        if (this.viaFabricPlusBedrock$glint != null) pass.setUniform("BedrockGlintInfo", this.viaFabricPlusBedrock$glint);
+        if (this.viaFabricPlusBedrock$tint != null) pass.setUniform("BedrockTintInfo", this.viaFabricPlusBedrock$tint);
+        if (this.viaFabricPlusBedrock$pattern != null) pass.setUniform("BedrockPatternInfo", this.viaFabricPlusBedrock$pattern);
     }
 }

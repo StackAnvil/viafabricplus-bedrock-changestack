@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import org.cube.converter.data.bedrock.BedrockEntityData;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import org.redlance.mocha.runtime.value.Value;
 
 /** Evaluates the server's player controller graph using one actor-local variable scope. */
 public final class BedrockPlayerControllers {
@@ -186,7 +187,7 @@ public final class BedrockPlayerControllers {
         this.molang.value(program);
     }
 
-    private org.redlance.mocha.runtime.value.Value value(final BedrockMolang molang, final String expression) throws IOException {
+    private Value value(final BedrockMolang molang, final String expression) throws IOException {
         BedrockMolang.Program program = this.programs.get(expression);
         if (program == null) {
             program = BedrockMolang.Program.parse(new JsonPrimitive(expression), 0);

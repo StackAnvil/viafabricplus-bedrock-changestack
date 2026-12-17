@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.npc;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonArray;
@@ -69,7 +70,7 @@ final class BedrockNpcConversationTest {
         assertThrows(IllegalArgumentException.class, () -> BedrockNpcScene.parse("viabedrock:npc/2", valid, null));
         assertThrows(IllegalArgumentException.class, () -> scene(1, 256));
         assertThrows(IllegalArgumentException.class, () -> scene(1, -2));
-        final var document = com.google.gson.JsonParser.parseString(valid).getAsJsonObject();
+        final var document = JsonParser.parseString(valid).getAsJsonObject();
         final var link = document.getAsJsonObject("root").getAsJsonArray("children").get(1).getAsJsonObject();
         for (final String uri : List.of("file:///tmp/probe", "javascript:alert(1)", "https:relative")) {
             link.addProperty("url", uri);

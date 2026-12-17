@@ -10,8 +10,10 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
@@ -26,7 +28,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     private static final ThreadLocal<Boolean> PICTURE = ThreadLocal.withInitial(() -> false);
     private static final Map<EntityRenderState, BedrockGuiActorContext> FRAMES = new WeakHashMap<>();
     private final UUID actor, lifetime;
-    private final Map<String, Object> resources = new java.util.HashMap<>();
+    private final Map<String, Object> resources = new HashMap<>();
     private Object resourceGeneration;
     private final BedrockEmotePlayback.GuiPlayback emote = new BedrockEmotePlayback.GuiPlayback();
     private final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
@@ -69,7 +71,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     }
 
     public boolean owns(final UUID actor, final UUID lifetime) {
-        return this.actor.equals(actor) && java.util.Objects.equals(this.lifetime, lifetime);
+        return this.actor.equals(actor) && Objects.equals(this.lifetime, lifetime);
     }
 
     public void opacity(final float opacity) {

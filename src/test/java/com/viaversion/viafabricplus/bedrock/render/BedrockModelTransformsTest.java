@@ -12,7 +12,9 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import java.util.Map;
 import net.minecraft.client.model.geom.ModelPart;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -35,14 +37,14 @@ final class BedrockModelTransformsTest {
 
             final var poses = new PoseStack();
             poses.translate(1, 2, 3);
-            poses.rotate(new org.joml.Quaternionf().rotationY(.8F));
+            poses.rotate(new Quaternionf().rotationY(.8F));
             poses.scale(2, 3, 4);
             final var base = new Matrix4f(poses.last().pose());
             BedrockModelTransforms.visit(root, poses, () -> {
                 apply(root, poses); apply(parent, poses); apply(child, poses);
                 assertTrue(new Matrix4f(base).mul(expected).equals(poses.last().pose(), .000005F));
                 final var normal = poses.last().normal().transform(new Vector3f(0, 1, 0)).normalize();
-                final var expectedNormal = new Matrix4f(base).mul(expected).normal(new org.joml.Matrix3f())
+                final var expectedNormal = new Matrix4f(base).mul(expected).normal(new Matrix3f())
                         .transform(new Vector3f(0, 1, 0)).normalize();
                 assertEquals(0, normal.distance(expectedNormal), .000001F);
             });

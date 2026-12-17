@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
@@ -60,7 +61,7 @@ public final class BedrockGeometry {
     }
 
     public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry) {
-        return entityModel(geometry, geometry.getParents().stream().map(parent -> parent.getName()).collect(java.util.stream.Collectors.toSet()));
+        return entityModel(geometry, geometry.getParents().stream().map(parent -> parent.getName()).collect(Collectors.toSet()));
     }
 
     public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry, final Set<String> bones) {

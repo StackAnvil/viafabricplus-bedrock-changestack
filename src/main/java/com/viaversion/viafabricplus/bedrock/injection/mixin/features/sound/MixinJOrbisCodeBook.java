@@ -20,11 +20,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "com.jcraft.jorbis.CodeBook", remap = false)
 public abstract class MixinJOrbisCodeBook {
     @Inject(method = "init_decode", at = @At("HEAD"))
-    private void bedrock$admitEmptyCodebook(@Coerce final Object book, final CallbackInfoReturnable<Integer> cir) {
+    private void viaFabricPlusBedrock$admitEmptyCodebook(@Coerce final Object book, final CallbackInfoReturnable<Integer> cir) {
         final var codebook = (JOrbisStaticCodeBookAccess) book;
-        if (codebook.bedrock$entries() == 0 && codebook.bedrock$mapType() == 0) {
-            codebook.bedrock$setEntries(1);
-            codebook.bedrock$setLengthList(new int[1]);
+        if (codebook.viaFabricPlusBedrock$entries() == 0 && codebook.viaFabricPlusBedrock$mapType() == 0) {
+            codebook.viaFabricPlusBedrock$setEntries(1);
+            codebook.viaFabricPlusBedrock$setLengthList(new int[1]);
         }
     }
 }

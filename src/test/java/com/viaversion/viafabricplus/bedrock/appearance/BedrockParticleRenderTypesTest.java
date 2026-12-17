@@ -11,6 +11,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -60,7 +61,7 @@ final class BedrockParticleRenderTypesTest {
             for (int i = 0; i < stages.size(); i++) {
                 final RenderPipeline stage = stages.get(i), template = expected.get(i);
                 assertEquals(template.getColorTargetStates(), stage.getColorTargetStates());
-                assertEquals(java.util.Set.copyOf(template.getBindGroupLayouts()), java.util.Set.copyOf(stage.getBindGroupLayouts()));
+                assertEquals(Set.copyOf(template.getBindGroupLayouts()), Set.copyOf(stage.getBindGroupLayouts()));
                 assertEquals(template.getVertexFormatBindings(), stage.getVertexFormatBindings());
                 assertEquals(template.getDepthStencilState().depthTest(), stage.getDepthStencilState().depthTest());
                 assertFalse(stage.getDepthStencilState().writeDepth());

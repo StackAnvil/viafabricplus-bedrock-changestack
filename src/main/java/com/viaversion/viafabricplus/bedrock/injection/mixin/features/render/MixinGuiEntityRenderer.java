@@ -13,6 +13,7 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeEquipmentPreview;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
@@ -47,7 +48,7 @@ public abstract class MixinGuiEntityRenderer {
         pose.pushPose();
         try {
             // PIP starts with (width,width,-width); native uses (width,-width,1).
-            BedrockGuiActorContext.correctPose(pose, state.scale(), net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
+            BedrockGuiActorContext.correctPose(pose, state.scale(), Minecraft.getInstance().getWindow().getGuiScale());
             context.scoped(() -> { original.call(state, pose, collector); return null; });
         } finally {
             pose.popPose();

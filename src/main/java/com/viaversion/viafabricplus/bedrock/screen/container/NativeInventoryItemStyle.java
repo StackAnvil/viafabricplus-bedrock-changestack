@@ -35,10 +35,10 @@ public record NativeInventoryItemStyle(float opacity, float lightMultiplier) {
     }
 
     public static void extract(final IBedrockGuiItemStyle graphics, final NativeInventoryItemStyle style, final Runnable extraction) {
-        final var previous = graphics.stackanvil$itemStyle();
-        graphics.stackanvil$itemStyle(style);
+        final var previous = graphics.viaFabricPlusBedrock$itemStyle();
+        graphics.viaFabricPlusBedrock$itemStyle(style);
         try { extraction.run(); }
-        finally { graphics.stackanvil$itemStyle(previous); }
+        finally { graphics.viaFabricPlusBedrock$itemStyle(previous); }
     }
 
     /** Native filtering preserves alpha; the cached premultiplied texture then receives control opacity. */

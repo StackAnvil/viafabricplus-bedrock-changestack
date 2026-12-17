@@ -7,6 +7,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
@@ -81,7 +82,7 @@ final class BedrockClassicCapeTest {
             assertEquals(before.capeId(), store.load("123").capeId());
         }
         final Path manual = this.directory.resolve("manual.png");
-        java.nio.file.Files.write(manual, png(64, 32, 0xFF22CC44));
+        Files.write(manual, png(64, 32, 0xFF22CC44));
         final var override = store.importCape("123", manual);
         store.importPackSkin("123", pack, pack.skins().getFirst(), pack.skins().getFirst().slim());
         assertEquals(override.capeId(), store.load("123").capeId());

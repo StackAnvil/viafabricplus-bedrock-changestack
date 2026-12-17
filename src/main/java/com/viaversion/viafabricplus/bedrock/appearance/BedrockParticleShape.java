@@ -12,6 +12,7 @@ import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.random.RandomGenerator;
 
 import static com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleEffect.evaluated;
@@ -31,7 +32,7 @@ record BedrockParticleShape(Kind kind, List<BedrockMolang.Program> offset,
         JsonObject value = new JsonObject();
         boolean found = false;
         for (final Kind candidate : Kind.values()) {
-            final String name = "minecraft:emitter_shape_" + candidate.name().toLowerCase(java.util.Locale.ROOT);
+            final String name = "minecraft:emitter_shape_" + candidate.name().toLowerCase(Locale.ROOT);
             if (!components.has(name)) continue;
             if (found) throw new IOException("Ambiguous particle shape");
             found = true;

@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
@@ -11,6 +12,7 @@ import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
+import java.util.ArrayDeque;
 import java.util.List;
 
 final class BedrockSkinAnimationTest {
@@ -91,7 +93,7 @@ final class BedrockSkinAnimationTest {
 
     @Test
     void followsBlinkControllerStateBoundariesAndSamplesEachOpenEvaluation() {
-        final var draws = new java.util.ArrayDeque<Double>(List.of(0.5, 1.0, 0.5, 0.0));
+        final var draws = new ArrayDeque<Double>(List.of(0.5, 1.0, 0.5, 0.0));
         final var animation =
                 new BedrockSkinAnimation(
                         new SkinData.AnimationData(
@@ -149,7 +151,7 @@ final class BedrockSkinAnimationTest {
 
     private static BedrockGeometryModel parse(final JsonObject model) {
         final JsonObject data = new JsonObject();
-        final var models = new com.viaversion.viaversion.libs.gson.JsonArray();
+        final var models = new JsonArray();
         models.add(model);
         data.add("minecraft:geometry", models);
         return BedrockGeometryModel.fromJson(data).getFirst();

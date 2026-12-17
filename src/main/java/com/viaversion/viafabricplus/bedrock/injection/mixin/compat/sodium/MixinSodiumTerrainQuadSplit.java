@@ -22,16 +22,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.BlockRenderer", remap = false)
 public abstract class MixinSodiumTerrainQuadSplit {
     @Unique
-    private Direction bedrock$splitFace;
+    private Direction viaFabricPlusBedrock$splitFace;
 
     @Inject(method = "bufferQuad", at = @At("HEAD"))
     private void nativeSplitFace(@Coerce final Object quad, final float[] brightness, @Coerce final Object material, final CallbackInfo ci) {
-        bedrock$splitFace = BedrockTerrainLight.active() ? ((BedrockSodiumQuadFace) quad).sodium$getLightFace() : null;
+        viaFabricPlusBedrock$splitFace = BedrockTerrainLight.active() ? ((BedrockSodiumQuadFace) quad).sodium$getLightFace() : null;
     }
 
     @ModifyArg(method = "bufferQuad", at = @At(value = "INVOKE",
             target = "Lnet/caffeinemc/mods/sodium/client/model/quad/properties/ModelQuadOrientation;getVertexIndex(I)I"))
     private int nativeVertex(final int vertex) {
-        return bedrock$splitFace == null ? vertex : BedrockTerrainLight.quadVertex(bedrock$splitFace, vertex);
+        return viaFabricPlusBedrock$splitFace == null ? vertex : BedrockTerrainLight.quadVertex(viaFabricPlusBedrock$splitFace, vertex);
     }
 }

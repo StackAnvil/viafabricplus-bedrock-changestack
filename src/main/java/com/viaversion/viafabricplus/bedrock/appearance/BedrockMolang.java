@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 
 import net.raphimc.viabedrock.api.util.MoLangEngine;
 import net.raphimc.viabedrock.api.util.MoLangMath;
@@ -37,7 +38,10 @@ import org.redlance.mocha.runtime.value.Value;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -61,7 +65,7 @@ final class BedrockMolang {
      * A frame's query map is immutable and replaced for the next frame. Scripts read the same queries many times per
      * frame through the same parsed name instances, so each name resolves once per query map.
      */
-    private final Map<String, Object> resolvedQueries = new java.util.IdentityHashMap<>();
+    private final Map<String, Object> resolvedQueries = new IdentityHashMap<>();
     // Emitters hand every particle a new query map each frame, and most particles never read a query, so the
     // cache empties only when a query is read under a new map.
     private Map<String, ?> resolvedSource = Map.of();
@@ -77,9 +81,9 @@ final class BedrockMolang {
     // which made per-frame actor animation the client's largest allocation source.
     private final MoLangEngine.Evaluation single;
     private final Map<Map<String, ?>, MutableObjectBinding> bindings = new HashMap<>();
-    private final Map<Map<String, ?>, MutableObjectBinding> identityBindings = new java.util.IdentityHashMap<>();
+    private final Map<Map<String, ?>, MutableObjectBinding> identityBindings = new IdentityHashMap<>();
     private MutableObjectBinding context;
-    private Set<String> missingQueries = new java.util.HashSet<>();
+    private Set<String> missingQueries = new HashSet<>();
 
     private static Scope standardScope() {
         final Scope scope = new BedrockMolangScope(MolangInterpreter.standard().scope());
@@ -131,7 +135,7 @@ final class BedrockMolang {
     boolean hasCompleteQueries() { return this.missingQueries.isEmpty(); }
 
     /** The queries this frame read without a supplied value, sorted for diagnostics. */
-    java.util.List<String> missingQueries() { return this.missingQueries.stream().sorted().toList(); }
+    List<String> missingQueries() { return this.missingQueries.stream().sorted().toList(); }
 
     /** A detached copy of this runtime's variables for scripts that read them as their owner's. */
     Value variablesSnapshot() {
@@ -190,7 +194,7 @@ final class BedrockMolang {
     /** A new actor frame owns its admission errors while retaining animation variables and clocks. */
     void resetQueries(final Map<String, ?> queries, final float time, final float elapsed, final float delta) {
         this.queries(queries, time, elapsed, delta);
-        this.missingQueries = new java.util.HashSet<>();
+        this.missingQueries = new HashSet<>();
     }
 
     void addQueries(final Map<String, ?> queries) {
@@ -256,7 +260,7 @@ final class BedrockMolang {
         if (binding == null) {
             binding = new MutableObjectBinding();
             final MutableObjectBinding target = binding;
-            values.forEach((name, value) -> target.set(name.toLowerCase(java.util.Locale.ROOT), Value.of(value)));
+            values.forEach((name, value) -> target.set(name.toLowerCase(Locale.ROOT), Value.of(value)));
             binding.block();
             if (this.bindings.size() >= 64) this.bindings.clear();
             this.bindings.put(new HashMap<>(key), binding);
@@ -346,7 +350,7 @@ final class BedrockMolang {
                     throw new IOException("Invalid actor animation script");
                 combined.append(line.getAsString());
             }
-            return parse(new com.google.gson.JsonPrimitive(combined.toString()), 0, MAX_SCRIPT_LENGTH, MAX_SCRIPT_NODES);
+            return parse(new JsonPrimitive(combined.toString()), 0, MAX_SCRIPT_LENGTH, MAX_SCRIPT_NODES);
         }
 
         static Program script(final List<String> lines) throws IOException {

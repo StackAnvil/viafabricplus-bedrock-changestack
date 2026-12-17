@@ -17,17 +17,22 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import javax.imageio.ImageIO;
 
 final class BedrockPersonaAssetsTest {
     @Test
@@ -60,9 +65,9 @@ final class BedrockPersonaAssetsTest {
     void decodesOnlyThePackAuthorizedByTheReceipt() throws Exception {
         final String id = UUID.randomUUID().toString();
         final byte[] key = new byte[32], fileKey = new byte[32], data = new byte[8192];
-        new java.util.Random(17).nextBytes(key);
+        new Random(17).nextBytes(key);
         Arrays.fill(fileKey, (byte) 'a');
-        new java.util.Random(31).nextBytes(data);
+        new Random(31).nextBytes(data);
         final JsonObject receipt = new JsonObject(),
                 receiptData = new JsonObject(),
                 entitlement = new JsonObject();
@@ -106,9 +111,9 @@ final class BedrockPersonaAssetsTest {
             throws Exception {
         final String id = UUID.randomUUID().toString();
         final byte[] key = new byte[32], fileKey = new byte[32], data = new byte[4096];
-        new java.util.Random(63).nextBytes(key);
+        new Random(63).nextBytes(key);
         Arrays.fill(fileKey, (byte) 'b');
-        new java.util.Random(7).nextBytes(data);
+        new Random(7).nextBytes(data);
         final byte[] inner = archive(id, key, fileKey, data);
         final ByteArrayOutputStream wrapped = new ByteArrayOutputStream();
         try (final ZipOutputStream zip = new ZipOutputStream(wrapped)) {
@@ -188,14 +193,14 @@ final class BedrockPersonaAssetsTest {
         final var starter =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
         final var packs =
-                new java.util.LinkedHashMap<>(
+                new LinkedHashMap<>(
                         BedrockPersonaBodyTest.packs(
                                 BedrockPersonaBodyTest.assets(),
                                 BedrockPersonaProfile.from(starter, List.of())));
         final JsonObject profile = starter.profile().deepCopy();
         final var entries =
                 profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
-        final List<BedrockCharacterProfiles.WardrobeItem> catalog = new java.util.ArrayList<>();
+        final List<BedrockCharacterProfiles.WardrobeItem> catalog = new ArrayList<>();
         for (final String pack :
                 List.of(
                         "1b8b4670-1efd-4fdf-e1e1-3103c02408ad",
@@ -246,7 +251,7 @@ final class BedrockPersonaAssetsTest {
         assertTrue(BedrockPersonaBody.available(slot, handles, packs));
         final var body = BedrockPersonaBody.assemble(slot, packs, null);
         final var nativeBody =
-                javax.imageio.ImageIO.read(directory.resolve("outfit-image-0.png").toFile());
+                ImageIO.read(directory.resolve("outfit-image-0.png").toFile());
         assertArrayEquals(
                 nativeBody.getRGB(0, 0, 128, 128, null, 0, 128),
                 body.atlas().getRGB(1, 1, 128, 128, null, 0, 128));
@@ -254,7 +259,7 @@ final class BedrockPersonaAssetsTest {
         // Evaluate the target game's compositor over the decoded layers independently.
         // The model service differs at twelve translucent hair pixels in its static face.
         final var nativeFace =
-                javax.imageio.ImageIO.read(
+                ImageIO.read(
                         directory.resolve("native-compositor-face.png").toFile());
         final var face = assembled.animations().getFirst();
         assertArrayEquals(
@@ -310,7 +315,7 @@ final class BedrockPersonaAssetsTest {
         final var animatedBones = models.get(1).getAsJsonObject().getAsJsonArray("bones");
         assertEquals(
                 10,
-                java.util.stream.StreamSupport.stream(animatedBones.spliterator(), false)
+                StreamSupport.stream(animatedBones.spliterator(), false)
                         .filter(bone -> bone.getAsJsonObject().has("cubes"))
                         .mapToInt(bone -> bone.getAsJsonObject().getAsJsonArray("cubes").size())
                         .sum());

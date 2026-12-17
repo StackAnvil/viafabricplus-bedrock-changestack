@@ -23,13 +23,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(FallbackResourceManager.class)
 public abstract class MixinServerUiTextureResources {
     @Shadow @Final private PackType type;
-    @Unique private final BedrockServerUiTextures viafabricplusbedrock$uiTextures = new BedrockServerUiTextures();
+    @Unique private final BedrockServerUiTextures viaFabricPlusBedrock$uiTextures = new BedrockServerUiTextures();
 
     @Inject(method = "getResource", at = @At("RETURN"), cancellable = true)
     private void resolveSharedUiTexture(final Identifier id, final CallbackInfoReturnable<Optional<Resource>> cir) {
         if (this.type != PackType.CLIENT_RESOURCES) return;
         final Optional<Resource> found = cir.getReturnValue();
-        final Optional<Resource> resolved = this.viafabricplusbedrock$uiTextures.lookup(id, found, (FallbackResourceManager) (Object) this);
+        final Optional<Resource> resolved = this.viaFabricPlusBedrock$uiTextures.lookup(id, found, (FallbackResourceManager) (Object) this);
         if (resolved != found) cir.setReturnValue(resolved);
     }
 }

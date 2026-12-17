@@ -16,6 +16,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -99,7 +100,7 @@ class BedrockRenderingMetadataTest {
     private static ResourceManager resources(final PackSource... sources) {
         final JsonObject root = new JsonObject();
         root.add(BedrockResourcePackPayloads.METADATA_SECTION, metadata());
-        final List<PackResources> packs = java.util.Arrays.stream(sources).map(source -> {
+        final List<PackResources> packs = Arrays.stream(sources).map(source -> {
             final PackLocationInfo location = new PackLocationInfo("fixture", Component.empty(), source, Optional.empty());
             return (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{PackResources.class},
                 (proxy, method, args) -> switch (method.getName()) {

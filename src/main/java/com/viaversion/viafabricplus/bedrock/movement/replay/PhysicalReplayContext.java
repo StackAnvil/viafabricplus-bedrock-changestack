@@ -17,6 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.Level;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -223,7 +225,7 @@ public final class PhysicalReplayContext {
         private final Map<Entity, PhysicalItemUse> itemUse = new IdentityHashMap<>();
         private final Map<FoodData, Boolean> foodEligibility = new IdentityHashMap<>();
         private final Map<LivingEntity, Map<EquipmentSlot, ItemStack>> equipment = new IdentityHashMap<>();
-        private final java.util.List<PhysicalInput> inputs = new java.util.ArrayList<>();
+        private final List<PhysicalInput> inputs = new ArrayList<>();
         private final Set<ClientInput> earlyInputs = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Map<Entity, PhysicalCollisionCache.Snapshot> collisionInputs = new IdentityHashMap<>();
         private final Map<Entity, PhysicalCollisionCache> collisions = new IdentityHashMap<>();
@@ -240,7 +242,7 @@ public final class PhysicalReplayContext {
             this.historical = historical;
             final Set<Entity> owned = Collections.newSetFromMap(new IdentityHashMap<>());
             owned.addAll(predictedActors);
-            this.predictedActors = java.util.Collections.unmodifiableSet(owned);
+            this.predictedActors = Collections.unmodifiableSet(owned);
             this.camera = camera;
             actors.forEach(actor -> {
                 if (!(actor instanceof LivingEntity living)) return;

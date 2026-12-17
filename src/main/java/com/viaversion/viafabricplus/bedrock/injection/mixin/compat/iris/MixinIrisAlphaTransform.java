@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 }, remap = false)
 public abstract class MixinIrisAlphaTransform {
     @Inject(method = "transform", at = @At("RETURN"))
-    private static void bedrock$sourceAlpha(final ASTParser parser, final TranslationUnit tree, final Root root,
+    private static void viaFabricPlusBedrock$sourceAlpha(final ASTParser parser, final TranslationUnit tree, final Root root,
                                           final VanillaParameters parameters, final CallbackInfo ci) {
         BedrockIrisAlpha.transform(parser, tree, parameters);
     }

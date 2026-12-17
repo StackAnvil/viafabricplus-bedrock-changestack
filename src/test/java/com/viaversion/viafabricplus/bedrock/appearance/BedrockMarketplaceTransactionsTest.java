@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.WardrobeItem;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -42,7 +43,7 @@ final class BedrockMarketplaceTransactionsTest {
         final var values = duplicate.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances");
         values.add(values.get(0).deepCopy());
         assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(duplicate));
-        for (final Number amount : List.of(-1, 0.5, new java.math.BigInteger("9223372036854775808"))) {
+        for (final Number amount : List.of(-1, 0.5, new BigInteger("9223372036854775808"))) {
             assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(balances(amount)));
         }
         final var text = balances(10);

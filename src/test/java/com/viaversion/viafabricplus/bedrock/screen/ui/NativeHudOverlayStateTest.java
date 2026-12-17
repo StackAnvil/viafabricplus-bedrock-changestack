@@ -5,11 +5,15 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
@@ -78,7 +82,7 @@ final class NativeHudOverlayStateTest {
                   "binding_type":"collection","binding_collection_name":"scoreboard_players"}]}}
                 """.getBytes(StandardCharsets.UTF_8))));
         final var scene = new ScoreboardUi("support.playhive.com/ui",
-                java.util.Arrays.stream(rows).map(row -> new ScoreboardUi.Row(row, 0)).toList()).resolve(program);
+                Arrays.stream(rows).map(row -> new ScoreboardUi.Row(row, 0)).toList()).resolve(program);
         assertNotNull(scene);
         return scene.toString();
     }
@@ -97,14 +101,14 @@ final class NativeHudOverlayStateTest {
     @Test
     void retainsRenderedAnimationStateThroughBindingRefresh() {
         final var state = new NativeHudOverlayState();
-        final var scene = com.google.gson.JsonParser.parseString(scene()).getAsJsonObject();
+        final var scene = JsonParser.parseString(scene()).getAsJsonObject();
         final var track = new JsonObject();
         track.addProperty("anim_type", "alpha");
         track.addProperty("from", 0);
         track.addProperty("to", 1);
         track.addProperty("duration", 1);
         track.addProperty("wait_until_rendered_to_play", true);
-        final var tracks = new com.google.gson.JsonArray();
+        final var tracks = new JsonArray();
         tracks.add(track);
         AnimationPrograms.attach(scene.getAsJsonObject("root"), tracks, false);
         state.accept(new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
@@ -122,7 +126,7 @@ final class NativeHudOverlayStateTest {
     @Test
     void reusesStaticLayoutUntilMetricsViewportImagesOrSceneChange() {
         final var state = new NativeHudOverlayState();
-        final var measurements = new java.util.concurrent.atomic.AtomicInteger();
+        final var measurements = new AtomicInteger();
         final NativeUiLayout.Metrics metrics = node -> {
             measurements.incrementAndGet();
             return new NativeUiLayout.Size(40, 9);
@@ -193,11 +197,11 @@ final class NativeHudOverlayStateTest {
     @Test
     void letsAuthoredDestructionControlExpirationAndRetainsPersistentScenes() {
         final var state = new NativeHudOverlayState();
-        final var scene = com.google.gson.JsonParser.parseString(scene()).getAsJsonObject();
+        final var scene = JsonParser.parseString(scene()).getAsJsonObject();
         final var root = scene.getAsJsonObject("root");
         final String name = UUID.randomUUID().toString();
         root.addProperty("name", name);
-        final var sequence = new com.google.gson.JsonArray();
+        final var sequence = new JsonArray();
         final var wait = new JsonObject();
         wait.addProperty("anim_type", "wait");
         wait.addProperty("duration", 2);

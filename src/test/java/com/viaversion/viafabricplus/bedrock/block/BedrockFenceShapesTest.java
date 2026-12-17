@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.block;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CrossCollisionBlock;
@@ -30,9 +31,9 @@ class BedrockFenceShapesTest {
             final var collision = BedrockFenceShapes.collision(geometry, pos);
             final var outline = BedrockFenceShapes.outline(geometry, pos);
             final var camera = BedrockFenceShapes.camera(geometry, pos);
-            assertEquals(1.5, collision.max(net.minecraft.core.Direction.Axis.Y));
-            assertEquals(1, outline.max(net.minecraft.core.Direction.Axis.Y));
-            assertEquals(1.5, camera.max(net.minecraft.core.Direction.Axis.Y));
+            assertEquals(1.5, collision.max(Direction.Axis.Y));
+            assertEquals(1, outline.max(Direction.Axis.Y));
+            assertEquals(1.5, camera.max(Direction.Axis.Y));
             assertEquals(outline.bounds().minX, collision.bounds().minX);
             assertEquals(outline.bounds().maxZ, collision.bounds().maxZ);
             assertEquals(outline.bounds().minX, camera.bounds().minX);

@@ -25,8 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore.Selection;
 
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.model.SkinData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,7 +38,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
 import javax.imageio.ImageIO;
 
@@ -106,9 +114,9 @@ final class BedrockAppearanceStoreTest {
                         "geometry.saved");
         final var original =
                 new BedrockClassicOptions(
-                        java.util.Map.of(
+                        Map.of(
                                 "move.arms", "animation.example.arms", "look_at_target", ""),
-                        java.util.Map.of("hide_armor", false));
+                        Map.of("hide_armor", false));
         final var imported =
                 this.store()
                         .importSkinImage(
@@ -119,13 +127,13 @@ final class BedrockAppearanceStoreTest {
                                 original);
         final Path saved = this.directory.resolve("appearances/123/classic-model.json");
         final var document =
-                com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(saved))
+                JsonParser.parseString(Files.readString(saved))
                         .getAsJsonObject();
         document.add("options", original.write());
-        java.nio.file.Files.writeString(saved, document.toString());
+        Files.writeString(saved, document.toString());
         final var expected =
                 new BedrockClassicOptions(
-                        java.util.Map.of(
+                        Map.of(
                                 "move.arms",
                                 "animation.player.move.arms.zombie",
                                 "riding.arms",
@@ -143,13 +151,13 @@ final class BedrockAppearanceStoreTest {
         assertEquals(
                 expected,
                 BedrockClassicOptions.read(
-                        com.google.gson.JsonParser.parseString(
+                        JsonParser.parseString(
                                         restored.skinData("").skinResourcePatch())
                                 .getAsJsonObject()));
         document.remove("options");
-        java.nio.file.Files.writeString(saved, document.toString());
+        Files.writeString(saved, document.toString());
         assertEquals(
-                BedrockClassicOptions.read(new com.google.gson.JsonObject(), model),
+                BedrockClassicOptions.read(new JsonObject(), model),
                 this.store().load("123").classicOptions());
     }
 
@@ -186,14 +194,14 @@ final class BedrockAppearanceStoreTest {
         final BedrockAppearanceStore store = this.store();
         final var model = new BedrockPersonaModel.Converted(
             new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
-            "{\"minecraft:geometry\":[]}", "{\"geometry\":{\"default\":\"geometry.test\"}}", java.util.List.of(
-                new net.raphimc.viabedrock.protocol.model.SkinData.AnimationData(
+            "{\"minecraft:geometry\":[]}", "{\"geometry\":{\"default\":\"geometry.test\"}}", List.of(
+                new SkinData.AnimationData(
                     new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB), 1, 2, 1)));
 
-        final var profile = new BedrockPersonaProfile(java.util.List.of(
-            new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceData("piece", "Hair", "pack", true, "")),
-            java.util.List.of(new net.raphimc.viabedrock.protocol.model.SkinData.PersonaPieceTintData("Hair",
-                java.util.List.of("#ff112233", "#0", "#0", "#0"))));
+        final var profile = new BedrockPersonaProfile(List.of(
+            new SkinData.PersonaPieceData("piece", "Hair", "pack", true, "")),
+            List.of(new SkinData.PersonaPieceTintData("Hair",
+                List.of("#ff112233", "#0", "#0", "#0"))));
         final var selected = store.importPersona("123", model, "profile-hash", "slim", skinColor, profile);
         assertEquals(Selection.PERSONA, selected.selection());
         assertTrue(selected.effectiveSlim());
@@ -212,7 +220,7 @@ final class BedrockAppearanceStoreTest {
 
     @Test
     void loadsDefaultSkinsWithoutLocalProtocolMappings() throws IOException {
-        assertNull(net.raphimc.viabedrock.protocol.BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
+        assertNull(BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
         final var store = new BedrockAppearanceStore(this.directory.resolve("native-presets"));
         final var steve = store.load("offline");
         final var alex = store.select("offline", Selection.ALEX);
@@ -220,10 +228,10 @@ final class BedrockAppearanceStoreTest {
         assertEquals(64, steve.skin().getHeight());
         assertFalse(steve.effectiveSlim());
         assertTrue(alex.effectiveSlim());
-        assertFalse(java.util.Arrays.equals(
+        assertFalse(Arrays.equals(
                 steve.skin().getRGB(0, 0, 64, 64, null, 0, 64),
                 alex.skin().getRGB(0, 0, 64, 64, null, 0, 64)));
-        assertNull(net.raphimc.viabedrock.protocol.BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
+        assertNull(BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
     }
 
     @Test

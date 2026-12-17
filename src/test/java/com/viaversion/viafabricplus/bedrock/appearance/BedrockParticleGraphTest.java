@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -45,7 +46,7 @@ final class BedrockParticleGraphTest {
         final var graph = BedrockParticleGraph.load("root", 8, name -> {
             requested.add(name);
             return name.equals("root") ? CompletableFuture.completedFuture(Set.of("missing", "child"))
-                    : CompletableFuture.failedFuture(new java.io.IOException());
+                    : CompletableFuture.failedFuture(new IOException());
         }, Runnable::run);
         graph.join();
         assertEquals(3, requested.size());

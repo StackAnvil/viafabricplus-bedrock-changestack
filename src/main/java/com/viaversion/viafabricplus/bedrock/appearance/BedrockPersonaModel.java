@@ -25,6 +25,7 @@ import java.util.Set;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import net.raphimc.viabedrock.protocol.model.SkinData;
 
 /** Converts the account's assembled GLTF preview into a static Bedrock player geometry and atlas. */
 public final class BedrockPersonaModel {
@@ -73,7 +74,7 @@ public final class BedrockPersonaModel {
         return model.convert();
     }
 
-    public record Converted(BufferedImage atlas, String geometry, String resourcePatch, List<net.raphimc.viabedrock.protocol.model.SkinData.AnimationData> animations) {
+    public record Converted(BufferedImage atlas, String geometry, String resourcePatch, List<SkinData.AnimationData> animations) {
         public Converted { animations = List.copyOf(animations); }
     }
 

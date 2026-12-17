@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
@@ -21,6 +22,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.Util;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,7 +43,7 @@ class NativeUiMultilineInputTest {
     void acceptsLineBreaksAtTheCharacterLimitAndRejectsDisabledEditing() throws Exception {
         withGame((game, font) -> {
             final List<String> changes = new ArrayList<>();
-            final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "ab", "", 4, changes::add);
+            final var input = new NativeUiMultilineInput(font, Component.empty(), "ab", "", 4, changes::add);
             input.configure(new NativeUiLayout.Rect(0, 0, 60, 36), -1, false);
             input.setFocused(true);
             assertTrue(input.keyPressed(key(InputConstants.KEY_END, 0)));
@@ -66,7 +68,7 @@ class NativeUiMultilineInputTest {
         withGame((game, font) -> {
             for (final boolean reverse : new boolean[] {false, true}) {
                 final List<String> changes = new ArrayList<>();
-                final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "abcdefghij\nklmnop", "", 100, changes::add);
+                final var input = new NativeUiMultilineInput(font, Component.empty(), "abcdefghij\nklmnop", "", 100, changes::add);
                 input.configure(new NativeUiLayout.Rect(0, 0, 120, 36), -1, false);
                 input.setFocused(true);
                 input.onClick(click(reverse ? 42 : 12, 0, 0), false);
@@ -91,7 +93,7 @@ class NativeUiMultilineInputTest {
     @Test
     void scrollsTextBeforeItsParentAndMapsPointerSelectionToTheScrolledLines() throws Exception {
         withGame((game, font) -> {
-            final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "aa\nbb\ncc\ndd", "", 100, value -> {});
+            final var input = new NativeUiMultilineInput(font, Component.empty(), "aa\nbb\ncc\ndd", "", 100, value -> {});
             input.configure(new NativeUiLayout.Rect(10, 20, 60, 18), -1, false);
             assertFalse(input.mouseScrolled(0, 0, 0, -1));
             assertTrue(input.mouseScrolled(12, 22, 0, -2));
@@ -115,7 +117,7 @@ class NativeUiMultilineInputTest {
     void drawsTheFocusedCaretAtTheLinePositionAndReportsTheSameImeArea() throws Exception {
         withGame((game, font) -> {
             when(game.textInputManager()).thenReturn(mock(TextInputManager.class));
-            final var input = new NativeUiMultilineInput(font, net.minecraft.network.chat.Component.empty(), "ab\ncd", "", 100, value -> {});
+            final var input = new NativeUiMultilineInput(font, Component.empty(), "ab\ncd", "", 100, value -> {});
             input.configure(new NativeUiLayout.Rect(10, 20, 60, 36), -1, false);
             input.setFocused(true);
             input.onClick(click(16, 29, 0), false);
@@ -154,7 +156,7 @@ class NativeUiMultilineInputTest {
             when(controller.inputs()).thenReturn(values);
             when(controller.title()).thenReturn("");
             when(controller.current()).thenReturn(true);
-            when(controller.root()).thenAnswer(call -> NativeUiScene.parse(scene.toString(), java.util.Set.of()).root());
+            when(controller.root()).thenAnswer(call -> NativeUiScene.parse(scene.toString(), Set.of()).root());
             when(values.maxLength(0)).thenReturn(100);
             when(values.text(0)).thenReturn("first");
             when(values.placeholder(0)).thenReturn("");

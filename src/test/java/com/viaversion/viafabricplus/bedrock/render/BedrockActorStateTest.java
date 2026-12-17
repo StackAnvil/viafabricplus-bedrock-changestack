@@ -18,12 +18,14 @@ import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -85,7 +87,7 @@ final class BedrockActorStateTest {
         try {
             for (final var entry : fixture.getAsJsonArray("cases")) {
                 final var row = entry.getAsJsonObject();
-                final var flags = java.util.EnumSet.noneOf(ActorFlags.class);
+                final var flags = EnumSet.noneOf(ActorFlags.class);
                 for (final var flag : row.getAsJsonArray("flags")) flags.add(ActorFlags.getByValue(flag.getAsInt()));
                 BedrockActorState.clear();
                 if (row.get("actor").getAsBoolean()) BedrockActorState.apply(snapshot(player, lifetime, flags, null), null);
@@ -175,7 +177,7 @@ final class BedrockActorStateTest {
                     case 2 -> color;
                     case 3 -> (float) color;
                     case 7 -> (long) color;
-                    case 8 -> new net.raphimc.viabedrock.protocol.model.Position3f(0, 0, 0);
+                    case 8 -> new Position3f(0, 0, 0);
                     default -> throw new AssertionError(kind);
                 };
                 if (row.get("metadata").getAsBoolean() && row.get("span_bytes").getAsInt() >= 0x270) {

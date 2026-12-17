@@ -12,6 +12,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -313,7 +314,7 @@ final class NativeContainerGeometry {
                     || mapping.has("consume_event") && (!mapping.get("consume_event").isJsonPrimitive()
                         || !mapping.get("consume_event").getAsJsonPrimitive().isBoolean()))
                 throw new IllegalArgumentException("Unsupported native recipe mapping attributes");
-            final var mode = java.util.Arrays.stream(NativeCookingAction.Mode.values())
+            final var mode = Arrays.stream(NativeCookingAction.Mode.values())
                     .filter(candidate -> candidate.button().equals(NativeUiScene.string(mapping, "to_button_id", ""))).findFirst().orElseThrow();
             final String source = NativeUiScene.string(mapping, "from_button_id", "");
             if (source.isEmpty() || !NativeUiScene.string(mapping, "mapping_type", "").equals("pressed")

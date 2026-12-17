@@ -11,6 +11,7 @@ import io.github.douira.glsl_transformer.util.Type;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -236,7 +237,7 @@ final class BedrockIrisGlintGpuTest {
         }
     }
 
-    private static void texture(final int unit, final int texture, final int width, final java.nio.FloatBuffer pixels) {
+    private static void texture(final int unit, final int texture, final int width, final FloatBuffer pixels) {
         glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, texture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);

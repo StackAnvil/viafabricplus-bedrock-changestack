@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureHandle;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
@@ -81,7 +82,7 @@ public final class BedrockEndSkyTexture {
         final var image = BedrockParticleTexture.read(bytes);
         if (image.getWidth() > 4096 || image.getHeight() > 4096) throw new IOException("End sky texture exceeds size limits");
         final var encoded = new ByteArrayOutputStream();
-        if (!javax.imageio.ImageIO.write(image, "png", encoded)) throw new IOException("Could not encode the End sky texture");
+        if (!ImageIO.write(image, "png", encoded)) throw new IOException("Could not encode the End sky texture");
         return encoded.toByteArray();
     }
 

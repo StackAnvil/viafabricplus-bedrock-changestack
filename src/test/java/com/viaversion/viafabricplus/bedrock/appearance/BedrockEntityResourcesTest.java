@@ -5,13 +5,23 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
+import org.mockito.Mockito;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockEntityResourcesTest {
@@ -85,7 +95,7 @@ final class BedrockEntityResourcesTest {
         Assumptions.assumeTrue(getClass().getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var parent = BedrockParticleEffectTest.burst();
         final var effect = parent.getAsJsonObject("particle_effect");
-        effect.add("events", com.google.gson.JsonParser.parseString("""
+        effect.add("events", JsonParser.parseString("""
                 {"child":{"particle_effect":{"effect":"test:child","type":"particle"}}}
                 """));
         final var child = BedrockParticleEffectTest.burst();
@@ -106,23 +116,23 @@ final class BedrockEntityResourcesTest {
         final var definition = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(lower, upper), "minecraft:player");
         assertTrue(definition.packs().getPackStackBottomToTop().stream()
                 .noneMatch(pack -> pack.content().contains("particles/parent.json")));
-        final var cues = new java.util.ArrayList<BedrockActorAnimation.ParticleCue>();
+        final var cues = new ArrayList<BedrockActorAnimation.ParticleCue>();
         final var actor = definition.animation().playback();
         final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
         actor.sample(0, frame, true, null, cues::add);
         actor.sample(.2F, frame, true, null, cues::add);
         assertEquals(1, cues.size());
-        final var resources = new java.util.concurrent.atomic.AtomicReference<BedrockResourceLibrary>();
-        try (final var playback = org.mockito.Mockito.mockStatic(BedrockParticlePlayback.class, invocation -> {
+        final var resources = new AtomicReference<BedrockResourceLibrary>();
+        try (final var playback = Mockito.mockStatic(BedrockParticlePlayback.class, invocation -> {
             resources.set(invocation.getArgument(0));
-            return java.util.concurrent.CompletableFuture.completedFuture(true);
+            return CompletableFuture.completedFuture(true);
         })) {
-            cues.getFirst().play(net.minecraft.world.phys.Vec3.ZERO, () -> null);
+            cues.getFirst().play(Vec3.ZERO, () -> null);
         }
         final var resolved = BedrockParticleEffect.read(resources.get().particle("test:burst"));
-        assertEquals(java.util.Set.of("test:child"), resolved.childEffects());
+        assertEquals(Set.of("test:child"), resolved.childEffects());
         final var emitter = BedrockParticleEffect.read(resources.get().particle("test:child"))
-                .emitter(new BedrockMolang(), new java.util.Random(1), net.minecraft.world.phys.Vec3.ZERO);
+                .emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
         emitter.advance(0, 10, null, (x, y, z) -> List.of());
         assertEquals(2, emitter.size());
         assertArrayEquals(new byte[]{9}, resources.get().particleTexture("textures/particles/test"));
@@ -144,8 +154,8 @@ final class BedrockEntityResourcesTest {
     }
 
     private static NativeActorLibrary.Layer layer(final Map<String, byte[]> resources) {
-        final var files = new java.util.HashMap<>(resources);
-        files.put("manifest.json", bytes("{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\"" + java.util.UUID.randomUUID()
+        final var files = new HashMap<>(resources);
+        files.put("manifest.json", bytes("{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\"" + UUID.randomUUID()
                 + "\",\"version\":[1,0,0]}}"));
         return new NativeActorLibrary.Layer(true, files);
     }

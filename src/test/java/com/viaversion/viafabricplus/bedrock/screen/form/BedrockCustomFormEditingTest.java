@@ -10,9 +10,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
@@ -21,13 +23,15 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.server.Bootstrap;
+import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class BedrockCustomFormEditingTest {
-    @org.junit.jupiter.api.Test
+    @Test
     void retainsEditingAndClippingAcrossDependentSceneUpdates() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
@@ -39,7 +43,7 @@ class BedrockCustomFormEditingTest {
             ]}}}}
             """).getAsJsonObject();
         final var coreProgram = com.viaversion.viaversion.libs.gson.JsonParser.parseString(program.toString()).getAsJsonObject();
-        final var resolver = new net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi(UiProgramFixtures.program(coreProgram));
+        final var resolver = new ServerFormUi(UiProgramFixtures.program(coreProgram));
         final var source = resolver.resolve(coreProgram.getAsJsonObject("form"));
         assertTrue(source != null);
         final var state = new BedrockCustomFormState(resolver, coreProgram.getAsJsonObject("form"), source);
@@ -85,7 +89,7 @@ class BedrockCustomFormEditingTest {
             assertTrue(input.getCursorPosition() == 4);
             final Field sceneField = NativeUiSceneScreen.class.getDeclaredField("scene");
             sceneField.setAccessible(true);
-            final var current = (com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene.Node) sceneField.get(screen);
+            final var current = (NativeUiScene.Node) sceneField.get(screen);
             assertTrue(current.children().get(1).flag("visible",false));
             assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_HOME,(1<<30)|InputConstants.KEY_HOME,0,false)));
             assertTrue(input.getCursorPosition() == 0);
@@ -93,7 +97,7 @@ class BedrockCustomFormEditingTest {
             assertTrue(input.getCursorPosition() == 4);
             assertTrue(!state.setText(0,"abcx"));
             final var bounds = new NativeUiLayout.Rect(0,0,120,20);
-            final var clipped = new NativeUiLayout.Box(current.children().get(0),bounds,new NativeUiLayout.Rect(0,0,120,10),new NativeUiLayout.Size(120,20),bounds,0,java.util.List.of());
+            final var clipped = new NativeUiLayout.Box(current.children().get(0),bounds,new NativeUiLayout.Rect(0,0,120,10),new NativeUiLayout.Size(120,20),bounds,0,List.of());
             final Method place = input.getClass().getDeclaredMethod("place", NativeUiLayout.Box.class);
             place.setAccessible(true);
             place.invoke(input, clipped);

@@ -158,19 +158,19 @@ final class BedrockEquippedAttachableTest {
         final var cache = new BedrockEquipmentCache<Object>();
         final var first = new BedrockPlayerAttachables.ItemIdentity("test:first", "default");
         final var second = new BedrockPlayerAttachables.ItemIdentity("test:second", "default");
-        final var chest = net.minecraft.world.entity.EquipmentSlot.CHEST;
+        final var chest = EquipmentSlot.CHEST;
         final var initial = cache.update(chest, first, 40, Object::new);
         assertSame(initial, cache.update(chest, first, 60, () -> fail("Stable equipment must retain its playback")));
         assertEquals(1, initial.elapsed(60));
         assertEquals(0, initial.elapsed(20));
-        final var head = cache.update(net.minecraft.world.entity.EquipmentSlot.HEAD, first, 80, Object::new);
+        final var head = cache.update(EquipmentSlot.HEAD, first, 80, Object::new);
         assertNotSame(initial.value(), head.value());
         final var replacement = cache.update(chest, second, 90, Object::new);
         assertNotSame(initial.value(), replacement.value());
         assertEquals(0, replacement.elapsed(90));
         assertNull(cache.update(chest, null, 100, () -> fail("Unequip must not allocate playback")));
         assertNotSame(replacement.value(), cache.update(chest, second, 110, Object::new).value());
-        assertNotSame(head.value(), new BedrockEquipmentCache<>().update(net.minecraft.world.entity.EquipmentSlot.HEAD, first, 120, Object::new).value());
+        assertNotSame(head.value(), new BedrockEquipmentCache<>().update(EquipmentSlot.HEAD, first, 120, Object::new).value());
     }
 
     @Test

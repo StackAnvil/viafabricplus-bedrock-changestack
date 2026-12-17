@@ -11,6 +11,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
@@ -90,7 +91,7 @@ final class BedrockParticleDefinition {
         } catch (BufferUnderflowException
                 | CharacterCodingException
                 | IllegalStateException
-                | com.google.gson.JsonParseException invalid) {
+                | JsonParseException invalid) {
             throw new IOException("Invalid particle definition", invalid);
         }
     }

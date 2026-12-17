@@ -62,23 +62,23 @@ class NativeInventoryItemStyleTest {
     void nestedExtractionRestoresLightingAndOpacityWhenAnItemFails() {
         final var graphics = new IBedrockGuiItemStyle() {
             private NativeInventoryItemStyle style = NativeInventoryItemStyle.NORMAL;
-            public NativeInventoryItemStyle stackanvil$itemStyle() { return this.style; }
-            public void stackanvil$itemStyle(final NativeInventoryItemStyle value) { this.style = value; }
+            public NativeInventoryItemStyle viaFabricPlusBedrock$itemStyle() { return this.style; }
+            public void viaFabricPlusBedrock$itemStyle(final NativeInventoryItemStyle value) { this.style = value; }
         };
         final var failure = new IllegalStateException();
         NativeInventoryItemStyle.extract(graphics, new NativeInventoryItemStyle(.5F, .25F), () -> {
-            assertEquals(new NativeInventoryItemStyle(.5F, .25F), graphics.stackanvil$itemStyle());
+            assertEquals(new NativeInventoryItemStyle(.5F, .25F), graphics.viaFabricPlusBedrock$itemStyle());
             assertSame(failure, assertThrows(IllegalStateException.class,
                     () -> NativeInventoryItemStyle.extract(graphics, new NativeInventoryItemStyle(.25F, .63F), () -> {
-                        assertEquals(new NativeInventoryItemStyle(.25F, .63F), graphics.stackanvil$itemStyle());
+                        assertEquals(new NativeInventoryItemStyle(.25F, .63F), graphics.viaFabricPlusBedrock$itemStyle());
                         throw failure;
                     })));
-            assertEquals(new NativeInventoryItemStyle(.5F, .25F), graphics.stackanvil$itemStyle());
+            assertEquals(new NativeInventoryItemStyle(.5F, .25F), graphics.viaFabricPlusBedrock$itemStyle());
         });
-        assertEquals(NativeInventoryItemStyle.NORMAL, graphics.stackanvil$itemStyle());
+        assertEquals(NativeInventoryItemStyle.NORMAL, graphics.viaFabricPlusBedrock$itemStyle());
         for (final float invalid : new float[]{Float.NaN, Float.POSITIVE_INFINITY, -1, 2})
             assertThrows(IllegalArgumentException.class,
                     () -> new NativeInventoryItemStyle(invalid, 1));
-        assertEquals(NativeInventoryItemStyle.NORMAL, graphics.stackanvil$itemStyle());
+        assertEquals(NativeInventoryItemStyle.NORMAL, graphics.viaFabricPlusBedrock$itemStyle());
     }
 }

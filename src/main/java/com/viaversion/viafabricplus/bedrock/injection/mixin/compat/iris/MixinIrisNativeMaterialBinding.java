@@ -25,20 +25,20 @@ public abstract class MixinIrisNativeMaterialBinding {
     @Shadow @Final
     private Int2ReferenceMap<Uniform> uniforms;
 
-    @Unique private int bedrock$glintBinding = -1;
+    @Unique private int viaFabricPlusBedrock$glintBinding = -1;
 
     @Inject(method = "iris$setupBindings", at = @At("RETURN"))
-    private void bedrock$nativeMaterial(final List<BindGroupLayout.UniformDescription> descriptions, final int pushConstants,
+    private void viaFabricPlusBedrock$nativeMaterial(final List<BindGroupLayout.UniformDescription> descriptions, final int pushConstants,
                               final CallbackInfo ci) {
         for (int index = 0; index < descriptions.size(); index++) {
             final Integer unit = BedrockIrisSamplers.EXTERNAL.get(descriptions.get(index).name());
             if (unit != null) this.uniforms.put(index, new Uniform.Sampler(unit));
             if (descriptions.get(index).name().equals(BedrockIrisGlint.UNIFORM)) {
-                if (this.bedrock$glintBinding == -1) {
-                    this.bedrock$glintBinding = BedrockIrisGlint.bindUniform(((GlProgram) (Object) this).getProgramId());
-                    if (this.bedrock$glintBinding < 0) this.bedrock$glintBinding = -2;
+                if (this.viaFabricPlusBedrock$glintBinding == -1) {
+                    this.viaFabricPlusBedrock$glintBinding = BedrockIrisGlint.bindUniform(((GlProgram) (Object) this).getProgramId());
+                    if (this.viaFabricPlusBedrock$glintBinding < 0) this.viaFabricPlusBedrock$glintBinding = -2;
                 }
-                if (this.bedrock$glintBinding >= 0) this.uniforms.put(index, new Uniform.Ubo(this.bedrock$glintBinding));
+                if (this.viaFabricPlusBedrock$glintBinding >= 0) this.uniforms.put(index, new Uniform.Ubo(this.viaFabricPlusBedrock$glintBinding));
             }
         }
     }

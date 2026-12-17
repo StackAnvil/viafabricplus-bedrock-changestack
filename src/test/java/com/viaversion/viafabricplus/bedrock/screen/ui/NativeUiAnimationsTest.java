@@ -6,9 +6,13 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,11 +59,11 @@ final class NativeUiAnimationsTest {
         final var explicit = track("alpha", 2, 1, 1);
         final var unset = explicit.deepCopy();
         for (final String key : List.of("duration", "from", "to", "delay", "start_delay")) {
-            unset.add(key, com.google.gson.JsonNull.INSTANCE);
+            unset.add(key, JsonNull.INSTANCE);
             explicit.remove(key);
         }
         final var animations = new NativeUiAnimations();
-        final var nodes = new java.util.ArrayList<NativeUiScene.Node>();
+        final var nodes = new ArrayList<NativeUiScene.Node>();
         for (final var track : List.of(explicit, unset)) {
             final var properties = new JsonObject();
             final var tracks = new JsonArray();
@@ -103,7 +107,7 @@ final class NativeUiAnimationsTest {
         float previous = 1;
         for (int i = 0; i <= 60; i++) {
             final float current = animation.value(i / 20D);
-            org.junit.jupiter.api.Assertions.assertTrue(current <= previous);
+            Assertions.assertTrue(current <= previous);
             previous = current;
         }
     }
@@ -142,7 +146,7 @@ final class NativeUiAnimationsTest {
     @Test
     void preservesNativeOvershootAndUsesLinearForUnknownSelectors() {
         final var overshoot = new NativeUiAnimations.Track(0, 1, 1, 0, "out_back");
-        org.junit.jupiter.api.Assertions.assertTrue(overshoot.value(.75) > 1);
+        Assertions.assertTrue(overshoot.value(.75) > 1);
         final var ordinary = new NativeUiAnimations.Track(.1F, .8F, 2, 1, "linear");
         final var unknown = new NativeUiAnimations.Track(.1F, .8F, 2, 1, "unknown_easing");
         for (final double elapsed : new double[] {0, 1, 1.5, 2, 3, 4})
@@ -165,7 +169,7 @@ final class NativeUiAnimationsTest {
     void playsWithoutRewindingAndResetsToWaitingUsingNativeEvents() {
         final var alpha = track("alpha", 1, 1, 0);
         alpha.addProperty("next_index", 0);
-        final String play = java.util.UUID.randomUUID().toString(), reset = java.util.UUID.randomUUID().toString();
+        final String play = UUID.randomUUID().toString(), reset = UUID.randomUUID().toString();
         alpha.addProperty("play_event", play);
         alpha.addProperty("reset_event", reset);
         final var node = animated(alpha);
@@ -197,7 +201,7 @@ final class NativeUiAnimationsTest {
     @Test
     void leavesTerminalTracksFinishedAndDoesNotReplayThemOnPlayEvents() {
         final var alpha = track("alpha", 1, 1, 0);
-        final String event = java.util.UUID.randomUUID().toString();
+        final String event = UUID.randomUUID().toString();
         alpha.addProperty("play_event", event);
         final var node = animated(alpha);
         final var animations = new NativeUiAnimations();
@@ -228,15 +232,15 @@ final class NativeUiAnimationsTest {
         final var animations = new NativeUiAnimations();
         animations.advance(node, 500_000_000);
         final var solver = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0), animations);
-        final var small = solver.layout(node, 200, 100, java.util.Map.of());
+        final var small = solver.layout(node, 200, 100, Map.of());
         assertEquals(new NativeUiLayout.Rect(5, 15, 110, 40), small.bounds());
-        org.junit.jupiter.api.Assertions.assertTrue(small.visibleBounds().contains(114, 54));
-        org.junit.jupiter.api.Assertions.assertFalse(small.visibleBounds().contains(116, 54));
-        final var large = solver.layout(node, 400, 100, java.util.Map.of());
+        Assertions.assertTrue(small.visibleBounds().contains(114, 54));
+        Assertions.assertFalse(small.visibleBounds().contains(116, 54));
+        final var large = solver.layout(node, 400, 100, Map.of());
         assertEquals(new NativeUiLayout.Rect(5, 15, 210, 40), large.bounds());
         assertEquals(authored, node.properties());
         animations.advance(node, 1_000_000_000);
-        assertEquals(new NativeUiLayout.Rect(15, -12.5F, 400, 50), solver.layout(node, 400, 100, java.util.Map.of()).bounds());
+        assertEquals(new NativeUiLayout.Rect(15, -12.5F, 400, 50), solver.layout(node, 400, 100, Map.of()).bounds());
     }
 
     @Test
@@ -271,7 +275,7 @@ final class NativeUiAnimationsTest {
 
     private static JsonObject vector(final String type, final Object x0, final Object y0, final Object x1, final Object y1) {
         final var value = track(type, 1, 0, 0);
-        for (final var endpoint : List.of(java.util.Map.entry("from", List.of(x0, y0)), java.util.Map.entry("to", List.of(x1, y1)))) {
+        for (final var endpoint : List.of(Map.entry("from", List.of(x0, y0)), Map.entry("to", List.of(x1, y1)))) {
             final var pair = new JsonArray();
             for (final var coordinate : endpoint.getValue()) {
                 if (coordinate instanceof Number number) pair.add(number);

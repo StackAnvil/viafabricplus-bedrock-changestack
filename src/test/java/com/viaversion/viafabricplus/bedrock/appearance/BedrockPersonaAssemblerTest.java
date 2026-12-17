@@ -14,6 +14,8 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
 
@@ -31,7 +33,7 @@ final class BedrockPersonaAssemblerTest {
                         """,
                         "{\"geometry\":{\"default\":\"geometry.test\"}}",
                         List.of());
-        final String id = java.util.UUID.randomUUID().toString();
+        final String id = UUID.randomUUID().toString();
         final var source = new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 64; y++) for (int x = 0; x < 32; x++) source.setRGB(x, y, 0xFFCC9966);
         final var png = new ByteArrayOutputStream();
@@ -200,9 +202,9 @@ final class BedrockPersonaAssemblerTest {
                         slot.number(),
                         slot.arm(),
                         slot.skinColor(),
-                        java.util.stream.Stream.concat(
+                        Stream.concat(
                                         slot.pieceIds().stream(),
-                                        java.util.stream.Stream.of(pack.id() + "/r"))
+                                        Stream.of(pack.id() + "/r"))
                                 .toList(),
                         slot.profileHash(),
                         rightRecipe);

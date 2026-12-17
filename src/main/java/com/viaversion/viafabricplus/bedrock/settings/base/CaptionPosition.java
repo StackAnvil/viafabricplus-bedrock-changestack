@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.settings.base;
 
 import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 
 public enum CaptionPosition implements EnumSetting.EnumValue {
@@ -13,6 +14,6 @@ public enum CaptionPosition implements EnumSetting.EnumValue {
 
     @Override
     public Component component() {
-        return Component.translatable("bedrock_settings.viafabricplus.caption_position." + name().toLowerCase(java.util.Locale.ROOT));
+        return Component.translatable("bedrock_settings.viafabricplus.caption_position." + name().toLowerCase(Locale.ROOT));
     }
 }

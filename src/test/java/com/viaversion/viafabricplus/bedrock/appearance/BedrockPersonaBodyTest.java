@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,7 +18,9 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.imageio.ImageIO;
 
@@ -200,7 +204,7 @@ final class BedrockPersonaBodyTest {
                         .getAsJsonArray("bones")) {
             final var bone = element.getAsJsonObject();
             if (!bone.has("poly_mesh")) continue;
-            final String name = bone.get("name").getAsString().toLowerCase(java.util.Locale.ROOT);
+            final String name = bone.get("name").getAsString().toLowerCase(Locale.ROOT);
             final var expected = bone.getAsJsonObject("poly_mesh").getAsJsonArray("uvs");
             final var actual =
                     bones(local).get(name).getAsJsonObject("poly_mesh").getAsJsonArray("uvs");
@@ -284,7 +288,7 @@ final class BedrockPersonaBodyTest {
     void combinesSharedBodyAndGeometryStripsWithIndependentNativeGroups() throws Exception {
         final var fixture = bodyFixture(2);
         final var body = BedrockPersonaBody.assemble(fixture.slot(), fixture.packs(), null);
-        final String id = java.util.UUID.randomUUID().toString();
+        final String id = UUID.randomUUID().toString();
         final var pack =
                 pack(
                         id,
@@ -381,8 +385,8 @@ final class BedrockPersonaBodyTest {
                 .addProperty("tint_map", "mask.tga");
         files.put("piece.meta.json", metadata.toString().getBytes(StandardCharsets.UTF_8));
         final var source =
-                javax.imageio.ImageIO.read(
-                        new java.io.ByteArrayInputStream(files.get("texture.png")));
+                ImageIO.read(
+                        new ByteArrayInputStream(files.get("texture.png")));
         source.setRGB(30, 128 + 40, 0x80102040);
         source.setRGB(40, 127, 0xFF102040);
         final byte[] clothing =
@@ -475,7 +479,7 @@ final class BedrockPersonaBodyTest {
                             "{}",
                             Map.of("texture.png", png(entry.getValue()))));
         }
-        final String replacement = java.util.UUID.randomUUID().toString();
+        final String replacement = UUID.randomUUID().toString();
         packs.put(
                 replacement,
                 pack(
@@ -566,7 +570,7 @@ final class BedrockPersonaBodyTest {
     }
 
     private static void parse(final BedrockPersonaModel.Converted model) {
-        org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(
+        BedrockGeometryModel.fromJson(
                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(model.geometry())
                         .getAsJsonObject());
     }

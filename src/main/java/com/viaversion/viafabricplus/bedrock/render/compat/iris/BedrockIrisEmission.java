@@ -12,5 +12,5 @@ import net.irisshaders.iris.pipeline.programs.ShaderKey;
 public interface BedrockIrisEmission {
     record Key(ShaderKey body, ShaderKey emission) {}
 
-    ExtendedShader bedrock$emissionProgram(ShaderKey body, ShaderKey emission);
+    ExtendedShader viaFabricPlusBedrock$emissionProgram(ShaderKey body, ShaderKey emission);
 }

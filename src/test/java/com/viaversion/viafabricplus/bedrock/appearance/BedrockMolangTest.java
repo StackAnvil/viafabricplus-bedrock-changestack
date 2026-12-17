@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 final class BedrockMolangTest {
@@ -58,10 +59,10 @@ final class BedrockMolangTest {
     @Test
     void sharesGroupedTemporaryValuesAndRestoresIsolationAfterFailure() throws Exception {
         final var environment = new BedrockMolang();
-        final var assign = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a=2;return t.a;"), 0);
-        final var increment = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a=t.a+1;return t.a;"), 0);
-        final var read = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("t.a??0"), 0);
-        final var current = BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive("this+t.a"), 0);
+        final var assign = BedrockMolang.Program.parse(new JsonPrimitive("t.a=2;return t.a;"), 0);
+        final var increment = BedrockMolang.Program.parse(new JsonPrimitive("t.a=t.a+1;return t.a;"), 0);
+        final var read = BedrockMolang.Program.parse(new JsonPrimitive("t.a??0"), 0);
+        final var current = BedrockMolang.Program.parse(new JsonPrimitive("this+t.a"), 0);
         assertEquals(7, environment.evaluateGroup(() -> {
             assertEquals(2, environment.evaluate(assign, 0));
             assertEquals(3, environment.evaluateGroup(() -> environment.evaluate(increment, 0)));
@@ -187,7 +188,7 @@ final class BedrockMolangTest {
     void rejectsUnfinishedStatementsBeforeTheyCanChangeVariables() throws IOException {
         final var context = new BedrockMolang();
         context.variable("a", 7);
-        for (final String expression : java.util.List.of(";", " ;2", "1;2", "v.a=2", "(v.a=2)?1:0"))
+        for (final String expression : List.of(";", " ;2", "1;2", "v.a=2", "(v.a=2)?1:0"))
             assertThrows(ParseException.class, () -> evaluate(context, expression));
         assertEquals(7, evaluate(context, "v.a"));
         assertEquals(1, evaluate(context, "1==1"));

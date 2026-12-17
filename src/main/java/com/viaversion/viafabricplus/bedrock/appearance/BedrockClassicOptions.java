@@ -143,7 +143,7 @@ public record BedrockClassicOptions(
 
     public String resourcePatch(final String geometryPatch) {
         final JsonObject patch =
-                com.google.gson.JsonParser.parseString(geometryPatch).getAsJsonObject();
+                JsonParser.parseString(geometryPatch).getAsJsonObject();
         this.write().entrySet().forEach(entry -> patch.add(entry.getKey(), entry.getValue()));
         return patch.toString();
     }

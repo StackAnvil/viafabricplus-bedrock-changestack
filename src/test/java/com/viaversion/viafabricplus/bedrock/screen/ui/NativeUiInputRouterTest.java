@@ -9,6 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -85,7 +86,7 @@ final class NativeUiInputRouterTest {
 
     @Test
     void componentEffectsPrecedeTheNextControlsContext() {
-        final var flags = new java.util.concurrent.atomic.AtomicInteger(0x7e);
+        final var flags = new AtomicInteger(0x7e);
         final var second = state("focused", false);
         final var first = new NativeUiInputRouter.Control<>(0, state("global", false),
             () -> new NativeUiInput.Context(0x7e, 1, 0, 0, true, true, false, false, 0, 0),

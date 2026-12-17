@@ -22,6 +22,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.sounds.SoundManager;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -172,7 +173,7 @@ final class BedrockActionFormTextTest {
     private static void withScreen(final String search, final Interaction interaction) throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-        final var program = com.viaversion.viaversion.libs.gson.JsonParser.parseString("""
+        final var program = JsonParser.parseString("""
             {"definitions":{
               "server_form.main_screen_content":{"parent":"","value":{"type":"panel","size":[240,120],"anchor_from":"top_left","anchor_to":"top_left","controls":[
                 %s,
@@ -181,7 +182,7 @@ final class BedrockActionFormTextTest {
                 {"row":{"type":"button","size":[100,20],"offset":[0,40],"anchor_from":"top_left","anchor_to":"top_left",
                   "collection_index":0,"$pressed_button_name":"button.form_button_click"}}]}}}}
             """.formatted(search)).getAsJsonObject();
-        final var form = com.viaversion.viaversion.libs.gson.JsonParser.parseString("""
+        final var form = JsonParser.parseString("""
             {"type":"form","title":"Wardrobe","content":"","elements":[{"type":"button","text":"Hat"}]}
             """).getAsJsonObject();
         final var scene = new ServerFormUi(UiProgramFixtures.program(program)).resolve(form);

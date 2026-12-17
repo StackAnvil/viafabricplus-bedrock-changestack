@@ -7,9 +7,11 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -69,8 +71,8 @@ final class BedrockRenderSnapshotCacheTest {
         final Object snapshot = new Object();
         final Object missingGeneration = new Object();
         final AtomicInteger resourceReads = new AtomicInteger();
-        final Map<String, String> assets = new java.util.HashMap<>();
-        final java.util.function.Supplier<List<String>> resolve = () -> {
+        final Map<String, String> assets = new HashMap<>();
+        final Supplier<List<String>> resolve = () -> {
             resourceReads.incrementAndGet();
             final String asset = assets.get("geometry.body");
             return asset == null ? List.of() : List.of(asset);

@@ -12,5 +12,5 @@ import net.irisshaders.iris.pipeline.programs.ShaderKey;
 public interface BedrockIrisGlintPrograms {
     record Key(ShaderKey body, BedrockIrisGlint.Lighting lighting) {}
 
-    ExtendedShader bedrock$glintProgram(ShaderKey body, BedrockIrisGlint.Lighting lighting);
+    ExtendedShader viaFabricPlusBedrock$glintProgram(ShaderKey body, BedrockIrisGlint.Lighting lighting);
 }

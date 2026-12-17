@@ -8,6 +8,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorOcclusion;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
@@ -119,7 +122,7 @@ public final class BedrockEntityResources {
         manifest.addProperty("format_version", 2);
         final var header = new JsonObject();
         header.addProperty("name", "Resolved native actor");
-        header.addProperty("uuid", java.util.UUID.nameUUIDFromBytes(identifier.getBytes(StandardCharsets.UTF_8)).toString());
+        header.addProperty("uuid", UUID.nameUUIDFromBytes(identifier.getBytes(StandardCharsets.UTF_8)).toString());
         final var version = new JsonArray(); version.add(1); version.add(0); version.add(0);
         header.add("version", version); manifest.add("header", header);
         selected.add(new NativeActorLibrary.Layer(false, Map.of(
@@ -157,9 +160,9 @@ public final class BedrockEntityResources {
             this.packs = packs;
             this.library = library;
             this.identifier = identifier;
-            this.ignoresOcclusion = com.viaversion.viafabricplus.bedrock.render.BedrockActorOcclusion.ignoresOcclusion(
+            this.ignoresOcclusion = BedrockActorOcclusion.ignoresOcclusion(
                     packs.getEntities().get(identifier).entityData().getMaterials().values(),
-                    com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions.load(packs));
+                    BedrockActorMaterialDefinitions.load(packs));
         }
 
         public ResourcePackStorage packs() { return this.packs; }

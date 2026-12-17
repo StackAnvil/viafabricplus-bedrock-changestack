@@ -8,22 +8,26 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGeometry;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.cube.converter.data.bedrock.BedrockEntityData;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
 
 /** A native world appearance replaces Java only when its entire sampled draw is supported. */
 public final class BedrockWorldActorAppearance {
-    private final Map<String, BufferedImage> images = new java.util.HashMap<>();
-    private final Map<String, BufferedImage> tintedImages = new java.util.HashMap<>();
+    private final Map<String, BufferedImage> images = new HashMap<>();
+    private final Map<String, BufferedImage> tintedImages = new HashMap<>();
     private final ResourcePackStorage packs;
     private final BedrockActorAnimation graph;
-    private final org.cube.converter.data.bedrock.BedrockEntityData definition;
+    private final BedrockEntityData definition;
     private final BedrockActorMaterialDefinitions materials;
     private final BedrockHardcodedActor hardcoded;
 
@@ -52,12 +56,12 @@ public final class BedrockWorldActorAppearance {
         private boolean enchanted;
         private BedrockHardcodedActor selectedHardcoded;
 
-        public void colors(final net.raphimc.viabedrock.api.model.NativeActorMessage.Colors colors) {
+        public void colors(final NativeActorMessage.Colors colors) {
             this.tint = BedrockActorTint.palette(colors).orElse(null);
             this.secondaryTint = BedrockActorTint.secondary(colors).orElse(null);
         }
 
-        public void commands(final net.raphimc.viabedrock.api.model.NativeAnimationControllers commands) { this.animation.commands(commands); }
+        public void commands(final NativeAnimationControllers commands) { this.animation.commands(commands); }
 
         /** The actor state that hardcoded renderers read: the variant and the enchanted flag. */
         public void actor(final int variant, final boolean enchanted) {
@@ -109,7 +113,7 @@ public final class BedrockWorldActorAppearance {
          */
         private static BedrockActorAnimation.Frame renderVariables(final BedrockActorAnimation.Frame input) {
             if (input.variables().containsKey(GLIDING_SPEED_VALUE)) return input;
-            final Map<String, Object> variables = new java.util.HashMap<>(input.variables());
+            final Map<String, Object> variables = new HashMap<>(input.variables());
             variables.put(GLIDING_SPEED_VALUE, 1F);
             return new BedrockActorAnimation.Frame(input.queries(), variables, input.context(), input.parentSetup());
         }

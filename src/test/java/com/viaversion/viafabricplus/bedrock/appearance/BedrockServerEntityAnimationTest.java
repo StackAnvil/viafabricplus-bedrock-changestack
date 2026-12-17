@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -243,8 +246,8 @@ final class BedrockServerEntityAnimationTest {
                 """);
         final var cachedPacks = stack(cached);
         assertNotNull(BedrockActorAnimation.serverEntity(cachedPacks, "fixture:cached"));
-        final var entered = new java.util.concurrent.CountDownLatch(1);
-        final var release = new java.util.concurrent.CountDownLatch(1);
+        final var entered = new CountDownLatch(1);
+        final var release = new CountDownLatch(1);
         final var blocked = new InMemoryContent() {
             private boolean preparing;
             @Override
@@ -263,16 +266,16 @@ final class BedrockServerEntityAnimationTest {
                 """);
         final var preparingPacks = stack(blocked);
         blocked.preparing = true;
-        try (final var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        try (final var executor = Executors.newFixedThreadPool(2)) {
             final var preparation = executor.submit(() -> { BedrockActorAnimation.prepareEquipment(preparingPacks); return null; });
             try {
-                assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
                 final var actor = executor.submit(() -> BedrockActorAnimation.serverEntity(cachedPacks, "fixture:cached"));
-                assertNotNull(actor.get(5, java.util.concurrent.TimeUnit.SECONDS));
+                assertNotNull(actor.get(5, TimeUnit.SECONDS));
             } finally {
                 release.countDown();
             }
-            preparation.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            preparation.get(5, TimeUnit.SECONDS);
         }
     }
 

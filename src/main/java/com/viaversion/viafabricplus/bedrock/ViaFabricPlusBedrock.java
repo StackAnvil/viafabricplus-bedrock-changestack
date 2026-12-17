@@ -26,6 +26,8 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockMapIcons;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCauldronLiquids;
 import com.viaversion.viafabricplus.bedrock.block.CauldronLiquidPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.MapDecorationsPayload;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorGlintFrames;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorOcclusion;
 import com.viaversion.viafabricplus.bedrock.render.shapes.BedrockPrimitiveShapes;
 import com.viaversion.viafabricplus.bedrock.render.shapes.PrimitiveShapesPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
@@ -159,9 +161,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
     @Override
     public void onPreSettingsLoading() {
         BedrockNativeResourceTransport.register();
-        com.viaversion.viafabricplus.bedrock.render.BedrockActorOcclusion.register();
-        com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange.register();
-        com.viaversion.viafabricplus.bedrock.appearance.BedrockEmotePlayback.register();
+        BedrockActorOcclusion.register();
+        BedrockSkinChange.register();
+        BedrockEmotePlayback.register();
         BedrockNativeForms.register();
         BedrockServerSettings.register();
         BedrockDataDrivenScreens.register();
@@ -188,7 +190,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(NativeCustomEntitySamplerPayload.TYPE,
                 (payload, context) -> CustomEntityRenderStore.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> CustomEntityRenderStore.clear());
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> com.viaversion.viafabricplus.bedrock.render.BedrockActorGlintFrames.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockActorGlintFrames.clear());
         PayloadTypeRegistry.serverboundPlay().register(NativeActorAttackPayload.TYPE, NativeActorAttackPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativeProjectileOwnerPayload.TYPE, NativeProjectileOwnerPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NativeFishingEventPayload.TYPE, NativeFishingEventPayload.CODEC);

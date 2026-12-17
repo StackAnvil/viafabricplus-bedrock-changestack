@@ -12,6 +12,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,7 +29,7 @@ final class BedrockItemAnimationTest {
     void matchesEquipmentNamesWithoutLosingNamespacesOrEmptySlots() {
         final var shield = BedrockItemAnimation.Item.fromIdentifiers("minecraft:shield", "paper", 72000, false, ItemAnimationData.EMPTY);
         final var custom = BedrockItemAnimation.Item.fromIdentifiers("probe:shield", "paper", 72000, false, ItemAnimationData.EMPTY);
-        final var slots = new java.util.HashMap<String, BedrockItemAnimation.Item>();
+        final var slots = new HashMap<String, BedrockItemAnimation.Item>();
         slots.put("slot.weapon.offhand", shield);
         slots.put("slot.weapon.mainhand", custom);
         slots.put("slot.armor.head", BedrockItemAnimation.Item.EMPTY);
@@ -75,7 +76,7 @@ final class BedrockItemAnimationTest {
         final var metadata = new ItemAnimationData(1440000, List.of("probe:one", "probe:two"), 13,
                 new ItemAnimationData.KineticWeapon(15, 300, 200, 100), false);
         final var tagged = BedrockItemAnimation.Item.fromIdentifiers("probe:spear", "paper", 72000, false, metadata);
-        final var slots = new java.util.HashMap<String, BedrockItemAnimation.Item>();
+        final var slots = new HashMap<String, BedrockItemAnimation.Item>();
         for (final String slot : List.of("slot.weapon.mainhand", "slot.weapon.offhand", "slot.armor.head",
                 "slot.armor.chest", "slot.armor.legs", "slot.armor.feet", "slot.armor.body")) slots.put(slot, tagged);
         final var queries = BedrockItemAnimation.equipmentQueries(slots);

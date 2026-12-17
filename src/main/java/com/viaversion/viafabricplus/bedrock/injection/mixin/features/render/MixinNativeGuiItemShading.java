@@ -28,15 +28,15 @@ public abstract class MixinNativeGuiItemShading {
             target = "Lcom/mojang/blaze3d/platform/Lighting;setupFor(Lcom/mojang/blaze3d/platform/Lighting$Entry;)V"))
     private void shadeLikeNative(final Lighting lighting, final Lighting.Entry entry, final Operation<Void> original,
                                  @Local(argsOnly = true) final ItemStackRenderState item) {
-        final var layers = ((ItemStackRenderStateAccess) item).stackanvil$layers();
+        final var layers = ((ItemStackRenderStateAccess) item).viaFabricPlusBedrock$layers();
         final var layer = layers.length == 0 ? null : (ItemLayerRenderStateAccess) (Object) layers[0];
-        final var transform = layer == null ? null : layer.stackanvil$itemTransform();
+        final var transform = layer == null ? null : layer.viaFabricPlusBedrock$itemTransform();
         if (entry == Lighting.Entry.ITEMS_FLAT && NativeInventoryItemShading.active()) {
             // Front-lit models: flat sprites, and the shield mesh that ViaBedrock draws like the unlit ui_shield.
             NativeInventoryItemShading.setupUnlit();
             return;
         }
-        final boolean blockShaded = layer != null && NativeInventoryBlockIcon.blockShaded(layer.stackanvil$quads());
+        final boolean blockShaded = layer != null && NativeInventoryBlockIcon.blockShaded(layer.viaFabricPlusBedrock$quads());
         if (entry != Lighting.Entry.ITEMS_3D || transform == null || !NativeInventoryItemShading.active()
                 || !NativeInventoryItemShading.setup(transform.rotation(), blockShaded)) {
             original.call(lighting, entry);

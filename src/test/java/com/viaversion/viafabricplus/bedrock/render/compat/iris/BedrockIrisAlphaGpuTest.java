@@ -1,9 +1,16 @@
 package com.viaversion.viafabricplus.bedrock.render.compat.iris;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderAlpha;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPattern.Layer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPattern;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShaderTint;
+import com.viaversion.viafabricplus.bedrock.render.EglTestContext;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import io.github.douira.glsl_transformer.ast.transform.JobParameters;
 import io.github.douira.glsl_transformer.ast.transform.SingleASTTransformer;
@@ -27,12 +34,12 @@ import static org.lwjgl.opengl.GL33C.*;
 final class BedrockIrisAlphaGpuTest {
     @Test
     void testsSourceCoverageAndRestoresEveryJavaComparisonInSharedPrograms() {
-        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(BedrockIrisAlphaGpuTest::verifyPrograms);
+        EglTestContext.run(BedrockIrisAlphaGpuTest::verifyPrograms);
     }
 
     @Test
     void composesColorAndCoverageThroughSamplerHelpersWithoutChangingOtherImagesOrJavaDraws() {
-        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+        EglTestContext.run(() -> {
             final int vao = glGenVertexArrays();
             final int source = glGenTextures(), override = glGenTextures(), mask = glGenTextures();
             glBindVertexArray(vao);
@@ -109,7 +116,7 @@ final class BedrockIrisAlphaGpuTest {
 
     @Test
     void composesOrderedNativePatternsThroughPackHelpersAndClearsTheirInputsForJavaDraws() {
-        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+        EglTestContext.run(() -> {
             final int vao = glGenVertexArrays(), source = glGenTextures(), override = glGenTextures(), atlas = glGenTextures();
             try {
                 glBindVertexArray(vao); glVertexAttrib2f(0, .25F, .5F);
@@ -185,7 +192,7 @@ final class BedrockIrisAlphaGpuTest {
 
     @Test
     void keepsOpaqueSamplesInsideShaderPackHandBranchesAndRestoresOrdinaryAlpha() {
-        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+        EglTestContext.run(() -> {
             final int vao = glGenVertexArrays(), source = glGenTextures();
             try {
                 glBindVertexArray(vao);
@@ -244,9 +251,9 @@ final class BedrockIrisAlphaGpuTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_NATIVE_TINT_MATERIALS", matches = ".+")
     void matchesNativeColorMaskFragmentsThroughSharedPackAndFallbackPrograms() throws Exception {
-        final var controls = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(
-            java.nio.file.Path.of(System.getenv("STACKANVIL_NATIVE_TINT_MATERIALS")))).getAsJsonObject().getAsJsonArray("cases");
-        com.viaversion.viafabricplus.bedrock.render.EglTestContext.run(() -> {
+        final var controls = JsonParser.parseString(Files.readString(
+            Path.of(System.getenv("STACKANVIL_NATIVE_TINT_MATERIALS")))).getAsJsonObject().getAsJsonArray("cases");
+        EglTestContext.run(() -> {
             final int vao = glGenVertexArrays(), source = glGenTextures(), override = glGenTextures();
             glBindVertexArray(vao);
             glVertexAttrib2f(0, .5F, .5F);
@@ -300,8 +307,8 @@ final class BedrockIrisAlphaGpuTest {
                                     value[0],value[1],value[2],value[3]);
                             }
                             glUniform1i(glGetUniformLocation(program,"unlit"),control.get("ignoreLighting").getAsBoolean()?1:0);
-                            final var sampled = new com.viaversion.viafabricplus.bedrock.render.BedrockActorTint(tint[0],tint[1],tint[2],tint[3]);
-                            com.viaversion.viafabricplus.bedrock.render.BedrockShaderTint.bind(sampled,
+                            final var sampled = new BedrockActorTint(tint[0],tint[1],tint[2],tint[3]);
+                            BedrockShaderTint.bind(sampled,
                                 () -> BedrockShaderAlpha.bind(0F,uniforms::bind));
                             glClearColor(1,1,0,1); glClear(GL_COLOR_BUFFER_BIT); glDrawArrays(GL_TRIANGLES,0,3);
                             final float[] expected = control.get("discarded").getAsBoolean() ? new float[] {1,1,0,1} : array(control,"expected");
@@ -319,7 +326,7 @@ final class BedrockIrisAlphaGpuTest {
         });
     }
 
-    private static float[] array(final com.google.gson.JsonObject value, final String name) {
+    private static float[] array(final JsonObject value, final String name) {
         final var elements = value.getAsJsonArray(name);
         final float[] result = new float[elements.size()];
         for (int i=0;i<result.length;i++) result[i]=elements.get(i).getAsFloat();

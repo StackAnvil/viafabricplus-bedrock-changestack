@@ -42,6 +42,7 @@ import com.viaversion.viafabricplus.bedrock.input.VehiclePredictionPayload;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFluidPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.tutorial.Tutorial;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalInput;
@@ -644,7 +645,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     @ModifyReturnValue(method = "isControlledCamera", at = @At("RETURN"))
     private boolean useHistoricalCameraOwnership(final boolean original) {
         return PhysicalReplayContext.replaying()
-                ? PhysicalReplayContext.camera(net.minecraft.client.Minecraft.getInstance().getCameraEntity()) == (Object) this : original;
+                ? PhysicalReplayContext.camera(Minecraft.getInstance().getCameraEntity()) == (Object) this : original;
     }
 
     @Override
@@ -653,7 +654,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         state.capture(PhysicsField.PERMISSIONS, BedrockInputPermissions.current(), PhysicalReplayContext::restorePermissions);
         BedrockPlayerModes.capture((LocalPlayer) (Object) this, state);
         BedrockPlayerModes.captureAbility((LocalPlayer) (Object) this, state, PhysicsField.GAME_MODE,
-                net.minecraft.client.Minecraft.getInstance().gameMode.getPlayerMode(), PhysicalReplayContext::restoreGameMode);
+                Minecraft.getInstance().gameMode.getPlayerMode(), PhysicalReplayContext::restoreGameMode);
         state.capture(PhysicsField.INPUT, PhysicalInput.capture(this.input), value -> value.restore(this.input));
         state.capture(PhysicsField.POSTURE, this.viaFabricPlusBedrock$posture, value -> this.viaFabricPlusBedrock$posture = value);
         state.capture(PhysicsField.SERVER_CRAWLING, this.viaFabricPlusBedrock$serverCrawling, value -> this.viaFabricPlusBedrock$serverCrawling = value);

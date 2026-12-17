@@ -8,9 +8,13 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** Reads version 1 BR archives, whose offsets are relative to the end of the index. */
 final class BedrockBrArchive {
@@ -30,7 +34,7 @@ final class BedrockBrArchive {
             throw new IOException("Invalid native archive index");
         final int content = 16 + (int) count * 256;
         final Map<String, byte[]> files = new LinkedHashMap<>();
-        final java.util.Set<String> names = new java.util.HashSet<>();
+        final Set<String> names = new HashSet<>();
         long total = 0;
         for (int index = 0; index < count; index++) {
             input.position(16 + index * 256);
@@ -41,7 +45,7 @@ final class BedrockBrArchive {
             final String name =
                     StandardCharsets.UTF_8
                             .newDecoder()
-                            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                            .onMalformedInput(CodingErrorAction.REPORT)
                             .decode(ByteBuffer.wrap(nameBytes))
                             .toString();
             if (name.startsWith("/")
@@ -49,7 +53,7 @@ final class BedrockBrArchive {
                     || name.contains(":")
                     || name.contains("\0")
                     || name.equals(".")
-                    || java.util.Arrays.stream(name.split("/", -1))
+                    || Arrays.stream(name.split("/", -1))
                             .anyMatch(
                                     part -> part.isEmpty() || part.equals(".") || part.equals(".."))
                     || !names.add(name)) throw new IOException("Invalid native archive path");
@@ -64,7 +68,7 @@ final class BedrockBrArchive {
                 continue; // Native archives also register loose assets with empty entries.
             if (files.putIfAbsent(
                             name,
-                            java.util.Arrays.copyOfRange(
+                            Arrays.copyOfRange(
                                     data, content + (int) offset, content + (int) (offset + size)))
                     != null) throw new IOException("Duplicate native archive entry");
         }

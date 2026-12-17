@@ -12,7 +12,10 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -116,7 +119,7 @@ final class NativeContainerInputTest {
 
     @Test
     void focusedViewTabsUseTheGeometryAfterRevealRelayout() {
-        final var retained = new java.util.concurrent.atomic.AtomicReference<NativeContainerInput>();
+        final var retained = new AtomicReference<NativeContainerInput>();
         final var root = tabRoot();
         final var target = root.children().getFirst().node();
         target.properties().addProperty("focus_enabled", true);
@@ -130,7 +133,7 @@ final class NativeContainerInputTest {
             assertSame(target, node);
             final var bounds = new NativeUiLayout.Rect(100, 0, 20, 20);
             final var moved = new NativeUiLayout.Box(target, bounds, root.clip(), new NativeUiLayout.Size(20, 20), bounds, 0, List.of());
-            final var children = new java.util.ArrayList<>(root.children());
+            final var children = new ArrayList<>(root.children());
             children.set(0, moved);
             directionalRefresh(retained.get(), new NativeUiLayout.Box(root.node(), root.bounds(), root.clip(), root.content(), root.scrollViewport(), 0, children));
         });
@@ -146,7 +149,7 @@ final class NativeContainerInputTest {
     void focusedOwnershipDoesNotLatchAnotherControlsFocusedButtonMapping() {
         final var input = new NativeContainerInput(_ -> { });
         final var root = tabRoot();
-        final List<NativeUiLayout.Box> children = new java.util.ArrayList<>();
+        final List<NativeUiLayout.Box> children = new ArrayList<>();
         for (final var child : root.children()) {
             final var properties = child.node().properties();
             properties.addProperty("focus_enabled", true);
@@ -178,7 +181,7 @@ final class NativeContainerInputTest {
         for (final String direction : List.of("left", "right"))
             mappings.add(mapping("button.menu_tab_" + direction, "button.menu_tab_" + direction, "view"));
         properties.add("button_mappings", mappings);
-        final List<NativeUiLayout.Box> children = new java.util.ArrayList<>();
+        final List<NativeUiLayout.Box> children = new ArrayList<>();
         for (final int index : List.of(3, 1, 2)) {
             final var toggle = new JsonObject();
             toggle.addProperty("toggle_name", "navigation_tab");
@@ -287,7 +290,7 @@ final class NativeContainerInputTest {
 
     @Test
     void focusHoverUsesTheGeometryAfterRevealRelayout() {
-        final var retained = new java.util.concurrent.atomic.AtomicReference<NativeContainerInput>();
+        final var retained = new AtomicReference<NativeContainerInput>();
         final var root = directionalRoot();
         final var selected = root.children().get(1).node();
         final var mapping = new JsonObject();
@@ -373,7 +376,7 @@ final class NativeContainerInputTest {
         final var rootNode = navigation();
         rootNode.properties().addProperty("hover_enabled", false);
         final var bounds = new NativeUiLayout.Rect(0, 0, 200, 100);
-        final List<NativeUiLayout.Box> children = new java.util.ArrayList<>();
+        final List<NativeUiLayout.Box> children = new ArrayList<>();
         for (int index = 0; index < 3; index++) {
             final var properties = new JsonObject();
             properties.addProperty("focus_enabled", true);
@@ -389,7 +392,7 @@ final class NativeContainerInputTest {
     }
 
     private static void directionalRefresh(final NativeContainerInput input, final NativeUiLayout.Box root) {
-        final var draws = new java.util.ArrayList<NativeUiPresentation.Draw>();
+        final var draws = new ArrayList<NativeUiPresentation.Draw>();
         collectDraws(root, draws);
         input.prepare(root.node());
         input.layout(root, draws, 200, 100);
@@ -599,7 +602,7 @@ final class NativeContainerInputTest {
 
     private static void refresh(final NativeContainerInput input, final NativeUiScene.Node... nodes) {
         final var bounds = new NativeUiLayout.Rect(0, 0, 100, 100);
-        final var children = java.util.Arrays.stream(nodes).map(node -> new NativeUiLayout.Box(node,
+        final var children = Arrays.stream(nodes).map(node -> new NativeUiLayout.Box(node,
             new NativeUiLayout.Rect(0, 0, 20, 20), bounds, new NativeUiLayout.Size(20, 20), bounds, 0, List.of())).toList();
         final var rootNode = new NativeUiScene.Node("root", "panel", new JsonObject(), List.of(nodes), Integer.MIN_VALUE);
         final var root = new NativeUiLayout.Box(rootNode, bounds, bounds, new NativeUiLayout.Size(100, 100), bounds, 0, children);

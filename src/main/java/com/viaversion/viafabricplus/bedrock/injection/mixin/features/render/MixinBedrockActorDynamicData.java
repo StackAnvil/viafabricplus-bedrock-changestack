@@ -22,62 +22,62 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(DynamicGpuData.class)
 public abstract class MixinBedrockActorDynamicData implements IBedrockActorDynamicData {
     @Unique
-    private DynamicGpuDataStorageMapped<BedrockActorGlint> bedrock$glint;
+    private DynamicGpuDataStorageMapped<BedrockActorGlint> viaFabricPlusBedrock$glint;
 
     @Unique
-    private DynamicGpuDataStorageMapped<BedrockActorTint> bedrock$tint;
+    private DynamicGpuDataStorageMapped<BedrockActorTint> viaFabricPlusBedrock$tint;
 
     @Unique
-    private DynamicGpuDataStorageMapped<BedrockActorPattern> bedrock$pattern;
+    private DynamicGpuDataStorageMapped<BedrockActorPattern> viaFabricPlusBedrock$pattern;
 
     @Override
-    public GpuBufferSlice bedrock$writePattern(final BedrockActorPattern pattern) {
-        if (this.bedrock$pattern == null) {
-            this.bedrock$pattern = new DynamicGpuDataStorageMapped<>("Bedrock actor pattern", BedrockActorPattern.UNIFORM_SIZE,
+    public GpuBufferSlice viaFabricPlusBedrock$writePattern(final BedrockActorPattern pattern) {
+        if (this.viaFabricPlusBedrock$pattern == null) {
+            this.viaFabricPlusBedrock$pattern = new DynamicGpuDataStorageMapped<>("Bedrock actor pattern", BedrockActorPattern.UNIFORM_SIZE,
                     GpuBuffer.USAGE_UNIFORM, 2);
         }
-        return this.bedrock$pattern.writeData(pattern);
+        return this.viaFabricPlusBedrock$pattern.writeData(pattern);
     }
 
     @Override
-    public GpuBufferSlice bedrock$writeTint(final BedrockActorTint tint) {
-        if (this.bedrock$tint == null) {
+    public GpuBufferSlice viaFabricPlusBedrock$writeTint(final BedrockActorTint tint) {
+        if (this.viaFabricPlusBedrock$tint == null) {
             // A full actor sweep can tint dozens of draws in one frame; resizing invalidates prepared slices.
-            this.bedrock$tint = new DynamicGpuDataStorageMapped<>("Bedrock actor tint", BedrockActorTint.UNIFORM_SIZE,
+            this.viaFabricPlusBedrock$tint = new DynamicGpuDataStorageMapped<>("Bedrock actor tint", BedrockActorTint.UNIFORM_SIZE,
                     GpuBuffer.USAGE_UNIFORM, 64);
         }
-        return this.bedrock$tint.writeData(tint);
+        return this.viaFabricPlusBedrock$tint.writeData(tint);
     }
 
     @Override
-    public GpuBufferSlice bedrock$writeGlint(final BedrockActorGlint glint) {
-        if (this.bedrock$glint == null) {
-            this.bedrock$glint = new DynamicGpuDataStorageMapped<>("Bedrock actor glint", BedrockActorGlint.UNIFORM_SIZE,
+    public GpuBufferSlice viaFabricPlusBedrock$writeGlint(final BedrockActorGlint glint) {
+        if (this.viaFabricPlusBedrock$glint == null) {
+            this.viaFabricPlusBedrock$glint = new DynamicGpuDataStorageMapped<>("Bedrock actor glint", BedrockActorGlint.UNIFORM_SIZE,
                     GpuBuffer.USAGE_UNIFORM, 2);
         }
-        return this.bedrock$glint.writeData(glint);
+        return this.viaFabricPlusBedrock$glint.writeData(glint);
     }
 
     @Inject(method = "reset", at = @At("RETURN"))
-    private void bedrock$endFrame(final CallbackInfo ci) {
-        if (this.bedrock$glint != null) this.bedrock$glint.endFrame();
-        if (this.bedrock$tint != null) this.bedrock$tint.endFrame();
-        if (this.bedrock$pattern != null) this.bedrock$pattern.endFrame();
+    private void viaFabricPlusBedrock$endFrame(final CallbackInfo ci) {
+        if (this.viaFabricPlusBedrock$glint != null) this.viaFabricPlusBedrock$glint.endFrame();
+        if (this.viaFabricPlusBedrock$tint != null) this.viaFabricPlusBedrock$tint.endFrame();
+        if (this.viaFabricPlusBedrock$pattern != null) this.viaFabricPlusBedrock$pattern.endFrame();
     }
 
     @Inject(method = "close", at = @At("RETURN"))
-    private void bedrock$close(final CallbackInfo ci) {
-        if (this.bedrock$pattern != null) {
-            this.bedrock$pattern.close();
-            this.bedrock$pattern = null;
+    private void viaFabricPlusBedrock$close(final CallbackInfo ci) {
+        if (this.viaFabricPlusBedrock$pattern != null) {
+            this.viaFabricPlusBedrock$pattern.close();
+            this.viaFabricPlusBedrock$pattern = null;
         }
-        if (this.bedrock$tint != null) {
-            this.bedrock$tint.close();
-            this.bedrock$tint = null;
+        if (this.viaFabricPlusBedrock$tint != null) {
+            this.viaFabricPlusBedrock$tint.close();
+            this.viaFabricPlusBedrock$tint = null;
         }
-        if (this.bedrock$glint != null) {
-            this.bedrock$glint.close();
-            this.bedrock$glint = null;
+        if (this.viaFabricPlusBedrock$glint != null) {
+            this.viaFabricPlusBedrock$glint.close();
+            this.viaFabricPlusBedrock$glint = null;
         }
     }
 }

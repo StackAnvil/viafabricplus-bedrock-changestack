@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class MixinIrisPipelines {
     // Iris repeats the lookup with an explicit phase when the world pass binds the draw.
     @ModifyVariable(method = "getPipeline*", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private static RenderPipeline bedrock$shaderEquivalent(final RenderPipeline pipeline) {
+    private static RenderPipeline viaFabricPlusBedrock$shaderEquivalent(final RenderPipeline pipeline) {
         return BedrockShaderPipelines.equivalent(pipeline);
     }
 }

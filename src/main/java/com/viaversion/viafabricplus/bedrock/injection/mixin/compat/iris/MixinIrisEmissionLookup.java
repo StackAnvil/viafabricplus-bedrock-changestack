@@ -24,13 +24,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "net.irisshaders.iris.pipeline.programs.ShaderMap", remap = false)
 public abstract class MixinIrisEmissionLookup {
     @Inject(method = "getShader", at = @At("HEAD"), cancellable = true)
-    private void bedrock$bodyVertexStages(final ShaderKey key, final CallbackInfoReturnable<ExtendedShader> callback) {
+    private void viaFabricPlusBedrock$bodyVertexStages(final ShaderKey key, final CallbackInfoReturnable<ExtendedShader> callback) {
         final var body = BedrockShaderEmission.bodyPipeline(BedrockShaderPipelines.compiling());
         if (body == null || ShadowRenderingState.areShadowsCurrentlyBeingRendered()
                 || !(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline world)) return;
         final var bodyKey = IrisPipelines.getPipeline(world, body);
         if (bodyKey == null) return;
-        final ExtendedShader program = ((BedrockIrisEmission) world).bedrock$emissionProgram(bodyKey, key);
+        final ExtendedShader program = ((BedrockIrisEmission) world).viaFabricPlusBedrock$emissionProgram(bodyKey, key);
         if (program != null) callback.setReturnValue(program);
     }
 }

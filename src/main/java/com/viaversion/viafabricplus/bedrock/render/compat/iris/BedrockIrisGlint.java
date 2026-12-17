@@ -17,11 +17,13 @@ import io.github.douira.glsl_transformer.util.Type;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.BitSet;
 import net.irisshaders.iris.pipeline.transform.PatchShaderType;
 import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
 import net.irisshaders.iris.pipeline.transform.parameter.VanillaParameters;
 import net.irisshaders.iris.pipeline.transform.transformer.VaryingTransformer;
 import net.irisshaders.iris.pipeline.transform.transformer.CommonTransformer;
+import org.lwjgl.opengl.GL33C;
 
 /** Supplies native radiance through Iris's combined-glint API, retaining pack composition. */
 public final class BedrockIrisGlint {
@@ -54,19 +56,19 @@ public final class BedrockIrisGlint {
 
     /** Iris ignores unknown uniform-buffer descriptions unless both sides receive an explicit binding. */
     public static int bindUniform(final int program) {
-        final int block = org.lwjgl.opengl.GL33C.glGetUniformBlockIndex(program, UNIFORM);
-        if (block == org.lwjgl.opengl.GL33C.GL_INVALID_INDEX) return -1;
-        final var used = new java.util.BitSet();
+        final int block = GL33C.glGetUniformBlockIndex(program, UNIFORM);
+        if (block == GL33C.GL_INVALID_INDEX) return -1;
+        final var used = new BitSet();
         used.set(0, FIRST_UNIFORM_BINDING);
-        final int blocks = org.lwjgl.opengl.GL33C.glGetProgrami(program, org.lwjgl.opengl.GL33C.GL_ACTIVE_UNIFORM_BLOCKS);
+        final int blocks = GL33C.glGetProgrami(program, GL33C.GL_ACTIVE_UNIFORM_BLOCKS);
         for (int index = 0; index < blocks; index++) {
-            if (index != block) used.set(org.lwjgl.opengl.GL33C.glGetActiveUniformBlocki(
-                    program, index, org.lwjgl.opengl.GL33C.GL_UNIFORM_BLOCK_BINDING));
+            if (index != block) used.set(GL33C.glGetActiveUniformBlocki(
+                    program, index, GL33C.GL_UNIFORM_BLOCK_BINDING));
         }
         final int binding = used.nextClearBit(FIRST_UNIFORM_BINDING);
-        if (binding >= org.lwjgl.opengl.GL33C.glGetInteger(org.lwjgl.opengl.GL33C.GL_MAX_UNIFORM_BUFFER_BINDINGS))
+        if (binding >= GL33C.glGetInteger(GL33C.GL_MAX_UNIFORM_BUFFER_BINDINGS))
             throw new IllegalStateException("No free native glint uniform-buffer binding");
-        org.lwjgl.opengl.GL33C.glUniformBlockBinding(program, block, binding);
+        GL33C.glUniformBlockBinding(program, block, binding);
         return binding;
     }
 

@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.party;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -192,7 +193,7 @@ public final class BedrockPartyChat implements WebSocket.Listener {
                 final JsonObject acknowledgement = new JsonObject();
                 acknowledgement.add("id", event.get("id"));
                 acknowledgement.addProperty("jsonrpc", "2.0");
-                acknowledgement.add("result", com.google.gson.JsonNull.INSTANCE);
+                acknowledgement.add("result", JsonNull.INSTANCE);
                 final WebSocket active = this.socket;
                 if (active != null) {
                     active.sendText(acknowledgement.toString(), true);

@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MixinIrisAlphaSampler {
     @WrapOperation(method = "addLevelSamplers", at = @At(value = "INVOKE",
         target = "Lnet/irisshaders/iris/gl/sampler/SamplerHolder;addExternalSampler(I[Ljava/lang/String;)V"))
-    private static void bedrock$source(final SamplerHolder samplers, final int unit, final String[] names,
+    private static void viaFabricPlusBedrock$source(final SamplerHolder samplers, final int unit, final String[] names,
                                       final Operation<Void> original) {
         original.call(samplers, unit, names);
         if (unit == 0) {

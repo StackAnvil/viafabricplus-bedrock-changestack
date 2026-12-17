@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -121,7 +122,7 @@ final class PhysicalCollisionCacheTest {
             when(level.getEntity(7)).thenReturn(collider);
             metadata.when(() -> BedrockActorState.lifetime(uuid)).thenReturn(lifetime);
             metadata.when(() -> BedrockActorState.liveLifetime(uuid)).thenReturn(lifetime);
-            final var nativeState = new NativeActorMessage.Snapshot(uuid, lifetime, false, 7, "minecraft:boat", "", 1F, Set.of(), 0, 0, null, java.util.Map.of(), 7L);
+            final var nativeState = new NativeActorMessage.Snapshot(uuid, lifetime, false, 7, "minecraft:boat", "", 1F, Set.of(), 0, 0, null, Map.of(), 7L);
             final var movement = new NativeMovementSources(new ActorSpatialCommand(ActorSpatialCommand.Action.MOVE, 7, uuid, lifetime, false, 0,
                     new Position3f(1.5F, 0F, .5F), (short) 0, 0, true, false, false, 0F));
             metadata.when(() -> BedrockActorState.state(uuid)).thenReturn(nativeState);

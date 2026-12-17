@@ -8,6 +8,6 @@ package com.viaversion.viafabricplus.bedrock.injection.access;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 
 public interface IBedrockGuiScissor {
-    NativeUiScissor stackanvil$scissor();
-    void stackanvil$scissor(NativeUiScissor scissor);
+    NativeUiScissor viaFabricPlusBedrock$scissor();
+    void viaFabricPlusBedrock$scissor(NativeUiScissor scissor);
 }

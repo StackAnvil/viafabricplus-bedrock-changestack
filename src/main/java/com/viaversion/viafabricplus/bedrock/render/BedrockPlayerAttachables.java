@@ -34,16 +34,20 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.cube.converter.data.bedrock.BedrockAttachableData;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.Value;
@@ -60,7 +64,7 @@ public final class BedrockPlayerAttachables {
     private static final Map<String, Identifier> TEXTURES = new HashMap<>();
     private static final Set<String> FAILED_SELECTIONS = new HashSet<>();
     private static final Map<String, BedrockAttachableBindings> BINDINGS = new HashMap<>();
-    private static final Map<String, com.viaversion.viaversion.libs.gson.JsonObject> TEXTURE_MESHES = new HashMap<>();
+    private static final Map<String, JsonObject> TEXTURE_MESHES = new HashMap<>();
     private static final Map<Avatar, BedrockEquipmentCache<Equipped>> FIRST_PERSON = new WeakHashMap<>();
     private static final Map<Avatar, Value> OWNER_VARIABLES = new WeakHashMap<>();
     private static final Map<MaterialKey, RenderType> RENDER_TYPES = new LinkedHashMap<>(16, 0.75F, true) {
@@ -301,7 +305,7 @@ public final class BedrockPlayerAttachables {
                 case LEGS -> state.legsEquipment = ItemStack.EMPTY;
                 case FEET -> state.feetEquipment = ItemStack.EMPTY;
                 case MAINHAND, OFFHAND -> {
-                    final boolean right = (surface.slot() == EquipmentSlot.MAINHAND) == (entity.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
+                    final boolean right = (surface.slot() == EquipmentSlot.MAINHAND) == (entity.getMainArm() == HumanoidArm.RIGHT);
                     if (right) state.rightHandItemState.clear(); else state.leftHandItemState.clear();
                 }
                 default -> throw new IllegalStateException("Unsupported equipped attachable slot: " + surface.slot());
@@ -352,7 +356,7 @@ public final class BedrockPlayerAttachables {
         }
     }
 
-    private static void binding(final String identifier, final com.viaversion.viaversion.libs.gson.JsonObject geometry) {
+    private static void binding(final String identifier, final JsonObject geometry) {
         try {
             BINDINGS.put(identifier, new BedrockAttachableBindings(GsonTrees.toMinecraft(geometry).getAsJsonObject()));
             TEXTURE_MESHES.remove(identifier);
@@ -479,7 +483,7 @@ public final class BedrockPlayerAttachables {
         }
     }
 
-    private static Model<Draw> model(final org.cube.converter.model.impl.bedrock.BedrockGeometryModel geometry, final Set<String> bones) {
+    private static Model<Draw> model(final BedrockGeometryModel geometry, final Set<String> bones) {
         final BedrockAnimatedModel animated = BedrockGeometry.animatedModel(geometry, Map.of(), bones);
         return new Model<>(animated.model().root(), RenderTypes::entityCutout) {
             @Override
@@ -596,14 +600,14 @@ public final class BedrockPlayerAttachables {
     private record GeometryModelKey(String source, Set<String> bones) {}
 
     private static final class Resource {
-        private final org.cube.converter.data.bedrock.BedrockAttachableData definition;
+        private final BedrockAttachableData definition;
         private final BedrockActorAnimation animation;
         private final Map<GeometryModelKey, Model<Draw>> models = new HashMap<>();
-        private final Map<String, org.cube.converter.model.impl.bedrock.BedrockGeometryModel> materialized = new HashMap<>();
+        private final Map<String, BedrockGeometryModel> materialized = new HashMap<>();
         private final Set<String> unsupportedModels = new HashSet<>();
         private final Map<String, BedrockHeldAttachableBindings> heldBindings = new HashMap<>();
         private final Map<String, BedrockActorAnimation.ParentSetup> parentSetup = new HashMap<>();
-        private Resource(final org.cube.converter.data.bedrock.BedrockAttachableData definition, final BedrockActorAnimation animation) {
+        private Resource(final BedrockAttachableData definition, final BedrockActorAnimation animation) {
             this.definition = definition;
             this.animation = animation;
         }

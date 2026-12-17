@@ -13,6 +13,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 
 final class BedrockBoneAnimationTest {
@@ -283,7 +284,7 @@ final class BedrockBoneAnimationTest {
                         ]}}}
                         """);
         assertTimeoutPreemptively(
-                java.time.Duration.ofSeconds(2),
+                Duration.ofSeconds(2),
                 () -> {
                     assertEquals(
                             new BedrockBoneAnimation.Vector(1025, 0, 0),

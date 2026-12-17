@@ -19,13 +19,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GlRenderPipeline.class)
 public abstract class MixinIrisMaterialAlpha {
     @Shadow public abstract GlProgram program();
-    @Unique private BedrockIrisAlphaUniforms bedrock$sourceAlpha;
+    @Unique private BedrockIrisAlphaUniforms viaFabricPlusBedrock$sourceAlpha;
 
     @Inject(method = "bind", at = @At("RETURN"))
-    private void bedrock$bindSourceAlpha(final CallbackInfo ci) {
-        if (this.bedrock$sourceAlpha == null) {
-            this.bedrock$sourceAlpha = new BedrockIrisAlphaUniforms(this.program().getProgramId());
+    private void viaFabricPlusBedrock$bindSourceAlpha(final CallbackInfo ci) {
+        if (this.viaFabricPlusBedrock$sourceAlpha == null) {
+            this.viaFabricPlusBedrock$sourceAlpha = new BedrockIrisAlphaUniforms(this.program().getProgramId());
         }
-        this.bedrock$sourceAlpha.bind();
+        this.viaFabricPlusBedrock$sourceAlpha.bind();
     }
 }

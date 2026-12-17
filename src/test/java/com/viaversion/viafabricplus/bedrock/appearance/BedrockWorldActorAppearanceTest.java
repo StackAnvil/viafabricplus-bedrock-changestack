@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -29,9 +30,9 @@ final class BedrockWorldActorAppearanceTest {
 
     private static BedrockWorldActorAppearance appearanceWithOverrides(final Map<String, String> overrides) throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
-        final var files = new java.util.HashMap<String, byte[]>();
+        final var files = new HashMap<String, byte[]>();
         files.put("manifest.json", ("{\"format_version\":2,\"header\":{\"name\":\"test\",\"uuid\":\""
-                + java.util.UUID.randomUUID() + "\",\"version\":[1,0,0]}}").getBytes(StandardCharsets.UTF_8));
+                + UUID.randomUUID() + "\",\"version\":[1,0,0]}}").getBytes(StandardCharsets.UTF_8));
         overrides.forEach((path, content) -> files.put(path, content.getBytes(StandardCharsets.UTF_8)));
         final var packs = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(),
                 List.of(new NativeActorLibrary.Layer(true, files)), "minecraft:ender_crystal");
@@ -42,8 +43,8 @@ final class BedrockWorldActorAppearanceTest {
     void bundledCatRestoresVersionedBabyModelsAndImmutablePaletteDraws() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var builtin = BedrockBuiltinAssets.load().library();
-        final var current = net.raphimc.viabedrock.api.resourcepack.BaseGameVersion.CURRENT;
-        final var older = net.raphimc.viabedrock.api.resourcepack.BaseGameVersion.parse("1.20.0");
+        final var current = BaseGameVersion.CURRENT;
+        final var older = BaseGameVersion.parse("1.20.0");
         final Map<String, Object> queries = new HashMap<>(villagerInput(0, 0, true).queries());
         queries.put("is_tamed", true);
         final var input = new BedrockActorAnimation.Frame(queries, Map.of("state", 3F, "liedownamount", 0F, "liedownamounttail", 0F, "lieonplayer", 0F));
@@ -417,7 +418,7 @@ final class BedrockWorldActorAppearanceTest {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var packs = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:camel");
         final var definition = new BedrockWorldActorAppearance(packs, "minecraft:camel");
-        final var queries = new java.util.HashMap<String, Object>();
+        final var queries = new HashMap<String, Object>();
         for (final var name : List.of("is_baby", "is_saddled", "is_sitting", "has_dash_cooldown", "is_in_water", "is_in_lava", "is_riding")) {
             queries.put(name, false);
         }

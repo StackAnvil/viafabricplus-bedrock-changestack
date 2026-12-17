@@ -10,6 +10,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSlider;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
+import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.util.HashSet;
@@ -20,20 +21,20 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 /** Edits local input state through the same core resolver used by direct and proxy connections. */
 final class BedrockCustomFormState implements NativeUiController.Inputs {
     private final ServerFormUi resolver;
-    private final com.viaversion.viaversion.libs.gson.JsonObject form;
+    private final JsonObject form;
     private final JsonArray values;
     private final Set<Integer> expanded = new HashSet<>();
-    private final com.viaversion.viaversion.libs.gson.JsonObject[] inputs;
+    private final JsonObject[] inputs;
 
     /** Starts from the scene the same resolver produced for the form's initial values. */
-    BedrockCustomFormState(final ServerFormUi resolver, final com.viaversion.viaversion.libs.gson.JsonObject form,
-                           final com.viaversion.viaversion.libs.gson.JsonObject scene) {
+    BedrockCustomFormState(final ServerFormUi resolver, final JsonObject form,
+                           final JsonObject scene) {
         if (scene.get("format").getAsBigDecimal().intValueExact() != 2)
             throw new IllegalArgumentException("Unsupported custom form scene");
         this.resolver = resolver;
         this.form = form.deepCopy();
         final int count = this.form.getAsJsonArray("content").size();
-        this.inputs = new com.viaversion.viaversion.libs.gson.JsonObject[count];
+        this.inputs = new JsonObject[count];
         this.values = new JsonArray();
         for (int i = 0; i < count; i++) this.values.add(JsonNull.INSTANCE);
         for (final JsonElement entry : scene.getAsJsonArray("inputs")) {
@@ -151,7 +152,7 @@ final class BedrockCustomFormState implements NativeUiController.Inputs {
         return payload;
     }
 
-    private com.viaversion.viaversion.libs.gson.JsonObject input(final int index) {
+    private JsonObject input(final int index) {
         if (index < 0 || index >= this.inputs.length || this.inputs[index] == null)
             throw new IllegalArgumentException("Invalid custom form input");
         return this.inputs[index];

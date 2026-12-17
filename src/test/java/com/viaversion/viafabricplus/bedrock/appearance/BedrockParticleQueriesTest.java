@@ -1,7 +1,9 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.SharedConstants;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -132,7 +135,7 @@ final class BedrockParticleQueriesTest {
         final var captured = actor.copy();
         final var document = BedrockParticleEffectTest.burst();
         final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
-        final var initialization = new com.google.gson.JsonObject();
+        final var initialization = new JsonObject();
         initialization.addProperty("creation_expression", String.join(";", queries.stream()
                 .map(name -> "v." + name + "=q." + name).toList()) + ";v.property=q.property('growth');");
         components.add("minecraft:emitter_initialization", initialization);
@@ -149,7 +152,7 @@ final class BedrockParticleQueriesTest {
         assertEquals(11, evaluate(actor, "q.anim_time"));
         assertEquals(7, evaluate(actor, "q.ground_speed"));
         emitter.queryContext(attachment(actorQueries), Vec3.ZERO);
-        emitter.initialize(BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive(
+        emitter.initialize(BedrockMolang.Program.parse(new JsonPrimitive(
                 "v.initialized=v.parameter+q.ground_speed+q.property('growth');"), 0));
         assertEquals(32, evaluate(captured, "v.initialized"));
         assertEquals(2, propertyCalls[0]);
@@ -258,7 +261,7 @@ final class BedrockParticleQueriesTest {
     private static Vec3 vector(final JsonArray array) {
         return new Vec3(array.get(0).getAsDouble(), array.get(1).getAsDouble(), array.get(2).getAsDouble());
     }
-    private static float evaluate(final BedrockMolang environment, final String expression) throws java.io.IOException {
-        return environment.evaluate(BedrockMolang.Program.parse(new com.google.gson.JsonPrimitive(expression), 0), 0);
+    private static float evaluate(final BedrockMolang environment, final String expression) throws IOException {
+        return environment.evaluate(BedrockMolang.Program.parse(new JsonPrimitive(expression), 0), 0);
     }
 }

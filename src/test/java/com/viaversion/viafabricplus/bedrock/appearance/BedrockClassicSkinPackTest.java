@@ -1,13 +1,21 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonParser;
+import io.netty.buffer.Unpooled;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
+import net.raphimc.viabedrock.protocol.model.SkinData;
+import net.raphimc.viabedrock.protocol.types.model.SkinType;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -23,7 +31,7 @@ final class BedrockClassicSkinPackTest {
     @Test
     void preservesClassicAliasesAndExplicitFlagsAcrossSelectionAndTransport() throws IOException {
         final Path archive = this.directory.resolve("animated.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "skins.json", """
                 {"skins":[{"geometry":"geometry.humanoid.customSlim","texture":"skin.png",
@@ -43,18 +51,18 @@ final class BedrockClassicSkinPackTest {
         store.select("123", BedrockAppearanceStore.Selection.CUSTOM);
         store.setSlim("123", false);
         final var wire = store.load("123").skinData("");
-        final var buffer = io.netty.buffer.Unpooled.buffer();
-        final net.raphimc.viabedrock.protocol.model.SkinData decoded;
+        final var buffer = Unpooled.buffer();
+        final SkinData decoded;
         try {
-            final var type = new net.raphimc.viabedrock.protocol.types.model.SkinType();
+            final var type = new SkinType();
             type.write(buffer, wire);
             decoded = type.read(buffer);
         } finally { buffer.release(); }
-        final var patch = com.google.gson.JsonParser.parseString(decoded.skinResourcePatch()).getAsJsonObject();
+        final var patch = JsonParser.parseString(decoded.skinResourcePatch()).getAsJsonObject();
         assertEquals(skin.options(), BedrockClassicOptions.read(patch));
         assertEquals("geometry.humanoid.custom", patch.getAsJsonObject("geometry").get("default").getAsString());
-        org.junit.jupiter.api.Assertions.assertTrue(decoded.animationData().isEmpty());
-        org.junit.jupiter.api.Assertions.assertFalse(decoded.persona());
+        Assertions.assertTrue(decoded.animationData().isEmpty());
+        Assertions.assertFalse(decoded.persona());
         store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), true);
         assertEquals(BedrockClassicOptions.EMPTY, store.load("123").classicOptions());
     }
@@ -62,7 +70,7 @@ final class BedrockClassicSkinPackTest {
     @Test
     void importsLegacyGeometryAliasesThroughPersistenceAndSkinClaims() throws IOException {
         final Path archive = this.directory.resolve("legacy-animation.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "skins.json", """
                 {"skins":[{"geometry":"geometry.legacy","texture":"skin.png",
@@ -86,7 +94,7 @@ final class BedrockClassicSkinPackTest {
         assertEquals("animation.player.move.arms.single", restored.classicOptions().animations().get("move.arms"));
         assertEquals("animation.player.riding.arms.zombie", restored.classicOptions().animations().get("riding.arms"));
         assertEquals("", restored.classicOptions().animations().get("look_at_target"));
-        final var patch = com.google.gson.JsonParser.parseString(restored.skinData("").skinResourcePatch()).getAsJsonObject();
+        final var patch = JsonParser.parseString(restored.skinData("").skinResourcePatch()).getAsJsonObject();
         assertEquals(restored.classicOptions(), BedrockClassicOptions.read(patch));
         assertEquals(skin.model(), restored.classicModel());
     }
@@ -102,14 +110,14 @@ final class BedrockClassicSkinPackTest {
               {"description":{"identifier":"geometry.unused","texture_width":64,"texture_height":64},
                "animationUpsideDown":true,"bones":[]}]}
             """;
-        final var expected = new BedrockClassicOptions(java.util.Map.of(
+        final var expected = new BedrockClassicOptions(Map.of(
             "move.arms", "animation.player.move.arms.single",
             "riding.arms", "animation.player.riding.arms.zombie",
             "holding", "animation.player.holding.zombie",
-            "look_at_target", ""), java.util.Map.of("hide_armor", false));
+            "look_at_target", ""), Map.of("hide_armor", false));
         for (final boolean fromLibrary : new boolean[]{false, true}) {
             final Path archive = this.directory.resolve(fromLibrary ? "library.mcpack" : "modern.mcpack");
-            try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+            try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
                 put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
                 put(zip, "skins.json", """
                     {"skins":[{"geometry":"geometry.modern","texture":"skin.png",
@@ -120,7 +128,7 @@ final class BedrockClassicSkinPackTest {
                 put(zip, "skin.png", image(64, 64));
             }
             final var pack = BedrockClassicSkinPack.read(archive, name -> fromLibrary
-                ? com.google.gson.JsonParser.parseString(geometry).getAsJsonObject() : null);
+                ? JsonParser.parseString(geometry).getAsJsonObject() : null);
             final var skin = pack.skins().getFirst();
             assertEquals(expected, skin.options());
             final var store = new BedrockAppearanceStore(this.directory.resolve(fromLibrary ? "library-store" : "modern-store"),
@@ -128,7 +136,7 @@ final class BedrockClassicSkinPackTest {
             store.importSkinImage("123", pack.image(skin), skin.slim(), skin.model(), skin.options());
             final var restored = store.load("123");
             assertEquals(expected, restored.classicOptions());
-            final var patch = com.google.gson.JsonParser.parseString(restored.skinData("").skinResourcePatch()).getAsJsonObject();
+            final var patch = JsonParser.parseString(restored.skinData("").skinResourcePatch()).getAsJsonObject();
             assertEquals(expected, BedrockClassicOptions.read(patch));
             assertEquals(skin.model(), restored.classicModel());
         }
@@ -137,7 +145,7 @@ final class BedrockClassicSkinPackTest {
     @Test
     void translatesThePackNameWhenTheLanguageFileStartsWithAByteOrderMark() throws IOException {
         final Path archive = this.directory.resolve("bom.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "skins.json", "{\"localization_name\":\"Archer_s_Strike\",\"skins\":["
                 + "{\"localization_name\":\"one\",\"geometry\":\"geometry.humanoid.custom\",\"texture\":\"one.png\"}]}");
@@ -153,7 +161,7 @@ final class BedrockClassicSkinPackTest {
     @Test
     void readsSkinModelsNamesAndTexturesFromPack() throws IOException {
         final Path archive = this.directory.resolve("skins.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "manifest.json", "{" +
                 "\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "skins.json", "{" +
@@ -176,7 +184,7 @@ final class BedrockClassicSkinPackTest {
     @Test
     void resolvesNestedTexturesRelativeToWrappedPackRoot() throws IOException {
         final Path archive = this.directory.resolve("wrapped.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "Example/manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "Example/skins.json", "{\"skins\":[{\"geometry\":\"geometry.humanoid.custom\",\"texture\":\"textures/skin.png\"}]}");
             put(zip, "Example/textures/skin.png", image(128, 128));
@@ -188,7 +196,7 @@ final class BedrockClassicSkinPackTest {
     @Test
     void rejectsAmbiguousPackRoots() throws IOException {
         final Path archive = this.directory.resolve("ambiguous.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             for (final String root : new String[]{"one/", "two/"}) {
                 put(zip, root + "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
                 put(zip, root + "skins.json", "{}");
@@ -200,7 +208,7 @@ final class BedrockClassicSkinPackTest {
     @Test
     void rejectsTexturesOutsideThePackRoot() throws IOException {
         final Path archive = this.directory.resolve("invalid.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "skins.json", "{" +
                 "\"skins\":[{\"geometry\":\"geometry.humanoid.custom\",\"texture\":\"../skin.png\"}]}");
@@ -218,7 +226,7 @@ final class BedrockClassicSkinPackTest {
               "bones":[{"name":"body","pivot":[0,12,0],"cubes":[{"origin":[-4,0,-2],"size":[8,24,4],"uv":[0,0]}]}]},
               "geometry.humanoid.custom:geometry.base":{"bones":[{"name":"antenna","parent":"body","pivot":[0,24,0]}]}}
             """;
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "Robot/manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "Robot/skins.json", "{\"skins\":[{\"geometry\":\"geometry.humanoid.custom\",\"texture\":\"robot.png\"}]}");
             put(zip, "Robot/geometry.json", geometry);
@@ -238,15 +246,15 @@ final class BedrockClassicSkinPackTest {
         final var wire = restored.skinData("unused standard geometry");
         assertEquals(model.geometry(), wire.geometryData());
         assertEquals(model.resourcePatch(), wire.skinResourcePatch());
-        assertEquals(2, org.cube.converter.model.impl.bedrock.BedrockGeometryModel.fromJson(wire.geometryData()).getFirst().getParents().size());
-        org.junit.jupiter.api.Assertions.assertFalse(wire.persona());
+        assertEquals(2, BedrockGeometryModel.fromJson(wire.geometryData()).getFirst().getParents().size());
+        Assertions.assertFalse(wire.persona());
         assertThrows(IOException.class, () -> store.setSlim("123", true));
         store.select("123", BedrockAppearanceStore.Selection.STEVE);
-        org.junit.jupiter.api.Assertions.assertNull(store.load("123").classicModel());
+        Assertions.assertNull(store.load("123").classicModel());
         store.select("123", BedrockAppearanceStore.Selection.CUSTOM);
         assertEquals(model, store.load("123").classicModel());
         store.importSkinImage("123", new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), true);
-        org.junit.jupiter.api.Assertions.assertNull(store.load("123").classicModel());
+        Assertions.assertNull(store.load("123").classicModel());
     }
 
     @Test
@@ -268,7 +276,7 @@ final class BedrockClassicSkinPackTest {
         assertTrue(geometry.length() > 1024 * 1024, "fixture must exceed the former size limit");
         assertTrue(positions.length() > 0 && polys.indexOf("[47999,") > 0, "fixture must use indices above 32768");
         final Path archive = this.directory.resolve("detailed.mcpack");
-        try (ZipOutputStream zip = new ZipOutputStream(java.nio.file.Files.newOutputStream(archive))) {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
             put(zip, "manifest.json", "{\"modules\":[{\"type\":\"skin_pack\"}]}");
             put(zip, "skins.json", "{\"skins\":[{\"geometry\":\"geometry.detailed\",\"texture\":\"detailed.png\"}]}");
             put(zip, "geometry.json", geometry);

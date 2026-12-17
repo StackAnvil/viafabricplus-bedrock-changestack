@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import javax.imageio.ImageIO;
 import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -15,6 +16,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackSource;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CartographyUiResourceRewriter;
 
+import java.io.ByteArrayOutputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -36,8 +38,8 @@ public final class BedrockCartographyImages implements AutoCloseable {
                     if (file != null) {
                         final var image = BedrockParticleTexture.read(file);
                         if (image.getWidth() > 1024 || image.getHeight() > 1024) continue;
-                        final var encoded = new java.io.ByteArrayOutputStream();
-                        javax.imageio.ImageIO.write(image, "png", encoded);
+                        final var encoded = new ByteArrayOutputStream();
+                        ImageIO.write(image, "png", encoded);
                         bytes.put(name, encoded.toByteArray());
                     }
                 }

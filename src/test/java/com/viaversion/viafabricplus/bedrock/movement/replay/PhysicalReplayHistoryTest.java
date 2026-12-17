@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.movement.replay;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -376,7 +377,7 @@ final class PhysicalReplayHistoryTest {
                     if (!position.equals(previous.get(actor))) actor.position = position;
                 }), state -> state.keySet().stream().allMatch(actor -> actor.alive), frame -> this.replayFrame = frame, frame -> {});
 
-        private Map<GraphActor, Integer> capture(final java.util.Collection<GraphActor> actors) {
+        private Map<GraphActor, Integer> capture(final Collection<GraphActor> actors) {
             return actors.stream().collect(Collectors.toUnmodifiableMap(actor -> actor, actor -> actor.position));
         }
 

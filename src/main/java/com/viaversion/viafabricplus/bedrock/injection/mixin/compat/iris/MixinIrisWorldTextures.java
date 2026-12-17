@@ -23,7 +23,7 @@ public abstract class MixinIrisWorldTextures {
     @Shadow private Map<String, Object> drawResources;
 
     @Inject(method = "texture", at = @At("HEAD"), cancellable = true)
-    private void bedrock$worldTexture(final int unit, final CallbackInfoReturnable<TextureViewAndSampler> cir) {
+    private void viaFabricPlusBedrock$worldTexture(final int unit, final CallbackInfoReturnable<TextureViewAndSampler> cir) {
         final String name = switch (unit) {
             case BedrockIrisMaskedTexture.UNIT -> BedrockIrisMaskedTexture.SAMPLER;
             case BedrockIrisGlint.UNIT -> BedrockIrisGlint.SAMPLER;

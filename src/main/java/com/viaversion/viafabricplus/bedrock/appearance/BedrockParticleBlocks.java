@@ -11,6 +11,7 @@ import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -35,7 +36,7 @@ record BedrockParticleBlocks(List<Filter> filters) {
             if (value == null) continue;
             if (!value.isJsonArray() || value.getAsJsonArray().size() > 1024)
                 throw new IOException("Invalid particle expiration blocks");
-            final Set<String> blocks = new java.util.HashSet<>();
+            final Set<String> blocks = new HashSet<>();
             for (final var entry : value.getAsJsonArray()) {
                 if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString())
                     throw new IOException("Invalid particle expiration block");

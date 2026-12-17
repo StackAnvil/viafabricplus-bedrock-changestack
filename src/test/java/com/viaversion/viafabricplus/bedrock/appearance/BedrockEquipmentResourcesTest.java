@@ -5,12 +5,14 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import javax.imageio.ImageIO;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import org.junit.jupiter.api.Test;
@@ -94,24 +96,24 @@ final class BedrockEquipmentResourcesTest {
     }
 
     private static byte[] manifest() {
-        return ("{\"format_version\":3,\"header\":{\"uuid\":\"" + java.util.UUID.randomUUID()
+        return ("{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID()
                 + "\",\"version\":\"1.0.0\",\"name\":\"server\"}}").getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] definition(final String identifier, final String condition) {
-        final var description = new com.google.gson.JsonObject();
+        final var description = new JsonObject();
         description.addProperty("identifier", identifier);
-        final var geometry = new com.google.gson.JsonObject();
+        final var geometry = new JsonObject();
         geometry.addProperty("default", "geometry.armor.chest");
         description.add("geometry", geometry);
         if (condition != null) {
-            final var bindings = new com.google.gson.JsonObject();
+            final var bindings = new JsonObject();
             bindings.addProperty("minecraft:iron_chestplate", condition);
             description.add("item", bindings);
         }
-        final var attachable = new com.google.gson.JsonObject();
+        final var attachable = new JsonObject();
         attachable.add("description", description);
-        final var root = new com.google.gson.JsonObject();
+        final var root = new JsonObject();
         root.addProperty("format_version", "1.10.0");
         root.add("minecraft:attachable", attachable);
         return root.toString().getBytes(StandardCharsets.UTF_8);

@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Input;
@@ -24,7 +25,7 @@ public final class BedrockInputPermissions {
     private BedrockInputPermissions() {}
 
     public static PlayerInputPermissions current() {
-        return com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext.permissions(permissions);
+        return PhysicalReplayContext.permissions(permissions);
     }
 
     public static boolean active() {

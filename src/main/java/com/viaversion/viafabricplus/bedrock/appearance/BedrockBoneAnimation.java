@@ -14,6 +14,7 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -216,7 +217,7 @@ public final class BedrockBoneAnimation {
             final Map<String, Transform> before,
             final Map<String, Transform> after,
             final float fraction) {
-        final var names = new java.util.HashSet<>(before.keySet());
+        final var names = new HashSet<>(before.keySet());
         names.addAll(after.keySet());
         final Transform identity = new Transform(ZERO, ZERO, ONE, false);
         for (final String name : names) {

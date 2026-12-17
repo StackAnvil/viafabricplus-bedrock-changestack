@@ -5,12 +5,16 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,14 +22,14 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockAttachableBindingsTest {
     @Test
     void distinguishesNonNamesFromEmptyStringsWithoutDiscardingOtherBoneBindings() throws Exception {
-        for (final var expression : java.util.List.of("19", "''", "' '", "'missing'")) {
+        for (final var expression : List.of("19", "''", "' '", "'missing'")) {
             final var binding = new BedrockAttachableBindings(JsonParser.parseString("{\"bones\":[{\"name\":\"grip\",\"binding\":\""
                     + expression + "\"},{\"name\":\"tip\",\"binding\":\"'head'\"}]}").getAsJsonObject());
-            final var empty = new com.google.gson.JsonObject();
+            final var empty = new JsonObject();
             final var playback = BedrockActorAnimation.read(empty, Map.of(), empty, empty, "1.10.0").playback();
             playback.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
             final var resolved = playback.bindings(binding);
-            assertEquals(java.util.Set.of("grip", "tip"), resolved.declared());
+            assertEquals(Set.of("grip", "tip"), resolved.declared());
             assertEquals("head", resolved.targets().get("tip"));
             assertEquals(!expression.equals("19"), resolved.targets().containsKey("grip"));
             assertThrows(UnsupportedOperationException.class, () -> resolved.declared().clear());
@@ -44,7 +48,7 @@ final class BedrockAttachableBindingsTest {
             """).getAsJsonObject());
         final var transforms = Map.of("rightitem", 5F, "leftitem", -5F, "head", 0F, "waist", 13F, "scope_anchor", 27F);
         for (final boolean leftHanded : new boolean[]{false, true}) {
-            final var queries = new java.util.HashMap<>(BedrockAttachableBindings.queries(0));
+            final var queries = new HashMap<>(BedrockAttachableBindings.queries(0));
             queries.put("is_left_handed", leftHanded);
             queries.put("main_hand_item_use_duration", 0F);
             final var slots = Map.of("main_hand", 5F, "off_hand", -5F, "head", 0F, "waist", 13F, "scope_anchor", 27F);
@@ -68,7 +72,7 @@ final class BedrockAttachableBindingsTest {
             Map.of("item_slot", "custom_anchor"))).get("grip")));
         assertEquals("", evaluate(binding, new BedrockActorAnimation.Frame(queries, Map.of(), Map.of("item_slot", 19))).get("grip"));
         final var query = (BedrockActorAnimation.Query) queries.get("item_slot_to_bone_name");
-        assertEquals("", query.evaluate(java.util.List.of()));
+        assertEquals("", query.evaluate(List.of()));
     }
 
     @Test
@@ -96,7 +100,7 @@ final class BedrockAttachableBindingsTest {
     }
     private static Map<String, String> evaluate(final BedrockAttachableBindings bindings,
                                                final BedrockActorAnimation.Frame frame) throws Exception {
-        final var empty = new com.google.gson.JsonObject();
+        final var empty = new JsonObject();
         final var playback = BedrockActorAnimation.read(empty, Map.of(), empty, empty, "1.10.0").playback();
         playback.sample(0, frame);
         return playback.bindings(bindings).targets();

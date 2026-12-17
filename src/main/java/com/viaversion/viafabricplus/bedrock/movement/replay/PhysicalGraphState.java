@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Player, vehicle, and seat members share one capture and one chronological replay. */
 public final class PhysicalGraphState {
@@ -52,7 +53,7 @@ public final class PhysicalGraphState {
         final PhysicalActorState state = this.actors.get(player);
         return state != null && state.physical() && state.valid(player) && state.mode() != null
                 && state.id() == message.entityId() && state.uuid().equals(message.uuid())
-                && java.util.Objects.equals(state.nativeLifetime(), message.lifetime());
+                && Objects.equals(state.nativeLifetime(), message.lifetime());
     }
 
     public boolean valid(final LocalPlayer player) {
@@ -77,7 +78,7 @@ public final class PhysicalGraphState {
             final PhysicalActorState before = previous.actors.get(actor);
             if (before == null || before.physical() != value.physical()) changes.add(value::restore);
             else {
-                if (!java.util.Objects.equals(value.metadata(), before.metadata())) {
+                if (!Objects.equals(value.metadata(), before.metadata())) {
                     changes.add(() -> PhysicalReplayContext.actor(value.uuid(), value.metadata()));
                 }
                 changes.add(value.state().changesSince(before.state())::apply);

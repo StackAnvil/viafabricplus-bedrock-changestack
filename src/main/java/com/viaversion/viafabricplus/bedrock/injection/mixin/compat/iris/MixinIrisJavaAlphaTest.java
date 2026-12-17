@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MixinIrisJavaAlphaTest {
     @WrapOperation(method = "transform", at = @At(value = "INVOKE",
         target = "Lnet/irisshaders/iris/gl/blending/AlphaTest;toExpression(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"))
-    private static String bedrock$javaAlpha(final AlphaTest test, final String alpha, final String reference,
+    private static String viaFabricPlusBedrock$javaAlpha(final AlphaTest test, final String alpha, final String reference,
                                            final String indent, final Operation<String> original,
                                            @Local(argsOnly = true) final Parameters parameters) {
         final String expression = original.call(test, alpha, reference, indent);

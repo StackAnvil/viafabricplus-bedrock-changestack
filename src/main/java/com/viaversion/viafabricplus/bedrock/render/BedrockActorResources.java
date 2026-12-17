@@ -7,6 +7,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEquipmentResources;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -19,8 +20,6 @@ import java.util.concurrent.CompletableFuture;
 /** Accepted native actor assets use the same resource-manager lifetime on direct and proxy connections. */
 public final class BedrockActorResources {
 
-    private static boolean loaded;
-    private static ResourcePackStorage packs;
     private static CompletableFuture<ResourcePackStorage> preparing;
 
     private BedrockActorResources() {
@@ -33,8 +32,13 @@ public final class BedrockActorResources {
      */
     public static void prepare(final ResourceManager resources) {
         clear();
-        preparing = CompletableFuture.supplyAsync(() -> {
-            final ResourcePackStorage accepted = read(resources);
+        preparing = load(resources);
+    }
+
+    private static CompletableFuture<ResourcePackStorage> load(final ResourceManager resources) {
+        final var generation = BedrockAcceptedResources.current();
+        return CompletableFuture.supplyAsync(() -> {
+            final ResourcePackStorage accepted = read(generation, resources);
             if (accepted != null) {
                 try {
                     BedrockActorAnimation.prepareServerEntities(accepted);
@@ -46,19 +50,15 @@ public final class BedrockActorResources {
         }, Util.backgroundExecutor());
     }
 
-    /** Called on the Minecraft thread. Reading accepted assets never initiates account sign-in. */
+    /** Render with the Java fallback until the current generation finishes preparing. */
     public static ResourcePackStorage get() {
-        if (loaded) return packs;
-        loaded = true;
-        final var pending = preparing;
-        preparing = null;
-        packs = pending != null ? pending.join() : read(Minecraft.getInstance().getResourceManager());
-        return packs;
+        if (preparing == null) preparing = load(Minecraft.getInstance().getResourceManager());
+        return preparing.getNow(null);
     }
 
-    private static ResourcePackStorage read(final ResourceManager resources) {
+    private static ResourcePackStorage read(final BedrockAcceptedResources generation, final ResourceManager resources) {
         try {
-            final var archive = BedrockAcceptedResources.archive(resources);
+            final var archive = generation.resolve(resources);
             if (archive.isPresent()) return ResourcePackStorage.nativeActors(archive.get().layers(), archive.get().version());
         } catch (IOException | RuntimeException invalid) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not read accepted native actor resources", invalid);
@@ -69,18 +69,10 @@ public final class BedrockActorResources {
     public static void clear() {
         BedrockActorOcclusion.clear();
         BedrockEquipmentResources.clear();
-        com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources.clear();
+        BedrockEntityResources.clear();
         BedrockShaderEmission.clear();
         BedrockAcceptedResources.clear();
-        loaded = false;
-        packs = null;
-        // A read still running would cache the archive it decoded after this clear, so let it finish first.
-        final var pending = preparing;
         preparing = null;
-        if (pending != null) {
-            pending.join();
-            BedrockAcceptedResources.clear();
-        }
     }
 
 }
