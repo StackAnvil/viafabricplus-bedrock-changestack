@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.audio.Channel;
 import com.mojang.blaze3d.audio.Library;
 import com.mojang.blaze3d.audio.SoundBuffer;
@@ -64,6 +65,7 @@ public final class BedrockSoundPlayback {
     }
 
     static void playLevel(final BedrockResourceLibrary resources, final String event, final Vec3 position) {
+        if (!FeelFeature.NATIVE_SOUNDS.enabled()) return;
         final var sound = resources.levelSound(event, ThreadLocalRandom.current());
         if (sound == null) return;
         final Minecraft minecraft = Minecraft.getInstance();
@@ -83,6 +85,7 @@ public final class BedrockSoundPlayback {
     }
 
     private static void play(final String event, final Vec3 position, final Resolver resolver, final ServerRequest request) {
+        if (!FeelFeature.NATIVE_SOUNDS.enabled()) return;
         final Minecraft minecraft = Minecraft.getInstance();
         final SoundEngine engine = ((MixinBedrockSoundManager) minecraft.getSoundManager()).viaFabricPlusBedrock$engine();
         final var access = (IBedrockSoundEngine) engine;

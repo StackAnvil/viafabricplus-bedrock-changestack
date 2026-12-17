@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockWaterSurface;
@@ -15,7 +17,6 @@ import java.util.Map;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -66,8 +67,9 @@ public final class BedrockFog {
                     dimension == Dimension.END, BedrockLightmapMath.levels(dimension == Dimension.NETHER).at(light));
             }
         });
-        PayloadTypeRegistry.clientboundPlay().register(FogPayload.TYPE, FogPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+        OptionalPayload.register(FogPayload.TYPE, FogPayload.CODEC,
+                FogPayload.class, FeelFeature.NATIVE_FOG::enabled);
+        FeelFeature.NATIVE_FOG.onInit((listener, client) -> {
             BedrockEndSkyTexture.clear();
             owner = listener;
             clearFrame();

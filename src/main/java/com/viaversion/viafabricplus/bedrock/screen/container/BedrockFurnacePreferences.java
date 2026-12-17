@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -20,9 +22,10 @@ public final class BedrockFurnacePreferences {
     private BedrockFurnacePreferences() {}
 
     public static void register() {
-        PayloadTypeRegistry.clientboundPlay().register(NativeFurnaceOptionsPayload.TYPE, NativeFurnaceOptionsPayload.CODEC);
+        OptionalPayload.register(NativeFurnaceOptionsPayload.TYPE, NativeFurnaceOptionsPayload.CODEC,
+                NativeFurnaceOptionsPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         PayloadTypeRegistry.serverboundPlay().register(NativeFurnaceOptionsPayload.TYPE, NativeFurnaceOptionsPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) -> {
             STATE.begin(listener);
             ClientPlayNetworking.registerReceiver(NativeFurnaceOptionsPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (client.getConnection() == listener) STATE.accept(listener, payload.options());

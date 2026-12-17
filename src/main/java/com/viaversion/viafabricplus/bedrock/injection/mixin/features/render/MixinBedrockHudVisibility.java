@@ -5,6 +5,13 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.GuiPipeline;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockHotbar;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
@@ -33,6 +40,16 @@ public abstract class MixinBedrockHudVisibility {
     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
     private void hideCrosshair(final CallbackInfo ci) {
         if (BedrockHudVisibility.hidden(HudElement.Crosshair)) ci.cancel();
+    }
+
+    @WrapOperation(method = "extractItemHotbar", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+    private void bedrockHotbar(final GuiGraphicsExtractor graphics, final GuiPipeline pipeline, final Identifier sprite,
+                                final int x, final int y, final int width, final int height, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection() || !FeelFeature.NATIVE_HOTBAR.enabled()
+                || !BedrockHotbar.draw(graphics, sprite, x, y)) {
+            original.call(graphics, pipeline, sprite, x, y, width, height);
+        }
     }
 
     @Inject(method = "extractItemHotbar", at = @At("HEAD"), cancellable = true)

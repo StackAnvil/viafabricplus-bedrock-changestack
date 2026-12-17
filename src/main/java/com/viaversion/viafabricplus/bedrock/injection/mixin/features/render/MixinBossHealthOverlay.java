@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -66,7 +67,7 @@ public abstract class MixinBossHealthOverlay {
                                   final int y, final int width, final int height, final Operation<Void> original,
                                   @Local(argsOnly = true) final BossEvent event,
                                   @Local(argsOnly = true, ordinal = 0) final Identifier[] sprites) {
-        final Integer tint = BedrockInputPermissions.isBedrockConnection() ? BedrockBossBarTints.argb(event.getId()) : null;
+        final Integer tint = BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_BOSS_BARS.enabled() ? BedrockBossBarTints.argb(event.getId()) : null;
         if (tint == null) {
             original.call(graphics, pipeline, sprite, textureWidth, textureHeight, u, v, x, y, width, height);
         } else if (sprites == BAR_PROGRESS_SPRITES) {
@@ -89,7 +90,7 @@ public abstract class MixinBossHealthOverlay {
     /** The name's lines, or null for a single-line name or a Java server, which keep Java's layout. */
     @Unique
     private static List<FormattedCharSequence> viafabricplus_bedrock$lines(final Component name) {
-        if (!BedrockInputPermissions.isBedrockConnection() || !name.getString().contains("\n")) return null;
+        if (!BedrockInputPermissions.isBedrockConnection() || !FeelFeature.NATIVE_BOSS_BARS.enabled() || !name.getString().contains("\n")) return null;
         final List<FormattedCharSequence> lines = NativeUiText.tooltipLines(Minecraft.getInstance().font, name, Integer.MAX_VALUE);
         return lines.size() > 1 ? lines : null;
     }

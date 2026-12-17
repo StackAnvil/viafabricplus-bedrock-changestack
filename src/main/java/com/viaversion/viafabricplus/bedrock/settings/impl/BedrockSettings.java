@@ -21,6 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.settings.impl;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelSetting;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import com.viaversion.viafabricplus.bedrock.diagnostics.PerformanceReports;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
 import com.viaversion.viafabricplus.bedrock.settings.base.ResourceReloadingBooleanSetting;
@@ -59,10 +64,8 @@ public final class BedrockSettings {
     private final BooleanSetting allowCameraShake;
     private final BooleanSetting nativeMouseSensitivity;
     private final EnumSetting<NativeUiScale> nativeUiScale;
-    private final BooleanSetting nativeInventoryScreens;
     private final ResourceReloadingBooleanSetting bedrockFonts;
     private final BooleanSetting nativeNameTags;
-    private final BooleanSetting nativeSidebar;
     private final EnumSetting<NativeCookingControlStyle> nativeCookingControls;
     private final ParticleViewDistanceSetting particleViewDistance;
     private final FractionSetting hudTextBackgroundOpacity;
@@ -72,6 +75,7 @@ public final class BedrockSettings {
     private final EnumSetting<CaptionDuration> captionDuration;
     private final EnumSetting<CaptionPosition> captionPosition;
     private final BooleanSetting screenAnimations;
+    private final EnumMap<FeelFeature, BooleanSetting> features = new EnumMap<>(FeelFeature.class);
     private final List<FeelPreset.Choice> feelChoices;
     private final EnumSetting<ResourcePackDownloads> resourcePackDownloads;
 
@@ -93,11 +97,14 @@ public final class BedrockSettings {
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
         this.nativeMouseSensitivity = group.registerBoolean("native_mouse_sensitivity", true);
         this.nativeUiScale = group.registerEnum("native_ui_scale", NativeUiScale.DEFAULT);
-        this.nativeInventoryScreens = group.registerBoolean("native_inventory_screens", true);
         this.bedrockFonts = new ResourceReloadingBooleanSetting("bedrock_fonts", true);
         group.register("bedrock_fonts", this.bedrockFonts);
         this.nativeNameTags = group.registerBoolean("native_name_tags", true);
-        this.nativeSidebar = group.registerBoolean("native_sidebar", true);
+        for (final var feature : FeelFeature.values()) {
+            final var setting = new FeelSetting(feature);
+            group.register(feature.key(), setting);
+            this.features.put(feature, setting);
+        }
         this.nativeCookingControls = group.registerEnum("native_cooking_controls", NativeCookingControlStyle.MOUSE_AND_KEYBOARD);
         this.particleViewDistance = new ParticleViewDistanceSetting();
         group.register("particle_view_distance", this.particleViewDistance);
@@ -111,23 +118,27 @@ public final class BedrockSettings {
         this.captionPosition = group.registerEnum("caption_position", CaptionPosition.TOP_RIGHT);
         // Native options.txt screen_animations, 1 in a 1.26.60.5 profile.
         this.screenAnimations = group.registerBoolean("screen_animations", true);
-        // Only choices with a Java Edition counterpart belong here. Sizing, cooking control, particle,
-        // caption and text background preferences stay independent of the presets. Java screens do not
-        // animate, so screen animations follow the presets.
-        this.feelChoices = List.of(
+        // Keep sizing, cooking controls, particle distance, captions and text background preferences independent.
+        final var choices = new ArrayList<>(List.of(
             new FeelPreset.Choice(this.nativeLighting, true),
-            new FeelPreset.Choice(this.nativeInventoryScreens, true),
             new FeelPreset.Choice(this.screenAnimations, true),
             new FeelPreset.Choice(this.bedrockFonts, true),
             new FeelPreset.Choice(this.nativeNameTags, true),
-            new FeelPreset.Choice(this.nativeSidebar, true),
             new FeelPreset.Choice(this.allowCameraShake, true),
             new FeelPreset.Choice(this.nativeMouseSensitivity, true),
-            new FeelPreset.Choice(this.alwaysUseJavaHand, false));
+            new FeelPreset.Choice(this.alwaysUseJavaHand, false)));
+        this.features.values().forEach(setting -> choices.add(new FeelPreset.Choice(setting, true)));
+        this.feelChoices = List.copyOf(choices);
+    }
+
+    public boolean configured(final FeelFeature feature) {
+        return this.features.get(feature).isActive();
     }
 
     private Component feelPresetName() {
-        return FeelPreset.component(FeelPreset.current(this.feelChoices));
+        final Component name = FeelPreset.component(FeelPreset.current(this.feelChoices));
+        return FeelFeature.SESSION.pending(this::configured) && BedrockInputPermissions.isBedrockConnection()
+                ? Component.translatable("bedrock_settings.viafabricplus.feel_pending", name) : name;
     }
 
     private void applyNextFeelPreset() {
@@ -159,13 +170,11 @@ public final class BedrockSettings {
 
     public EnumSetting<NativeUiScale> nativeUiScale() { return this.nativeUiScale; }
 
-    public BooleanSetting nativeInventoryScreens() { return this.nativeInventoryScreens; }
 
     public BooleanSetting bedrockFonts() { return this.bedrockFonts; }
 
     public BooleanSetting nativeNameTags() { return this.nativeNameTags; }
 
-    public BooleanSetting nativeSidebar() { return this.nativeSidebar; }
 
     public EnumSetting<NativeCookingControlStyle> nativeCookingControls() { return this.nativeCookingControls; }
 

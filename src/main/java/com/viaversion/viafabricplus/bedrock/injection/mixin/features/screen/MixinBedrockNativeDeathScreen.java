@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenView;
@@ -33,7 +34,7 @@ public abstract class MixinBedrockNativeDeathScreen extends Screen implements Be
 
     @Unique
     private BedrockDeathScreenView bedrockView() {
-        if (!BedrockInputPermissions.isBedrockConnection() || this.bedrockViewUnavailable) return null;
+        if (!BedrockInputPermissions.isBedrockConnection() || !FeelFeature.NATIVE_DEATH_SCREEN.enabled() || this.bedrockViewUnavailable) return null;
         if (this.bedrockView == null) {
             this.bedrockView = BedrockDeathScreenView.create((DeathScreen) (Object) this);
             this.bedrockViewUnavailable = this.bedrockView == null;

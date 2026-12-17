@@ -6,6 +6,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.client.InputType;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
@@ -173,7 +174,7 @@ final class BedrockNativeContainerScreenTest {
         final EnumSetting<NativeUiScale> scale = mock(EnumSetting.class);
         when(implementation.settings()).thenReturn(settings);
         when(implementation.logger()).thenReturn(mock(Logger.class));
-        when(settings.nativeInventoryScreens()).thenReturn(enabled);
+        when(settings.configured(FeelFeature.NATIVE_INVENTORY_SCREENS)).thenAnswer(call -> enabled.isActive());
         when(enabled.isActive()).thenReturn(true);
         when(settings.nativeUiScale()).thenReturn(scale);
         when(scale.value()).thenReturn(NativeUiScale.DEFAULT);

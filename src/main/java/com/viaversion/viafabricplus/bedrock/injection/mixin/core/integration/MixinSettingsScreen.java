@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelSetting;
 import com.viaversion.viafabricplus.api.settings.base.Setting;
 import com.viaversion.viafabricplus.bedrock.screen.impl.settings.ActionListEntry;
 import com.viaversion.viafabricplus.bedrock.settings.base.ActionSetting;
@@ -38,7 +39,9 @@ public abstract class MixinSettingsScreen {
 
     @Inject(method = "entry", at = @At("HEAD"), cancellable = true)
     private static void createActionEntry(final Setting setting, final CallbackInfoReturnable<VFPListEntry> cir) {
-        if (setting instanceof final ActionSetting actionSetting) {
+        if (setting instanceof final FeelSetting toggle) {
+            cir.setReturnValue(new ActionListEntry(toggle, toggle.feature()));
+        } else if (setting instanceof final ActionSetting actionSetting) {
             cir.setReturnValue(new ActionListEntry(actionSetting));
         } else if (setting instanceof final FractionSetting fractionSetting) {
             cir.setReturnValue(new FractionSettingEntry(fractionSetting));

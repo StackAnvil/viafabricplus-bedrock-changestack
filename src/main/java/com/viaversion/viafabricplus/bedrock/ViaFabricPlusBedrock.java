@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockHotbar;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.diagnostics.PerformanceReports;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMapIcons;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCauldronLiquids;
@@ -160,6 +163,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
     @Override
     public void onPreSettingsLoading() {
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+                FeelFeature.SESSION.begin(listener.getConnection(), this.settings::configured));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
+                FeelFeature.SESSION.end(listener.getConnection()));
         BedrockNativeResourceTransport.register();
         BedrockActorOcclusion.register();
         BedrockSkinChange.register();
@@ -175,18 +182,21 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BedrockNativeContainers.register();
         BedrockFurnacePreferences.register();
         PerformanceReports.register();
-        PayloadTypeRegistry.clientboundPlay().register(NativeSkinPayload.TYPE, NativeSkinPayload.CODEC);
+        OptionalPayload.register(NativeSkinPayload.TYPE, NativeSkinPayload.CODEC,
+                NativeSkinPayload.class, FeelFeature.NATIVE_PLAYER_SKINS::enabled);
         // Capture the listener identity at INIT. Fabric Context.player() returns the current client player.
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        FeelFeature.NATIVE_PLAYER_SKINS.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeSkinPayload.TYPE,
                 (payload, context) -> BedrockPlayerSkins.accept(listener.getConnection(), payload.fragment())));
         BedrockPlayerSkins.register();
-        PayloadTypeRegistry.clientboundPlay().register(NativeCustomEntityPayload.TYPE, NativeCustomEntityPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        OptionalPayload.register(NativeCustomEntityPayload.TYPE, NativeCustomEntityPayload.CODEC,
+                NativeCustomEntityPayload.class, FeelFeature.NATIVE_CUSTOM_ENTITIES::enabled);
+        FeelFeature.NATIVE_CUSTOM_ENTITIES.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeCustomEntityPayload.TYPE,
                 (payload, context) -> CustomEntityRenderStore.accept(listener.getConnection(), payload.message())));
-        PayloadTypeRegistry.clientboundPlay().register(NativeCustomEntitySamplerPayload.TYPE, NativeCustomEntitySamplerPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        OptionalPayload.register(NativeCustomEntitySamplerPayload.TYPE, NativeCustomEntitySamplerPayload.CODEC,
+                NativeCustomEntitySamplerPayload.class, FeelFeature.NATIVE_CUSTOM_ENTITIES::enabled);
+        FeelFeature.NATIVE_CUSTOM_ENTITIES.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeCustomEntitySamplerPayload.TYPE,
                 (payload, context) -> CustomEntityRenderStore.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> CustomEntityRenderStore.clear());
@@ -223,8 +233,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(NativeActorMetadataPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         // Registering the receiver announces the channel, so ViaBedrock sends the reason's native source.
-        PayloadTypeRegistry.clientboundPlay().register(NativeDeathTextPayload.TYPE, NativeDeathTextPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        OptionalPayload.register(NativeDeathTextPayload.TYPE, NativeDeathTextPayload.CODEC,
+                NativeDeathTextPayload.class, FeelFeature.NATIVE_DEATH_SCREEN::enabled);
+        FeelFeature.NATIVE_DEATH_SCREEN.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeDeathTextPayload.TYPE,
                 (payload, context) -> BedrockNativeDeathText.accept(listener.getConnection(), payload.text())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockNativeDeathText.clear());
@@ -246,8 +257,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(ActorSpatialPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
-        PayloadTypeRegistry.clientboundPlay().register(NativeAnimationPayload.TYPE, NativeAnimationPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        OptionalPayload.register(NativeAnimationPayload.TYPE, NativeAnimationPayload.CODEC,
+                NativeAnimationPayload.class, FeelFeature.NATIVE_ANIMATIONS::enabled);
+        FeelFeature.NATIVE_ANIMATIONS.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeAnimationPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         PayloadTypeRegistry.clientboundPlay().register(NativeBlockIdentifiersPayload.TYPE, NativeBlockIdentifiersPayload.CODEC);
@@ -255,12 +267,16 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(NativeBlockIdentifiersPayload.TYPE,
                 (payload, context) -> BedrockNativeBlocks.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockNativeBlocks.clear());
-        PayloadTypeRegistry.clientboundPlay().register(SoundPlaybackPayload.TYPE, SoundPlaybackPayload.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(SoundPlaybackPayload.TYPE,
-                (payload, context) -> BedrockSoundPlayback.accept(payload.message()));
-        PayloadTypeRegistry.clientboundPlay().register(NativeParticlePlaybackPayload.TYPE, NativeParticlePlaybackPayload.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(NativeParticlePlaybackPayload.TYPE,
-                (payload, context) -> BedrockServerParticles.accept(payload.message()));
+        OptionalPayload.register(SoundPlaybackPayload.TYPE, SoundPlaybackPayload.CODEC,
+                SoundPlaybackPayload.class, FeelFeature.NATIVE_SOUNDS::enabled);
+        FeelFeature.NATIVE_SOUNDS.onInit((listener, client) ->
+            ClientPlayNetworking.registerReceiver(SoundPlaybackPayload.TYPE,
+                (payload, context) -> BedrockSoundPlayback.accept(payload.message())));
+        OptionalPayload.register(NativeParticlePlaybackPayload.TYPE, NativeParticlePlaybackPayload.CODEC,
+                NativeParticlePlaybackPayload.class, FeelFeature.NATIVE_PARTICLES::enabled);
+        FeelFeature.NATIVE_PARTICLES.onInit((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeParticlePlaybackPayload.TYPE,
+                (payload, context) -> BedrockServerParticles.accept(payload.message())));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
         BedrockItemUse.register();
         BedrockActorUse.register();
@@ -306,14 +322,18 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayNetworking.registerGlobalReceiver(CauldronLiquidPayload.TYPE,
             (payload, context) -> BedrockCauldronLiquids.accept(payload.message()));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockCauldronLiquids::clear));
-        PayloadTypeRegistry.clientboundPlay().register(LocatorBarPayload.TYPE, LocatorBarPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        OptionalPayload.register(LocatorBarPayload.TYPE, LocatorBarPayload.CODEC,
+                LocatorBarPayload.class, FeelFeature.NATIVE_LOCATOR::enabled);
+        FeelFeature.NATIVE_LOCATOR.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(LocatorBarPayload.TYPE,
                 (payload, context) -> BedrockLocatorBar.accept(listener.getConnection(), payload.snapshot())));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockHotbar::clear));
         BedrockFog.register();
-        PayloadTypeRegistry.clientboundPlay().register(BossBarTintPayload.TYPE, BossBarTintPayload.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(BossBarTintPayload.TYPE,
-            (payload, context) -> BedrockBossBarTints.accept(payload.tints()));
+        OptionalPayload.register(BossBarTintPayload.TYPE, BossBarTintPayload.CODEC,
+                BossBarTintPayload.class, FeelFeature.NATIVE_BOSS_BARS::enabled);
+        FeelFeature.NATIVE_BOSS_BARS.onInit((listener, client) ->
+            ClientPlayNetworking.registerReceiver(BossBarTintPayload.TYPE,
+            (payload, context) -> BedrockBossBarTints.accept(payload.tints())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockBossBarTints::clear));
         PayloadTypeRegistry.clientboundPlay().register(CameraFadePayload.TYPE, CameraFadePayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CameraFadePayload.TYPE,

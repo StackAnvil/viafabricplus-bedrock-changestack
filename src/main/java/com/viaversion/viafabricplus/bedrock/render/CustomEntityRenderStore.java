@@ -18,6 +18,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -57,6 +58,7 @@ public final class CustomEntityRenderStore {
     }
 
     public static RenderData get(final UUID uuid) {
+        if (!FeelFeature.NATIVE_CUSTOM_ENTITIES.enabled()) return null;
         return MODELS.get(uuid);
     }
 

@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockInventorySounds;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
@@ -32,19 +34,26 @@ final class BedrockNativeCooking {
     private BedrockNativeCooking() {}
 
     static void register() {
-        PayloadTypeRegistry.clientboundPlay().register(NativeCookingPayload.TYPE, NativeCookingPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeCookingProgressPayload.TYPE, NativeCookingProgressPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeCookingActionResultPayload.TYPE, NativeCookingActionResultPayload.CODEC);
+        OptionalPayload.register(NativeCookingPayload.TYPE, NativeCookingPayload.CODEC,
+                NativeCookingPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeCookingProgressPayload.TYPE, NativeCookingProgressPayload.CODEC,
+                NativeCookingProgressPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeCookingActionResultPayload.TYPE, NativeCookingActionResultPayload.CODEC,
+                NativeCookingActionResultPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         PayloadTypeRegistry.serverboundPlay().register(NativeCookingActionPayload.TYPE, NativeCookingActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativeCookingQueryPayload.TYPE, NativeCookingQueryPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeCookingQueryResultPayload.TYPE, NativeCookingQueryResultPayload.CODEC);
+        OptionalPayload.register(NativeCookingQueryResultPayload.TYPE, NativeCookingQueryResultPayload.CODEC,
+                NativeCookingQueryResultPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         PayloadTypeRegistry.serverboundPlay().register(NativeCookingHoldPayload.TYPE, NativeCookingHoldPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativeCookingBundlePayload.TYPE, NativeCookingBundlePayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeCookingBundleResultPayload.TYPE, NativeCookingBundleResultPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeCookingHoldResultPayload.TYPE, NativeCookingHoldResultPayload.CODEC);
+        OptionalPayload.register(NativeCookingBundleResultPayload.TYPE, NativeCookingBundleResultPayload.CODEC,
+                NativeCookingBundleResultPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeCookingHoldResultPayload.TYPE, NativeCookingHoldResultPayload.CODEC,
+                NativeCookingHoldResultPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         PayloadTypeRegistry.serverboundPlay().register(NativeCookingSourcePayload.TYPE, NativeCookingSourcePayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeCookingSourceResultPayload.TYPE, NativeCookingSourceResultPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((owner, client) -> {
+        OptionalPayload.register(NativeCookingSourceResultPayload.TYPE, NativeCookingSourceResultPayload.CODEC,
+                NativeCookingSourceResultPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((owner, client) -> {
             PRESENTATIONS.begin(owner);
             ClientPlayNetworking.registerReceiver(NativeCookingSourceResultPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (!connected(owner) || client.player == null) return;

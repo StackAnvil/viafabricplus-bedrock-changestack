@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -64,6 +65,7 @@ public final class BedrockParticlePlayback {
     static CompletableFuture<Boolean> play(final BedrockResourceLibrary resources, final String event,
                                            final BedrockMolang environment, final BedrockMolang.Program initialization,
                                            final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
+        if (!FeelFeature.NATIVE_PARTICLES.enabled()) return CompletableFuture.completedFuture(false);
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || EMITTERS.size() >= 512) return CompletableFuture.completedFuture(false);
         if (!PENDING.acquire()) return CompletableFuture.completedFuture(false);

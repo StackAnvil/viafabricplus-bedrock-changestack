@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -97,6 +98,7 @@ public final class BedrockPlayerAttachables {
     }
 
     private static ResourcePackStorage resources(final Avatar entity) {
+        if (!FeelFeature.NATIVE_ATTACHABLES.enabled()) return null;
         final ResourcePackStorage packs;
         try {
             packs = BedrockEquipmentResources.get(BedrockActorResources.get());

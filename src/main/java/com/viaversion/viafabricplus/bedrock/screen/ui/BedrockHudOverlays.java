@@ -5,13 +5,13 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.util.Map;
 import java.util.EnumMap;
 import java.util.Set;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -38,10 +38,17 @@ public final class BedrockHudOverlays {
     private BedrockHudOverlays() {}
 
     public static void register() {
-        PayloadTypeRegistry.clientboundPlay().register(NativeHudPayload.TYPE, NativeHudPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
-            ClientPlayNetworking.registerReceiver(NativeHudPayload.TYPE,
-                (payload, context) -> accept(listener.getConnection(), payload)));
+        for (final Kind kind : Kind.values()) {
+            final var type = NativeHudPayload.type(kind);
+            OptionalPayload.register(type, NativeHudPayload.CODEC, NativeHudPayload.class, () -> NativeHudPayload.enabled(kind));
+            ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+                if (NativeHudPayload.enabled(kind)) {
+                    ClientPlayNetworking.registerReceiver(type, (payload, context) -> {
+                        if (payload.kind() == kind) accept(listener.getConnection(), payload);
+                    });
+                }
+            });
+        }
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             generation++;
             clear();

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.client.InputType;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
@@ -2336,7 +2337,7 @@ class NativeCookingScreenTest {
                 final EnumSetting<NativeUiScale> uiScale =
                         mock(EnumSetting.class);
                 when(implementation.settings()).thenReturn(settings);
-                when(settings.nativeInventoryScreens()).thenReturn(this.nativeInventoryScreens);
+                when(settings.configured(FeelFeature.NATIVE_INVENTORY_SCREENS)).thenAnswer(call -> this.nativeInventoryScreens.isActive());
                 @SuppressWarnings("unchecked")
                 final EnumSetting<NativeCookingControlStyle> controls = mock(EnumSetting.class);
                 when(settings.nativeCookingControls()).thenReturn(controls);

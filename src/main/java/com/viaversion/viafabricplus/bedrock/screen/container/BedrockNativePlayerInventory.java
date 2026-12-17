@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockInventorySounds;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
@@ -48,14 +50,17 @@ final class BedrockNativePlayerInventory {
     private BedrockNativePlayerInventory() {}
 
     static void register() {
-        PayloadTypeRegistry.clientboundPlay().register(NativePlayerInventoryPayload.TYPE, NativePlayerInventoryPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativePlayerInventoryResultPayload.TYPE, NativePlayerInventoryResultPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeBundleResultPayload.TYPE, NativeBundleResultPayload.CODEC);
+        OptionalPayload.register(NativePlayerInventoryPayload.TYPE, NativePlayerInventoryPayload.CODEC,
+                NativePlayerInventoryPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativePlayerInventoryResultPayload.TYPE, NativePlayerInventoryResultPayload.CODEC,
+                NativePlayerInventoryResultPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeBundleResultPayload.TYPE, NativeBundleResultPayload.CODEC,
+                NativeBundleResultPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.TYPE, NativePlayerInventoryActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE, NativePlayerInventoryActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativeBundleActionPayload.TYPE, NativeBundleActionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NativeBundleActionPayload.SELECTION_TYPE, NativeBundleActionPayload.SELECTION_CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) -> {
             clear();
             owner = listener;
             ClientPlayNetworking.registerReceiver(NativePlayerInventoryPayload.TYPE,

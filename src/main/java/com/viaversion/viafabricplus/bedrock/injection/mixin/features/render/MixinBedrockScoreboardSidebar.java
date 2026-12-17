@@ -5,7 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
-import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import com.viaversion.viafabricplus.bedrock.render.hud.BedrockScoreboardRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
@@ -34,14 +34,12 @@ public abstract class MixinBedrockScoreboardSidebar {
 
     @Inject(method = "displayScoreboardSidebar", at = @At("HEAD"), cancellable = true)
     private void bedrockTitleImage(final GuiGraphicsExtractor graphics, final Objective objective, final CallbackInfo ci) {
+        if (!FeelFeature.NATIVE_SIDEBAR.enabled()) return;
         if (BedrockHudOverlays.draw(NativeHudPayload.Kind.SCOREBOARD, graphics, this.minecraft.getDeltaTracker())) {
             ci.cancel();
             return;
         }
-        // A server pack's HUD screen owns the sidebar. The setting selects the native layout for image titles and
-        // native background opacity for the plain sidebar.
-        if (ViaFabricPlusBedrock.impl().settings().nativeSidebar().isActive()
-                && BedrockScoreboardRenderer.render(this.minecraft, graphics, this.getFont(), objective, SCORE_DISPLAY_ORDER)) ci.cancel();
+        if (BedrockScoreboardRenderer.render(this.minecraft, graphics, this.getFont(), objective, SCORE_DISPLAY_ORDER)) ci.cancel();
     }
 
     // Hud asks for the 0.3 row background first and the 0.4 title background second.
@@ -58,6 +56,6 @@ public abstract class MixinBedrockScoreboardSidebar {
     }
 
     private boolean nativeSidebar() {
-        return BedrockRenderingMetadata.active() && ViaFabricPlusBedrock.impl().settings().nativeSidebar().isActive();
+        return BedrockRenderingMetadata.active() && FeelFeature.NATIVE_SIDEBAR.enabled();
     }
 }

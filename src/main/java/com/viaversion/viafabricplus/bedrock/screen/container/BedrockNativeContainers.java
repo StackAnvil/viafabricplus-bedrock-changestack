@@ -5,9 +5,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -56,28 +57,33 @@ public final class BedrockNativeContainers {
     private BedrockNativeContainers() {}
 
     static boolean enabled() {
-        return ViaFabricPlusBedrock.impl().settings().nativeInventoryScreens().isActive();
+        return FeelFeature.NATIVE_INVENTORY_SCREENS.enabled();
     }
 
     public static void register() {
-        PayloadTypeRegistry.clientboundPlay().register(NativeInventoryDragPayload.TYPE, NativeInventoryDragPayload.CODEC);
+        OptionalPayload.register(NativeInventoryDragPayload.TYPE, NativeInventoryDragPayload.CODEC,
+                NativeInventoryDragPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         PayloadTypeRegistry.serverboundPlay().register(NativeInventoryDragPayload.TYPE, NativeInventoryDragPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) ->
                 ClientPlayNetworking.registerReceiver(NativeInventoryDragPayload.TYPE, (payload, context) -> {}));
         BedrockNativeCooking.register();
         BedrockPlayerInventory.register();
         BedrockNativePlayerInventory.register();
-        PayloadTypeRegistry.clientboundPlay().register(NativeContainerPayload.TYPE, NativeContainerPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay()
-                .register(NativeContainerCurrentPayload.TYPE, NativeContainerCurrentPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay()
-                .register(NativeContainerFamiliesPayload.TYPE, NativeContainerFamiliesPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay()
-                .register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeContainerDataPayload.TYPE, NativeContainerDataPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeContainerItemsPayload.TYPE, NativeContainerItemsPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+        OptionalPayload.register(NativeContainerPayload.TYPE, NativeContainerPayload.CODEC,
+                NativeContainerPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeContainerCurrentPayload.TYPE, NativeContainerCurrentPayload.CODEC,
+                NativeContainerCurrentPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeContainerFamiliesPayload.TYPE, NativeContainerFamiliesPayload.CODEC,
+                NativeContainerFamiliesPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC,
+                NativeContainerStatusPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC,
+                NativeContainerWorkstationsPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeContainerDataPayload.TYPE, NativeContainerDataPayload.CODEC,
+                NativeContainerDataPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeContainerItemsPayload.TYPE, NativeContainerItemsPayload.CODEC,
+                NativeContainerItemsPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) -> {
             ClientPlayNetworking.registerReceiver(NativeContainerItemsPayload.TYPE, (payload, context) -> client.execute(() -> {
                 final var contents = logical;
                 if (contents != null && client.player != null && connected(listener))
@@ -90,26 +96,26 @@ public final class BedrockNativeContainers {
         });
         PayloadTypeRegistry.serverboundPlay()
                 .register(NativeContainerActionPayload.TYPE, NativeContainerActionPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register(
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
                 (listener, client) -> {
                     PRESENTATIONS.begin(listener);
                     ClientPlayNetworking.registerReceiver(
                             NativeContainerPayload.TYPE,
                             (payload, context) -> accept(listener, payload.message(), 1));
                 });
-        ClientPlayConnectionEvents.INIT.register(
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
                 (listener, client) ->
                         ClientPlayNetworking.registerReceiver(
                                 NativeContainerCurrentPayload.TYPE,
                                 (payload, context) ->
                                         accept(listener, payload.message(), 2)));
-        ClientPlayConnectionEvents.INIT.register(
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
                 (listener, client) ->
                         ClientPlayNetworking.registerReceiver(
                                 NativeContainerFamiliesPayload.TYPE,
                                 (payload, context) ->
                                         accept(listener, payload.message(), 3)));
-        ClientPlayConnectionEvents.INIT.register(
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
                 (listener, client) ->
                         ClientPlayNetworking.registerReceiver(
                                 NativeContainerStatusPayload.TYPE,

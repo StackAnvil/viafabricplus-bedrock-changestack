@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.JsonOps;
@@ -78,9 +80,11 @@ public final class BedrockEmotePlayback {
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(NativeEmoteActionPayload.TYPE, NativeEmoteActionPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeEmotePayload.TYPE, NativeEmotePayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(NativeEmotePolicyPayload.TYPE, NativeEmotePolicyPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+        OptionalPayload.register(NativeEmotePayload.TYPE, NativeEmotePayload.CODEC,
+                NativeEmotePayload.class, FeelFeature.NATIVE_EMOTES::enabled);
+        OptionalPayload.register(NativeEmotePolicyPayload.TYPE, NativeEmotePolicyPayload.CODEC,
+                NativeEmotePolicyPayload.class, FeelFeature.NATIVE_EMOTES::enabled);
+        FeelFeature.NATIVE_EMOTES.onInit((listener, client) -> {
             ClientPlayNetworking.registerReceiver(NativeEmotePolicyPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (client.getConnection() != listener) return;
                 synchronizeConnection();

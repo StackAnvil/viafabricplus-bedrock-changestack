@@ -18,6 +18,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.ViaFabricPlus;
@@ -144,6 +145,7 @@ public final class BedrockPlayerSkins {
 
     /** Installs a received or locally selected skin only in the connection that supplied it. */
     public static void accept(final Connection connection, final UUID playerUuid, final SkinData skin) {
+        if (!FeelFeature.NATIVE_PLAYER_SKINS.enabled()) return;
         if (skin != null && skin.skinData() == null) {
             // Native draws a skin without image data, such as one the level restricts, as the default skin.
             Minecraft.getInstance().execute(() -> {
@@ -307,6 +309,7 @@ public final class BedrockPlayerSkins {
     }
 
     public static AvatarRenderer<?> renderer(final UUID playerUuid) {
+        if (!FeelFeature.NATIVE_PLAYER_SKINS.enabled()) return null;
         final Appearance appearance = APPEARANCES.get(playerUuid);
         final var nativeDefinition = serverDefinition();
         final ResourcePackStorage packs = nativeDefinition == null ? null : nativeDefinition.packs();
@@ -349,6 +352,7 @@ public final class BedrockPlayerSkins {
     }
 
     private static BedrockEntityResources.Definition serverDefinition() {
+        if (!FeelFeature.NATIVE_PLAYER_SKINS.enabled()) return null;
         return BedrockEntityResources.get(BedrockActorResources.get(), "minecraft:player");
     }
 
@@ -697,7 +701,7 @@ public final class BedrockPlayerSkins {
             playEffects(appearance, entity, state, emote, sounds, particles);
             return new PendingPose(emote);
         }
-        if (actor == null) return new PendingPose(Map.of());
+        if (actor == null || !FeelFeature.NATIVE_PLAYER_ANIMATIONS.enabled()) return new PendingPose(Map.of());
         actor.commands(BedrockActorState.animations(entity.getUUID()));
         final var frame = new BedrockActorAnimation.Frame(queries, actorVariables(entity, state, false));
         return new PendingPose(appearance, actor, entity, state, (System.nanoTime() - appearance.started) / 1_000_000_000F,

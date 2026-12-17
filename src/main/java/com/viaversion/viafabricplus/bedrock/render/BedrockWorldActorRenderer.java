@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
@@ -135,6 +136,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final var previous = this.actors.get(entity);
         if (previous != null) previous.active = false;
         this.nativeItems.remove(entity);
+        if (!FeelFeature.NATIVE_WORLD_ACTORS.enabled()) return false;
         final var snapshot = BedrockActorState.state(entity.getUUID());
         if (accepted == null || snapshot == null || !entity.isAlive() || entity.isInvisible()
                 || entity instanceof Avatar) return false;
