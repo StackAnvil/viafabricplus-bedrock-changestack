@@ -717,6 +717,26 @@ public final class NativeUiLayout {
         return null;
     }
 
+    /** Translate from the original placement so repeated fractional deltas do not accumulate rounding errors. */
+    record ScrollOrigin(Box view, float offset) {
+        Box move(final Box root, final float next) {
+            final Box content = descendant(this.view.children, this.view.node.string("scroll_content", ""));
+            if (content == null) return null;
+            final var model = NativeUiScroll.model(this.view, next);
+            final boolean horizontal = NativeUiScroll.horizontal(this.view);
+            final float delta = Math.min(this.offset, NativeUiScroll.maximum(this.view)) - next;
+            final Rect clip = this.view.clip.intersect(this.view.scrollViewport);
+            Box moved = replace(this.view, content.node, translated(content, horizontal ? delta : 0, horizontal ? 0 : delta, clip));
+            if (model != null) {
+                final Box thumb = model.originalThumb();
+                if (find(content, thumb.node) != null || find(thumb, content.node) != null) return null;
+                final Rect bounds = model.thumb();
+                moved = replace(moved, thumb.node, translated(thumb, bounds.x - thumb.bounds.x, bounds.y - thumb.bounds.y, thumb.clip));
+            }
+            return replace(root, this.view.node, moved);
+        }
+    }
+
     private static Box scrollContent(final Box box, final NativeUiScene.Node content, final float x, final float y, final Rect clip) {
         if (box.node == content) return translated(box, x, y, clip);
         return new Box(box.node, box.bounds, box.clip, box.content, box.scrollViewport, box.layer,

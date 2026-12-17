@@ -619,11 +619,67 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
-    void scrollbarDragContinuesAcrossASceneRefresh() throws Exception {
+    void actionFormKeepsArrowSelectionAndScrollUntilEnterActivatesTheButton() throws Exception {
+        final var controller = scrollingButtons();
+        withScreen(controller, (game, screen) -> {
+            screen.setFocused(screen.getChildAt(50, 50).orElseThrow());
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, 0, 0, false)));
+            final var second = screen.getFocused();
+            assertSame(second, screen.getChildAt(50, 50).orElseThrow());
+            screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, 0, InputConstants.MOD_SHIFT, false));
+            assertSame(second, screen.getFocused());
+            for (final int key : new int[]{InputConstants.KEY_PAGEUP, InputConstants.KEY_HOME, InputConstants.KEY_END,
+                    InputConstants.KEY_PAGEDOWN, InputConstants.KEY_TAB, InputConstants.KEY_SPACE}) {
+                screen.keyPressed(new KeyEvent(key, 0, 0, false));
+                assertSame(second, screen.getFocused());
+                assertSame(second, screen.getChildAt(50, 50).orElseThrow());
+                assertTrue(controller.responses.isEmpty());
+            }
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
+            assertEquals(List.of(1), controller.responses);
+        });
+    }
+
+    @Test
+    void fractionalWheelBurstReversesAtTheEdgeAndClicksTheNewButtonBeforeRendering() throws Exception {
+        final var controller = scrollingButtons();
+        withScreen(controller, (game, screen) -> {
+            final int initial = controller.validations;
+            for (int i = 0; i < 16; i++) assertTrue(screen.mouseScrolled(50, 50, 0, 0.5));
+            assertTrue(screen.getChildAt(50, 50).isPresent());
+            assertEquals(initial, controller.validations, "Scrolling past the top should not reflow the form");
+            for (int i = 0; i < 16; i++) assertTrue(screen.mouseScrolled(50, 50, 0, -0.25));
+            assertEquals(initial, controller.validations, "A burst should not reflow the form per delta");
+            assertTrue(screen.mouseClicked(event(50, 80), false));
+            assertEquals(List.of(1), controller.responses);
+        });
+    }
+
+    @Test
+    void wheelMovesTheScrollbarGrabPointAndKeepsTheOriginalButtonAfterReturning() throws Exception {
+        final var controller = scrollingButtons();
+        withScreen(controller, (game, screen) -> {
+            final var first = screen.getChildAt(50, 50).orElseThrow();
+            final int initial = controller.validations;
+            assertTrue(screen.mouseScrolled(50, 50, 0, -100));
+            assertNotSame(first, screen.getChildAt(50, 50).orElseThrow());
+            assertTrue(screen.mouseScrolled(50, 50, 0, 100));
+            assertSame(first, screen.getChildAt(50, 50).orElseThrow());
+            assertEquals(initial, controller.validations);
+            assertTrue(screen.mouseScrolled(50, 50, 0, -100));
+            assertTrue(screen.mouseClicked(event(196, 76), false));
+            assertTrue(screen.mouseDragged(event(196, 1), 0, -75));
+            assertTrue(screen.mouseReleased(event(196, 1)));
+            assertSame(first, screen.getChildAt(50, 50).orElseThrow());
+        });
+    }
+
+    private static Controller scrollingButtons() {
         final var items = named(control("stack_panel", 192, 400, 0), "items");
         final var buttons = new JsonArray();
         for (int index = 0; index < 4; index++) {
             final var button = control("button", 192, 100, 0);
+            button.addProperty("focus_enabled", true);
             button.addProperty("action", index);
             buttons.add(button);
         }
@@ -648,7 +704,12 @@ final class NativeUiSceneScreenInteractionTest {
         final var envelope = new JsonObject();
         envelope.addProperty("format", 1);
         envelope.add("root", root);
-        final var controller = new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        return new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+    }
+
+    @Test
+    void scrollbarDragContinuesAcrossASceneRefresh() throws Exception {
+        final var controller = scrollingButtons();
         controller.replaceRootOnRefresh = true;
         withScreen(controller, (game, screen) -> {
             assertTrue(screen.mouseClicked(event(196, 10), false));
@@ -848,7 +909,7 @@ final class NativeUiSceneScreenInteractionTest {
         private Inputs values;
         private final List<Integer> responses = new ArrayList<>();
         private List<NativeUiScene.Node> validated = List.of();
-        private int refreshes, cancels;
+        private int refreshes, cancels, validations;
         private boolean current = true;
         private boolean recordFailures;
         private final List<RuntimeException> failures = new ArrayList<>();
@@ -861,7 +922,10 @@ final class NativeUiSceneScreenInteractionTest {
         @Override public Inputs inputs() { return this.values; }
         @Override public String title() { return ""; }
         @Override public NativeUiScene.Node root() { return this.root; }
-        @Override public void validateVisibleControls() { NativeUiScene.validateVisibleControls(this.root, Set.of()); }
+        @Override public void validateVisibleControls() {
+            this.validations++;
+            NativeUiScene.validateVisibleControls(this.root, Set.of());
+        }
         @Override public void validateResponseControls(final List<NativeUiScene.Node> controls) { this.validated = controls; }
         @Override public boolean current() { return this.current; }
         @Override public Activation activate(final NativeUiScene.Node node) {

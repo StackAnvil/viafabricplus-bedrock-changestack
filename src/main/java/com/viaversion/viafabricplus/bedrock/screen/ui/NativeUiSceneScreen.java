@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
@@ -57,6 +58,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     private boolean refreshPending;
     private NativeUiRenderer renderer;
     private NativeUiLayout.Box root;
+    private NativeUiLayout.Box wheelTarget;
+    private double wheelX, wheelY;
+    private boolean wheelMoved;
+    private NativeUiLayout.ScrollOrigin wheelOrigin;
     private Drag drag;
     private InputDrag inputDrag;
     private long imageRevision;
@@ -171,12 +176,29 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     private long layoutRevision = -1;
 
+    private void finishWheel() {
+        this.wheelTarget = null;
+        if (!this.wheelMoved) return;
+        this.wheelMoved = false;
+        final var moved = this.animations.layoutRevision() == this.layoutRevision
+            ? this.wheelOrigin.move(this.root, this.scroll.get(this.wheelOrigin.view().node())) : null;
+        if (moved == null) this.layout();
+        else this.placeControls(moved);
+    }
+
     private void layout() {
+        this.wheelTarget = null;
+        this.wheelMoved = false;
+        this.wheelOrigin = null;
         NativeUiPresentation.updateStateControls(this.scene, this::controlHovered, this::sliderSelected);
         this.controller.validateVisibleControls();
         this.renderer().prepare(this.scene);
         this.root = new NativeUiLayout(this.renderer(), this.animations).layout(this.scene, this.width, this.height, this.scroll);
-        this.root = NativeUiSlider.apply(this.root);
+        this.placeControls(NativeUiSlider.apply(this.root));
+    }
+
+    private void placeControls(final NativeUiLayout.Box root) {
+        this.root = root;
         this.geometry.clear();
         this.indexGeometry(this.root);
         this.positionActions(this.root);
@@ -231,6 +253,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         try {
             this.refreshPending |= this.controller.refreshRequested();
             this.refreshPendingScene();
+            this.finishWheel();
             this.pointerX = mouseX;
             this.pointerY = mouseY;
             if (NativeUiPresentation.updateStateControls(this.scene, this::controlHovered, this::sliderSelected))
@@ -316,7 +339,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     @Override
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
-        return this.guarded(() -> this.scrolled(x, y, horizontal, vertical));
+        return this.guarded(() -> this.scrolled(x, y, horizontal, vertical), true);
     }
 
     @Override
@@ -353,7 +376,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
      * controller fallback as a failed frame, and the consumed event does not reach the world after the screen closes.
      */
     private boolean guarded(final BooleanSupplier input) {
+        return this.guarded(input, false);
+    }
+
+    private boolean guarded(final BooleanSupplier input, final boolean wheel) {
         try {
+            if (!wheel) this.finishWheel();
             return input.getAsBoolean();
         } catch (final RuntimeException error) {
             this.controller.failed(error);
@@ -365,14 +393,34 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         for (final NativeInput input : this.inputs.values()) {
             if (input instanceof MultilineInput && input.widget().mouseScrolled(x, y, horizontal, vertical)) return true;
         }
-        final var target = scrolling(this.root, x, y, this.interactive(x, y));
+        // A touchpad can send many deltas between frames. Hit-test once at a stationary pointer,
+        // but clamp each delta separately so reversing at an edge starts moving immediately.
+        if (this.wheelTarget == null || this.wheelX != x || this.wheelY != y) {
+            this.finishWheel();
+            this.wheelTarget = scrolling(this.root, x, y, this.interactive(x, y));
+            this.wheelX = x;
+            this.wheelY = y;
+        }
+        final var target = this.wheelTarget;
         if (target == null) return super.mouseScrolled(x, y, horizontal, vertical);
         final double delta = NativeUiScroll.horizontal(target) && horizontal != 0 ? horizontal : vertical;
-        this.scroll.put(target.node(), Math.clamp(this.scroll.getOrDefault(target.node(), 0F)
-            - (float) delta * target.node().number("scroll_speed", 18), 0, NativeUiScroll.maximum(target)));
-        this.scrollAnimation(target.node(), true);
-        this.layout();
+        final float previous = this.scroll.getOrDefault(target.node(), 0F);
+        final float next = Math.clamp(previous - (float) delta * target.node().number("scroll_speed", 18),
+            0, NativeUiScroll.maximum(target));
+        if (next != previous) {
+            if (this.wheelOrigin == null || this.wheelOrigin.view().node() != target.node())
+                this.wheelOrigin = new NativeUiLayout.ScrollOrigin(target, previous);
+            this.scroll.put(target.node(), next);
+            if (!this.wheelMoved) this.scrollAnimation(target.node(), true);
+            this.wheelMoved = true;
+        }
         return true;
+    }
+
+    @Override
+    public Optional<GuiEventListener> getChildAt(final double x, final double y) {
+        this.finishWheel();
+        return super.getChildAt(x, y);
     }
 
     private boolean clicked(final MouseButtonEvent event, final boolean doubleClick) {
@@ -561,6 +609,13 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             this.refreshScene();
             return true;
         }
+        // A button-only Bedrock form uses arrows and Enter. Java would traverse buttons with
+        // Tab, activate with Space, or reveal the focused action again after unrelated keys.
+        if (this.controller.inputs() == null && switch (event.key()) {
+            case InputConstants.KEY_TAB, InputConstants.KEY_SPACE, InputConstants.KEY_PAGEUP,
+                InputConstants.KEY_PAGEDOWN, InputConstants.KEY_HOME, InputConstants.KEY_END -> true;
+            default -> false;
+        }) return true;
         if (!(this.getFocused() instanceof NativeInput) && (event.key() == InputConstants.KEY_PAGEUP || event.key() == InputConstants.KEY_PAGEDOWN
             || event.key() == InputConstants.KEY_HOME || event.key() == InputConstants.KEY_END)) {
             final var focused = this.getFocused() instanceof Action action ? action.node
