@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.InputType;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonObject;
@@ -159,8 +160,7 @@ final class BedrockCustomFormInteractionTest {
         final var field = Minecraft.class.getField("font");
         field.setAccessible(true);
         field.set(game, font);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 0, state.scene(), state));
             screen.width = 240;
             screen.height = 210;

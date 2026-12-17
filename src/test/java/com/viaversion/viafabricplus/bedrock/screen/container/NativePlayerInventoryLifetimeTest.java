@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.viaversion.viaversion.util.GsonUtil;
 import java.util.ArrayList;
@@ -58,11 +59,10 @@ class NativePlayerInventoryLifetimeTest {
         set(Minecraft.class, game, "gui", gui);
         set(Player.class, player, "inventoryMenu", menu);
         final List<NativePlayerInventoryAction> sent = new ArrayList<>();
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(ClientPlayNetworking.class);
              final var screens = mockStatic(BedrockPlayerInventory.class);
              final var containers = mockStatic(BedrockNativeContainers.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             containers.when(BedrockNativeContainers::enabled).thenReturn(true);
             network.when(() -> ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.TYPE)).thenReturn(true);
             network.when(() -> ClientPlayNetworking.send(any(NativePlayerInventoryActionPayload.class))).thenAnswer(call -> {

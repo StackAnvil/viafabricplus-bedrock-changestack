@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -50,10 +51,9 @@ final class BedrockItemUseFluidPickupTest {
         tag.putBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG, false);
         final var bucket = new ItemStack(Items.BUCKET);
         bucket.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var permissions = mockStatic(BedrockInputPermissions.class);
              final var network = mockStatic(ClientPlayNetworking.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             permissions.when(BedrockInputPermissions::isBedrockConnection).thenReturn(true);
             network.when(() -> ClientPlayNetworking.canSend(BlockUsePayload.TYPE)).thenReturn(true);
             network.when(() -> ClientPlayNetworking.canSend(BlockUsePredictionPayload.TYPE)).thenReturn(true);

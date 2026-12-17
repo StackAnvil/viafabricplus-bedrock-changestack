@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.gui.GuiPipeline;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -103,10 +104,9 @@ final class NativeUiImagesTest {
         final var pixels = mock(NativeImage.class);
         when(pixels.getWidth()).thenReturn(width);
         when(pixels.getHeight()).thenReturn(height);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
             final var first = images.image(texture(0));
             for (int i = 1; i < 256; i++) assertNotNull(images.image(texture(i)));
@@ -136,10 +136,9 @@ final class NativeUiImagesTest {
         final var resources = mock(ResourceManager.class);
         when(game.getResourceManager()).thenReturn(resources);
         when(resources.getResource(any())).thenReturn(Optional.empty());
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             final JsonObject properties = new JsonObject();
             properties.addProperty("texture", texture(0));
             properties.addProperty("allow_debug_missing_texture", false);
@@ -187,10 +186,9 @@ final class NativeUiImagesTest {
         final var pixels = mock(NativeImage.class);
         when(pixels.getWidth()).thenReturn(16);
         when(pixels.getHeight()).thenReturn(16);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
             final JsonObject properties = new JsonObject();
             properties.addProperty("texture", texture(1));
@@ -216,10 +214,9 @@ final class NativeUiImagesTest {
         final var pixels = mock(NativeImage.class);
         when(pixels.getWidth()).thenReturn(width);
         when(pixels.getHeight()).thenReturn(height);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             decoder.when(() -> NativeImage.read(any(InputStream.class))).thenReturn(pixels);
             assertThrows(IllegalArgumentException.class, () -> images.image(texture(0)));
             assertTrue(images.failed());
@@ -240,10 +237,9 @@ final class NativeUiImagesTest {
         when(resources.getResource(any())).thenReturn(Optional.of(resource));
         when(resource.source()).thenReturn(mock(PackResources.class));
         when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(encoded.toByteArray()));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             final var decoded = images.image(texture(0));
             assertEquals(5, decoded.width());
             assertEquals(3, decoded.height());

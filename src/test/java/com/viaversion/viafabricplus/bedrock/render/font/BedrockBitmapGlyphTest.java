@@ -9,6 +9,7 @@ import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
@@ -50,8 +51,7 @@ final class BedrockBitmapGlyphTest {
         final var window = mock(Window.class);
         when(client.getWindow()).thenReturn(window);
         when(window.getGuiScale()).thenReturn(2);
-        try (final var minecraft = mockStatic(Minecraft.class)) {
-            minecraft.when(Minecraft::getInstance).thenReturn(client);
+        try (final var minecraft = MinecraftFixture.use(client)) {
             glyph.render(pose, vertices, 0x00A00050, true);
         }
         verify(vertices).addVertex(238F, 30F - 1F / 512, 0F);
@@ -86,8 +86,7 @@ final class BedrockBitmapGlyphTest {
         when(client.getWindow()).thenReturn(window);
         when(window.getGuiScale()).thenReturn(1);
         final var gui = mock(VertexConsumer.class, RETURNS_SELF);
-        try (final var minecraft = mockStatic(Minecraft.class)) {
-            minecraft.when(Minecraft::getInstance).thenReturn(client);
+        try (final var minecraft = MinecraftFixture.use(client)) {
             glyph.render(pose, gui, 0, true);
         }
         final var guiX = ArgumentCaptor.forClass(Float.class);

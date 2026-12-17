@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.InputType;
 import net.minecraft.client.gui.narration.NarrationTrigger;
 import com.google.gson.JsonArray;
@@ -850,8 +851,7 @@ final class NativeUiSceneScreenInteractionTest {
         final var gui = Minecraft.class.getField("gui");
         gui.setAccessible(true);
         gui.set(game, mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new NativeUiSceneScreen(controller, clock);
             screen.width = 200;
             screen.height = 100;

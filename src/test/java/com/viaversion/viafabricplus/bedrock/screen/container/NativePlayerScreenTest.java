@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.InputType;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
@@ -117,9 +118,8 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
             final var state = new PlayerInventoryUi.State(false, false, 2, 2, 4, 2, false, "", "All", "Crafting",
                     List.of(0, 0, 0, 0), List.of(), "", -1);
@@ -188,9 +188,8 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             final var state = new PlayerInventoryUi.State(false, false, 2, 2, 4, 2, false, "", "All", "Crafting",
                     List.of(0, 0, 0, 0), List.of(), "", -1);
             final var source = new NativePlayerInventoryMessage(UiProgramFixtures.defaultContext(), 0, 1, 8, 1,
@@ -236,8 +235,7 @@ class NativePlayerScreenTest {
         final var menu = new InventoryMenu(inventory, true, player);
         final var ordinary = mock(AbstractContainerScreen.class);
         when(ordinary.getMenu()).thenReturn(menu);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
                     Component.empty(), mock(NativePlayerPresentation.class), false, 1, () -> 0, () -> true);
             final var ghost = new ItemStack(Items.IRON_INGOT, 4);
@@ -302,9 +300,8 @@ class NativePlayerScreenTest {
         when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
         when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
         when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             network.when(() -> BedrockNativePlayerInventory.action(any(), any(), anyInt(), any())).thenReturn(true);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
@@ -379,9 +376,8 @@ class NativePlayerScreenTest {
         when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
         when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
         when(font.width(anyString())).thenAnswer(call -> ((String) call.getArgument(0)).length() * 6);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             network.when(() -> BedrockNativePlayerInventory.action(any(), any(), anyInt(), any())).thenReturn(true);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
@@ -455,9 +451,8 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             network.when(() -> BedrockNativePlayerInventory.action(any(), any(), anyInt(), any())).thenReturn(true);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
@@ -511,9 +506,8 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             network.when(() -> BedrockNativePlayerInventory.autoDestroyAvailable(owner, menu)).thenReturn(true);
             network.when(() -> BedrockNativePlayerInventory.action(any(), any(), anyInt(), any())).thenReturn(true, false);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
@@ -570,9 +564,8 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
             final var cell = new PlayerInventoryUi.Cell(0, 10, -1, 0, 0, 1, false, false, "", Map.of());
             final var state = new PlayerInventoryUi.State(false, true, layout, 2, 5, 2, false, "", "All", "Crafting",
@@ -633,10 +626,9 @@ class NativePlayerScreenTest {
         set(BedrockNativePlayerInventory.class, null, "owner", owner);
         set(BedrockNativePlayerInventory.class, null, "menu", menu);
         set(BedrockNativePlayerInventory.class, null, "presentation", presentation);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var screens = mockStatic(BedrockPlayerInventory.class);
              final var network = mockStatic(ClientPlayNetworking.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             screens.when(() -> BedrockPlayerInventory.opening(owner, menu)).thenReturn(1L);
             network.when(() -> ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.TYPE)).thenReturn(true);
             network.when(() -> ClientPlayNetworking.canSend(NativePlayerInventoryActionPayload.AUTO_DESTROY_TYPE)).thenReturn(available);
@@ -676,8 +668,7 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
             final var state = new PlayerInventoryUi.State(false, false, 2, 2, 5, 2, true, "", "Recipes", "Crafting",
@@ -785,11 +776,10 @@ class NativePlayerScreenTest {
         set(BedrockNativePlayerInventory.class, null, "presentation", presentation);
         final List<NativeBundleAction> sent = new ArrayList<>();
         game.level = mock(ClientLevel.class);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var openings = mockStatic(BedrockPlayerInventory.class);
              final var network = mockStatic(ClientPlayNetworking.class);
              final var previews = mockStatic(BedrockCreativeCatalog.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             previews.when(() -> BedrockCreativeCatalog.toNative(any(Item.class), any()))
                     .thenAnswer(call -> new ItemStack(Items.IRON_INGOT, ((Item) call.getArgument(0)).amount()));
             openings.when(() -> BedrockPlayerInventory.opening(owner, menu)).thenReturn(1L);
@@ -821,13 +811,8 @@ class NativePlayerScreenTest {
                 if (selectedBundle) {
                     final var callbacks = BedrockNativeContainerScreen.class.getDeclaredMethod("componentEvents", NativeContainerInput.Result.class);
                     callbacks.setAccessible(true);
-                    final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-                    drawsField.setAccessible(true);
-                    @SuppressWarnings("unchecked")
-                    final var draws = (List<NativeUiPresentation.Draw>) drawsField.get(screen);
-                    final var inputField = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
-                    inputField.setAccessible(true);
-                    final var nativeInput = (NativeContainerInput) inputField.get(screen);
+                    final var draws = ScreenFixtures.draws(screen);
+                    final var nativeInput = ScreenFixtures.input(screen);
                     final var node = draws.stream().filter(draw -> nativeInput.enabled(draw.box().node())
                             && draw.box().node().properties().has("inventory_slot")
                             && draw.box().node().properties().get("inventory_slot").getAsInt() == 9).findFirst().orElseThrow().box().node();
@@ -840,9 +825,7 @@ class NativePlayerScreenTest {
                 assertEquals(1, sent.size());
                 assertTrue(screen.mouseReleased(mouse));
                 if (!cursorRoot) {
-                    final var sources = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
-                    sources.setAccessible(true);
-                    final var retained = (NativeInventorySourceState) sources.get(screen);
+                    final var retained = ScreenFixtures.tooltipSources(screen);
                     assertEquals(new NativeInventorySourceState.Source("inventory_items", 0), retained.hover(),
                             "Waiting for an item reply must not manufacture a pointer leave");
                 }
@@ -881,9 +864,7 @@ class NativePlayerScreenTest {
                     menu.getSlot(9).set(ItemStack.EMPTY);
                     menu.setCarried(bundle);
                     assertDoesNotThrow(() -> screen.prepare(font, 640, 360));
-                    final var sources = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
-                    sources.setAccessible(true);
-                    final var stateAfterPickup = (NativeInventorySourceState) sources.get(screen);
+                    final var stateAfterPickup = ScreenFixtures.tooltipSources(screen);
                     assertEquals(0, stateAfterPickup.mode());
                     assertEquals(new NativeInventorySourceState.Source("inventory_items", 0), stateAfterPickup.hover());
                     assertEquals(NativeInventorySourceState.NONE, stateAfterPickup.bundle());
@@ -959,10 +940,9 @@ class NativePlayerScreenTest {
         when(impl.logger()).thenReturn(logger);
         doAnswer(call -> { throw new AssertionError("Native bundle extraction fell back", call.getArgument(1)); })
                 .when(logger).warn(anyString(), any(Throwable.class));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var platform = mockStatic(ViaFabricPlusBedrock.class);
              final var scissors = mockStatic(NativeUiScissor.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             platform.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
                     Component.empty(), presentation, false, 1, () -> 0, () -> true);
@@ -1012,8 +992,7 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             // Recipe grids at staggered heights enter the viewport at different times during the entrance slide.
             final var authored = UiProgramFixtures.definitions(UiProgramFixtures.defaults());
@@ -1083,8 +1062,7 @@ class NativePlayerScreenTest {
         layout.setAccessible(true);
         windows.setAccessible(true);
         tick.setAccessible(true);
-        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             final int program = UiProgramFixtures.publish(UiProgramFixtures.program(UiProgramFixtures.definitions(UiProgramFixtures.defaults())));
             // Enough recipes that the scroll view shows only some rows of the recipe grid.
@@ -1153,9 +1131,8 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class);
+        try (final var singleton = MinecraftFixture.use(game); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class);
              final var network = mockStatic(BedrockNativePlayerInventory.class, CALLS_REAL_METHODS)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             network.when(() -> BedrockNativePlayerInventory.preferences(any(), any(), any())).thenReturn(true);
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
@@ -1292,8 +1269,7 @@ class NativePlayerScreenTest {
             set(Options.class, options, name, mock(KeyMapping.class));
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game); final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             final var cells = IntStream.range(0, 300).mapToObj(id ->
                     new PlayerInventoryUi.Cell(id, id + 10, -1, 0, 0, 1, false, false, "", Map.of())).toList();
@@ -1367,10 +1343,9 @@ class NativePlayerScreenTest {
         set(Minecraft.class, game, "options", options);
         set(Minecraft.class, game, "gui", mock(Gui.class));
         when(options.keyDrop.matches(any(KeyEvent.class))).thenAnswer(call -> ((KeyEvent) call.getArgument(0)).key() == InputConstants.KEY_Q);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var entrypoint = mockStatic(ViaFabricPlusBedrock.class);
              final var network = mockStatic(BedrockNativePlayerInventory.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(impl);
             network.when(() -> BedrockNativePlayerInventory.retire(any())).thenCallRealMethod();
             final var ui = new PlayerInventoryUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
@@ -1464,10 +1439,7 @@ class NativePlayerScreenTest {
 
     private static MouseButtonEvent pointer(final BedrockNativeContainerScreen screen,
                                            final Predicate<NativeUiPresentation.Draw> matches) throws Exception {
-        final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-        field.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        final var draws = (List<NativeUiPresentation.Draw>) field.get(screen);
+        final var draws = ScreenFixtures.draws(screen);
         final var box = draws.stream().filter(matches).filter(draw -> draw.enabled() && draw.alpha() > 0)
                 .map(draw -> draw.box().visibleBounds()).filter(bounds -> bounds.width() > 0 && bounds.height() > 0).findFirst().orElseThrow();
         return new MouseButtonEvent(box.x() + box.width() / 2, box.y() + box.height() / 2,

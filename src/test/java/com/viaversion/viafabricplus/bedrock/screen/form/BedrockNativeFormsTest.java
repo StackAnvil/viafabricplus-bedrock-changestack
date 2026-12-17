@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
@@ -87,15 +88,12 @@ final class BedrockNativeFormsTest {
                 """).getAsJsonObject();
         final var game = mock(Minecraft.class);
         final var gui = mock(Gui.class);
-        final var field = Minecraft.class.getDeclaredField("gui");
-        field.setAccessible(true);
-        field.set(game, gui);
+        MinecraftFixture.attachGui(game, gui);
         final var hud = new MixinNativeHudOverlays() {};
         final var extract = MixinNativeHudOverlays.class.getDeclaredMethod("underlyingHud",
                 GuiGraphicsExtractor.class, CallbackInfo.class);
         extract.setAccessible(true);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             for (final boolean renderBelow : List.of(false, true)) {
                 final String ui = """
                         {"namespace":"server_form","third_party_server_screen":{
@@ -135,9 +133,7 @@ final class BedrockNativeFormsTest {
         Bootstrap.bootStrap();
         final var game = mock(Minecraft.class);
         final var gui = mock(Gui.class);
-        final var field = Minecraft.class.getDeclaredField("gui");
-        field.setAccessible(true);
-        field.set(game, gui);
+        MinecraftFixture.attachGui(game, gui);
         final var owner = mock(ClientPacketListener.class);
         final var stale = mock(ClientPacketListener.class);
         final var transport = mock(Connection.class);
@@ -146,8 +142,7 @@ final class BedrockNativeFormsTest {
         when(game.getConnection()).thenReturn(owner);
         final var authored = mock(NativeUiSceneScreen.class);
         when(gui.screen()).thenReturn(authored);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             BedrockNativeForms.clearDialog(stale);
             verify(authored, never()).clearDialog();
             BedrockNativeForms.clearDialog(owner);
@@ -183,9 +178,7 @@ final class BedrockNativeFormsTest {
         Bootstrap.bootStrap();
         final var game = mock(Minecraft.class);
         final var gui = mock(Gui.class);
-        final var field = Minecraft.class.getDeclaredField("gui");
-        field.setAccessible(true);
-        field.set(game, gui);
+        MinecraftFixture.attachGui(game, gui);
         final var transport = mock(Connection.class);
         final var oldSession = mock(ClientPacketListener.class);
         final var newSession = mock(ClientPacketListener.class);
@@ -197,8 +190,7 @@ final class BedrockNativeFormsTest {
         doAnswer(call -> { queue.add(call.getArgument(0)); return null; })
                 .when(game).execute(any(Runnable.class));
         final var message = new NativeFormMessage(buttonFormProgram(), 7, BUTTON_FORM);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             BedrockNativeForms.accept(oldSession, message);
             queue.removeFirst().run();
             // The form resolves on a worker and returns to the client thread to open.
@@ -232,9 +224,7 @@ final class BedrockNativeFormsTest {
         Bootstrap.bootStrap();
         final var game = mock(Minecraft.class);
         final var gui = mock(Gui.class);
-        final var field = Minecraft.class.getDeclaredField("gui");
-        field.setAccessible(true);
-        field.set(game, gui);
+        MinecraftFixture.attachGui(game, gui);
         final var owner = mock(ClientPacketListener.class);
         final var transport = mock(Connection.class);
         when(owner.getConnection()).thenReturn(transport);
@@ -245,8 +235,7 @@ final class BedrockNativeFormsTest {
         doAnswer(call -> { queue.add(call.getArgument(0)); return null; })
                 .when(game).execute(any(Runnable.class));
         final var message = new NativeFormMessage(buttonFormProgram(), 7, BUTTON_FORM);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             BedrockNativeForms.accept(owner, message);
             queue.removeFirst().run();
             BedrockNativeForms.clearDialog(owner);

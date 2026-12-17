@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -52,10 +53,9 @@ class BedrockInventorySoundsTest {
                         {"format_version":"1.14.0","sound_definitions":{"test:bundle":{
                           "category":"player","subtitle":"subtitles.test.bundle","sounds":["sounds/missing"]}}}
                         """.getBytes(StandardCharsets.UTF_8))));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(minecraft);
              final var resources = mockStatic(BedrockServerResources.class);
              final var playback = mockStatic(BedrockSoundPlayback.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(minecraft);
             resources.when(BedrockServerResources::library).thenReturn(library);
             BedrockInventorySounds.play(NativeBundleResult.Sound.INSERT);
             playback.verify(() -> BedrockSoundPlayback.playLevel(library, "bundle.insert", new Vec3(12.25, -33.5, 4096.125)));

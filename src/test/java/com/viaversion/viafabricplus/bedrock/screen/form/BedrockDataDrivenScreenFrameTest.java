@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.SharedConstants;
@@ -50,8 +51,7 @@ class BedrockDataDrivenScreenFrameTest {
     void openingAndServerCloseNeverDrawAFrameWithoutTheLevel() throws Exception {
         final Lab lab = lab();
         final var form = new DataDrivenScreenUi.Form("Rules", List.of(), null);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(lab.game());
+        try (final var singleton = MinecraftFixture.use(lab.game())) {
             BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(4, 0, form));
             assertInstanceOf(BedrockDataDrivenScreen.class, lab.shown().get());
             BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(4, 0, null));
@@ -66,8 +66,7 @@ class BedrockDataDrivenScreenFrameTest {
     void escapePressesTheCloseButtonAndLeavesAScreenWithoutOneOpen() throws Exception {
         final Lab lab = lab();
         final var close = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_5", "closeButton.onClick");
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(lab.game());
+        try (final var singleton = MinecraftFixture.use(lab.game())) {
             // A native message box has no Form.CloseButton and ignores Escape.
             BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(4, 0,
                 new DataDrivenScreenUi.Form("Delete Item", List.of(), null)));

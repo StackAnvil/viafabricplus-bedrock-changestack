@@ -1,5 +1,6 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -25,7 +26,6 @@ import sun.misc.Unsafe;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 class BedrockPlayerSkinsPruningTest {
@@ -55,8 +55,7 @@ class BedrockPlayerSkinsPruningTest {
         when(client.getConnection()).thenReturn(connection);
         for (final UUID id : new UUID[]{DEPARTED, LISTED, PREVIEW}) appearances().put(id, appearance());
         previews().add(PREVIEW);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(client);
+        try (final var singleton = MinecraftFixture.use(client)) {
             tick(client, 600);
             // A skin can arrive before its list entry or entity, so a short absence keeps it.
             assertTrue(appearances().containsKey(DEPARTED));

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import net.minecraft.SharedConstants;
@@ -41,9 +42,8 @@ class BedrockFlightPhysicsTest {
         when(player.isJumping()).thenReturn(true);
         when(client.getCameraEntity()).thenReturn(player);
         try (final var connection = mockStatic(BedrockInputPermissions.class);
-             final var game = mockStatic(Minecraft.class);
+             final var game = MinecraftFixture.use(client);
              final var effects = mockStatic(BedrockMovementEffects.class)) {
-            game.when(Minecraft::getInstance).thenReturn(client);
             connection.when(BedrockInputPermissions::isBedrockConnection).thenReturn(false);
             assertFalse(BedrockFlightPhysics.applies(player));
             assertFalse(BedrockFlightPhysics.retainSwimming(player, false, true));
@@ -94,9 +94,8 @@ class BedrockFlightPhysicsTest {
         when(player.isInWater()).thenReturn(true);
         when(player.isJumping()).thenReturn(true);
         try (final var connection = mockStatic(BedrockInputPermissions.class);
-             final var game = mockStatic(Minecraft.class);
+             final var game = MinecraftFixture.use(client);
              final var effects = mockStatic(BedrockMovementEffects.class)) {
-            game.when(Minecraft::getInstance).thenReturn(client);
             effects.when(() -> BedrockMovementEffects.flightContext(0))
                     .thenReturn(new FlightMovementContext(0, 1, 0, 1F, false, 1F, 1F));
             BedrockFlightPhysics.applySwimmingControl(player);

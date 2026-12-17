@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
@@ -44,8 +45,7 @@ class BedrockPlayerModesTest {
         final var remote = mock(Player.class);
         final var client = mock(Minecraft.class);
         client.player = local;
-        try (var game = mockStatic(Minecraft.class)) {
-            game.when(Minecraft::getInstance).thenReturn(client);
+        try (var game = MinecraftFixture.use(client)) {
             assertEquals(GameType.CREATIVE, PhysicalReplayContext.gameMode(local, GameType.CREATIVE));
             try (var ignored = PhysicalReplayContext.enter(null, null, Set.of(local, remote))) {
                 assertEquals(GameType.CREATIVE, PhysicalReplayContext.gameMode(local, GameType.CREATIVE));
@@ -113,8 +113,7 @@ class BedrockPlayerModesTest {
         when(player.getUUID()).thenReturn(uuid);
         when(player.getAbilities()).thenReturn(abilities);
         when(player.getDeltaMovement()).thenReturn(Vec3.ZERO);
-        try (var game = mockStatic(Minecraft.class); var nativeState = mockStatic(BedrockActorState.class)) {
-            game.when(Minecraft::getInstance).thenReturn(client);
+        try (var game = MinecraftFixture.use(client); var nativeState = mockStatic(BedrockActorState.class)) {
             nativeState.when(() -> BedrockActorState.liveLifetime(uuid)).thenReturn(lifetime);
             final var message = new PlayerModeMessage(10, uuid, lifetime, 1, state(), false, null);
             BedrockPlayerModes.receive(player, message);

@@ -76,7 +76,6 @@ import net.minecraft.world.entity.EntityEquipment;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -162,9 +161,7 @@ class NativeCookingScreenTest {
             assertSame(f.screen, f.displayed.get());
             f.screen.mouseMoved(109, 219);
             f.screen.containerTick();
-            final var sourcesField = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
-            sourcesField.setAccessible(true);
-            final var sources = (NativeInventorySourceState) sourcesField.get(f.screen);
+            final var sources = ScreenFixtures.tooltipSources(f.screen);
             assertEquals(2, sources.mode());
             assertEquals(selected, f.recipeSelected());
             // This fixture's global mapping keeps the pointer stationary while delivering a reset press.
@@ -191,12 +188,7 @@ class NativeCookingScreenTest {
             assertTrue(f.controller.accept(f.owner, f.menu, 5, resetMessage(2, false), _ -> new ItemStack(Items.IRON_INGOT)));
             f.screen.containerTick();
             f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
-            final var x = Slot.class.getDeclaredField("x");
-            final var y = Slot.class.getDeclaredField("y");
-            x.setAccessible(true);
-            y.setAccessible(true);
-            x.setInt(f.menu.getSlot(30), 100);
-            y.setInt(f.menu.getSlot(30), 210);
+            ScreenFixtures.position(f.menu.getSlot(30), 100, 210);
             final var carried = new ItemStack(Items.IRON_INGOT, 10);
             f.menu.setCarried(carried);
             final var clicks = new ArrayList<List<Integer>>();
@@ -263,13 +255,8 @@ class NativeCookingScreenTest {
             f.menu.setCarried(secondary ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, 5));
             f.clock.set(1_000_000_000L);
             f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            final var draws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
-            final var inputField = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
-            inputField.setAccessible(true);
-            final var input = (NativeContainerInput) inputField.get(f.screen);
+            final var draws = ScreenFixtures.draws(f.screen);
+            final var input = ScreenFixtures.input(f.screen);
             final var draw = draws.stream().filter(candidate -> input.enabled(candidate.box().node())
                     && candidate.box().node().properties().has("inventory_slot")
                     && candidate.box().node().properties().get("inventory_slot").getAsInt() == 0).findFirst().orElseThrow();
@@ -290,9 +277,7 @@ class NativeCookingScreenTest {
             assertEquals(new NativeCookingBundleAction(NativeCookingControl.forMessage(custom, NativeCookingControl.Mode.ACTIVATE),
                     "furnace_ingredient_items", 0, secondary ? NativeBundleAction.Kind.SECONDARY : NativeBundleAction.Kind.PRIMARY,
                     2, secondary ? 3 : -1, 1), sent.getFirst());
-            final var sourcesField = BedrockNativeContainerScreen.class.getDeclaredField("tooltipSources");
-            sourcesField.setAccessible(true);
-            final var sources = (NativeInventorySourceState) sourcesField.get(f.screen);
+            final var sources = ScreenFixtures.tooltipSources(f.screen);
             assertTrue(f.presentation.bundlePending());
             assertTrue(f.screen.mouseClicked(mouse, false));
             assertTrue(f.screen.mouseReleased(mouse));
@@ -325,10 +310,7 @@ class NativeCookingScreenTest {
             f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 360);
             f.clock.set(1_000_000_000);
             f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 360);
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            final var draws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
+            final var draws = ScreenFixtures.draws(f.screen);
             final var recipe = draws.stream().filter(draw -> draw.box().node().properties().has("recipe_actions"))
                     .findFirst().orElseThrow().box().bounds();
             f.screen.mouseMoved(recipe.x() + recipe.width() / 2, recipe.y() + recipe.height() / 2);
@@ -375,10 +357,7 @@ class NativeCookingScreenTest {
             assertTrue(f.controller.accept(f.owner, f.menu, 5, bound, _ -> new ItemStack(Items.IRON_INGOT)));
             f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
             f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            final var inventoryDraws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
+            final var inventoryDraws = ScreenFixtures.draws(f.screen);
             final var helpBox = inventoryDraws.stream().filter(draw -> draw.box().node().name().equals("help")).findFirst().orElseThrow().box().bounds();
             final var help = pointer(MOUSE_BUTTON_LEFT, helpBox.x() + helpBox.width() / 2, helpBox.y() + helpBox.height() / 2);
             assertTrue(f.screen.mouseClicked(help, false));
@@ -391,8 +370,7 @@ class NativeCookingScreenTest {
             assertTrue(f.controller.accept(f.owner, f.menu, 5, update, _ -> new ItemStack(Items.IRON_INGOT)));
             f.clock.addAndGet(1_000_000_000);
             f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
-            @SuppressWarnings("unchecked")
-            final var helpDraws = (List<NativeUiPresentation.Draw>) field.get(f.screen);
+            final var helpDraws = ScreenFixtures.draws(f.screen);
             final var selected = helpDraws.stream().filter(draw -> draw.box().node().properties().has("help_topic")
                     && draw.box().node().flag("toggle_state", false)).findFirst().orElseThrow();
             assertEquals(31, selected.box().node().properties().get("help_topic").getAsInt());
@@ -442,9 +420,7 @@ class NativeCookingScreenTest {
     @Test
     void initialInputAdmissionRetiresMappingsOnceAndPreservesHeldInputOnResize() throws Exception {
         try (final var f = new Fixture()) {
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
-            field.setAccessible(true);
-            final var input = (NativeContainerInput) field.get(f.screen);
+            final var input = ScreenFixtures.input(f.screen);
             f.screen.mouseMoved(f.recipeX, f.recipeY);
             final var first = input.button("button.menu_select", true, 1, f.clock.get(), true);
             assertFalse(first.events().isEmpty());
@@ -473,12 +449,7 @@ class NativeCookingScreenTest {
             // The unit JVM does not apply the native hover Mixin. Match these slot positions
             // to the authored cells before exercising vanilla eligibility and real menu input.
             for (int index = 31; index <= 33; index++) {
-                final var x = Slot.class.getDeclaredField("x");
-                final var y = Slot.class.getDeclaredField("y");
-                x.setAccessible(true);
-                y.setAccessible(true);
-                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
-                y.setInt(f.menu.getSlot(index), 210);
+                ScreenFixtures.position(f.menu.getSlot(index), 118 + (index - 31) * 18, 210);
             }
             final var first = pointer(MOUSE_BUTTON_LEFT, 127, 219);
             final var second = pointer(MOUSE_BUTTON_LEFT, 145, 219);
@@ -507,12 +478,7 @@ class NativeCookingScreenTest {
             carried.set(DataComponents.MAX_STACK_SIZE, 64);
             f.menu.setCarried(carried);
             for (int index = 31; index <= 33; index++) {
-                final var x = Slot.class.getDeclaredField("x");
-                final var y = Slot.class.getDeclaredField("y");
-                x.setAccessible(true);
-                y.setAccessible(true);
-                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
-                y.setInt(f.menu.getSlot(index), 210);
+                ScreenFixtures.position(f.menu.getSlot(index), 118 + (index - 31) * 18, 210);
             }
             final var first = pointer(MOUSE_BUTTON_RIGHT, 127, 219);
             final var second = pointer(MOUSE_BUTTON_RIGHT, 145, 219);
@@ -542,12 +508,7 @@ class NativeCookingScreenTest {
             final var other = new ItemStack(Items.IRON_INGOT, 4);
             other.set(DataComponents.MAX_STACK_SIZE, 16);
             f.menu.getSlot(31).set(other);
-            final var x = Slot.class.getDeclaredField("x");
-            final var y = Slot.class.getDeclaredField("y");
-            x.setAccessible(true);
-            y.setAccessible(true);
-            x.setInt(f.menu.getSlot(31), 118);
-            y.setInt(f.menu.getSlot(31), 210);
+            ScreenFixtures.position(f.menu.getSlot(31), 118, 210);
             final var press = pointer(button, 127, 219);
             assertTrue(f.screen.mouseClicked(press, false));
             assertTrue(f.screen.mouseReleased(press));
@@ -568,12 +529,7 @@ class NativeCookingScreenTest {
             carried.set(DataComponents.MAX_STACK_SIZE, 64);
             f.menu.setCarried(carried);
             for (int index = 31; index <= 33; index++) {
-                final var x = Slot.class.getDeclaredField("x");
-                final var y = Slot.class.getDeclaredField("y");
-                x.setAccessible(true);
-                y.setAccessible(true);
-                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
-                y.setInt(f.menu.getSlot(index), 210);
+                ScreenFixtures.position(f.menu.getSlot(index), 118 + (index - 31) * 18, 210);
             }
             final var clicks = new ArrayList<List<Integer>>();
             doAnswer(call -> {
@@ -614,12 +570,7 @@ class NativeCookingScreenTest {
             final var carried = new ItemStack(Items.IRON_INGOT, 10);
             f.menu.setCarried(carried);
             for (int index = 31; index <= 34; index++) {
-                final var x = Slot.class.getDeclaredField("x");
-                final var y = Slot.class.getDeclaredField("y");
-                x.setAccessible(true);
-                y.setAccessible(true);
-                x.setInt(f.menu.getSlot(index), 118 + (index - 31) * 18);
-                y.setInt(f.menu.getSlot(index), 210);
+                ScreenFixtures.position(f.menu.getSlot(index), 118 + (index - 31) * 18, 210);
             }
             final var clicks = new ArrayList<List<Integer>>();
             doAnswer(call -> {
@@ -688,10 +639,7 @@ class NativeCookingScreenTest {
             f.menu.setCarried(ItemStack.EMPTY);
             f.clock.set(601_000_000L);
             f.screen.advanceCookingInput();
-            final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            drawsField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            final var draws = (List<NativeUiPresentation.Draw>) drawsField.get(f.screen);
+            final var draws = ScreenFixtures.draws(f.screen);
             final var returnNode = draws.stream().map(draw -> draw.box().node())
                     .filter(node -> node.name().equals("return_input")).findFirst().orElseThrow();
             final var callbacks = BedrockNativeContainerScreen.class.getDeclaredMethod("componentEvents", NativeContainerInput.Result.class);
@@ -976,9 +924,7 @@ class NativeCookingScreenTest {
             when(graphics.mouseY()).thenReturn(0);
             screen.extractContents(graphics);
         }
-        final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-        field.setAccessible(true);
-        final var draws = (List<NativeUiPresentation.Draw>) field.get(screen);
+        final var draws = ScreenFixtures.draws(screen);
         return draws.stream().anyMatch(draw -> draw.box().node().name().equals("persistent_text") && draw.alpha() > 0
                 && draw.box().node().flag("visible", true) && draw.box().visibleBounds().width() > 0);
     }
@@ -1203,9 +1149,7 @@ class NativeCookingScreenTest {
             final var key = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
             f.navigation(2, 1, 2, 2, false, NavigationHost.FOCUSED_VIEW_TABS);
             assertSame(f.screen, f.displayed.get());
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("nativeInput");
-            field.setAccessible(true);
-            final var input = (NativeContainerInput) field.get(f.screen);
+            final var input = ScreenFixtures.input(f.screen);
             assertTrue(f.screen.keyPressed(key));
             assertEquals(3, input.focused().properties().get("toggle_group_forced_index").getAsInt());
             assertEquals(List.of(new FurnaceOptions(1, 3, true, 2)), f.preferences);
@@ -2054,9 +1998,7 @@ class NativeCookingScreenTest {
                 assertSame(f.menu, installed.getMenu());
                 present.invoke(null, f.game);
                 assertSame(installed, f.displayed.get());
-                final var minecraft = Screen.class.getDeclaredField("minecraft");
-                minecraft.setAccessible(true);
-                minecraft.set(installed, f.game);
+                ScreenFixtures.attach(installed, f.game);
                 assertTrue(installed.mouseClicked(f.recipePointer(MOUSE_BUTTON_LEFT), false));
                 assertEquals(1, f.sent.size());
                 f.controller.capability(f.owner, true);
@@ -2215,17 +2157,12 @@ class NativeCookingScreenTest {
         }
 
         List<NativeUiPresentation.Draw> clearDraws() throws Exception {
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            final var draws = (List<NativeUiPresentation.Draw>) field.get(this.screen);
+            final var draws = ScreenFixtures.draws(this.screen);
             return draws.stream().filter(draw -> draw.box().node().name().equals("clear_text_button")).toList();
         }
 
         List<NativeUiPresentation.Draw> selectedDraws() throws Exception {
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            field.setAccessible(true);
-            final var draws = (List<NativeUiPresentation.Draw>) field.get(this.screen);
+            final var draws = ScreenFixtures.draws(this.screen);
             return draws.stream().filter(draw -> draw.box().node().properties().has("inventory_selected_slot")).toList();
         }
 
@@ -2315,9 +2252,7 @@ class NativeCookingScreenTest {
         }
 
         boolean recipeSelected() throws Exception {
-            final var field = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            field.setAccessible(true);
-            final var draws = (List<NativeUiPresentation.Draw>) field.get(this.screen);
+            final var draws = ScreenFixtures.draws(this.screen);
             return draws.stream().anyMatch(draw -> draw.box().node().name().equals("selected_recipe"));
         }
 
@@ -2442,17 +2377,9 @@ class NativeCookingScreenTest {
                                 () ->
                                         this.controller.current(this.owner, this.menu, 5)
                                                 == this.presentation);
-                final var minecraft = Screen.class.getDeclaredField("minecraft");
-                minecraft.setAccessible(true);
-                minecraft.set(this.screen, this.game);
+                ScreenFixtures.attach(this.screen, this.game);
                 this.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
-                final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-                drawsField.setAccessible(true);
-                final var draws =
-                        (List<
-                                        com.viaversion.viafabricplus.bedrock.screen.ui
-                                                .NativeUiPresentation.Draw>)
-                                drawsField.get(this.screen);
+                final var draws = ScreenFixtures.draws(this.screen);
                 final var cell =
                         draws.stream()
                                 .filter(

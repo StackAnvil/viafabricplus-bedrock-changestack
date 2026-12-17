@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -56,10 +57,9 @@ final class BedrockItemUseReleaseTest {
         item.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         when(player.getMainHandItem()).thenReturn(item);
         when(player.isUsingItem()).thenReturn(false);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var permissions = mockStatic(BedrockInputPermissions.class);
              final var network = mockStatic(ClientPlayNetworking.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             permissions.when(BedrockInputPermissions::isBedrockConnection).thenReturn(true);
             BedrockItemUse.beginItemPrediction(InteractionHand.MAIN_HAND, item);
             BedrockItemUse.airResult(InteractionHand.MAIN_HAND);

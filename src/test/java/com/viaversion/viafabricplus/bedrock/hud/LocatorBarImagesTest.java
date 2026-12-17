@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -57,9 +58,8 @@ class LocatorBarImagesTest {
         when(broken.open()).thenThrow(new IOException("Corrupt fixture texture"));
         final var addon = mock(ViaFabricPlusBedrock.class);
         when(addon.logger()).thenReturn(mock(Logger.class));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(addon);
             final var images = new LocatorBarImages();
             assertNull(images.image("textures/ui/fixture_broken"));

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.InputType;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -202,8 +203,7 @@ class NativeUiMultilineInputTest {
         final Minecraft game = mock(Minecraft.class);
         when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         final var field = Minecraft.class.getField("font"); field.setAccessible(true); field.set(game, font);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             interaction.run(game, font);
         }
     }

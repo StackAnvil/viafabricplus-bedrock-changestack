@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.InputType;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -199,9 +200,8 @@ final class BedrockActionFormTextTest {
         final var field = Minecraft.class.getField("font");
         field.setAccessible(true);
         field.set(game, font);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var forms = mockStatic(BedrockNativeForms.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             final String source = scene.toString();
             final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 7, BedrockFormScene.parse(source), null,
                 BedrockActionFormText.parse(source)));

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import java.util.List;
 import java.util.Optional;
 import com.viaversion.viafabricplus.bedrock.render.BedrockAcceptedResources;
@@ -32,9 +33,8 @@ class BedrockUiContextTest {
         final var client = mock(Minecraft.class);
         when(client.getConnection()).thenReturn(mock(ClientPacketListener.class));
         final int generation = BedrockUiContext.publish("c".repeat(64), new JsonUiProgram(List.of()));
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(client);
              final var networking = mockStatic(ClientPlayNetworking.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(client);
             new BedrockUiContext().apply(null, mock(ResourceManager.class), null);
             assertNull(BedrockUiContext.program(generation));
             networking.verify(() -> ClientPlayNetworking.send(new NativeUiContextPayload(NativeUiContext.Confirmation.withdrawal())));

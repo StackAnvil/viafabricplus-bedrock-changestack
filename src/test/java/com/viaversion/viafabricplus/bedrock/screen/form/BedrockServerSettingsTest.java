@@ -8,6 +8,7 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
 import java.util.ArrayDeque;
@@ -32,8 +33,7 @@ final class BedrockServerSettingsTest {
     @Test
     void settingsScreenRequestsOnceAndAnswersAnUnopenedFormAsClosed() throws Exception {
         final var screen = mock(Screen.class);
-        try (final var fixture = new Fixture(); final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(fixture.game);
+        try (final var fixture = new Fixture(); final var singleton = MinecraftFixture.use(fixture.game)) {
             BedrockServerSettings.open(screen);
             BedrockServerSettings.open(screen);
             assertEquals("viabedrock:server_settings", fixture.sent().getFirst().id().toString());
@@ -63,8 +63,7 @@ final class BedrockServerSettingsTest {
         values.putBoolean("0", true);
         when(state.scene()).thenReturn(mock(BedrockFormScene.class));
         when(state.response()).thenReturn(values);
-        try (final var fixture = new Fixture(); final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(fixture.game);
+        try (final var fixture = new Fixture(); final var singleton = MinecraftFixture.use(fixture.game)) {
             final var controller = BedrockFormController.serverSettings(fixture.owner, 7, state, settings);
             assertEquals(NativeUiController.Activation.REPLACED, controller.dismiss());
             assertEquals(NativeUiController.Activation.REPLACED, controller.dismiss());
@@ -86,9 +85,7 @@ final class BedrockServerSettingsTest {
         Fixture() throws Exception {
             SharedConstants.tryDetectVersion();
             Bootstrap.bootStrap();
-            final var gui = Minecraft.class.getDeclaredField("gui");
-            gui.setAccessible(true);
-            gui.set(this.game, mock(Gui.class));
+            MinecraftFixture.attachGui(this.game, mock(Gui.class));
             this.game.level = mock(ClientLevel.class);
             final var transport = mock(Connection.class);
             when(transport.isConnected()).thenReturn(true);

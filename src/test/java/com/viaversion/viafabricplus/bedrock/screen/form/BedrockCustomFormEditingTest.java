@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -58,8 +59,7 @@ class BedrockCustomFormEditingTest {
         final Field fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
         fontField.set(game, font);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 0, state.scene(), state));
             screen.width = 200;
             screen.height = 100;

@@ -2,6 +2,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.blaze3d.platform.Window;
 import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
@@ -24,9 +25,8 @@ final class NativeUiViewportTest {
         when(game.getWindow()).thenReturn(window);
         when(addon.settings()).thenReturn(settings);
         when(settings.nativeUiScale()).thenReturn(preference);
-        try (final var client = mockStatic(Minecraft.class);
+        try (final var client = MinecraftFixture.use(game);
              final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-            client.when(Minecraft::getInstance).thenReturn(game);
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(addon);
             for (final var dimensions : new int[][] {{854, 480}, {1920, 1013}, {3840, 2134}}) {
                 when(window.getWidth()).thenReturn(dimensions[0]);

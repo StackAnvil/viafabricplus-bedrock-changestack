@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -33,8 +34,7 @@ class BedrockCommandBlockScreenTest {
         when(game.getConnection()).thenReturn(mock(ClientPacketListener.class));
         final var accept = BedrockCommandBlockScreen.class.getDeclaredMethod("accept", Minecraft.class, CommandBlockOpen.class);
         accept.setAccessible(true);
-        try (final var singleton = mockStatic(Minecraft.class); final var permissions = mockStatic(BedrockInputPermissions.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game); final var permissions = mockStatic(BedrockInputPermissions.class)) {
             permissions.when(BedrockInputPermissions::isBedrockConnection).thenReturn(true);
             final var constructor = BedrockCommandBlockScreen.class.getDeclaredConstructor(CommandBlockEntity.class, Connection.class, byte.class);
             constructor.setAccessible(true);

@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.InputType;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
@@ -176,12 +177,9 @@ final class BedrockNativeContainerScreenTest {
         when(enabled.isActive()).thenReturn(true);
         when(settings.nativeUiScale()).thenReturn(scale);
         when(scale.value()).thenReturn(NativeUiScale.DEFAULT);
-        final var field = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
-        field.setAccessible(true);
-        final var controller = (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>) field.get(null);
-        try (final var singleton = mockStatic(Minecraft.class);
+        final var controller = ScreenFixtures.presentations();
+        try (final var singleton = MinecraftFixture.use(game);
              final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);
             final var ordinary = new ContainerScreen(menu, inventory, Component.empty());
             displayed.set(ordinary);
@@ -229,8 +227,7 @@ final class BedrockNativeContainerScreenTest {
         menu.getSlot(1).set(new ItemStack(Items.IRON_INGOT, 1));
         final var ordinary = mock(AbstractContainerScreen.class);
         when(ordinary.getMenu()).thenReturn(menu);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
+        try (final var singleton = MinecraftFixture.use(mock(Minecraft.class))) {
             final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
                 Component.empty(), mock(NativeContainerPresentation.class), false, 1, () -> 0, () -> true);
             final var source = new NativeInventoryItemPresentation.BundleTooltip(
@@ -305,15 +302,12 @@ final class BedrockNativeContainerScreenTest {
             guiField.set(game, gui);
             final var clock = new AtomicLong();
             final var current = new AtomicBoolean(true);
-            try (final var singleton = mockStatic(Minecraft.class)) {
-                singleton.when(Minecraft::getInstance).thenReturn(game);
+            try (final var singleton = MinecraftFixture.use(game)) {
                 final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class),
                     new ContainerScreen(menu, inventory, Component.empty()), inventory, Component.empty(),
                     new NativeContainerPresentation(program(null, true), ContainerUi.Kind.CHEST_3_ROWS, List.of()),
                     false, 1, clock::get, current::get);
-                final var minecraft = Screen.class.getDeclaredField("minecraft");
-                minecraft.setAccessible(true);
-                minecraft.set(screen, game);
+                ScreenFixtures.attach(screen, game);
                 when(gui.screen()).thenReturn(screen);
                 screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
                 clock.set(2_000_000_000L);
@@ -364,22 +358,16 @@ final class BedrockNativeContainerScreenTest {
         pick.setAccessible(true);
         pick.set(game.options, mock(KeyMapping.class));
         final var clock = new AtomicLong();
-        try (var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (var singleton = MinecraftFixture.use(game)) {
             final var ordinary = new ContainerScreen(menu, inventory, Component.empty());
             final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
                     Component.empty(), new NativeContainerPresentation(program(), ContainerUi.Kind.CHEST_3_ROWS, List.of()),
                     false, 1, clock::get, () -> true);
-            final var minecraft = Screen.class.getDeclaredField("minecraft");
-            minecraft.setAccessible(true);
-            minecraft.set(screen, game);
+            ScreenFixtures.attach(screen, game);
             screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
             clock.set(1_000_000_000);
             screen.containerTick();
-            final var drawsField = BedrockNativeContainerScreen.class.getDeclaredField("draws");
-            drawsField.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            final var draws = (List<NativeUiPresentation.Draw>) drawsField.get(screen);
+            final var draws = ScreenFixtures.draws(screen);
             int clicked = 0;
             for (final var draw : draws) {
                 final var node = draw.box().node();
@@ -444,8 +432,7 @@ final class BedrockNativeContainerScreenTest {
         player.containerMenu = menu;
         final var scene = BedrockNativeContainerScreen.class.getDeclaredField("scene");
         scene.setAccessible(true);
-        try (var singleton = mockStatic(Minecraft.class); var containers = mockStatic(BedrockNativeContainers.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (var singleton = MinecraftFixture.use(game); var containers = mockStatic(BedrockNativeContainers.class)) {
             final var ordinary = new BrewingStandScreen(menu, inventory, Component.empty());
             final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory, Component.empty(), ui,
                     ContainerUi.Kind.BREWING_STAND, false, 3, List.of(400, 19, 20));
@@ -489,16 +476,10 @@ final class BedrockNativeContainerScreenTest {
         game.player = player;
         game.gameMode = mock(MultiPlayerGameMode.class);
         when(game.getConnection()).thenReturn(listener);
-        final var sessions = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
-        sessions.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        final var session = (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>) sessions.get(null);
-        final var minecraft = Screen.class.getDeclaredField("minecraft");
-        minecraft.setAccessible(true);
+        final var session = ScreenFixtures.presentations();
         assertTrue(BedrockNativeContainers.matches(new GrindstoneMenu(7, inventory), ContainerUi.Kind.GRINDSTONE));
         assertFalse(BedrockNativeContainers.matches(new HopperMenu(7, inventory), ContainerUi.Kind.GRINDSTONE));
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             for (final var kind : ContainerUi.Kind.values()) {
                 if (kind.workstation() || kind.logical()) continue;
                 final AbstractContainerMenu menu = switch (kind) {
@@ -529,7 +510,7 @@ final class BedrockNativeContainerScreenTest {
                         kind == ContainerUi.Kind.CHEST_6_ROWS ? 6 : 3), null, false);
                 final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory,
                         Component.empty(), ui, kind, false, 1, kind.initialData());
-                minecraft.set(screen, game);
+                ScreenFixtures.attach(screen, game);
                 screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
                 assertSame(menu.slots.getFirst(), screen.nativeHoveredSlot(101, 51));
                 reset(game.gameMode);
@@ -562,17 +543,11 @@ final class BedrockNativeContainerScreenTest {
         game.player = player;
         game.gameMode = mock(MultiPlayerGameMode.class);
         when(game.getConnection()).thenReturn(listener);
-        final var sessionField = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
-        sessionField.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        final var session =
-                (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>)
-                        sessionField.get(null);
+        final var session = ScreenFixtures.presentations();
         session.clear();
         session.begin(listener);
         assertTrue(session.claim(listener, menu, 7, 7, 1));
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen =
                     new BedrockNativeContainerScreen(
                             listener,
@@ -627,9 +602,7 @@ final class BedrockNativeContainerScreenTest {
                             false,
                             1, List.of());
             assertDoesNotThrow(() -> hiddenUnsupported.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
-            final var minecraft = Screen.class.getDeclaredField("minecraft");
-            minecraft.setAccessible(true);
-            minecraft.set(screen, game);
+            ScreenFixtures.attach(screen, game);
             final var geometry = BedrockNativeContainerScreen.class.getDeclaredField("geometry");
             geometry.setAccessible(true);
             geometry.set(screen, new NativeContainerGeometry(List.of(slot(4, 210, 90)), menu.slots.size()));
@@ -684,8 +657,7 @@ final class BedrockNativeContainerScreenTest {
         final var guiField = Minecraft.class.getField("gui");
         guiField.setAccessible(true);
         guiField.set(game, gui);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new ContainerScreen(menu, inventory, Component.empty());
             doAnswer(invocation -> {
                 assertTrue(BedrockNativeContainers.replacing(menu));
@@ -723,8 +695,7 @@ final class BedrockNativeContainerScreenTest {
         when(listener.getConnection()).thenReturn(connection);
         when(connection.isConnected()).thenReturn(true);
         when(game.getConnection()).thenReturn(listener);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen =
                     new BedrockNativeContainerScreen(
                             listener,
@@ -735,9 +706,7 @@ final class BedrockNativeContainerScreenTest {
                             ContainerUi.Kind.CHEST_3_ROWS,
                             true,
                             8, List.of());
-            final var minecraft = Screen.class.getDeclaredField("minecraft");
-            minecraft.setAccessible(true);
-            minecraft.set(screen, game);
+            ScreenFixtures.attach(screen, game);
             final var scope = BedrockNativeContainerScreen.class.getDeclaredField("actionScope");
             scope.setAccessible(true);
             scope.set(
@@ -842,16 +811,13 @@ final class BedrockNativeContainerScreenTest {
             final var current = new AtomicBoolean(true);
             final var implementation = mock(ViaFabricPlusBedrock.class);
             when(implementation.logger()).thenReturn(mock(Logger.class));
-            try (final var singleton = mockStatic(Minecraft.class);
+            try (final var singleton = MinecraftFixture.use(game);
                  final var entrypoint = mockStatic(ViaFabricPlusBedrock.class)) {
-                singleton.when(Minecraft::getInstance).thenReturn(game);
                 entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(implementation);
                 final var presentation = new NativeContainerPresentation(program(), ContainerUi.Kind.CHEST_3_ROWS, List.of());
                 final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(),
                         presentation, false, 1, () -> 0, current::get);
-                final var minecraft = Screen.class.getDeclaredField("minecraft");
-                minecraft.setAccessible(true);
-                minecraft.set(screen, game);
+                ScreenFixtures.attach(screen, game);
                 final var font = Screen.class.getDeclaredField("font");
                 font.setAccessible(true);
                 font.set(screen, mock(Font.class, RETURNS_DEEP_STUBS));
@@ -898,8 +864,7 @@ final class BedrockNativeContainerScreenTest {
         final var fontField = Minecraft.class.getField("font");
         fontField.setAccessible(true);
         fontField.set(game, font);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
                 Component.empty(), mock(NativeContainerPresentation.class), false, 1, () -> 0, () -> true);
             final var scene = NativeUiScene.parse("""
@@ -980,17 +945,11 @@ final class BedrockNativeContainerScreenTest {
         when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         when(game.getConnection()).thenReturn(listener);
-        final var sessionField = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
-        sessionField.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        final var session =
-                (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>)
-                        sessionField.get(null);
+        final var session = ScreenFixtures.presentations();
         session.clear();
         session.begin(listener);
         assertTrue(session.claim(listener, menu, 7, 7, 1));
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), countOneProgram(false), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
             assertDoesNotThrow(() -> screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320));
@@ -1036,8 +995,7 @@ final class BedrockNativeContainerScreenTest {
         final var listener = mock(ClientPacketListener.class);
         final var game = mock(Minecraft.class);
         when(game.getLastInputType()).thenReturn(InputType.MOUSE);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             for (final int size : new int[]{28, 36}) {
                 final var menu = ChestMenu.fourRows(7, inventory);
                 final var contents = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, size);
@@ -1080,12 +1038,7 @@ final class BedrockNativeContainerScreenTest {
         when(game.getLastInputType()).thenReturn(InputType.MOUSE);
         game.player = player;
         when(game.getConnection()).thenReturn(listener);
-        final var sessionField = BedrockNativeContainers.class.getDeclaredField("PRESENTATIONS");
-        sessionField.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        final var session =
-                (NativeContainerPresentationController<ClientPacketListener, AbstractContainerMenu, ?>)
-                        sessionField.get(null);
+        final var session = ScreenFixtures.presentations();
         session.clear();
         session.begin(listener);
         assertTrue(session.claim(listener, menu, 7, 7, 1));
@@ -1115,9 +1068,8 @@ final class BedrockNativeContainerScreenTest {
         when(windowItem.copy()).thenReturn(windowItem);
         // Java slot 487 does not exist; the Java menu's first slots must not stand in for the logical item.
         menu.getSlot(487 % 54).set(windowItem);
-        try (final var singleton = mockStatic(Minecraft.class);
+        try (final var singleton = MinecraftFixture.use(game);
              final var networking = mockStatic(ClientPlayNetworking.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
             final var waiting = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, 549);
             final var early = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), logicalShopProgram(true), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, waiting);
@@ -1154,9 +1106,7 @@ final class BedrockNativeContainerScreenTest {
             final var activated = BedrockNativeContainerScreen.class.getDeclaredField("activated");
             activated.setAccessible(true);
             activated.set(screen, true);
-            final var minecraft = Screen.class.getDeclaredField("minecraft");
-            minecraft.setAccessible(true);
-            minecraft.set(screen, game);
+            ScreenFixtures.attach(screen, game);
             screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
             networking.verify(() -> ClientPlayNetworking.send(argThat(payload ->
                     payload instanceof NativeContainerActionPayload action

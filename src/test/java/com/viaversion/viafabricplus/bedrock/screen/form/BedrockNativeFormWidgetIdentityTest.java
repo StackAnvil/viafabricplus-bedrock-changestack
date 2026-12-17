@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.InputType;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -64,8 +65,7 @@ class BedrockNativeFormWidgetIdentityTest {
         final var guiField = Minecraft.class.getField("gui");
         guiField.setAccessible(true);
         guiField.set(game, mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             final var screen = new NativeUiSceneScreen(new BedrockFormController(null, 0, scene, null));
             screen.width = 200;
             screen.height = 100;
@@ -104,8 +104,7 @@ class BedrockNativeFormWidgetIdentityTest {
         final var guiField = Minecraft.class.getField("gui");
         guiField.setAccessible(true);
         guiField.set(game, mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class); final var forms = mockStatic(BedrockNativeForms.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game); final var forms = mockStatic(BedrockNativeForms.class)) {
             final var fallback = new BedrockFormScene.Fallback("Menu", "", 10, List.of(
                     new BedrockFormScene.FallbackButton(0, "Choice"), new BedrockFormScene.FallbackButton(8, "Close")));
             final var screen = new BedrockFallbackFormScreen(null, 27, fallback);
@@ -140,8 +139,7 @@ class BedrockNativeFormWidgetIdentityTest {
         final var guiField = Minecraft.class.getField("gui");
         guiField.setAccessible(true);
         guiField.set(game, mock(Gui.class));
-        try (final var singleton = mockStatic(Minecraft.class); final var forms = mockStatic(BedrockNativeForms.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game); final var forms = mockStatic(BedrockNativeForms.class)) {
             final List<BedrockFormScene.FallbackButton> buttons = new ArrayList<>();
             for (int index = 0; index < 10; index++) buttons.add(new BedrockFormScene.FallbackButton(index, "Choice " + index));
             final var screen = new BedrockFallbackFormScreen(null, 27, new BedrockFormScene.Fallback("Menu", "", 10, buttons));

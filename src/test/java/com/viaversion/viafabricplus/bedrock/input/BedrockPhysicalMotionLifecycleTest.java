@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
@@ -47,8 +48,7 @@ final class BedrockPhysicalMotionLifecycleTest {
     @Test
     void appliesLiveMotionAfterATeleportClearsHistoryBeforeTheFollowingTick() throws Exception {
         final var f = new Fixture();
-        try (var game = mockStatic(Minecraft.class); var actors = mockStatic(BedrockActorState.class)) {
-            game.when(Minecraft::getInstance).thenReturn(f.client);
+        try (var game = MinecraftFixture.use(f.client); var actors = mockStatic(BedrockActorState.class)) {
             actors.when(() -> BedrockActorState.liveLifetime(f.uuid)).thenReturn(f.lifetime);
             BedrockPhysicalReplay.begin(f.player, 40);
             BedrockPhysicalReplay.motion(f.command(new Position3f(.25F, .5F, -.75F)));
@@ -64,8 +64,7 @@ final class BedrockPhysicalMotionLifecycleTest {
     @Test
     void marksOnlyAuthoritativeTeleportsWithoutRetiringAnExistingNativeMarkerOnLocalSync() throws Exception {
         final var f = new Fixture();
-        try (var game = mockStatic(Minecraft.class)) {
-            game.when(Minecraft::getInstance).thenReturn(f.client);
+        try (var game = MinecraftFixture.use(f.client)) {
             BedrockPhysicalReplay.teleport(-1);
             BedrockPhysicalReplay.teleport(0);
             assertFalse(f.travel.skipsTravel());
@@ -94,8 +93,7 @@ final class BedrockPhysicalMotionLifecycleTest {
     @Test
     void appliesEachLiveCommandInReceiptOrderBeforeTheFirstPhysicalFrame() throws Exception {
         final var f = new Fixture();
-        try (var game = mockStatic(Minecraft.class); var actors = mockStatic(BedrockActorState.class)) {
-            game.when(Minecraft::getInstance).thenReturn(f.client);
+        try (var game = MinecraftFixture.use(f.client); var actors = mockStatic(BedrockActorState.class)) {
             actors.when(() -> BedrockActorState.liveLifetime(f.uuid)).thenReturn(f.lifetime);
             BedrockPhysicalReplay.clear();
             BedrockPhysicalReplay.motion(f.command(new Position3f(.25F, .5F, -.75F)));
@@ -110,8 +108,7 @@ final class BedrockPhysicalMotionLifecycleTest {
     @Test
     void rejectsStaleActorWorldAndConnectionWhenNoHistoryExists() throws Exception {
         final var f = new Fixture();
-        try (var game = mockStatic(Minecraft.class); var actors = mockStatic(BedrockActorState.class)) {
-            game.when(Minecraft::getInstance).thenReturn(f.client);
+        try (var game = MinecraftFixture.use(f.client); var actors = mockStatic(BedrockActorState.class)) {
             actors.when(() -> BedrockActorState.liveLifetime(f.uuid)).thenReturn(UUID.randomUUID());
             BedrockPhysicalReplay.clear();
             BedrockPhysicalReplay.motion(f.command(Position3f.ZERO));
@@ -143,9 +140,8 @@ final class BedrockPhysicalMotionLifecycleTest {
         final var identity = new VehiclePredictionContext.Identity(8, uuid, lifetime, 12, 34);
         final var motion = new ActorMotionCommand(8, uuid, lifetime, 7,
                 new MovementCorrectionTiming(100, 105, 40, 100, -1), new Position3f(.5F, .25F, -.125F));
-        try (var game = mockStatic(Minecraft.class); var actors = mockStatic(BedrockActorState.class);
+        try (var game = MinecraftFixture.use(f.client); var actors = mockStatic(BedrockActorState.class);
              var vehicles = mockStatic(BedrockVehiclePredictions.class)) {
-            game.when(Minecraft::getInstance).thenReturn(f.client);
             actors.when(() -> BedrockActorState.liveLifetime(uuid)).thenReturn(lifetime);
             vehicles.when(() -> BedrockVehiclePredictions.context(f.player)).thenReturn(new VehiclePredictionContext(7, identity));
             BedrockPhysicalReplay.clear();

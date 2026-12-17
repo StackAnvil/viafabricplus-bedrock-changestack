@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -34,8 +35,7 @@ class NativeContainerOpeningFrameTest {
         set(Minecraft.class, game, "gui", gui);
         set(Minecraft.class, game, "player", player);
         set(Player.class, player, "containerMenu", menu);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(game);
+        try (final var singleton = MinecraftFixture.use(game)) {
             BedrockNativeContainers.replace(screen);
         }
         // Minecraft.setScreenAndShow renders a frame without the level, which showed black behind the opening scene.

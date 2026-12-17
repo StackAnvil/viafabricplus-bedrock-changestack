@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -40,8 +41,7 @@ final class BedrockItemUsePlacementTest {
         when(level.getBlockState(any())).thenReturn(Blocks.AIR.defaultBlockState());
         final var context = new DirectionalPlaceContext(level, new BlockPos(0, 64, 0), Direction.DOWN,
                 new ItemStack(Items.SHULKER_BOX), Direction.UP);
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
+        try (final var singleton = MinecraftFixture.use(mock(Minecraft.class))) {
             assertDoesNotThrow(() -> BedrockItemUse.placementAttempt(context, true));
             assertDoesNotThrow(() -> BedrockItemUse.placementAttempt(context, false));
         }

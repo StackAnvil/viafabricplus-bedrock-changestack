@@ -5,6 +5,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.camera;
 
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -20,7 +21,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 
 final class BedrockCameraPositionTest {
     private static final CameraPose PLAYER = CameraPose.fromDegrees(new CameraPose.Vector(.5F, 71.62F, .5F), 0, 0, 70, Mode.LOCAL.ordinal());
@@ -57,8 +57,7 @@ final class BedrockCameraPositionTest {
 
     @Test
     void clearBeforeAnotherCommandInTheSameFrameStartsItsBlendAtThePlayerCamera() {
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
+        try (final var singleton = MinecraftFixture.use(mock(Minecraft.class))) {
             BedrockCameraPosition.accept(command(1, Mode.FREE, OLD, 0));
             assertEquals(OLD, BedrockCameraPosition.frame(PLAYER).position());
 
@@ -71,8 +70,7 @@ final class BedrockCameraPositionTest {
 
     @Test
     void anotherFreeCommandWithoutClearStartsItsBlendAtTheRenderedCamera() {
-        try (final var singleton = mockStatic(Minecraft.class)) {
-            singleton.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
+        try (final var singleton = MinecraftFixture.use(mock(Minecraft.class))) {
             BedrockCameraPosition.accept(command(1, Mode.FREE, OLD, 0));
             assertEquals(OLD, BedrockCameraPosition.frame(PLAYER).position());
 
