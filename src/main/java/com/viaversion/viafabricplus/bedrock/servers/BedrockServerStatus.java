@@ -9,19 +9,15 @@ package com.viaversion.viafabricplus.bedrock.servers;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.net.URISyntaxException;
 import java.util.concurrent.CompletableFuture;
+import net.raphimc.viabedrock.netty.nethernet.BedrockHttpSignaling;
 import org.jetbrains.annotations.Nullable;
 
 /** Reads optional server metadata through HTTP NetherNet signaling. */
 public final class BedrockServerStatus {
-
-    private static final Duration TIMEOUT = Duration.ofMillis(1200);
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
     private BedrockServerStatus() {
     }
@@ -30,15 +26,21 @@ public final class BedrockServerStatus {
         if (!server.hasAddress()) {
             return CompletableFuture.completedFuture(null);
         }
-        final URI uri;
+        final InetSocketAddress address;
         try {
-            uri = new URI("http", null, server.host(), server.port(), "/v1/join", null, null);
-        } catch (Exception exception) {
+            // Validate the catalog value as a host before signaling builds a URL from it.
+            final URI endpoint = new URI("https", null, server.host(), server.port(), null, null, null);
+            if (endpoint.getPort() != server.port() || endpoint.getUserInfo() != null || !endpoint.getPath().isEmpty()) {
+                return CompletableFuture.completedFuture(null);
+            }
+            final String host = endpoint.getHost();
+            final String name = host.startsWith("[") ? host.substring(1, host.length() - 1) : host;
+            address = InetSocketAddress.createUnresolved(name, server.port());
+        } catch (URISyntaxException | IllegalArgumentException exception) {
             return CompletableFuture.completedFuture(null);
         }
         final long start = System.nanoTime();
-        final HttpRequest request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).GET().build();
-        return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString()).handle((response, error) -> {
+        return BedrockHttpSignaling.requestJoinInfo(address).handle((response, error) -> {
             if (error != null || response.statusCode() / 100 != 2 || response.body().isBlank()) {
                 return null;
             }
