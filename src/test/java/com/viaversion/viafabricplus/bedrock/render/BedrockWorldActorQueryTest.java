@@ -74,16 +74,16 @@ final class BedrockWorldActorQueryTest {
         try (final var actors = mockStatic(BedrockActorState.class)) {
             actors.when(() -> BedrockActorState.bounds(state.uuid())).thenReturn(new NativeActorBoundsMessage(
                     state.uuid(), state.lifetime(), false, 1F, 1F));
-            final var variables = BedrockWorldActorRenderer.actorVariables(cat, state, .5F);
+            final var variables = WorldActorQueries.actorVariables(cat, state, .5F);
             assertEquals(4F, variables.get("state"));
             assertEquals(.075F, variables.get("liedownamount"));
             assertEquals(1F, variables.get("lieonplayer"));
             when(player.isSleeping()).thenReturn(false);
-            assertEquals(0F, BedrockWorldActorRenderer.actorVariables(cat, state, .5F).get("lieonplayer"));
-            assertTrue(BedrockWorldActorRenderer.actorVariables(cat, null, .5F).isEmpty());
+            assertEquals(0F, WorldActorQueries.actorVariables(cat, state, .5F).get("lieonplayer"));
+            assertTrue(WorldActorQueries.actorVariables(cat, null, .5F).isEmpty());
             assertEquals(1F, variables.get("lieonplayer"));
             actors.when(() -> BedrockActorState.bounds(state.uuid())).thenReturn(null);
-            assertThrows(IllegalArgumentException.class, () -> BedrockWorldActorRenderer.actorVariables(cat, state, .5F));
+            assertThrows(IllegalArgumentException.class, () -> WorldActorQueries.actorVariables(cat, state, .5F));
         }
     }
 
@@ -94,7 +94,7 @@ final class BedrockWorldActorQueryTest {
         when(horse.getItemBySlot(EquipmentSlot.BODY)).thenReturn(body);
         when(body.isEmpty()).thenReturn(false);
         when(body.is(Items.COPPER_HORSE_ARMOR)).thenReturn(true);
-        assertEquals(Map.of("armor_texture_slot", 5F), BedrockWorldActorRenderer.actorVariables(horse, null, 0));
+        assertEquals(Map.of("armor_texture_slot", 5F), WorldActorQueries.actorVariables(horse, null, 0));
     }
 
     @Test
@@ -105,7 +105,7 @@ final class BedrockWorldActorQueryTest {
         when(entity.isInLava()).thenReturn(true);
         final var actor = actor(EnumSet.of(ActorFlags.SITTING, ActorFlags.HAS_DASH_COOLDOWN, ActorFlags.SADDLED));
         final var input = new BedrockActorFrame(0, 0, 0, 0, 0).input(actor);
-        final var queries = BedrockWorldActorRenderer.actorQueries(entity, actor, 0, 0, input.queries());
+        final var queries = WorldActorQueries.actorQueries(entity, actor, 0, 0, input.queries());
         when(entity.getDeltaMovement()).thenReturn(new Vec3(0, 1, 0));
         when(entity.getY()).thenReturn(1D);
         when(entity.isInLava()).thenReturn(false);
@@ -134,7 +134,7 @@ final class BedrockWorldActorQueryTest {
             when(entity.getDeltaMovement()).thenReturn(new Vec3(motion.get(0).getAsFloat(), motion.get(1).getAsFloat(), motion.get(2).getAsFloat()));
             when(entity.isInLava()).thenReturn(row.get("inLava").getAsBoolean());
             final var input = new BedrockActorFrame(0, 0, 0, 0, 0).input(actor);
-            final var queries = BedrockWorldActorRenderer.actorQueries(entity, actor, 0, 0, input.queries());
+            final var queries = WorldActorQueries.actorQueries(entity, actor, 0, 0, input.queries());
             for (final var expected : row.getAsJsonObject("queries").entrySet()) {
                 final Object result = queries.get(expected.getKey());
                 final float actual = result instanceof Boolean state ? state ? 1F : 0F : ((Number) result).floatValue();
@@ -152,26 +152,26 @@ final class BedrockWorldActorQueryTest {
         when(creeper.getDeltaMovement()).thenReturn(Vec3.ZERO);
         when(creeper.getItemBySlot(any())).thenReturn(ItemStack.EMPTY);
         when(creeper.getSwelling(.25F)).thenReturn(.5F);
-        final var queries = BedrockWorldActorRenderer.actorQueries(creeper, actor(Set.of(ActorFlags.IGNITED)), .25F, 0, Map.of());
+        final var queries = WorldActorQueries.actorQueries(creeper, actor(Set.of(ActorFlags.IGNITED)), .25F, 0, Map.of());
         assertEquals(.5F, queries.get("swell_amount"));
-        assertFalse(BedrockWorldActorRenderer.actorQueries(mock(Entity.class, RETURNS_DEEP_STUBS), actor(Set.of()), .25F, 0, Map.of())
+        assertFalse(WorldActorQueries.actorQueries(mock(Entity.class, RETURNS_DEEP_STUBS), actor(Set.of()), .25F, 0, Map.of())
                 .containsKey("swell_amount"));
     }
 
     @Test
     void interpolatesPandaSitAndLieAmountsBetweenClampedNativeFloats() {
-        assertEquals(.75F, BedrockWorldActorRenderer.pandaAmount(Map.of(ActorDataIds.SITTING_AMOUNT_PREVIOUS, .5F,
+        assertEquals(.75F, WorldActorQueries.pandaAmount(Map.of(ActorDataIds.SITTING_AMOUNT_PREVIOUS, .5F,
                 ActorDataIds.SITTING_AMOUNT, 3F), ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS, .5F));
-        assertEquals(0F, BedrockWorldActorRenderer.pandaAmount(Map.of(ActorDataIds.LAYING_AMOUNT, -1F),
+        assertEquals(0F, WorldActorQueries.pandaAmount(Map.of(ActorDataIds.LAYING_AMOUNT, -1F),
                 ActorDataIds.LAYING_AMOUNT, ActorDataIds.LAYING_AMOUNT_PREVIOUS, 1F));
-        assertEquals(0F, BedrockWorldActorRenderer.pandaAmount(null, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS, 1F));
+        assertEquals(0F, WorldActorQueries.pandaAmount(null, ActorDataIds.SITTING_AMOUNT, ActorDataIds.SITTING_AMOUNT_PREVIOUS, 1F));
     }
 
     @Test
     void swellsTheWitherOnlyDuringItsDeathAnimation() {
-        assertEquals(0F, BedrockWorldActorRenderer.witherSwell(0, .5F));
-        assertEquals(.5F / 28F, BedrockWorldActorRenderer.witherSwell(1, .5F));
-        assertEquals(1F, BedrockWorldActorRenderer.witherSwell(28, 1F));
+        assertEquals(0F, WorldActorQueries.witherSwell(0, .5F));
+        assertEquals(.5F / 28F, WorldActorQueries.witherSwell(1, .5F));
+        assertEquals(1F, WorldActorQueries.witherSwell(28, 1F));
     }
 
     private static NativeActorMessage.Snapshot actor(final Set<ActorFlags> flags) {
@@ -188,7 +188,7 @@ final class BedrockWorldActorQueryTest {
         entity.xo = 10;
         entity.yo = -3;
         entity.zo = 8;
-        final var delta = BedrockWorldActorRenderer.positionDeltaQuery(entity);
+        final var delta = WorldActorQueries.positionDeltaQuery(entity);
         when(entity.getX()).thenReturn(500D);
         entity.xo = 0;
         assertEquals(1.25, delta.evaluate(List.of(0)));
@@ -207,12 +207,12 @@ final class BedrockWorldActorQueryTest {
         final var posed = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "minecraft:armor_stand", "", 1, Set.of(), 0, 0, null, Map.of(), null, null,
                 Map.of(ActorDataIds.POSE_INDEX, 6, ActorDataIds.HURT, 7), null);
-        final var variables = BedrockWorldActorRenderer.actorVariables(stand, posed, 0);
+        final var variables = WorldActorQueries.actorVariables(stand, posed, 0);
         assertEquals(6F, variables.get("armor_stand.pose_index"));
         assertEquals(7F, variables.get("armor_stand.hurt_time"));
         // The vanilla client entity initializes both variables to zero before the server sends actor data.
         assertEquals(Map.of("armor_stand.pose_index", 0F, "armor_stand.hurt_time", 0F),
-                BedrockWorldActorRenderer.actorVariables(stand, null, 0));
+                WorldActorQueries.actorVariables(stand, null, 0));
     }
 
     @Test
@@ -222,12 +222,12 @@ final class BedrockWorldActorQueryTest {
         final var hurt = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 1,
                 "minecraft:minecart", "", 1, Set.of(), 0, 0, null, Map.of(), null, null,
                 Map.of(ActorDataIds.HURT, 9, ActorDataIds.HURT_DIR, -1), null);
-        final var queries = BedrockWorldActorRenderer.actorQueries(entity, hurt, .375F, 0, Map.of());
+        final var queries = WorldActorQueries.actorQueries(entity, hurt, .375F, 0, Map.of());
         assertEquals(.375F, queries.get("frame_alpha"));
         assertEquals(9F, queries.get("hurt_time"));
         assertEquals(-1F, queries.get("hurt_direction"));
         // Snapshots from older revisions carry no integer metadata, and native reads absent data as zero.
-        final var unhurt = BedrockWorldActorRenderer.actorQueries(entity, actor(Set.of()), 0, 0, Map.of());
+        final var unhurt = WorldActorQueries.actorQueries(entity, actor(Set.of()), 0, 0, Map.of());
         assertEquals(0F, unhurt.get("hurt_time"));
         assertEquals(0F, unhurt.get("hurt_direction"));
     }
@@ -238,11 +238,11 @@ final class BedrockWorldActorQueryTest {
         when(shulker.getClientPeekAmount(.25F)).thenReturn(.375F);
         for (final var face : Direction.values()) {
             when(shulker.getAttachFace()).thenReturn(face);
-            final var variables = BedrockWorldActorRenderer.actorVariables(shulker, null, .25F);
+            final var variables = WorldActorQueries.actorVariables(shulker, null, .25F);
             assertEquals(.375F, variables.get("shulker.peekamount"));
             assertEquals((float) face.get3DDataValue(), variables.get("shulker.facingdirection"));
         }
-        assertTrue(BedrockWorldActorRenderer.actorVariables(mock(Entity.class), null, 0).isEmpty());
+        assertTrue(WorldActorQueries.actorVariables(mock(Entity.class), null, 0).isEmpty());
     }
 
 }

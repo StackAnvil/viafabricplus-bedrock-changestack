@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class BedrockPlayerGeometryTest {
     @Test
     void preservesAuthoredBonesWhenTheSkinUsesTheStandardGeometryName() {
-        final var geometry = BedrockPlayerSkins.classicGeometry("geometry.humanoid.custom", """
+        final var geometry = PlayerSkinGeometry.classicGeometry("geometry.humanoid.custom", """
                 {"format_version":"1.12.0","minecraft:geometry":[{
                     "description":{"identifier":"geometry.humanoid.custom","texture_width":128,"texture_height":128},
                     "bones":[{"name":"hat","pivot":[0,24,0],"cubes":[{"origin":[-4,24,-4],"size":[8,4,8],"uv":[0,0]}]}]
@@ -27,6 +27,6 @@ class BedrockPlayerGeometryTest {
 
     @Test
     void usesTheOrdinaryPlayerFallbackWhenNoGeometryWasSupplied() {
-        assertNull(BedrockPlayerSkins.classicGeometry("geometry.humanoid.customSlim", ""));
+        assertNull(PlayerSkinGeometry.classicGeometry("geometry.humanoid.customSlim", ""));
     }
 }

@@ -20,7 +20,7 @@ final class BedrockStandardPlayerGeometryTest {
         assertNull(BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
     }
 
-    private static float armWidth(final BedrockPlayerSkins.Geometry geometry) {
+    private static float armWidth(final PlayerSkinGeometry.Geometry geometry) {
         return geometry.model().getParents().stream()
                 .filter(bone -> bone.getName().equalsIgnoreCase("rightarm"))
                 .findFirst().orElseThrow().getCubes().values().iterator().next().getSize().getX();

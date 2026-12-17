@@ -58,12 +58,12 @@ final class BedrockPersonaGeometryTest {
         models.add(model);
         data.add("minecraft:geometry", models);
 
-        assertNotNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
+        assertNotNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
         models.add(model.deepCopy());
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
+        assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
         models.remove(1);
         bones.remove(0);
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
+        assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
     }
 
     @Test
@@ -79,16 +79,16 @@ final class BedrockPersonaGeometryTest {
         final BufferedImage faceImage = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
         final List<SkinData.AnimationData> animations = List.of(new SkinData.AnimationData(faceImage, 1, 1F, 1));
 
-        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
+        final PlayerSkinGeometry.Geometry geometry = PlayerSkinGeometry.personaGeometry(
             "geometry.test.persona", "", data.toString(), bodyImage(), animations);
 
         assertNotNull(geometry);
         assertNotNull(geometry.face());
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
+        assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), List.of()));
 
         final SkinData.AnimationData bodyAnimation = new SkinData.AnimationData(
             new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB), 2, 2F, 0);
-        final BedrockPlayerSkins.Geometry withBodyAnimation = BedrockPlayerSkins.personaGeometry(
+        final PlayerSkinGeometry.Geometry withBodyAnimation = PlayerSkinGeometry.personaGeometry(
             "geometry.test.persona", "", data.toString(), bodyImage(), List.of(bodyAnimation, animations.getFirst()));
         assertNotNull(withBodyAnimation);
         assertNotNull(withBodyAnimation.face());
@@ -103,7 +103,7 @@ final class BedrockPersonaGeometryTest {
         final JsonObject data = new JsonObject();
         data.add("minecraft:geometry", models);
 
-        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
+        final PlayerSkinGeometry.Geometry geometry = PlayerSkinGeometry.personaGeometry(
             "geometry.test.persona", "", data.toString(), bodyImage(), List.of());
 
         assertNotNull(geometry);
@@ -122,16 +122,16 @@ final class BedrockPersonaGeometryTest {
         final BufferedImage faceImage = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
         final List<SkinData.AnimationData> animations = List.of(new SkinData.AnimationData(faceImage, 1, 1F, 1));
 
-        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
+        final PlayerSkinGeometry.Geometry geometry = PlayerSkinGeometry.personaGeometry(
             "geometry.test.persona", "", data.toString(), bodyImage(), animations);
 
         assertNotNull(geometry);
         assertNotNull(geometry.face());
         final BufferedImage invalidFaceImage = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(),
+        assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(),
             List.of(new SkinData.AnimationData(invalidFaceImage, 1, 1F, 1))));
         models.add(personaModel("geometry.animated_face_other"));
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), animations));
+        assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "", data.toString(), bodyImage(), animations));
     }
 
     @Test
@@ -147,15 +147,15 @@ final class BedrockPersonaGeometryTest {
         final BufferedImage faceImage = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
         final List<SkinData.AnimationData> animations = List.of(new SkinData.AnimationData(faceImage, 1, 1F, 1));
 
-        final BedrockPlayerSkins.Geometry geometry = BedrockPlayerSkins.personaGeometry(
-            BedrockPlayerSkins.geometryName(resourcePatch, "default"),
-            BedrockPlayerSkins.geometryName(resourcePatch, "animated_face"),
+        final PlayerSkinGeometry.Geometry geometry = PlayerSkinGeometry.personaGeometry(
+            PlayerSkinGeometry.geometryName(resourcePatch, "default"),
+            PlayerSkinGeometry.geometryName(resourcePatch, "animated_face"),
             data.toString(), bodyImage(), animations);
 
         assertNotNull(geometry);
         assertNotNull(geometry.face());
         assertEquals("geometry.animated_face_selected", geometry.face().model().getIdentifier());
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "geometry.animated_face_missing",
+        assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "geometry.animated_face_missing",
             data.toString(), bodyImage(), animations));
     }
 
@@ -166,7 +166,7 @@ final class BedrockPersonaGeometryTest {
         models.add(personaModel("geometry.test.persona"));
         data.add("minecraft:geometry", models);
 
-        assertNull(BedrockPlayerSkins.personaGeometry("geometry.test.persona", "", data.toString(),
+        assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "", data.toString(),
             new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB), List.of()));
     }
 

@@ -20,7 +20,7 @@ final class BedrockClassicMeshTest {
 
     @Test
     void rendersLegacyPolyMeshSurfacesOfAClassicSkin() {
-        final var geometry = BedrockPlayerSkins.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[3,3,3]]"));
+        final var geometry = PlayerSkinGeometry.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[3,3,3]]"));
 
         assertNotNull(geometry);
         final var mesh = geometry.meshes().get("body");
@@ -35,7 +35,7 @@ final class BedrockClassicMeshTest {
 
     @Test
     void keepsTheCubeModelWhenAReceivedMeshHasAnOutOfRangeIndex() {
-        final var geometry = BedrockPlayerSkins.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[9,9,9]]"));
+        final var geometry = PlayerSkinGeometry.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[9,9,9]]"));
 
         assertNotNull(geometry);
         assertTrue(geometry.meshes().isEmpty());
@@ -45,7 +45,7 @@ final class BedrockClassicMeshTest {
     @Test
     void skipsCollapsedMeshFacesWithoutNormalsInsteadOfDroppingTheMesh() {
         // Converted 4D skins can contain zero-area faces whose normals are all zero.
-        final var geometry = BedrockPlayerSkins.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[3,3,3]],[[4,4,0],[4,4,1],[4,4,2],[4,4,3]]")
+        final var geometry = PlayerSkinGeometry.classicGeometry(NAME, skin("[[0,0,0],[1,1,1],[2,2,2],[3,3,3]],[[4,4,0],[4,4,1],[4,4,2],[4,4,3]]")
             .replace("[-4,24,-2]]", "[-4,24,-2],[0,18,-2]]").replace("[0,0,-1]]", "[0,0,-1],[0,0,0]]"));
 
         assertNotNull(geometry);

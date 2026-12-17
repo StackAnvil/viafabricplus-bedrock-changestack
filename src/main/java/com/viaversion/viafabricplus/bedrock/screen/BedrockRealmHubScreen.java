@@ -21,8 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.screen.RealmMembers.MemberFilter;
+import com.viaversion.viafabricplus.bedrock.screen.RealmMembers.MemberSort;
 import com.viaversion.viafabricplus.bedrock.screen.impl.realms.BedrockRealmsScreen;
-
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -95,28 +96,6 @@ public final class BedrockRealmHubScreen extends VFPScreen {
         STORIES,
         MEMBERS,
         ADMIN_LOG
-    }
-
-    private enum MemberFilter {
-        ALL,
-        ONLINE,
-        IN_REALM,
-        OFFLINE,
-        ADMIN,
-        PLAYER,
-        OPERATOR,
-        MEMBER,
-        VISITOR,
-        PENDING,
-        BLOCKED
-    }
-
-    private enum MemberSort {
-        RECENT,
-        ALPHABETICAL,
-        REVERSE_ALPHABETICAL,
-        OLDEST,
-        PERMISSION
     }
 
     private enum World {
@@ -1135,70 +1114,20 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                             : "Members are unavailable. Select Refresh to retry.");
             return;
         }
-        final List<JsonObject> players = new ArrayList<>();
-        for (final JsonElement member : array(this.world, "players"))
-            players.add(member.getAsJsonObject());
-        if (this.memberFilter == MemberFilter.BLOCKED) {
-            if (this.blocked == null) {
-                this.message(
-                        this.blockedLoading
-                                ? "Loading blocked members..."
-                                : "Blocked members are unavailable. Select Refresh to retry.");
-                return;
-            }
-            players.clear();
-            for (final JsonElement value : array(this.blocked, "result")) {
-                final JsonObject player =
-                        value.isJsonObject()
-                                ? value.getAsJsonObject().deepCopy()
-                                : new JsonObject();
-                if (value.isJsonPrimitive()) player.addProperty("uuid", value.getAsString());
-                player.addProperty("blocked", true);
-                players.add(player);
-            }
+        final boolean blocked = this.memberFilter == MemberFilter.BLOCKED;
+        if (blocked && this.blocked == null) {
+            this.message(
+                    this.blockedLoading
+                            ? "Loading blocked members..."
+                            : "Blocked members are unavailable. Select Refresh to retry.");
+            return;
         }
-        final Comparator<JsonObject> alphabetical =
-                Comparator.comparing(
-                        player -> this.name(string(player, "uuid")), String.CASE_INSENSITIVE_ORDER);
-        players.sort(
-                switch (this.memberSort) {
-                    case ALPHABETICAL -> alphabetical;
-                    case REVERSE_ALPHABETICAL -> alphabetical.reversed();
-                    case PERMISSION ->
-                            Comparator.comparing(
-                                            (JsonObject player) -> string(player, "permission"))
-                                    .thenComparing(alphabetical);
-                    case RECENT ->
-                            Comparator.comparingLong(this::lastSeen)
-                                    .reversed()
-                                    .thenComparing(alphabetical);
-                    case OLDEST ->
-                            Comparator.comparingLong(this::lastSeen)
-                                    .thenComparing(alphabetical.reversed());
-                });
-        int displayed = 0;
+        final var members = new RealmMembers(this.onlineMembers, this.activity, this::name);
+        final var players = members.matching(
+                blocked ? this.blocked : this.world, this.memberFilter, this.memberSort, this.memberQuery);
         for (final JsonObject player : players) {
             final String id = string(player, "uuid");
             final String name = this.name(id);
-            final boolean matches =
-                    switch (this.memberFilter) {
-                        case ALL -> true;
-                        case ONLINE -> this.onlineMembers.getOrDefault(id, bool(player, "online"));
-                        case IN_REALM -> bool(player, "online");
-                        case OFFLINE ->
-                                !this.onlineMembers.getOrDefault(id, bool(player, "online"));
-                        case BLOCKED -> bool(player, "blocked");
-                        case ADMIN -> "Admin".equalsIgnoreCase(string(player, "role"));
-                        case PLAYER -> "Player".equalsIgnoreCase(string(player, "role"));
-                        case PENDING -> !bool(player, "accepted");
-                        case OPERATOR, MEMBER, VISITOR ->
-                                this.memberFilter
-                                        .name()
-                                        .equalsIgnoreCase(string(player, "permission"));
-                    };
-            if (!matches) continue;
-            if (!name.toLowerCase(Locale.ROOT).contains(this.memberQuery.toLowerCase(Locale.ROOT)))
-                continue;
             final String state =
                     bool(player, "blocked")
                             ? "Blocked"
@@ -1219,24 +1148,8 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                                                     ? " · Timeline on"
                                                     : " · Timeline off"
                                             : "")));
-            displayed++;
         }
-        if (displayed == 0) this.message("No members match the search.");
-    }
-
-    private long lastSeen(final JsonObject player) {
-        if (bool(player, "online")) return Long.MAX_VALUE;
-        long time = 0;
-        if (this.activity != null) {
-            for (final JsonElement session :
-                    array(
-                            object(object(this.activity, "result"), "activity"),
-                            string(player, "uuid"))) {
-                if (session.isJsonObject())
-                    time = Math.max(time, BedrockRealmData.number(session.getAsJsonObject(), "e"));
-            }
-        }
-        return time;
+        if (players.isEmpty()) this.message("No members match the search.");
     }
 
     private void populateTimeline() {
@@ -1529,7 +1442,8 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                                                             this::refresh)
                                                     .open(this));
                 } else if (selected.kind.equals("member")) {
-                    final JsonObject member = this.player(selected.id);
+                    final JsonObject member = RealmMembers.find(this.world,
+                            this.memberFilter == MemberFilter.BLOCKED ? this.blocked : null, selected.id);
                     if (member != null)
                         new BedrockRealmMemberScreen(
                                         this.service,
@@ -1725,28 +1639,6 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                                             }
                                             this.populate();
                                         }));
-    }
-
-    private @Nullable JsonObject player(final String id) {
-        if (this.blocked != null && this.memberFilter == MemberFilter.BLOCKED) {
-            for (final JsonElement value : array(this.blocked, "result")) {
-                final JsonObject player =
-                        value.isJsonObject()
-                                ? value.getAsJsonObject().deepCopy()
-                                : new JsonObject();
-                if (value.isJsonPrimitive()) player.addProperty("uuid", value.getAsString());
-                if (id.equals(string(player, "uuid"))) {
-                    player.addProperty("blocked", true);
-                    return player;
-                }
-            }
-        }
-        if (this.world == null) return null;
-        for (final JsonElement element : array(this.world, "players")) {
-            final JsonObject player = element.getAsJsonObject();
-            if (id.equals(string(player, "uuid"))) return player;
-        }
-        return null;
     }
 
     private @Nullable JsonObject activeOptions() {

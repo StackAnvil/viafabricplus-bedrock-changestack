@@ -34,10 +34,10 @@ final class BedrockPersonaCaptureTest {
                 animation.get("Type").getAsInt(), animation.get("Frames").getAsFloat(),
                 animation.get("AnimationExpression").getAsInt()));
         }
-        final var parsed = BedrockPlayerSkins.personaGeometry(BedrockPlayerSkins.geometryName(patch, "default"), Map.of(
-            1, BedrockPlayerSkins.geometryName(patch, "animated_face"),
-            2, BedrockPlayerSkins.geometryName(patch, "animated_32x32"),
-            3, BedrockPlayerSkins.geometryName(patch, "animated_128x128")), geometry, image, animations);
+        final var parsed = PlayerSkinGeometry.personaGeometry(PlayerSkinGeometry.geometryName(patch, "default"), Map.of(
+            1, PlayerSkinGeometry.geometryName(patch, "animated_face"),
+            2, PlayerSkinGeometry.geometryName(patch, "animated_32x32"),
+            3, PlayerSkinGeometry.geometryName(patch, "animated_128x128")), geometry, image, animations);
         assertNotNull(parsed);
         assertEquals(animations.size(), parsed.surfaces().size());
         for (final var surface : parsed.surfaces()) {
