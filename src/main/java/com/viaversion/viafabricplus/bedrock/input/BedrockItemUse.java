@@ -291,21 +291,28 @@ public final class BedrockItemUse {
         if (pitch < 45F || end.y > top || eye.y <= top) {
             return null;
         }
-        // Only the first cell beyond the edge is eligible.
         final Vec3 ray = end.subtract(eye);
-        final double horizontal = ray.horizontalDistance();
-        if (horizontal == 0) {
+        final double scale = (eye.y - top) / -ray.y;
+        final double x = eye.x + ray.x * scale;
+        final double z = eye.z + ray.z * scale;
+        final int left = support.getX();
+        final int north = support.getZ();
+        final boolean crossesX = x < left || x >= left + 1;
+        final boolean crossesZ = z < north || z >= north + 1;
+        if (!crossesX && !crossesZ) {
             return null;
         }
-        final Vec3 intersection = eye.add(ray.scale(Math.min((eye.y - top) / -ray.y, 1 / horizontal)));
-        final BlockPos adjacent = BlockPos.containing(intersection.x, support.getY(), intersection.z);
-        if (support.distManhattan(adjacent) != 1) {
-            return null;
-        }
-        final Direction face = Direction.getNearest(adjacent.subtract(support), Direction.UP);
-        // Report a point on the shared edge, keeping the cursor inside the clicked support.
-        final Vec3 cursor = new Vec3(face.getStepX() == 0 ? intersection.x : support.getX() + (face.getStepX() + 1) * .5,
-            top, face.getStepZ() == 0 ? intersection.z : support.getZ() + (face.getStepZ() + 1) * .5);
+        // A diagonal miss follows the view direction, even off center. Float rounding can split
+        // exact corner ties, which native resolves in east, Z, west order.
+        final double difference = Math.abs(ray.x) - Math.abs(ray.z);
+        final boolean alongX = Math.abs(difference) < 1E-6 ? ray.x > 0 : difference > 0;
+        final Direction face = alongX ? (ray.x > 0 ? Direction.EAST : Direction.WEST)
+            : (ray.z > 0 ? Direction.SOUTH : Direction.NORTH);
+        final double edgeX = left + (ray.x > 0 ? 1 : 0);
+        final double edgeZ = north + (ray.z > 0 ? 1 : 0);
+        final double exit = alongX ? (edgeX - eye.x) / ray.x : (edgeZ - eye.z) / ray.z;
+        final Vec3 cursor = new Vec3(alongX ? edgeX : Math.clamp(eye.x + ray.x * exit, left, left + 1D), top,
+            alongX ? Math.clamp(eye.z + ray.z * exit, north, north + 1D) : edgeZ);
         return new BlockHitResult(cursor, face, support, false);
     }
 

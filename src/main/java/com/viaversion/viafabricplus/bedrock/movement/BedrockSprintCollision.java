@@ -5,6 +5,8 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.minecraft.world.phys.AABB;
+
 /**
  * The wall check of native 1.26.60.5 IntentSprintTriggerSystem (per-entity callback 0x14b341890).
  * Native keeps a sprint while the last move covered at least 5e-5 blocks along the dominant horizontal
@@ -15,6 +17,17 @@ public final class BedrockSprintCollision {
     private static final float MIN_DISPLACEMENT = 5.0E-5F;
 
     private BedrockSprintCollision() {
+    }
+
+    // Native sprint takeoffs start with 0.7305 blocks of clearance but wait at 0.767.
+    // Probe from the leading face of the body, independent of the sprint speed bonus.
+    public static AABB autoJumpProbe(final AABB body, final double dx, final double dz) {
+        final double distance = Math.hypot(dx, dz);
+        if (distance < MIN_DISPLACEMENT) {
+            return body;
+        }
+        final double scale = 0.75D / distance;
+        return body.expandTowards(dx * scale, 0D, dz * scale);
     }
 
     /** Whether a move that requested the given horizontal movement and covered the given displacement stops a sprint. */

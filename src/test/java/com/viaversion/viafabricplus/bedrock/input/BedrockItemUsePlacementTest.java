@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -56,8 +57,40 @@ final class BedrockItemUsePlacementTest {
                 assertEquals(1, hit.getLocation().z);
             }
         }
-        assertNull(BedrockItemUse.projectLedge(support, eye, new Vec3(3, 219, 3), 46F));
+        assertNull(BedrockItemUse.projectLedge(support, eye, new Vec3(.5, 219, .5), 90F));
         assertNull(BedrockItemUse.projectLedge(support, eye, new Vec3(.5, 221.1, 1.5), 56F));
+    }
+
+    @Test
+    void offCenterDiagonalUsesTheFacingSideEvenWhenTheRayCrossesTheOtherEdgeFirst() {
+        final BlockPos support = new BlockPos(0, 220, 0);
+        final Vec3 west = new Vec3(.18, 222.62, .5);
+        final Vec3 south = new Vec3(.5, 222.62, .82);
+        for (final int pitch : new int[] {60, 70}) {
+            final Vec3 first = west.add(Vec3.directionFromRotation(pitch, 40).scale(5));
+            final Vec3 second = south.add(Vec3.directionFromRotation(pitch, 50).scale(5));
+            assertEquals(Direction.SOUTH, BedrockItemUse.projectLedge(support, west, first, pitch).getDirection());
+            assertEquals(Direction.WEST, BedrockItemUse.projectLedge(support, south, second, pitch).getDirection());
+        }
+    }
+
+    @Test
+    void diagonalMissUsesTheNativeSideAtEachCornerAndKeepsTheCursorOnTheSupport() {
+        final BlockPos support = new BlockPos(-1, 220, -1);
+        final Vec3 eye = new Vec3(-.5, 222.62, -.5);
+        final int[] yaws = {40, 45, 50, -45, 135, -135};
+        final Direction[] sides = {Direction.SOUTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.NORTH, Direction.EAST};
+        for (int i = 0; i < yaws.length; i++) {
+            final Vec3 end = eye.add(Vec3.directionFromRotation(60, yaws[i]).scale(5.7));
+            final var hit = BedrockItemUse.projectLedge(support, eye, end, 60);
+            assertNotNull(hit);
+            assertEquals(sides[i], hit.getDirection(), "yaw " + yaws[i]);
+            assertEquals(support, hit.getBlockPos());
+            assertEquals(221, hit.getLocation().y);
+            final Vec3 cursor = hit.getLocation();
+            assertTrue(cursor.x >= -1 && cursor.x <= 0);
+            assertTrue(cursor.z >= -1 && cursor.z <= 0);
+        }
     }
 
     @Test

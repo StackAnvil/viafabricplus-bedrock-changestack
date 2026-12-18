@@ -5,12 +5,22 @@
  */
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockSprintCollisionTest {
+
+    @Test
+    void delaysSprintAutoJumpUntilTheStepReachesTheNativeTakeoffRange() {
+        final AABB step = new AABB(0, 0, 3, 1, 1, 4);
+        final AABB body = new AABB(.2, 0, 1.555, .8, 1.8, 2.155);
+        assertFalse(BedrockSprintCollision.autoJumpProbe(body, 0, .273).intersects(step));
+        assertTrue(BedrockSprintCollision.autoJumpProbe(body.move(0, 0, .277), 0, .277).intersects(step));
+        assertFalse(BedrockSprintCollision.autoJumpProbe(body.move(0, 0, .277), 0, -.277).intersects(step));
+    }
 
     @Test
     void stopsTheSprintOnceAFlatWallHoldsTheMoveInPlace() {

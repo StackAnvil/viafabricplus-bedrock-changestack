@@ -499,7 +499,16 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
         final double z = this.getZ();
         BedrockPhysicalReplay.motion((LocalPlayer) (Object) this, () -> original.call(type, motion));
         if (type == MoverType.SELF) {
-            this.viaFabricPlusBedrock$sprintBlocked = BedrockSprintCollision.blocksSprint(motion.x, motion.z, this.getX() - x, this.getZ() - z);
+            final double dx = this.getX() - x;
+            final double dz = this.getZ() - z;
+            this.viaFabricPlusBedrock$sprintBlocked = BedrockSprintCollision.blocksSprint(motion.x, motion.z, dx, dz);
+            // Keep Java's headroom, input and permission checks. Only defer an early sprint auto-jump.
+            if (this.autoJumpTime > 0 && this.isSprinting() && this.onGround() && BedrockInputPermissions.isBedrockConnection()) {
+                final AABB probe = BedrockSprintCollision.autoJumpProbe(this.getBoundingBox(), dx, dz);
+                if (!this.level().getBlockCollisions(this, probe).iterator().hasNext()) {
+                    this.autoJumpTime = 0;
+                }
+            }
         }
     }
 
