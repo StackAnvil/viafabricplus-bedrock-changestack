@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -265,11 +266,57 @@ public final class BedrockItemUse {
             ? PATH.select(player.getEyePosition(1F), hit, player.getDeltaMovement(), player.isShiftKeyDown()) : hit;
     }
 
+    /** Project only a missed use ray onto the adjacent empty cell at the player's feet. */
+    public static HitResult ledgeHit(final HitResult hit) {
+        final var player = Minecraft.getInstance().player;
+        if (hit == null || hit.getType() != HitResult.Type.MISS || player == null || !player.onGround()
+                || !(player.getMainHandItem().getItem() instanceof BlockItem) || !bedrockConnection()) {
+            return hit;
+        }
+        final BlockPos support = BlockPos.containing(player.getX(), player.getY() - .001, player.getZ());
+        // The rendered miss can come from an interpolated camera. Use one tick fraction for both ray endpoints.
+        final Vec3 eye = player.getEyePosition(1F);
+        final Vec3 end = eye.add(player.getViewVector(1F).scale(player.blockInteractionRange()));
+        final BlockHitResult edge = projectLedge(support, eye, end, player.getXRot());
+        if (edge == null || !player.level().isEmptyBlock(support.relative(edge.getDirection()))
+                || !player.level().getBlockState(support).isFaceSturdy(player.level(), support, Direction.UP)) {
+            return hit;
+        }
+        return edge;
+    }
+
+    static BlockHitResult projectLedge(final BlockPos support, final Vec3 eye, final Vec3 end, final float pitch) {
+        final double top = support.getY() + 1;
+        // Compare pitch directly. The client view vector rounds a 45-degree ray slightly above the cutoff.
+        if (pitch < 45F || end.y > top || eye.y <= top) {
+            return null;
+        }
+        // Only the first cell beyond the edge is eligible.
+        final Vec3 ray = end.subtract(eye);
+        final double horizontal = ray.horizontalDistance();
+        if (horizontal == 0) {
+            return null;
+        }
+        final Vec3 intersection = eye.add(ray.scale(Math.min((eye.y - top) / -ray.y, 1 / horizontal)));
+        final BlockPos adjacent = BlockPos.containing(intersection.x, support.getY(), intersection.z);
+        if (support.distManhattan(adjacent) != 1) {
+            return null;
+        }
+        final Direction face = Direction.getNearest(adjacent.subtract(support), Direction.UP);
+        // Report a point on the shared edge, keeping the cursor inside the clicked support.
+        final Vec3 cursor = new Vec3(face.getStepX() == 0 ? intersection.x : support.getX() + (face.getStepX() + 1) * .5,
+            top, face.getStepZ() == 0 ? intersection.z : support.getZ() + (face.getStepZ() + 1) * .5);
+        return new BlockHitResult(cursor, face, support, false);
+    }
+
     /** A held repeat with an established line can build while the crosshair shows air or an entity. */
     public static HitResult repeatHit(final HitResult hit) {
         final var player = Minecraft.getInstance().player;
         if (hit == null || hit.getType() == HitResult.Type.BLOCK || !repeatsBuild(player)) {
             return hit;
+        }
+        if (!PATH.active()) {
+            return ledgeHit(hit);
         }
         final BlockHitResult line = PATH.lineHit(player.getEyePosition(1F), hit);
         return line == null ? hit : line;

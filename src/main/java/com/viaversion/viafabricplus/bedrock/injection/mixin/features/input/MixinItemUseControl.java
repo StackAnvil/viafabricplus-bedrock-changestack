@@ -51,11 +51,14 @@ public abstract class MixinItemUseControl {
     @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/Minecraft;startUseItem()V", ordinal = 0))
     private void beginFreshPress(final Minecraft client, final Operation<Void> original) {
+        final HitResult visible = client.hitResult;
+        client.hitResult = BedrockItemUse.ledgeHit(visible);
         this.viaFabricPlusBedrock$freshPress = true;
         try {
             original.call(client);
         } finally {
             this.viaFabricPlusBedrock$freshPress = false;
+            client.hitResult = visible;
         }
     }
 
