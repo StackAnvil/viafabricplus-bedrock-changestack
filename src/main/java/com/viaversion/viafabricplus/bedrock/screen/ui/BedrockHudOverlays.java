@@ -103,6 +103,11 @@ public final class BedrockHudOverlays {
     public static boolean draw(final Kind kind, final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
         final var state = states.get(kind);
         if (!state.active()) return occupies(kind, state);
+        return NativeUiViewport.hud().call(() -> drawActive(kind, state, graphics, delta));
+    }
+
+    private static boolean drawActive(final Kind kind, final NativeHudOverlayState state,
+                                      final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
         final var client = Minecraft.getInstance();
         try {
             if (renderer == null || resourceManager != client.getResourceManager()) {
@@ -118,7 +123,6 @@ public final class BedrockHudOverlays {
             final var draws = state.draws(layout, now);
             graphics.pose().pushMatrix();
             try {
-                graphics.pose().scale(viewport.renderScale(), viewport.renderScale());
                 for (final var draw : draws) {
                     if (draw.alpha() <= 0 || draw.box().visibleBounds().width() <= 0 || draw.box().visibleBounds().height() <= 0) continue;
                     final var clip = draw.box().clip();

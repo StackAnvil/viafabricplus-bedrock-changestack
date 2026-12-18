@@ -14,7 +14,7 @@ import static org.mockito.Mockito.*;
 
 final class NativeUiViewportTest {
     @Test
-    void appliesTheSelectedPreferenceToTheCurrentViewportWithoutChangingJavaScale() {
+    void hudUsesJavaGuiDimensionsAndRestoresTheSelectedMenuScale() {
         final var game = mock(Minecraft.class);
         final var window = mock(Window.class);
         final var addon = mock(ViaFabricPlusBedrock.class);
@@ -39,6 +39,14 @@ final class NativeUiViewportTest {
                         when(preference.value()).thenReturn(value);
                         final var current = NativeUiViewport.current();
                         assertEquals(NativeUiViewport.desktop(dimensions[0], dimensions[1], value.offset(), javaScale), current);
+                        NativeUiViewport.hud().run(() -> {
+                            final var hud = NativeUiViewport.current();
+                            assertEquals(window.getGuiScaledWidth(), hud.width());
+                            assertEquals(window.getGuiScaledHeight(), hud.height());
+                            assertEquals(javaScale, hud.scale());
+                            assertEquals(1F, hud.renderScale());
+                        });
+                        assertEquals(current, NativeUiViewport.current());
                         assertEquals(javaScale, window.getGuiScale());
                     }
                 }

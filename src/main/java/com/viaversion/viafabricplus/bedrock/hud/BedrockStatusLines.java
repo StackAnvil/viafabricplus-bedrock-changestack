@@ -45,18 +45,13 @@ public final class BedrockStatusLines {
         final var boxes = layout(texts.stream().map(font::width).toList(), font.lineHeight);
         // The image's authored 0.7 alpha is replaced by #hud_text_background_alpha, the text background opacity option.
         final int background = Math.round(ViaFabricPlusBedrock.impl().settings().hudTextBackgroundOpacity().value() * 255F) << 24;
-        final var viewport = NativeUiViewport.current();
-        graphics.pose().pushMatrix();
-        try {
-            graphics.pose().scale(viewport.renderScale(), viewport.renderScale());
+        NativeUiViewport.hud().run(() -> {
             for (int i = 0; i < boxes.size(); i++) {
                 final Box box = boxes.get(i);
                 graphics.fill(box.left(), box.top(), box.right(), box.bottom(), background);
                 graphics.text(font, Component.literal(texts.get(i)), box.left() + PADDING_X / 2, box.bottom() - font.lineHeight, -1, true);
             }
-        } finally {
-            graphics.pose().popMatrix();
-        }
+        });
     }
 
     /** The drawn labels in stack order. The native client hides the position line under the death route. */
@@ -67,7 +62,7 @@ public final class BedrockStatusLines {
         return texts;
     }
 
-    /** Stacks one box per label from the top left, in native UI units. */
+    /** Stacks one box per label from the top left, in Java GUI units. */
     static List<Box> layout(final List<Integer> textWidths, final int lineHeight) {
         final List<Box> boxes = new ArrayList<>(textWidths.size());
         int top = 0;
