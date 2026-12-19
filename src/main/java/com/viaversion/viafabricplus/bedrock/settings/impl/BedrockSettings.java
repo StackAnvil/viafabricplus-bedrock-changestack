@@ -34,6 +34,7 @@ import com.viaversion.viafabricplus.bedrock.settings.base.ResourceReloadingBoole
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionDuration;
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelPreset;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelPresetAction;
 import com.viaversion.viafabricplus.bedrock.settings.base.ParticleViewDistanceSetting;
 import com.viaversion.viafabricplus.bedrock.settings.base.FractionSetting;
 import com.viaversion.viafabricplus.bedrock.settings.base.NativeCookingControlStyle;
@@ -79,6 +80,8 @@ public final class BedrockSettings {
     private final List<FeelPreset.Choice> feelChoices;
     private final EnumSetting<ResourcePackDownloads> resourcePackDownloads;
 
+    private final FeelPresetAction feelPreset = new FeelPresetAction(this::feelPresetName, this::applyNextFeelPreset);
+
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
         group.register("account", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.account"), BedrockSettings::accountName, () -> ViaFabricPlusBedrock.impl().account().login()));
@@ -87,8 +90,7 @@ public final class BedrockSettings {
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));
         group.register("performance_report", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.performance_report"),
             PerformanceReports::settingValue, () -> PerformanceReports.save(Minecraft.getInstance(), true)));
-        group.register("feel_preset", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.feel_preset"),
-            this::feelPresetName, this::applyNextFeelPreset));
+        group.register("feel_preset", this.feelPreset);
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.resourcePackDownloads = group.registerEnum("resource_pack_downloads", ResourcePackDownloads.ASK);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
@@ -133,6 +135,14 @@ public final class BedrockSettings {
 
     public boolean configured(final FeelFeature feature) {
         return this.features.get(feature).isActive();
+    }
+
+    public boolean needsFeelChoice(final ProtocolVersion resolvedVersion) {
+        return this.feelPreset.needsChoice(resolvedVersion);
+    }
+
+    public void chooseFeel(final FeelPreset preset) {
+        this.feelPreset.choose(preset, this.feelChoices);
     }
 
     private Component feelPresetName() {

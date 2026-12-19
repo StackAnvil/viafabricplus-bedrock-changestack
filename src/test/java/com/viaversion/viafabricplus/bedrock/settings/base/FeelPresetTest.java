@@ -22,16 +22,30 @@
 package com.viaversion.viafabricplus.bedrock.settings.base;
 
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
+import com.viaversion.viafabricplus.bedrock.screen.FeelPresetScreen;
 import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import com.viaversion.viafabricplus.protocoltranslator.ProtocolTranslationImpl;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.EnumSet;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class FeelPresetTest {
     @Test
@@ -110,6 +124,90 @@ class FeelPresetTest {
         FeelPreset.applyNext(choices);
         assertTrue(nativeScreens.isActive());
         assertTrue(nativeNameTags.isActive());
+    }
+
+    @Test
+    void firstJoinRemembersEitherChoiceWithoutOverwritingLaterChanges() {
+        for (final var preset : FeelPreset.values()) {
+            final var hand = new Toggle(false);
+            final var choices = List.of(new FeelPreset.Choice(hand, false));
+            final var profile = new JsonObject();
+            final var first = new FeelPresetAction(Component::empty, () -> FeelPreset.applyNext(choices));
+            assertFalse(first.needsChoice(ProtocolVersion.v1_21));
+            first.write(profile);
+            first.read(profile);
+            assertTrue(first.needsChoice(BedrockProtocolVersion.BEDROCK_LATEST));
+
+            first.choose(preset, choices);
+            assertEquals(preset == FeelPreset.JAVA, hand.isActive());
+            assertFalse(first.needsChoice(BedrockProtocolVersion.BEDROCK_LATEST));
+
+            hand.setActive(!hand.isActive());
+            first.write(profile);
+            final var restored = new FeelPresetAction(Component::empty, () -> FeelPreset.applyNext(choices));
+            restored.read(profile);
+            assertFalse(restored.needsChoice(BedrockProtocolVersion.BEDROCK_LATEST));
+            assertEquals(preset == FeelPreset.BEDROCK, hand.isActive());
+        }
+    }
+
+    @Test
+    void choosingInSettingsBeforeJoiningAlsoDismissesThePrompt() {
+        final var hand = new Toggle(false);
+        final var choices = List.of(new FeelPreset.Choice(hand, false));
+        final var action = new FeelPresetAction(Component::empty, () -> FeelPreset.applyNext(choices));
+        action.run();
+        assertTrue(hand.isActive());
+        assertFalse(action.needsChoice(BedrockProtocolVersion.BEDROCK_LATEST));
+    }
+
+    @Test
+    void escapeReturnsToParentWithoutChoosingJavaAndReleasesConnector() throws ReflectiveOperationException {
+        final var client = mock(Minecraft.class);
+        final var gui = mock(Gui.class);
+        MinecraftFixture.attachGui(client, gui);
+        final var parent = mock(Screen.class);
+        final var cancel = mock(Runnable.class);
+        try (var ignored = MinecraftFixture.use(client)) {
+            final var prompt = new FeelPresetScreen(parent, preset -> fail("Escape selected " + preset), cancel);
+            assertTrue(prompt.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
+            verify(gui).setScreen(parent);
+            prompt.removed();
+            verify(cancel).run();
+        }
+    }
+
+    @Test
+    void cancellingBeforeChannelCreationLeavesNoRollbackForTheNextDisconnect() {
+        final var translation = new ProtocolTranslationImpl();
+        final var bedrock = BedrockProtocolVersion.BEDROCK_LATEST;
+        FeelPresetJoin.run(version -> false, () -> {
+            if (FeelPresetJoin.allowChange(bedrock, true)) translation.setTargetVersion(bedrock, true);
+            assertTrue(FeelPresetJoin.cancelled());
+        });
+        translation.setTargetVersion(ProtocolVersion.v1_21);
+        final var channel = new EmbeddedChannel();
+        translation.injectionPreviousVersionHandler(channel);
+        channel.finishAndReleaseAll();
+        assertEquals(ProtocolVersion.v1_21, translation.targetVersion());
+    }
+
+    @Test
+    void lateCancellationCannotUndoAnotherJoinToTheSameProtocol() {
+        final var translation = new ProtocolTranslationImpl();
+        final var bedrock = BedrockProtocolVersion.BEDROCK_LATEST;
+        FeelPresetJoin.run(version -> {
+            FeelPresetJoin.run(next -> true, () -> {
+                if (FeelPresetJoin.allowChange(bedrock, true)) translation.setTargetVersion(bedrock, true);
+                assertFalse(FeelPresetJoin.cancelled());
+            });
+            return false;
+        }, () -> {
+            assertFalse(FeelPresetJoin.allowChange(bedrock, true));
+            assertTrue(FeelPresetJoin.cancelled());
+        });
+        assertEquals(bedrock, translation.targetVersion());
+        assertFalse(FeelPresetJoin.cancelled());
     }
 
     private static final class Toggle implements BooleanSetting {

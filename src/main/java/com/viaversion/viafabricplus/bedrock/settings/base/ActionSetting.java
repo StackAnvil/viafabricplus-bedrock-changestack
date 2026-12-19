@@ -26,7 +26,7 @@ import com.viaversion.viafabricplus.api.settings.base.Setting;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
-public final class ActionSetting implements Setting {
+public class ActionSetting implements Setting {
 
     private final Component name;
     private final Supplier<Component> value;

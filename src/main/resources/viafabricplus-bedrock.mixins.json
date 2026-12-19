@@ -61,6 +61,8 @@
     "jjwt.MixinDefaultJwtParserBuilder",
     "core.access.MixinConfirmScreen",
     "core.access.MixinServerAddress",
+    "core.connection.ConnectScreenAccess",
+    "core.connection.MixinProtocolTranslationImpl",
     "core.connection.MixinConnectScreen_1",
     "core.connection.MixinConnection",
     "core.connection.MixinHttpUtil",
