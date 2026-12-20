@@ -21,13 +21,21 @@
 
 package com.viaversion.viafabricplus.bedrock.block;
 
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
-import net.minecraft.core.Direction;
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.Connection;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -35,9 +43,47 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class BedrockCustomBlocksTest {
+
+    @Test
+    void clearingTheSessionDropsExtendedCollisionsEvenWhenTheTransportSurvives() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        try (final var game = mockStatic(Minecraft.class);
+             final var via = mockStatic(ViaFabricPlus.class, RETURNS_DEEP_STUBS)) {
+            final Minecraft client = mock(Minecraft.class);
+            final ClientPacketListener listener = mock(ClientPacketListener.class);
+            final Connection transport = mock(Connection.class);
+            game.when(Minecraft::getInstance).thenReturn(client);
+            when(client.getConnection()).thenReturn(listener);
+            when(listener.getConnection()).thenReturn(transport);
+
+            final UserConnection first = mock(UserConnection.class);
+            final UserConnection second = mock(UserConnection.class);
+            final ResourcePackStorage packs = mock(ResourcePackStorage.class);
+            when(first.get(ResourcePackStorage.class)).thenReturn(packs);
+            final var block = new CustomBlockVisual("probe:tall", 1, "probe", "{}", "opaque",
+                List.of(box(0, 0, 0, 1, 1.5, 1)), List.of(), false, 0, 0, Map.of(), Map.of(), CustomBlockOffset.NONE);
+            when(packs.getCustomBlockVisuals()).thenReturn(Map.of(1, block));
+            when(ViaFabricPlus.api().userConnection()).thenReturn(first);
+            assertNotNull(BedrockCustomBlocks.extendedCollisions());
+
+            BedrockCustomBlocks.clear();
+            when(ViaFabricPlus.api().userConnection()).thenReturn(second);
+            assertNull(BedrockCustomBlocks.extendedCollisions());
+        } finally {
+            BedrockCustomBlocks.clear();
+        }
+    }
+
 
     @Test
     void keepsSelectionWhenCollisionIsDisabledAndDoesNotOccludeCutoutGeometry() {

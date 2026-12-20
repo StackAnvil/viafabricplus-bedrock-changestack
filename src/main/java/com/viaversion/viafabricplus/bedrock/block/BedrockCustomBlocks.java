@@ -43,17 +43,13 @@ import java.util.function.Predicate;
 /** Session-specific shapes for block states reserved by the resource-pack converter. */
 public final class BedrockCustomBlocks {
 
-    private static volatile Snapshot snapshot = new Snapshot(null, Map.of(), Map.of(), Map.of(), false);
-
-    private static volatile Owner user = new Owner(null, null);
-
-    private record Owner(@Nullable Object connection, @Nullable UserConnection user) {}
+    private static volatile Snapshot snapshot = Snapshot.empty();
 
     private BedrockCustomBlocks() {
     }
 
-    public static void clear() {
-        snapshot = new Snapshot(null, Map.of(), Map.of(), Map.of(), false);
+    public static synchronized void clear() {
+        snapshot = Snapshot.empty();
     }
 
     public static @Nullable Visual current(final BlockState state) {
@@ -63,12 +59,12 @@ public final class BedrockCustomBlocks {
 
     private static @Nullable Visual visual(final Snapshot current, final BlockState state) {
         // Chunk meshing asks every state for its shapes and light, so each state remembers its lookup per snapshot.
-        // One immutable holder keeps the snapshot and its result together across meshing threads.
+        // One immutable holder keeps the generation and its result together across meshing threads.
         final var holder = (CachedState) state;
         final CachedVisual cached = holder.viaFabricPlusBedrock$customVisual();
-        if (cached != null && cached.snapshot() == current) return cached.visual();
+        if (cached != null && cached.generation() == current.generation()) return cached.visual();
         final Visual visual = current.visuals().isEmpty() ? null : current.visuals().get(BedrockCarrierBlock.visualId(state));
-        holder.viaFabricPlusBedrock$customVisual(new CachedVisual(current, visual));
+        holder.viaFabricPlusBedrock$customVisual(new CachedVisual(current.generation(), visual));
         return visual;
     }
 
@@ -79,7 +75,7 @@ public final class BedrockCustomBlocks {
         void viaFabricPlusBedrock$customVisual(CachedVisual visual);
     }
 
-    public record CachedVisual(Object snapshot, @Nullable Visual visual) {}
+    public record CachedVisual(Object generation, @Nullable Visual visual) {}
 
     /**
      * Whether a state's custom collision leaves its block, resolved against the current session once, or null when no
@@ -99,45 +95,39 @@ public final class BedrockCustomBlocks {
     /** An object that changes whenever the custom block definitions do. */
     public static Object generation() {
         final Snapshot current = currentSnapshot();
-        return current != null ? current : NO_SESSION;
+        return current != null ? current.generation() : NO_SESSION;
     }
 
     private static @Nullable Snapshot currentSnapshot() {
-        if (Minecraft.getInstance() == null || Minecraft.getInstance().getConnection() == null) {
-            return null;
-        }
-        final Object owner = Minecraft.getInstance().getConnection().getConnection();
-        // Resolving the Via connection compares protocol versions, and this runs for every block state lookup.
-        Owner known = user;
-        if (known.connection() != owner || known.user() == null) {
-            known = new Owner(owner, ViaFabricPlus.api().userConnection());
-            user = known;
-        }
-        final UserConnection connection = known.user();
+        final Snapshot current = snapshot;
+        final Minecraft client = Minecraft.getInstance();
+        final var listener = client == null ? null : client.getConnection();
+        if (listener == null) return null;
+        final Object owner = listener.getConnection();
+        // Keep the Via lookup and the definitions in the same session so clear() invalidates both.
+        final UserConnection connection = current.connection() == owner && current.user() != null
+            ? current.user() : ViaFabricPlus.api().userConnection();
         final ResourcePackStorage storage = connection != null ? connection.get(ResourcePackStorage.class) : null;
         final Map<Integer, CustomBlockVisual> direct = storage != null ? storage.getCustomBlockVisuals() : Map.of();
         final Map<Integer, CustomBlockProperties> remote = BedrockCustomBlockResources.current();
-        Snapshot current = snapshot;
-        if (current.connection() != owner || current.direct() != direct || current.remote() != remote) {
-            current = createSnapshot(owner, direct, remote);
-        }
-        return current;
+        if (current.matches(owner, connection, direct, remote)) return current;
+        return createSnapshot(current, owner, connection, direct, remote);
     }
 
-    private static synchronized Snapshot createSnapshot(final Object connection, final Map<Integer, CustomBlockVisual> direct,
-                                                        final Map<Integer, CustomBlockProperties> remote) {
+    private static synchronized Snapshot createSnapshot(final Snapshot previous, final Object owner, final @Nullable UserConnection user,
+                                                        final Map<Integer, CustomBlockVisual> direct, final Map<Integer, CustomBlockProperties> remote) {
         final Snapshot current = snapshot;
-        if (current.connection() == connection && current.direct() == direct && current.remote() == remote) {
-            return current;
-        }
+        if (current.matches(owner, user, direct, remote)) return current;
         final Map<Integer, Visual> visuals = new HashMap<>();
         if (!direct.isEmpty()) {
             direct.forEach((state, definition) -> visuals.put(state, visual(CustomBlockProperties.of(definition))));
         } else {
             remote.forEach((state, definition) -> visuals.put(state, visual(definition)));
         }
-        final Snapshot updated = new Snapshot(connection, direct, remote, Map.copyOf(visuals), visuals.values().stream().anyMatch(Visual::largeCollision));
-        snapshot = updated;
+        final Snapshot updated = new Snapshot(new Object(), owner, user, direct, remote, Map.copyOf(visuals),
+            visuals.values().stream().anyMatch(Visual::largeCollision));
+        // A meshing task that started before a disconnect or reload must not publish the old definitions again.
+        if (current == previous) snapshot = updated;
         return updated;
     }
 
@@ -202,6 +192,17 @@ public final class BedrockCustomBlocks {
 
     }
 
-    private record Snapshot(Object connection, Map<Integer, CustomBlockVisual> direct, Map<Integer, CustomBlockProperties> remote, Map<Integer, Visual> visuals, boolean extendedCollision) {
+    // Globally interned block states may outlive the session. Give them only the identity token and their own visual.
+    private record Snapshot(Object generation, @Nullable Object connection, @Nullable UserConnection user,
+                            Map<Integer, CustomBlockVisual> direct, Map<Integer, CustomBlockProperties> remote,
+                            Map<Integer, Visual> visuals, boolean extendedCollision) {
+        static Snapshot empty() {
+            return new Snapshot(new Object(), null, null, Map.of(), Map.of(), Map.of(), false);
+        }
+
+        boolean matches(final Object owner, final @Nullable UserConnection user, final Map<Integer, CustomBlockVisual> direct,
+                        final Map<Integer, CustomBlockProperties> remote) {
+            return this.connection == owner && this.user == user && this.direct == direct && this.remote == remote;
+        }
     }
 }
