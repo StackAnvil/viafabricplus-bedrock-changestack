@@ -49,6 +49,7 @@ import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeCustomEntitySamplerPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorBoundsPayload;
+import com.viaversion.viafabricplus.bedrock.render.SpawnBodyYawPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorIdentityPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorQueryPayload;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorMetadataPayload;
@@ -248,6 +249,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
             ClientPlayNetworking.registerReceiver(NativeActorDataPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockActorState.clear());
+        SpawnBodyYawPayload.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeActorBoundsPayload.TYPE, NativeActorBoundsPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeActorBoundsPayload.TYPE,

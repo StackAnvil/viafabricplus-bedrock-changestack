@@ -178,7 +178,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             state.playback = playback;
             state.nativeState = snapshot;
         }
-        state.yaw = entity.getYRot();
+        state.yaw = SpawnBodyYawPayload.customYaw(entity);
     }
 
     private List<RenderedModel> resolveModels(
@@ -269,8 +269,9 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                             || CustomEntityRenderStore.get(entity.getUUID()) == null
                             || this.actors.get(entity) != actor
                             || !Objects.equals(actor.lifetime, BedrockActorState.lifetime(entity.getUUID()))) return null;
-                    final var matrix = this.effectLocator(actor, locator, entity.position(), entity.getYRot());
-                    return new BedrockParticleAttachment(entity.position(), entity.getYRot(), matrix, entity.getBoundingBox(),
+                    final float yaw = SpawnBodyYawPayload.customYaw(entity);
+                    final var matrix = this.effectLocator(actor, locator, entity.position(), yaw);
+                    return new BedrockParticleAttachment(entity.position(), yaw, matrix, entity.getBoundingBox(),
                             BedrockActorQueries.sample(entity, BedrockActorState.state(entity.getUUID()), actor.queries));
                 });
             }
