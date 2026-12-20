@@ -37,8 +37,12 @@ public final class BedrockMiningInput {
     }
 
     public static void send(final boolean continuing) {
+        send(continuing, false);
+    }
+
+    public static void send(final boolean continuing, final boolean holdingFrame) {
         if (supported()) {
-            ClientPlayNetworking.send(new PlayerMiningInputPayload(new PlayerMiningInput(continuing && applies())));
+            ClientPlayNetworking.send(new PlayerMiningInputPayload(new PlayerMiningInput(continuing && applies(), false, holdingFrame && applies())));
         }
     }
 

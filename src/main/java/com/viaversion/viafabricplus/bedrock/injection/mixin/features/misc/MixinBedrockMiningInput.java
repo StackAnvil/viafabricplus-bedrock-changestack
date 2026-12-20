@@ -24,27 +24,42 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.misc;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMiningInput;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 public abstract class MixinBedrockMiningInput {
     @Shadow private int missTime;
+    @Unique private int viaFabricPlusBedrock$frameTarget = -1;
+
+    @Inject(method = "startAttack", at = @At("HEAD"), require = 1)
+    private void rememberEmptyFrame(final CallbackInfoReturnable<Boolean> cir) {
+        final Minecraft client = (Minecraft) (Object) this;
+        this.viaFabricPlusBedrock$frameTarget = BedrockMiningInput.applies() && client.hitResult instanceof EntityHitResult hit
+                && hit.getEntity() instanceof ItemFrame frame && frame.getItem().isEmpty() ? frame.getId() : -1;
+    }
 
     @Inject(method = "continueAttack", at = @At("HEAD"), require = 1)
     private void reportBedrockMiningInput(final boolean attacking, final CallbackInfo ci) {
         final Minecraft client = (Minecraft) (Object) this;
-        final boolean continuing = attacking && (this.missTime <= 0 || BedrockMiningInput.applies()) && client.player != null
-                && !client.player.isUsingItem() && client.level != null
-                && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+        final boolean held = attacking && (this.missTime <= 0 || BedrockMiningInput.applies()) && client.player != null
+                && !client.player.isUsingItem() && client.level != null;
+        final boolean holdingFrame = held && this.viaFabricPlusBedrock$frameTarget != -1 && client.hitResult instanceof EntityHitResult target
+                && target.getEntity().getId() == this.viaFabricPlusBedrock$frameTarget;
+        if (!holdingFrame) this.viaFabricPlusBedrock$frameTarget = -1;
+        final boolean continuing = held && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                 && !client.level.getBlockState(hit.getBlockPos()).isAir();
-        BedrockMiningInput.send(continuing);
+        BedrockMiningInput.send(continuing, holdingFrame);
     }
 
     @ModifyExpressionValue(method = "continueAttack", at = @At(value = "FIELD",
