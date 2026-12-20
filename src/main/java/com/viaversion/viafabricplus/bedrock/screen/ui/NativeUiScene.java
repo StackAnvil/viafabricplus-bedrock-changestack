@@ -55,30 +55,60 @@ public record NativeUiScene(Node root) {
     private static NativeUiScene parse(final JsonObject scene, final Set<String> renderers) {
         final int format = scene.get("format").getAsBigDecimal().intValueExact();
         if (format != 1 && format != 2) throw new IllegalArgumentException("Unsupported native UI format");
-        return new NativeUiScene(node(scene.getAsJsonObject("root"), 0, new int[1], true, renderers));
+        final JsonObject root = scene.getAsJsonObject("root");
+        return new NativeUiScene(node(root, 0, new ControlPath(string(root, "name", "")), true, renderers));
     }
 
     public static void validateVisibleControls(final Node node, final Set<String> renderers) {
-        validateVisibleControls(node, true, renderers);
+        validateVisibleControls(node, 0, new ControlPath(node.name()), renderers);
     }
 
-    private static void validateVisibleControls(final Node node, final boolean inheritedVisible, final Set<String> renderers) {
-        final boolean visible = inheritedVisible && node.flag("visible", true) && !node.flag("ignored", false);
-        if (visible && (!TYPES.contains(node.type()) || node.type().equals("custom") && !renderers.contains(node.string("renderer", ""))))
-            throw new IllegalArgumentException("Unsupported native UI control: " + node.type());
-        for (final var child : node.children()) validateVisibleControls(child, visible, renderers);
+    private static void validateVisibleControls(final Node node, final int depth, final ControlPath path, final Set<String> renderers) {
+        if (!node.flag("visible", true) || node.flag("ignored", false)) return;
+        path.check(depth, node.type(), node.properties, renderers);
+        for (int i = 0; i < node.children().size(); i++) {
+            path.indices[depth] = i;
+            validateVisibleControls(node.children().get(i), depth + 1, path, renderers);
+        }
     }
 
-    private static Node node(final JsonObject value, final int depth, final int[] count, final boolean inheritedVisible,
+    // One stack per traversal. Only build a diagnostic on failure. Child indices disambiguate repeated grid
+    // templates without logging labels, bound text, texture URLs or the server-supplied scene.
+    private static final class ControlPath {
+        private final String host;
+        private final int[] indices = new int[65];
+        private int count;
+
+        private ControlPath(final String host) {
+            this.host = host;
+        }
+
+        private void check(final int depth, final String type, final JsonObject properties, final Set<String> renderers) {
+            final boolean custom = type.equals("custom");
+            final String renderer = custom ? string(properties, "renderer", "") : "";
+            if (TYPES.contains(type) && (!custom || renderers.contains(renderer))) return;
+            final StringBuilder path = new StringBuilder("root");
+            for (int i = 0; i < depth; i++) path.append("/children[").append(this.indices[i]).append(']');
+            throw new IllegalArgumentException("Unsupported native UI control " + identifier(type)
+                    + (custom ? " renderer=" + identifier(renderer) : "") + " host=" + identifier(this.host) + " path=" + path);
+        }
+
+        private static String identifier(final String value) {
+            return value != null && value.length() <= 96 && value.matches("[a-zA-Z0-9_.-]+") ? value : "<unknown>";
+        }
+    }
+
+    private static Node node(final JsonObject value, final int depth, final ControlPath path, final boolean inheritedVisible,
                              final Set<String> renderers) {
-        if (depth > 64 || ++count[0] > MAX_NODES) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
+        if (depth >= path.indices.length || ++path.count > MAX_NODES) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
         final String type = string(value, "type", "panel");
         final boolean visible = inheritedVisible && flag(value, "visible", true) && !flag(value, "ignored", false);
-        if (visible && (!TYPES.contains(type) || type.equals("custom") && !renderers.contains(string(value, "renderer", ""))))
-            throw new IllegalArgumentException("Unsupported native UI control: " + type);
+        if (visible) path.check(depth, type, value, renderers);
         final List<Node> children = new ArrayList<>();
-        if (value.has("children")) for (final JsonElement child : value.getAsJsonArray("children"))
-            children.add(node(child.getAsJsonObject(), depth + 1, count, visible, renderers));
+        if (value.has("children")) for (final JsonElement child : value.getAsJsonArray("children")) {
+            path.indices[depth] = children.size();
+            children.add(node(child.getAsJsonObject(), depth + 1, path, visible, renderers));
+        }
         // The JSON parser created this tree exclusively for this scene. Transfer its properties
         // after constructing the children rather than duplicating every nested property.
         final JsonObject properties = value;

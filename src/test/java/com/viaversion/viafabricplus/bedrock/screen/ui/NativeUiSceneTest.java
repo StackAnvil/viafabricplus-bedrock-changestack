@@ -31,6 +31,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiSceneTest {
     @Test
+    void failureIdentifiesTheSameRendererWhenItsParentBecomesVisibleWithoutExposingText() {
+        final String scene = """
+                {"format":1,"root":{"name":"chest.small_chest_screen","children":[{},{"visible":false,"children":[
+                  {"type":"custom","renderer":"camera_renderer","text":"private title","name":"https://private.example"}
+                ]}]}}
+                """;
+        final var root = NativeUiScene.parse(scene, Set.of()).root();
+        root.children().get(1).properties().addProperty("visible", true);
+        final var revealed = assertThrows(IllegalArgumentException.class, () -> NativeUiScene.validateVisibleControls(root, Set.of()));
+        final var initial = assertThrows(IllegalArgumentException.class, () -> NativeUiScene.parse(scene.replace("false", "true"), Set.of()));
+        assertEquals(initial.getMessage(), revealed.getMessage());
+        assertTrue(initial.getMessage().contains("renderer=camera_renderer host=chest.small_chest_screen path=root/children[1]/children[0]"));
+        assertFalse(initial.getMessage().contains("private"));
+        NativeUiScene.validateVisibleControls(root, Set.of("camera_renderer"));
+    }
+
+    @Test
     void preservesNativeIntegerTypesAndPropertyDefaults() {
         for (final String encoded : List.of("true", "-1", "1", "100000000000000000", "-100000000000000000", "9223372036854775807", "9223372036854775808", "18446744073709551615")) {
             assertTrue(node(encoded).flag("enabled", false));
