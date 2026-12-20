@@ -58,6 +58,27 @@ class RemotePlayerInterpolationHandlerTest {
     }
 
     @Test
+    void followsTheActorDurationUntilAnUnpairedJavaPathTakesOver() {
+        try (final var f = new Fixture()) {
+            final var move = f.movement(RemotePlayerMovement.ACTOR, false);
+            final var target = new Position3f(30F, 0F, 5.5F);
+            assertTrue(f.handler.receive(new RemotePlayerMovement(17, f.uuid, f.lifetime, move.mode(), false,
+                    target, move.rotation(), move.originOffset(), move.flags(), 30, false,
+                    new RemotePlayerMovement.JavaTarget(true, 30, -move.originOffset(), 5.5, 0, 0, false))));
+            for (int tick = 1; tick <= 15; tick++) {
+                f.tick();
+                assertEquals(tick, f.position.get().x, 0.00001);
+            }
+            final var path = PositionPath.of(new Vec3(4, 5, 6));
+            f.handler.interpolateTo(path, 45F, 10F, true);
+            f.tick();
+            assertEquals(15D, f.position.get().x, 0.00001);
+            verify(f.host).interpolateTo(path, 45F, 10F, true);
+            verify(f.host).interpolate();
+        }
+    }
+
+    @Test
     void appliesNativeFloatStepsWithoutTheHostDistanceCutoffOrPreviousPositionReset() {
         try (final var f = new Fixture()) {
             assertTrue(f.handler.receive(f.movement(0, false)));
