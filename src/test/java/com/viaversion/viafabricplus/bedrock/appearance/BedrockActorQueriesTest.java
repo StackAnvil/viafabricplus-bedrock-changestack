@@ -444,15 +444,44 @@ final class BedrockActorQueriesTest {
         }
     }
 
+    private static NativeActorMessage.Snapshot timedActor(final UUID uuid, final UUID lifetime, final Set<ActorFlags> flags, final int interval) {
+        return new NativeActorMessage.Snapshot(uuid, lifetime, false, 1, "test:actor", "", 1F, flags,
+                0, 0, null, Map.of(), -7L, 0L, Map.of(ActorDataIds.HEARTBEAT_INTERVAL_TICKS, interval));
+    }
+
+    @Test
+    void replacementActorWithTheSameUuidStartsItsOwnAnimationClocks() {
+        final var actor = mock(Entity.class);
+        final var level = mock(Level.class);
+        final var uuid = UUID.randomUUID();
+        final var lifetime = UUID.randomUUID();
+        final var flags = Set.of(ActorFlags.SNEEZING, ActorFlags.ROLLING);
+        when(actor.getUUID()).thenReturn(uuid);
+        when(actor.level()).thenReturn(level);
+        when(level.getGameTime()).thenReturn(100L, 110L, 120L);
+        BedrockActorQueries.actorState(actor, timedActor(uuid, lifetime, flags, 40));
+        final var updated = BedrockActorQueries.actorState(actor, timedActor(uuid, lifetime, flags, 40));
+        assertEquals(11F, updated.get("sneeze_counter"));
+        assertEquals(.25F, updated.get("heartbeat_phase"));
+        final var replacement = BedrockActorQueries.actorState(actor, timedActor(uuid, UUID.randomUUID(), flags, 40));
+        assertAll(() -> assertEquals(1F, replacement.get("roll_counter")),
+                () -> assertEquals(1F, replacement.get("sneeze_counter")),
+                () -> assertEquals(0F, replacement.get("heartbeat_phase")));
+    }
+
     @Test
     void countsPandaSneezeTicksWhileTheFlagStaysSetAndResetsAfterwards() {
-        final UUID panda = UUID.randomUUID();
-        assertEquals(0F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, false, 10L));
-        assertEquals(1F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 10L));
-        assertEquals(1F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 10L), "frames within one tick keep the count");
-        assertEquals(4F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 13L));
-        assertEquals(0F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, false, 14L));
-        assertEquals(1F, BedrockActorQueries.FlagCounters.SNEEZE.count(panda, true, 20L));
+        final var panda = mock(Entity.class);
+        final var level = mock(Level.class);
+        when(panda.level()).thenReturn(level);
+        when(level.getGameTime()).thenReturn(10L, 10L, 13L, 14L, 20L);
+        final var active = timedActor(UUID.randomUUID(), UUID.randomUUID(), Set.of(ActorFlags.SNEEZING), 0);
+        final var idle = timedActor(active.uuid(), active.lifetime(), Set.of(), 0);
+        assertEquals(1F, BedrockActorQueries.actorState(panda, active).get("sneeze_counter"));
+        assertEquals(1F, BedrockActorQueries.actorState(panda, active).get("sneeze_counter"));
+        assertEquals(4F, BedrockActorQueries.actorState(panda, active).get("sneeze_counter"));
+        assertEquals(0F, BedrockActorQueries.actorState(panda, idle).get("sneeze_counter"));
+        assertEquals(1F, BedrockActorQueries.actorState(panda, active).get("sneeze_counter"));
     }
 
     @Test
@@ -481,12 +510,17 @@ final class BedrockActorQueriesTest {
 
     @Test
     void advancesTheHeartbeatPhaseOverTheSyncedIntervalAndRestartsAfterIt() {
-        final UUID warden = UUID.randomUUID();
-        assertEquals(0F, BedrockActorQueries.Heartbeats.phase(warden, 40, 100L));
-        assertEquals(.5F, BedrockActorQueries.Heartbeats.phase(warden, 40, 120L));
-        assertEquals(1F, BedrockActorQueries.Heartbeats.phase(warden, 40, 140L));
-        assertEquals(0F, BedrockActorQueries.Heartbeats.phase(warden, 40, 141L), "a new beat starts after the interval");
-        assertEquals(0F, BedrockActorQueries.Heartbeats.phase(warden, 0, 150L));
+        final var warden = mock(Entity.class);
+        final var level = mock(Level.class);
+        when(warden.level()).thenReturn(level);
+        when(level.getGameTime()).thenReturn(100L, 120L, 140L, 141L, 150L);
+        final var active = timedActor(UUID.randomUUID(), UUID.randomUUID(), Set.of(), 40);
+        final var idle = timedActor(active.uuid(), active.lifetime(), Set.of(), 0);
+        assertEquals(0F, BedrockActorQueries.actorState(warden, active).get("heartbeat_phase"));
+        assertEquals(.5F, BedrockActorQueries.actorState(warden, active).get("heartbeat_phase"));
+        assertEquals(1F, BedrockActorQueries.actorState(warden, active).get("heartbeat_phase"));
+        assertEquals(0F, BedrockActorQueries.actorState(warden, active).get("heartbeat_phase"));
+        assertEquals(0F, BedrockActorQueries.actorState(warden, idle).get("heartbeat_phase"));
     }
 
     @Test

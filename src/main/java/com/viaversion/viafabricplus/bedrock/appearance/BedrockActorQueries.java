@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.util.Mth;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
@@ -267,19 +266,37 @@ public final class BedrockActorQueries {
         return index < 0 || index >= armor.length || armor[index].isEmpty() ? null : armor[index];
     }
 
-    /** Client-side tick counters that run while a native status flag stays set. */
-    enum FlagCounters {
-        SNEEZE, ROLL;
+    // A Java carrier can outlive a native actor. Weak identity keys also separate carriers with reused entity IDs.
+    private static final Map<Entity, ActorClocks> CLOCKS = new MapMaker().weakKeys().makeMap();
 
-        private final Map<UUID, Long> starts = new ConcurrentHashMap<>();
+    private record ActorClocks(UUID lifetime, long sneeze, long roll, long beat) {
+        private static final long INACTIVE = Long.MIN_VALUE;
 
-        float count(final UUID actor, final boolean active, final long gameTime) {
-            if (actor == null) return 0F;
-            if (!active) {
-                this.starts.remove(actor);
-                return 0F;
+        static ActorClocks sample(final Entity actor, final UUID lifetime, final Set<ActorFlags> flags, final int interval, final long now) {
+            final boolean sneezing = flags.contains(ActorFlags.SNEEZING);
+            final boolean rolling = flags.contains(ActorFlags.ROLLING);
+            final var previous = CLOCKS.get(actor);
+            if (!sneezing && !rolling && interval <= 0) {
+                if (previous != null) CLOCKS.remove(actor);
+                return null;
             }
-            return gameTime - this.starts.computeIfAbsent(actor, _ -> gameTime) + 1L;
+            final boolean same = previous != null && previous.lifetime.equals(lifetime);
+            final long sneeze = start(sneezing, same ? previous.sneeze : INACTIVE, now);
+            final long roll = start(rolling, same ? previous.roll : INACTIVE, now);
+            final long beat = start(interval > 0, same && previous.beat >= now - interval ? previous.beat : INACTIVE, now);
+            if (same && previous.sneeze == sneeze && previous.roll == roll && previous.beat == beat) return previous;
+            final var clocks = new ActorClocks(lifetime, sneeze, roll, beat);
+            CLOCKS.put(actor, clocks);
+            return clocks;
+        }
+
+        private static long start(final boolean active, final long previous, final long now) {
+            if (!active) return INACTIVE;
+            return previous == INACTIVE || previous > now ? now : previous;
+        }
+
+        private static float count(final long start, final long now) {
+            return start == INACTIVE ? 0F : now - start + 1L;
         }
     }
 
@@ -305,26 +322,6 @@ public final class BedrockActorQueries {
 
     static float nativeHealth(final float health) {
         return health <= 0F ? 0F : (float) Math.ceil(health);
-    }
-
-    /** Native heartbeat state per actor: the level tick of the last beat. */
-    static final class Heartbeats {
-        private static final Map<UUID, Long> LAST_BEAT = new ConcurrentHashMap<>();
-
-        private Heartbeats() {}
-
-        static float phase(final UUID actor, final int interval, final long gameTime) {
-            if (actor == null || interval <= 0) {
-                if (actor != null) LAST_BEAT.remove(actor);
-                return 0F;
-            }
-            long last = LAST_BEAT.getOrDefault(actor, Long.MIN_VALUE);
-            if (last == Long.MIN_VALUE || gameTime > last + interval) {
-                last = gameTime;
-                LAST_BEAT.put(actor, last);
-            }
-            return Math.clamp((float) (gameTime - last) / interval, 0F, 1F);
-        }
     }
 
     static float wolfTailAngle(final Set<ActorFlags> flags, final float health, final float maxHealth) {
@@ -468,14 +465,15 @@ public final class BedrockActorQueries {
         // query.sneeze_counter (0x142cb4be0) and query.roll_counter (0x142cb4d20) return those counters.
         final Set<ActorFlags> counted = state == null ? Set.of() : state.flags();
         final long gameTime = actor.level() == null ? 0L : actor.level().getGameTime();
-        queries.put("sneeze_counter", FlagCounters.SNEEZE.count(actor.getUUID(), counted.contains(ActorFlags.SNEEZING), gameTime));
-        queries.put("roll_counter", FlagCounters.ROLL.count(actor.getUUID(), counted.contains(ActorFlags.ROLLING), gameTime));
         // query.heartbeat_phase (0x142cbb010) reads the heartbeat component that 0x146d27200 updates each tick: a beat
         // starts once the level tick passes the last beat by HEARTBEAT_INTERVAL_TICKS, and the phase is the ticks since
         // the beat over the interval, clamped to [0, 1]. A zero interval keeps the phase at 0.
         final int interval = state == null || state.integerMetadata() == null ? 0
                 : state.integerMetadata().getOrDefault(ActorDataIds.HEARTBEAT_INTERVAL_TICKS, 0);
-        queries.put("heartbeat_phase", Heartbeats.phase(actor.getUUID(), interval, gameTime));
+        final var clocks = ActorClocks.sample(actor, state == null ? null : state.lifetime(), counted, interval, gameTime);
+        queries.put("sneeze_counter", clocks == null ? 0F : ActorClocks.count(clocks.sneeze, gameTime));
+        queries.put("roll_counter", clocks == null ? 0F : ActorClocks.count(clocks.roll, gameTime));
+        queries.put("heartbeat_phase", interval <= 0 ? 0F : (float) (gameTime - clocks.beat) / interval);
         // query.time_since_last_vibration_detection (0x142cbac30) is the seconds since the vibration listener last
         // detected something. Java's warden keeps the same moment as a 10 tick tendril countdown, which also matches the
         // vanilla 0.5 second tendril animation, so the countdown gives the elapsed ticks until it ends.
